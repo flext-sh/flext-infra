@@ -169,11 +169,16 @@ Infra:
       - [ extend-safe-fixes, [ relative-imports, camelcase-imported-as-lowercase ] ]
       - [ extend-select, [ missing-blank-line-after-last-section ] ]
       ruff.lint.flake8-tidy-imports:
+      # Operator authorization of 2026-12-25, key banned-api: old value argparse,
+      # click, rich, tabulate, typer; new value adds each name the ledger of the
+      # retired rules assigns (docs/prd/infra/retired-rule-ledger.md in flext).
+      # Libraries stay out: ban-noncanonical-import already judges them.
       - [ ban-relative-imports, all ]
       - - banned-api
         - argparse: { msg: "Use cli.register_result_command + Pydantic model from flext_cli." }
           click: { msg: "Use flext_cli.cli application, registration, execution, and invocation methods." }
           rich: { msg: "Use cli.print / cli.display_message / cli.render_panel / cli.render_table." }
+          sys.dont_write_bytecode: { msg: "Keep bytecode enabled: without it every process recompiles its sources." }
           tabulate: { msg: "Use cli.render_table from flext_cli." }
           typer: { msg: "Use cli.create_app_with_common_params / cli.register_command from flext_cli." }
       ruff.lint.flake8-copyright:
