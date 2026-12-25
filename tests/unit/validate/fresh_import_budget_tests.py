@@ -174,6 +174,41 @@ class TestsFlextInfraFreshImportBudget:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("letter", "library", "reason"),
+        [
+            ("t", "heavydoc", _FORBIDDEN),
+            ("t", "otherdoc", ""),
+            ("u", "pydantic", _FORBIDDEN),
+        ],
+        ids=["declared", "undeclared", "declared-pending"],
+    )
+    def test_a_project_keeps_its_heavy_libraries_out_of_every_letter(
+        tmp_path: Path,
+        suite_runtime_root: Path,
+        letter: str,
+        library: str,
+        reason: str,
+    ) -> None:
+        """A letter fails when it loads a library that its project declared."""
+        repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        _write_facades(package, opened=letter, effect="from . import heavy")
+        (package / "heavy.py").write_text(
+            _weight(library, 1), encoding=c.DEFAULT_ENCODING
+        )
+        declared = repository_root / "config" / "codegen.yaml"
+        declared.parent.mkdir(exist_ok=True)
+        declared.write_text(
+            "Infra:\n  codegen:\n"
+            "    fresh_import_letter_forbidden: [heavydoc, pydantic]\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        report = _report(repository_root, suite_runtime_root)
+
+        _expect(report, reason, f"{package.name}:{letter}")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("declared", "library", "reason"),
         [
             (("scripts", "{package}.console:main"), "flext_heavy", _HEAVIEST),
