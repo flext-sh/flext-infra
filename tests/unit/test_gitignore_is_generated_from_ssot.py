@@ -121,6 +121,36 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_runtime_skill_links_are_ignored_in_every_provider_tree() -> None:
+        """A dotted runtime skill is never trackable; an authored one stays so."""
+        workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
+        for profile in (
+            c.Infra.MakeProfile.STANDALONE,
+            c.Infra.MakeProfile.WORKSPACE,
+        ):
+            rendered = tm.ok(
+                u.Infra.render_project_gitignore(
+                    config.Infra.codegen,
+                    profile=profile,
+                    project_name="probe-root",
+                    workspace=workspace,
+                ),
+            )
+            for tree in ("agents", "claude", "codex", "cursor", "gemini", "opencode"):
+                skills = f".{tree}/skills"
+                for name in ("pack.skill", ".pack-ownership.json"):
+                    tm.that(
+                        u.Tests.is_tracked_under(rendered, f"{skills}/{name}"),
+                        eq=False,
+                    )
+            for authored in ("project-review/SKILL.md", "README.md"):
+                tm.that(
+                    u.Tests.is_tracked_under(rendered, f".agents/skills/{authored}"),
+                    eq=True,
+                )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_gitignore_renders_no_beads_or_gas_city_lines() -> None:
         """flext-infra renders no Beads or Gas City ignore line.
 
