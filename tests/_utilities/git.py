@@ -23,12 +23,14 @@ from tests._utilities import TestsFlextInfraUtilitiesProjectFixture
 class TestsFlextInfraUtilitiesGit:
     """Real Git repository construction and inspection fixture helpers."""
 
-    # A throwaway fixture repository pays no durability or housekeeping.
-    _FIXTURE_CONFIG: ClassVar[str] = (
-        "[core]\n\tfsync = none\n[gc]\n\tauto = 0\n"
-        "[maintenance]\n\tauto = false\n"
-        "[user]\n\temail = tests@flext.local\n\tname = Flext Tests\n"
-    )
+    # A fixture repository pays no durability or housekeeping.
+    _FIXTURE_CONFIG: ClassVar[Mapping[str, str]] = {
+        "core.fsync": "none",
+        "gc.auto": "0",
+        "maintenance.auto": "false",
+        "user.email": "tests@flext.local",
+        "user.name": "Flext Tests",
+    }
 
     @staticmethod
     def integration_branch(repo_root: Path) -> str:
@@ -272,24 +274,23 @@ class TestsFlextInfraUtilitiesGit:
         atexit.register(partial(shutil.rmtree, root, ignore_errors=True))
         bootstrap = TestsFlextInfraUtilitiesGit.git_bootstrap
         bootstrap(root, ("init", "-b", c.Infra.GIT_MAIN))
-        # One write states what one Git process per key would.
-        with (root / c.Infra.GIT_DIR / "config").open("a", encoding="utf-8") as config:
-            _ = config.write(TestsFlextInfraUtilitiesGit._FIXTURE_CONFIG)
+        with (root / c.Infra.GIT_DIR / "config").open("a", encoding="utf-8") as native:
+            _ = native.write(TestsFlextInfraUtilitiesGit._fixture_config_text())
         return root
 
     @staticmethod
-    def _holds_fixture_config(git_dir: Path) -> bool:
-        """Whether the repository already holds the fixture configuration.
+    @cache
+    def _fixture_config_text() -> str:
+        """Render the throwaway settings as one block of Git's own file.
 
         Returns:
-            Whether its config file contains the complete fixture block.
+            One section per setting, in the format Git writes.
 
         """
-        config = git_dir / "config"
-        return (
-            config.is_file()
-            and TestsFlextInfraUtilitiesGit._FIXTURE_CONFIG
-            in config.read_text(encoding="utf-8")
+        return "".join(
+            f"[{section}]\n\t{name} = {value}\n"
+            for key, value in TestsFlextInfraUtilitiesGit._FIXTURE_CONFIG.items()
+            for section, name in [key.split(".")]
         )
 
     @staticmethod
@@ -321,18 +322,16 @@ class TestsFlextInfraUtilitiesGit:
                 git_dir,
                 symlinks=True,
             )
-        elif not TestsFlextInfraUtilitiesGit._holds_fixture_config(git_dir):
-            # A checkout made elsewhere gets the same throwaway configuration;
+        elif (
+            not (native := git_dir / "config").is_file()
+            or TestsFlextInfraUtilitiesGit._fixture_config_text()
+            not in native.read_text(encoding="utf-8")
+        ):
+            # A checkout made elsewhere gets the same settings from Git itself;
             # its .git may be an empty directory, so init makes it a real repo.
             bootstrap(repo_root, ("init", "-b", c.Infra.GIT_MAIN))
-            for key, value in (
-                ("core.fsync", "none"),
-                ("gc.auto", "0"),
-                ("maintenance.auto", "false"),
-            ):
+            for key, value in TestsFlextInfraUtilitiesGit._FIXTURE_CONFIG.items():
                 bootstrap(repo_root, ("config", key, value))
-            bootstrap(repo_root, ("config", "user.email", "tests@flext.local"))
-            bootstrap(repo_root, ("config", "user.name", "Flext Tests"))
         declared_origin = origin_url or str(repo_root)
         existing_origin = TestsFlextInfraUtilitiesGit._read_origin_url(
             repo_root,
@@ -454,7 +453,11 @@ class TestsFlextInfraUtilitiesGit:
         result = tm.ok(
             u.Cli.run(
                 [c.Infra.GIT, "remote", "get-url", remote],
-                m.Cli.RunRequest(check=False, cwd=repo_root),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=repo_root,
+                    remove_env_keys=TestsFlextInfraUtilitiesGit.isolated_git_keys(),
+                ),
             ),
         )
         if not u.Cli.process_succeeded(result.outcome):
