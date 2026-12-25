@@ -755,12 +755,12 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         ] = {}
         for project_root, owner_sources in owners.items():
             modules = cls.behavior_source_modules({**production, **owner_sources})
-            with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
                 Path(source_project.root.real_path),
                 planned_sources={**production, **owner_sources},
                 project_roots=project_roots,
                 source_project=source_project,
-            ) as (_bound_project, _captured):
+            ):
                 ownership = cls.behavior_utility_owners(
                     modules,
                     FlextInfraUtilitiesCodegenNamespace.facade_family_declared_by(

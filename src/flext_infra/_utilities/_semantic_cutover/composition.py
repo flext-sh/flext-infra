@@ -50,11 +50,11 @@ class FlextInfraUtilitiesSemanticComposition(
         """
         authored = dict(cls._editable_sources(sources))
         working = dict(sources)
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             Path(workspace.rope_project.root.real_path),
             planned_sources=working,
             source_project=workspace.rope_project,
-        ) as (project, _sources):
+        ) as project:
             working.update(cls._adopt_pure_facades(workspace, project, working))
             for path in authored:
                 working[path] = cls.rewrite_own_method_mro_calls(
@@ -62,11 +62,11 @@ class FlextInfraUtilitiesSemanticComposition(
                     source_project=project,
                     file_path=path,
                 )[0]
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             Path(workspace.rope_project.root.real_path),
             planned_sources=working,
             source_project=workspace.rope_project,
-        ) as (project, _sources):
+        ) as project:
             aliases: list[
                 tuple[p.Infra.RopeSourceClass, str, p.Infra.RopeSourceClass, str]
             ] = []

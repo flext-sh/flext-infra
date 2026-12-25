@@ -519,12 +519,12 @@ class FlextInfraCodegenLazyInit(
                 raise ValueError(c.Infra.LazyInitMessage.VIEW_OUTSIDE)
             yield source_project
             return
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             workspace,
             project_roots=tuple(
                 root for root in roots if root.is_relative_to(workspace)
             ),
-        ) as (project, _):
+        ) as project:
             yield project
 
 
