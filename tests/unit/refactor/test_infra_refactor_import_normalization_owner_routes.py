@@ -16,9 +16,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.refactor.import_normalization_support import (
-    TestsFlextInfraRefactorImportNormalizationSupport,
-)
+from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
 if TYPE_CHECKING:
     from pathlib import Path
