@@ -329,19 +329,22 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
     def git_tracked_top_level_dir_names(cls, scope_root: Path) -> frozenset[str] | None:
         """Return tracked top-level directory names under one scope when Git is active.
 
+        A path staged for deletion stays in the tracked union, so only paths still
+        on disk name their directory. A submodule is such a path.
+
         Returns:
             Tracked top-level directory names under one scope when Git is active.
 
         """
-        relative_paths = cls._git_tracked_scope_relative_paths(
-            str(scope_root.resolve()),
-        )
+        resolved_root = scope_root.resolve()
+        relative_paths = cls._git_tracked_scope_relative_paths(str(resolved_root))
         if relative_paths is None:
             return None
         return frozenset(
             relative.parts[0]
             for relative_path in relative_paths
             if (relative := Path(relative_path)).parts
+            and os.path.lexists(resolved_root / relative)
         )
 
 

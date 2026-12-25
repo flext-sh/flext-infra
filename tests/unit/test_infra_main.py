@@ -82,6 +82,7 @@ class TestsFlextInfraInfraMain:
             tm.that(out, has=group)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_help_loads_nothing_that_a_command_would_use() -> None:
         """Listing the groups opens no command, no model and no heavy library."""
         listing = (
