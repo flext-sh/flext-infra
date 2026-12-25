@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 from tests import (
@@ -482,6 +483,42 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             consumer.read_text(encoding="utf-8"),
             has="from flext_core import FlextConstants",
         )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_plan_answers_only_for_its_own_files(
+        foreign_reexport_checkout: tuple[Path, Path],
+    ) -> None:
+        """A plan nobody published leaves no refusal for the next plan."""
+        project, consumer = foreign_reexport_checkout
+        private = consumer.with_name("private_reader.py")
+        private.write_text(
+            "from flext_core._utilities._logging import stream\n\n\n"
+            "class PrivateReader:\n"
+            "    BASE = stream.FlextUtilitiesLoggingStream\n\n\n"
+            "__all__: list[str] = ['PrivateReader']\n",
+            encoding="utf-8",
+        )
+        clean = consumer.with_name("clean.py")
+        clean.write_text("__all__: list[str] = []\n", encoding="utf-8")
+        with u.Infra.workspace_snapshot(project, (project,)) as snapshot:
+            plan = partial(
+                u.Infra.plan_import_normalization,
+                project,
+                sources={
+                    path: captured.text
+                    for path, captured in u.Infra.workspace_sources(snapshot).items()
+                },
+                declared_files=(),
+                snapshot=snapshot,
+            )
+            repaired = tm.ok(plan((consumer, private)))
+            tm.that([item.path for item in repaired], has=consumer)
+
+            tm.ok(plan((clean,)), eq=())
+
+        tm.ok(u.Infra.import_violation_verdict(clean))
+        tm.fail(u.Infra.import_violation_verdict(private), has="does not publish")
 
     @classmethod
     def test_a_repeated_import_is_one_provider(cls, tmp_path: Path) -> None:

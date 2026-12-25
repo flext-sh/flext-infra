@@ -1888,33 +1888,20 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         try:
             old, named = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(before)
             new, placed = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(after)
-            cycles = FlextInfraUtilitiesCodemodProject.project_import_cycles(new)
-            renamed = {
-                named[source]: placed[target]
-                for source, target in (moves or {}).items()
-                if source in named and target in placed
-            }
-            baseline = {
-                renamed.get(name, name): frozenset(
-                    renamed.get(member, member) for member in members
-                )
-                for name, members in (
-                    FlextInfraUtilitiesCodemodProject.project_import_cycles(old).items()
-                )
-            }
-            introduced = {
-                name: members
-                for name, members in cycles.items()
-                if baseline.get(name) != members
-            }
+            introduced = FlextInfraUtilitiesCodemodProject.new_import_cycles(
+                old,
+                new,
+                new,
+                renamed={
+                    named[source]: placed[target]
+                    for source, target in (moves or {}).items()
+                    if source in named and target in placed
+                },
+            )
             if introduced:
-                edges = {
-                    name: sorted(new[name] & members)
-                    for name, members in introduced.items()
-                }
                 msg = (
                     "declaration-relocation: proposed runtime import cycle; "
-                    f"nothing published: {edges}"
+                    f"nothing published: {introduced}"
                 )
                 raise ValueError(msg)
         finally:

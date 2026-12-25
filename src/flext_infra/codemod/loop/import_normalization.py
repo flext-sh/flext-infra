@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, r, u
@@ -46,7 +46,7 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
                 ).unwrap(),
                 snapshot=snapshot,
             ).unwrap()
-        return cls._publish(project_root, planned).unwrap()
+        return cls._publish(project_root, planned, files).unwrap()
 
     @staticmethod
     def _planned_initializers(
@@ -70,8 +70,9 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
     def _publish(
         project_root: Path,
         planned: Sequence[p.Infra.CodegenFilePlan],
+        files: Collection[Path],
     ) -> p.Result[bool]:
-        """Publish the planned batch with its lazy-init projections.
+        """Publish what the plan of ``files`` rewrites with its lazy-init projections.
 
         Returns:
             Whether any file was published, the first publication failure, or
@@ -91,7 +92,7 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
             )
             .map(bool)
             .flat_map(
-                lambda changed: u.Infra.import_violation_verdict().map(
+                lambda changed: u.Infra.import_violation_verdict(*files).map(
                     lambda _: changed
                 )
             )
@@ -161,7 +162,7 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
         planned = cls().plan(root, rope_workspace, sources=sources)
         if planned.failure:
             return r[bool].from_failure(planned)
-        return cls._publish(root, planned.value)
+        return cls._publish(root, planned.value, sources)
 
 
 __all__: list[str] = ["FlextInfraCodemodLoopPhaseImportNormalization"]

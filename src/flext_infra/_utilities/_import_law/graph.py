@@ -10,7 +10,15 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+    Sequence,
+)
 from functools import partial
 from pathlib import Path
 from typing import ClassVar
@@ -329,6 +337,42 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         return cycles
 
     @classmethod
+    def new_import_cycles(
+        cls,
+        before: Mapping[str, frozenset[str]],
+        after: Mapping[str, frozenset[str]],
+        changed: Collection[str],
+        *,
+        renamed: Mapping[str, str] | None = None,
+    ) -> Mapping[str, t.StrTuple]:
+        """Map each module of a cycle only ``after`` has to the members it imports.
+
+        A cycle needs an import that one of the ``changed`` modules gained, so
+        only what they reach is read. It is not new when ``before`` already
+        joined all its members, also under the names that ``renamed`` replaced.
+
+        Returns:
+            The modules of every new cycle and what each imports inside it.
+
+        """
+        names = {} if renamed is None else renamed
+        replaced = {new: old for old, new in names.items()}
+        known = {
+            names.get(name, name): {names.get(member, member) for member in members}
+            for name, members in cls._reached_import_cycles(
+                (replaced.get(name, name) for name in changed), before
+            ).items()
+        }
+        return {
+            name: tuple(sorted(after[name] & members))
+            for name, members in sorted(
+                cls._reached_import_cycles(changed, after).items()
+            )
+            if not members.isdisjoint(changed)
+            and not members <= known.get(name, set())
+        }
+
+    @classmethod
     def import_cycle_members(
         cls, module: str, graph: Mapping[str, frozenset[str]]
     ) -> frozenset[str]:
@@ -338,19 +382,26 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
             The cycle's modules, or nothing when no import path leads back.
 
         """
-        reached: set[str] = set()
-        pending = [*graph.get(module, ())]
+        return cls._reached_import_cycles((module,), graph).get(module, frozenset())
+
+    @classmethod
+    def _reached_import_cycles(
+        cls, modules: Iterable[str], graph: Mapping[str, frozenset[str]]
+    ) -> Mapping[str, frozenset[str]]:
+        """Map each module of a cycle that ``modules`` reach to its members.
+
+        Returns:
+            The cycles among ``modules`` and what they import, near or far.
+
+        """
+        reached: MutableMapping[str, frozenset[str]] = {}
+        pending = [*modules]
         while pending:
             current = pending.pop()
             if current not in reached:
-                reached.add(current)
-                pending.extend(graph.get(current, ()))
-        if module not in reached:
-            return frozenset()
-        cycles = cls.project_import_cycles({
-            name: graph.get(name, frozenset()) for name in reached
-        })
-        return cycles.get(module, frozenset())
+                reached[current] = graph.get(current, frozenset())
+                pending.extend(reached[current])
+        return cls.project_import_cycles(reached)
 
     @classmethod
     def import_law_reaches(
