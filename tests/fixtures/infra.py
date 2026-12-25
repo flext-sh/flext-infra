@@ -20,7 +20,6 @@ from tests import (
     FlextInfraPyprojectModernizer,
     FlextInfraSettings,
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     c,
     config,
     infra,
@@ -174,9 +173,7 @@ def native_consumer(tmp_path: Path) -> p.Tests.NativeConsumer:
         The resulting ``p.Tests.NativeConsumer``.
 
     """
-    runtime = tm.ok(
-        FlextInfraWorkspaceDetector.resolution_context(_PROJECT_ROOT)
-    ).runtime_root
+    runtime = tm.ok(u.Infra.resolution_context(_PROJECT_ROOT)).runtime_root
     prelude = (
         "import importlib, pathlib, sys\n"
         "from pathlib import Path\n"
