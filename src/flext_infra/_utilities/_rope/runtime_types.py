@@ -63,7 +63,7 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
         return isinstance(value, cls.runtime_type("rope.base.resources", "File"))
 
     @classmethod
-    def folder_resource(cls, value: p.AttributeProbe) -> TypeGuard[t.Infra.RopeRoot]:
+    def folder_resource(cls, value: p.AttributeProbe) -> TypeGuard[p.Infra.RopeRoot]:
         return isinstance(value, cls.runtime_type("rope.base.resources", "Folder"))
 
     @classmethod

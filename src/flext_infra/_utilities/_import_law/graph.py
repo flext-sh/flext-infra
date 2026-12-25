@@ -339,7 +339,7 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
     @staticmethod
     def _import_law_module_file(
         project: p.Infra.RopeProject, module: str
-    ) -> t.Infra.RopeFile | None:
+    ) -> p.Infra.RopeFile | None:
         """Return the Python source that defines ``module``, if it has one.
 
         A compiled extension or a folder without ``__init__.py`` has no source
