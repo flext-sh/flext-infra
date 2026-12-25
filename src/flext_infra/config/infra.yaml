@@ -98,6 +98,15 @@ Infra:
     # processes stop re-reading the queue every two seconds; any state change
     # resets the interval to poll_seconds.
     poll_seconds_max: 30
+    # A commit takes one turn: its passed check reserves the interactive slot for
+    # its own tests. A batch gate that waited overdue_seconds reserves the next
+    # gap between two commits and starts there above the load ceiling and under
+    # high pressure, never under critical pressure. A reservation ends when it is
+    # used, when its process ends, or after turn_seconds. A waiting batch gate
+    # renews its own at every poll, so turn_seconds exceeds poll_seconds_max; a
+    # commit's turn is never renewed, so tests that do not start free it.
+    overdue_seconds: 900
+    turn_seconds: 120
     # Each route arms its budget only after it is admitted. Generation keeps a
     # 30 s reserve so its profile checkpoint survives a budget kill; check
     # derives its budget from the gates it runs, tests from tools.pytest. The
