@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from flext_infra import c, p, r
@@ -54,7 +54,9 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
             return r[bool].from_failure(outcome)
         if outcome.value.plans:
             return r[bool].fail(
-                "\n".join(plan.reason for plan in outcome.value.plans),
+                FlextInfraCodemodLoopPhaseDuplicateApply._unresolved(
+                    outcome.value.plans
+                ),
                 error_code=c.Infra.ToolOutcome.ERROR.value,
             )
         if outcome.value.edits:
@@ -87,19 +89,28 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
         outcome, _deletions = planned.value
         if outcome.plans:
             return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
-                "\n".join(
-                    f"{plan.kind} {plan.name}: {plan.reason} ("
-                    + ", ".join(
-                        f"{edit.file_path}:{edit.line} {edit.action}"
-                        for edit in plan.edits
-                    )
-                    + ")"
-                    for plan in outcome.plans
-                ),
+                FlextInfraCodemodLoopPhaseDuplicateApply._unresolved(outcome.plans),
                 error_code=c.Infra.ToolOutcome.ERROR.value,
             )
         return FlextInfraTransformersSemanticPublication.edit_file_plans(
             root, outcome.edits, owner=FlextInfraCodemodLoopPhaseDuplicateApply.name
+        )
+
+    @staticmethod
+    def _unresolved(plans: Sequence[p.Infra.DuplicateCurePlan]) -> str:
+        """Name each refused group with its reason and every copy.
+
+        Returns:
+            One line per group.
+
+        """
+        return "\n".join(
+            f"{plan.kind} {plan.name}: {plan.reason} ("
+            + ", ".join(
+                f"{edit.file_path}:{edit.line} {edit.action}" for edit in plan.edits
+            )
+            + ")"
+            for plan in plans
         )
 
     @staticmethod
