@@ -7,7 +7,14 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import (
+    Callable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+    MutableSequence,
+    Sequence,
+)
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -1195,7 +1202,11 @@ class FlextInfraCodemodRenameSymbols:
         """Extend the existing campaign to bare imports of its native source owner."""
         owner, old, new = identity
         expected = cls.resolve_member(project, owner, old)
-        if expected is None or not u.Infra.py_class(expected.get_object()):
+        if (
+            expected is None
+            or project.find_module(owner) is None
+            or not u.Infra.py_class(expected.get_object())
+        ):
             return
         module, _ = expected.get_definition_location()
         resource = module.get_resource() if module is not None else None
@@ -1203,6 +1214,7 @@ class FlextInfraCodemodRenameSymbols:
             return
         declaring_root = u.Infra.project_root(Path(resource.real_path))
         package_path = cls._package_path(project, f"{owner}.{new}")
+        qualified = f"{owner}.{old}"
         for path in inventory[0]:
             source = sources[path]
             if old.rsplit(".", 1)[-1] not in source:
@@ -1214,22 +1226,175 @@ class FlextInfraCodemodRenameSymbols:
             current = u.Infra.content_change(
                 inventory[1][path], source, planned.get(path, ())
             ).new_contents
-            updated = u.Infra.retarget_imported_names(
-                current,
-                owner,
-                (old, new),
-                member_target=(
-                    partial(
-                        cls._declaring_member_target,
-                        u.Infra.source_member_resolver(project, sources={}),
-                        (path, package_path),
-                    )
-                )
-                if package_path is not None
-                else None,
+            edits = cls._imported_name_edits(
+                u.Infra.build_string_module(
+                    project, current, resource=inventory[1][path]
+                ),
+                (qualified, expected, package_path is not None),
+                {qualified: (owner, new)}.get
+                if package_path is None
+                else partial(
+                    cls._declaring_member_target,
+                    u.Infra.source_member_resolver(project, sources={}),
+                    (path, package_path, qualified),
+                ),
             )
-            if updated != current:
+            if edits:
+                updated = u.Infra.content_change(
+                    inventory[1][path], current, edits
+                ).new_contents
                 planned[path] = list(u.Infra.source_content_rewrites(source, updated))
+
+    @classmethod
+    def _imported_name_edits(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        identity: tuple[str, p.Infra.RopePyName, bool],
+        route: Callable[[str], tuple[str, str] | None],
+    ) -> tuple[p.Infra.SourceRewrite, ...]:
+        """Retarget each import of one declaration together with its own reads.
+
+        Every statement is replaced in place, so a rewritten import stays under
+        its typing guard or inside its function.
+
+        Returns:
+            The disjoint edits, none when no read reaches the old name.
+
+        """
+        source = module.source_code
+        index = module.get_source_binding_index()
+        exported = index.assignment_string_sequence(c.Infra.DUNDER_ALL) or ()
+        edits: dict[tuple[int, int], str] = {}
+        for layout in index.import_layouts():
+            kept: list[str] = []
+            clauses: dict[str, None] = {}
+            for name, alias, _region in layout.aliases:
+                reads, retained = cls._imported_reads(
+                    module,
+                    layout,
+                    (name, alias or name),
+                    identity,
+                    route,
+                )
+                receivers = {
+                    expression.partition(".")[0]: package
+                    for package, expression in reads.values()
+                }
+                if retained or (
+                    (alias or name) in exported and (alias or name) not in receivers
+                ):
+                    kept.append(f"{name} as {alias}" if alias else name)
+                clauses |= {
+                    f"from {package} import {receiver}": None
+                    for receiver, package in sorted(receivers.items())
+                    if package
+                }
+                edits |= {region: text for region, (_, text) in reads.items()}
+            if len(kept) == len(layout.aliases) and not clauses:
+                continue
+            start = layout.region[0]
+            indent = source[source.rfind("\n", 0, start) + 1 : start]
+            if kept:
+                provider = f"{'.' * layout.level}{layout.module_name or ''}"
+                clauses = {f"from {provider} import {', '.join(kept)}": None} | clauses
+            edits[layout.region] = ("; " if indent.strip() else f"\n{indent}").join(
+                clauses
+            ) or ("pass" if indent else "")
+        return tuple(
+            m.Infra.SourceRewrite(start=start, end=end, text=text)
+            for (start, end), text in edits.items()
+        )
+
+    @classmethod
+    def _imported_reads(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        layout: p.Infra.RopeSourceImportLayout,
+        names: tuple[str, str],
+        identity: tuple[str, p.Infra.RopePyName, bool],
+        route: Callable[[str], tuple[str, str] | None],
+    ) -> tuple[dict[tuple[int, int], tuple[str, str]], bool]:
+        """Route the reads that Rope's occurrence finder binds to one import.
+
+        Returns:
+            The target of each rewritten region, and whether the statement keeps
+            the name.
+
+        """
+        name, local = names
+        qualified, expected, members = identity
+        index = module.get_source_binding_index()
+        binding = index.context_at(layout.region[0]).environment.lookup(local)
+        path = f"{layout.module_name}.{name}"
+        if name == qualified.rpartition(".")[2] and u.Infra.same_name(
+            expected, binding
+        ):
+            path = qualified
+        reads: dict[tuple[int, int], tuple[str, str]] = {}
+        if (
+            binding is None
+            or layout.module_region is None
+            or not (path == qualified or (members and qualified.startswith(f"{path}.")))
+        ):
+            return reads, True
+        retained = False
+        for occurrence in u.Infra.create_occurrence_finder(
+            module.pycore.project, local, binding, imports=False
+        ).find_occurrences(pymodule=module):
+            start, end = occurrence.get_word_range()
+            if (
+                occurrence.get_primary_range()[0] != start
+                or index.context_at(start).environment.lookup(local) is not binding
+            ):
+                continue
+            stops = {end} | {
+                fragment.end
+                for fragment in index.fragments
+                if fragment.start == start and fragment.end > end
+            }
+            elected = next(
+                (
+                    ((start, stop), target)
+                    for stop in sorted(stops, reverse=True)
+                    if (target := route(path + module.source_code[end:stop]))
+                    is not None
+                ),
+                None,
+            )
+            if elected is None:
+                retained = True
+                continue
+            cls._reject_shadowed_receiver(module, start, binding, elected[1])
+            reads[elected[0]] = elected[1]
+        return reads, retained or not reads
+
+    @staticmethod
+    def _reject_shadowed_receiver(
+        module: p.Infra.RopeSourceModule,
+        offset: int,
+        binding: p.Infra.RopePyName,
+        target: tuple[str, str],
+    ) -> None:
+        """Refuse a read whose public receiver another binding would capture.
+
+        Raises:
+            ValueError: If the receiver is already bound to something else.
+
+        """
+        package, expression = target
+        receiver = expression.partition(".")[0]
+        scope = module.get_source_binding_index().context_at(offset).environment
+        bound = scope.lookup(receiver)
+        if bound is None or bound is binding:
+            return
+        if (
+            (bound.imported_module.module_name, bound.imported_name)
+            != (package, receiver)
+            if isinstance(bound, p.Infra.RopeImportedName)
+            else package or bound is not module.get_scope().lookup(receiver)
+        ):
+            msg = f"public import receiver is shadowed: {receiver}"
+            raise ValueError(msg)
 
     @staticmethod
     def _package_path(project: p.Infra.RopeProject, qualified: str) -> Path | None:
@@ -1249,7 +1414,7 @@ class FlextInfraCodemodRenameSymbols:
     @staticmethod
     def _declaring_member_target(
         resolver: p.Infra.RopeSourceMemberResolver,
-        location: tuple[Path, Path],
+        location: tuple[Path, Path, str],
         qualified: str,
     ) -> tuple[str, str] | None:
         """Elect a member's actual source class and nearest package export.
@@ -1261,6 +1426,10 @@ class FlextInfraCodemodRenameSymbols:
             ValueError: If the native declaration lacks a source namespace.
 
         """
+        if not qualified.startswith(f"{location[2]}.") or not all(
+            part.isidentifier() for part in qualified.split(".")
+        ):
+            return None
         binding = resolver(qualified)
         if not u.Infra.py_class(binding.get_object()):
             return None
