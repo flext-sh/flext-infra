@@ -414,24 +414,32 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                         return self._class_body_keeps_bare_name(
                             current, in_annotation=in_annotation
                         )
-                elif kind == c.Infra.RopeScopeKind.FUNCTION:
-                    # Decorators and defaults already belong to the enclosing
-                    # scope; only the header annotations and type parameters
-                    # of this function reach it without being its body.
-                    header_annotation = (
-                        role in {"parameter-annotation", "return-annotation"}
-                        and not self.future_annotations
-                    )
-                    if not (
-                        header
-                        and (header_annotation or role in self._FUNCTION_HEADER_ROLES)
-                    ):
-                        return False
-                else:
+                elif not (
+                    kind == c.Infra.RopeScopeKind.FUNCTION
+                    and header
+                    and self._function_header_reference(role)
+                ):
                     return False
                 header = False
                 current = current.parent
             return False
+
+        def _function_header_reference(self, role: str) -> bool:
+            """Report whether a role belongs to a function header, not its body.
+
+            Decorators and defaults already belong to the enclosing scope; only
+            the header annotations and type parameters of the function reach it
+            without being its body.
+
+            Returns:
+                Whether the reference sits in the function header.
+
+            """
+            header_annotation = (
+                role in {"parameter-annotation", "return-annotation"}
+                and not self.future_annotations
+            )
+            return header_annotation or role in self._FUNCTION_HEADER_ROLES
 
         def _module_keeps_bare_name(self, offset: int) -> bool:
             """Decide a reference that lands in one module-level statement.
@@ -732,7 +740,6 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 Rewrites over the original import regions.
 
             """
-            source = self.original.source_code
             emptied = {
                 layout.region[0]
                 for layout, retired in self.retired_layouts
@@ -747,26 +754,63 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 if any(first <= start < last for first, last in guards):
                     continue
                 if start not in emptied:
-                    kept = [
-                        source[first:last]
-                        for position, (_name, _alias, (first, last)) in enumerate(
-                            layout.aliases
-                        )
-                        if position not in retired
-                    ]
-                    edits.append(
-                        m.Infra.SourceRewrite(
-                            start=layout.aliases[0][2][0],
-                            end=layout.aliases[-1][2][1],
-                            text=", ".join(kept),
-                        )
-                    )
+                    edits.extend(self._alias_removals(layout, retired))
                 elif start in suites:
                     edits.append(
                         m.Infra.SourceRewrite(start=start, end=end, text="pass")
                     )
                 else:
                     edits.append(self._statement_removal(start, end))
+            return edits
+
+        def _alias_removals(
+            self,
+            layout: p.Infra.RopeSourceImportLayout,
+            retired: Container[int],
+        ) -> Sequence[m.Infra.SourceRewrite]:
+            """Remove each retired alias with its own separator and comment.
+
+            An alias before the last surviving one leaves up to the next alias.
+            An alias after it leaves with its trailing comma, or its whole line
+            with its comment; without a trailing comma, the surviving alias
+            loses only its separating comma. Surviving comments stay.
+
+            Returns:
+                One removal per retired alias, plus the separating comma.
+
+            """
+            source = self.original.source_code
+            lines = self.original.lines
+            spans = [span for _name, _alias, span in layout.aliases]
+            last_kept = max(
+                position for position in range(len(spans)) if position not in retired
+            )
+            edits: list[m.Infra.SourceRewrite] = []
+            for position in (item for item in range(len(spans)) if item in retired):
+                start, end = spans[position]
+                if position < last_kept:
+                    edits.append(
+                        m.Infra.SourceRewrite(
+                            start=start, end=spans[position + 1][0], text=""
+                        )
+                    )
+                    continue
+                rest = source[end:]
+                padding = len(rest) - len(rest.lstrip(" \t"))
+                tail = end + padding + 1 if rest[padding:].startswith(",") else end
+                line = lines.get_line_number(start)
+                head = lines.get_line_start(line)
+                close = lines.get_line_end(line)
+                if not source[head:start].strip() and (
+                    not source[tail:close].strip()
+                    or source[tail:close].lstrip().startswith("#")
+                ):
+                    start, tail = head, min(close + 1, len(source))
+                edits.append(m.Infra.SourceRewrite(start=start, end=tail, text=""))
+            final = source[spans[-1][1] :].lstrip(" \t")
+            if last_kept < len(spans) - 1 and not final.startswith(","):
+                comma = source.index(",", spans[last_kept][1])
+                edits.append(m.Infra.SourceRewrite(start=comma, end=comma + 1, text=""))
             return edits
 
         def _code_start(self, statement: p.Infra.LogicalStatement) -> int:
@@ -798,15 +842,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             for position, statement in enumerate(ordered):
                 if self._code_start(statement) not in emptied or not statement.indent:
                     continue
-                low = position
-                while low > 0 and ordered[low - 1].indent >= statement.indent:
-                    low -= 1
-                high = position
-                while (
-                    high + 1 < len(ordered)
-                    and ordered[high + 1].indent >= statement.indent
-                ):
-                    high += 1
+                low, high = self._suite_bounds(ordered, position)
                 suite = ordered[low : high + 1]
                 starts = {
                     self._code_start(item)
@@ -821,6 +857,25 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                     guards.add((self._code_start(header), suite[-1].end_offset))
                 elected.add(min(starts))
             return elected, guards
+
+        @staticmethod
+        def _suite_bounds(
+            ordered: Sequence[p.Infra.LogicalStatement], position: int
+        ) -> tuple[int, int]:
+            """Return the first and last statement of one statement's suite.
+
+            Returns:
+                The inclusive bounds of the statements at or below its depth.
+
+            """
+            indent = ordered[position].indent
+            low = position
+            while low > 0 and ordered[low - 1].indent >= indent:
+                low -= 1
+            high = position
+            while high + 1 < len(ordered) and ordered[high + 1].indent >= indent:
+                high += 1
+            return low, high
 
         @staticmethod
         def _sole_branch_guard(
@@ -847,6 +902,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         def _statement_removal(self, start: int, end: int) -> m.Infra.SourceRewrite:
             """Remove one statement, with its own line when it is alone on it.
 
+            A statement that is the one-line body of a compound header, as in
+            ``if c: import x``, becomes ``pass`` so the header keeps a body.
+
             Returns:
                 The removal rewrite.
 
@@ -855,6 +913,8 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             first = lines.get_line_start(lines.get_line_number(start))
             last = lines.get_line_end(lines.get_line_number(max(start, end - 1)))
             source = self.original.source_code
+            if source[first:start].rstrip().endswith(":"):
+                return m.Infra.SourceRewrite(start=start, end=end, text="pass")
             if source[first:start].strip() or source[end:last].strip():
                 return m.Infra.SourceRewrite(start=start, end=end, text="")
             return m.Infra.SourceRewrite(

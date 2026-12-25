@@ -159,3 +159,90 @@ class TestsFlextInfraClassNestingRetirements(TestsFlextInfraClassNestingSupport)
             eq=["11 15 11"],
         )
         tm.that(residue, eq={})
+
+    def _retire_compute(self, tmp_path: Path, reader: str) -> tuple[str, Path, Path]:
+        """Plan the nesting that retires ``compute`` from one reader module.
+
+        Returns:
+            The planned reader, its source root and the workspace root.
+
+        """
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        source_root = root / c.Infra.DEFAULT_SRC_DIR
+        package = source_root / "left"
+        tm.ok(u.Cli.ensure_dir(package))
+        sources: MutableMapping[Path, str] = {
+            package / "__init__.py": "",
+            package / "shared.py": (
+                "class Left:\n    pass\n\ndef compute() -> int:\n    return 11\n"
+            ),
+            source_root / "reader.py": reader,
+        }
+        for path, text in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(path, text))
+        updated, residue = self._plan(root, sources)
+        tm.that(residue, eq={})
+        planned = updated[source_root / "reader.py"]
+        compile(planned, "reader.py", "exec")
+        return planned, source_root, root
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_retired_alias_keeps_the_comment_of_the_alias_that_stays(
+        self, tmp_path: Path
+    ) -> None:
+        """Only the retired alias and its separator leave; kept comments stay."""
+        planned, _source_root, _root = self._retire_compute(
+            tmp_path,
+            "from left.shared import (\n"
+            "    Left,  # the origin stays\n"
+            "    compute as operation,  # the operation leaves\n"
+            ")\n\n\n"
+            "class Reader:\n"
+            "    @staticmethod\n"
+            "    def run() -> int:\n"
+            "        return operation() + len(Left.__name__)\n",
+        )
+        tm.that(planned, has="    Left,  # the origin stays\n)")
+        tm.that(planned, lacks="compute as")
+        tm.that(planned, lacks="the operation leaves")
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_retired_import_after_a_statement_on_its_line_keeps_the_statement(
+        self, tmp_path: Path
+    ) -> None:
+        """``a = 1; import x`` keeps ``a = 1`` when the import leaves."""
+        planned, source_root, root = self._retire_compute(
+            tmp_path,
+            "class Reader:\n"
+            "    @staticmethod\n"
+            "    def run() -> int:\n"
+            "        value = 1; from left.shared import compute\n"
+            "        return value\n",
+        )
+        tm.that(planned, lacks="import compute")
+        tm.ok(u.Cli.atomic_write_text_file(source_root / "reader.py", planned))
+        tm.that(
+            u.Tests.run_lazy_init_probe(
+                "from reader import Reader\nprint(Reader.run())",
+                python_paths=(str(source_root),),
+                cwd=root,
+            ),
+            eq=["1"],
+        )
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_retired_import_in_a_one_line_guard_never_leaves_it_empty(
+        self, tmp_path: Path
+    ) -> None:
+        """``if c: import x`` keeps a valid ``if`` once the import leaves."""
+        planned, _source_root, _root = self._retire_compute(
+            tmp_path,
+            "import sys\n\n\n"
+            "class Reader:\n"
+            "    @staticmethod\n"
+            "    def run() -> int:\n"
+            "        if sys.version_info >= (3, 13): from left.shared import compute\n"
+            "        return 1\n",
+        )
+        tm.that(planned, lacks="import compute")
+        tm.that(planned, has="        return 1\n")
