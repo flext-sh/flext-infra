@@ -39,14 +39,6 @@ from flext_infra._utilities._semantic_cutover import (
 class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
     """Render each domain operation as a call that imports its part."""
 
-    # How a call passes each kind of parameter, in the order a call lists them.
-    _ARGUMENT_FORMS: ClassVar[Mapping[str, str]] = {
-        "posonly": "{0}",
-        "positional": "{0}",
-        "vararg": "*{0}",
-        "kwonly": "{0}={0}",
-        "kwarg": "**{0}",
-    }
     # Decorators whose effect stays inside the part when the part is called.
     _PART_DECORATORS: ClassVar[AbstractSet[str]] = frozenset({
         "cache",
@@ -93,22 +85,18 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                 domain.relative_to(Path(project.root.real_path)).as_posix()
             )
         ).get_name()
-        authored = {item.get_name() for item in cls._functions(owner)}
-        groups = tuple(
-            scope.pyobject
-            for scope in module.get_scope().get_scopes()
-            if FlextInfraUtilitiesRopeRuntimeTypes.py_class(scope.pyobject)
-            and scope.pyobject is not owner
-            and any(
-                cls._operation_generated(item, package)
-                for item in cls._functions(scope.pyobject)
-            )
+        declared = tuple(
+            part for _path, part in cls.facade_component_declarations(project, domain)
         )
-        if authored and not (adopts or groups or cls._composes(owner, domain)):
+        called = cls._call_groups(owner, declared, package)
+        if called.failure:
+            return r[str].fail(f"{facade}: {called.error}")
+        authored = {item.get_name() for item in cls._functions(owner)}
+        if authored and not (adopts or called.value or cls._composes(owner, domain)):
             return r[str].ok(module.source_code)
         parts = tuple(
             part
-            for _path, part in cls.facade_component_declarations(project, domain)
+            for part in declared
             if FlextInfraUtilitiesDeclarationPayload.utility_namespace_declaration(
                 project, part
             )
@@ -146,7 +134,9 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             declaring = cls._declaring_scope(elected.value[name][1]).pyobject.get_name()
             members.setdefault(declaring, []).append(item.value[0])
         source = cls._with_groups(
-            cls._without_domain(module, owner, groups, domain), owner_name, members
+            cls._without_domain(module, owner, called.value, domain),
+            owner_name,
+            members,
         )
         return FlextInfraUtilitiesProtectedEditLinting.normalize_source(
             Path(project.root.real_path),
@@ -235,6 +225,42 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         )
 
     @classmethod
+    def _call_groups(
+        cls,
+        owner: p.Infra.RopeSourceClass,
+        parts: Sequence[p.Infra.RopeSourceClass],
+        package: str,
+    ) -> p.Result[tuple[p.Infra.RopeSourceClass, ...]]:
+        """Find the classes of calls a former run wrote beside the subfacade.
+
+        Returns:
+            Each class of calls, or the refusal of one that an author changed.
+
+        """
+        called = FlextInfraUtilitiesRopeImports.called_part
+        names = {f"_{part.get_name()}" for part in parts}
+        groups = tuple(
+            scope.pyobject
+            for scope in owner.get_module().get_scope().get_scopes()
+            if FlextInfraUtilitiesRopeRuntimeTypes.py_class(scope.pyobject)
+            and scope.pyobject is not owner
+            and (
+                scope.pyobject.get_name() in names
+                or any(called(item, package) for item in cls._functions(scope.pyobject))
+            )
+        )
+        mixed = ", ".join(
+            f"{group.get_name()}.{item.get_name()}"
+            for group in groups
+            for item in cls._functions(group)
+            if "overload" not in cls._decorators(item) and not called(item, package)
+        )
+        result_type = r[tuple[p.Infra.RopeSourceClass, ...]]
+        if mixed:
+            return result_type.fail(f"authored among generated calls: {mixed}")
+        return result_type.ok(groups)
+
+    @classmethod
     def _evaluated_names(cls, module: p.Infra.RopeSourceModule) -> AbstractSet[str]:
         """Name what Python evaluates while it defines the operations.
 
@@ -263,30 +289,6 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                     )
         return found
 
-    @staticmethod
-    def _operation_generated(
-        function: p.Infra.RopeSourceFunction, package: str
-    ) -> bool:
-        """Whether a method is an operation this renderer wrote.
-
-        Returns:
-            True when the body only imports one part and calls it.
-
-        """
-        module = function.get_module()
-        layouts = module.get_source_binding_index().import_layouts(
-            scope=function.get_scope()
-        )
-        if len(layouts) != 1 or layouts[0].module_name != package:
-            return False
-        body = module.source_code[
-            layouts[0].region[1] : module.lines.get_line_end(
-                function.get_scope().get_end()
-            )
-        ]
-        call = body.strip().removeprefix("return ")
-        return call.startswith(f"Part.{function.get_name()}(")
-
     @classmethod
     def _called_operation(cls, value: p.Infra.RopePyObject) -> p.Infra.RopePyObject:
         """Follow the generated calls of a nested subfacade to the operation.
@@ -303,9 +305,14 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                 .import_layouts(scope=value.get_scope())
             )
             package = layouts[0].module_name if len(layouts) == 1 else None
-            if package is None or not cls._operation_generated(value, package):
+            name = (
+                None
+                if package is None
+                else FlextInfraUtilitiesRopeImports.called_part(value, package)
+            )
+            if name is None:
                 break
-            part = value.get_scope().get_names()["Part"].get_object()
+            part = value.get_scope().get_names()[name].get_object()
             value = part.get_attributes()[value.get_name()].get_object()
         return value
 
@@ -601,21 +608,22 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         if contracts.failure:
             return result_type.fail(f"{label}: {contracts.error}")
         if any(
-            argument == "Part"
+            argument == "part"
             for _role, argument in cls._operation_parameters(function)
         ):
-            return result_type.fail(f"{label}: a parameter hides the imported Part")
+            return result_type.fail(f"{label}: a parameter hides the called part")
         *overloads, (signature, _imports) = contracts.value
         silent = signature.endswith(("-> None", "-> NoReturn"))
         stated = (
-            f'"""{cls._operation_documentation(documentation)}"""\n'
+            f"{cls._operation_documentation(documentation, silent=silent)}\n"
             if documentation
             else ""
         )
         body = indent(
-            f"{stated}from {package} import {part.get_name()} as Part\n\n"
+            f"{stated}from {package} import {part.get_name()}\n\n"
+            f"part = {part.get_name()}\n"
             f"{'' if silent else 'return '}"
-            f"Part.{name}({cls._arguments(function)})\n",
+            f"part.{name}({FlextInfraUtilitiesRopeImports.passed_arguments(function)})\n",
             "    ",
         )
         required = {
@@ -636,23 +644,31 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         ))
 
     @staticmethod
-    def _operation_documentation(documentation: str) -> str:
-        """State what the call returns; its part documents what it raises.
+    def _operation_documentation(documentation: str, *, silent: bool) -> str:
+        """Repeat the summary of an operation; its part keeps the rest.
+
+        The documentation law asks what a call returns unless the summary says
+        so, and a summary that fills its line needs a section below it: the call
+        then points to the part that documents it.
 
         Returns:
-            The docstring text, with quotes and backslashes escaped.
+            The docstring literal, raw when the summary holds a backslash.
 
         """
-        kept: list[str] = []
-        raising = False
-        for line in cleandoc(documentation).splitlines():
-            if line and not line[0].isspace():
-                raising = line == "Raises:"
-            if not raising:
-                kept.append("Returns:" if line == "Yields:" else line)
-        text = "\n".join(kept).strip().replace("\\", "\\\\")
-        text = text.replace('"""', '\\"\\"\\"')
-        return f"{text}\n\n" if "\n" in text else text
+        summary = cleandoc(documentation).partition("\n")[0]
+        quoted = '"""' in summary
+        prefix = "r" if "\\" in summary and not quoted else ""
+        if quoted:
+            summary = summary.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
+        stated = silent or summary.partition(" ")[0] in {"Return", "Returns"}
+        if stated and "\n" not in documentation.strip():
+            return f'{prefix}"""{summary}"""'
+        rest = (
+            "The part documents the rest."
+            if stated
+            else "Returns:\n    The result of the part."
+        )
+        return f'{prefix}"""{summary}\n\n{rest}\n\n"""'
 
     @classmethod
     def _operation_parameters(
@@ -665,23 +681,6 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
 
         """
         return function.get_parameter_layout()[function.get_kind() == "classmethod" :]
-
-    @classmethod
-    def _arguments(cls, function: p.Infra.RopeSourceFunction) -> str:
-        """Pass every parameter on under its own kind.
-
-        Returns:
-            The argument list of the call.
-
-        """
-        order = tuple(cls._ARGUMENT_FORMS)
-        return ", ".join(
-            cls._ARGUMENT_FORMS[role].format(argument)
-            for role, argument in sorted(
-                cls._operation_parameters(function),
-                key=lambda item: order.index(item[0]),
-            )
-        )
 
     @classmethod
     def _operation_contract(

@@ -166,7 +166,7 @@ class TestsFlextInfraFacadeOperations:
             "with U.sheet_open('a') as name:\n"
             "    assert name == 'a'\n"
             "assert (U.sheet_cell('a'), U.sheet_cell(2)) == ('a', 2)\n"
-            "assert U.sheet_write.__doc__ == 'Write one sheet.'\n",
+            "assert U.sheet_write.__doc__.startswith('Write one sheet.')\n",
             cwd=root,
         )
 
@@ -182,6 +182,67 @@ class TestsFlextInfraFacadeOperations:
                 eq=False,
             )
         tm.that({path: path.read_bytes() for path in root.rglob("*.py")}, eq=settled)
+
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "summary",
+        [
+            "Returned text of one sheet.",
+            "Return the text of one sheet.",
+            r"Match \d in one sheet.",
+        ],
+        ids=["returned", "return", "backslash"],
+    )
+    def test_a_call_repeats_the_summary_of_its_part(
+        self,
+        tmp_path: Path,
+        native_consumer: p.Tests.NativeConsumer,
+        summary: str,
+    ) -> None:
+        """The summary reads the same, and the documentation law accepts it."""
+        documented = _WRITER.replace(
+            '"""Write one sheet."""',
+            f'r"""{summary}\n\n        Returns:\n            Text.\n\n        """',
+        )
+        root, family = self._workspace(tmp_path, writer=documented)
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        native_consumer(
+            f"sys.path.insert(0, {str(family.parent.parent)!r})\n"
+            "from flext_sample.utilities import FlextSampleUtilities as U\n"
+            "text = U.sheet_write.__doc__\n"
+            f"assert text.partition('\\n')[0] == {summary!r}\n"
+            f"assert ('Returns:' in text) is {not summary.startswith('Return ')}\n",
+            cwd=root,
+        )
+
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("written", "edited"),
+        [
+            ("part.sheet_write(name)", "part.sheet_write(name).strip()"),
+            ("part.sheet_count(step", "1 + part.sheet_count(step"),
+        ],
+        ids=["only-method", "beside-others"],
+    )
+    def test_an_edited_call_is_refused(
+        self, tmp_path: Path, written: str, edited: str
+    ) -> None:
+        """The generator never drops what an author wrote among its calls."""
+        root, family = self._workspace(tmp_path)
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        facade = family / "sheet.py"
+        source = facade.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(source, has=written)
+        source = source.replace(written, edited)
+        facade.write_text(source, encoding=c.DEFAULT_ENCODING)
+        with (
+            FlextInfraRopeWorkspace.open_workspace(root) as rope,
+            FlextInfraTestRunner.nodes.raises(
+                e.OperationError, match="authored among generated calls"
+            ),
+        ):
+            FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
+        tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     def test_a_default_binds_at_runtime_what_an_annotation_only_named(
         self, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
@@ -321,10 +382,10 @@ class TestsFlextInfraFacadeOperations:
                 r"sheet_write.*reads \['_NAME'\], which only its module binds",
             ),
             (
-                _WRITER.replace("(name: str)", "(Part: str)").replace(
-                    "Decimal(name)", "Decimal(Part)"
+                _WRITER.replace("(name: str)", "(part: str)").replace(
+                    "Decimal(name)", "Decimal(part)"
                 ),
-                r"sheet_write: a parameter hides the imported Part",
+                r"sheet_write: a parameter hides the called part",
             ),
             (
                 _WRITER.replace(

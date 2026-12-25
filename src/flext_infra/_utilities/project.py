@@ -29,14 +29,15 @@ class _FlextInfraUtilitiesProjectDiscoveryCandidates:
         """Elect candidates and exclusions from one current Git declaration read.
 
         Returns:
-            The root and participating projects declared by its own ``.gitmodules``.
+            The result of the part.
 
         """
         from flext_infra._utilities._project import (
-            FlextInfraUtilitiesProjectDiscoveryCandidates as Part,
+            FlextInfraUtilitiesProjectDiscoveryCandidates,
         )
 
-        return Part.discover_project_candidates(
+        part = FlextInfraUtilitiesProjectDiscoveryCandidates
+        return part.discover_project_candidates(
             repository_root,
             scan_dirs=scan_dirs,
             declarations=declarations,
@@ -47,19 +48,16 @@ class _FlextInfraUtilitiesProjectDiscoveryCandidates:
     def governed_checkout_roots(repository_root: Path) -> p.Result[tuple[Path, ...]]:
         """Admit every governed checkout before a workspace operation has effects.
 
-        Unlike source discovery, this inventory retains non-Python and missing
-        declarations. A missing or foreign checkout is a failure, never an
-        omitted operation target.
-
         Returns:
-            The physical root and declared members in their original order.
+            The result of the part.
 
         """
         from flext_infra._utilities._project import (
-            FlextInfraUtilitiesProjectDiscoveryCandidates as Part,
+            FlextInfraUtilitiesProjectDiscoveryCandidates,
         )
 
-        return Part.governed_checkout_roots(repository_root)
+        part = FlextInfraUtilitiesProjectDiscoveryCandidates
+        return part.governed_checkout_roots(repository_root)
 
     @staticmethod
     def repository_nonparticipant_paths(
@@ -71,14 +69,15 @@ class _FlextInfraUtilitiesProjectDiscoveryCandidates:
         """Derive exclusions from this invocation's Git declarations, never a cache.
 
         Returns:
-            Every explicitly unmanaged Git submodule path.
+            The result of the part.
 
         """
         from flext_infra._utilities._project import (
-            FlextInfraUtilitiesProjectDiscoveryCandidates as Part,
+            FlextInfraUtilitiesProjectDiscoveryCandidates,
         )
 
-        return Part.repository_nonparticipant_paths(
+        part = FlextInfraUtilitiesProjectDiscoveryCandidates
+        return part.repository_nonparticipant_paths(
             repository_root, declarations=declarations, source_project=source_project
         )
 
@@ -90,14 +89,15 @@ class _FlextInfraUtilitiesProjectDiscoveryCandidates:
         """Retain declared roots, including missing checkouts, in discovery order.
 
         Returns:
-            The declared roots in discovery order.
+            The result of the part.
 
         """
         from flext_infra._utilities._project import (
-            FlextInfraUtilitiesProjectDiscoveryCandidates as Part,
+            FlextInfraUtilitiesProjectDiscoveryCandidates,
         )
 
-        return Part.repository_operation_targets(root, scope)
+        part = FlextInfraUtilitiesProjectDiscoveryCandidates
+        return part.repository_operation_targets(root, scope)
 
 
 class _FlextInfraUtilitiesProjectDiscoveryShape:
@@ -112,15 +112,15 @@ class _FlextInfraUtilitiesProjectDiscoveryShape:
         """Derive governance from native dependencies and managed composition.
 
         Returns:
-            FLEXT governance for a consuming project or composed workspace;
-            ordinary internal governance when neither fact is present.
+            The result of the part.
 
         """
         from flext_infra._utilities._project import (
-            FlextInfraUtilitiesProjectDiscoveryShape as Part,
+            FlextInfraUtilitiesProjectDiscoveryShape,
         )
 
-        return Part.detected_project_kind(
+        part = FlextInfraUtilitiesProjectDiscoveryShape
+        return part.detected_project_kind(
             repository_root, source_project=source_project
         )
 
@@ -128,20 +128,15 @@ class _FlextInfraUtilitiesProjectDiscoveryShape:
     def is_linked_worktree(path: Path) -> bool:
         """Return whether a checkout is a linked worktree, never a project root.
 
-        A linked worktree shares one repository's storage with its primary
-        checkout, so Git reports distinct worktree and common directories for
-        it. A directory outside Git, or a primary checkout (a submodule
-        included), reports one directory and remains a project candidate.
-
-        Returns:
-            Whether Git reports this checkout as a linked worktree.
+        The part documents the rest.
 
         """
         from flext_infra._utilities._project import (
-            FlextInfraUtilitiesProjectDiscoveryShape as Part,
+            FlextInfraUtilitiesProjectDiscoveryShape,
         )
 
-        return Part.is_linked_worktree(path)
+        part = FlextInfraUtilitiesProjectDiscoveryShape
+        return part.is_linked_worktree(path)
 
     @staticmethod
     def is_nonparticipant(
@@ -151,15 +146,15 @@ class _FlextInfraUtilitiesProjectDiscoveryShape:
     ) -> bool:
         """Return whether one candidate lies under a declared non-participant.
 
-        Returns:
-            Whether the candidate is excluded by the current declaration.
+        The part documents the rest.
 
         """
         from flext_infra._utilities._project import (
-            FlextInfraUtilitiesProjectDiscoveryShape as Part,
+            FlextInfraUtilitiesProjectDiscoveryShape,
         )
 
-        return Part.is_nonparticipant(candidate, repository_root, nonparticipants)
+        part = FlextInfraUtilitiesProjectDiscoveryShape
+        return part.is_nonparticipant(candidate, repository_root, nonparticipants)
 
 
 class FlextInfraUtilitiesProject(

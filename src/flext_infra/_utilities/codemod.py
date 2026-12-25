@@ -22,51 +22,46 @@ class _FlextInfraUtilitiesCodemodImportLawRules:
     def codemod_import_cycle_issues(root: Path) -> tuple[p.Infra.Issue, ...]:
         """Report every module the runtime import graph places in a cycle.
 
-        The cycle is a whole-graph verdict over each governed project's
-        module-level imports (ENFORCE-006): one issue per member module names
-        the complete cycle, so mod and check block on the same graph.
-
         Returns:
-            One blocking issue per module of every runtime import cycle.
+            The result of the part.
 
         """
         from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodImportLawRules as Part,
+            FlextInfraUtilitiesCodemodImportLawRules,
         )
 
-        return Part.codemod_import_cycle_issues(root)
+        part = FlextInfraUtilitiesCodemodImportLawRules
+        return part.codemod_import_cycle_issues(root)
 
     @staticmethod
     def codemod_import_law_issues(root: Path) -> tuple[p.Infra.Issue, ...]:
         """Report every whole-project import-law verdict.
 
         Returns:
-            The import cycles followed by the service isolation findings.
+            The result of the part.
 
         """
         from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodImportLawRules as Part,
+            FlextInfraUtilitiesCodemodImportLawRules,
         )
 
-        return Part.codemod_import_law_issues(root)
+        part = FlextInfraUtilitiesCodemodImportLawRules
+        return part.codemod_import_law_issues(root)
 
     @staticmethod
     def codemod_service_isolation_issues(root: Path) -> tuple[p.Infra.Issue, ...]:
         """Report services and tests that import outside the isolation law.
 
-        A service imports settings, config, base, the facade families and
-        letters, public FLEXT roots and the standard library; a test adds the
-        project's api and cli. ``x.py`` and ``_x/`` are one service.
-
         Returns:
-            One issue per forbidden import and per stale pending entry.
+            The result of the part.
 
         """
         from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodImportLawRules as Part,
+            FlextInfraUtilitiesCodemodImportLawRules,
         )
 
-        return Part.codemod_service_isolation_issues(root)
+        part = FlextInfraUtilitiesCodemodImportLawRules
+        return part.codemod_service_isolation_issues(root)
 
 
 class _FlextInfraUtilitiesCodemodNativePackage:
@@ -77,14 +72,15 @@ class _FlextInfraUtilitiesCodemodNativePackage:
         """Match a captured identifier that is exactly one of ``names``.
 
         Returns:
-            A native ``regex`` rule, or the never-matching rule for no names.
+            The result of the part.
 
         """
         from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodNativePackage as Part,
+            FlextInfraUtilitiesCodemodNativePackage,
         )
 
-        return Part.codemod_exact_names_rule(names)
+        part = FlextInfraUtilitiesCodemodNativePackage
+        return part.codemod_exact_names_rule(names)
 
     @staticmethod
     def codemod_facade_packages(
@@ -92,19 +88,16 @@ class _FlextInfraUtilitiesCodemodNativePackage:
     ) -> t.StrTuple:
         """The own package and every imported package publishing facade aliases.
 
-        A package whose generated lazy exports publish runtime aliases is a
-        FLEXT facade package wherever it is installed, the same verdict the
-        import law reaches; any other imported package is a library.
-
         Returns:
-            The sorted facade package names the project reaches.
+            The result of the part.
 
         """
         from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodNativePackage as Part,
+            FlextInfraUtilitiesCodemodNativePackage,
         )
 
-        return Part.codemod_facade_packages(snapshot, project)
+        part = FlextInfraUtilitiesCodemodNativePackage
+        return part.codemod_facade_packages(snapshot, project)
 
     @staticmethod
     def codemod_imported_top_modules(
@@ -113,14 +106,15 @@ class _FlextInfraUtilitiesCodemodNativePackage:
         """Top-level packages the project's modules import absolutely.
 
         Returns:
-            The sorted distinct top-level module names.
+            The result of the part.
 
         """
         from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodNativePackage as Part,
+            FlextInfraUtilitiesCodemodNativePackage,
         )
 
-        return Part.codemod_imported_top_modules(snapshot, project)
+        part = FlextInfraUtilitiesCodemodNativePackage
+        return part.codemod_imported_top_modules(snapshot, project)
 
     @staticmethod
     def codemod_provider_aliases(
@@ -130,14 +124,15 @@ class _FlextInfraUtilitiesCodemodNativePackage:
         """Read the package's declared runtime aliases through the native source.
 
         Returns:
-            Its one-letter lazy aliases, without package execution.
+            The result of the part.
 
         """
         from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodNativePackage as Part,
+            FlextInfraUtilitiesCodemodNativePackage,
         )
 
-        return Part.codemod_provider_aliases(snapshot, package)
+        part = FlextInfraUtilitiesCodemodNativePackage
+        return part.codemod_provider_aliases(snapshot, package)
 
 
 class _FlextInfraUtilitiesCodemodProject:
@@ -151,17 +146,14 @@ class _FlextInfraUtilitiesCodemodProject:
     ) -> tuple[p.Infra.RopeScope, ...]:
         """Select direct class declarations retaining their final native binding.
 
-        Required names filter native scopes before resolving any binding object.
-
         Returns:
-            Class scopes owned and still published under their declaring name.
+            The result of the part.
 
         """
-        from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodProject as Part,
-        )
+        from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodProject
 
-        return Part.declared_class_scopes(scope, names=names)
+        part = FlextInfraUtilitiesCodemodProject
+        return part.declared_class_scopes(scope, names=names)
 
     @staticmethod
     def project_import_graph(
@@ -169,24 +161,13 @@ class _FlextInfraUtilitiesCodemodProject:
     ) -> tuple[Mapping[str, frozenset[str]], Mapping[Path, str]]:
         """Return the runtime import graph and the module name of each file.
 
-        Edges come from Rope's module-level import table, which leaves
-        ``if TYPE_CHECKING:`` imports and function-local imports out: only
-        imports that run when the module loads can form a cycle. Each target
-        is truncated to the longest module the project defines.
-
-        Live nodes use the workspace indexer's governed inventory, not Rope's
-        recursive checkout enumeration. Declared members retain their import
-        roots; unrelated checkouts and managed projections are not graph nodes.
-
-        Returns:
-            The runtime import graph and the module name of each file.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodProject as Part,
-        )
+        from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodProject
 
-        return Part.project_import_graph(root)
+        part = FlextInfraUtilitiesCodemodProject
+        return part.project_import_graph(root)
 
 
 class _FlextInfraUtilitiesCodemodRulesDistributions:
@@ -196,20 +177,16 @@ class _FlextInfraUtilitiesCodemodRulesDistributions:
     def codemod_runtime_distributions(root: Path) -> Mapping[str, t.StrTuple]:
         """Map import packages to the distributions of the project's own runtime.
 
-        Installed metadata is a fact of the TARGET repository's runtime, the
-        same observation its runtime closure reads; the invoking interpreter
-        is never read. A project declaring no runtime requirement installs no
-        distribution of its own, so nothing is observed.
-
         Returns:
-            The import packages and the distributions providing each.
+            The result of the part.
 
         """
         from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodRulesDistributions as Part,
+            FlextInfraUtilitiesCodemodRulesDistributions,
         )
 
-        return Part.codemod_runtime_distributions(root)
+        part = FlextInfraUtilitiesCodemodRulesDistributions
+        return part.codemod_runtime_distributions(root)
 
     @staticmethod
     def codemod_target_environment(
@@ -217,25 +194,16 @@ class _FlextInfraUtilitiesCodemodRulesDistributions:
     ) -> p.Result[p.Infra.PythonEnvironmentObservation]:
         """Observe the TARGET repository's own provisioned Python environment.
 
-        The rule plan of a repository is elected against that repository's
-        runtime (``runtime_environment_dir``), never against the invoking
-        interpreter: a consumer's runtime distributions live only in the
-        consumer's environment. The target interpreter reports its own
-        ``sys.path`` (editable ``.pth`` entries included) and import-package
-        owners, once per environment: attached members share the workspace
-        environment, so the interpreter is probed once for all of them.
-
         Returns:
-            The target observation, or the first failure: an unprovisioned
-            target environment, a failed interpreter probe, or a foreign
-            reported prefix.
+            The result of the part.
 
         """
         from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodRulesDistributions as Part,
+            FlextInfraUtilitiesCodemodRulesDistributions,
         )
 
-        return Part.codemod_target_environment(root)
+        part = FlextInfraUtilitiesCodemodRulesDistributions
+        return part.codemod_target_environment(root)
 
     @staticmethod
     def project_requirements(
@@ -244,14 +212,15 @@ class _FlextInfraUtilitiesCodemodRulesDistributions:
         """Read the name and the runtime requirements a project declares.
 
         Returns:
-            The project name and its requirements, or the manifest failure.
+            The result of the part.
 
         """
         from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodRulesDistributions as Part,
+            FlextInfraUtilitiesCodemodRulesDistributions,
         )
 
-        return Part.project_requirements(root)
+        part = FlextInfraUtilitiesCodemodRulesDistributions
+        return part.project_requirements(root)
 
 
 class _FlextInfraUtilitiesCodemodTypeSetRules:
@@ -261,21 +230,15 @@ class _FlextInfraUtilitiesCodemodTypeSetRules:
     def codemod_compat_marker(klass: type, name: str) -> str | None:
         """Return the compat message a class attribute's annotation carries.
 
-        The marker is the stdlib PEP 702 decorator used as ``Annotated``
-        metadata (``Annotated[ClassVar[...], warnings.deprecated("compat: ...")]``),
-        read from the attribute's own annotation source. A class implemented
-        in C (``type``, reached through a metaclass) exposes
-        ``__annotations__`` as a descriptor and declares no annotation source.
-
-        Returns:
-            The marker message, or ``None`` for an unmarked attribute.
+        The part documents the rest.
 
         """
         from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodTypeSetRules as Part,
+            FlextInfraUtilitiesCodemodTypeSetRules,
         )
 
-        return Part.codemod_compat_marker(klass, name)
+        part = FlextInfraUtilitiesCodemodTypeSetRules
+        return part.codemod_compat_marker(klass, name)
 
     @staticmethod
     def codemod_compat_rules(
@@ -283,22 +246,16 @@ class _FlextInfraUtilitiesCodemodTypeSetRules:
     ) -> Mapping[str, t.JsonMapping]:
         """Render the rule that fails and rewires reads of compat-marked names.
 
-        Every attribute of any facade letter whose annotation carries the
-        stdlib compat marker contributes one rewriter from its facade path to
-        the new path its marker names (``u.Field`` -> ``m.Field``, for
-        example); one rule covers every letter. The declaration is never matched, only
-        reads are, so the marked alias survives until its last reader is gone.
-
         Returns:
-            The single native rule document keyed by its rule id, or nothing
-            when no facade marks a name.
+            The result of the part.
 
         """
         from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodTypeSetRules as Part,
+            FlextInfraUtilitiesCodemodTypeSetRules,
         )
 
-        return Part.codemod_compat_rules(snapshot, project)
+        part = FlextInfraUtilitiesCodemodTypeSetRules
+        return part.codemod_compat_rules(snapshot, project)
 
     @staticmethod
     def codemod_type_set_rules(
@@ -307,15 +264,15 @@ class _FlextInfraUtilitiesCodemodTypeSetRules:
         """Render the type-set rule of the project's constants facade.
 
         Returns:
-            The single native rule document keyed by its rule id, or nothing
-            when the facade declares no rewirable type set.
+            The result of the part.
 
         """
         from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodTypeSetRules as Part,
+            FlextInfraUtilitiesCodemodTypeSetRules,
         )
 
-        return Part.codemod_type_set_rules(snapshot, project)
+        part = FlextInfraUtilitiesCodemodTypeSetRules
+        return part.codemod_type_set_rules(snapshot, project)
 
 
 class FlextInfraUtilitiesCodemod(

@@ -32,37 +32,37 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
     def assignment_target_names(node: p.AttributeProbe) -> Sequence[str]:
         """Return direct assignment target names represented by one AST node.
 
-        Returns:
-            Direct assignment target names represented by one AST node.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.assignment_target_names(node)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.assignment_target_names(node)
 
     @staticmethod
     def line_col_range(node: p.AttributeProbe) -> tuple[int, int, int, int] | None:
         """Return ``(lineno, col_offset, end_lineno, end_col_offset)`` for an AST node.
 
-        Returns:
-            ``(lineno, col_offset, end_lineno, end_col_offset)`` for an AST node.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.line_col_range(node)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.line_col_range(node)
 
     @staticmethod
     def local_name(pyname: t.Infra.RopePyName, resource: t.Infra.RopeResource) -> bool:
         """Return whether one Rope name is defined in ``resource``.
 
-        Returns:
-            Whether one Rope name is defined in ``resource``.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.local_name(pyname, resource)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.local_name(pyname, resource)
 
     @staticmethod
     def module_level_node(
@@ -71,28 +71,25 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
     ) -> bool:
         """Return True when ``node`` is a direct child of the module body.
 
-        Walks the parent chain; a node nested inside any ClassDef/FunctionDef is
-        NOT module-level. Shared SSOT for placement detectors.
-
-        Returns:
-            True when ``node`` is a direct child of the module body.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.module_level_node(node, parent_map)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.module_level_node(node, parent_map)
 
     @staticmethod
     def name_of(node: p.AttributeProbe) -> str:
         """Return ``node.id`` (Name) or ``node.attr`` (Attribute) or ``""``.
 
-        Returns:
-            ``node.id`` (Name) or ``node.attr`` (Attribute) or ``""``.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.name_of(node)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.name_of(node)
 
     @staticmethod
     def node_span_offsets(
@@ -102,28 +99,26 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
         """Resolve one AST node's start and end character offsets in source.
 
         Returns:
-            The start and end character offsets, or ``None`` without a span.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.node_span_offsets(source, node)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.node_span_offsets(source, node)
 
     @staticmethod
     def parse_string_module(source: str) -> t.Infra.RopeSourceModule:
         """Parse ``source`` to a rope ``PyModule`` via a shared parsing project.
 
-        Uses rope's ``libutils.get_string_module`` so callers don't need to
-        manage temporary files. Parse failures raise; rope contract failures
-        escape — the function never returns ``None``.
-
         Returns:
-            The resulting ``t.Infra.RopeSourceModule``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.parse_string_module(source)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.parse_string_module(source)
 
     @staticmethod
     def resource_cache_key(
@@ -133,36 +128,38 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
         """Key export facts by authenticated source, not physical timestamps.
 
         Returns:
-            The project, resource path, and authenticated source digest.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.resource_cache_key(rope_project, resource)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.resource_cache_key(rope_project, resource)
 
     @staticmethod
     def statement_target_names(statement: t.Infra.RopeAstNode) -> list[str]:
         """Extract target names from an Assign/AnnAssign/PEP-695 TypeAlias.
 
         Returns:
-            The resulting ``list[str]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.statement_target_names(statement)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.statement_target_names(statement)
 
     @staticmethod
     def walk_ast_nodes(root: t.Infra.RopeAstNode) -> Sequence[t.Infra.RopeAstNode]:
         """Return every AST node reachable from ``root``, ``root`` included.
 
-        Returns:
-            Every AST node reachable from ``root``, ``root`` included.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.walk_ast_nodes(root)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.walk_ast_nodes(root)
 
 
 class _FlextInfraUtilitiesRopeAnalysisExports:
@@ -175,12 +172,13 @@ class _FlextInfraUtilitiesRopeAnalysisExports:
         """Pair native direct assignment declarations with their following strings.
 
         Returns:
-            Assignment names followed by a string-literal expression (rope-parsed).
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.assignment_docstrings_source(source_module)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.assignment_docstrings_source(source_module)
 
     @staticmethod
     def main_guard_entry_names(
@@ -188,17 +186,13 @@ class _FlextInfraUtilitiesRopeAnalysisExports:
     ) -> frozenset[str]:
         """Return every name called inside an ``if __name__ == "__main__"`` guard.
 
-        A script entry point is executed by the guard, never by an
-        in-repository caller, so a zero reference count never makes it a
-        removal candidate.
-
-        Returns:
-            Every called name inside a main-guard region.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.main_guard_entry_names(module)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.main_guard_entry_names(module)
 
     @staticmethod
     def module_export_names_source(
@@ -208,13 +202,13 @@ class _FlextInfraUtilitiesRopeAnalysisExports:
     ) -> Sequence[str]:
         """Return module-local exports from one parsed source snapshot.
 
-        Returns:
-            Module-local exports from one parsed source snapshot.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.module_export_names_source(
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.module_export_names_source(
             source_module, export_options=export_options
         )
 
@@ -224,13 +218,13 @@ class _FlextInfraUtilitiesRopeAnalysisExports:
     ) -> Sequence[str]:
         """Return the explicit public ABI through the bound native module's DSL.
 
-        Returns:
-            The explicit public ABI declared by one module source.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.public_export_names_source(source_module)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.public_export_names_source(source_module)
 
 
 class _FlextInfraUtilitiesRopeAnalysisImportState:
@@ -244,12 +238,13 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
         """Resolve declared or missing local aliases through actual inheritance.
 
         Returns:
-            The resulting ``tuple[str, str] | None``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.declared_facade_owner(rope_project, resource)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.declared_facade_owner(rope_project, resource)
 
     @staticmethod
     def find_definition_offset(
@@ -259,13 +254,13 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
     ) -> int | None:
         """Return offset of symbol's definition via semantic analysis.
 
-        Returns:
-            Offset of symbol's definition via semantic analysis.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.find_definition_offset(rope_project, resource, symbol)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.find_definition_offset(rope_project, resource, symbol)
 
     @staticmethod
     def import_provider(
@@ -273,16 +268,14 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
     ) -> str:
         """Name the module or package that one ``from`` import reads.
 
-        An initializer is named by its package, so its first dot is itself.
-
         Returns:
-            The absolute provider, an empty name for a plain import, or the
-            relative spelling when it leaves the packages of the module.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.import_provider(module, layout)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.import_provider(module, layout)
 
     @staticmethod
     def inherited_facade_namespaces(
@@ -293,16 +286,14 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
     ) -> Sequence[str]:
         """Prove nested namespace inheritance by Rope scope and attribute identity.
 
-        Only source-defined ``PyClass`` bases declare lexical nested scopes.
-        Rope's builtin ``AbstractClass`` objects have attributes, not scopes.
-
         Returns:
-            The resulting ``Sequence[str]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.inherited_facade_namespaces(
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.inherited_facade_namespaces(
             rope_project, resource, class_name=class_name
         )
 
@@ -316,12 +307,13 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
         """Build semantic state from one resolved Rope module.
 
         Returns:
-            The resulting ``m.Infra.ModuleSemanticState``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.module_semantic_state_from_pymodule(
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.module_semantic_state_from_pymodule(
             rope_project=rope_project, resource=resource, pymodule=pymodule
         )
 
@@ -332,13 +324,13 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
     ) -> str:
         """Return the dotted package prefix for one Rope module.
 
-        Returns:
-            The dotted package prefix for one Rope module.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.package_name_for_module(module_name, resource)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.package_name_for_module(module_name, resource)
 
     @staticmethod
     def published_facade_owner(
@@ -347,13 +339,13 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
     ) -> tuple[str, str] | None:
         """Return only an existing class alias suitable for publication.
 
-        Returns:
-            Only an existing class alias suitable for publication.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.published_facade_owner(rope_project, resource)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.published_facade_owner(rope_project, resource)
 
     @staticmethod
     def resolve_class_bases(
@@ -363,13 +355,13 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
     ) -> Sequence[str]:
         """Return base class names for a given class in a module.
 
-        Returns:
-            Base class names for a given class in a module.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.resolve_class_bases(rope_project, resource, class_name)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.resolve_class_bases(rope_project, resource, class_name)
 
     @staticmethod
     def resolve_class_info(
@@ -378,13 +370,13 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
     ) -> Sequence[p.Infra.ClassInfo]:
         """Return ClassInfo (name, line, bases) for all classes in a module.
 
-        Returns:
-            ClassInfo (name, line, bases) for all classes in a module.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.resolve_class_info(rope_project, resource)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.resolve_class_info(rope_project, resource)
 
     @staticmethod
     def resolve_class_methods(
@@ -396,13 +388,13 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
     ) -> Mapping[str, str]:
         """Return the native callable role for each selected class method.
 
-        Returns:
-            Method names mapped to the SDK's function classification.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.resolve_class_methods(
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.resolve_class_methods(
             rope_project, resource, class_name, include_private=include_private
         )
 
@@ -413,13 +405,13 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
     ) -> Mapping[str, str]:
         """Return {local_name: declared import path} without resolving re-exports.
 
-        Returns:
-            {local_name: declared import path} without resolving re-exports.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.resolve_declared_module_imports(rope_project, resource)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.resolve_declared_module_imports(rope_project, resource)
 
     @staticmethod
     def resolve_import_module(
@@ -431,12 +423,13 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
         """Resolve one declared import to an absolute module name.
 
         Returns:
-            The resulting ``str``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.resolve_import_module(
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.resolve_import_module(
             current_package=current_package, module_name=module_name, level=level
         )
 
@@ -447,13 +440,13 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
     ) -> Sequence[str]:
         """Return names of all classes defined in a module.
 
-        Returns:
-            Names of all classes defined in a module.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.resolve_module_classes(rope_project, resource)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.resolve_module_classes(rope_project, resource)
 
     @staticmethod
     def resolve_module_semantic_state(
@@ -462,18 +455,13 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
     ) -> p.Infra.ModuleSemanticState:
         """Return local classes plus declared and semantic imports in one pass.
 
-        Uses rope's ``PyModule.get_attributes()`` for class discovery and
-        ``rope.refactor.importutils.get_module_imports`` for import-table
-        construction. Declared base counts from the module AST ensure Rope
-        has not silently omitted an unresolved superclass.
-
-        Returns:
-            Local classes plus declared and semantic imports in one pass.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.resolve_module_semantic_state(rope_project, resource)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.resolve_module_semantic_state(rope_project, resource)
 
     @staticmethod
     def resolve_semantic_module_imports(
@@ -482,29 +470,25 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
     ) -> Mapping[str, str]:
         """Return {local_name: fully_qualified_name} for all imports in a module.
 
-        Returns:
-            {local_name: fully_qualified_name} for all imports in a module.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.resolve_semantic_module_imports(rope_project, resource)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.resolve_semantic_module_imports(rope_project, resource)
 
     @staticmethod
     def superclass_name(superclass: p.AttributeProbe) -> str:
         """Return a class name from Rope classes or inferred class instances.
 
-        The ingress may hold any SDK semantic kind. Only a nominal Rope
-        class or an exact inferred-instance object may supply a class name.
-
-        Returns:
-            The SDK class name, resolving inferred instances through their
-            type.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.superclass_name(superclass)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.superclass_name(superclass)
 
 
 class _FlextInfraUtilitiesRopeAnalysisIntrospection:
@@ -517,13 +501,13 @@ class _FlextInfraUtilitiesRopeAnalysisIntrospection:
     ) -> Sequence[p.Infra.SymbolInfo]:
         """Return top-level symbols defined in one module through Rope metadata.
 
-        Returns:
-            Top-level symbols defined in one module through Rope metadata.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.resolve_module_symbols(rope_project, resource)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.resolve_module_symbols(rope_project, resource)
 
 
 class _FlextInfraUtilitiesRopeAnalysisSourceScan:
@@ -535,16 +519,14 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
     ) -> Sequence[t.Infra.AstStatement]:
         """Read metadata from the module or its single class-owned root.
 
-        A module declaration wins over class metadata; unrelated nested classes
-        never contribute package exports.
-
         Returns:
-            The statement list owning the explicit export declaration.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.export_declaration_body(module)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.export_declaration_body(module)
 
     @staticmethod
     def export_target_modules_source(
@@ -555,12 +537,13 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
         """Map exports → defining module via rope's parsed-source import table.
 
         Returns:
-            The resulting ``MutableMapping[str, str]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.export_target_modules_source(source, package_name, exports)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.export_target_modules_source(source, package_name, exports)
 
     @staticmethod
     def imported_symbol_binding_source(
@@ -572,13 +555,13 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
     ) -> tuple[str, str]:
         """Return ``(module, original_name)`` for one imported symbol binding.
 
-        Returns:
-            ``(module, original_name)`` for one imported symbol binding.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.imported_symbol_binding_source(
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.imported_symbol_binding_source(
             source,
             current_module=current_module,
             symbol_name=symbol_name,
@@ -589,13 +572,13 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
     def lazy_export_names_source(source: str) -> Sequence[str]:
         """Return the export names an initializer's ``_LAZY_IMPORTS`` literal declares.
 
-        Returns:
-            The declared export names, empty when the module installs no map.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.lazy_export_names_source(source)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.lazy_export_names_source(source)
 
     @staticmethod
     def lazy_import_mapping_source(
@@ -603,27 +586,26 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
     ) -> tuple[tuple[tuple[str, Sequence[str]], ...], Sequence[str]]:
         """Read elected installer targets, including immutable inline mappings.
 
-        Cache parsing by exact source content, not a path or filesystem timestamp.
-
         Returns:
-            Target modules and their export names, plus referenced map symbols.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.lazy_import_mapping_source(source)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.lazy_import_mapping_source(source)
 
     @staticmethod
     def lazy_public_exports_source(source: str) -> tuple[Sequence[str], str]:
         """Return lazy-loader public exports or the local symbol holding them.
 
-        Returns:
-            Lazy-loader public exports or the local symbol holding them.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.lazy_public_exports_source(source)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.lazy_public_exports_source(source)
 
     @staticmethod
     def literal_string_region(
@@ -632,24 +614,25 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
         """Decode a lexer-owned string only after native constant-shape proof.
 
         Returns:
-            The resulting ``str | None``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.literal_string_region(module, region)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.literal_string_region(module, region)
 
     @staticmethod
     def literal_string_sequence(node: t.Infra.RopeAstNode | None) -> Sequence[str]:
         """Return string entries from a parsed literal sequence node.
 
-        Returns:
-            String entries from a parsed literal sequence node.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.literal_string_sequence(node)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.literal_string_sequence(node)
 
     @staticmethod
     def mapping_entries_refs(
@@ -657,13 +640,13 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
     ) -> tuple[tuple[tuple[str, Sequence[str]], ...], Sequence[str]]:
         """Return literal mapping entries plus variable references.
 
-        Returns:
-            Literal mapping entries plus variable references.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.mapping_entries_refs(node)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.mapping_entries_refs(node)
 
     @staticmethod
     def module_assignment_strings_source(
@@ -671,17 +654,14 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
     ) -> Sequence[str]:
         """Read the effective declared strings from the native binding index.
 
-        The native reader elects the binding Python keeps: the last direct
-        assignment, extended by later literal ``+=`` statements, which is the
-        ``__all__`` a package's generated initializer publishes.
-
         Returns:
-            The declared strings, or an empty sequence when absent.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.module_assignment_strings_source(source_module, name)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.module_assignment_strings_source(source_module, name)
 
     @staticmethod
     def module_class_base_names(
@@ -690,12 +670,13 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
         """Read class names, declared bases and lines from the module tree.
 
         Returns:
-            Each class, its declared base spellings and line, nested included.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.module_class_base_names(module)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.module_class_base_names(module)
 
     @staticmethod
     def module_mapping_assignment_source(
@@ -705,13 +686,13 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
         """Collect mapping entries and referenced names from an assignment.
 
         Returns:
-            The resulting ``tuple[tuple[tuple[str, Sequence[str]], ...],
-                Sequence[str]]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.module_mapping_assignment_source(source, name)
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.module_mapping_assignment_source(source, name)
 
     @staticmethod
     def statement_declaration_names(
@@ -724,12 +705,13 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
         """Read native assignment/lazy-alias target names, including unpacking.
 
         Returns:
-            The resulting ``tuple[str, ...]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.statement_declaration_names(
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.statement_declaration_names(
             module,
             region,
             include_augmented=include_augmented,
@@ -751,21 +733,14 @@ class _FlextInfraUtilitiesRopeAnalysisWorkspace:
     ) -> p.Infra.RopeWorkspaceIndex:
         """Build a Rope workspace index as a view over the run snapshot's listing.
 
-        The root's own sources are elected unless explicit repository roots
-        bind a scoped query; members nested below the root keep their sources
-        in their own listing and stay importable through the Rope project, so
-        planning targets stay local to the called scope.
-        ``project`` lists through a planned view instead of the snapshot engine.
-        A previously elected index evolves only the supplied changed paths;
-        unchanged resources keep their native module-entry identities.
-
         Returns:
-            The resulting ``m.Infra.RopeWorkspaceIndex``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
-        return Part.index_rope_workspace(
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.index_rope_workspace(
             snapshot,
             repository_root,
             project=project,
@@ -782,12 +757,13 @@ class _FlextInfraUtilitiesRopeAst:
         """Narrow a rope-provided object to a native ``ast.AST`` node.
 
         Returns:
-            The resulting ``TypeGuard[ast.AST]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst
 
-        return Part.ast_node(obj)
+        part = FlextInfraUtilitiesRopeAst
+        return part.ast_node(obj)
 
     @staticmethod
     def ast_parent_map(
@@ -795,68 +771,63 @@ class _FlextInfraUtilitiesRopeAst:
     ) -> MutableMapping[int, ast.AST]:
         """Return a child-id -> parent map for the full AST reachable from ``root``.
 
-        The shared SSOT for parent lookups across every rope detector. The
-        walk visits native ``ast.AST`` nodes, so the map values keep that
-        exact vocabulary.
-
-        Returns:
-            A child-id -> parent map for the full AST reachable from ``root``.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst
 
-        return Part.ast_parent_map(root)
+        part = FlextInfraUtilitiesRopeAst
+        return part.ast_parent_map(root)
 
     @staticmethod
     def ast_type_alias_reads(tree: ast.Module) -> frozenset[str]:
         """Name what the ``type`` statements of a module read when evaluated.
 
-        An alias value is lazy, not typing-only: it resolves its names in the
-        module when ``__value__`` is read, so they need a runtime import.
-
         Returns:
-            The names the alias values resolve in their module.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst
 
-        return Part.ast_type_alias_reads(tree)
+        part = FlextInfraUtilitiesRopeAst
+        return part.ast_type_alias_reads(tree)
 
     @staticmethod
     def ensure_ast_node(obj: p.AttributeProbe) -> ast.AST:
         """Ensure an object is an AST node, narrowing the type.
 
         Returns:
-            The resulting ``ast.AST``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst
 
-        return Part.ensure_ast_node(obj)
+        part = FlextInfraUtilitiesRopeAst
+        return part.ensure_ast_node(obj)
 
     @staticmethod
     def name_offsets(source: str, name: str) -> tuple[int, ...]:
         """Return every complete NAME-token offset of ``name`` in ``source``.
 
-        Returns:
-            The absolute offsets where ``name`` is a complete identifier token.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst
 
-        return Part.name_offsets(source, name)
+        part = FlextInfraUtilitiesRopeAst
+        return part.name_offsets(source, name)
 
     @staticmethod
     def node_kind(node: p.AttributeProbe) -> str:
         """Return an AST node's class name (e.g. ``"AnnAssign"``) without importing ast.
 
-        Returns:
-            An AST node's class name (e.g. ``"AnnAssign"``) without importing ast.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst
 
-        return Part.node_kind(node)
+        part = FlextInfraUtilitiesRopeAst
+        return part.node_kind(node)
 
 
 class _FlextInfraUtilitiesRopeAstBindings:
@@ -867,14 +838,13 @@ class _FlextInfraUtilitiesRopeAstBindings:
         """Include match, exception, import, type-parameter and scope targets.
 
         Returns:
-            The resulting ``tuple[str, ...],``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeAstBindings as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAstBindings
 
-        return Part.bound_identifiers(node)
+        part = FlextInfraUtilitiesRopeAstBindings
+        return part.bound_identifiers(node)
 
 
 class _FlextInfraUtilitiesRopeClassMove:
@@ -889,24 +859,14 @@ class _FlextInfraUtilitiesRopeClassMove:
     ) -> Path:
         """Derive the family module that carries the declaring module's domain.
 
-        ADR-028 Decisions 3-4: every declaration lives in the family that owns
-        its kind, one nested class per module. The destination is the module of
-        ``family`` named after the declaring module (``_models/matchers.py``
-        relocates a typing to ``_typings/matchers.py``), inside the namespace
-        root that hosts the family directories: ``src/<package>`` for public
-        sources, the tier directory (``tests``, ``examples``, ``scripts``) for
-        every other tier. Both the directory and the family come from the
-        facade-family census, never from a list.
-
         Returns:
-            The family domain module path, existing or to be scaffolded.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeClassMove as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeClassMove
 
-        return Part.family_declaration_target_file(
+        part = FlextInfraUtilitiesRopeClassMove
+        return part.family_declaration_target_file(
             project_root=project_root, source_file=source_file, family=family
         )
 
@@ -915,14 +875,13 @@ class _FlextInfraUtilitiesRopeClassMove:
         """Move one top-level class or return its validated preview target.
 
         Returns:
-            The resulting ``Path``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeClassMove as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeClassMove
 
-        return Part.move_class(request)
+        part = FlextInfraUtilitiesRopeClassMove
+        return part.move_class(request)
 
     @staticmethod
     def plan_class_move(
@@ -933,14 +892,13 @@ class _FlextInfraUtilitiesRopeClassMove:
         """Preview one identity-preserving move inside a closed source inventory.
 
         Returns:
-            The resulting ``tuple[p.Infra.SemanticMigrationEdit, ...]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeClassMove as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeClassMove
 
-        return Part.plan_class_move(request, sources=sources)
+        part = FlextInfraUtilitiesRopeClassMove
+        return part.plan_class_move(request, sources=sources)
 
     @staticmethod
     def plan_module_move(
@@ -958,24 +916,14 @@ class _FlextInfraUtilitiesRopeClassMove:
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Plan a module relocation without creating its destination.
 
-        Native class relocation supplies reference edits. Complete module metadata
-        remains in the virtual destination; concrete create/delete effects belong
-        to the existing codegen publisher, never to Rope's mutable filesystem.
-        A directory retains the existing class-only contract. An explicit
-        ``destination_file`` relocates the complete module, including functions,
-        constants and type aliases, with native resource Rename and Move changes.
-        ``inputs`` holds the source texts and their physical witnesses, then the
-        plans of a candidate cohort when one exists, unpublished consumers included.
-
         Returns:
-            Authenticated file plans, or the original typed admission refusal.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeClassMove as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeClassMove
 
-        return Part.plan_module_move(
+        part = FlextInfraUtilitiesRopeClassMove
+        return part.plan_module_move(
             rope_project,
             source_file,
             destination_directory,
@@ -995,18 +943,14 @@ class _FlextInfraUtilitiesRopeCore:
     ) -> tuple[p.Infra.RopeProject, ...]:
         """Elect the repository projects that can bind one native declaration.
 
-        ``src/`` holds a repository's public namespaces; every other child of
-        the repository root is an internal tier whose dotted names denote that
-        repository's own modules only. Another repository resolves the same
-        dotted name inside its own tier, so it never binds this declaration.
-
         Returns:
-            The producer first, followed by every other project when public.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore
 
-        return Part.binding_projects(producer, projects, declaration)
+        part = FlextInfraUtilitiesRopeCore
+        return part.binding_projects(producer, projects, declaration)
 
     @staticmethod
     def import_project_roots(
@@ -1017,14 +961,13 @@ class _FlextInfraUtilitiesRopeCore:
         """Resolve the declared source graph containing one import consumer.
 
         Returns:
-            The containing workspace and its checked-out members, or the
-            standalone root. A declared submodule that is not checked out has
-            no source, so it is not a member.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore
 
-        return Part.import_project_roots(
+        part = FlextInfraUtilitiesRopeCore
+        return part.import_project_roots(
             source_root, include_consumers=include_consumers
         )
 
@@ -1033,12 +976,13 @@ class _FlextInfraUtilitiesRopeCore:
         """Create a project-scoped Rope session with no disk artifacts.
 
         Returns:
-            The resulting ``t.Infra.RopeProject``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore
 
-        return Part.init_rope_project(repository_root)
+        part = FlextInfraUtilitiesRopeCore
+        return part.init_rope_project(repository_root)
 
     @staticmethod
     def open_import_project(
@@ -1046,20 +990,14 @@ class _FlextInfraUtilitiesRopeCore:
     ) -> AbstractContextManager[t.Infra.RopeProject]:
         """Open the native project of the repository that owns ``source_root``.
 
-        One native project per repository (ADR-028 Decision 17): the project is
-        rooted at the owning repository, and every other repository of the
-        declared graph resolves through Rope's native ``python_path`` as a
-        provider. A workspace member, a separate workspace and a standalone
-        repository are opened the same way. Invalid workspace declarations
-        propagate from the declaration reader.
-
         Returns:
-            The owning repository's native project.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore
 
-        return Part.open_import_project(source_root)
+        part = FlextInfraUtilitiesRopeCore
+        return part.open_import_project(source_root)
 
     @staticmethod
     def open_project(
@@ -1072,12 +1010,13 @@ class _FlextInfraUtilitiesRopeCore:
         """Open one Rope project and always close it through the core boundary.
 
         Returns:
-            Each ``t.Infra.RopeProject``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore
 
-        return Part.open_project(
+        part = FlextInfraUtilitiesRopeCore
+        return part.open_project(
             repository_root,
             project_roots=project_roots,
             consumer_root=consumer_root,
@@ -1089,12 +1028,13 @@ class _FlextInfraUtilitiesRopeCore:
         """Require existing absolute checkouts before resolving production reads.
 
         Returns:
-            Acceptance or the consumer selection failure.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore
 
-        return Part.validate_consumer_roots(roots)
+        part = FlextInfraUtilitiesRopeCore
+        return part.validate_consumer_roots(roots)
 
     @staticmethod
     def workspace_overlay_project(
@@ -1106,17 +1046,14 @@ class _FlextInfraUtilitiesRopeCore:
     ) -> AbstractContextManager[p.Infra.RopeProject]:
         """Open the native source engine project that reads planned sources first.
 
-        The live project elects the source folders, extension modules and
-        Python path once; the returned project reads the declared plans before
-        the live tree through the same native resolver.
-
         Returns:
-            The overlaid native project.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore
 
-        return Part.workspace_overlay_project(
+        part = FlextInfraUtilitiesRopeCore
+        return part.workspace_overlay_project(
             root,
             project_roots,
             declared_files=declared_files,
@@ -1137,24 +1074,13 @@ class _FlextInfraUtilitiesRopeCorePyModule:
     ) -> int | None:
         """Return the absolute offset of one exact identifier token on a line.
 
-        Rope returns definition line numbers but not the column for many ``PyName``
-        variants. Using ``str.find(symbol)`` is incorrect because it can match a
-        substring inside another token or keyword, e.g. ``except ... as e``.
-        This helper resolves the first exact identifier token equal to ``symbol``
-        on the reported line for lexical callers. Inventory callers supply the
-        binding: candidate tokens are resolved by Rope and compared to that exact
-        binding. When a line also reads the same binding, Rope's source index
-        identifies its unique write; multiple writes remain ambiguous.
-
-        Returns:
-            The absolute offset of one exact identifier token on a line.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeCorePyModule as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCorePyModule
 
-        return Part.find_identifier_offset_in_lines(
+        part = FlextInfraUtilitiesRopeCorePyModule
+        return part.find_identifier_offset_in_lines(
             lines, line=line, symbol=symbol, pyname=pyname
         )
 
@@ -1165,38 +1091,27 @@ class _FlextInfraUtilitiesRopeCorePyModule:
     ) -> t.Infra.RopeSourceModule | None:
         """Elect a package's source initializer without executing it.
 
-        The project's module finder elects the package folder, searching the
-        project's source folders before its python path, and the initializer
-        is parsed through the project's own view.
-
         Returns:
-            The source initializer, or ``None`` when ``package`` is not a
-            package with an initializer on the project's search path.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeCorePyModule as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCorePyModule
 
-        return Part.package_initializer(rope_project, package)
+        part = FlextInfraUtilitiesRopeCorePyModule
+        return part.package_initializer(rope_project, package)
 
     @staticmethod
     def resolvable_module_resource(resource: t.Infra.RopeResource) -> bool:
         """Whether the resource can own a Python module for rope's resolver.
 
-        A plain data directory (no ``__init__.py``, no sibling source module)
-        owns no module: rope's ``find_module`` still reports it, and handing
-        it to ``resolve_pymodule`` would fail loud on a non-PyModule.
-
         Returns:
-            The resulting ``bool``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeCorePyModule as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCorePyModule
 
-        return Part.resolvable_module_resource(resource)
+        part = FlextInfraUtilitiesRopeCorePyModule
+        return part.resolvable_module_resource(resource)
 
     @staticmethod
     def resolve_module_imports(
@@ -1206,14 +1121,13 @@ class _FlextInfraUtilitiesRopeCorePyModule:
         """Resolve the module import table, raising when rope cannot build it.
 
         Returns:
-            The resulting ``t.Infra.RopeModuleImports``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeCorePyModule as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCorePyModule
 
-        return Part.resolve_module_imports(rope_project, resource)
+        part = FlextInfraUtilitiesRopeCorePyModule
+        return part.resolve_module_imports(rope_project, resource)
 
     @staticmethod
     @overload
@@ -1236,18 +1150,14 @@ class _FlextInfraUtilitiesRopeCorePyModule:
     ) -> t.Infra.RopeParsedModule:
         """Resolve modules and packages with Python's namespace precedence.
 
-        A sibling source module takes precedence over an uninitialized data
-        directory; an initialized package retains precedence over that module.
-
         Returns:
-            The resulting ``t.Infra.RopeParsedModule``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeCorePyModule as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCorePyModule
 
-        return Part.resolve_pymodule(rope_project, resource)
+        part = FlextInfraUtilitiesRopeCorePyModule
+        return part.resolve_pymodule(rope_project, resource)
 
 
 class _FlextInfraUtilitiesRopeCoreResources:
@@ -1265,14 +1175,13 @@ class _FlextInfraUtilitiesRopeCoreResources:
         """Resolve a Python source as a Rope resource, or None when skipped.
 
         Returns:
-            The resulting ``t.Infra.RopeFile | None``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeCoreResources as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCoreResources
 
-        return Part.fetch_python_resource(
+        part = FlextInfraUtilitiesRopeCoreResources
+        return part.fetch_python_resource(
             rope_project,
             file_path,
             skip_protected=skip_protected,
@@ -1286,20 +1195,13 @@ class _FlextInfraUtilitiesRopeCoreResources:
     ) -> Sequence[t.Infra.RopeFile]:
         """Return native Python resources from their project's source election.
 
-        Every yielded resource passed the ``file_resource`` predicate, so the
-        element contract is the file shape with content access, not the wider
-        file-or-folder resource. Authenticated projects elect scoped candidate
-        sources before constructing resources for unrelated directory entries.
-
-        Returns:
-            The project's elected native Python file resources.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeCoreResources as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCoreResources
 
-        return Part.python_resources(rope_project)
+        part = FlextInfraUtilitiesRopeCoreResources
+        return part.python_resources(rope_project)
 
     @staticmethod
     def resolve_resource_from_path(
@@ -1308,19 +1210,13 @@ class _FlextInfraUtilitiesRopeCoreResources:
     ) -> t.Infra.RopeFile | None:
         """Return rope File for a filesystem Path, or None if outside project.
 
-        ``None`` is the documented "unresolvable" outcome: the path sits
-        outside the project root or does not exist on disk. Rope failures
-        (resource/type contract bugs) are never converted; they escape.
-
-        Returns:
-            Rope File for a filesystem Path, or None if outside project.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeCoreResources as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCoreResources
 
-        return Part.resolve_resource_from_path(rope_project, file_path)
+        part = FlextInfraUtilitiesRopeCoreResources
+        return part.resolve_resource_from_path(rope_project, file_path)
 
     @staticmethod
     def resource_file_path(
@@ -1330,14 +1226,13 @@ class _FlextInfraUtilitiesRopeCoreResources:
         """Resolve one Rope resource back to an absolute filesystem path.
 
         Returns:
-            The resulting ``Path | None``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeCoreResources as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCoreResources
 
-        return Part.resource_file_path(rope_project, resource)
+        part = FlextInfraUtilitiesRopeCoreResources
+        return part.resource_file_path(rope_project, resource)
 
 
 class _FlextInfraUtilitiesRopeHelpers:
@@ -1352,25 +1247,25 @@ class _FlextInfraUtilitiesRopeHelpers:
     ) -> str | None:
         """Return the top-level def/class block named ``name``, decorators included.
 
-        Returns:
-            The full top-level def/class block named ``name``, decorators included.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeHelpers as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeHelpers
 
-        return Part.extract_definition(source, name, kind=kind)
+        part = FlextInfraUtilitiesRopeHelpers
+        return part.extract_definition(source, name, kind=kind)
 
     @staticmethod
     def statement_line_span(statement: ast.stmt) -> tuple[int, int]:
         """Return the 1-based inclusive line span of one statement, decorators included.
 
-        Returns:
-            The 1-based inclusive line span of one statement, decorators included.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeHelpers as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeHelpers
 
-        return Part.statement_line_span(statement)
+        part = FlextInfraUtilitiesRopeHelpers
+        return part.statement_line_span(statement)
 
     @staticmethod
     def top_level_definition_span(
@@ -1381,13 +1276,13 @@ class _FlextInfraUtilitiesRopeHelpers:
     ) -> tuple[int, int] | None:
         """Return the line span of the top-level ``kind`` definition named ``name``.
 
-        Returns:
-            The line span of the top-level ``kind`` definition named ``name``.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeHelpers as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeHelpers
 
-        return Part.top_level_definition_span(source, name, kind=kind)
+        part = FlextInfraUtilitiesRopeHelpers
+        return part.top_level_definition_span(source, name, kind=kind)
 
 
 class _FlextInfraUtilitiesRopeImports:
@@ -1405,12 +1300,13 @@ class _FlextInfraUtilitiesRopeImports:
         """Add ``from <module> import <names>`` using rope's ImportOrganizer.
 
         Returns:
-            The resulting ``str | None``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.add_import(rope_project, resource, from_module, names, apply=apply)
+        part = FlextInfraUtilitiesRopeImports
+        return part.add_import(rope_project, resource, from_module, names, apply=apply)
 
     @staticmethod
     def align_module_imports(
@@ -1421,18 +1317,29 @@ class _FlextInfraUtilitiesRopeImports:
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Plan absolute-form rewrites for every relative from-import.
 
-        Package initializers are generated and render their own imports, so
-        only authored modules are planned.
-
         Returns:
-            The resulting ``p.Result[tuple[p.Infra.CodegenFilePlan, ...]]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.align_module_imports(
+        part = FlextInfraUtilitiesRopeImports
+        return part.align_module_imports(
             rope_project=rope_project, repository_root=repository_root, index=index
         )
+
+    @staticmethod
+    def called_part(function: p.Infra.RopeSourceFunction, package: str) -> str | None:
+        """Name the part of a private domain that a generated operation calls.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
+
+        part = FlextInfraUtilitiesRopeImports
+        return part.called_part(function, package)
 
     @staticmethod
     def find_occurrences(
@@ -1446,12 +1353,13 @@ class _FlextInfraUtilitiesRopeImports:
         """Find all occurrences of the symbol at offset across the project.
 
         Returns:
-            The resulting ``Sequence[t.Infra.RopeLocation]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.find_occurrences(
+        part = FlextInfraUtilitiesRopeImports
+        return part.find_occurrences(
             rope_project, resource, offset, resources=resources, options=options
         )
 
@@ -1461,13 +1369,13 @@ class _FlextInfraUtilitiesRopeImports:
     ) -> str | None:
         """Return the declared module name, preserving relative import depth.
 
-        Returns:
-            The declared module name, preserving relative import depth.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.import_statement_module_name(import_statement)
+        part = FlextInfraUtilitiesRopeImports
+        return part.import_statement_module_name(import_statement)
 
     @staticmethod
     def import_statement_names_and_aliases(
@@ -1475,13 +1383,13 @@ class _FlextInfraUtilitiesRopeImports:
     ) -> Sequence[tuple[str, str | None]]:
         """Return validated imported-name pairs from one Rope import statement.
 
-        Returns:
-            Validated imported-name pairs from one Rope import statement.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.import_statement_names_and_aliases(import_statement)
+        part = FlextInfraUtilitiesRopeImports
+        return part.import_statement_names_and_aliases(import_statement)
 
     @staticmethod
     def import_statements(
@@ -1489,13 +1397,13 @@ class _FlextInfraUtilitiesRopeImports:
     ) -> Sequence[t.Infra.RopeImportStatement]:
         """Return validated Rope import statements from one module import collection.
 
-        Returns:
-            Validated Rope import statements from one module import collection.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.import_statements(module_imports)
+        part = FlextInfraUtilitiesRopeImports
+        return part.import_statements(module_imports)
 
     @staticmethod
     def imported_module_paths(
@@ -1505,13 +1413,13 @@ class _FlextInfraUtilitiesRopeImports:
     ) -> Sequence[str]:
         """Return runtime import targets represented by a Rope module import set.
 
-        Returns:
-            Runtime import targets represented by a Rope module import set.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.imported_module_paths(
+        part = FlextInfraUtilitiesRopeImports
+        return part.imported_module_paths(
             module_imports, current_package=current_package
         )
 
@@ -1526,20 +1434,14 @@ class _FlextInfraUtilitiesRopeImports:
     ) -> tuple[t.Infra.RopeResource, ...]:
         """Build the reachability resource set for semantic occurrence searches.
 
-        The workspace name index already narrows the candidate module set to
-        files that contain ``name`` textually. This helper converts that cheap
-        index into concrete Rope resources so callers can still rely on Rope's
-        semantic identity checks without scanning the full project, keeping the
-        removal-planning resource set: package reexports stay excluded and the
-        candidates narrow to the import dependents when targets are given.
-
         Returns:
-            The resulting ``tuple[t.Infra.RopeResource, ...]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.indexed_search_resources(
+        part = FlextInfraUtilitiesRopeImports
+        return part.indexed_search_resources(
             rope_workspace,
             resource=resource,
             name=name,
@@ -1557,16 +1459,14 @@ class _FlextInfraUtilitiesRopeImports:
     ) -> tuple[t.Infra.RopeResource, ...]:
         """Build the report-only resource set that spans package reexports.
 
-        Report-only callers index every surface, so ``__init__`` reexports stay
-        admissible and the candidate set is not narrowed to import dependents.
-
         Returns:
-            The resulting ``tuple[t.Infra.RopeResource, ...]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.indexed_surface_search_resources(
+        part = FlextInfraUtilitiesRopeImports
+        return part.indexed_surface_search_resources(
             rope_workspace,
             resource=resource,
             name=name,
@@ -1578,12 +1478,13 @@ class _FlextInfraUtilitiesRopeImports:
         """Resolve one Rope occurrence back to an absolute file path.
 
         Returns:
-            The resulting ``Path | None``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.location_file_path(location)
+        part = FlextInfraUtilitiesRopeImports
+        return part.location_file_path(location)
 
     @staticmethod
     def normalize_imports(
@@ -1594,18 +1495,14 @@ class _FlextInfraUtilitiesRopeImports:
     ) -> p.Result[bool]:
         """Normalize imports with Ruff and preserve semantic facade references.
 
-        Ruff owns removal and ordering because it understands quoted typing
-        expressions, including cast arguments. Rope's unused-import pass drops
-        imports used only in those expressions before Ruff can inspect them.
-        Rope still resolves canonical aliases when their preservation is requested.
-
         Returns:
-            The resulting ``p.Result[bool]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.normalize_imports(
+        part = FlextInfraUtilitiesRopeImports
+        return part.normalize_imports(
             rope_project,
             file_paths=file_paths,
             preserve_canonical_aliases=preserve_canonical_aliases,
@@ -1620,30 +1517,40 @@ class _FlextInfraUtilitiesRopeImports:
     ) -> p.Result[bool]:
         """Organize imports for one rope resource using rope's import tools.
 
-        ``r.ok(True)`` when rope produced a non-empty change set; the
-        change is applied when ``apply`` is set. ``r.ok(False)`` when
-        rope produced no changes (already organised). ``r.fail(reason)``
-        when rope raised a refactoring/resource/type error.
-
         Returns:
-            The resulting ``p.Result[bool]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.organize_imports(rope_project, resource, apply=apply)
+        part = FlextInfraUtilitiesRopeImports
+        return part.organize_imports(rope_project, resource, apply=apply)
 
     @staticmethod
     def package_root_import_owner(project_root: Path, source_module: str) -> str | None:
         """Resolve an own-package target; foreign-package findings stay residue.
 
         Returns:
-            The declared project package or no owned relocation target.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.package_root_import_owner(project_root, source_module)
+        part = FlextInfraUtilitiesRopeImports
+        return part.package_root_import_owner(project_root, source_module)
+
+    @staticmethod
+    def passed_arguments(function: p.Infra.RopeSourceFunction) -> str:
+        """Pass every parameter on under its own kind, without the class receiver.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
+
+        part = FlextInfraUtilitiesRopeImports
+        return part.passed_arguments(function)
 
     @staticmethod
     def plan_from_import_aliases(
@@ -1657,12 +1564,13 @@ class _FlextInfraUtilitiesRopeImports:
         """Prepare indexed imports in their original lexical boundaries.
 
         Returns:
-            Candidate source, or an admission refusal before any resource write.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.plan_from_import_aliases(
+        part = FlextInfraUtilitiesRopeImports
+        return part.plan_from_import_aliases(
             rope_project,
             resource,
             source_module=source_module,
@@ -1680,16 +1588,14 @@ class _FlextInfraUtilitiesRopeImports:
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Plan an own-package import without publishing or rebinding foreign names.
 
-        The project declaration owns the target. Rope owns import bindings and
-        aliases; foreign-package findings remain unmodified residue.
-
         Returns:
-            A typed source edit, no-op, or an explicit resource/ownership failure.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.plan_package_root_import(
+        part = FlextInfraUtilitiesRopeImports
+        return part.plan_package_root_import(
             rope_workspace, file_path, source_module=source_module, aliases=aliases
         )
 
@@ -1705,12 +1611,13 @@ class _FlextInfraUtilitiesRopeImports:
         """Remove specific names from ``from <module> import ...``.
 
         Returns:
-            The resulting ``str | None``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.remove_import_names(
+        part = FlextInfraUtilitiesRopeImports
+        return part.remove_import_names(
             rope_project, resource, from_module, names, apply=apply
         )
 
@@ -1723,22 +1630,14 @@ class _FlextInfraUtilitiesRopeImports:
     ) -> tuple[p.Infra.RopeImportStatement, ...]:
         """Collect declared imports from Rope's parsed tree in source order.
 
-        The parsed import nodes cover every lexical scope and exclude strings
-        and comments. Rope's native factories own the resulting records without
-        reparsing declarations or inferring occurrences to inventory them.
-
-        Args:
-            project: The Rope project instance.
-            source: The source code to analyze.
-            resource: The source owner, including for projected source bytes.
-
         Returns:
-            A tuple of Rope import statements found in the source.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.source_import_statements(project, source, resource=resource)
+        part = FlextInfraUtilitiesRopeImports
+        return part.source_import_statements(project, source, resource=resource)
 
     @staticmethod
     def source_import_targets(
@@ -1749,17 +1648,14 @@ class _FlextInfraUtilitiesRopeImports:
     ) -> tuple[tuple[str | None, Sequence[str]], ...]:
         """Collect each declared import's module and imported names in order.
 
-        The optional resource identifies the owner; the supplied source remains
-        authoritative even when its planned bytes differ from the physical file.
-
         Returns:
-            One ``(module, names)`` pair per import statement; ``module`` keeps
-            its relative dots and is ``None`` for a plain ``import``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
-        return Part.source_import_targets(project, source, resource=resource)
+        part = FlextInfraUtilitiesRopeImports
+        return part.source_import_targets(project, source, resource=resource)
 
 
 class _FlextInfraUtilitiesRopeInline:
@@ -1773,18 +1669,14 @@ class _FlextInfraUtilitiesRopeInline:
     ) -> p.Result[Mapping[Path, str]]:
         """Inline one function declaration and every call, natively.
 
-        Rope owns the rewrite: it replaces each call with the body bound to the
-        call's arguments and removes the declaration. The caller keeps the
-        admission proof (only sites whose arguments an inline cannot duplicate)
-        and validates the resulting sources through its gates.
-
         Returns:
-            Changed sources by real path, or Rope's original refusal.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeInline as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeInline
 
-        return Part.inline_function(project, resource, offset)
+        part = FlextInfraUtilitiesRopeInline
+        return part.inline_function(project, resource, offset)
 
 
 class _FlextInfraUtilitiesRopeInventory:
@@ -1797,14 +1689,13 @@ class _FlextInfraUtilitiesRopeInventory:
         """Recognize immutable declarations by typing identity, independent of case.
 
         Returns:
-            Definition line and name pairs proven by native Rope matches.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeInventory as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeInventory
 
-        return Part.constant_bindings(pymodule)
+        part = FlextInfraUtilitiesRopeInventory
+        return part.constant_bindings(pymodule)
 
     @staticmethod
     def objects(
@@ -1817,19 +1708,13 @@ class _FlextInfraUtilitiesRopeInventory:
     ) -> tuple[p.Infra.Object, ...]:
         """Return all same-file defined objects for one workspace module.
 
-        Finding references searches the whole workspace once per object, so a
-        caller that reads the references of some kinds names them; ``None``
-        asks for every kind.
-
-        Returns:
-            All same-file defined objects for one workspace module.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeInventory as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeInventory
 
-        return Part.objects(
+        part = FlextInfraUtilitiesRopeInventory
+        return part.objects(
             rope_workspace,
             file_path,
             include_local_scopes=include_local_scopes,
@@ -1848,28 +1733,26 @@ class _FlextInfraUtilitiesRopeMissingImports:
         """Run the repair through the standard refactor request surface.
 
         Returns:
-            The resulting command value.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeMissingImports as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeMissingImports
 
-        return Part.execute(request)
+        part = FlextInfraUtilitiesRopeMissingImports
+        return part.execute(request)
 
     @staticmethod
     def repair(repository_root: Path, *, apply: bool = False) -> list[dict[str, str]]:
         """Repair F821 findings in one repository.
 
         Returns:
-            One record per repaired name.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeMissingImports as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeMissingImports
 
-        return Part.repair(repository_root, apply=apply)
+        part = FlextInfraUtilitiesRopeMissingImports
+        return part.repair(repository_root, apply=apply)
 
 
 class _FlextInfraUtilitiesRopeModulePatch:
@@ -1884,20 +1767,14 @@ class _FlextInfraUtilitiesRopeModulePatch:
     ) -> tuple[str, tuple[tuple[int, str], ...]]:
         """Bind every published name through the lazy package that publishes it.
 
-        ADR-028 Decision 10 forbids a name reached through a package or module
-        object (``pkg.Name``) and a name imported from a module path. ``route``
-        elects the package and name for one ``(owner, name)`` read.
-
         Returns:
-            The candidate text and the line and reason of each read that no
-            route can bind.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeModulePatch as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 
-        return Part.bind_published_names(module, source, route=route)
+        part = FlextInfraUtilitiesRopeModulePatch
+        return part.bind_published_names(module, source, route=route)
 
     @staticmethod
     def candidate_module(
@@ -1906,14 +1783,13 @@ class _FlextInfraUtilitiesRopeModulePatch:
         """Retain the complete candidate while binding one changed module.
 
         Returns:
-            Each ``p.Infra.RopeSourceModule``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeModulePatch as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 
-        return Part.candidate_module(module, source)
+        part = FlextInfraUtilitiesRopeModulePatch
+        return part.candidate_module(module, source)
 
     @staticmethod
     def ensure_from_import(
@@ -1922,14 +1798,13 @@ class _FlextInfraUtilitiesRopeModulePatch:
         """Delegate insertion and binding reuse to the native import manager.
 
         Returns:
-            The resulting ``str``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeModulePatch as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 
-        return Part.ensure_from_import(source_module, module=module, name=name)
+        part = FlextInfraUtilitiesRopeModulePatch
+        return part.ensure_from_import(source_module, module=module, name=name)
 
     @staticmethod
     def facade_letter_names_at(
@@ -1938,14 +1813,13 @@ class _FlextInfraUtilitiesRopeModulePatch:
         """Read published class aliases through their native bindings.
 
         Returns:
-            The resulting ``frozenset[str]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeModulePatch as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 
-        return Part.facade_letter_names_at(project, path)
+        part = FlextInfraUtilitiesRopeModulePatch
+        return part.facade_letter_names_at(project, path)
 
     @staticmethod
     def prune_released_imports(
@@ -1956,18 +1830,14 @@ class _FlextInfraUtilitiesRopeModulePatch:
     ) -> str:
         """Remove only the imports whose last reference an edit removed.
 
-        A typing guard that imports nothing but released names goes whole, and
-        with it the last reference to the name it tests.
-
         Returns:
-            Rope's rewritten module, preserving previously unused imports.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeModulePatch as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 
-        return Part.prune_released_imports(original, updated, retired=retired)
+        part = FlextInfraUtilitiesRopeModulePatch
+        return part.prune_released_imports(original, updated, retired=retired)
 
     @staticmethod
     def remove_runtime_alias_export(
@@ -1976,14 +1846,13 @@ class _FlextInfraUtilitiesRopeModulePatch:
         """Remove one explicit alias through native export metadata.
 
         Returns:
-            The resulting ``str``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeModulePatch as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 
-        return Part.remove_runtime_alias_export(module, alias=alias)
+        part = FlextInfraUtilitiesRopeModulePatch
+        return part.remove_runtime_alias_export(module, alias=alias)
 
     @staticmethod
     def rewrite_all_declaration(
@@ -1992,25 +1861,23 @@ class _FlextInfraUtilitiesRopeModulePatch:
         """Replace a unique literal export declaration by native source region.
 
         Returns:
-            The resulting ``str``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeModulePatch as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 
-        return Part.rewrite_all_declaration(module, names=names)
+        part = FlextInfraUtilitiesRopeModulePatch
+        return part.rewrite_all_declaration(module, names=names)
 
     @staticmethod
     def runtime_alias_bindings(
         module: p.Infra.RopeSourceModule, *, alias: str
     ) -> tuple[p.Infra.RopeSourceAssignmentLayout, ...]:
         """Return direct assignments without inferring unrelated values."""
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeModulePatch as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 
-        return Part.runtime_alias_bindings(module, alias=alias)
+        part = FlextInfraUtilitiesRopeModulePatch
+        return part.runtime_alias_bindings(module, alias=alias)
 
     @staticmethod
     def statement_removal(
@@ -2018,31 +1885,27 @@ class _FlextInfraUtilitiesRopeModulePatch:
     ) -> p.Infra.SourceRewrite:
         """Replace whole lines of one statement with its decorators and comments.
 
-        A comment belongs to the statement it sits on, without a blank between.
-
         Returns:
-            The edit in Rope's own line coordinates.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeModulePatch as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 
-        return Part.statement_removal(module, statement, text=text)
+        part = FlextInfraUtilitiesRopeModulePatch
+        return part.statement_removal(module, statement, text=text)
 
     @staticmethod
     def strip_type_checking_scaffold(module: p.Infra.RopeSourceModule) -> p.Result[str]:
         """Retire empty typing guards through native semantic restructuring.
 
         Returns:
-            The native candidate text on the existing typed result boundary.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeModulePatch as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 
-        return Part.strip_type_checking_scaffold(module)
+        part = FlextInfraUtilitiesRopeModulePatch
+        return part.strip_type_checking_scaffold(module)
 
     @staticmethod
     def unalias_own_package_imports(
@@ -2053,18 +1916,14 @@ class _FlextInfraUtilitiesRopeModulePatch:
     ) -> p.Result[str]:
         """Plan imported bindings with expected refusals on the result boundary.
 
-        ``source`` is the candidate text to canonicalize; omitted, it is the
-        module's own current text on disk.
-
         Returns:
-            Native candidate text, or a typed binding-collision/no-change refusal.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeModulePatch as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 
-        return Part.unalias_own_package_imports(module, package=package, source=source)
+        part = FlextInfraUtilitiesRopeModulePatch
+        return part.unalias_own_package_imports(module, package=package, source=source)
 
 
 class _FlextInfraUtilitiesRopeMovePublication:
@@ -2081,14 +1940,13 @@ class _FlextInfraUtilitiesRopeMovePublication:
         """Plan one owner-proven lazy publication without changing live source.
 
         Returns:
-            Exact literal edits, or refusal before the rename is published.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeMovePublication as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeMovePublication
 
-        return Part.class_rename_publication_edits(
+        part = FlextInfraUtilitiesRopeMovePublication
+        return part.class_rename_publication_edits(
             module, identity=identity, replacement=replacement, projects=projects
         )
 
@@ -2103,14 +1961,13 @@ class _FlextInfraUtilitiesRopeMovePublication:
         """Plan the installer literals that name a relocated module.
 
         Returns:
-            Exact literal edits or the original typed publication refusal.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeMovePublication as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeMovePublication
 
-        return Part.module_move_literal_edits(
+        part = FlextInfraUtilitiesRopeMovePublication
+        return part.module_move_literal_edits(
             module, package=package, moves=moves, exports=exports
         )
 
@@ -2124,20 +1981,14 @@ class _FlextInfraUtilitiesRopeMovePublication:
     ) -> p.Result[str]:
         """Retarget proven installer literals without rebuilding their module.
 
-        Rope move owns executable imports. Native binding metadata selects only
-        the canonical installer and optional native MappingProxyType wrapper.
-        Literal changes
-        preserve keys, attributes, comments and all unrelated source bytes.
-
         Returns:
-            Candidate source or the original typed publication refusal.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeMovePublication as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeMovePublication
 
-        return Part.rewrite_module_move_publications(
+        part = FlextInfraUtilitiesRopeMovePublication
+        return part.rewrite_module_move_publications(
             module, package=package, moves=moves, exports=exports
         )
 
@@ -2153,12 +2004,13 @@ class _FlextInfraUtilitiesRopePydantic:
         """Read every class's declared base and line through the native scan.
 
         Returns:
-            Class names mapped to their first base name and logical line.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
 
-        return Part.class_facts(workspace, path)
+        part = FlextInfraUtilitiesRopePydantic
+        return part.class_facts(workspace, path)
 
     @staticmethod
     def field_facts(
@@ -2168,13 +2020,13 @@ class _FlextInfraUtilitiesRopePydantic:
         """Serve every annotated class field as a native fact.
 
         Returns:
-            Owner class, field name, annotation text and whether the field
-            metadata declares a description.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
 
-        return Part.field_facts(workspace, path)
+        part = FlextInfraUtilitiesRopePydantic
+        return part.field_facts(workspace, path)
 
     @staticmethod
     def literals(
@@ -2184,24 +2036,26 @@ class _FlextInfraUtilitiesRopePydantic:
         """Serve every ``Literal`` annotation of one module as native facts.
 
         Returns:
-            Owner name, values, classification and line per annotation.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
 
-        return Part.literals(workspace, path)
+        part = FlextInfraUtilitiesRopePydantic
+        return part.literals(workspace, path)
 
     @staticmethod
     def member_map(node: t.Infra.RopeAstNode) -> Mapping[str, str]:
         """Flatten one module's declared members to name -> annotation text.
 
         Returns:
-            Every nested class member, prefixed by its owning class name.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
 
-        return Part.member_map(node)
+        part = FlextInfraUtilitiesRopePydantic
+        return part.member_map(node)
 
     @staticmethod
     def model_rebuild_calls(
@@ -2211,48 +2065,52 @@ class _FlextInfraUtilitiesRopePydantic:
         """Serve every ``model_rebuild`` call of one module as native facts.
 
         Returns:
-            The called rebuild target and its logical line per call.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
 
-        return Part.model_rebuild_calls(workspace, path)
+        part = FlextInfraUtilitiesRopePydantic
+        return part.model_rebuild_calls(workspace, path)
 
     @staticmethod
     def module_from_text(source: str, filename: str) -> t.Infra.RopeAstNode:
         """Parse one in-memory module text inside the Rope family owner.
 
         Returns:
-            The parsed module node.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
 
-        return Part.module_from_text(source, filename)
+        part = FlextInfraUtilitiesRopePydantic
+        return part.module_from_text(source, filename)
 
     @staticmethod
     def preset_names() -> frozenset[str]:
         """Read preset identities from the live model facade.
 
         Returns:
-            Every public ``m`` class that is a concrete Pydantic model.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
 
-        return Part.preset_names()
+        part = FlextInfraUtilitiesRopePydantic
+        return part.preset_names()
 
     @staticmethod
     def tier(path: Path) -> str:
         """Resolve the facade tier letter of one source path.
 
         Returns:
-            The tier letter, or an empty string outside a family directory.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
 
-        return Part.tier(path)
+        part = FlextInfraUtilitiesRopePydantic
+        return part.tier(path)
 
 
 class _FlextInfraUtilitiesRopeRuntimeAliasIndices:
@@ -2263,23 +2121,21 @@ class _FlextInfraUtilitiesRopeRuntimeAliasIndices:
         """Bind native alias identities to one candidate epoch, including nesting.
 
         Returns:
-            A fresh index discarded even when the source pass raises.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.annotation_alias_context()
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.annotation_alias_context()
 
     @staticmethod
     def invalidate_annotation_alias_indices() -> None:
         """Discard lexical conclusions when the candidate's native resolver changes."""
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        Part.invalidate_annotation_alias_indices()
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        part.invalidate_annotation_alias_indices()
 
     @staticmethod
     def resolve_lazy_export_bindings(
@@ -2292,22 +2148,14 @@ class _FlextInfraUtilitiesRopeRuntimeAliasIndices:
     ) -> Mapping[str, p.Infra.SourceClassReference]:
         """Read native lazy routes without losing their exported attributes.
 
-        ``install_lazy_exports`` accepts both a provider string and an explicit
-        ``(provider, attribute)`` pair. An empty attribute elects the module
-        itself. The same typed binding feeds source and upstream resolution;
-        module-only consumers derive their projection from these bindings.
-        The owning project supplies native import identities even when the
-        initializer is parsed from proposed source rather than a live module.
-
         Returns:
-            The absolute provider and exact attribute of every declared export.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.resolve_lazy_export_bindings(
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.resolve_lazy_export_bindings(
             module, path, source, project=project, pymodule=pymodule
         )
 
@@ -2320,14 +2168,13 @@ class _FlextInfraUtilitiesRopeRuntimeBase:
         """Load one Rope exception class by module and name.
 
         Returns:
-            The native exception class.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.exception_type(module_name, attribute)
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.exception_type(module_name, attribute)
 
     @staticmethod
     def import_organizer(
@@ -2336,14 +2183,13 @@ class _FlextInfraUtilitiesRopeRuntimeBase:
         """Open Rope's import organizer for one project.
 
         Returns:
-            The native organizer.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.import_organizer(rope_project)
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.import_organizer(rope_project)
 
     @staticmethod
     def require_class_object(
@@ -2353,14 +2199,13 @@ class _FlextInfraUtilitiesRopeRuntimeBase:
         """Admit the actual SDK class and its consumed superclass capability.
 
         Returns:
-            The original native class by reference.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.require_class_object(value, label)
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.require_class_object(value, label)
 
     @staticmethod
     def require_named_object(
@@ -2369,28 +2214,26 @@ class _FlextInfraUtilitiesRopeRuntimeBase:
         """Admit name queries only on actual native class, function or module owners.
 
         Returns:
-            The original named native object by reference.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.require_named_object(value, label)
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.require_named_object(value, label)
 
     @staticmethod
     def require_semantic_module(value: p.AttributeProbe) -> p.Infra.RopeSemanticModule:
         """Admit a fetched native builtin, package, or source semantic module.
 
         Returns:
-            The original module exposing the native semantic capability.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.require_semantic_module(value)
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.require_semantic_module(value)
 
     @staticmethod
     def require_source_object(
@@ -2400,56 +2243,49 @@ class _FlextInfraUtilitiesRopeRuntimeBase:
         """Admit source and scope capabilities only on native Python definitions.
 
         Returns:
-            The original native definition by reference.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.require_source_object(value, label)
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.require_source_object(value, label)
 
     @staticmethod
     def rope_error_types() -> tuple[type[BaseException], ...]:
         """Return the generic Rope exception boundary.
 
-        Returns:
-            The generic Rope exception boundary.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.rope_error_types()
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.rope_error_types()
 
     @staticmethod
     def rope_syntax_errors() -> tuple[type[BaseException], ...]:
         """Return exceptions that signal unparseable Python source.
 
-        Returns:
-            Exceptions that signal unparseable Python source.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.rope_syntax_errors()
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.rope_syntax_errors()
 
     @staticmethod
     def rope_unresolved_error_types() -> tuple[type[BaseException], ...]:
         """Return Rope exceptions for statically unresolved modules or attributes.
 
-        Returns:
-            Rope exceptions raised when a native lookup resolves nothing.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.rope_unresolved_error_types()
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.rope_unresolved_error_types()
 
     @staticmethod
     def runtime_callable(
@@ -2459,42 +2295,38 @@ class _FlextInfraUtilitiesRopeRuntimeBase:
         """Load one Rope callable by module and name.
 
         Returns:
-            The native callable.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.runtime_callable(module_name, attribute)
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.runtime_callable(module_name, attribute)
 
     @staticmethod
     def runtime_errors() -> tuple[type[BaseException], ...]:
         """Return recoverable exceptions raised by Rope operations.
 
-        Returns:
-            Recoverable exceptions raised by Rope operations.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.runtime_errors()
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.runtime_errors()
 
     @staticmethod
     def runtime_type(module_name: str, attribute: str) -> type[p.AttributeProbe]:
         """Load one Rope class by module and name.
 
         Returns:
-            The native class.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.runtime_type(module_name, attribute)
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.runtime_type(module_name, attribute)
 
     @staticmethod
     def semantic_capture_region(
@@ -2505,28 +2337,26 @@ class _FlextInfraUtilitiesRopeRuntimeBase:
         """Resolve a native scalar capture through the SDK's public region API.
 
         Returns:
-            The capture's exact half-open source region.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.semantic_capture_region(module, match, name)
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.semantic_capture_region(module, match, name)
 
     @staticmethod
     def semantic_module(value: p.AttributeProbe) -> TypeIs[p.Infra.RopeSemanticModule]:
         """Admit module attributes only on the SDK's native module lineage.
 
         Returns:
-            Whether the native module exposes its complete semantic interface.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.semantic_module(value)
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.semantic_module(value)
 
     @staticmethod
     def source_declaration_region(
@@ -2536,14 +2366,13 @@ class _FlextInfraUtilitiesRopeRuntimeBase:
         """Read an opaque native node's exact region through its SDK index.
 
         Returns:
-            The original inclusive/exclusive character offsets.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeBase as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
-        return Part.source_declaration_region(module, node)
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.source_declaration_region(module, node)
 
 
 class _FlextInfraUtilitiesRopeRuntimeMatching:
@@ -2560,17 +2389,14 @@ class _FlextInfraUtilitiesRopeRuntimeMatching:
     ) -> t.Infra.RopeOccurrenceFinder:
         """Delegate occurrence selection to the native SDK filters.
 
-        Native keyword labels remain available to the occurrence consumer.
-
         Returns:
-            The native finder with the declared occurrence policies.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeMatching as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeMatching
 
-        return Part.create_occurrence_finder(
+        part = FlextInfraUtilitiesRopeRuntimeMatching
+        return part.create_occurrence_finder(
             rope_project, name, pyname, imports=imports, options=options
         )
 
@@ -2580,19 +2406,14 @@ class _FlextInfraUtilitiesRopeRuntimeMatching:
     ) -> p.Infra.RopeOccurrenceFinder:
         """Find native lexical occurrences without last-binding inference.
 
-        Args:
-            project: The Rope project in which to search for occurrences.
-            name: The name of the variable or function to find occurrences for.
-
         Returns:
-            The native finder for occurrences of the specified name.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeMatching as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeMatching
 
-        return Part.lexical_occurrence_finder(project, name)
+        part = FlextInfraUtilitiesRopeRuntimeMatching
+        return part.lexical_occurrence_finder(project, name)
 
     @staticmethod
     def native_call_parameters(
@@ -2601,14 +2422,13 @@ class _FlextInfraUtilitiesRopeRuntimeMatching:
         """Read an authored call's argument shape through native Rope Worder.
 
         Returns:
-            Native call arguments, or None when the position is not a callee.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeMatching as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeMatching
 
-        return Part.native_call_parameters(source, primary)
+        part = FlextInfraUtilitiesRopeRuntimeMatching
+        return part.native_call_parameters(source, primary)
 
     @staticmethod
     def semantic_capture(
@@ -2622,14 +2442,13 @@ class _FlextInfraUtilitiesRopeRuntimeMatching:
         """Delegate capture constraints and alternatives to Rope's native matcher.
 
         Returns:
-            Whether any declared alternative admits the original captured node.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeMatching as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeMatching
 
-        return Part.semantic_capture(project, module, captured, constraints, name=name)
+        part = FlextInfraUtilitiesRopeRuntimeMatching
+        return part.semantic_capture(project, module, captured, constraints, name=name)
 
     @staticmethod
     def semantic_finder(
@@ -2639,34 +2458,27 @@ class _FlextInfraUtilitiesRopeRuntimeMatching:
     ) -> p.Infra.RopeSimilarFinder:
         """Create a native matcher for one immutable module and binding context.
 
-        Rope caches matches by pattern text. A reused pattern must retain its
-        identity arguments; distinct bindings require distinct wildcard names.
-        Explicit arguments opt into reuse within the active immutable pass;
-        callers that omit them receive a fresh matcher.
-
         Returns:
-            Rope's identity-aware matcher for the supplied module.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeMatching as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeMatching
 
-        return Part.semantic_finder(module, arguments=arguments)
+        part = FlextInfraUtilitiesRopeRuntimeMatching
+        return part.semantic_finder(module, arguments=arguments)
 
     @staticmethod
     def semantic_matching_context() -> AbstractContextManager[None]:
         """Retain native matchers only within one immutable semantic pass.
 
         Returns:
-            A context whose native matcher caches cannot escape to another epoch.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeMatching as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeMatching
 
-        return Part.semantic_matching_context()
+        part = FlextInfraUtilitiesRopeRuntimeMatching
+        return part.semantic_matching_context()
 
     @staticmethod
     def semantic_regions(
@@ -2680,14 +2492,13 @@ class _FlextInfraUtilitiesRopeRuntimeMatching:
         """Resolve source regions through Rope's identity-aware pattern matcher.
 
         Returns:
-            Matched character ranges from the module's immutable source snapshot.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeMatching as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeMatching
 
-        return Part.semantic_regions(
+        part = FlextInfraUtilitiesRopeRuntimeMatching
+        return part.semantic_regions(
             module, pattern, arguments=arguments, start=start, end=end
         )
 
@@ -2698,56 +2509,51 @@ class _FlextInfraUtilitiesRopeRuntimeMatching:
         """Collect native call facts using one Rope word finder for the region.
 
         Returns:
-            Distinct called-word regions, with strings and comments ignored.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeMatching as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeMatching
 
-        return Part.word_call_regions(source, region)
+        part = FlextInfraUtilitiesRopeRuntimeMatching
+        return part.word_call_regions(source, region)
 
     @staticmethod
     def word_finder(source: str) -> p.Infra.RopeWorder:
         """Bind the native word query contract at the SDK boundary.
 
         Returns:
-            The typed query for this source.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeMatching as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeMatching
 
-        return Part.word_finder(source)
+        part = FlextInfraUtilitiesRopeRuntimeMatching
+        return part.word_finder(source)
 
     @staticmethod
     def word_is_function_call(source: str, offset: int) -> bool:
         """Return Rope's syntactic call fact for the primary at ``offset``.
 
-        Returns:
-            Rope's syntactic call fact for the primary at ``offset``.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeMatching as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeMatching
 
-        return Part.word_is_function_call(source, offset)
+        part = FlextInfraUtilitiesRopeRuntimeMatching
+        return part.word_is_function_call(source, offset)
 
     @staticmethod
     def word_primary_range(source: str, offset: int) -> tuple[int, int]:
         """Locate the dotted expression that holds a source offset.
 
         Returns:
-            The start and end offsets of the expression.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeMatching as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeMatching
 
-        return Part.word_primary_range(source, offset)
+        part = FlextInfraUtilitiesRopeRuntimeMatching
+        return part.word_primary_range(source, offset)
 
 
 class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
@@ -2758,14 +2564,15 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         """Distinguish a native concrete data constraint from a class constraint.
 
         Returns:
-            Whether native class metadata excludes universal and metaclass types.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.concrete_data_class(candidate)
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.concrete_data_class(candidate)
 
     @staticmethod
     def definition_location(
@@ -2774,28 +2581,30 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         """Read native definition metadata, including annotation-only bindings.
 
         Returns:
-            The original supplier and first assignment's logical declaration line.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.definition_location(binding)
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.definition_location(binding)
 
     @staticmethod
     def extension_module_names(project: p.Infra.RopeProject) -> t.StrTuple:
         """Read native extension names through their validated structural boundary.
 
         Returns:
-            The exact elected extension names in deterministic order.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.extension_module_names(project)
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.extension_module_names(project)
 
     @staticmethod
     def from_import(
@@ -2806,14 +2615,15 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         """Build the native relative or absolute from-import record.
 
         Returns:
-            The native import record for the supplied module and bindings.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.from_import(module_name, level, names_and_aliases)
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.from_import(module_name, level, names_and_aliases)
 
     @staticmethod
     def import_statement(
@@ -2825,14 +2635,15 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         """Construct a native statement from an authenticated Rope AST span.
 
         Returns:
-            The native import statement with its original source coordinates.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.import_statement(import_info, start_line, end_line, source)
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.import_statement(import_info, start_line, end_line, source)
 
     @staticmethod
     def imported_module_resource(
@@ -2842,14 +2653,15 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         """Resolve a declared import through its native Rope resource identity.
 
         Returns:
-            The exact file or package resource declared by the import.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.imported_module_resource(project, binding)
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.imported_module_resource(project, binding)
 
     @staticmethod
     def native_class(
@@ -2858,14 +2670,15 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         """Wrap an observed native class without requiring a module export.
 
         Returns:
-            Rope's class object retaining the exact native identity.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.native_class(native)
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.native_class(native)
 
     @staticmethod
     def native_class_primary_base(
@@ -2874,28 +2687,30 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         """Resolve the native type descriptor, not an inherited class member.
 
         Returns:
-            Rope's wrapper retaining the observed primary base identity.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.native_class_primary_base(native)
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.native_class_primary_base(native)
 
     @staticmethod
     def native_election(project: p.Infra.RopeProject) -> p.Infra.RopeProjectElection:
         """Capture the installed native resolver's elected source identities.
 
         Returns:
-            The original source, extension and interpreter search election.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.native_election(project)
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.native_election(project)
 
     @staticmethod
     def new_project(
@@ -2908,24 +2723,16 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
     ) -> t.Infra.RopeProject:
         """Create one Rope project.
 
-        ``extension_modules`` declares the compiled modules directly; when
-        omitted the project derives them from the installed distributions.
-
-        ``filter_lists`` carries the Rope filter sequences in order:
-        ignored resources, source folders. The project itself declares the
-        interpreter's sourceless stdlib modules. An injected filesystem owns
-        the first constructor reads; otherwise native file commands remain the
-        default, with FLEXT retaining publication ownership.
-
         Returns:
-            The resulting ``t.Infra.RopeProject``.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.new_project(
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.new_project(
             root,
             save_objectdb=save_objectdb,
             filter_lists=filter_lists,
@@ -2940,14 +2747,15 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         """Build Rope's native plain ``import`` record.
 
         Returns:
-            The native ``NormalImport`` for the given names.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.normal_import(names_and_aliases)
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.normal_import(names_and_aliases)
 
     @staticmethod
     def planned_project(
@@ -2961,15 +2769,15 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         """Open the overlay owner with captured reads and declared file effects.
 
         Returns:
-            The overlaid project admitted at its project contract; the caller
-            owns closing it.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.planned_project(
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.planned_project(
             live,
             election=election,
             declared_files=declared_files,
@@ -2982,14 +2790,15 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         """Admit the original untyped SDK result at the native boundary.
 
         Returns:
-            The native core retained by the project.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.project_core(project)
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.project_core(project)
 
     @staticmethod
     def runtime_find_occurrences(
@@ -3003,14 +2812,15 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         """Find every use of the name at a source offset.
 
         Returns:
-            The native locations.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.runtime_find_occurrences(
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.runtime_find_occurrences(
             rope_project, resource, offset, resources=resources, options=options
         )
 
@@ -3023,18 +2833,16 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
     ) -> p.Infra.RopeProject:
         """Open a Rope view of the live tree with proposed sources overlaid.
 
-        ``sources`` are authoritative; ``declared_files`` contribute only the
-        paths ``sources`` does not name.
-
         Returns:
-            The overlaid project; the caller owns closing it.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.snapshot_project(project, sources, declared_files=declared_files)
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.snapshot_project(project, sources, declared_files=declared_files)
 
     @staticmethod
     def source_import_binding(
@@ -3043,14 +2851,15 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         """Follow native imported names to their declaring source binding.
 
         Returns:
-            The declared binding, or None for an unresolved or cyclic import.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.source_import_binding(binding)
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.source_import_binding(binding)
 
     @staticmethod
     def source_offset(
@@ -3059,14 +2868,15 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         """Resolve Rope AST byte coordinates to a Python source offset.
 
         Returns:
-            The source offset where the node starts, or where it ends.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModuleQueries as Part,
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
         )
 
-        return Part.source_offset(source, node, end=end)
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.source_offset(source, node, end=end)
 
 
 class _FlextInfraUtilitiesRopeRuntimeModules:
@@ -3079,14 +2889,13 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
         """Locate one native alias identity without evaluating its deferred value.
 
         Returns:
-            The unique declaration and lexical scope, or None without native proof.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.annotation_alias_definition(binding)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.annotation_alias_definition(binding)
 
     @staticmethod
     def annotation_assignment_outer_type(
@@ -3097,18 +2906,14 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
     ) -> tuple[p.Infra.RopePyName, bool] | None:
         """Resolve a native annotation identity and its value provenance.
 
-        ``path`` selects a payload argument through the native declaration's
-        Annotated and alias bindings; None retains its written outer identity.
-
         Returns:
-            The native identity and RHS provenance, or None without proof.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.annotation_assignment_outer_type(project, binding, path=path)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.annotation_assignment_outer_type(project, binding, path=path)
 
     @staticmethod
     def annotation_origin(
@@ -3122,14 +2927,13 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
         """Resolve native payload types and argument paths without alias execution.
 
         Returns:
-            The native type identity, or None when no safe origin is proven.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.annotation_origin(
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.annotation_origin(
             project, node, scope, visiting=visiting, path=path
         )
 
@@ -3142,17 +2946,14 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
     ) -> t.Infra.RopeSourceModule:
         """Parse source text as a module, without a file on disk.
 
-        Without a project the module resolves no import of another module.
-
         Returns:
-            The native source module.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.build_string_module(rope_project, source, resource=resource)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.build_string_module(rope_project, source, resource=resource)
 
     @staticmethod
     def call_data_return_constraint(
@@ -3165,14 +2966,13 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
         """Prove a source call's concrete data return without inventing a value.
 
         Returns:
-            Whether its native return annotation excludes class identities.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.call_data_return_constraint(
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.call_data_return_constraint(
             project, expression, scope, inferred=inferred
         )
 
@@ -3186,15 +2986,13 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
         """Resolve a class alias through its native pre-assignment name view.
 
         Returns:
-            The proven native alias, or None for an ambiguous lexical binding.
-            Kind queries may include value origins; binding queries retain them.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.class_assignment_binding(
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.class_assignment_binding(
             binding, visited=visited, classes_only=classes_only
         )
 
@@ -3205,14 +3003,13 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
         """Resolve a source expression through Rope's lexical evaluator.
 
         Returns:
-            The resolved identity, or None when Rope cannot establish one.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.expression_name(scope, expression)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.expression_name(scope, expression)
 
     @staticmethod
     def file_resource_at(
@@ -3220,18 +3017,13 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
     ) -> t.Infra.RopeFile:
         """Return the engine's file resource for one absolute source path.
 
-        A path inside the project root is a project resource and follows its
-        overlay; a path outside it is an external file the engine reads as is.
-
-        Returns:
-            The file resource of ``path``.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.file_resource_at(rope_project, path)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.file_resource_at(rope_project, path)
 
     @staticmethod
     def import_binding(
@@ -3244,17 +3036,14 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
     ) -> tuple[str, str]:
         """Plan an import and use the expression elected by Rope's import owner.
 
-        ``name=None`` elects the module binding rather than a member binding.
-
         Returns:
-            The resulting ``tuple[str, str]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.import_binding(
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.import_binding(
             project, module, module_name, name, binding_scopes=binding_scopes
         )
 
@@ -3268,14 +3057,13 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
         """Prove a binding is imported unconditionally before an occurrence.
 
         Returns:
-            Whether Rope's module import inventory proves runtime availability.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.imported_binding_precedes(project, module, name, offset)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.imported_binding_precedes(project, module, name, offset)
 
     @staticmethod
     def imported_module_path(
@@ -3286,38 +3074,27 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
     ) -> Path:
         """Resolve import provenance through Rope without evaluating its target.
 
-        Generated initializers may still await publication. Their content is
-        not required to identify which module an authored import names.
-        A caller may retain resolutions for the same native import objects
-        within its source observation.
-
         Returns:
-            The resulting ``Path``.
-
-        A ``ValueError`` propagates from ``imported_module_resource`` when the
-        imported module is unresolved or the import has no declared module
-        location.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.imported_module_path(project, binding, resolved=resolved)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.imported_module_path(project, binding, resolved=resolved)
 
     @staticmethod
     def lexical_scope(scope: p.Infra.RopeScope, name: str) -> p.Infra.RopeScope | None:
         """Resolve lexical names without treating inherited members as locals.
 
         Returns:
-            The native declaring scope, including global interpreter builtins.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.lexical_scope(scope, name)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.lexical_scope(scope, name)
 
     @staticmethod
     def module_imports_for_pymodule(
@@ -3327,14 +3104,13 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
         """Read the import statements of one parsed module.
 
         Returns:
-            The native import inventory of the module's source.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.module_imports_for_pymodule(rope_project, pymodule)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.module_imports_for_pymodule(rope_project, pymodule)
 
     @staticmethod
     def name_definition_resource_path(
@@ -3345,21 +3121,14 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
     ) -> str | None:
         """Resolve the defining module's on-disk path of the name at ``offset``.
 
-        Imported chains (``ImportedName``/``ImportedModule``) resolve through
-        to their foreign definition; a builtin, dynamic, or unresolvable name
-        resolves to ``None`` so callers can refuse unsafe rewrites.
-        When supplied, ``expected_binding`` must match through Rope's existing
-        name-identity comparator before the defining path is returned.
-
         Returns:
-            The resulting ``str | None``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.name_definition_resource_path(
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.name_definition_resource_path(
             pymodule, offset, expected_binding=expected_binding
         )
 
@@ -3368,15 +3137,13 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
         """Retain a native object's declaring module and complete scope path.
 
         Returns:
-            The module and qualified path separated by ``::``, or an empty
-            identity when the native object has no supported declaration.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.native_object_identity(value)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.native_object_identity(value)
 
     @staticmethod
     def qualified_name(
@@ -3387,38 +3154,27 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
     ) -> p.Infra.RopePyName:
         """Resolve the same qualified identity grammar as Rope wildcards.
 
-        Args:
-            project: The Rope project instance.
-            expression: The dotted expression representing the attribute path.
-            module_name: Optional explicit module name to resolve the
-                expression against.
-
         Returns:
-            The declaration reached through the native module object graph.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.qualified_name(project, expression, module_name=module_name)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.qualified_name(project, expression, module_name=module_name)
 
     @staticmethod
     def republished_name(name: p.Infra.RopePyName) -> p.Infra.RopePyName:
         """Name the identity a binding republishes.
 
-        A native-export wrapper declaration denotes the value it wraps; every
-        other binding denotes itself.
-
         Returns:
-            The wrapped value's binding, or ``name`` itself.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.republished_name(name)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.republished_name(name)
 
     @staticmethod
     def resolve_symbol(
@@ -3427,18 +3183,14 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
     ) -> p.Infra.RopePyName | None:
         """Resolve native identifier syntax or a declared identifier route.
 
-        Missing bindings retain their native absence. Hierarchy and integrity
-        errors propagate to the caller's repository result boundary unchanged.
-
         Returns:
-            The resulting ``p.Infra.RopePyName | None``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.resolve_symbol(scope, expression)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.resolve_symbol(scope, expression)
 
     @staticmethod
     def same_name(
@@ -3448,14 +3200,13 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
         """Compare native builtin identity or Rope's imported-name identity.
 
         Returns:
-            The resulting ``bool``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.same_name(expected, actual)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.same_name(expected, actual)
 
     @staticmethod
     def scope_at(
@@ -3466,15 +3217,13 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
     ) -> p.Infra.RopeScope:
         """Return Rope's lexical scope for a source position.
 
-        Returns:
-            Rope's lexical scope for a source position.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeModules as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
-        return Part.scope_at(pymodule, offset, declaration_line=declaration_line)
+        part = FlextInfraUtilitiesRopeRuntimeModules
+        return part.scope_at(pymodule, offset, declaration_line=declaration_line)
 
 
 class _FlextInfraUtilitiesRopeRuntimeRefactors:
@@ -3489,19 +3238,14 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
     ) -> tuple[p.Infra.RopeAttributeReadProof, ...]:
         """Prove attribute reads in declarations against one elected source view.
 
-        Imports use Rope's native identities, lazy exports use their literal
-        installer route, class members use the captured C3 resolver, and the
-        effective getter must be a builtin. Arbitrary descriptors refuse.
-
         Returns:
-            Snapshot-bound evidence for every executed declaration attribute.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.attribute_read_proofs(project, resource, function, resolver)
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.attribute_read_proofs(project, resource, function, resolver)
 
     @staticmethod
     def change_set_members(
@@ -3511,28 +3255,26 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Validate a native content-change list once at the Rope SDK boundary.
 
         Returns:
-            Typed content changes, or a failure for malformed lists or members.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.change_set_members(value, invalid_result)
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.change_set_members(value, invalid_result)
 
     @staticmethod
     def compiled_constant(source: str) -> p.Result[p.AttributeProbe]:
         """Read a primitive compiler constant without executing authored source.
 
         Returns:
-            The resulting ``p.Result[p.AttributeProbe]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.compiled_constant(source)
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.compiled_constant(source)
 
     @staticmethod
     def content_change(
@@ -3543,14 +3285,13 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Preview checked, disjoint edits through Rope's change machinery.
 
         Returns:
-            The resulting ``p.Infra.RopeChangeContents``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.content_change(resource, source, rewrites)
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.content_change(resource, source, rewrites)
 
     @staticmethod
     def create_move(
@@ -3561,14 +3302,13 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Open Rope's mover for the global declared at a source offset.
 
         Returns:
-            The native mover.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.create_move(rope_project, resource, offset)
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.create_move(rope_project, resource, offset)
 
     @staticmethod
     def ignored_regions(
@@ -3577,15 +3317,13 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Read complete literal and comment ranges from Rope's native lexer.
 
         Returns:
-            The resulting ``tuple[tuple[int, int, Mapping[str, str |
-                None]], ...]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.ignored_regions(source)
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.ignored_regions(source)
 
     @staticmethod
     def inline_variable_changes(
@@ -3599,14 +3337,13 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Plan assigned-name inlining with native occurrence and import handling.
 
         Returns:
-            The SDK's unapplied content changes, with literal payloads untouched.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.inline_variable_changes(
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.inline_variable_changes(
             project, resource, offset, resources=resources, remove=remove
         )
 
@@ -3615,14 +3352,13 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Decode native string escapes without evaluating source callbacks.
 
         Returns:
-            The resulting ``str | None``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.literal_string(source)
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.literal_string(source)
 
     @staticmethod
     def method_transfer_changes(
@@ -3636,14 +3372,13 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Delegate existing-class method ownership to the native SDK batch.
 
         Returns:
-            Native unapplied changes, or None for an already completed transfer.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.method_transfer_changes(
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.method_transfer_changes(
             project, transfer, paths, resolver, match_filter=match_filter
         )
 
@@ -3659,14 +3394,13 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Delegate a resolved declaration to its native class or global mover.
 
         Returns:
-            Native unapplied changes retaining the source binding's kind.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.move_binding_changes(
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.move_binding_changes(
             project, origin, origin_offset, destination, options=options
         )
 
@@ -3682,14 +3416,13 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Delegate nested-class transfer to its native SDK owner without effects.
 
         Returns:
-            The native unapplied changes, preserving its first refusal.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.move_class_changes(
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.move_class_changes(
             project, origin, origin_offset, destination, options=options
         )
 
@@ -3701,32 +3434,26 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Retain explicitly observed public receivers during native relocation.
 
         Returns:
-            The occurrence predicate for references that may be rewritten.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.preserved_receiver_reference_filter(project, public_routes)
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.preserved_receiver_reference_filter(project, public_routes)
 
     @staticmethod
     def reindent_source(source: str, amount: int) -> str:
         """Move source indentation while retaining every multiline literal value.
 
-        Args:
-            source: The source code whose indentation is to be adjusted.
-            amount: Spaces to add or remove from each line's indentation.
-
         Returns:
-            The source code with adjusted indentation.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.reindent_source(source, amount)
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.reindent_source(source, amount)
 
     @staticmethod
     def rename_all_changes(
@@ -3740,14 +3467,13 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Preview every elected project before any publication or Project.do.
 
         Returns:
-            Native per-project changes, including module resource moves.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.rename_all_changes(
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.rename_all_changes(
             projects, resource, offset, new_name, sources=sources
         )
 
@@ -3763,14 +3489,13 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Plan the rename of the name at a source offset.
 
         Returns:
-            The native unapplied changes.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.rename_changes(
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.rename_changes(
             rope_project, resource, offset, new_name, options=options
         )
 
@@ -3781,19 +3506,14 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
     ) -> p.Infra.RopeChangeSet:
         """Plan Rope 1.14 semantic changes without invoking Project.do.
 
-        Args:
-            rope_project: Native Rope project owning the restructured sources.
-            request: Immutable native pattern, admission, and import policies.
-
         Returns:
-            The resulting ``p.Infra.RopeChangeSet``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.restructure_changes(rope_project, request)
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.restructure_changes(rope_project, request)
 
     @staticmethod
     def signature_addition_changes(
@@ -3804,14 +3524,13 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Propagate one required keyword through native declaration identities.
 
         Returns:
-            Unapplied native changes over the captured consumer resources.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.signature_addition_changes(project, addition, paths)
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.signature_addition_changes(project, addition, paths)
 
     @staticmethod
     def signature_removal_changes(
@@ -3822,14 +3541,13 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Retire a body-free parameter through native signature propagation.
 
         Returns:
-            Unapplied native changes, or None when the parameter is retired.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.signature_removal_changes(project, removal, paths)
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.signature_removal_changes(project, removal, paths)
 
     @staticmethod
     def signature_replacement_changes(
@@ -3840,14 +3558,13 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
         """Replace exact parameter reads through native semantic restructuring.
 
         Returns:
-            Unapplied native changes, or None when the parameter is retired.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.signature_replacement_changes(project, removal, paths)
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.signature_replacement_changes(project, removal, paths)
 
     @staticmethod
     def unwrap_class_rewrites(
@@ -3856,18 +3573,14 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
     ) -> tuple[p.Infra.SourceRewrite, ...]:
         """Remove one Rope-resolved header without changing literal payloads.
 
-        The body statements own the dedent width and the wrapper docstring, so
-        both derive from the logical facts instead of being passed alongside.
-
         Returns:
-            The resulting ``tuple[p.Infra.SourceRewrite, ...],``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeRefactors as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeRefactors
 
-        return Part.unwrap_class_rewrites(source, layout)
+        part = FlextInfraUtilitiesRopeRuntimeRefactors
+        return part.unwrap_class_rewrites(source, layout)
 
 
 class _FlextInfraUtilitiesRopeRuntimeScopes:
@@ -3878,28 +3591,26 @@ class _FlextInfraUtilitiesRopeRuntimeScopes:
         """Admit occurrences through their native SDK identity.
 
         Returns:
-            Whether the value belongs to Rope's occurrence implementation.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.native_occurrence(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.native_occurrence(value)
 
     @staticmethod
     def native_scope(value: p.AttributeProbe) -> TypeGuard[p.Infra.RopeScope]:
         """Admit lexical scopes through their native SDK ancestry.
 
         Returns:
-            Whether the object belongs to Rope's declared Scope hierarchy.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.native_scope(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.native_scope(value)
 
     @staticmethod
     def source_binding_index(
@@ -3908,14 +3619,13 @@ class _FlextInfraUtilitiesRopeRuntimeScopes:
         """Check the installed Rope class before using its native index queries.
 
         Returns:
-            Whether the value is Rope's source binding index.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.source_binding_index(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.source_binding_index(value)
 
 
 class _FlextInfraUtilitiesRopeRuntimeTypes:
@@ -3925,15 +3635,13 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
     def abstract_class(value: p.AttributeProbe) -> TypeGuard[p.Infra.RopeClassObject]:
         """Return whether ``value`` is a Rope abstract class object.
 
-        Returns:
-            Whether ``value`` is a Rope abstract class object.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.abstract_class(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.abstract_class(value)
 
     @staticmethod
     def assigned_name(
@@ -3942,42 +3650,38 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
         """Recognize the SDK's name bound by an assignment.
 
         Returns:
-            Whether an assignment binds the name.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.assigned_name(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.assigned_name(value)
 
     @staticmethod
     def defined_name(value: p.AttributeProbe) -> bool:
         """Return whether ``value`` is a Rope defined name.
 
-        Returns:
-            Whether ``value`` is a Rope defined name.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.defined_name(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.defined_name(value)
 
     @staticmethod
     def file_resource(value: p.AttributeProbe) -> TypeGuard[t.Infra.RopeFile]:
         """Recognize the SDK's file resource.
 
         Returns:
-            Whether the value is a file rather than a folder or another object.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.file_resource(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.file_resource(value)
 
     @staticmethod
     def from_import_info(
@@ -3986,14 +3690,13 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
         """Recognize the SDK's ``from x import y`` statement.
 
         Returns:
-            Whether the value describes an import of names from a module.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.from_import_info(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.from_import_info(value)
 
     @staticmethod
     def imported_module(
@@ -4002,28 +3705,25 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
         """Prove native module-import provenance without evaluating the module.
 
         Returns:
-            Whether the binding exposes the native module import contract.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.imported_module(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.imported_module(value)
 
     @staticmethod
     def imported_name(value: p.AttributeProbe) -> TypeGuard[p.Infra.RopeImportedName]:
         """Return whether ``value`` is a Rope imported name.
 
-        Returns:
-            Whether ``value`` is a Rope imported name.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.imported_name(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.imported_name(value)
 
     @staticmethod
     def instance_object(
@@ -4031,19 +3731,13 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
     ) -> TypeGuard[t.Infra.RopePyObject]:
         """Return whether ``value`` is a Rope inferred instance of a class.
 
-        Rope infers a typed value (``facade: Facade = Facade()``) as an exact
-        ``PyObject`` whose type is the declared class; classes, functions and
-        modules are ``PyObject`` subclasses and never match.
-
-        Returns:
-            Whether ``value`` is a Rope inferred class instance.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.instance_object(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.instance_object(value)
 
     @staticmethod
     def normal_import_info(
@@ -4052,81 +3746,63 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
         """Recognize the SDK's ``import x`` statement.
 
         Returns:
-            Whether the value describes an import of whole modules.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.normal_import_info(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.normal_import_info(value)
 
     @staticmethod
     def parameter_name(value: p.AttributeProbe) -> bool:
         """Return whether ``value`` is a Rope parameter name.
 
-        Returns:
-            Whether ``value`` is a Rope parameter name.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.parameter_name(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.parameter_name(value)
 
     @staticmethod
     def py_class(value: p.AttributeProbe) -> TypeGuard[p.Infra.RopeSourceClass]:
         """Return whether ``value`` is a Rope class declared in Python source.
 
-        Builtin classes (``Exception``, ``object``) are abstract classes too,
-        but they have no source scope.
-
-        Returns:
-            Whether ``value`` is a Rope source-declared class object.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.py_class(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.py_class(value)
 
     @staticmethod
     def py_function(value: p.AttributeProbe) -> TypeGuard[p.Infra.RopeSourceFunction]:
         """Identify a native source function retaining its callable role.
 
         Returns:
-            Whether ``value`` is the SDK's source-defined function object.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.py_function(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.py_function(value)
 
     @staticmethod
     def pymodule(value: p.AttributeProbe) -> TypeIs[t.Infra.RopeParsedModule]:
         """Accept every rope module-like object: modules and packages.
 
-        ``find_module`` resolves an installed third-party package to its
-        folder resource and ``get_pymodule`` returns a ``PyPackage`` for it,
-        which is rope's ``_PyModule`` sibling of ``PyModule`` — never a
-        ``PyModule`` instance. External base resolution
-        (``pydantic.BaseModel`` and friends) must read attributes through
-        packages exactly like through modules, so both shapes satisfy the
-        contract.
-
         Returns:
-            The resulting ``TypeIs[t.Infra.RopeParsedModule]``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.pymodule(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.pymodule(value)
 
     @staticmethod
     def require_declared_source_module(
@@ -4134,19 +3810,14 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
     ) -> p.Infra.RopeSourceModule:
         """Admit the source module that declares one dotted module or package.
 
-        Rope answers a package name with its ``PyPackage`` folder object, which
-        carries no source; the declaration of a package is its ``__init__.py``,
-        so a folder resolves to that file before admission.
-
         Returns:
-            The native source module declaring ``module``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.require_declared_source_module(project, module)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.require_declared_source_module(project, module)
 
     @staticmethod
     def require_file_resource(
@@ -4155,61 +3826,53 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
     ) -> t.Infra.RopeFile:
         """Narrow one Rope resource to the file shape or refuse the input.
 
-        Single owner for the ``get_resource`` result consumers read content
-        from: every caller that treats a project resource as a module file
-        narrows through here instead of restating the predicate and refusal.
-
         Returns:
-            The resulting ``t.Infra.RopeFile``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.require_file_resource(value, label)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.require_file_resource(value, label)
 
     @staticmethod
     def require_parsed_module(value: p.AttributeProbe) -> p.Infra.RopeParsedModule:
         """Admit native parsed modules through the existing runtime predicate.
 
         Returns:
-            The original module exposing the parsed-module contract.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.require_parsed_module(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.require_parsed_module(value)
 
     @staticmethod
     def require_source_module(value: p.AttributeProbe) -> p.Infra.RopeSourceModule:
         """Admit the native source-bearing module at the shared runtime boundary.
 
         Returns:
-            The original native source module.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.require_source_module(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.require_source_module(value)
 
     @staticmethod
     def source_module(value: p.AttributeProbe) -> TypeIs[p.Infra.RopeSourceModule]:
         """Recognize the SDK's source-bearing module, including string modules.
 
         Returns:
-            Whether the value is a native source module rather than a package.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.source_module(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.source_module(value)
 
     @staticmethod
     def unresolved_witness(
@@ -4217,21 +3880,13 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
     ) -> TypeGuard[p.Infra.RopeUnresolvedBase]:
         """Return whether ``value`` is an unresolved base witness.
 
-        Rope dc15 keeps an ``UnresolvedBase`` in its MRO position by policy
-        (TypedDict synthetic bases, staged renames): the witness occupies
-        its slot, contributes no ancestors and never matches a first-party
-        declaration. Classification consumers skip witnesses instead of
-        rejecting the class that carries them.
-
-        Returns:
-            Whether ``value`` is an unresolved base witness.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeRuntimeTypes as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
-        return Part.unresolved_witness(value)
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.unresolved_witness(value)
 
 
 class _FlextInfraUtilitiesRopeSource:
@@ -4245,44 +3900,26 @@ class _FlextInfraUtilitiesRopeSource:
     ) -> int:
         """Return the module-level line index where an import may be inserted.
 
-        The position is derived from parsed statements rather than scanned
-        lines. A line scan cannot see that a match belongs to a continuation or
-        to an indented suite, so it returned positions inside a parenthesized
-        import list and inside ``if TYPE_CHECKING:``; inserting a column-zero
-        statement at either point produced a file that no longer parses.
-
-        Only top-level imports move the position. ``past_existing`` places it
-        after the last of them; otherwise it lands after the module docstring
-        and the ``__future__`` imports, before the first regular import.
-
-        A module whose first statement is neither a docstring nor an import
-        pins the position just above that statement: returning 0 would insert
-        above comment-only header lines (shebang, encoding) and corrupt them.
-
-        ``lines`` may or may not carry trailing newlines (callers feed both
-        ``splitlines()`` and ``splitlines(keepends=True)``), so separators are
-        normalized here: a ``"".join`` collapse would hand ``ast.parse`` one
-        broken line.
-
-        Returns:
-            The module-level line index where an import may be inserted.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
 
-        return Part.find_import_insert_position(lines, past_existing=past_existing)
+        part = FlextInfraUtilitiesRopeSource
+        return part.find_import_insert_position(lines, past_existing=past_existing)
 
     @staticmethod
     def parse_import_names(names_str: str) -> t.StrPairSequence:
         """Parse ``A, B as C`` into ``[(name, bound), ...]``.
 
         Returns:
-            The resulting ``t.StrPairSequence``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
 
-        return Part.parse_import_names(names_str)
+        part = FlextInfraUtilitiesRopeSource
+        return part.parse_import_names(names_str)
 
     @staticmethod
     def rewrite_source_at_offsets(
@@ -4295,12 +3932,13 @@ class _FlextInfraUtilitiesRopeSource:
         """Apply offset-based edits (start, end, replacement) to source.
 
         Returns:
-            The resulting ``str``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
 
-        return Part.rewrite_source_at_offsets(
+        part = FlextInfraUtilitiesRopeSource
+        return part.rewrite_source_at_offsets(
             rope_project, resource, changes, apply=apply
         )
 
@@ -4312,12 +3950,13 @@ class _FlextInfraUtilitiesRopeSource:
         """Bound character comparisons to lines that changed.
 
         Returns:
-            Ordered edits that turn the original source into the updated source.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource as Part
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
 
-        return Part.source_content_rewrites(original, updated)
+        part = FlextInfraUtilitiesRopeSource
+        return part.source_content_rewrites(original, updated)
 
 
 class _FlextInfraUtilitiesRopeSourceBasesAliases:
@@ -4335,14 +3974,15 @@ class _FlextInfraUtilitiesRopeSourceBasesAliases:
         """Delegate lazy export bindings to the owner that parses them.
 
         Returns:
-            The absolute provider and exact attribute of every declared export.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeSourceBasesAliases as Part,
+            FlextInfraUtilitiesRopeSourceBasesAliases,
         )
 
-        return Part.lazy_export_bindings(
+        part = FlextInfraUtilitiesRopeSourceBasesAliases
+        return part.lazy_export_bindings(
             module, path, source, project=project, pymodule=pymodule
         )
 
@@ -4358,14 +3998,15 @@ class _FlextInfraUtilitiesRopeSourceBasesAliases:
         """Project the provider module of every declared lazy export binding.
 
         Returns:
-            Alias name to absolute provider module path.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeSourceBasesAliases as Part,
+            FlextInfraUtilitiesRopeSourceBasesAliases,
         )
 
-        return Part.lazy_module_aliases(
+        part = FlextInfraUtilitiesRopeSourceBasesAliases
+        return part.lazy_module_aliases(
             module, path, source, project=project, pymodule=pymodule
         )
 
@@ -4382,19 +4023,16 @@ class _FlextInfraUtilitiesRopeSourceBasesInventory:
     ) -> Mapping[str, p.Infra.SourceClassReference | None]:
         """Index lexical bindings without installing a cross-module Rope overlay.
 
-        A provider class is indexed at its native declaration line. Unreferenced
-        module-level provider classes remain qualified declarations, not fabricated
-        lineages. A captured class owns its nested declaration identities.
-
         Returns:
-            The module's explicit lexical bindings, including value shadowing.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeSourceBasesInventory as Part,
+            FlextInfraUtilitiesRopeSourceBasesInventory,
         )
 
-        return Part.inventory(request, definitions, provider=provider)
+        part = FlextInfraUtilitiesRopeSourceBasesInventory
+        return part.inventory(request, definitions, provider=provider)
 
     @staticmethod
     def source_provider(
@@ -4404,18 +4042,16 @@ class _FlextInfraUtilitiesRopeSourceBasesInventory:
     ) -> t.Infra.RopeSourceModule:
         """Elect one native provider for the exact captured source.
 
-        An explicitly supplied mismatched provider raises ValueError with its
-        captured-origin evidence.
-
         Returns:
-            The matching cached module or a module built from the captured bytes.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeSourceBasesInventory as Part,
+            FlextInfraUtilitiesRopeSourceBasesInventory,
         )
 
-        return Part.source_provider(request, provider=provider)
+        part = FlextInfraUtilitiesRopeSourceBasesInventory
+        return part.source_provider(request, provider=provider)
 
 
 class _FlextInfraUtilitiesRopeSourceBasesRuntime:
@@ -4430,14 +4066,15 @@ class _FlextInfraUtilitiesRopeSourceBasesRuntime:
         """Merge declared ancestor sequences using their C3 ordering.
 
         Returns:
-            The consistent ordered ancestors.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeSourceBasesRuntime as Part,
+            FlextInfraUtilitiesRopeSourceBasesRuntime,
         )
 
-        return Part.merge_class_lineages(lineages, message=message)
+        part = FlextInfraUtilitiesRopeSourceBasesRuntime
+        return part.merge_class_lineages(lineages, message=message)
 
     @staticmethod
     def source_class_order(
@@ -4447,18 +4084,16 @@ class _FlextInfraUtilitiesRopeSourceBasesRuntime:
     ) -> t.StrTuple:
         """Order declared owners by their strict source-backed C3.
 
-        A generated facade's previous base order is an output, never an input
-        authority. Resolution failures in the declared owners fail loudly.
-
         Returns:
-            The declaration spellings in consistent precedence order.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeSourceBasesRuntime as Part,
+            FlextInfraUtilitiesRopeSourceBasesRuntime,
         )
 
-        return Part.source_class_order(project, sources, declarations)
+        part = FlextInfraUtilitiesRopeSourceBasesRuntime
+        return part.source_class_order(project, sources, declarations)
 
     @staticmethod
     def source_class_orders(
@@ -4468,19 +4103,16 @@ class _FlextInfraUtilitiesRopeSourceBasesRuntime:
     ) -> tuple[t.StrTuple, ...]:
         """Order several declaration groups through one source resolver.
 
-        Every group shares the resolver's memoized resolutions and
-        linearizations, so a pass asking many questions over the same
-        captured sources resolves each ancestor once.
-
         Returns:
-            Each group's declaration spellings in consistent precedence order.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeSourceBasesRuntime as Part,
+            FlextInfraUtilitiesRopeSourceBasesRuntime,
         )
 
-        return Part.source_class_orders(project, sources, groups)
+        part = FlextInfraUtilitiesRopeSourceBasesRuntime
+        return part.source_class_orders(project, sources, groups)
 
     @staticmethod
     def source_member_binding(
@@ -4491,18 +4123,16 @@ class _FlextInfraUtilitiesRopeSourceBasesRuntime:
     ) -> p.Infra.RopePyName:
         """Resolve the first declared member along its authenticated native C3 order.
 
-        Typed base references resolve the class itself. Planned sources retain
-        their original mapping; native resolution failures propagate unchanged.
-
         Returns:
-            The member binding belonging to the exact source or external owner.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeSourceBasesRuntime as Part,
+            FlextInfraUtilitiesRopeSourceBasesRuntime,
         )
 
-        return Part.source_member_binding(project, qualified, sources=sources)
+        part = FlextInfraUtilitiesRopeSourceBasesRuntime
+        return part.source_member_binding(project, qualified, sources=sources)
 
     @staticmethod
     def source_member_resolver(
@@ -4513,14 +4143,15 @@ class _FlextInfraUtilitiesRopeSourceBasesRuntime:
         """Bind reusable native member lookup to an immutable source mapping.
 
         Returns:
-            The existing resolver's member operation for this source view.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeSourceBasesRuntime as Part,
+            FlextInfraUtilitiesRopeSourceBasesRuntime,
         )
 
-        return Part.source_member_resolver(project, sources=sources)
+        part = FlextInfraUtilitiesRopeSourceBasesRuntime
+        return part.source_member_resolver(project, sources=sources)
 
     @staticmethod
     def source_member_resolver_factory(
@@ -4531,14 +4162,15 @@ class _FlextInfraUtilitiesRopeSourceBasesRuntime:
         """Construct the existing resolver lazily once for this captured operation.
 
         Returns:
-            The operation-local factory; construction failures escape unchanged.
+            The result of the part.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeSourceBasesRuntime as Part,
+            FlextInfraUtilitiesRopeSourceBasesRuntime,
         )
 
-        return Part.source_member_resolver_factory(project, sources=sources)
+        part = FlextInfraUtilitiesRopeSourceBasesRuntime
+        return part.source_member_resolver_factory(project, sources=sources)
 
 
 class _FlextInfraUtilitiesRopeSourceBindingCollector:
@@ -4553,18 +4185,15 @@ class _FlextInfraUtilitiesRopeSourceBindingCollector:
     ) -> None:
         """Index each statement into ``bindings`` in declaration order.
 
-        Parameters:
-            spec: The module's indexing context with injected inventories.
-            statements: The module or class body to index.
-            bindings: The mutable binding map the statements extend.
-            scope: The dotted nesting prefix of the statements.
+        The part documents the rest.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeSourceBindingCollector as Part,
+            FlextInfraUtilitiesRopeSourceBindingCollector,
         )
 
-        Part.collect(spec, statements, bindings, scope)
+        part = FlextInfraUtilitiesRopeSourceBindingCollector
+        part.collect(spec, statements, bindings, scope)
 
     @staticmethod
     def subscript_rebind_target(
@@ -4572,35 +4201,29 @@ class _FlextInfraUtilitiesRopeSourceBindingCollector:
     ) -> p.Infra.SubscriptRebind | None:
         """Return the typed rebind rule for one subscript target, or None.
 
-        The subscript's value expression is either a plain name
-        (``_control_char_table[...]``) or a rooted attribute chain
-        (``_sys.modules[...]``); any other shape is not a recognized
-        rebind target.
-
-        Returns:
-            The typed rule, or None when the shape is unsupported.
+        The part documents the rest.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeSourceBindingCollector as Part,
+            FlextInfraUtilitiesRopeSourceBindingCollector,
         )
 
-        return Part.subscript_rebind_target(target)
+        part = FlextInfraUtilitiesRopeSourceBindingCollector
+        return part.subscript_rebind_target(target)
 
     @staticmethod
     def type_checking_test(test: ast.expr) -> bool:
         """Return whether one condition gate is the TYPE_CHECKING constant.
 
-        Returns:
-            True for the bare name and for the ``typing`` /
-            ``typing_extensions`` attribute forms.
+        The part documents the rest.
 
         """
         from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeSourceBindingCollector as Part,
+            FlextInfraUtilitiesRopeSourceBindingCollector,
         )
 
-        return Part.type_checking_test(test)
+        part = FlextInfraUtilitiesRopeSourceBindingCollector
+        return part.type_checking_test(test)
 
 
 class _FlextInfraUtilitiesRopeStructure:
@@ -4617,42 +4240,37 @@ class _FlextInfraUtilitiesRopeStructure:
         """Follow an imported name to its defining module and continue there.
 
         Returns:
-            Whether the imported binding chain stays stable at its origin.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeStructure as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeStructure
 
-        return Part.chain_imported_binding(project, binding, sources, visited=visited)
+        part = FlextInfraUtilitiesRopeStructure
+        return part.chain_imported_binding(project, binding, sources, visited=visited)
 
     @staticmethod
     def class_base_names(statement: p.Infra.LogicalStatement) -> t.Infra.StrSet:
         """Return terminal base-class names from a class header.
 
-        Returns:
-            Terminal base-class names from a class header.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeStructure as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeStructure
 
-        return Part.class_base_names(statement)
+        part = FlextInfraUtilitiesRopeStructure
+        return part.class_base_names(statement)
 
     @staticmethod
     def header_name(text: str) -> str:
         """Return the declared name from a ``class``/``def`` header line.
 
-        Returns:
-            The declared name from a ``class``/``def`` header line.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeStructure as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeStructure
 
-        return Part.header_name(text)
+        part = FlextInfraUtilitiesRopeStructure
+        return part.header_name(text)
 
     @staticmethod
     def implementation_calls(
@@ -4662,19 +4280,14 @@ class _FlextInfraUtilitiesRopeStructure:
     ) -> list[p.Infra.RopePyObject]:
         """Resolve calls only within the native callable's source region.
 
-        Rope's word finder identifies calls without walking the module again;
-        its source-position lookup preserves lexical aliases and shadowing.
-        The binding index excludes nested declarations from this callable.
-
         Returns:
-            Native helper declarations reachable from calls in the scope.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeStructure as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeStructure
 
-        return Part.implementation_calls(module, scope, namespace)
+        part = FlextInfraUtilitiesRopeStructure
+        return part.implementation_calls(module, scope, namespace)
 
     @staticmethod
     def implementation_owner_modules(
@@ -4683,33 +4296,26 @@ class _FlextInfraUtilitiesRopeStructure:
     ) -> t.Infra.RopeImplementationPaths:
         """Derive a primitive's implementation from native definitions and MRO.
 
-        Imported consumers do not enter this closure. Source-defined helper
-        calls in the primitive's own namespace and actual declaring-class bases
-        do; a same-spelled local symbol cannot substitute for a native owner.
-
         Returns:
-            The declaring module paths of the implementation owner closure.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeStructure as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeStructure
 
-        return Part.implementation_owner_modules(project, condition)
+        part = FlextInfraUtilitiesRopeStructure
+        return part.implementation_owner_modules(project, condition)
 
     @staticmethod
     def logical_statements(source: str) -> Sequence[p.Infra.LogicalStatement]:
         """Return Rope logical regions with scope and TYPE_CHECKING context.
 
-        Returns:
-            Rope logical regions with scope and TYPE_CHECKING context.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeStructure as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeStructure
 
-        return Part.logical_statements(source)
+        part = FlextInfraUtilitiesRopeStructure
+        return part.logical_statements(source)
 
     @staticmethod
     def single_reaching_binding(
@@ -4722,14 +4328,13 @@ class _FlextInfraUtilitiesRopeStructure:
         """Prove one unconditional declaration instead of Rope's last assignment.
 
         Returns:
-            The resulting ``bool``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeStructure as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeStructure
 
-        return Part.single_reaching_binding(
+        part = FlextInfraUtilitiesRopeStructure
+        return part.single_reaching_binding(
             module, scope, expression, offset, declared_routes
         )
 
@@ -4742,14 +4347,13 @@ class _FlextInfraUtilitiesRopeStructure:
         """Collect the frame-local declarations competing with the expression.
 
         Returns:
-            The declarations of the expression's spelling at the scope frame.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeStructure as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeStructure
 
-        return Part.single_reaching_declarations(module, scope, expression)
+        part = FlextInfraUtilitiesRopeStructure
+        return part.single_reaching_declarations(module, scope, expression)
 
     @staticmethod
     def stable_binding_chain(
@@ -4762,18 +4366,14 @@ class _FlextInfraUtilitiesRopeStructure:
     ) -> bool:
         """Reject rebound receivers, intermediate owners, and imported alias chains.
 
-        ``frame`` carries the Rope project, the module owning the expression,
-        and the lexical scope the expression resolves in.
-
         Returns:
-            The resulting ``bool``.
+            The result of the part.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeStructure as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeStructure
 
-        return Part.stable_binding_chain(
+        part = FlextInfraUtilitiesRopeStructure
+        return part.stable_binding_chain(
             frame, expression, offset, sources, visited=visited
         )
 
@@ -4781,15 +4381,13 @@ class _FlextInfraUtilitiesRopeStructure:
     def target_name(statement: p.Infra.LogicalStatement) -> str:
         """Return a simple assignment/annotation target name, or empty.
 
-        Returns:
-            A simple assignment/annotation target name, or empty.
+        The part documents the rest.
 
         """
-        from flext_infra._utilities._rope import (
-            FlextInfraUtilitiesRopeStructure as Part,
-        )
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeStructure
 
-        return Part.target_name(statement)
+        part = FlextInfraUtilitiesRopeStructure
+        return part.target_name(statement)
 
 
 class FlextInfraUtilitiesRope(

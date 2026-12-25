@@ -34,14 +34,15 @@ class _FlextInfraUtilitiesDeclarationPayload:
         """Retain native C3 order, witnesses and the first hierarchy exception.
 
         Returns:
-            The SDK ancestry, or the unchanged non-class singleton.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesDeclarationPayload as Part,
+            FlextInfraUtilitiesDeclarationPayload,
         )
 
-        return Part.class_ancestry(value)
+        part = FlextInfraUtilitiesDeclarationPayload
+        return part.class_ancestry(value)
 
     @staticmethod
     def declaration_names(
@@ -53,17 +54,16 @@ class _FlextInfraUtilitiesDeclarationPayload:
     ) -> tuple[str, ...]:
         """Discover module and nested class paths from the native scope graph.
 
-        Function-local declarations have no durable family owner and are excluded.
-
         Returns:
-            Every qualified class declaration matching the supplied short name.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesDeclarationPayload as Part,
+            FlextInfraUtilitiesDeclarationPayload,
         )
 
-        return Part.declaration_names(project, path, name, offset=offset)
+        part = FlextInfraUtilitiesDeclarationPayload
+        return part.declaration_names(project, path, name, offset=offset)
 
     @staticmethod
     def direct_bases(
@@ -72,14 +72,15 @@ class _FlextInfraUtilitiesDeclarationPayload:
         """Retain the direct superclass objects elected by the native SDK.
 
         Returns:
-            Source or builtin bases without reconstructing generic origins.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesDeclarationPayload as Part,
+            FlextInfraUtilitiesDeclarationPayload,
         )
 
-        return Part.direct_bases(value)
+        part = FlextInfraUtilitiesDeclarationPayload
+        return part.direct_bases(value)
 
     @staticmethod
     def identity_name(
@@ -89,14 +90,15 @@ class _FlextInfraUtilitiesDeclarationPayload:
         """Resolve one qualified ``module.attribute`` identity in the graph.
 
         Returns:
-            The native name the identity's module binds.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesDeclarationPayload as Part,
+            FlextInfraUtilitiesDeclarationPayload,
         )
 
-        return Part.identity_name(project, identity)
+        part = FlextInfraUtilitiesDeclarationPayload
+        return part.identity_name(project, identity)
 
     @staticmethod
     def model_ancestry_declaration(
@@ -106,18 +108,16 @@ class _FlextInfraUtilitiesDeclarationPayload:
     ) -> p.Infra.RopePyName | None:
         """Identify a class whose native ancestry reaches the model base.
 
-        Unlike ``payload_declaration`` any class body qualifies: a namespace
-        that inherits a model in any position of its ancestry is itself a model.
-
         Returns:
-            The native class binding, or ``None`` when no ancestor is the model base.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesDeclarationPayload as Part,
+            FlextInfraUtilitiesDeclarationPayload,
         )
 
-        return Part.model_ancestry_declaration(project, path, qualified_name)
+        part = FlextInfraUtilitiesDeclarationPayload
+        return part.model_ancestry_declaration(project, path, qualified_name)
 
     @staticmethod
     def payload_body(
@@ -127,18 +127,16 @@ class _FlextInfraUtilitiesDeclarationPayload:
     ) -> p.Infra.RopePyName | None:
         """Admit a class whose body declares only data, ancestry aside.
 
-        Settings, class decorators and behavioral methods reject it;
-        validators, serializers and computed fields keep their identity.
-
         Returns:
-            The class binding, or ``None`` when its body holds behavior.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesDeclarationPayload as Part,
+            FlextInfraUtilitiesDeclarationPayload,
         )
 
-        return Part.payload_body(project, path, qualified_name)
+        part = FlextInfraUtilitiesDeclarationPayload
+        return part.payload_body(project, path, qualified_name)
 
     @staticmethod
     def payload_declaration(
@@ -148,24 +146,16 @@ class _FlextInfraUtilitiesDeclarationPayload:
     ) -> p.Infra.RopePyName | None:
         """Resolve a data declaration, including fields inherited from a preset.
 
-        Recognition follows the actual BaseModel identity. Relocation admission
-        additionally rejects settings, class decorators and behavioral methods.
-        Validators, serializers and computed fields retain their native identity.
-
-        Args:
-            project: The Rope project context for the resolution.
-            path: The file path containing the declaration.
-            qualified_name: The fully qualified name of the declaration.
-
         Returns:
-            The bound model declaration, or ``None`` for a different contract.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesDeclarationPayload as Part,
+            FlextInfraUtilitiesDeclarationPayload,
         )
 
-        return Part.payload_declaration(project, path, qualified_name)
+        part = FlextInfraUtilitiesDeclarationPayload
+        return part.payload_declaration(project, path, qualified_name)
 
     @staticmethod
     def protocol_declaration(
@@ -175,18 +165,16 @@ class _FlextInfraUtilitiesDeclarationPayload:
     ) -> p.Infra.RopePyName | None:
         """Identify a declared protocol rather than a concrete implementation.
 
-        Python subprotocols explicitly include Protocol among their direct bases.
-        Merely implementing an inherited protocol does not declare a new protocol.
-
         Returns:
-            The native protocol binding, or ``None`` for a different contract.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesDeclarationPayload as Part,
+            FlextInfraUtilitiesDeclarationPayload,
         )
 
-        return Part.protocol_declaration(project, path, qualified_name)
+        part = FlextInfraUtilitiesDeclarationPayload
+        return part.protocol_declaration(project, path, qualified_name)
 
     @staticmethod
     def utility_behavior_provider(
@@ -195,14 +183,15 @@ class _FlextInfraUtilitiesDeclarationPayload:
         """Prove stateless utility behavior without reclassifying class entities.
 
         Returns:
-            Whether native ancestry, descriptors and storage establish behavior.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesDeclarationPayload as Part,
+            FlextInfraUtilitiesDeclarationPayload,
         )
 
-        return Part.utility_behavior_provider(project, owner)
+        part = FlextInfraUtilitiesDeclarationPayload
+        return part.utility_behavior_provider(project, owner)
 
     @staticmethod
     def utility_namespace_declaration(
@@ -211,14 +200,15 @@ class _FlextInfraUtilitiesDeclarationPayload:
         """Validate native utility storage for rendering and semantic migration.
 
         Returns:
-            Whether the declaration contains only admissible class storage.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesDeclarationPayload as Part,
+            FlextInfraUtilitiesDeclarationPayload,
         )
 
-        return Part.utility_namespace_declaration(project, owner)
+        part = FlextInfraUtilitiesDeclarationPayload
+        return part.utility_namespace_declaration(project, owner)
 
 
 class _FlextInfraUtilitiesSemanticBaseAddition:
@@ -233,15 +223,15 @@ class _FlextInfraUtilitiesSemanticBaseAddition:
         """Plan appending composed bases to one class declaration header.
 
         Returns:
-            The insertion rewrite after the last declared base, or the rewrite
-            opening a base list on a previously bare declaration.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticBaseAddition as Part,
+            FlextInfraUtilitiesSemanticBaseAddition,
         )
 
-        return Part.class_base_addition(lines, declaration, additions)
+        part = FlextInfraUtilitiesSemanticBaseAddition
+        return part.class_base_addition(lines, declaration, additions)
 
 
 class _FlextInfraUtilitiesSemanticComposition:
@@ -255,14 +245,15 @@ class _FlextInfraUtilitiesSemanticComposition:
         """Plan authored MRO dispatch, utility alias retirement and every consumer.
 
         Returns:
-            Complete edits retaining each original source as their before witness.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticComposition as Part,
+            FlextInfraUtilitiesSemanticComposition,
         )
 
-        return Part.plan_facade_composition(workspace, sources)
+        part = FlextInfraUtilitiesSemanticComposition
+        return part.plan_facade_composition(workspace, sources)
 
 
 class _FlextInfraUtilitiesSemanticConstantSources:
@@ -272,18 +263,16 @@ class _FlextInfraUtilitiesSemanticConstantSources:
     def literal_pattern_context() -> AbstractContextManager[None]:
         """Elect literal constant patterns once per immutable census pass.
 
-        Constant declaration modules are never rewritten inside one pass, so a
-        publication's patterns hold for every consumer of that pass.
-
         Returns:
-            A context whose elected patterns cannot escape to another epoch.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticConstantSources as Part,
+            FlextInfraUtilitiesSemanticConstantSources,
         )
 
-        return Part.literal_pattern_context()
+        part = FlextInfraUtilitiesSemanticConstantSources
+        return part.literal_pattern_context()
 
 
 class _FlextInfraUtilitiesSemanticContracts:
@@ -297,14 +286,15 @@ class _FlextInfraUtilitiesSemanticContracts:
         """Decode one catalogue and admit only rules owned by its project.
 
         Returns:
-            The validated declarations and their original source observation.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticContracts as Part,
+            FlextInfraUtilitiesSemanticContracts,
         )
 
-        return Part.declared_contract_catalog(catalogue, owner_root)
+        part = FlextInfraUtilitiesSemanticContracts
+        return part.declared_contract_catalog(catalogue, owner_root)
 
     @staticmethod
     def declared_contract_rules(
@@ -319,14 +309,15 @@ class _FlextInfraUtilitiesSemanticContracts:
         """Load universal and elected repo rules with unique IDs and known families.
 
         Returns:
-            Authenticated rules from the packaged and elected project catalogues.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticContracts as Part,
+            FlextInfraUtilitiesSemanticContracts,
         )
 
-        return Part.declared_contract_rules(
+        part = FlextInfraUtilitiesSemanticContracts
+        return part.declared_contract_rules(
             repository_root,
             signature_additions=signature_additions,
             method_transfers=method_transfers,
@@ -344,19 +335,16 @@ class _FlextInfraUtilitiesSemanticContracts:
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Plan native changes for the selected contract rules.
 
-        The supplied ``sources`` are the phase's authority: every source whose
-        bytes differ from the bound native view is bound before any native
-        selection, so a re-plan over applied edits reads those edits.
-
         Returns:
-            Edits for the selected native contract rules.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticContracts as Part,
+            FlextInfraUtilitiesSemanticContracts,
         )
 
-        return Part.plan_contract_rules(workspace, sources, rules, options=options)
+        part = FlextInfraUtilitiesSemanticContracts
+        return part.plan_contract_rules(workspace, sources, rules, options=options)
 
 
 class _FlextInfraUtilitiesSemanticCutoverBase:
@@ -372,21 +360,16 @@ class _FlextInfraUtilitiesSemanticCutoverBase:
     ) -> p.ResultView[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Plan one phase without effects at its declared result boundary.
 
-        A typed failure of ``u.Infra.MOD_MODULE_FAILURE_TYPES`` born for
-        one module (its context names ``c.Infra.MOD_FAILURE_MODULE_KEY``) or
-        for several (``c.Infra.MOD_FAILURE_CAUSES_KEY``) becomes the phase's
-        failed result, so its ``error_data`` attributes them. Every engine
-        exception escapes unchanged.
-
         Returns:
-            The immutable result view of the selected phase's source edits.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticCutoverBase as Part,
+            FlextInfraUtilitiesSemanticCutoverBase,
         )
 
-        return Part.plan_semantic_cutover(
+        part = FlextInfraUtilitiesSemanticCutoverBase
+        return part.plan_semantic_cutover(
             phase,
             rope_workspace=rope_workspace,
             sources=sources,
@@ -401,22 +384,15 @@ class _FlextInfraUtilitiesSemanticCutoverClassScope:
     def definition_time_name_errors(source: str) -> tuple[str, ...]:
         """Return class-suite loads that raise NameError while the module imports.
 
-        A class suite resolves a name in its own namespace, then in the module
-        globals bound so far, then in builtins. An enclosing class namespace
-        is never visible, and no class name is bound until its statement ends,
-        so a suite that names its own class or reads an enclosing class member
-        fails at import. A star import makes the module globals unknowable, so
-        such a module reports nothing.
-
-        Returns:
-            One ``qualname: name`` entry per unresolved load, in source order.
+        The part documents the rest.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticCutoverClassScope as Part,
+            FlextInfraUtilitiesSemanticCutoverClassScope,
         )
 
-        return Part.definition_time_name_errors(source)
+        part = FlextInfraUtilitiesSemanticCutoverClassScope
+        return part.definition_time_name_errors(source)
 
     @staticmethod
     def evaluated_parts(
@@ -424,22 +400,15 @@ class _FlextInfraUtilitiesSemanticCutoverClassScope:
     ) -> tuple[tuple[tuple[ast.AST, ...], frozenset[str]], ...]:
         """Return the children a suite evaluates now, each with names it binds.
 
-        Function, lambda and nested class bodies run in their own scope, and a
-        type alias value is lazy. Their headers do not: decorators, defaults,
-        bases and class keywords are evaluated by the enclosing suite, bases
-        and keywords with the class's own type parameters in scope. A
-        comprehension never loads the targets it binds itself. Annotations are
-        stored, not evaluated.
-
-        Returns:
-            ``(children, bound)`` pairs whose loads minus ``bound`` escape.
+        The part documents the rest.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticCutoverClassScope as Part,
+            FlextInfraUtilitiesSemanticCutoverClassScope,
         )
 
-        return Part.evaluated_parts(node)
+        part = FlextInfraUtilitiesSemanticCutoverClassScope
+        return part.evaluated_parts(node)
 
 
 class _FlextInfraUtilitiesSemanticCutoverFacadeBaseCst:
@@ -456,14 +425,15 @@ class _FlextInfraUtilitiesSemanticCutoverFacadeBaseCst:
         """Project selected facade headers from their declared parent classes.
 
         Returns:
-            Source edits preserving the declared bases and exported letters.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticCutoverFacadeBaseCst as Part,
+            FlextInfraUtilitiesSemanticCutoverFacadeBaseCst,
         )
 
-        return Part.facade_import_base_edits(
+        part = FlextInfraUtilitiesSemanticCutoverFacadeBaseCst
+        return part.facade_import_base_edits(
             root, sources, selected, source_project=source_project
         )
 
@@ -477,20 +447,16 @@ class _FlextInfraUtilitiesSemanticCutoverFacadeBases:
     ) -> Mapping[str, tuple[str, bool]]:
         """Index the repository sources plus the contextual declared modules.
 
-        Per-repository resolution law: only the supplied repository tree and
-        its contextual (non-``src``) modules are indexed. Installed
-        environments are never consulted, so no expansion pass can grow the
-        inventory beyond this repository's own declarations.
-
         Returns:
-            Live source modules needed for behavior ownership resolution.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticCutoverFacadeBases as Part,
+            FlextInfraUtilitiesSemanticCutoverFacadeBases,
         )
 
-        return Part.behavior_source_modules(sources)
+        part = FlextInfraUtilitiesSemanticCutoverFacadeBases
+        return part.behavior_source_modules(sources)
 
     @staticmethod
     def behavior_utility_owners(
@@ -503,14 +469,15 @@ class _FlextInfraUtilitiesSemanticCutoverFacadeBases:
         """Index exported utility methods and their contextual dispatch needs.
 
         Returns:
-            Discovered method owners and methods requiring facade dispatch.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticCutoverFacadeBases as Part,
+            FlextInfraUtilitiesSemanticCutoverFacadeBases,
         )
 
-        return Part.behavior_utility_owners(modules, utility_directory)
+        part = FlextInfraUtilitiesSemanticCutoverFacadeBases
+        return part.behavior_utility_owners(modules, utility_directory)
 
     @staticmethod
     def rewrite_behavior_consumer(
@@ -521,18 +488,16 @@ class _FlextInfraUtilitiesSemanticCutoverFacadeBases:
     ) -> t.Infra.TransformResult:
         """Rebind proven imported behavior and compose its semantic import edits.
 
-        A reference whose owner is undeclared, ambiguous or not published is
-        refused with an ``e.ValidationError`` whose context names the consumer.
-
         Returns:
-            The rewritten source and its changes, without publishing effects.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticCutoverFacadeBases as Part,
+            FlextInfraUtilitiesSemanticCutoverFacadeBases,
         )
 
-        return Part.rewrite_behavior_consumer(
+        part = FlextInfraUtilitiesSemanticCutoverFacadeBases
+        return part.rewrite_behavior_consumer(
             request, native_project=native_project, source_project=source_project
         )
 
@@ -548,19 +513,16 @@ class _FlextInfraUtilitiesSemanticCutoverFacadeOwners:
     ) -> Mapping[str, str]:
         """Map every letter ``package`` publishes to its declared facade class.
 
-        Per-repository resolution law: the declaring repository root is the
-        only source surface. Installed environments are never consulted, where
-        divergent member libraries would leak into the derivation.
-
         Returns:
-            The resulting ``Mapping[str, str]``.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticCutoverFacadeOwners as Part,
+            FlextInfraUtilitiesSemanticCutoverFacadeOwners,
         )
 
-        return Part.facade_classes(package, source_root=source_root)
+        part = FlextInfraUtilitiesSemanticCutoverFacadeOwners
+        return part.facade_classes(package, source_root=source_root)
 
 
 class _FlextInfraUtilitiesSemanticCutoverNesting:
@@ -575,17 +537,16 @@ class _FlextInfraUtilitiesSemanticCutoverNesting:
     ) -> Mapping[Path, str]:
         """Rename one class with its references, quoted types and export literals.
 
-        ``scope`` is the exact inventory the rename may edit.
-
         Returns:
-            The complete inventory after the rename.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticCutoverNesting as Part,
+            FlextInfraUtilitiesSemanticCutoverNesting,
         )
 
-        return Part.class_rename_sources(project, path, rename, scope)
+        part = FlextInfraUtilitiesSemanticCutoverNesting
+        return part.class_rename_sources(project, path, rename, scope)
 
     @staticmethod
     def plan_singleton_model_nesting(
@@ -598,14 +559,15 @@ class _FlextInfraUtilitiesSemanticCutoverNesting:
         """Plan only singleton model moves using the bound candidate project.
 
         Returns:
-            Structural and identity consumer edits, without publication.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticCutoverNesting as Part,
+            FlextInfraUtilitiesSemanticCutoverNesting,
         )
 
-        return Part.plan_singleton_model_nesting(
+        part = FlextInfraUtilitiesSemanticCutoverNesting
+        return part.plan_singleton_model_nesting(
             rope_workspace, sources, codegen, model_root=model_root
         )
 
@@ -624,20 +586,16 @@ class _FlextInfraUtilitiesSemanticCutoverOwnMro:
     ) -> str:
         """Plan member and import changes without moving an import's suite.
 
-        ``native`` is the bound source project, the file path and its source.
-        A route whose owner is declared in ``local_module`` is spelled through
-        the local class and imports nothing; ``upstream`` binds each elected
-        name from the upstream package that publishes it.
-
         Returns:
-            The native candidate with exact lexical owner bindings.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticCutoverOwnMro as Part,
+            FlextInfraUtilitiesSemanticCutoverOwnMro,
         )
 
-        return Part.rewrite_own_family_members(
+        part = FlextInfraUtilitiesSemanticCutoverOwnMro
+        return part.rewrite_own_family_members(
             native, routes, imports, local_module=local_module, upstream=upstream
         )
 
@@ -651,14 +609,15 @@ class _FlextInfraUtilitiesSemanticCutoverOwnMro:
         """Bind source-proven own helpers through their enclosing receiver.
 
         Returns:
-            The native candidate and actual methods whose dispatch changed.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticCutoverOwnMro as Part,
+            FlextInfraUtilitiesSemanticCutoverOwnMro,
         )
 
-        return Part.rewrite_own_method_mro_calls(
+        part = FlextInfraUtilitiesSemanticCutoverOwnMro
+        return part.rewrite_own_method_mro_calls(
             source, source_project=source_project, file_path=file_path
         )
 
@@ -676,14 +635,15 @@ class _FlextInfraUtilitiesSemanticDeclarationRelocation:
         """Bind retirement to the project owning the rule's declaring catalogue.
 
         Returns:
-            The catalogue's project owner, or the repository for packaged rules.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDeclarationRelocation as Part,
+            FlextInfraUtilitiesSemanticDeclarationRelocation,
         )
 
-        return Part.contract_rule_root(
+        part = FlextInfraUtilitiesSemanticDeclarationRelocation
+        return part.contract_rule_root(
             repository_root, rule, source_project=source_project
         )
 
@@ -694,15 +654,15 @@ class _FlextInfraUtilitiesSemanticDeclarationRelocation:
     ) -> tuple[p.Infra.DeclarationRelocationFinding, ...]:
         """Return one finding per payload declaration whose owner is unresolved.
 
-        Returns:
-            The unresolved declarations, each naming the owner it expected.
+        The part documents the rest.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDeclarationRelocation as Part,
+            FlextInfraUtilitiesSemanticDeclarationRelocation,
         )
 
-        return Part.declaration_relocation_findings(workspace, sources)
+        part = FlextInfraUtilitiesSemanticDeclarationRelocation
+        return part.declaration_relocation_findings(workspace, sources)
 
     @staticmethod
     def native_import_infos(
@@ -712,14 +672,15 @@ class _FlextInfraUtilitiesSemanticDeclarationRelocation:
         """Read native import records, including native guarded source regions.
 
         Returns:
-            Every native import record of the module, top-level and guarded.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDeclarationRelocation as Part,
+            FlextInfraUtilitiesSemanticDeclarationRelocation,
         )
 
-        return Part.native_import_infos(project, module)
+        part = FlextInfraUtilitiesSemanticDeclarationRelocation
+        return part.native_import_infos(project, module)
 
     @staticmethod
     def preflight_semantic_import_graph(
@@ -731,10 +692,11 @@ class _FlextInfraUtilitiesSemanticDeclarationRelocation:
     ) -> None:
         """Expose the existing graph guard for a composed semantic candidate."""
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDeclarationRelocation as Part,
+            FlextInfraUtilitiesSemanticDeclarationRelocation,
         )
 
-        Part.preflight_semantic_import_graph(workspace, original, proposed, moves=moves)
+        part = FlextInfraUtilitiesSemanticDeclarationRelocation
+        part.preflight_semantic_import_graph(workspace, original, proposed, moves=moves)
 
     @staticmethod
     def remove_orphaned_imports(
@@ -745,24 +707,16 @@ class _FlextInfraUtilitiesSemanticDeclarationRelocation:
     ) -> str:
         """Remove only native imports whose last proven use this cutover removed.
 
-        Rope's module query supplies lexical and exported names once; quoted
-        type references retain their native lexical-scope identity checks.
-
-        Args:
-            project: The Rope project owning the cutover sources.
-            resource: Source resource of the rewritten module.
-            original: Source text before this cutover's rewrites.
-            proposed: Source text after this cutover's rewrites.
-
         Returns:
-            The proposed text with newly orphaned imports removed.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDeclarationRelocation as Part,
+            FlextInfraUtilitiesSemanticDeclarationRelocation,
         )
 
-        return Part.remove_orphaned_imports(project, resource, original, proposed)
+        part = FlextInfraUtilitiesSemanticDeclarationRelocation
+        return part.remove_orphaned_imports(project, resource, original, proposed)
 
 
 class _FlextInfraUtilitiesSemanticDeclarationRetirement:
@@ -782,14 +736,15 @@ class _FlextInfraUtilitiesSemanticDeclarationRetirement:
         """Locate one original alias or direct assignment through native metadata.
 
         Returns:
-            Its source module, lexical scope and unique native assignment layout.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDeclarationRetirement as Part,
+            FlextInfraUtilitiesSemanticDeclarationRetirement,
         )
 
-        return Part.contract_assignment(binding)
+        part = FlextInfraUtilitiesSemanticDeclarationRetirement
+        return part.contract_assignment(binding)
 
     @staticmethod
     def contract_transfer_binding(
@@ -800,15 +755,15 @@ class _FlextInfraUtilitiesSemanticDeclarationRetirement:
         """Resolve only an original owned resource, never an installed SDK fallback.
 
         Returns:
-            The owned native binding, or ``None`` when the provider or any
-            expression part is not an owned original.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDeclarationRetirement as Part,
+            FlextInfraUtilitiesSemanticDeclarationRetirement,
         )
 
-        return Part.contract_transfer_binding(project, identity, owned_modules)
+        part = FlextInfraUtilitiesSemanticDeclarationRetirement
+        return part.contract_transfer_binding(project, identity, owned_modules)
 
     @staticmethod
     def contract_transfer_module(
@@ -817,14 +772,15 @@ class _FlextInfraUtilitiesSemanticDeclarationRetirement:
         """Retain native source ownership without inferring a lazy alias value.
 
         Returns:
-            The original source module of a class, callable or assignment.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDeclarationRetirement as Part,
+            FlextInfraUtilitiesSemanticDeclarationRetirement,
         )
 
-        return Part.contract_transfer_module(binding)
+        part = FlextInfraUtilitiesSemanticDeclarationRetirement
+        return part.contract_transfer_module(binding)
 
     @staticmethod
     def retire_contract_owners(
@@ -836,16 +792,15 @@ class _FlextInfraUtilitiesSemanticDeclarationRetirement:
         """Retire elected declarations only after native receiver completeness.
 
         Returns:
-            The retired wrapper paths and the transfer destination paths. An
-            external library owner, missing receiver or unproven transfer
-            raises ``TypeError`` or ``ValueError``.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDeclarationRetirement as Part,
+            FlextInfraUtilitiesSemanticDeclarationRetirement,
         )
 
-        return Part.retire_contract_owners(workspace, proposed, rules, owned_modules)
+        part = FlextInfraUtilitiesSemanticDeclarationRetirement
+        return part.retire_contract_owners(workspace, proposed, rules, owned_modules)
 
 
 class _FlextInfraUtilitiesSemanticDelegations:
@@ -861,14 +816,15 @@ class _FlextInfraUtilitiesSemanticDelegations:
         """Discover assignments by native factory identity, never a class-name map.
 
         Returns:
-            Checked native content changes, without publishing any source.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDelegations as Part,
+            FlextInfraUtilitiesSemanticDelegations,
         )
 
-        return Part.materialize_delegations(project, sources, editable, rule_id)
+        part = FlextInfraUtilitiesSemanticDelegations
+        return part.materialize_delegations(project, sources, editable, rule_id)
 
 
 class _FlextInfraUtilitiesSemanticFamilyTypeReferences:
@@ -881,18 +837,15 @@ class _FlextInfraUtilitiesSemanticFamilyTypeReferences:
     ) -> tuple[tuple[int, int, int | None], ...]:
         """Return annotation coordinates from native match and declaration regions.
 
-        The native Worder and declaration header contracts fail the scan when a
-        runtime product is foreign or a header has no named region.
-
-        Returns:
-            Sorted ``(begin, end, declaration line)`` annotation regions.
+        The part documents the rest.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticFamilyTypeReferences as Part,
+            FlextInfraUtilitiesSemanticFamilyTypeReferences,
         )
 
-        return Part.annotation_regions(source, module)
+        part = FlextInfraUtilitiesSemanticFamilyTypeReferences
+        return part.annotation_regions(source, module)
 
     @staticmethod
     def expression_payload_ranges(
@@ -904,19 +857,16 @@ class _FlextInfraUtilitiesSemanticFamilyTypeReferences:
     ) -> frozenset[tuple[int, int]]:
         """Protect payloads by native binding and word regions in their own scope.
 
-        A foreign runtime Worder product fails the protection scan.
-        Quoted expressions retain their supplied lexical scope; a physical
-        module elects each primary's scope at its authenticated source offset.
-
         Returns:
-            The protected ``frozenset[tuple[int, int]]`` payload regions.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticFamilyTypeReferences as Part,
+            FlextInfraUtilitiesSemanticFamilyTypeReferences,
         )
 
-        return Part.expression_payload_ranges(source, project, scope, module=module)
+        part = FlextInfraUtilitiesSemanticFamilyTypeReferences
+        return part.expression_payload_ranges(source, project, scope, module=module)
 
     @staticmethod
     def expression_segments(
@@ -927,17 +877,16 @@ class _FlextInfraUtilitiesSemanticFamilyTypeReferences:
     ) -> tuple[tuple[int, int], ...]:
         """Split a native region using Rope-owned literal and delimiter ranges.
 
-        A foreign runtime Worder product fails the split.
-
         Returns:
-            Whitespace-trimmed sub-region pairs for every separator-delimited part.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticFamilyTypeReferences as Part,
+            FlextInfraUtilitiesSemanticFamilyTypeReferences,
         )
 
-        return Part.expression_segments(source, begin, end, separators)
+        part = FlextInfraUtilitiesSemanticFamilyTypeReferences
+        return part.expression_segments(source, begin, end, separators)
 
     @staticmethod
     def quoted_type_regions(
@@ -947,10 +896,11 @@ class _FlextInfraUtilitiesSemanticFamilyTypeReferences:
     ) -> tuple[tuple[int, int, str, p.Infra.RopeScope], ...]:
         """Return only string constants occupying native annotation type positions."""
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticFamilyTypeReferences as Part,
+            FlextInfraUtilitiesSemanticFamilyTypeReferences,
         )
 
-        return Part.quoted_type_regions(source, project, module)
+        part = FlextInfraUtilitiesSemanticFamilyTypeReferences
+        return part.quoted_type_regions(source, project, module)
 
     @staticmethod
     def reference_regions(
@@ -958,17 +908,15 @@ class _FlextInfraUtilitiesSemanticFamilyTypeReferences:
     ) -> tuple[tuple[int, int], ...]:
         """Return maximal identifier primaries through native Rope word boundaries.
 
-        A foreign runtime Worder product fails the scan.
-
-        Returns:
-            Sorted maximal identifier primary regions.
+        The part documents the rest.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticFamilyTypeReferences as Part,
+            FlextInfraUtilitiesSemanticFamilyTypeReferences,
         )
 
-        return Part.reference_regions(source)
+        part = FlextInfraUtilitiesSemanticFamilyTypeReferences
+        return part.reference_regions(source)
 
     @staticmethod
     def rewrite_type_source(
@@ -980,14 +928,15 @@ class _FlextInfraUtilitiesSemanticFamilyTypeReferences:
         """Rewrite bound type references once, preserving metadata and literal data.
 
         Returns:
-            The resulting ``str``.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticFamilyTypeReferences as Part,
+            FlextInfraUtilitiesSemanticFamilyTypeReferences,
         )
 
-        return Part.rewrite_type_source(source, project, scope, replacement)
+        part = FlextInfraUtilitiesSemanticFamilyTypeReferences
+        return part.rewrite_type_source(source, project, scope, replacement)
 
     @staticmethod
     def scoped_quoted_type_references(
@@ -998,28 +947,30 @@ class _FlextInfraUtilitiesSemanticFamilyTypeReferences:
         """Read native type primaries in quoted annotations, with original scope.
 
         Returns:
-            Each primary, the scope that resolves it and its source offset.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticFamilyTypeReferences as Part,
+            FlextInfraUtilitiesSemanticFamilyTypeReferences,
         )
 
-        return Part.scoped_quoted_type_references(source, project, module)
+        part = FlextInfraUtilitiesSemanticFamilyTypeReferences
+        return part.scoped_quoted_type_references(source, project, module)
 
     @staticmethod
     def string_constant(literal: str) -> str | None:
         """Decode one literal through CPython compilation without executing code.
 
         Returns:
-            The decoded string constant, or ``None`` for non-string literals.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticFamilyTypeReferences as Part,
+            FlextInfraUtilitiesSemanticFamilyTypeReferences,
         )
 
-        return Part.string_constant(literal)
+        part = FlextInfraUtilitiesSemanticFamilyTypeReferences
+        return part.string_constant(literal)
 
 
 class _FlextInfraUtilitiesSemanticModelAliases:
@@ -1033,14 +984,15 @@ class _FlextInfraUtilitiesSemanticModelAliases:
         """Plan native consumer/import changes; generated exports remain owner-written.
 
         Returns:
-            A complete edit batch, or an actionable unsafe-use failure.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticModelAliases as Part,
+            FlextInfraUtilitiesSemanticModelAliases,
         )
 
-        return Part.plan_model_aliases(workspace, sources)
+        part = FlextInfraUtilitiesSemanticModelAliases
+        return part.plan_model_aliases(workspace, sources)
 
 
 class _FlextInfraUtilitiesSemanticModelEnvelopes:
@@ -1053,14 +1005,15 @@ class _FlextInfraUtilitiesSemanticModelEnvelopes:
         """Read only Pyrefly's exact native argument diagnostic shape.
 
         Returns:
-            Actual type, parameter, required type and constructor identity.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticContracts as Part,
+            FlextInfraUtilitiesSemanticContracts,
         )
 
-        return Part.model_argument_diagnostic(issue)
+        part = FlextInfraUtilitiesSemanticContracts
+        return part.model_argument_diagnostic(issue)
 
     @staticmethod
     def model_envelope_changes(
@@ -1072,18 +1025,16 @@ class _FlextInfraUtilitiesSemanticModelEnvelopes:
     ) -> list[p.Infra.RopeChangeContents]:
         """Delegate admitted keyword shapes to native Rope in reverse source order.
 
-        ``routes`` contains full native model/protocol declaration identities
-        supplied by the source projection owner.
-
         Returns:
-            Native content plans; no source is written by this operation.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticContracts as Part,
+            FlextInfraUtilitiesSemanticContracts,
         )
 
-        return Part.model_envelope_changes(project, rules, resources, issues, routes)
+        part = FlextInfraUtilitiesSemanticContracts
+        return part.model_envelope_changes(project, rules, resources, issues, routes)
 
 
 class _FlextInfraUtilitiesSemanticModelFieldContracts:
@@ -1098,32 +1049,30 @@ class _FlextInfraUtilitiesSemanticModelFieldContracts:
         """Rewrite model fields and eager schemas to deferred protocol contracts.
 
         Returns:
-            The resulting semantic migration edits.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticModelFieldContracts as Part,
+            FlextInfraUtilitiesSemanticModelFieldContracts,
         )
 
-        return Part.plan_computed_model_field_contracts(workspace, sources, routes)
+        part = FlextInfraUtilitiesSemanticModelFieldContracts
+        return part.plan_computed_model_field_contracts(workspace, sources, routes)
 
     @staticmethod
     def resolve_model_protocol(model_str: str, routes: Mapping[str, str]) -> str | None:
         """Resolve a model identity route to its public protocol route.
 
-        A reference resolves by its exact public (``m.X``) or source route, or,
-        when dotted, by the one source route it qualifies. No prefix is
-        rewritten blindly: a reference outside the route table is not a model.
-
         Returns:
-            The protocol route string, or None if not an admitted model.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticModelFieldContracts as Part,
+            FlextInfraUtilitiesSemanticModelFieldContracts,
         )
 
-        return Part.resolve_model_protocol(model_str, routes)
+        part = FlextInfraUtilitiesSemanticModelFieldContracts
+        return part.resolve_model_protocol(model_str, routes)
 
 
 class _FlextInfraUtilitiesSemanticOpaquePorts:
@@ -1140,14 +1089,15 @@ class _FlextInfraUtilitiesSemanticOpaquePorts:
         """Restructure only opaque fields linked to a diagnosed returning mutator.
 
         Returns:
-            Native Rope changes, retaining every serialized payload annotation.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticOpaquePorts as Part,
+            FlextInfraUtilitiesSemanticOpaquePorts,
         )
 
-        return Part.opaque_port_changes(project, rule, resources, issues, routes)
+        part = FlextInfraUtilitiesSemanticOpaquePorts
+        return part.opaque_port_changes(project, rule, resources, issues, routes)
 
 
 class _FlextInfraUtilitiesTypesSemanticNesting:
@@ -1158,14 +1108,15 @@ class _FlextInfraUtilitiesTypesSemanticNesting:
         """Require a dotted name that still resolves to the module binding.
 
         Returns:
-            The same expression.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesTypesSemanticNesting as Part,
+            FlextInfraUtilitiesTypesSemanticNesting,
         )
 
-        return Part.checked_type_reference(scope, expression)
+        part = FlextInfraUtilitiesTypesSemanticNesting
+        return part.checked_type_reference(scope, expression)
 
     @staticmethod
     def quoted_type_edits(
@@ -1179,14 +1130,15 @@ class _FlextInfraUtilitiesTypesSemanticNesting:
         """Plan the edits that replace types named inside string annotations.
 
         Returns:
-            One rewrite per string literal that names a replaced type.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesTypesSemanticNesting as Part,
+            FlextInfraUtilitiesTypesSemanticNesting,
         )
 
-        return Part.quoted_type_edits(
+        part = FlextInfraUtilitiesTypesSemanticNesting
+        return part.quoted_type_edits(
             native, source, replacement, protected=protected, module=module
         )
 
@@ -1197,12 +1149,17 @@ class _FlextInfraUtilitiesTypesSemanticNesting:
         offset: int,
         sources: Mapping[Path, str],
     ) -> None:
-        """Reuse native reaching-definition proof, including star provenance."""
+        """Reuse native reaching-definition proof, including star provenance.
+
+        The part documents the rest.
+
+        """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesTypesSemanticNesting as Part,
+            FlextInfraUtilitiesTypesSemanticNesting,
         )
 
-        Part.require_nesting_binding(native, expression, offset, sources)
+        part = FlextInfraUtilitiesTypesSemanticNesting
+        part.require_nesting_binding(native, expression, offset, sources)
 
     @staticmethod
     def rewrite_quoted_types(
@@ -1216,14 +1173,15 @@ class _FlextInfraUtilitiesTypesSemanticNesting:
         """Replace the types named inside string annotations.
 
         Returns:
-            The rewritten source.
+            The result of the part.
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesTypesSemanticNesting as Part,
+            FlextInfraUtilitiesTypesSemanticNesting,
         )
 
-        return Part.rewrite_quoted_types(
+        part = FlextInfraUtilitiesTypesSemanticNesting
+        return part.rewrite_quoted_types(
             native, source, replacement, protected=protected, module=module
         )
 

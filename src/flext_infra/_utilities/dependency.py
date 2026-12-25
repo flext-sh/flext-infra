@@ -28,18 +28,16 @@ class _FlextInfraUtilitiesDependencyDeptry:
     ) -> p.Result[p.Infra.DeptryScan]:
         """Capture one native deptry report against unchanged production trees.
 
-        Callers elect the interpreter, configuration and fresh report destination;
-        the wheel target the configuration declares elects the scanned roots.
-
         Returns:
-            Complete native findings and the states authenticating their inputs.
+            The result of the part.
 
         """
         from flext_infra._utilities._dependency import (
-            FlextInfraUtilitiesDependencyDeptry as Part,
+            FlextInfraUtilitiesDependencyDeptry,
         )
 
-        return Part.capture_deptry_scan(
+        part = FlextInfraUtilitiesDependencyDeptry
+        return part.capture_deptry_scan(
             project_path,
             venv_bin,
             config_path=config_path,
@@ -55,14 +53,15 @@ class _FlextInfraUtilitiesDependencyDeptry:
         """Re-inventory every production root against its captured manifest.
 
         Returns:
-            Whether every root survived unchanged, or the first changed root.
+            The result of the part.
 
         """
         from flext_infra._utilities._dependency import (
-            FlextInfraUtilitiesDependencyDeptry as Part,
+            FlextInfraUtilitiesDependencyDeptry,
         )
 
-        return Part.verified_deptry_sources(sources, moment=moment)
+        part = FlextInfraUtilitiesDependencyDeptry
+        return part.verified_deptry_sources(sources, moment=moment)
 
 
 class FlextInfraUtilitiesDependency(_FlextInfraUtilitiesDependencyDeptry):

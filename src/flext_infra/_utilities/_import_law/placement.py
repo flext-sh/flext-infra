@@ -22,7 +22,9 @@ from flext_infra._utilities import (
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
+    FlextInfraUtilitiesRopeImports,
     FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeRuntimeTypes,
 )
 
 
@@ -508,8 +510,9 @@ class FlextInfraUtilitiesImportLawPlacement(
     ) -> frozenset[int]:
         """Find the imports by which a subfacade defers its own domain.
 
-        A call of ``_utilities/x.py`` imports its part of ``_utilities/_x``, so
-        the domain loads only when it is used (operator order 2026-12-25).
+        A generated operation of ``_utilities/x.py`` imports its part of
+        ``_utilities/_x`` and calls it, so the domain loads only when it is used
+        (operator order 2026-12-25). Any other import in a function moves.
 
         Returns:
             The first line of each import inside a function that stays there.
@@ -521,11 +524,14 @@ class FlextInfraUtilitiesImportLawPlacement(
             return frozenset()
         module = FlextInfraUtilitiesRopeRuntime.build_string_module(None, source)
         index = module.get_source_binding_index()
-        opened = index.import_layouts(scope=module.get_scope())
         return frozenset(
             module.lines.get_line_number(layout.region[0])
-            for layout in index.import_layouts()
-            if layout.module_name == own and layout not in opened
+            for owner in module.get_scope().get_scopes()
+            if FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner.pyobject)
+            for scoped in owner.get_scopes()
+            if FlextInfraUtilitiesRopeRuntimeTypes.py_function(scoped.pyobject)
+            and FlextInfraUtilitiesRopeImports.called_part(scoped.pyobject, own)
+            for layout in index.import_layouts(scope=scoped)
         )
 
     @classmethod

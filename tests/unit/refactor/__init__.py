@@ -12,6 +12,9 @@ from typing import TYPE_CHECKING
 from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
+    from tests.unit.refactor.test_generated_call_imports import (
+        TestsFlextInfraGeneratedCallImports,
+    )
     from tests.unit.refactor.test_infra_refactor_import_normalization_order import (
         TestsFlextInfraRefactorImportNormalizationOrder,
     )
@@ -21,12 +24,14 @@ if TYPE_CHECKING:
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraGeneratedCallImports": ".test_generated_call_imports",
     "TestsFlextInfraRefactorImportNormalizationOrder": (
         ".test_infra_refactor_import_normalization_order"
     ),
     "TestsFlextInfraRefactorModuleMoveConsumers": ".test_module_move_consumers",
 }
 __all__ = (
+    "TestsFlextInfraGeneratedCallImports",
     "TestsFlextInfraRefactorImportNormalizationOrder",
     "TestsFlextInfraRefactorModuleMoveConsumers",
 )

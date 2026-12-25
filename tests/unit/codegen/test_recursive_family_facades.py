@@ -410,7 +410,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
         )
         publications = cls._publication_names(namespace)
         tm.that({supplier, "Stateful"} <= publications)
-        tm.that("return Part.execute()" in candidate)
+        tm.that(candidate, has="return part.execute()")
         tm.fail(consumer in planned)
         for family in u.Infra.facade_families().values():
             if family.letter != "u":

@@ -256,7 +256,7 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
             facade,
             has=(
                 "        from flext_sample._utilities._docx import"
-                " FlextSampleUtilitiesDocxReader as Part\n"
+                " FlextSampleUtilitiesDocxReader\n"
             ),
         )
         tm.that(facade, lacks="\nfrom flext_sample")
@@ -287,7 +287,7 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
         tm.ok(FlextInfraApplyRenames.run(request))
         tm.that(
             (package / "_utilities" / "docx.py").read_text(encoding=c.DEFAULT_ENCODING),
-            has=f"{writer}Text as Part",
+            has=f"import {writer}Text\n",
         )
         tm.that(
             u.Tests.run_lazy_init_probe(
@@ -515,7 +515,7 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
         inner = (family / "_base" / "atomic.py").read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(inner, has=f"class {self.PREFIX}BaseAtomic(")
         outer = (family / "base.py").read_text(encoding=c.DEFAULT_ENCODING)
-        tm.that(outer, has=f"import {self.PREFIX}BaseAtomic as Part\n")
+        tm.that(outer, has=f"import {self.PREFIX}BaseAtomic\n")
         tm.that(outer, lacks=f"import {self.PREFIX}BaseAtomicPaths")
         tm.that(self._operations(family, *names), eq=names)
         tm.that(tm.ok(self._planned(root)), eq=())
