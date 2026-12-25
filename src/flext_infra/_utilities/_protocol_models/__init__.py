@@ -24,6 +24,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities._protocol_models.projection_cache import (
         FlextInfraUtilitiesModelsProtocolProjectionCache,
     )
+    from flext_infra._utilities._protocol_models.sources import (
+        FlextInfraUtilitiesModelsProtocolSources,
+    )
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
@@ -31,12 +34,14 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesModelsProtocolBootstrapPackage": ".bootstrap_package",
     "FlextInfraUtilitiesModelsProtocolBootstrapSources": ".bootstrap_sources",
     "FlextInfraUtilitiesModelsProtocolProjectionCache": ".projection_cache",
+    "FlextInfraUtilitiesModelsProtocolSources": ".sources",
 }
 __all__ = (
     "FlextInfraUtilitiesModelsProtocolBootstrapAdmission",
     "FlextInfraUtilitiesModelsProtocolBootstrapPackage",
     "FlextInfraUtilitiesModelsProtocolBootstrapSources",
     "FlextInfraUtilitiesModelsProtocolProjectionCache",
+    "FlextInfraUtilitiesModelsProtocolSources",
 )
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

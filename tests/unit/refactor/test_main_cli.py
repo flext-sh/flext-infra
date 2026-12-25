@@ -116,34 +116,27 @@ class TestsFlextInfraRefactorMainCli:
         "    assert only_for_tests(1) == 2\n"
     )
 
-    _SEQUENCE_TEST_ONLY_SERVICE = (
-        "from __future__ import annotations\n"
-        "from collections.abc import Sequence\n\n"
-        '__all__: list[str] = ["only_for_tests"]\n\n'
-        "def only_for_tests(values: Sequence[int]) -> int:\n"
-        "    return len(values)\n"
-    )
-
-    _SEQUENCE_TEST_ONLY_TEST = (
+    _UNUSED_FUNCTION_SERVICE = (
         "from __future__ import annotations\n\n"
-        "from sample_pkg.service import only_for_tests\n\n"
-        "def test_only_for_tests_uses_sequence_signature() -> None:\n"
-        "    assert only_for_tests([1, 2]) == 2\n"
+        '__all__: list[str] = ["only_for_cleanup"]\n\n'
+        "def only_for_cleanup(value: int) -> int:\n"
+        "    return value + 1\n"
     )
 
-    _TEST_ONLY_METHOD_SERVICE = (
+    _UNRELATED_TEST = "def test_unrelated() -> None:\n    assert int('1') == 1\n"
+
+    _UNUSED_METHOD_SERVICE = (
         "from __future__ import annotations\n\n"
         '__all__: list[str] = ["Service"]\n\n'
         "class Service:\n"
-        "    def only_for_tests(self, value: int) -> int:\n"
+        "    def only_for_cleanup(self, value: int) -> int:\n"
         "        return value + 1\n"
     )
 
-    _TEST_ONLY_METHOD_TEST = (
+    _UNUSED_METHOD_TEST = (
         "from __future__ import annotations\n\n"
         "from sample_pkg.service import Service\n\n"
-        "def test_only_for_tests_method_returns_incremented_value() -> None:\n"
-        "    assert Service().only_for_tests(1) == 2\n"
+        "assert Service() is not None\n"
     )
 
     _UNUSED_NESTED_FUNCTION_SERVICE = (
@@ -188,22 +181,15 @@ class TestsFlextInfraRefactorMainCli:
         "from __future__ import annotations\n\n"
         "import functools\n"
         "from collections.abc import Callable\n\n"
-        '__all__: list[str] = ["only_for_tests"]\n\n'
+        '__all__: list[str] = ["only_for_cleanup"]\n\n'
         "def log_entry(fn: Callable[[int], int]) -> Callable[[int], int]:\n"
         "    @functools.wraps(fn)\n"
         "    def wrapper(value: int) -> int:\n"
         "        return fn(value)\n"
         "    return wrapper\n\n"
         "@log_entry\n"
-        "def only_for_tests(value: int) -> int:\n"
+        "def only_for_cleanup(value: int) -> int:\n"
         "    return value + 1\n"
-    )
-
-    _DECORATED_UNUSED_TEST = (
-        "from __future__ import annotations\n\n"
-        "from sample_pkg.service import only_for_tests\n\n"
-        "def test_decorated_only_for_tests() -> None:\n"
-        "    assert only_for_tests(1) == 2\n"
     )
 
     _LAZY_CASCADE_INIT = (
@@ -380,22 +366,19 @@ class TestsFlextInfraRefactorMainCli:
         )[0]
 
     @classmethod
-    def _build_test_only_workspace_with_source_import(
-        cls,
-        tmp_path: Path,
-    ) -> tuple[Path, Path]:
+    def _build_unused_function_workspace(cls, tmp_path: Path) -> Path:
         return cls._build_service_workspace(
             tmp_path,
-            service_source=cls._SEQUENCE_TEST_ONLY_SERVICE,
-            test_source=cls._SEQUENCE_TEST_ONLY_TEST,
-        )
+            service_source=cls._UNUSED_FUNCTION_SERVICE,
+            test_source=cls._UNRELATED_TEST,
+        )[0]
 
     @classmethod
-    def _build_test_only_method_workspace(cls, tmp_path: Path) -> Path:
+    def _build_unused_method_workspace(cls, tmp_path: Path) -> Path:
         return cls._build_service_workspace(
             tmp_path,
-            service_source=cls._TEST_ONLY_METHOD_SERVICE,
-            test_source=cls._TEST_ONLY_METHOD_TEST,
+            service_source=cls._UNUSED_METHOD_SERVICE,
+            test_source=cls._UNUSED_METHOD_TEST,
         )[0]
 
     @classmethod
@@ -466,7 +449,7 @@ class TestsFlextInfraRefactorMainCli:
             ((" function , ", ""), (" unused , ", ""), (" , \t",)),
         ],
     )
-    def test_refactor_census_flags_unused_when_only_tests_reference_source(
+    def test_refactor_census_flags_a_function_without_references(
         self,
         tmp_path: Path,
         kinds: Sequence[str],
@@ -474,7 +457,7 @@ class TestsFlextInfraRefactorMainCli:
         families: Sequence[str] | None,
     ) -> None:
         """The public census normalizes selectors without changing request data."""
-        workspace = self._build_test_only_workspace(tmp_path)
+        workspace = self._build_unused_function_workspace(tmp_path)
         u.Tests.provision_checkout(workspace)
         request = m.Infra.CensusInput(
             repository_root=workspace,
@@ -494,7 +477,7 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(len(report.removal_candidates), eq=1)
         tm.that(len(violations), eq=1)
         tm.that(violations[0].kind, eq="unused")
-        tm.that(violations[0].object_name, eq="only_for_tests")
+        tm.that(violations[0].object_name, eq="only_for_cleanup")
         candidate = report.removal_candidates[0]
         tm.that(candidate.reason, eq="unused")
         tm.that(candidate.suggested_action, eq="delete_object_definition")
@@ -529,7 +512,7 @@ class TestsFlextInfraRefactorMainCli:
         tmp_path: Path,
     ) -> None:
         """Test refactor census apply removes unused source without touching tests."""
-        workspace = self._build_test_only_workspace(tmp_path)
+        workspace = self._build_unused_function_workspace(tmp_path)
         service_file = workspace / "src" / "sample_pkg" / "service.py"
         test_file = workspace / "tests" / "test_service.py"
 
@@ -537,10 +520,19 @@ class TestsFlextInfraRefactorMainCli:
 
         service_source = service_file.read_text(encoding="utf-8")
         test_source = test_file.read_text(encoding="utf-8")
-        tm.that(service_source, lacks="only_for_tests")
-        tm.that(test_source, has="only_for_tests")
+        tm.that(service_source, lacks="only_for_cleanup")
+        tm.that(test_source, eq=self._UNRELATED_TEST)
         tm.ok(self._parse_source_ast(service_source))
-        tm.ok(self._parse_source_ast(test_source))
+
+        self._assert_no_unused_functions(workspace)
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_refactor_census_counts_a_test_reference_as_use(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A definition that only tests reference is used, never removable."""
+        workspace = self._build_test_only_workspace(tmp_path)
 
         self._assert_no_unused_functions(workspace)
 
@@ -602,13 +594,12 @@ class TestsFlextInfraRefactorMainCli:
         workspace, service_file = self._build_service_workspace(
             tmp_path,
             service_source=self._DECORATED_UNUSED_SERVICE,
-            test_source=self._DECORATED_UNUSED_TEST,
         )
 
         self._apply_census(workspace, rules="unused", kinds="function")
 
         service_source = service_file.read_text(encoding="utf-8")
-        tm.that(service_source, lacks="only_for_tests")
+        tm.that(service_source, lacks="only_for_cleanup")
         tm.that(service_source, lacks="@log_entry")
         tm.that(service_source, has="def log_entry")
         tm.ok(self._parse_source_ast(service_source))
@@ -680,36 +671,12 @@ class TestsFlextInfraRefactorMainCli:
         self._assert_no_unused_functions(workspace)
 
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_refactor_census_dry_run_validates_candidate_after_import_cleanup(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """Test refactor census dry run validates candidate after import cleanup."""
-        workspace, service_file = self._build_test_only_workspace_with_source_import(
-            tmp_path,
-        )
-        u.Tests.provision_checkout(workspace)
-
-        report = u.Tests.census_report(
-            workspace,
-            kinds=("function",),
-            rules=("unused",),
-        )
-
-        tm.that(report.unused_count, eq=1)
-        tm.that(report.removal_candidate_count, eq=1)
-        tm.that(report.removal_candidates[0].object_name, eq="only_for_tests")
-        service_source = service_file.read_text(encoding="utf-8")
-        tm.that(service_source, has="from collections.abc import Sequence")
-        tm.that(service_source, has="def only_for_tests")
-
-    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_apply_dry_run_does_not_mutate_files(
         self,
         tmp_path: Path,
     ) -> None:
         """Test refactor census apply dry run does not mutate files."""
-        workspace = self._build_test_only_workspace(tmp_path)
+        workspace = self._build_unused_function_workspace(tmp_path)
         service_file = workspace / "src" / "sample_pkg" / "service.py"
         test_file = workspace / "tests" / "test_service.py"
 
@@ -725,8 +692,8 @@ class TestsFlextInfraRefactorMainCli:
 
         tm.that(report.unused_count, eq=1)
         tm.that(report.removal_candidate_count, eq=1)
-        tm.that(service_file.read_text(encoding="utf-8"), has="only_for_tests")
-        tm.that(test_file.read_text(encoding="utf-8"), has="only_for_tests")
+        tm.that(service_file.read_text(encoding="utf-8"), has="only_for_cleanup")
+        tm.that(test_file.read_text(encoding="utf-8"), eq=self._UNRELATED_TEST)
 
     def _assert_dry_run_one_violation_no_candidate(
         self,
@@ -766,13 +733,13 @@ class TestsFlextInfraRefactorMainCli:
     ) -> None:
         """Test refactor census dry run excludes unsupported method candidate."""
         self._assert_dry_run_one_violation_no_candidate(
-            self._build_test_only_method_workspace(tmp_path),
+            self._build_unused_method_workspace(tmp_path),
             impact_map_path=tmp_path / "method-impact-map.json",
             expectation=CensusViolationExpectation(
                 kind="method",
                 rule="unused",
                 count_attr="unused_count",
-                expected_object_name="only_for_tests",
+                expected_object_name="only_for_cleanup",
             ),
         )
 
@@ -857,7 +824,7 @@ class TestsFlextInfraRefactorMainCli:
         tmp_path: Path,
     ) -> None:
         """Test refactor census writes impact map for removal candidates."""
-        workspace = self._build_test_only_workspace(tmp_path)
+        workspace = self._build_unused_function_workspace(tmp_path)
         impact_map_path = tmp_path / "impact-map.json"
 
         u.Tests.census_report(
@@ -878,7 +845,7 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(service_entry["success"], eq=True)
         tm.that(
             list(self._strings(service_entry["changes"])),
-            eq=["delete_object_definition: only_for_tests (unused)"],
+            eq=["delete_object_definition: only_for_cleanup (unused)"],
         )
 
     @FlextInfraTestRunner.nodes.mark.slow
@@ -887,7 +854,7 @@ class TestsFlextInfraRefactorMainCli:
         tmp_path: Path,
     ) -> None:
         """Test refactor census cli writes impact map for removal candidates."""
-        workspace = self._build_test_only_workspace(tmp_path)
+        workspace = self._build_unused_function_workspace(tmp_path)
         u.Tests.provision_checkout(workspace)
         impact_map_path = tmp_path / "cli-impact-map.json"
 
@@ -912,7 +879,7 @@ class TestsFlextInfraRefactorMainCli:
         tmp_path: Path,
     ) -> None:
         """Test refactor census apply preserves impact map plan."""
-        workspace = self._build_test_only_workspace(tmp_path)
+        workspace = self._build_unused_function_workspace(tmp_path)
         impact_map_path = tmp_path / "apply-impact-map.json"
 
         report = u.Tests.census_report(

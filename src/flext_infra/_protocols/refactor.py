@@ -603,6 +603,11 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
+        def generated(self) -> bool:
+            """Whether the module opens with the generated header."""
+            ...
+
+        @property
         def namespace(self) -> str:
             """Structural member projected from the owning model.
 

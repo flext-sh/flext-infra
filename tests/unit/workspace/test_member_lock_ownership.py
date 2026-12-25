@@ -51,6 +51,7 @@ class TestsFlextInfraWorkspaceMemberLockOwnership:
         root, project = self._repository(tmp_path, attached=attached)
         context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(project))
         tm.that(context.runtime_root, eq=root)
+        _ = u.Tests.provision_runtime_environment(root)
         unselected_root = (
             project if attached else u.Tests.git_repository(tmp_path, "unselected")
         )

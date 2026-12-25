@@ -12,9 +12,7 @@ from collections.abc import MutableMapping
 from pathlib import Path
 
 from tests import FlextInfraTestRunner, c, m, p, tm, u
-from tests.unit.codegen._utility_facade_projection.publication import (
-    UtilityFacadePublication,
-)
+from tests.unit.codegen._utility_facade_projection import UtilityFacadePublication
 
 
 class UtilityFacadePlanning(UtilityFacadePublication):

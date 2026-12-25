@@ -79,6 +79,34 @@ class FlextInfraEnsureRuffConfigPhase:
             )
         return frozenset(p.parts[0] for p in paths.value if Path(p).parts)
 
+    def per_file_ignores(
+        self,
+        project_root: Path,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> t.JsonDict:
+        """Compose the declared rows with one exact row per generated subfacade.
+
+        Returns:
+            The complete table for the published or the candidate sources.
+
+        """
+        rows = u.Cli.toml_mapping_ensure_path(
+            u.Infra.native_tool_configuration(self._tool_config, c.Infra.RUFF),
+            (c.Infra.LINT_SECTION, c.Infra.PER_FILE_IGNORES),
+        )
+        rules = self._tool_config.tools.ruff.lint.subfacade_rules
+        return {
+            **rows,
+            **{
+                module.as_posix(): list[t.JsonValue](rules)
+                for module in u.Infra.subfacade_modules(
+                    project_root, source_project=source_project
+                )
+                if rules
+            },
+        }
+
     def _phase(
         self,
         *,
@@ -183,6 +211,7 @@ class FlextInfraEnsureRuffConfigPhase:
                 ),
             })
         )
+        lint_options[c.Infra.PER_FILE_IGNORES] = self.per_file_ignores(path.parent)
         isort_options = u.Cli.toml_mapping_ensure_table(lint_options, c.Infra.ISORT)
         isort_options[c.Infra.KNOWN_FIRST_PARTY_HYPHEN] = list[t.JsonValue](
             sorted(facts.first_party)

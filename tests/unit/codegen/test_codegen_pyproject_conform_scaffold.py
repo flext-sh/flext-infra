@@ -10,9 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from tests import FlextInfraTestRunner, c, config, m, t, tm, u
-from tests.unit.codegen.pyproject_conform_support import (
-    TestsFlextInfraPyprojectConformSupport,
-)
+from tests.unit.codegen import TestsFlextInfraPyprojectConformSupport
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

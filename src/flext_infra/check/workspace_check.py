@@ -225,7 +225,7 @@ class FlextInfraWorkspaceChecker(
             ),
             # Applicability and every gate of this invocation share each
             # repository's Git scope facts instead of re-reading Git.
-            scope_facts=u.Infra.ScopeFacts(),
+            scope_facts=u.Infra.git_scope_facts(),
         )
         return self.run_projects_report(
             project_targets,
@@ -505,7 +505,7 @@ class FlextInfraWorkspaceChecker(
         context = ctx or m.Infra.GateContext(
             repository_root=self._repository_root,
             reports_dir=self._default_reports_dir,
-            scope_facts=u.Infra.ScopeFacts(),
+            scope_facts=u.Infra.git_scope_facts(),
         )
         return result_type.ok(
             tuple(
@@ -603,7 +603,7 @@ class FlextInfraWorkspaceChecker(
             repository_root=self._repository_root,
             reports_dir=self._default_reports_dir,
             fail_fast=c.Infra.CHECK_FAIL_FAST_DEFAULT,
-            scope_facts=u.Infra.ScopeFacts(),
+            scope_facts=u.Infra.git_scope_facts(),
         )
         unfiltered = not any((
             effective_ctx.source_checkout is not None,

@@ -109,6 +109,7 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     VERB_SONARCLOUD_SYNC: ClassVar[str] = "sonarcloud-sync"
     VERB_SONARCLOUD_ISSUES: ClassVar[str] = "sonarcloud-issues"
     VERB_SETUP: ClassVar[str] = "setup"
+    VERB_GEN: ClassVar[str] = "gen"
     VERB_CHECK: ClassVar[str] = "check"
     VERB_CHECK_FULL: ClassVar[str] = "check-full"
     VERB_TEST: ClassVar[str] = "tests"
@@ -151,6 +152,9 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     GATE_ADMISSION_TICKET_SUFFIX: ClassVar[str] = ".json"
     GATE_ADMISSION_WARNED_FILE: ClassVar[str] = "pressure-warned"
     GATE_ADMISSION_LIVENESS_SUFFIX: ClassVar[str] = ".lock"
+    # A reserved turn. Its suffix is not a ticket's, so an owner that predates
+    # turns ignores the file and keeps deciding by tickets alone.
+    GATE_ADMISSION_TURN_SUFFIX: ClassVar[str] = ".turn"
     GATE_ADMISSION_HEARTBEAT_DIVISOR: ClassVar[int] = 4
     # Field 22 (starttime) of /proc/<pid>/stat, counted from field 3 after comm.
     PROC_STAT_START_INDEX: ClassVar[int] = 19
@@ -162,7 +166,7 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     PROC_CPUINFO: ClassVar[str] = "/proc/cpuinfo"
     PROC_CPUINFO_PROCESSOR: ClassVar[str] = "processor"
     GATE_ADMISSION_TICKET_ENV: ClassVar[str] = "FLEXT_GATE_ADMISSION_TICKET"
-    GATE_ADMISSION_GENERATION: ClassVar[str] = "gen"
+    GATE_ADMISSION_GENERATION: ClassVar[str] = VERB_GEN
     GATE_ADMISSION_MODIFICATION: ClassVar[str] = "mod"
     GATE_ADMISSION_MODIFICATION_FULL: ClassVar[str] = "mod-full"
     GATE_ADMISSION_CHECK_CONVERGING: ClassVar[str] = "check-converge"

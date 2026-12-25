@@ -19,6 +19,7 @@ from tests import (
 
 
 @FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
 class TestsFlextInfraCodemodGate:
     """Exercise the gate with a provisioned checkout per case."""
 
@@ -94,6 +95,7 @@ class TestsFlextInfraCodemodGate:
         """A prerequisite finding ends the verb; later gates are not executed."""
         project = mod_workspace
         self._pending_source(project, "import os\n")
+        u.Tests.initialize_git_repo(project.parent)
 
         results = tm.ok(
             FlextInfraWorkspaceChecker(repository_root=project.parent).run_projects(

@@ -21,7 +21,8 @@ import signal
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -64,6 +65,29 @@ class TestsFlextInfraGateAdmission:
             )
             environment[c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV] = str(snapshot)
         return environment
+
+    @staticmethod
+    @contextmanager
+    def _waiting_here(environment: dict[str, str]) -> Generator[None]:
+        """Let this process admit itself against the queue of ``environment``."""
+        infra = FlextInfraConfig.fetch_global().Infra
+        # The environment source reads the fields of the spec it overlays, and a
+        # deferred model resolves them only once it validates.
+        m.Infra.GateAdmissionSpec.model_validate(infra.gate_admission.model_dump())
+        ci = infra.codegen.make.ci
+        with u.Tests.env_vars_context(
+            environment,
+            [
+                ci.variable,
+                ci.remote_variable,
+                c.Infra.GATE_REPEAT_HOOK_STAGE_ENV,
+                c.Infra.GATE_ADMISSION_TICKET_ENV,
+                c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV,
+            ],
+        ):
+            FlextInfraConfig.reset_for_testing()
+            yield
+        FlextInfraConfig.reset_for_testing()
 
     @classmethod
     def _gate(
@@ -772,36 +796,20 @@ class TestsFlextInfraGateAdmission:
         def test_full_gate_holder_admits_no_second_gate(tmp_path: Path) -> None:
             """A full gate runs alone: the next process of the lane is refused."""
             environment = TestsFlextInfraGateAdmission._environment(tmp_path, None)
-            full = TestsFlextInfraGateAdmission._gate_in(
-                environment, c.Infra.VERB_CHECK_FULL, tmp_path
-            )
-            TestsFlextInfraGateAdmission._await(
-                tmp_path / f"{c.Infra.VERB_CHECK_FULL}.started"
-            )
-            normal = TestsFlextInfraGateAdmission._gate_in(
-                environment, c.Infra.VERB_CHECK, tmp_path
-            )
-            tm.that(tm.ok(normal.wait(timeout=_WAIT_SECONDS)) != 0, eq=True)
-            tm.that("a second enqueue is refused" in normal.stderr, eq=True)
-            tm.that((tmp_path / f"{c.Infra.VERB_CHECK}.started").exists(), eq=False)
-            tm.that(
-                TestsFlextInfraGateAdmission._release(
-                    tmp_path, c.Infra.VERB_CHECK_FULL, full
-                ),
-                eq=0,
-            )
-            admitted = TestsFlextInfraGateAdmission._gate_in(
-                environment, c.Infra.VERB_CHECK, tmp_path
-            )
-            TestsFlextInfraGateAdmission._await(
-                tmp_path / f"{c.Infra.VERB_CHECK}.started"
-            )
-            tm.that(
-                TestsFlextInfraGateAdmission._release(
-                    tmp_path, c.Infra.VERB_CHECK, admitted
-                ),
-                eq=0,
-            )
+            with TestsFlextInfraGateAdmission._waiting_here(environment):
+                with u.Infra.gate_admitted(c.Infra.VERB_CHECK_FULL, tmp_path, None):
+                    normal = TestsFlextInfraGateAdmission._gate_in(
+                        environment, c.Infra.VERB_CHECK, tmp_path
+                    )
+                    tm.that(tm.ok(normal.wait(timeout=_WAIT_SECONDS)) != 0, eq=True)
+                    tm.that("a second enqueue is refused" in normal.stderr, eq=True)
+                    tm.that(
+                        (tmp_path / f"{c.Infra.VERB_CHECK}.started").exists(), eq=False
+                    )
+                with u.Infra.gate_admitted(
+                    c.Infra.VERB_CHECK, tmp_path, None
+                ) as admitted:
+                    tm.that(admitted.gate, eq=c.Infra.VERB_CHECK)
 
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.parametrize(
@@ -1005,17 +1013,16 @@ class TestsFlextInfraGateAdmission:
                 policy=(2, False),
             )
             TestsFlextInfraGateAdmission._await(tmp_path / "hung.started", hung)
-            second_root = tmp_path / "second-root"
-            second_root.mkdir()
-            second = TestsFlextInfraGateAdmission._gate(
-                environment, "second", root=second_root
-            )
-            TestsFlextInfraGateAdmission._await(second_root / "second.started", second)
-            tm.that(tm.ok(hung.wait(timeout=_WAIT_SECONDS)) != 0, eq=True)
-            tm.that(
-                TestsFlextInfraGateAdmission._release(second_root, "second", second),
-                eq=0,
-            )
+            # The next waiter is this process: a second holder would only add its
+            # own start-up to the case.
+            with (
+                TestsFlextInfraGateAdmission._waiting_here(environment),
+                u.Infra.gate_admitted(
+                    "second", tmp_path / "second-root", None
+                ) as second,
+            ):
+                tm.that(second.admitted_at, none=False)
+                tm.that(tm.ok(hung.wait(timeout=_WAIT_SECONDS)) != 0, eq=True)
 
         @staticmethod
         def _freeze_past_budget(

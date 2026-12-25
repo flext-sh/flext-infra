@@ -19,9 +19,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.refactor.import_normalization_support import (
-    TestsFlextInfraRefactorImportNormalizationSupport,
-)
+from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

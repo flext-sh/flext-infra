@@ -14,7 +14,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import NamedTuple
 
-from flext_infra import c, m, p, r, u
+from flext_infra import c, config, m, p, r, u
 from flext_infra._utilities import FlextInfraUtilitiesRefactorCensus
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeHelpers,
@@ -998,6 +998,10 @@ class _ProductionUsageAnalysis:
             path=path,
             before=item.state,
             desired_content=desired.encode(c.DEFAULT_ENCODING),
-            desired_mode=item.state.mode,
+            desired_mode=(
+                item.state.mode
+                if item.state.content is not None
+                else config.Infra.codegen.modes.file_default
+            ),
             owner=self.name,
         )
