@@ -308,6 +308,43 @@ class TestsFlextInfraClassNestingRetirements(TestsFlextInfraClassNestingSupport)
         )
 
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_rewired_import_stays_above_a_form_feed(self, tmp_path: Path) -> None:
+        """An import rope rewrites stays in the import block above a page break."""
+        planned, _source_root, _root = self._retire_compute(
+            tmp_path,
+            "import sys\n"
+            "\x0c\n"
+            "from left.shared import compute\n\n\n"
+            "class Reader:\n"
+            "    @staticmethod\n"
+            "    def run() -> int:\n"
+            "        return compute() + len(sys.argv)\n",
+        )
+        tm.that(planned, starts="import sys\n\x0c\n")
+        tm.that(planned, has="from left.shared import Left\n")
+        tm.that(planned, lacks="import compute")
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "comment", ["# keep this note", "# noqa: F401"]
+    )
+    def test_rewired_import_keeps_its_line_comment(
+        self, tmp_path: Path, comment: str
+    ) -> None:
+        """A trailing comment, ``# noqa`` included, survives the import rewrite."""
+        planned, _source_root, _root = self._retire_compute(
+            tmp_path,
+            f"from left.shared import Left as Origin, compute as operation  {comment}\n"
+            "\n\n"
+            "class Reader:\n"
+            "    @staticmethod\n"
+            "    def run() -> int:\n"
+            "        return operation() + len(Origin.__name__)\n",
+        )
+        tm.that(planned, lacks="compute as")
+        tm.that(planned, has=comment)
+
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_retired_import_in_a_one_line_guard_never_leaves_it_empty(
         self, tmp_path: Path
     ) -> None:
