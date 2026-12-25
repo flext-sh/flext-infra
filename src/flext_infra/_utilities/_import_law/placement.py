@@ -22,7 +22,9 @@ from flext_infra._utilities import (
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
+    FlextInfraUtilitiesRopeImports,
     FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeRuntimeTypes,
 )
 
 
@@ -32,12 +34,13 @@ class FlextInfraUtilitiesImportLawPlacement(
     """Place every import at module level, reverse edges under TYPE_CHECKING.
 
     An import inside a function or class body moves to the module import
-    block. An import against the layer order (a lower module binding a higher
-    one) moves under ``if TYPE_CHECKING:`` when every read of its binding is
-    typing-only; a reverse binding read at runtime keeps its place, so its
-    finding stays visible for the manual repair the law requires. A
-    ``try/except ImportError`` guard around imports becomes the plain imports:
-    a missing dependency fails loud at import time.
+    block, unless a utility subfacade opens its own domain there. An import
+    against the layer order (a lower module binding a higher one) moves under
+    ``if TYPE_CHECKING:`` when every read of its binding is typing-only; a
+    reverse binding read at runtime keeps its place, so its finding stays
+    visible for the manual repair the law requires. A ``try/except
+    ImportError`` guard around imports becomes the plain imports: a missing
+    dependency fails loud at import time.
     """
 
     _IMPORT_SECTION_FUTURE = 0
@@ -286,7 +289,11 @@ class FlextInfraUtilitiesImportLawPlacement(
         }
         edits: MutableSequence[tuple[int, int, Sequence[str]]] = []
         pending: MutableMapping[str, ast.Import | ast.ImportFrom] = {}
-        for node in cls._import_law_iter_imports(state.tree):
+        deferred = cls._import_law_deferred_lines(state.scope, "\n".join(lines))
+        for node in filter(
+            lambda item: item.lineno not in deferred,
+            cls._import_law_iter_imports(state.tree),
+        ):
             inline = cls._import_law_enclosing_scope(node, state.parents) is not None
             if (
                 inline
@@ -358,7 +365,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         for guard in state.tree.body:
             if not (
                 isinstance(guard, ast.If)
-                and cls._import_law_is_type_checking_test(guard.test)
+                and cls.import_law_type_checking_test(guard.test)
             ):
                 continue
             guard_plan = cls._import_law_promote_guard_body(state, lines, guard)
@@ -496,6 +503,36 @@ class FlextInfraUtilitiesImportLawPlacement(
         indent = cls._import_law_line_indent(lines[node.lineno - 1])
         replacement = (f"{indent}{cls._import_law_render(node, kept)}",) if kept else ()
         return (node.lineno, cls._import_law_end_line(node), replacement)
+
+    @staticmethod
+    def _import_law_deferred_lines(
+        scope: p.Infra.ImportLawScope, source: str
+    ) -> frozenset[int]:
+        """Find the imports by which a subfacade defers its own domain.
+
+        A generated operation of ``_utilities/x.py`` imports its part of
+        ``_utilities/_x`` and calls it, so the domain loads only when it is used
+        (operator order 2026-12-25). Any other import in a function moves.
+
+        Returns:
+            The first line of each import inside a function that stays there.
+
+        """
+        package, _dot, name = scope.module.rpartition(".")
+        own = f"{package}._{name}"
+        if scope.family_letter != c.Infra.FacadeFamily.U or own not in source:
+            return frozenset()
+        module = FlextInfraUtilitiesRopeRuntime.build_string_module(None, source)
+        index = module.get_source_binding_index()
+        return frozenset(
+            module.lines.get_line_number(layout.region[0])
+            for owner in module.get_scope().get_scopes()
+            if FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner.pyobject)
+            for scoped in owner.get_scopes()
+            if FlextInfraUtilitiesRopeRuntimeTypes.py_function(scoped.pyobject)
+            and FlextInfraUtilitiesRopeImports.called_part(scoped.pyobject, own)
+            for layout in index.import_layouts(scope=scoped)
+        )
 
     @classmethod
     def _import_law_alias_placement(
@@ -683,7 +720,7 @@ class FlextInfraUtilitiesImportLawPlacement(
                 node
                 for node in state.tree.body
                 if isinstance(node, ast.If)
-                and cls._import_law_is_type_checking_test(node.test)
+                and cls.import_law_type_checking_test(node.test)
             ),
             None,
         )
@@ -726,7 +763,7 @@ class FlextInfraUtilitiesImportLawPlacement(
             if docstring or isinstance(node, c.Infra.AST_IMPORT_TYPES):
                 end = cls._import_law_end_line(node)
                 continue
-            if isinstance(node, ast.If) and cls._import_law_is_type_checking_test(
+            if isinstance(node, ast.If) and cls.import_law_type_checking_test(
                 node.test
             ):
                 continue

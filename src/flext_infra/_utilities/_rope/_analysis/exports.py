@@ -21,7 +21,6 @@ class FlextInfraUtilitiesRopeAnalysisExports:
     """Rope export-name resolution, scopes, and documentation declarations."""
 
     @staticmethod
-    @FlextInfraUtilitiesRopeRuntime.semantic_matching_context()
     def module_export_names_source(
         source_module: p.Infra.RopeSourceModule,
         *,
@@ -43,11 +42,12 @@ class FlextInfraUtilitiesRopeAnalysisExports:
             return tuple(dict.fromkeys(derived))
         if resolved_options.require_explicit_all:
             return ()
-        assignments, definitions, conditional_all = (
-            FlextInfraUtilitiesRopeAnalysisExports._source_binding_inventory(
-                source_module
+        with FlextInfraUtilitiesRopeRuntime.semantic_matching_context():
+            assignments, definitions, conditional_all = (
+                FlextInfraUtilitiesRopeAnalysisExports._source_binding_inventory(
+                    source_module
+                )
             )
-        )
         if conditional_all:
             return ()
         if resolved_options.include_dunder:
@@ -222,7 +222,6 @@ class FlextInfraUtilitiesRopeAnalysisExports:
         )
 
     @staticmethod
-    @FlextInfraUtilitiesRopeRuntime.semantic_matching_context()
     def assignment_docstrings_source(
         source_module: p.Infra.RopeSourceModule,
     ) -> Sequence[str]:
@@ -234,22 +233,20 @@ class FlextInfraUtilitiesRopeAnalysisExports:
         """
         names: list[str] = []
         previous_targets: tuple[str, ...] = ()
-        for statement in source_module.get_source_binding_index().fragments:
-            if statement.depth != 1:
-                continue
-            region = (statement.start, statement.end)
-            if previous_targets and (
-                FlextInfraUtilitiesRopeAnalysisSourceScan.literal_string_region(
-                    source_module, region
-                )
-                is not None
-            ):
-                names.extend(previous_targets)
-            previous_targets = (
-                FlextInfraUtilitiesRopeAnalysisSourceScan.statement_declaration_names(
+        scan = FlextInfraUtilitiesRopeAnalysisSourceScan
+        with FlextInfraUtilitiesRopeRuntime.semantic_matching_context():
+            for statement in source_module.get_source_binding_index().fragments:
+                if statement.depth != 1:
+                    continue
+                region = (statement.start, statement.end)
+                if (
+                    previous_targets
+                    and scan.literal_string_region(source_module, region) is not None
+                ):
+                    names.extend(previous_targets)
+                previous_targets = scan.statement_declaration_names(
                     source_module, region, unpack_targets=False
                 )
-            )
         return tuple(dict.fromkeys(names))
 
 

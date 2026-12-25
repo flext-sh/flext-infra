@@ -365,7 +365,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         if directory is None:
             return None
         init = directory / c.Infra.INIT_PY
-        return cls._lazy_export_routes(
+        return cls.import_lazy_routes(
             package,
             init,
             source_project.source_text(init)
@@ -376,7 +376,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         )
 
     @staticmethod
-    def _lazy_export_routes(package: str, init: Path, source: str) -> Mapping[str, str]:
+    def import_lazy_routes(package: str, init: Path, source: str) -> Mapping[str, str]:
         """Map each name one package initializer publishes to its module.
 
         Returns:

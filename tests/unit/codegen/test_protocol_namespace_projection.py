@@ -300,7 +300,11 @@ class TestsFlextInfraProtocolNamespaceProjection:
         projected = tm.not_none(u.Infra.render_utility_facade(package, family=family))
         if conflict == "renamed":
             # Unrelated parts both declaring an unbound member collide (7099d8c516).
-            tm.fail(projected, has="declares 'Payload' in unrelated parts")
+            tm.fail(
+                projected,
+                match=r"/\w+\.py:\d+ Facade composition declares 'Payload' in "
+                r"unrelated parts \['\w+', '\w+'\]",
+            )
         else:
             # A member the namespace binds itself shadows the parts and survives.
             declared = (

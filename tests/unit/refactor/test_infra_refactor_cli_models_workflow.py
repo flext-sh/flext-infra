@@ -12,7 +12,10 @@ from typing import TYPE_CHECKING
 
 from tests import FlextInfraCli, FlextInfraTestRunner, c, m, t, tm, u
 
-pytestmark = FlextInfraTestRunner.nodes.mark.slow
+pytestmark = [
+    FlextInfraTestRunner.nodes.mark.slow,
+    FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission"),
+]
 
 if TYPE_CHECKING:
     from pathlib import Path

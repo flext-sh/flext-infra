@@ -211,6 +211,13 @@ Infra:
       # `_protocols` sources, and the projection mirrors the owner's member
       # count instead of a local design.
       - [ '**/_protocols/**', [ invalid-function-name, too-many-public-methods ] ]
+      # Axiom (operator order 2026-12-25): a generated utility subfacade
+      # ``_utilities/x.py`` imports each part of ``_utilities/_x/`` inside the
+      # method that calls it, so opening ``u`` loads no private domain. Ruff has
+      # no pattern for generated files, so this one covers every direct module of
+      # ``_utilities``; the import law still moves any other inline import to the
+      # top. Modules below a private subfolder keep the rule.
+      - [ '**/_utilities/[!_]*.py', [ import-outside-top-level ] ]
       # Axiom (command contract): the command contract mandates the
       # ``# /// flext-command`` metadata block: its single-line JSON entries
       # exceed the line budget and its commented declarations are data, not

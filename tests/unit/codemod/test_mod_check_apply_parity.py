@@ -8,7 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraCli, FlextInfraTestRunner, c, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraCodemodLoopPhaseFacadeComponents,
+    FlextInfraRopeWorkspace,
+    FlextInfraTestRunner,
+    c,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraModCheckApplyParity:
@@ -98,6 +107,77 @@ class TestsFlextInfraModCheckApplyParity:
         tm.that(console, lacks="mod: rename module", msg=console)
         tm.that(console, lacks="pending module rename(s)")
         tm.that(source.read_bytes(), eq=original)
+
+    @staticmethod
+    def _declare_domain(family: Path, name: str, operation: str) -> None:
+        """Declare one private utility domain with a single operation."""
+        part = family / f"_{name}"
+        for path, text in {
+            family / c.Infra.INIT_PY: '"""Utility family."""\n',
+            part / c.Infra.INIT_PY: '"""Domain parts."""\n',
+            part / "writer.py": (
+                '"""Writer part."""\n\n\n'
+                f"class ExampleUtilities{name.title()}Writer:\n"
+                '    """Write one kind."""\n\n'
+                f"{operation}\n"
+                '        """Write one name."""\n'
+                "        return name\n"
+            ),
+        }.items():
+            tm.ok(u.Cli.ensure_dir(path.parent))
+            tm.ok(u.Cli.atomic_write_text_file(path, text))
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_the_check_after_a_partial_run_still_fails_at_the_refusal(
+        self, tmp_path: Path, capsys: t.Tests.CaptureFixture[str]
+    ) -> None:
+        """A run may write the other domains; no commit passes until it is settled."""
+        root, source = self._split_module_workspace(tmp_path)
+        family = source.parent / "_utilities"
+        self._declare_domain(
+            family,
+            "paper",
+            "    @staticmethod\n    def paper_fold(name: str) -> str:",
+        )
+        self._declare_domain(
+            family, "sheet", "    def sheet_write(self, name: str) -> str:"
+        )
+        refusal = "its domain still publishes no generated call"
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            changed = tm.ok(
+                FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
+            )
+        capture = capsys.readouterr()
+        tm.that(changed, eq=True)
+        tm.that(" ".join((capture.out + capture.err).split()), has=refusal)
+        tm.that(
+            (family / "paper.py").read_text(encoding=c.DEFAULT_ENCODING),
+            has="return part.paper_fold(name)",
+        )
+        exit_code, console = self._run(
+            root, capsys, "--check", "--rule-ids", "callback:facade-components"
+        )
+        tm.that(exit_code, ne=0, msg=console)
+        tm.that(" ".join(console.split()), has=["_sheet/writer.py", refusal])
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_selected_owner_names_each_file_it_would_change(
+        self, tmp_path: Path, capsys: t.Tests.CaptureFixture[str]
+    ) -> None:
+        """The refusal of a selected owner lists its files, not only their count."""
+        root, source = self._split_module_workspace(tmp_path)
+        family = source.parent / "_utilities"
+        self._declare_domain(
+            family,
+            "sheet",
+            "    @staticmethod\n    def sheet_write(name: str) -> str:",
+        )
+        exit_code, console = self._run(
+            root, capsys, "--check", "--rule-ids", "callback:facade-components"
+        )
+        tm.that(exit_code, ne=0, msg=console)
+        tm.that(console, has=["file change(s):", str(family / "sheet.py")])
+        tm.that((family / "sheet.py").exists(), eq=False)
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_check_reports_a_pending_contract_rewrite_that_apply_publishes(
