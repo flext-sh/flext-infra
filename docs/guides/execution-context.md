@@ -3434,10 +3434,17 @@ first, and its import-weight budget (`fresh_import_max_modules`) and ADR-018
 no-pre-discovery snapshot (no declared export bound before its first access) are
 taken at that point, before the third-party validators load. The same budget holds
 for the first access to each facade letter and for each entry module, each in its own
-process. A letter must be the class its facade module binds to that name. Opening
-it loads the direct parts it inherits, and none of their subfolders. Only `m` may
-load Pydantic uncounted, `u` never loads it, and only `flext_tests` and a pytest
-plugin load pytest. Only then do the check owners load — their
+process. The budget counts the modules of each FLEXT library on its own; the standard
+library and external libraries do not count. An excess is a warning, by operator
+decision of 2026-12-25, and will fail the gate once the facades fit. A surface that the
+operator allowed above the limit has a row in `fresh_import_budget_exceptions`, with
+that decision quoted. A letter must be the class its facade module binds to that name.
+Opening it loads the direct parts it inherits; a package below them that loads too is
+reported. `u` never loads Pydantic, and only `flext_tests` and a pytest plugin load
+pytest. By the same decision, four refusals only warn until the codemod converts the
+library chain: Pydantic in `u`, pytest in `u` and `s`, pytest in an entry module, and a
+`d` that names the class of a part. Each one fails again when its row leaves the
+pending constants. Only then do the check owners load — their
 `from flext_core import c, p, r, t, u` resolves Core's letters, which binds names on
 `flext_core` — followed by the origin gate and the export resolution. A package whose
 own import binds a declared export still fails; the check's own Core import never
@@ -4739,7 +4746,9 @@ when signal registration fails; a cleanup diagnostic cannot replace that cause.
 
 The existing opt-in public CLI form is
 `FLEXT_INFRA_PROFILE=true FLEXT_INFRA_PROFILE_OUTPUT=<file> flext-infra <command> ...`.
-The CLI entry profiles the whole command once. The generated gen, mod, check and
+The console script and `python -m flext_infra` load the CLI directly. Only that setting
+makes them load the profiler, which loads and runs the CLI inside one capture of the
+whole command. The generated gen, mod, check and
 tests recipes declare the destination through `FLEXT_INFRA_PROFILE_OUTPUT` (make
 `generation_profile_path`, `modification_profile_path`, `check_profile_path` and
 `tests_profile_path`).
@@ -5224,11 +5233,12 @@ When facade composition needs to add a nested domain class, it expands an
 inline class body into an indented suite before appending the domain class.
 The original statements retain their order and remain in the outer class.
 
-Generated family initializers hold one name-to-module map and end with one call to
-`flext_core.lazy.install_lazy_exports`. The runtime imports a module on the first
-access to a name it owns. The `flext-infra` lazy-init planner writes these files, and
-nobody edits them by hand. A facade is an ordinary class that inherits its direct
-parts.
+Generated initializers publish through `flext_core.lazy.install_lazy_exports` and one
+`_LAZY_IMPORTS` map. The first access to a name imports the module that owns it and
+stores the value in the package, so the next access is a plain read. The map is the
+generator's output contract: the `flext-infra` lazy-init planner writes it in
+`make check`, and nobody edits it by hand. An initializer publishes the real object
+only; a name listed in `c.Infra.LAZY_REMOVED_NAMES` fails generation.
 
 Facade inheritance never treats the package currently being planned as its own
 parent. Its direct modules have already elected its local publications; reading
@@ -5243,32 +5253,13 @@ class or its published letter. The route comes from that package's generator-own
 plan in the same run, or else from the generated initializer that the project's
 module finder elects, searching the project's source folders before its python
 path, read without import. The facade walk stops at such a base, because the
-publishing package's own plan decides its stand-ins, so workspace, standalone and
+publishing package's own plan decides its parts, so workspace, standalone and
 consumer runs select the same parts and render the same initializer. A base that is
 neither a class of its package nor published by a generated FLEXT initializer, such
 as a builtin or third-party class, fails generation by name. So does an in-package
 base flattened after such a route or derived from one, because the flattened order
 could differ from the real MRO. A module-less ancestor directory receives its
 initializer unless the project declares it a repository namespace.
-
-A part a stand-in cannot represent also fails generation by name (rule 5): one
-that defines a dunder or `__slots__`, an annotated attribute a model would collect
-as a field (class constants are `ClassVar`), a `field_validator`,
-`model_validator` or `computed_field`, a zero-argument `super()` or an
-`isinstance` against its own class in a method, a `Protocol` base, or a metaclass
-other than `type`. The facts come from the run's one parse of each module. The
-fresh-import admission then checks every exported stand-in against its real
-class: the non-dunder names each exposes at runtime, including names bound by
-unpacking, decorators or `setattr`, must be equal, or the stale initializer fails
-with a `make check` fix (rule 2).
-
-Two composed classes stay real instead of becoming stand-ins (rule 5): a class
-whose body binds no member and names no base, and a class the package's own
-import-time code reads. That code is each module an eager dunder binding loads
-while the package initializes, together with every in-package module those
-modules import at runtime, transitively; the facts are the same parse's runtime
-imports. A stand-in published there would make the
-process mix stand-ins and real classes, which the eager lazy mode refuses.
 
 Lazy initializer planning keeps facade exports lazy. A version metadata export
 whose name collides with its child module uses the existing eager-dunder contract:
