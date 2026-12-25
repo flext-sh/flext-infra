@@ -151,12 +151,18 @@ def test_live():
         )
         TestsFlextInfraProductionUsage._declare_production_usage(tmp_path)
         u.Tests.initialize_git_repo(tmp_path)
-        for check in (False, True):
-            request = m.Infra.ModCommand(
-                repository_root=tmp_path,
-                rule_id="callback:production-usage",
-                check=check,
-            )
+        original = service.read_bytes()
+        preview = m.Infra.ModCommand(
+            repository_root=tmp_path,
+            rule_id="callback:production-usage",
+            check=True,
+        )
+        tm.fail(
+            infra.mod(preview, FlextInfraCliModProgress()),
+            has="mod: selected callback production-usage proposes",
+        )
+        tm.that(service.read_bytes(), eq=original)
+        for request in (preview.model_copy(update={"check": False}), preview):
             tm.ok(infra.mod(request, FlextInfraCliModProgress()))
             tm.that(facade.read_text(encoding="utf-8"), lacks="retired")
             result = service.read_text(encoding="utf-8")

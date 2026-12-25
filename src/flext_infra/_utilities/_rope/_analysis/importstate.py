@@ -9,11 +9,11 @@ from __future__ import annotations
 import ast
 import importlib.util as _importlib_util
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from rope.base import exceptions
 
-from flext_infra import c, m, p, t
+from flext_infra import c, m, p
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntime,
@@ -22,6 +22,9 @@ from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisAstHelpers,
     FlextInfraUtilitiesRopeAnalysisExports,
 )
+
+if TYPE_CHECKING:
+    from flext_infra import t
 
 
 class FlextInfraUtilitiesRopeAnalysisImportState:

@@ -75,21 +75,21 @@ class TestsFlextInfraModTextGateEngine:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_unsupported_declared_input_is_red_and_preserves_original_sources(
+    def test_escaping_declared_input_is_red_and_preserves_original_sources(
         mod_workspace: Path,
     ) -> None:
-        """An unhandled configured input cannot masquerade as a zero-match run."""
+        """A declared input outside the repository stops the whole run."""
         selected = mod_workspace / "selected.py"
-        unsupported = mod_workspace / "declared.toml"
+        outside = mod_workspace.parent / "declared.toml"
         tm.ok(u.Cli.atomic_write_text_file(selected, 'value = "before"\n'))
-        tm.ok(u.Cli.atomic_write_text_file(unsupported, 'value = "before"\n'))
-        before = unsupported.read_bytes()
+        tm.ok(u.Cli.atomic_write_text_file(outside, 'value = "before"\n'))
+        before = outside.read_bytes()
         tm.ok(
             u.Cli.atomic_write_text_file(
                 mod_workspace / c.Infra.CODEMOD_TEXT_RULES_RELPATH,
                 "rules:\n"
-                "  - id: unhandled-declaration\n"
-                "    include: ['declared.toml']\n"
+                "  - id: escaping-declaration\n"
+                "    include: ['../declared.toml']\n"
                 "    find: 'before'\n"
                 "    replace: 'after'\n"
                 "  - id: supported-sibling\n"
@@ -102,13 +102,42 @@ class TestsFlextInfraModTextGateEngine:
             m.Infra.ModTextCommand(repository_root=mod_workspace, apply=True),
         )
         tm.fail(result)
-        tm.that("unsupported input" in str(result.error), truth=True)
+        tm.that(str(result.error), has="declares an escaping input")
         tm.that(
             selected.read_text(encoding=c.DEFAULT_ENCODING) == 'value = "before"\n',
             truth=True,
         )
-        tm.that(unsupported.read_bytes() == before, truth=True)
+        tm.that(outside.read_bytes() == before, truth=True)
         tm.fail(FlextInfraModTextGateEngine.source_paths(mod_workspace))
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_rule_never_rewrites_a_generated_source_tree(mod_workspace: Path) -> None:
+        """A tool-generated module that a rule matches keeps its bytes."""
+        names = config.Infra.codegen.generated_sources
+        tm.that(names, empty=False)
+        package = next((mod_workspace / "src").iterdir())
+        generated = package / names[0] / "wire_pb2.py"
+        authored = package / "wire.py"
+        source = "legacy_value = 1\n"
+        for path in (generated, authored):
+            tm.ok(u.Cli.ensure_dir(path.parent))
+            tm.ok(u.Cli.atomic_write_text_file(path, source))
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                mod_workspace / c.Infra.CODEMOD_TEXT_RULES_RELPATH,
+                "rules:\n"
+                "  - id: rename-value\n"
+                "    include: ['src/**/*.py']\n"
+                "    find: 'legacy_value'\n"
+                "    replace: 'current_value'\n",
+            ),
+        )
+
+        tm.ok(FlextInfraModTextGateEngine.scan(mod_workspace, fix=True))
+
+        tm.that(authored.read_text(encoding="utf-8"), eq="current_value = 1\n")
+        tm.that(generated.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

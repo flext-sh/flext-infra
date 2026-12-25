@@ -10,9 +10,7 @@ from difflib import unified_diff
 from pathlib import Path
 
 from tests import FlextInfraTestRunner, c, config, tm, u
-from tests.unit.pyproject_conform_topology_support import (
-    TestsFlextInfraPyprojectConformTopologySupport,
-)
+from tests.unit import TestsFlextInfraPyprojectConformTopologySupport
 
 
 class TestsFlextInfraPyprojectConformOverlayOwnership(

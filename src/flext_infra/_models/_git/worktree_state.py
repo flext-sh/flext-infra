@@ -62,8 +62,14 @@ class FlextInfraModelsGitWorktreeState:
             m.Field(description="Surviving repository whose registry owns the source"),
         ]
         accept_retained_ignored: Annotated[
-            bool,
-            m.Field(description="Accept ignored bytes proven in surviving peer paths"),
+            bool | tuple[Path, ...],
+            m.Field(
+                description=(
+                    "Accept ignored bytes proven in surviving copies: true reads the "
+                    "source repository of the request, a tuple names the retention "
+                    "roots to read"
+                )
+            ),
         ] = False
         declared_ignored: t.Port[Callable[[str], bool]] | None = m.Field(
             default=None,

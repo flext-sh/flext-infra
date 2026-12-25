@@ -653,16 +653,6 @@ class FlextInfraProtocolsConfigWorkspace:
             """
             ...
 
-        @property
-        def fix_namespace(self) -> bool:
-            """Run the consumer's make fix-namespace verb."""
-            ...
-
-        @property
-        def fix_accessors(self) -> bool:
-            """Run the consumer's make fix-accessors verb."""
-            ...
-
     @runtime_checkable
     class WorkspaceSpec(CandidateDependenciesSpec, Protocol):
         """Structural data contract projected from the owning model."""

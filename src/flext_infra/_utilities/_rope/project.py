@@ -180,14 +180,14 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
             """
             path = self._resolved(str(state.path))
-            for parent in path.parents:
-                self._physical.setdefault(str(parent), parent)
             previous = self._states.get(path)
             if previous is not None:
                 if previous != state:
                     message = f"source observations disagree for physical path: {path}"
                     raise ValueError(message)
                 return
+            for parent in path.parents:
+                self._physical.setdefault(str(parent), parent)
             self._states[path] = state
             if state.content is not None:
                 self._observed_directories.update(path.parents)

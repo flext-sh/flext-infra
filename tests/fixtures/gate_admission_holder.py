@@ -7,7 +7,8 @@ through the public ``u.Infra`` owner, records ``<name>.started``, waits for
 ``--repeat`` it is a full-weight run under the declared check repeat window:
 refused inside the window, and recorded when it succeeds. ``--repository``
 names the lane its ticket belongs to (default ``<root>``), so a case that runs
-several holders at once keeps one live ticket per lane.
+several holders at once keeps one live ticket per lane. ``--after <path>`` makes
+the loaded process join the queue only once that path exists.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -38,6 +39,7 @@ class TestsFlextInfraGateAdmissionHolder:
         """What the holder does once it is released."""
 
         HOLD = "hold"
+        KEEP = "keep"
         FAIL = "fail"
         NESTED = "nested"
         HANG = "hang"
@@ -126,7 +128,7 @@ class TestsFlextInfraGateAdmissionHolder:
 
     @staticmethod
     def _options(arguments: Sequence[str], root: Path) -> tuple[bool, Path]:
-        """Split the optional flags declared after the budget.
+        """Split the optional flags declared after the budget, and obey ``--after``.
 
         One live ticket per lane: a case that runs several holders at once
         gives each its own repository, the way separate lanes would.
@@ -136,6 +138,10 @@ class TestsFlextInfraGateAdmissionHolder:
 
         """
         repeat = "--repeat" in arguments
+        if "--after" in arguments:
+            awaited = Path(arguments[arguments.index("--after") + 1])
+            while not awaited.exists():
+                time.sleep(0.05)
         if "--repository" in arguments:
             return repeat, Path(arguments[arguments.index("--repository") + 1])
         return repeat, root
@@ -206,6 +212,8 @@ class TestsFlextInfraGateAdmissionHolder:
                 cls._record_test_admissions(root, budget)
                 with u.Infra.gate_admitted(f"{name}-inner", root, budget):
                     (root / f"{name}.nested").write_text("", encoding="utf-8")
+            if mode is cls.Mode.KEEP:
+                u.Infra.gate_turn_keep(ticket)
             (root / f"{name}.ended").write_text(str(time.time()), encoding="utf-8")
         if mode is cls.Mode.FAIL:
             return cls.FAILURE_STATUS

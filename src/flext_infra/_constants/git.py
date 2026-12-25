@@ -150,6 +150,8 @@ class FlextInfraConstantsGit:
 
     # --- Remote defaults ---
 
+    GIT_FETCH_LOCK_NAME: ClassVar[str] = "flext-infra-fetch.lock"
+    "Lock of the shared Git directory: one fetch of a repository at a time."
     GIT_DEFAULT_REMOTE: ClassVar[str] = "origin"
     "Canonical upstream remote name."
     GIT_EXIT_NEGATIVE: ClassVar[int] = 1

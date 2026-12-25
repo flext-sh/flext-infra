@@ -35,10 +35,9 @@ class FlextInfraUtilitiesModelsProtocolBootstrapSources(
 
         """
         root = repository_root.expanduser().resolve()
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             root
-        ) as binding:
-            project = binding[0]
+        ) as project:
             projection = cls._ModelProtocolProjection(root, project)
             primary = projection.source_layout()
             # Only the source-bootstrap owner (flext-infra's own protocol family)

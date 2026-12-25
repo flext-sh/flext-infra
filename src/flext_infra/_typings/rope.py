@@ -13,10 +13,9 @@ from typing import Literal, TypedDict
 
 from flext_infra import c
 from flext_infra._protocols import FlextInfraProtocolsRopeRuntime
-from flext_infra._typings import FlextInfraTypesRopeNative
 
 
-class FlextInfraTypesRope(FlextInfraTypesRopeNative):
+class FlextInfraTypesRope:
     """Rope type aliases — accessed via t.Infra.*."""
 
     type RopeSourceMemberResolverFactory = Callable[
@@ -64,11 +63,6 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
         bool,
     ]
 
-    type RopePublicationContext = tuple[
-        FlextInfraProtocolsRopeRuntime.RopeSourceModule,
-        FlextInfraTypesRopeNative.RopeNativeBindingIndex,
-        Sequence[FlextInfraProtocolsRopeRuntime.RopeProject],
-    ]
     type RopeOccurrenceFilter = Callable[
         [FlextInfraProtocolsRopeRuntime.RopeOccurrence], bool
     ]

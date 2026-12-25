@@ -17,7 +17,6 @@ if TYPE_CHECKING:
     from flext_infra._typings.collections import FlextInfraTypesCollections
     from flext_infra._typings.pytest_surface import FlextInfraTypesPytest
     from flext_infra._typings.rope import FlextInfraTypesRope
-    from flext_infra._typings.rope_native import FlextInfraTypesRopeNative
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
@@ -26,7 +25,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraTypesCollections": ".collections",
     "FlextInfraTypesPytest": ".pytest_surface",
     "FlextInfraTypesRope": ".rope",
-    "FlextInfraTypesRopeNative": ".rope_native",
 }
 __all__ = (
     "FlextInfraTypesAdapters",
@@ -34,7 +32,6 @@ __all__ = (
     "FlextInfraTypesCollections",
     "FlextInfraTypesPytest",
     "FlextInfraTypesRope",
-    "FlextInfraTypesRopeNative",
 )
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

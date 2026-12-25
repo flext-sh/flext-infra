@@ -28,7 +28,6 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesWorkspaceManifest,
 )
 from flext_infra._utilities._git import (
-    FlextInfraUtilitiesGitRequirementSource,
     FlextInfraUtilitiesGitSemanticPublish,
     FlextInfraUtilitiesGitSemanticRefs,
     FlextInfraUtilitiesGitWorktreeDiscovery,
@@ -37,7 +36,7 @@ from flext_infra._utilities._git import (
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 
-class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
+class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
     """Resolve detected identity and branch policy for one governed repository."""
 
     @staticmethod
@@ -379,7 +378,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
                 return r[p.Infra.WorkspaceIntegrationSpec].fail(
                     "bootstrap provenance cannot replace existing project sources",
                 )
-            canonical = cls._canonical_https_url(bootstrap_source.url)
+            canonical = cls.canonical_https_url(bootstrap_source.url)
             if canonical.failure:
                 return r[p.Infra.WorkspaceIntegrationSpec].from_failure(canonical)
             detected = r[tuple[str, str]].ok((canonical.value, bootstrap_source.ref))
@@ -559,7 +558,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         )
         if branch.failure:
             return r[tuple[str, str]].from_failure(branch)
-        return cls._canonical_https_url(origin.value.text.strip()).map(
+        return cls.canonical_https_url(origin.value.text.strip()).map(
             lambda url: (url, branch.value),
         )
 
@@ -597,7 +596,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             )
             if not candidates:
                 return r[tuple[str, str]].ok(("", ""))
-            return cls._canonical_https_url(candidates[0].url).map(
+            return cls.canonical_https_url(candidates[0].url).map(
                 lambda url: (url, policy_branch),
             )
         parsed = cls.declared_git_source(project.flext_source)
@@ -621,7 +620,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             The canonical HTTPS form of one declared Git remote URL.
 
         """
-        return cls._canonical_https_url(url.strip())
+        return cls.canonical_https_url(url.strip())
 
     @classmethod
     def _declared_dependency_lines(
@@ -866,7 +865,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             if metadata.failure:
                 return result_type.from_failure(metadata)
             if metadata.value.project.name == distribution:
-                return cls._canonical_https_url(declaration.url)
+                return cls.canonical_https_url(declaration.url)
         return result_type.ok("")
 
     @staticmethod

@@ -6,6 +6,8 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from tests import FlextInfraTestRunner, c, m, p, t, tm, u
@@ -123,6 +125,85 @@ class TestsFlextInfraGitSweepSemantics:
         tm.that(local.heads[integration], eq=head)
         tm.that(remote.heads[integration], eq=head)
         tm.fail(c.Infra.GIT_HEAD in remote.heads)
+
+    def test_fetches_of_two_worktrees_take_turns_on_a_moving_branch(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A second fetch cannot move a ref that the first one is about to write.
+
+        The first fetch has read its refs and waits for the end of its transport
+        while the remote branch moves and the other worktree fetches. The wait
+        ends by itself, because the second fetch has to wait for its turn.
+        """
+        repository, integration = self._published(tmp_path)
+        worktree = tmp_path / "linked"
+        u.Tests.git_run(repository, "worktree", "add", "--detach", str(worktree))
+        other = tmp_path / "other"
+        remote = u.Tests.git_capture(
+            repository, "remote", "get-url", c.Infra.GIT_ORIGIN
+        )
+        u.Tests.git_run(tmp_path, "clone", remote, str(other))
+        _ = self._commit_file(other, "first.txt", "first\n")
+        u.Tests.git_run(other, "push", c.Infra.GIT_ORIGIN, integration)
+        waiting, released = tmp_path / "waiting", tmp_path / "released"
+        transport = tmp_path / "upload-pack"
+        transport.write_text(
+            '#!/bin/sh\ngit-upload-pack "$@"\nstatus=$?\n'
+            f"mkdir '{waiting}' 2>/dev/null || exit $status\n"
+            "for _ in 1 2 3 4 5 6 7 8 9 10; do\n"
+            f"    [ -e '{released}' ] && break\n    sleep 0.2\ndone\nexit $status\n",
+            encoding="utf-8",
+        )
+        transport.chmod(0o755)
+        u.Tests.git_run(
+            repository, "config", "remote.origin.uploadpack", str(transport)
+        )
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            first = pool.submit(
+                u.Infra.git_fetch_origin, m.Infra.GitRepoRequest(repo_root=repository)
+            )
+            while not (waiting.exists() or first.done()):
+                time.sleep(0.01)
+            moved = self._commit_file(other, "second.txt", "second\n")
+            u.Tests.git_run(other, "push", c.Infra.GIT_ORIGIN, integration)
+            second = u.Infra.git_fetch_remote(
+                m.Infra.GitRemoteRequest(repo_root=worktree)
+            )
+            released.touch()
+
+            tm.ok(first.result())
+        tm.ok(second)
+        tracked = f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration}"
+        tm.that(u.Tests.git_capture(repository, "rev-parse", tracked), eq=moved)
+
+    def test_a_fetch_error_reaches_the_caller(self, tmp_path: Path) -> None:
+        """An unreachable remote fails with the text of Git, from every fetch."""
+        repository, integration = self._published(tmp_path)
+        branch = m.Infra.GitRemoteBranchRequest(
+            repo_root=repository, branch=integration
+        )
+        tm.ok(u.Infra.git_fetch_remote_branch(branch))
+        absent = tmp_path / "absent.git"
+        u.Tests.git_run(repository, "remote", "set-url", "origin", str(absent))
+
+        for fetched in (
+            u.Infra.git_fetch_origin(m.Infra.GitRepoRequest(repo_root=repository)),
+            u.Infra.git_fetch_remote(m.Infra.GitRemoteRequest(repo_root=repository)),
+            u.Infra.git_fetch_remote_branch(branch),
+        ):
+            tm.fail(fetched, has=str(absent))
+
+    def test_a_remote_without_fetch_rules_is_a_failure(self, tmp_path: Path) -> None:
+        """Git alone would fetch ``HEAD`` only and leave every tracking ref stale."""
+        repository, _ = self._published(tmp_path)
+        u.Tests.git_run(repository, "config", "--unset-all", "remote.origin.fetch")
+
+        tm.fail(
+            u.Infra.git_fetch_origin(m.Infra.GitRepoRequest(repo_root=repository)),
+            has="failed to fetch origin",
+        )
 
     def test_legacy_stash_ref_does_not_block_durable_recovery(
         self, tmp_path: Path
