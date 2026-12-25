@@ -815,16 +815,21 @@ class FlextInfraUtilitiesImportLawNormalization(
                 published = surface.get(name) == owner
             return (package, name) if published else None
         surface = exports(root)
-        if not surface:
-            return None
-        if owner == root:
-            return (root, name) if name in surface else None
+        if not surface or owner == root:
+            return (root, name) if surface and name in surface else None
 
         def resolve(module: str, attribute: str) -> p.Infra.RopePyName | None:
             return cls.resolve_declared_binding(
                 project, (module, attribute), project_root, sources
             )
 
+        if project.find_module(owner) is None:
+            home = cls._published_module_home(resolve(*owner.rsplit(".", 1)))
+            return (
+                cls._import_law_published_route(native, reader, home, name)
+                if home
+                else None
+            ) or (root, "")
         wanted = resolve(owner, name)
         runtime = FlextInfraUtilitiesRopeRuntime
         if wanted is None or runtime.semantic_module(wanted.get_object()):
@@ -858,6 +863,26 @@ class FlextInfraUtilitiesImportLawNormalization(
         )
         published = None if composer else next(nearest, None)
         return (published, name) if published else (root, composer)
+
+    @staticmethod
+    def _published_module_home(bound: p.Infra.RopePyName | None) -> str:
+        """Name the source module that a published module object stands for.
+
+        A module may publish a module object it imports from another place. A
+        compiled module has no source, so no route can follow it.
+
+        Returns:
+            The module's own name, or an empty name without a source module.
+
+        """
+        home = None if bound is None else bound.get_object()
+        if (
+            home is None
+            or not FlextInfraUtilitiesRopeRuntime.semantic_module(home)
+            or home.get_resource() is None
+        ):
+            return ""
+        return home.get_name()
 
     @staticmethod
     def _clean_typing_scaffold(
