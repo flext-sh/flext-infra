@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from importlib.metadata import entry_points
 
-from tests import FlextInfraTestRunner, c, tm, u
+from flext_infra._utilities import FlextInfraUtilitiesPytestPlugin
+from flext_infra.test_runner import FlextInfraTestRunner
+from tests import c, tm
 
 
 class TestsFlextInfraUtilitiesPytestSurface:
@@ -39,12 +41,12 @@ class TestsFlextInfraUtilitiesPytestSurface:
     @staticmethod
     def test_native_plugin_registration_resolves_by_its_owned_module() -> None:
         """Native metadata loads the hook exposed by the public utility owner."""
-        module = u.Infra.pytest_addoption.__module__
-        name = u.Infra.pytest_plugin_name(module)
+        module = FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
+        name = FlextInfraTestRunner.pytest_plugin_name(module)
         (plugin,) = entry_points(
             group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP, name=name
         )
-        tm.that(plugin.load().pytest_addoption is u.Infra.pytest_addoption, truth=True)
+        tm.that(plugin.load().pytest_addoption is FlextInfraUtilitiesPytestPlugin.pytest_addoption, truth=True)
 
     @staticmethod
     def test_both_call_forms_register_pytest_fixtures(
