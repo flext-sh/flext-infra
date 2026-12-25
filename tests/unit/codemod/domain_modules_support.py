@@ -8,10 +8,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra.codegen import FlextInfraCodegenLazyInit
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseDomainModules
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, p, tm, u
+from tests import (
+    FlextInfraCodegenLazyInit,
+    FlextInfraCodemodLoopPhaseDomainModules,
+    FlextInfraRopeWorkspace,
+    c,
+    p,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraDomainModulesSupport:
