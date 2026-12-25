@@ -2120,6 +2120,12 @@ method imports its part inside the body, through the domain package, and passes
 its arguments on. Opening `u` therefore loads no part through these calls. The
 part resolves members in its own order, so generation refuses an operation that
 a call cannot answer for, and an heir whose override the part would never see.
+It also refuses to drop a name that the subfacade offered, or one that another
+module reads. A refused domain keeps its source, or inherits its parts when
+nothing offered them, while the other domains convert. Once nothing else is
+pending, generation and `make mod` fail with the file, line and reason of every
+refusal (ADR-028 Decision 21). A domain that already publishes calls fails at
+once, because its old calls would hide the change.
 The import law keeps an import inside a method only in such a generated call.
 Domains inside a private folder still compose by inheritance.
 
