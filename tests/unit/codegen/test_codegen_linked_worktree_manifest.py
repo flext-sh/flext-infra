@@ -178,8 +178,8 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
             {path.relative_to(root).parts[0] for path in applied.written_files},
             eq=set(project_names),
         )
-        # Beads belongs to ai-hub (operator order 2026-12-17): generation
-        # renders no ledger route into any member.
+        # Beads belongs to the environment that enables it (operator order
+        # 2026-12-17): generation renders no ledger route into any member.
         for project_name in project_names:
             tm.fail((root / project_name / ".beads").exists())
 

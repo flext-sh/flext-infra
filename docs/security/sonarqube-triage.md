@@ -58,6 +58,6 @@ The reliability rating on new code was E, from five findings returned by
 Authorization: operator answer of 2026-10-24, recorded in tracker memory
 `operator-ruling-2026-10-24-security-cooldown-and-fp`.
 
-Marking the two false positives in SonarCloud needs `SONAR_TOKEN` through the ai-hub
-credential projection (ai-hub ADR-0040). That token is not present in the projected
+Marking the two false positives in SonarCloud needs `SONAR_TOKEN` through the host
+runner's credential projection. That token is not present in the projected
 environment yet; the gap is tracked on `flext-y9dqj`.
