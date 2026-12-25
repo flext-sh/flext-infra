@@ -2229,11 +2229,11 @@ class FlextInfraUtilitiesGit(
     _FlextInfraUtilitiesGitWorktreeStatus,
     _FlextInfraUtilitiesGitignore,
 ):
-    """Canonical Git owner for flext-infra: every Git part composed flat.
+    """Publish every Git operation of flext-infra as a call to its part.
 
     A part inherits only the parts whose protected helpers it calls and reaches
-    another part's public operation through that owner, so the parts stay
-    shallow and only this owner composes them all.
+    another part's public operation through this owner, so the parts stay
+    shallow and load only when one of their operations is called.
     """
 
 

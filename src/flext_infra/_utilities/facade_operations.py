@@ -13,12 +13,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence, Set as AbstractSet
+import re
+from collections.abc import Iterator, Mapping, Sequence, Set as AbstractSet
 from inspect import cleandoc
 from pathlib import Path
-from string import ascii_letters, digits
 from textwrap import indent
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from flext_infra import c, p, r
 from flext_infra._utilities import (
@@ -103,7 +103,10 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             and not cls._utility_provider_nominal(project, part, ())
         )
         elected = cls._operations(
-            parts, domain, frozenset(owner.get_scope().get_defined_names())
+            parts,
+            domain,
+            frozenset(owner.get_scope().get_defined_names()),
+            frozenset(owner.get_attributes()),
         )
         if elected.failure:
             return r[str].from_failure(elected)
@@ -112,23 +115,13 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             for name, (part, function) in sorted(elected.value.items())
         }
         gaps = [str(item.error) for item in rendered.values() if item.failure]
-        gaps.extend(
-            f"{name}: a call cannot answer for it, and {reader} reads it"
-            " outside its part"
-            for name, binding in sorted(owner.get_attributes().items())
-            if name not in rendered
-            and name not in authored
-            and cls._public_origin(name, binding, domain)
-            for reader in cls._outside_readers(project, name, binding, domain)
+        gaps.extend(cls._unanswered(project, owner, domain, rendered.keys() | authored))
+        imports, clashes = cls._merged_imports(
+            module, {name: item for name, item in rendered.items() if item.success}
         )
-        imports: dict[str, p.Infra.RopeImportInfo] = {}
-        for name, item in rendered.items():
-            for binding, information in () if item.failure else item.value[1].items():
-                known = imports.setdefault(binding, information)
-                if known.get_import_statement() != information.get_import_statement():
-                    gaps.append(f"{name}: another part binds {binding} differently")
+        gaps.extend(clashes)
         if gaps:
-            return r[str].fail(f"{facade}: " + "; ".join(gaps))
+            return r[str].fail("\n".join(gaps))
         members: dict[str, list[str]] = {}
         for name, item in rendered.items():
             declaring = cls._declaring_scope(elected.value[name][1]).pyobject.get_name()
@@ -143,6 +136,94 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             facade,
             cls._with_imports(project, facade, source, imports),
         )
+
+    @classmethod
+    def _merged_imports(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        rendered: Mapping[
+            str, p.Result[tuple[str, Mapping[str, p.Infra.RopeImportInfo]]]
+        ],
+    ) -> tuple[Mapping[str, p.Infra.RopeImportInfo], Sequence[str]]:
+        """Join what the signatures read into the module of the subfacade.
+
+        Returns:
+            The import of each name, and each name that already means another
+            object there or in another part.
+
+        """
+
+        def named(statement: str, binding: str) -> p.Infra.RopePyObject:
+            source = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+                None, f"{statement}\n"
+            )
+            return source.get_attributes()[binding].get_object()
+
+        bound = module.get_attributes()
+        routes = {
+            alias or imported.partition(".")[0]: (layout.module_name, imported)
+            for layout in module.get_source_binding_index().import_layouts()
+            for imported, alias, _span in layout.aliases
+        }
+        imports: dict[str, p.Infra.RopeImportInfo] = {}
+        clashes: list[str] = []
+        for name, item in rendered.items():
+            for binding, information in item.value[1].items():
+                statement = information.get_import_statement()
+                known = imports.setdefault(binding, information)
+                if known.get_import_statement() != statement:
+                    clashes.append(f"{name}: another part binds {binding} differently")
+                if binding not in bound:
+                    continue
+                source, imported = routes.get(binding, (None, ""))
+                route = (
+                    f"from {source} import {imported}"
+                    if source
+                    else f"import {imported}"
+                )
+                if statement.partition(" as ")[0] != route and (
+                    bound[binding].get_object() is not named(statement, binding)
+                ):
+                    origin, line = bound[binding].get_definition_location()
+                    clashes.append(
+                        cls._site(
+                            origin or module,
+                            line,
+                            f"{name}: the subfacade binds another {binding}",
+                        )
+                    )
+        return imports, clashes
+
+    @classmethod
+    def subfacade_form(
+        cls, project: p.Infra.RopeProject, facade: Path, domain: Path, owner_name: str
+    ) -> Literal["calls", "parts", "empty"]:
+        """Tell how a subfacade publishes its domain in the bound source view.
+
+        Returns:
+            Calls also when an author changed one since; empty for a subfacade
+            that offers nothing of the domain yet.
+
+        """
+        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            project.get_pymodule(
+                FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, facade)
+            )
+        )
+        owner = module.get_attributes()[owner_name].get_object()
+        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
+            return "empty"
+        called = cls._call_groups(
+            owner,
+            tuple(
+                part
+                for _path, part in cls.facade_component_declarations(project, domain)
+            ),
+            f"{module.get_name().rpartition('.')[0]}.{domain.name}",
+        )
+        if called.failure or called.value:
+            return "calls"
+        return "parts" if cls._composes(owner, domain) else "empty"
 
     @classmethod
     def _composes(cls, owner: p.Infra.RopeSourceClass, domain: Path) -> bool:
@@ -336,58 +417,137 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
     def _outside_readers(
         cls,
         project: p.Infra.RopeProject,
-        name: str,
-        binding: p.Infra.RopePyName,
+        member: tuple[str, p.Infra.RopePyName],
         domain: Path,
-    ) -> Sequence[str]:
-        """Find who reads a member that no call can answer for.
+        added: str,
+    ) -> Iterator[str]:
+        """Find who reads, through the subfacade, what only the part has.
 
-        The part keeps a type or a value, so a reader that names the part itself
-        is served. An operation belongs to the subfacade whoever reads it.
+        The text elects the modules, so the search costs nothing for the names
+        that no module spells. A reader that names the part itself is served.
 
-        Returns:
-            The sorted project paths of the other readers.
+        Yields:
+            Where each read stands.
 
         """
-        if FlextInfraUtilitiesRopeRuntimeTypes.py_function(binding.get_object()):
-            return ("the subfacade",)
-        origin, line = binding.get_definition_location()
-        if origin is None or line is None:
-            return ()
+        name, binding = member
         types = FlextInfraUtilitiesRopeRuntimeTypes
+        spelled = re.compile(rf"\.\s*{name}\b{added}")
+        readers = [
+            resource
+            for resource in project.get_python_files()
+            if not Path(resource.real_path).is_relative_to(domain)
+            and spelled.search(project.source_text(Path(resource.real_path)))
+        ]
+        origin, line = binding.get_definition_location()
+        declaring = None if origin is None else origin.get_resource()
+        if not readers or origin is None or declaring is None or line is None:
+            return
         module = types.require_source_module(origin)
-        declaring = module.get_resource()
-        if declaring is None:
-            return ()
         start = module.lines.get_line_start(line)
-        found: set[str] = set()
+        offsets = FlextInfraUtilitiesRopeAst.name_offsets(module.source_code, name)
         for location in FlextInfraUtilitiesRopeImports.find_occurrences(
             project,
             declaring,
-            next(
-                offset
-                for offset in FlextInfraUtilitiesRopeAst.name_offsets(
-                    module.source_code, name
-                )
-                if offset >= start
-            ),
+            next(offset for offset in offsets if offset >= start),
+            resources=readers,
         ):
             resource = location.resource
-            if resource is None or Path(resource.real_path).is_relative_to(domain):
+            if resource is None:
                 continue
             reader = types.require_source_module(project.get_pymodule(resource))
-            receiver = reader.source_code[: location.region[0]].rstrip(".")
-            named = reader.get_attributes().get(
-                receiver[len(receiver.rstrip(ascii_letters + digits + "_")) :]
-            )
-            part = None if named is None else named.get_object()
+            text = reader.source_code
             if (
-                named is None
-                or not types.py_class(part)
-                or not cls._public_origin(part.get_name(), named, domain)
+                not added or re.match(added, text[location.region[1] :])
+            ) and not cls._names_part(reader, text[: location.region[0]], domain):
+                yield f"from {resource.path}:{location.lineno}"
+
+    @classmethod
+    def _names_part(
+        cls, reader: p.Infra.RopeSourceModule, before: str, domain: Path
+    ) -> bool:
+        """Whether the receiver that ends a text is a part of the domain itself.
+
+        Returns:
+            True for the name of a class that a module of the domain declares.
+
+        """
+        receiver = re.search(r"(\w+)\.\s*$", before)
+        named = reader.get_attributes().get(receiver[1]) if receiver else None
+        part = None if named is None else named.get_object()
+        return (
+            named is not None
+            and FlextInfraUtilitiesRopeRuntimeTypes.py_class(part)
+            and cls._public_origin(part.get_name(), named, domain)
+        )
+
+    @classmethod
+    def _unanswered(
+        cls,
+        project: p.Infra.RopeProject,
+        owner: p.Infra.RopeSourceClass,
+        domain: Path,
+        answered: AbstractSet[str],
+    ) -> Iterator[str]:
+        """Find the names that leave the subfacade with its parts.
+
+        The readers of a public name may live in another repository, so none is
+        looked for. A private name, or what a cache adds to an operation, leaves
+        only when no other module reads it. What the subfacade declares, or a
+        base outside the domain gives it, stays.
+
+        Yields:
+            The place of each name, with what keeps a call from answering.
+
+        """
+        own = owner.get_module().get_resource()
+        facade = None if own is None else Path(own.real_path)
+        kept = {
+            name
+            for base in owner.get_superclasses()
+            if FlextInfraUtilitiesRopeRuntimeTypes.py_class(base)
+            and (resource := base.get_module().get_resource()) is not None
+            and Path(resource.real_path) != facade
+            and not Path(resource.real_path).is_relative_to(domain)
+            for name in base.get_attributes()
+        }
+        kept.update(owner.get_scope().get_defined_names())
+        for name, binding in sorted(owner.get_attributes().items()):
+            origin, line = binding.get_definition_location()
+            resource = None if origin is None else origin.get_resource()
+            if (
+                name.startswith("__")
+                or name in kept
+                or resource is None
+                or Path(resource.real_path) == facade
             ):
-                found.add(resource.path)
-        return sorted(found)
+                continue
+            if name in answered or name.startswith("_"):
+                added = r"\.(?:cache_\w+|__wrapped__)" if name in answered else ""
+                for reader in cls._outside_readers(
+                    project, (name, binding), domain, added
+                ):
+                    yield cls._site(origin, line, f"{name}: a call hides it {reader}")
+                continue
+            reason = (
+                "a call cannot answer for it"
+                if Path(resource.real_path).is_relative_to(domain)
+                else "inherited from outside the domain"
+            )
+            yield cls._site(origin, line, f"{name}: {reason}")
+
+    @staticmethod
+    def _site(
+        module: p.Infra.RopeParsedModule | None, line: int | None, reason: str
+    ) -> str:
+        """Place one refusal at the source line its owner must correct.
+
+        Returns:
+            The project path, the line and the reason.
+
+        """
+        resource = None if module is None else module.get_resource()
+        return reason if resource is None else f"{resource.path}:{line} {reason}"
 
     @classmethod
     def _suppliers(
@@ -422,8 +582,9 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
     ) -> AbstractSet[str]:
         """Find what an operation reads from a class other than its part.
 
-        A part may expect the subfacade to supply a member, or an heir may
-        override one. A call runs on the part alone and reaches neither. What a
+        A part may expect the subfacade or a sibling part to supply a member, or
+        an heir may override one. A call runs on the part alone and reaches
+        neither. What a
         body does with its whole receiver, or with the class after its own, is
         not known here, so both are borrowed.
 
@@ -481,6 +642,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         cls,
         holders: Sequence[tuple[p.Infra.RopeSourceClass, p.Infra.RopeSourceFunction]],
         authored: AbstractSet[str],
+        offered: AbstractSet[str],
     ) -> tuple[p.Infra.RopeSourceClass, AbstractSet[str]]:
         """Elect the lowest part that answers as every one of its heirs would.
 
@@ -506,7 +668,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                     for heir, _value in holders
                     if heir is not elected and elected in heir.get_mro()
                 ),
-                authored,
+                authored | (offered - suppliers[id(elected)].keys()),
             )
             if not borrowed:
                 break
@@ -518,6 +680,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         parts: Sequence[p.Infra.RopeSourceClass],
         domain: Path,
         authored: AbstractSet[str],
+        offered: AbstractSet[str],
     ) -> p.Result[
         Mapping[str, tuple[p.Infra.RopeSourceClass, p.Infra.RopeSourceFunction]]
     ]:
@@ -547,6 +710,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             str, tuple[p.Infra.RopeSourceClass, p.Infra.RopeSourceFunction]
         ] = {}
         gaps: list[str] = []
+        offered = frozenset(offered).union(*(part.get_attributes() for part in parts))
         for name, found in sorted(holders.items()):
             effective = [
                 (part, value)
@@ -557,24 +721,34 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                 )
             ]
             if len({id(value) for _part, value in effective}) != 1:
+                first = effective[0][0]
                 gaps.append(
-                    f"{name}: declared by"
-                    f" {sorted(part.get_name() for part, _value in effective)}"
+                    cls._site(
+                        *first.get_attributes()[name].get_definition_location(),
+                        f"{name}: declared by"
+                        f" {sorted(part.get_name() for part, _value in effective)}",
+                    )
                 )
                 continue
             function = effective[0][1]
             if FlextInfraUtilitiesRopeRuntimeTypes.py_function(function):
                 part, borrowed = cls._answering_part(
-                    tuple((holder, function) for holder, _value in effective), authored
+                    tuple((holder, function) for holder, _value in effective),
+                    authored,
+                    offered,
                 )
                 elected[name] = (part, function)
                 gaps.extend(
-                    f"{part.get_name()}.{name}: reads {member}, which the part"
-                    " alone does not have"
+                    cls._site(
+                        function.get_module(),
+                        function.get_scope().get_start(),
+                        f"{part.get_name()}.{name}: reads {member}, which the part"
+                        " alone does not have",
+                    )
                     for member in sorted(borrowed)
                 )
         if gaps:
-            return result_type.fail(f"{domain}: " + "; ".join(gaps))
+            return result_type.fail("\n".join(gaps))
         return result_type.ok(elected)
 
     @classmethod
@@ -591,9 +765,15 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             The method source and the imports its signature reads.
 
         """
-        label = f"{part.get_name()}.{name}"
+        label = cls._site(
+            function.get_module(),
+            function.get_scope().get_start(),
+            f"{part.get_name()}.{name}",
+        )
         documentation = function.get_doc()
         result_type = r[tuple[str, Mapping[str, p.Infra.RopeImportInfo]]]
+        if function.get_name() != name:
+            return result_type.fail(f"{label}: another name of {function.get_name()}")
         if function.get_kind() not in {"classmethod", "staticmethod"}:
             return result_type.fail(f"{label}: an operation belongs to its class")
         contracts = r.traverse(
@@ -804,10 +984,12 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         module = function.get_module()
         index = module.get_source_binding_index()
+        scope = module.get_scope()
+        builtin = c.Infra.DUPLICATE_BUILTIN_NAMES
+        rebound = builtin & scope.get_defined_names().keys()
         read = {
             name
-            for name in module.get_scope().get_names().keys()
-            - c.Infra.DUPLICATE_BUILTIN_NAMES
+            for name in scope.get_names().keys() - (builtin - rebound)
             if any(
                 region[0] <= reference.start < region[1]
                 and not replaced[0] <= reference.start < replaced[1]
@@ -818,7 +1000,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         for layout in index.import_layouts():
             for imported, alias, _span in layout.aliases:
                 name = alias or imported.partition(".")[0]
-                if name not in read or layout.level:
+                if name not in read - rebound or layout.level:
                     continue
                 required[name] = (
                     runtime.from_import(layout.module_name, 0, ((imported, alias),))
@@ -910,7 +1092,15 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             for part, rendered in sorted(members.items())
         )
         names = ", ".join(f"_{part}" for part in sorted(members))
-        start = layout.region[0]
+        # A decorator belongs to the subfacade, never to a class of calls.
+        start = min(
+            layout.region[0],
+            *(
+                module.lines.get_line_start(decorator.lineno)
+                for decorator in owner.get_ast().decorator_list
+            ),
+            len(source),
+        )
         if layout.arguments_region is None:
             at = layout.bases_insertion_offset
             bases = f"({names})"

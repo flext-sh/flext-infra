@@ -651,7 +651,8 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
         """The only heir of a domain keeps its own file when it owns another one.
 
         Its facade calls the parts of its own domain, so what a part inherits
-        from another one would be lost: an heir that offers it is refused.
+        from another one would be lost. Such a domain keeps its bases, and the
+        next run fails at the inherited name.
         """
         names = ("job_start", "job_state", "proc", "proc_group", "proc_monitor")
         lost = tmp_path / "lost"
@@ -667,8 +668,10 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
         )
         self._also_inherits(family / "proc_group.py", "JobStart", "JobState")
         tm.that(u.Tests.run_lazy_init(root), eq=0)
+        tm.ok(u.Infra.publish_codegen_plans(root, tm.ok(self._planned(root))))
+        tm.that(self._operations(family, "job_start", "proc"), eq=("job_start", "proc"))
         with FlextInfraTestRunner.nodes.raises(
-            e.OperationError, match="would read 'job_start' from no class"
+            e.OperationError, match="job_start: inherited from outside the domain"
         ):
             self._planned(root)
 

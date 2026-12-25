@@ -9799,7 +9799,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 if not aliases:
                     continue
                 if isinstance(information, p.Infra.RopeFromImport):
-                    provider = self._import_provider(module, information)
+                    provider = self._model_import_provider(module, information)
                     projected = tuple(
                         (name, f"{provider.replace('.', '_')}_{alias or name}")
                         for name, alias in aliases
@@ -9856,7 +9856,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
                     raise ValueError(message)
 
         @staticmethod
-        def _import_provider(
+        def _model_import_provider(
             module: p.Infra.RopeSourceModule,
             information: p.Infra.RopeFromImport,
         ) -> str:

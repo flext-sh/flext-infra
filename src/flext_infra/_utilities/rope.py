@@ -4426,7 +4426,7 @@ class FlextInfraUtilitiesRope(
     _FlextInfraUtilitiesRopeSourceBindingCollector,
     _FlextInfraUtilitiesRopeStructure,
 ):
-    """Rope utilities domain owner composing every declared Rope part by MRO."""
+    """Publish every Rope operation as a call to the part that owns it."""
 
 
 __all__: list[str] = ["FlextInfraUtilitiesRope"]

@@ -169,6 +169,60 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
             and part.is_relative_to(facade.with_name(f"_{facade.stem}"))
         )
 
+    @classmethod
+    def ignored_overrides(
+        cls, lineages: DomainLineages
+    ) -> Iterator[tuple[Path, int, str]]:
+        """Find the overrides that the generated calls of a base never reach.
+
+        A called part reads members from its own order. An heir of the subfacade
+        that overrides one of them changes nothing, whenever it was written. A
+        class beside the subfacade only shares the name, and overrides nothing.
+
+        Yields:
+            The module and line of each heir, with the part and the member.
+
+        """
+        calls: Mapping[tuple[Path | None, str], tuple[Path | None, str]] = {
+            (folder.with_name(f"{folder.name.removeprefix('_')}.py"), f"_{part[1]}"): (
+                part
+            )
+            for part in lineages.orders
+            if part[0] is not None
+            for folder in part[0].parents
+            if folder.name.startswith("_")
+        }
+        for (path, name), (line, order) in lineages.orders.items():
+            if path is None:
+                continue
+            for base in filter(calls.__contains__, order):
+                part = calls[base]
+                for member in cls._part_reads(lineages, part):
+                    found = lineages.first(order, member)
+                    if found is None or base not in lineages.orders[found][1][1:]:
+                        continue
+                    reason = f"{part[1]} never sees the {member!r} of {found[1]}"
+                    yield path, line, f"{name}: {reason}"
+
+    @classmethod
+    def _part_reads(
+        cls, lineages: DomainLineages, part: tuple[Path | None, str]
+    ) -> Sequence[str]:
+        """List what one part reads through its receiver.
+
+        Returns:
+            The members in name order; every member when it uses the class itself.
+
+        """
+        reads = lineages.reads.get(part, frozenset())
+        if cls._WHOLE_RECEIVER in reads:
+            reads = frozenset(
+                member
+                for ancestor in lineages.orders.get(part, (0, ()))[1]
+                for member in lineages.members[ancestor]
+            )
+        return sorted(reads)
+
     @staticmethod
     def _lineage_name(owner: p.Infra.RopePyObject) -> tuple[Path | None, str]:
         """Name one class by its module and its full name inside it.
@@ -445,14 +499,7 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         for base in order:
             if base not in called:
                 continue
-            reads = before.reads.get(base, frozenset())
-            if cls._WHOLE_RECEIVER in reads:
-                reads = frozenset(
-                    member
-                    for ancestor in before.orders.get(base, (0, ()))[1]
-                    for member in before.members[ancestor]
-                )
-            for member in sorted(reads):
+            for member in cls._part_reads(before, base):
                 own, found = before.answers(base, member), before.answers(heir, member)
                 if found is None or found == own:
                     continue

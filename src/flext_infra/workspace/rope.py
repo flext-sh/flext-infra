@@ -15,6 +15,7 @@ from collections.abc import (
     Set as AbstractSet,
 )
 from contextlib import ExitStack
+from functools import partial
 from keyword import iskeyword
 from pathlib import Path
 from types import TracebackType
@@ -37,13 +38,17 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         """Plan dependency-closed facade cohorts through this native session.
 
         The first cohort failure stops the projection with its original cause.
+        A domain that no call can publish stops it only when nothing else is
+        pending, so the other domains are repaired first.
 
         Returns:
             The complete source effects of every planned cohort.
 
         """
+        self._refusals.clear()
         planned = self._projection_facades(declared_files, selection)
-        self._projection_calls_proved(planned, declared_files)
+        self._projection_calls_proved(planned, declared_files, selection)
+        self._projection_settled()
         return planned
 
     def _projection_facades(
@@ -149,6 +154,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         """
         root, project = self.repository_root, self.rope_project
         project.validate(project.root)
+        self._refusals.clear()
         self.bind_candidate(declared_files=declared_files)
         original = {plan.path: plan for plan in declared_files}
         moves = u.Infra.domain_module_moves(
@@ -176,6 +182,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         self._projection_refused_sites(unnamed)
         self._projection_sources(named)
         self._projection_proved(declared_files)
+        self._projection_settled()
         return m.Infra.CodegenRepositoryPlanOutcome(
             repository=composed.repository,
             files=tuple(
@@ -193,6 +200,24 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 self.repository_root,
                 r[bool].fail(f"domain modules without one canonical layout: {reasons}"),
             )
+
+    def _projection_settled(self) -> None:
+        """Fail at the domains without a call form once nothing else is pending."""
+        if not any(map(u.Infra.codegen_file_requires_effect, self._candidate_files)):
+            self._projection_refused(self._projection_refusals())
+
+    def _projection_refusals(self) -> tuple[str, ...]:
+        """List each operation without a call form that this run met.
+
+        Returns:
+            Its place and reason, by domain.
+
+        """
+        return tuple(
+            f"{reason}; its domain still inherits its parts"
+            for domain in sorted(self._refusals)
+            for reason in self._refusals[domain].splitlines()
+        )
 
     def _projection_refused_sites(self, sites: Iterable[tuple[Path, int, str]]) -> None:
         """Stop the projection at the exact lines its owners must correct."""
@@ -236,15 +261,21 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         self,
         planned: p.Infra.CodegenRepositoryPlanOutcome,
         declared_files: tuple[p.Infra.CodegenFilePlan, ...],
+        selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
     ) -> None:
-        """Prove the answers of a plan that writes a utility subfacade.
+        """Prove the answers of the utility subfacades.
 
         Only that form replaces inheritance by calls; any other facade keeps
-        the order its class declares.
+        the order its class declares. An heir written after the calls changes
+        no plan, so its overrides are read even when nothing is written.
         """
         utilities = u.Infra.facade_families()[c.Infra.FacadeFamily.U].directory
         if any(plan.path.parent.name == utilities for plan in planned.files):
             self._projection_lineages(declared_files)
+        elif selection is None or selection[1] in {None, c.Infra.FacadeFamily.U}:
+            self._projection_refused_sites(
+                u.Infra.ignored_overrides(u.Infra.domain_lineages(self.rope_project))
+            )
 
     def _projection_lineages(
         self, declared_files: tuple[p.Infra.CodegenFilePlan, ...]
@@ -271,6 +302,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         self._projection_refused_sites(
             u.Infra.domain_lineage_changes(before, after, moves)
         )
+        self._projection_refused_sites(u.Infra.ignored_overrides(after))
         return moves
 
     def _projection_readers(self) -> bool:
@@ -409,8 +441,9 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             The source effects of every seeded and rendered selected domain owner.
 
         """
+        self._refusals.clear()
         planned = self._projection_owners(declared_files, initializer, selection)
-        self._projection_calls_proved(planned, declared_files)
+        self._projection_calls_proved(planned, declared_files, selection)
         return planned
 
     def _projection_owners(
@@ -508,6 +541,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 for plan in self._candidate_files
                 if original.get(plan.path) != plan
             ),
+            refusals=self._projection_refusals(),
         )
 
     def _projection_observed(
@@ -658,13 +692,32 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         A utility part is reached by a call, so the subfacade beside the family
         opens it only then. A domain inside a private folder is already behind
         that call, and the other families declare: those owners inherit.
+        A domain that no call can publish yet keeps its bases, or inherits its
+        parts when nothing offers them, and is reported. One that already
+        publishes calls stops the run: its part or its calls changed since, and
+        either form would hide that.
         The renderer is imported by its class: it must run while the utility
         facade it writes does not compose it yet.
         """
         target, name = owner
-        rendered = (
-            FlextInfraUtilitiesFacadeOperations.facade_operation_source(
-                self.rope_project,
+        project = self.rope_project
+        composed = partial(
+            u.Infra.facade_component_source,
+            project,
+            target,
+            domain,
+            family=family,
+            owner_name=name,
+        )
+        if (
+            family is not c.Infra.FacadeFamily.U
+            or target.parent.name != u.Infra.facade_families()[family].directory
+        ):
+            rendered = composed()
+        else:
+            renderer = FlextInfraUtilitiesFacadeOperations
+            rendered = renderer.facade_operation_source(
+                project,
                 target,
                 domain,
                 name,
@@ -678,12 +731,16 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                     for plan in self._candidate_files
                 ),
             )
-            if family is c.Infra.FacadeFamily.U
-            and target.parent.name == u.Infra.facade_families()[family].directory
-            else u.Infra.facade_component_source(
-                self.rope_project, target, domain, family=family, owner_name=name
+            form = (
+                renderer.subfacade_form(project, target, domain, name)
+                if rendered.failure
+                else "calls"
             )
-        )
+            if form != "calls":
+                self._refusals[domain] = str(rendered.error)
+                if form == "parts":
+                    return
+                rendered = composed()
         if rendered.failure:
             u.Infra.codegen_raise_failure(domain, rendered)
         self._projection_sources({target: rendered.value})
@@ -885,6 +942,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         m.Field(description="Optional Rope project root; defaults to repository_root"),
     ] = None
 
+    _refusals: MutableMapping[Path, str] = m.PrivateAttr(default_factory=dict)
     _codegen_projects: tuple[p.Infra.ProjectInfo, ...] | None = m.PrivateAttr(
         default_factory=lambda: None,
     )
