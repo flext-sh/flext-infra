@@ -120,6 +120,85 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("own_member", "read", "served"),
+        [
+            ("def __init__(self) -> None:\n        self.renderer = 0", "(3)", False),
+            ("LIMIT = 1", "(3)", False),
+            ("LIMIT = 1", ".create", True),
+            (
+                "def __init__(self) -> None:\n        self.renderer = 0",
+                ".create",
+                False,
+            ),
+            ("LIMIT = 1", ".__name__", False),
+            ("def run(self) -> int:\n        return 1", ".run", False),
+            ("def __init__(self) -> None:\n        self.renderer = 0", ".run", True),
+            ("class Tools(Runner.Tools):\n        LIMIT = 1", ".Tools.STEP", True),
+            ("class Tools(Runner.Tools):\n        STEP = 1", ".Tools.STEP", False),
+            ("def run(self) -> int:\n        return 1", ".run and Runner", False),
+        ],
+        ids=[
+            "own-constructor",
+            "class-itself",
+            "class-method",
+            "class-method-of-own-constructor",
+            "class-name",
+            "own-member",
+            "same-member",
+            "extended-nested-class",
+            "own-nested-member",
+            "own-member-and-class",
+        ],
+    )
+    def test_root_facade_serves_only_a_read_it_leaves_unchanged(
+        cls, tmp_path: Path, own_member: str, read: str, *, served: bool
+    ) -> None:
+        """A facade that replaces what the test reads never stands for the class."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {"DemoFacade": ".api"})
+        cls._lazy_init(package / "tools", {"Runner": ".runner"})
+        # A generated initializer also declares its names for static readers.
+        with (package / "tools" / "__init__.py").open("a", encoding="utf-8") as init:
+            init.write(
+                "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n"
+                "    from demo_pkg.tools.runner import Runner\n"
+            )
+        (package / "tools" / "runner.py").write_text(
+            "from __future__ import annotations\n\n\nclass Runner:\n"
+            "    class Tools:\n        STEP = 2\n\n"
+            "    def __init__(self, renderer: int) -> None:\n"
+            "        self.renderer = renderer\n\n"
+            "    @classmethod\n    def create(cls) -> Runner:\n"
+            "        return cls(3)\n\n"
+            "    def run(self) -> int:\n        return self.renderer\n\n\n"
+            "__all__: list[str] = ['Runner']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (package / "api.py").write_text(
+            "from demo_pkg.tools import Runner\n\n\n"
+            f"class DemoFacade(Runner):\n    {own_member}\n\n\n"
+            "__all__: list[str] = ['DemoFacade']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        cls._lazy_init(project / "tests", {})
+
+        normalized = cls._normalize(
+            project,
+            project / "tests" / "test_demo.py",
+            "from __future__ import annotations\n\n"
+            "from demo_pkg.tools.runner import Runner\n\n\n"
+            f"def test_demo() -> None:\n    assert Runner{read}\n",
+        )
+
+        package_name, name = (
+            ("demo_pkg", "DemoFacade") if served else ("demo_pkg.tools", "Runner")
+        )
+        tm.that(normalized, has=f"from {package_name} import {name}\n")
+        tm.that(normalized, has=f"    assert {name}{read.replace('Runner', name)}\n")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("statement", "read"),
         [
             ("from demo_pkg import tools", "tools.Runner"),
