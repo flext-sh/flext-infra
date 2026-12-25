@@ -216,11 +216,6 @@ class FlextInfraConstantsSourceCode:
         tuple[type[ast.ClassDef], type[ast.FunctionDef], type[ast.AsyncFunctionDef]]
     ] = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
     "Python class and function definition nodes."
-    DEFERRED_ATTRIBUTE_READERS: ClassVar[frozenset[str]] = frozenset({
-        "attrgetter",
-        "methodcaller",
-    })
-    "Callables that take attribute names first and the object in a later call."
     AST_ASSIGNMENT_TYPES: ClassVar[tuple[type[ast.Assign], type[ast.AnnAssign]]] = (
         ast.Assign,
         ast.AnnAssign,
