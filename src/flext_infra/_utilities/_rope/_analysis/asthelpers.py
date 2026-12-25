@@ -248,21 +248,6 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
         return span
 
     @staticmethod
-    def node_span_offsets(
-        source: str,
-        node: p.AttributeProbe,
-    ) -> tuple[int, int] | None:
-        """Resolve one AST node's start and end character offsets in source.
-
-        A caller that locates several nodes of one source keeps ``source_spans``.
-
-        Returns:
-            The start and end character offsets, or ``None`` without a span.
-
-        """
-        return FlextInfraUtilitiesRopeAnalysisAstHelpers.source_spans(source)(node)
-
-    @staticmethod
     def text_start(source: str) -> int:
         """Locate the first character the parser reads.
 
