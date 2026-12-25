@@ -16,6 +16,7 @@ from tests import infra, t, u
 if TYPE_CHECKING:
     from pathlib import Path
 
+_BRANCH = "dc-use"
 _DECLARED = "a" * 40
 _REQUIREMENT = f"rope @ git+https://example.invalid/rope.git@{_DECLARED}"
 
@@ -39,9 +40,13 @@ class TestsFlextInfraRopeDeclaredRevision:
             return type(workspace.rope_project)
 
     @staticmethod
-    def _patch(monkeypatch: t.Tests.MonkeyPatch, provenance: str | None) -> None:
+    def _patch(
+        monkeypatch: t.Tests.MonkeyPatch,
+        provenance: str | None,
+        requirement: str = _REQUIREMENT,
+    ) -> None:
         def requires(_name: str) -> list[str]:
-            return [_REQUIREMENT]
+            return [requirement]
 
         def distribution(_name: str) -> _Distribution:
             return _Distribution(provenance)
@@ -59,6 +64,35 @@ class TestsFlextInfraRopeDeclaredRevision:
         try:
             with pytest.raises(RuntimeError, match="uv pip install"):
                 guard.require_declared_rope()
+        finally:
+            guard.require_declared_rope.cache_clear()
+
+    @pytest.mark.parametrize(
+        ("requested", "accepted"), [(_BRANCH, True), ("b" * 40, False)]
+    )
+    def test_declared_branch_accepts_only_its_own_installs(
+        self,
+        tmp_path: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
+        *,
+        requested: str,
+        accepted: bool,
+    ) -> None:
+        """A branch declaration accepts its installs and refuses a stale pin."""
+        guard = self._guard(tmp_path)
+        self._patch(
+            monkeypatch,
+            f'{{"vcs_info": {{"commit_id": "{"b" * 40}", '
+            f'"requested_revision": "{requested}"}}}}',
+            f"rope @ git+https://example.invalid/rope.git@{_BRANCH}",
+        )
+        guard.require_declared_rope.cache_clear()
+        try:
+            if accepted:
+                guard.require_declared_rope()
+            else:
+                with pytest.raises(RuntimeError, match=_BRANCH):
+                    guard.require_declared_rope()
         finally:
             guard.require_declared_rope.cache_clear()
 
