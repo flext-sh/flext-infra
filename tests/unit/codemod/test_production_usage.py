@@ -88,10 +88,21 @@ class Service:
     def indirect(self):
         return 3
 
+    def named(self):
+        return 4
+
+    def aliased(self):
+        return 5
+
+    def read_both(self):
+        alias = Service
+        return Service.named(self) + alias.aliased(self)
+
 def main():
     name = "indirect"
     alias = name
     result = Service().run() + getattr(Service(), "dynamic")()
+    result += Service().read_both()
     return result + getattr(Service(), alias)()
 
 main()
@@ -162,20 +173,20 @@ def test_live():
                 tm.that(tests, lacks=name)
             for name in (
                 "from math import ceil",
-                "def _local(",
-                "self._local()",
+                "def local(",
+                "self.local()",
                 "def dynamic(",
                 "def indirect(",
                 "self._local_computation()",
+                "Service._named(self) + alias.aliased(self)",
                 "def protocol(",
                 "def run(",
             ):
                 tm.that(result, has=name)
             tm.that(tests, has="test_live")
             tm.that(
-                tests, has="def test_local_only():\n    assert Service()._local() == 1"
+                tests, has="def test_local_only():\n    assert Service().local() == 1"
             )
-            tm.that(tests, has="Service()._local()")
             tm.that(tests, has="Service().run()")
 
     @staticmethod
