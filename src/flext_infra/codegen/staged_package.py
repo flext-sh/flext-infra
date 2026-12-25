@@ -21,7 +21,6 @@ from types import MappingProxyType
 from flext_cli import settings
 
 from flext_infra import c, config, m, p, r, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraStagedPackage:
@@ -350,7 +349,7 @@ class FlextInfraStagedPackage:
                 return result_type.from_failure(containing)
             workspace = containing.value
         # No broad catch: the first exception escapes with its traceback.
-        with u.Infra.facade_source_project(
+        with u.Infra.workspace_candidate_project(
             workspace,
             declared_files=options.declared_files,
             planned_sources=updates,
@@ -362,7 +361,7 @@ class FlextInfraStagedPackage:
                 )
             ),
             source_project=u.Infra.snapshot_engine(options.snapshot, workspace),
-        ) as (source_project, _):
+        ) as source_project:
             return cls._source_plan_project(
                 workspace,
                 updates,
@@ -1302,7 +1301,7 @@ class FlextInfraStagedPackage:
             return r[tuple[Path, ...]].from_failure(inside)
         if not inside.value.value:
             return r[tuple[Path, ...]].ok(())
-        context = FlextInfraWorkspaceDetector.resolution_context(workspace)
+        context = u.Infra.resolution_context(workspace)
         if context.failure:
             return r[tuple[Path, ...]].from_failure(context)
         inputs = u.Infra.load_codegen_inputs(context.value.runtime_root)

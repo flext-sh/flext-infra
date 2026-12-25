@@ -72,7 +72,10 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
     )
     consumer_roots: tuple[Path, ...] = m.Field(
         default=(),
-        description="Explicit read scopes; not additional syntax targets",
+        description=(
+            "Explicit read scopes; not additional syntax targets."
+            " Their readers receive the rewrite of each moved reference"
+        ),
     )
     rename_plan: Path | None = m.Field(
         default=None,
@@ -216,7 +219,20 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         )
         if census.total_violations:
             return r[t.Cli.ResultValue].fail(
-                f"mod: constants census retains {census.total_violations} violation(s)"
+                "\n".join((
+                    (
+                        f"mod: constants census retains {census.total_violations}"
+                        " violation(s)"
+                    ),
+                    *(
+                        (
+                            f"{found.file_path}:{found.line}: {found.kind}: "
+                            f"{found.description}"
+                        )
+                        for project in census.projects
+                        for found in project.violations
+                    ),
+                ))
             )
         return result
 
@@ -679,8 +695,12 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         sources: Mapping[Path, str],
         *,
         rope_project: p.Infra.RopeProject,
+        consumer_roots: tuple[Path, ...] = (),
     ) -> MutableMapping[Path, str]:
         """Keep only the governed source inventory the scan targets elect.
+
+        Each declared consumer root contributes its own governed inventory, so
+        the semantic cutover rewrites the consumers the invocation declared.
 
         The candidate carries every staged Python file, but the semantic
         cutover and its phase callbacks edit only the governed inventory:
@@ -694,8 +714,13 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
 
         """
         with closing(u.Infra.snapshot_project(rope_project, sources)) as candidate:
-            targets = u.Infra.governed_scan_targets(root, source_project=candidate)
-        governed = {(root / target).resolve() for target in targets}
+            governed = {
+                (scope / target).resolve()
+                for scope in (root, *consumer_roots)
+                for target in u.Infra.governed_scan_targets(
+                    scope, source_project=candidate
+                )
+            }
         return {
             path: source
             for path, source in sources.items()
@@ -833,7 +858,10 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         syntax = seed.candidate
         original = u.Infra.candidate_python_sources(syntax, seed.candidate.inputs)
         working = self._governed_sources(
-            root, self._planning_sources(syntax), rope_project=graph.rope_project
+            root,
+            self._planning_sources(syntax),
+            rope_project=graph.rope_project,
+            consumer_roots=seed.consumer_roots,
         )
         graph.bind_candidate(
             declared_files=FlextInfraCodemodSemanticApply.planning_file_plans(

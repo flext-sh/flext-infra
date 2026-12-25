@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     from flext_infra import t
     from flext_infra._protocols import (
         FlextInfraProtocolsCensus,
-        FlextInfraProtocolsRopeRuntime,
         FlextInfraProtocolsTransformers,
         FlextInfraProtocolsWorkspaceSnapshot,
     )
@@ -81,9 +80,7 @@ class FlextInfraProtocolsRefactor:
 
         resources: Sequence[FlextInfraProtocolsWorkspaceSnapshot.RopeResource]
         destination_offset: int | None
-        match_filter: (
-            Callable[[FlextInfraProtocolsRopeRuntime.RopeOccurrence], bool] | None
-        )
+        match_filter: t.Infra.RopeOccurrenceFilter | None
 
     @runtime_checkable
     class SemanticRenameDecision(FlextCliProtocols.BaseModel, Protocol):
@@ -603,6 +600,11 @@ class FlextInfraProtocolsRefactor:
             Whether the package root executes this module before its lazy exports
             exist; only such a module imports directly.
             """
+            ...
+
+        @property
+        def generated(self) -> bool:
+            """Whether the module opens with the generated header."""
             ...
 
         @property

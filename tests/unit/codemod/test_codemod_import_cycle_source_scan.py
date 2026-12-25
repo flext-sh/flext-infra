@@ -123,6 +123,34 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_graph_follows_each_proposed_text_of_one_module(tmp_path: Path) -> None:
+        """A graph read earlier in the run never answers for a rewritten module."""
+        project = u.Tests.mk_project(
+            tmp_path,
+            "demo",
+            pyproject='[project]\nname = "demo"\nversion = "0.1.0"\n',
+            with_src=True,
+        ).resolve()
+        package = project / "src" / "demo"
+        entry = package / "entry.py"
+        entry.write_text("import demo.first\n", encoding="utf-8")
+        for name in ("first", "second"):
+            (package / f"{name}.py").write_text("value = 1\n", encoding="utf-8")
+
+        def imported(text: str) -> frozenset[str]:
+            with u.Infra.open_project(project) as rope:
+                snapshot = u.Infra.snapshot_project(rope, {entry: text})
+                try:
+                    graph, _ = u.Infra.snapshot_import_graph(snapshot)
+                finally:
+                    snapshot.close()
+            return graph["demo.entry"]
+
+        for name in ("first", "second", "first"):
+            tm.that(imported(f"import demo.{name}\n"), eq={f"demo.{name}"})
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_legado_is_outside_the_scanned_import_graph(tmp_path: Path) -> None:
         """A source-scan-ignored legado module never becomes a graph node."""
         project = u.Tests.mk_project(
@@ -145,17 +173,11 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    @FlextInfraTestRunner.nodes.mark.parametrize("reuse_config", [False, True])
-    def test_generated_source_tree_is_outside_the_scan_targets(
-        tmp_path: Path,
-        *,
-        reuse_config: bool,
-    ) -> None:
+    def test_generated_source_tree_is_outside_the_scan_targets(tmp_path: Path) -> None:
         """`make mod` targets only the inventory its semantic phases index.
 
-        Premise (flext-gknfx): the scan reached a generated protoc module the
-        Rope inventory ignores, and the private-import phase then failed with
-        "private import source missing from inventory".
+        A scan that reached a protoc module missing from the Rope inventory
+        failed the private-import phase.
         """
         names = config.Infra.codegen.generated_sources
         tm.that(names, empty=False)
@@ -171,12 +193,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         generated.parent.mkdir(parents=True)
         generated.write_text("from grpc import _utilities\n", encoding="utf-8")
 
-        targets = u.Infra.governed_scan_targets(
-            project,
-            refactor_config=(
-                u.Infra.load_refactor_config(project) if reuse_config else None
-            ),
-        )
+        targets = u.Infra.governed_scan_targets(project)
 
         tm.that(targets, has=live.relative_to(project).as_posix())
         tm.that(targets, lacks=generated.relative_to(project).as_posix())
@@ -242,11 +259,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
             path.write_text("value = 2\n", encoding="utf-8")
 
         target_paths = {
-            project / target
-            for target in u.Infra.governed_scan_targets(
-                project,
-                refactor_config=m.Infra.RefactorConfigSpec(project_scan_dirs=("src",)),
-            )
+            project / target for target in u.Infra.governed_scan_targets(project)
         }
         discovered = set(
             u.Infra.discover_python_files(

@@ -17,17 +17,8 @@ from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
-from flext_infra import r, u
-from tests import (
-    FlextInfraPytestRunner,
-    FlextInfraWorkspaceDetector,
-    c,
-    config,
-    m,
-    p,
-    t,
-    tm,
-)
+from flext_infra import u
+from tests import FlextInfraPytestRunner, c, config, m, p, r, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
     TestsFlextInfraUtilitiesHermeticGit,
@@ -254,7 +245,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         checkout = tm.not_none(u.Infra.project_root(Path(__file__))).resolve()
         source_root = cls.workspace_source_root(checkout)
         specification = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(source_root),
+            u.Infra.load_workspace_spec(source_root),
         )
         return {
             repository.distribution: (source_root / repository.path).resolve()
@@ -767,6 +758,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         falls back to a byte copy elsewhere, so a fixture never duplicates the
         environments and Git objects it copies.
         """
+        destination.parent.mkdir(parents=True, exist_ok=True)
         tm.ok(
             u.Cli.run(
                 ("cp", "-a", "--reflink=auto", str(source), str(destination)),
@@ -899,6 +891,31 @@ class TestsFlextInfraUtilitiesToolingFixture:
         }
 
     @staticmethod
+    def isolated_mise_environment(root: Path) -> Mapping[str, str]:
+        """Confine native Mise configuration, installs, state and caches.
+
+        Returns:
+            The environment that keeps every native Mise path under ``root``.
+
+        """
+        return {
+            "HOME": str(root / "home"),
+            "XDG_CONFIG_HOME": str(root / "xdg-config"),
+            "XDG_DATA_HOME": str(root / "data"),
+            "XDG_STATE_HOME": str(root / "state"),
+            "XDG_CACHE_HOME": str(root / "cache"),
+            "MISE_CONFIG_DIR": str(root / "xdg-config/mise"),
+            "MISE_DATA_DIR": str(root / "data/mise"),
+            "MISE_STATE_DIR": str(root / "state/mise"),
+            "MISE_CACHE_DIR": str(root / "cache/mise"),
+            "MISE_TMP_DIR": str(root / "tmp/mise"),
+            "MISE_INSTALLS_DIR": str(root / "data/mise/installs"),
+            "MISE_DOWNLOADS_DIR": str(root / "data/mise/downloads"),
+            "MISE_PLUGINS_DIR": str(root / "data/mise/plugins"),
+            "MISE_SHIMS_DIR": str(root / "data/mise/shims"),
+        }
+
+    @staticmethod
     def run_isolated_make(
         args: Sequence[str],
         *,
@@ -911,7 +928,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
 
         An isolated CLI configuration and session bus keep the operator's
         stored credentials out of test subprocesses. Tests can explicitly
-        provide private values at the child-process boundary.
+        provide private values at the child-process boundary. The C locale keeps
+        native diagnostics independent of the operator's language.
 
         Returns:
             The resulting ``p.Result[p.Cli.CommandOutput]``.
@@ -923,6 +941,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 m.Cli.RunRequest(
                     cwd=cwd,
                     env={
+                        # Make translates its messages to the host language.
+                        "LC_ALL": "C",
                         "GH_CONFIG_DIR": gh_config,
                         "DBUS_SESSION_BUS_ADDRESS": "disabled:",
                         **(env or {}),
@@ -971,16 +991,25 @@ class TestsFlextInfraUtilitiesToolingFixture:
         bin_dir.mkdir(parents=True, exist_ok=True)
         log = bin_dir / f"{name}.log"
         shim = bin_dir / name
-        # A ``view`` of a release or pull request answers "absent" (exit 1),
-        # the state every first publication starts from; a ``list`` answers
-        # the open pull-request numbers a test writes to ``<name>.open``.
+        # Like a REST-only host the shim refuses every subcommand GitHub
+        # resolves through GraphQL. A read of the pull requests answers the
+        # open numbers a test writes to ``<name>.open``, and every call fails
+        # with the cause a test writes to ``<name>.refused``; one written to
+        # ``<name>.readonly`` fails only the writes.
         shim.write_text(
             "#!/bin/sh\n"
             f'printf "%s\\n" "$*" >> "{log}"\n'
             f'open="{bin_dir / name}.open"\n'
-            'case "$2" in\n'
-            "view) exit 1 ;;\n"
-            'list) [ ! -f "$open" ] || cat "$open" ;;\n'
+            f'refused="{bin_dir / name}.refused"\n'
+            f'readonly="{bin_dir / name}.readonly"\n'
+            'if [ -f "$refused" ]; then cat "$refused" >&2; exit 1; fi\n'
+            'case "$*" in\n'
+            '"api graphql"*) echo "HTTP 403: no GraphQL" >&2; exit 1 ;;\n'
+            '"api --method "*) '
+            '[ ! -f "$readonly" ] || { cat "$readonly" >&2; exit 1; } ;;\n'
+            '"api "*"/pulls?"*) [ ! -f "$open" ] || cat "$open" ;;\n'
+            '"api "*) ;;\n'
+            '*) echo "HTTP 403: no GraphQL" >&2; exit 1 ;;\n'
             "esac\n",
             encoding="utf-8",
         )

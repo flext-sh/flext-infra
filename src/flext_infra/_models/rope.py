@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal
 
@@ -61,9 +61,7 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             default=(),
             description="Native imports, optionally keyed by reusable lexical bindings",
         )
-        match_filter: (
-            Callable[[p.Infra.RopePyModule, p.Infra.RopeContractMatch], bool] | None
-        ) = m.Field(
+        match_filter: t.Infra.RopeMatchFilter | None = m.Field(
             default=None,
             description="Domain proof admitting each native source occurrence",
         )
@@ -645,12 +643,7 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             Mapping[str, frozenset[str]],
             m.Field(description="Misplaced member names by declaring letter"),
         ]
-        claims: t.Port[
-            Mapping[
-                tuple[p.Infra.RopeClassObject, str],
-                Sequence[tuple[str, str, p.Infra.RopeClassObject]],
-            ]
-        ] = m.Field(
+        claims: t.Port[t.Infra.FacadeComponentClaims] = m.Field(
             exclude=True,
             description="Component methods with their composing facade targets",
         )

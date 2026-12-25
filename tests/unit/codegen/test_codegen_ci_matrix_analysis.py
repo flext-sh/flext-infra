@@ -10,8 +10,10 @@ import shutil
 from pathlib import Path
 
 from tests import FlextInfraTestRunner, c, config, tm, u
-from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests.unit.codegen import (
+    TestsFlextInfraCodegenCiMatrixSupport,
+    TestsFlextInfraConformSupport,
+)
 
 
 @FlextInfraTestRunner.nodes.mark.slow
@@ -103,7 +105,10 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
             [item.split(" @ ", 1)[0] for item in dependencies],
             has=profile.distribution,
         )
-        tm.that(inputs.kind, eq=c.Infra.ProjectKind.INTERNAL_FLEXT)
+        tm.that(
+            u.Infra.detected_project_kind(rendered_project),
+            eq=c.Infra.ProjectKind.INTERNAL_FLEXT,
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

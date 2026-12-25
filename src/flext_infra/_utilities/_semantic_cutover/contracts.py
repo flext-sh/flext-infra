@@ -21,6 +21,7 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from flext_cli import cli, u
+from rope.base.pyobjects import PyObject
 from typing_extensions import TypeForm
 
 from flext_infra import c, config, m, p, r, t
@@ -184,6 +185,11 @@ class FlextInfraUtilitiesSemanticContracts(
                         file_path=path,
                         original_source=original,
                         updated_source=working[path],
+                        retire_file=any(
+                            edit.retire_file
+                            for edit in standard.value
+                            if edit.file_path == path
+                        ),
                         changes=tuple(
                             dict.fromkeys(changes or ("contract normalization",))
                         ),
@@ -3114,7 +3120,7 @@ class FlextInfraUtilitiesSemanticContracts(
     ) -> tuple[
         Mapping[str, p.Infra.RopePyName],
         tuple[p.Infra.RopePyName, ...],
-        t.Infra.RopeNativeObject,
+        p.Infra.RopePyObject,
     ]:
         builtin_module = project.get_module("__builtin__")
         names = FlextInfraUtilitiesSemanticContracts._deferred_builtin_names(
@@ -3128,9 +3134,7 @@ class FlextInfraUtilitiesSemanticContracts(
                 "typing.Literal",
             )
         )
-        unknown = u.type_adapter(
-            TypeForm(t.Port[t.Infra.RopeNativeObject])
-        ).validate_python(
+        unknown = u.type_adapter(TypeForm(t.Port[PyObject])).validate_python(
             FlextInfraUtilitiesRopeRuntimeTypes.runtime_callable(
                 c.Infra.ROPE_PYOBJECTS_MODULE, "get_unknown"
             )(),
@@ -3158,7 +3162,7 @@ class FlextInfraUtilitiesSemanticContracts(
             tuple[
                 Mapping[str, p.Infra.RopePyName],
                 tuple[p.Infra.RopePyName, ...],
-                t.Infra.RopeNativeObject,
+                p.Infra.RopePyObject,
             ],
         ],
         metadata: list[tuple[ast.expr, p.Infra.RopeScope]],
@@ -3272,7 +3276,7 @@ class FlextInfraUtilitiesSemanticContracts(
             tuple[
                 Mapping[str, p.Infra.RopePyName],
                 tuple[p.Infra.RopePyName, ...],
-                t.Infra.RopeNativeObject,
+                p.Infra.RopePyObject,
             ],
         ],
         state: tuple[
@@ -3313,7 +3317,7 @@ class FlextInfraUtilitiesSemanticContracts(
             tuple[
                 Mapping[str, p.Infra.RopePyName],
                 tuple[p.Infra.RopePyName, ...],
-                t.Infra.RopeNativeObject,
+                p.Infra.RopePyObject,
             ],
         ],
     ) -> tuple[ast.TypeAlias, p.Infra.RopeScope] | None:
@@ -3367,7 +3371,7 @@ class FlextInfraUtilitiesSemanticContracts(
     @staticmethod
     def _is_unknown_native_object(
         value: p.AttributeProbe,
-        unknown: t.Infra.RopeNativeObject,
+        unknown: p.Infra.RopePyObject,
     ) -> bool:
         if not isinstance(
             value,

@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -150,6 +150,7 @@ class TestsFlextInfraAttributeReadProofs:
                 .get_attribute("execute")
                 .get_object()
             )
+            assert isinstance(function, p.Infra.RopeSourceFunction)
             with FlextInfraTestRunner.nodes.raises(
                 ValueError, match="non-builtin getter"
             ):

@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Annotated, override
 
 from flext_infra import FlextInfraProjectSelectionServiceBase, c, m, p, t, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraExtraPathsManager(
@@ -229,7 +228,7 @@ class FlextInfraExtraPathsManager(
             child_dirs = u.Infra.discover_python_dirs(
                 child,
                 workspace_excluded_top_dirs=(
-                    FlextInfraWorkspaceDetector.analysis_excluded_top_dirs(
+                    u.Infra.analysis_excluded_top_dirs(
                         child,
                     ).unwrap()
                 ),

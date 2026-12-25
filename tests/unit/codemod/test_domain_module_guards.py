@@ -78,8 +78,40 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
                     r" instead of \w+DocxReaderTables"
                 ),
             ),
+            (
+                (
+                    "class All(Tables, Reader):\n    @classmethod\n"
+                    "    def docx_read(cls) -> str:\n"
+                    "        return 'all:' + super().docx_read()"
+                ),
+                "docx_read",
+                (
+                    r"consumer\.py:\d+ would read 'docx_read' from \w+DocxReader"
+                    r" instead of \w+DocxReaderTables"
+                ),
+            ),
+            (
+                (
+                    "class First:\n    @staticmethod\n    def docx_read() -> str:\n"
+                    "        return 'first'\n\n\n"
+                    "class Next:\n    @classmethod\n    def other(cls) -> str:\n"
+                    "        return getattr(super(), 'docx_read')()\n\n\n"
+                    "class All(First, Next, Tables, Reader):\n    pass"
+                ),
+                "docx_read",
+                (
+                    r"consumer\.py:\d+ would read 'docx_read' from \w+DocxReader"
+                    r" instead of \w+DocxReaderTables"
+                ),
+            ),
         ],
-        ids=["part-first", "local-between", "family-facade"],
+        ids=[
+            "part-first",
+            "local-between",
+            "family-facade",
+            "override-with-super",
+            "super-from-another-method",
+        ],
     )
     def test_a_class_that_would_read_another_member_is_refused(
         cls, tmp_path: Path, classes: str, method: str, reason: str
@@ -115,10 +147,27 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
             )
         tm.that(cls._stopped(root, reason), lacks="Traceback")
 
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_two_domains_that_only_call_each_other_settle(self, tmp_path: Path) -> None:
+        """A facade opens its parts inside the call, so no import closes a cycle."""
+        names = ("alpha_base", "alpha_top", "beta_base", "beta_top")
+        root, family = self._family(
+            tmp_path,
+            ("alpha_base", "AlphaBase", ""),
+            ("alpha_top", "AlphaTop", "BetaBase"),
+            ("beta_base", "BetaBase", ""),
+            ("beta_top", "BetaTop", "AlphaBase"),
+        )
+
+        tm.ok(u.Infra.publish_codegen_plans(root, tm.ok(self._planned(root))))
+
+        tm.that(self._operations(family, *names), eq=names)
+        tm.that(tm.ok(self._planned(root)), eq=())
+
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_a_part_that_reads_its_facade_is_refused(cls, tmp_path: Path) -> None:
-        """Composing the part would close an import cycle, so nothing moves."""
+    def test_a_part_may_call_the_facade_that_calls_it(cls, tmp_path: Path) -> None:
+        """The facade opens the part inside the call, so no import closes a cycle."""
         root, family = cls._family(
             tmp_path, ("docx", "Docx", ""), ("docx_reader", "DocxReader", "")
         )
@@ -135,7 +184,10 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
             encoding=c.DEFAULT_ENCODING,
         )
         tm.that(u.Tests.run_lazy_init(root), eq=0)
-        cls._stopped(root, r"runtime import cycle; nothing published")
+        tm.ok(u.Infra.publish_codegen_plans(root, tm.ok(cls._planned(root))))
+        tm.that((family / "_docx" / "reader.py").is_file(), eq=True)
+        tm.that(cls._operations(family, "docx", "docx_reader"), eq=("docx", "docx"))
+        tm.that(tm.ok(cls._planned(root)), eq=())
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -184,6 +236,23 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
                 ),
                 7,
             ),
+            (
+                (
+                    "from importlib import import_module\n"
+                    "from flext_sample._utilities import other\n"
+                    f"part = import_module('flext_sample')._utilities.{READER}"
+                ),
+                7,
+            ),
+            (
+                (
+                    "from importlib import import_module\n"
+                    f"__all__ = ['{READER}']\n"
+                    "def __getattr__(name: str) -> object:\n"
+                    "    return getattr(import_module('flext_sample._utilities'), name)"
+                ),
+                6,
+            ),
         ],
         ids=[
             "star-import",
@@ -193,6 +262,8 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
             "imported-package",
             "named-imported-package",
             "relative-imported-package",
+            "imported-parent-package",
+            "lazy-exports",
         ],
     )
     def test_a_reader_that_no_edit_can_follow_is_refused(
@@ -215,11 +286,17 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
         root, package = cls._project(tmp_path)
         tools = package / "tools" / c.Infra.INIT_PY
         tools.parent.mkdir()
-        tools.write_text(
-            '"""Tools."""\n\nfrom flext_sample._utilities.docx_reader import *\n',
-            encoding=c.DEFAULT_ENCODING,
-        )
-        cls._stopped(root, r"tools/__init__\.py:3\b")
+        for statement in (
+            "from flext_sample._utilities.docx_reader import *",
+            "from .._utilities.docx_reader import *",
+            "from .._utilities import *",
+            f"from .._utilities import {cls.READER}",
+        ):
+            tools.write_text(
+                f'"""Tools."""\n\n{statement}\n\nREAD = {cls.READER}.docx_read()\n',
+                encoding=c.DEFAULT_ENCODING,
+            )
+            cls._stopped(root, r"tools/__init__\.py:3\b")
         tools.write_text(
             '"""Tools."""\n\n'
             f"from flext_sample._utilities import {cls.READER}\n\n"
@@ -256,6 +333,56 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
         before = u.Tests.run_lazy_init_probe(probe, python_paths=paths)
         tm.ok(u.Infra.publish_codegen_plans(root, cls._plan(root)))
         tm.fail((package / "_utilities" / "docx_reader.py").exists())
+        tm.that(u.Tests.run_lazy_init_probe(probe, python_paths=paths), eq=before)
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_what_the_move_does_not_change_is_not_refused(cls, tmp_path: Path) -> None:
+        """Exports, private names and an authored cycle read the same after it."""
+        root, package = cls._project(tmp_path)
+        family = package / "_utilities"
+        for name in ("docx_reader", "docx_reader_tables"):
+            part = family / f"{name}.py"
+            part.write_text(
+                part.read_text(encoding=c.DEFAULT_ENCODING).replace(
+                    "    @staticmethod\n", "    __cache = 'c'\n\n    @staticmethod\n", 1
+                ),
+                encoding=c.DEFAULT_ENCODING,
+            )
+        reader = family / "docx_reader.py"
+        reader.write_text(
+            reader.read_text(encoding=c.DEFAULT_ENCODING).replace(
+                "class ", "import flext_sample._utilities.other as other\n\n\nclass ", 1
+            ),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (family / "other.py").write_text(
+            '"""Other."""\n\n'
+            "import flext_sample._utilities.docx_reader as reader\n\n\n"
+            "def read() -> str:\n"
+            f"    return reader.{cls.READER}.docx_read()\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        cls._consumer(
+            package,
+            "import flext_sample._utilities.other\n"
+            "from flext_sample._utilities import (\n"
+            f"    {cls.READER},\n"
+            f"    {cls.READER}Tables as Tables,\n)\n\n"
+            "FAMILY = 'flext_sample._utilities'\n\n\n"
+            f"class All(Tables, {cls.READER}):\n    pass\n\n\n"
+            "READ = All.docx_read() + All.docx_tables()\n"
+            f"__all__ = ['FAMILY', 'READ', 'All', '{cls.READER}']",
+        )
+        probe = (
+            "from flext_sample._utilities.other import read\n"
+            "from flext_sample.consumer import READ\n"
+            "print(read(), READ)\n"
+        )
+        paths = (str(package.parent),)
+        before = u.Tests.run_lazy_init_probe(probe, python_paths=paths)
+        tm.ok(u.Infra.publish_codegen_plans(root, cls._plan(root)))
+        tm.fail(reader.exists())
         tm.that(u.Tests.run_lazy_init_probe(probe, python_paths=paths), eq=before)
 
     @classmethod
@@ -352,8 +479,20 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("names", "stated"),
-        [(f"({READER}, {READER}Tables)", READER), ("docx_reader", "docx_reader")],
-        ids=["two-new-places", "renamed-module"],
+        [
+            (f"({READER}, {READER}Tables)", READER),
+            (f"(\n    {READER},  # reads (it)\n    {READER}Tables,\n)", READER),
+            (f"{READER}, \\\\\n    {READER}Tables", READER),
+            (f"(\\n    {READER},  # reads\\n    {READER}Tables,\\n)", READER),
+            ("docx_reader", "docx_reader"),
+        ],
+        ids=[
+            "two-new-places",
+            "comment-between",
+            "continued-line",
+            "escaped-lines",
+            "renamed-module",
+        ],
     )
     def test_a_text_that_no_new_import_answers_is_refused(
         cls, tmp_path: Path, names: str, stated: str

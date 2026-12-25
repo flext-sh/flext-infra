@@ -11,7 +11,6 @@ from pathlib import Path
 from tests import (
     FlextInfraCodegenConform,
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     c,
     config,
     infra,
@@ -102,7 +101,7 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
         )
         tm.ok(all(item.path.is_relative_to(lane) for item in plan.files))
         tm.that(
-            tm.ok(FlextInfraWorkspaceDetector.resolve_repository_root(lane)),
+            tm.ok(u.Infra.resolve_repository_root(lane)),
             eq=lane.resolve(),
         )
         tm.that(lane_beads.read_bytes(), eq=lane_beads_bytes)
@@ -155,7 +154,7 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
             )
         }
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         tm.that(
             tuple(project.path.as_posix() for project in workspace.subprojects),
             eq=project_names,
@@ -178,8 +177,8 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
             {path.relative_to(root).parts[0] for path in applied.written_files},
             eq=set(project_names),
         )
-        # Beads belongs to ai-hub (operator order 2026-12-17): generation
-        # renders no ledger route into any member.
+        # Beads belongs to the environment that enables it (operator order
+        # 2026-12-17): generation renders no ledger route into any member.
         for project_name in project_names:
             tm.fail((root / project_name / ".beads").exists())
 

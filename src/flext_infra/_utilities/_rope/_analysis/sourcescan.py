@@ -200,7 +200,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
 
     @staticmethod
     def module_class_base_names(
-        module: ast.Module,
+        module: t.Infra.AstModule,
     ) -> tuple[tuple[str, tuple[str, ...], int], ...]:
         """Read class names, declared bases and lines from the module tree.
 
@@ -266,7 +266,9 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
         return tuple(values)
 
     @staticmethod
-    def export_declaration_body(module: ast.Module) -> Sequence[ast.stmt]:
+    def export_declaration_body(
+        module: t.Infra.AstModule,
+    ) -> Sequence[t.Infra.AstStatement]:
         """Read metadata from the module or its single class-owned root.
 
         A module declaration wins over class metadata; unrelated nested classes
@@ -352,8 +354,8 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
             name, class_metadata=name == c.Infra.DUNDER_ALL
         )
         if not values and name == c.Infra.DUNDER_ALL:
-            return FlextInfraUtilitiesPythonModel.python_model_exports_source(
-                source_module.source_code
+            return FlextInfraUtilitiesPythonModel.python_model_exports_tree(
+                source_module.get_ast()
             )
         return () if values is None else values
 

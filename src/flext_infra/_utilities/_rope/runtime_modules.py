@@ -810,7 +810,16 @@ class FlextInfraUtilitiesRopeRuntimeModules(
             != c.Infra.NATIVE_EXPORT_IDENTITY
         ):
             return None
-        return cls.expression_name(scope, ast.unparse(call.args[0]))
+        value = ast.unparse(call.args[0])
+        scope = cls.reading_scope(
+            module,
+            cls.source_offset(module.source_code, call.args[0]),
+            value.partition(".")[0],
+        )
+        if scope is None or scope.get_names().get(value) is binding:
+            # The scope rebinds its own name; no other binding is left.
+            return None
+        return cls.expression_name(scope, value)
 
     @staticmethod
     def lexical_scope(scope: p.Infra.RopeScope, name: str) -> p.Infra.RopeScope | None:
@@ -973,44 +982,6 @@ class FlextInfraUtilitiesRopeRuntimeModules(
         if resource is None:
             return None
         return resource.real_path
-
-    @staticmethod
-    def scope_at(
-        pymodule: p.Infra.RopeParsedModule,
-        offset: int,
-        *,
-        declaration_line: int | None = None,
-    ) -> p.Infra.RopeScope:
-        """Return Rope's lexical scope for a source position.
-
-        Returns:
-            Rope's lexical scope for a source position.
-
-        Raises:
-            TypeError: If Rope module scope has no lexical offset lookup; or if Rope
-                lexical lookup returned an invalid scope; or if Rope declaration has no
-                defining scope.
-
-        """
-        scope = pymodule.get_scope()
-        lookup = getattr(scope, "get_inner_scope_for_offset", None)
-        if not callable(lookup):
-            msg = "Rope module scope has no lexical offset lookup"
-            raise TypeError(msg)
-        result = lookup(offset)
-        if not isinstance(result, p.Infra.RopeScope):
-            msg = "Rope lexical lookup returned an invalid scope"
-            raise TypeError(msg)
-        if (
-            result.get_start() == declaration_line
-            and result.get_kind() != c.Infra.RopeScopeKind.MODULE
-        ):
-            parent = getattr(result, "parent", None)
-            if not isinstance(parent, p.Infra.RopeScope):
-                msg = "Rope declaration has no defining scope"
-                raise TypeError(msg)
-            return parent
-        return result
 
     @classmethod
     def resolve_symbol(
@@ -1520,6 +1491,16 @@ class FlextInfraUtilitiesRopeRuntimeModules(
         rope_project: p.Infra.RopeProject,
         pymodule: p.Infra.RopeParsedModule,
     ) -> p.Infra.RopeModuleImports:
+        """Read the import statements of one parsed module.
+
+        Returns:
+            The native import inventory of the module's source.
+
+        Raises:
+            TypeError: If the module has no source, or the native inventory lacks
+                the declared contract.
+
+        """
         source_module = pymodule.get_module()
         if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(source_module):
             message = "Rope import operations require a source module"
@@ -1673,6 +1654,17 @@ class FlextInfraUtilitiesRopeRuntimeModules(
         *,
         resource: p.Infra.RopeResource | None = None,
     ) -> p.Infra.RopeSourceModule:
+        """Parse source text as a module, without a file on disk.
+
+        Without a project the module resolves no import of another module.
+
+        Returns:
+            The native source module.
+
+        Raises:
+            TypeError: If the native result is not a source module.
+
+        """
         loader = cls.runtime_callable("rope.base.libutils", "get_string_module")
         project = (
             rope_project

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, FlextInfraWorkspaceDetector, c, config, p, tm, u
+from tests import FlextInfraTestRunner, c, config, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -64,7 +64,7 @@ def governed_beads_project(
     )
     inputs = tm.ok(u.Infra.load_codegen_inputs(root))
     declared = tm.ok(
-        FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs),
+        u.Infra.load_workspace_spec(root, inputs=inputs),
     )
     return root, project, inputs, declared
 
@@ -80,7 +80,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         """flext-infra never projects a Beads or Gas City artifact.
 
         Operator order of 2026-12-17: Beads and Gas City projections belong to
-        ai-hub only. A Gas City rig's committed ledger files must survive
+        the environment that enables them. A rig's committed ledger files survive
         conform byte for byte, and the catalogue declares no destination under
         ``.beads`` nor the retired identity and policy-script projections.
         """
@@ -91,8 +91,8 @@ class TestsFlextInfraCodegenBeadsProjection:
         )
         committed = {
             ".beads/config.yaml": (
-                'issue_prefix: "algar"\n'
-                'issue-prefix: "algar"\n'
+                'issue_prefix: "sample"\n'
+                'issue-prefix: "sample"\n'
                 "dolt.auto-start: false\n"
                 'gc.endpoint_origin: "inherited_city"\n'
                 'gc.endpoint_status: "verified"\n'
@@ -101,8 +101,8 @@ class TestsFlextInfraCodegenBeadsProjection:
                 "  disable-event-flush: true\n"
                 'types.custom: "stalled-bead-episode"\n'
             ),
-            ".beads/metadata.json": '{"backend":"dolt","dolt_database":"algar"}\n',
-            "config/beads.yaml": "version: 1\nworkspace: algar\n",
+            ".beads/metadata.json": '{"backend":"dolt","dolt_database":"sample"}\n',
+            "config/beads.yaml": "version: 1\nworkspace: sample\n",
         }
         for relative, text in committed.items():
             (root / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -250,8 +250,8 @@ class TestsFlextInfraCodegenBeadsProjection:
     ) -> None:
         """The managed Mise manifest pins exactly the declared tools, never bd.
 
-        bd and gc are AI Hub runtime components (operator order 2026-12-17,
-        ai-hub#2734); flext-infra never projects them.
+        bd and gc are runtime components of the environment that enables Beads
+        (operator order 2026-12-17); flext-infra never projects them.
         """
         root = tmp_path / "project"
         plan = self._standalone_governed_plan(root)

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
-from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Annotated, Self
@@ -113,7 +113,7 @@ class FlextInfraModelsRefactor(
             m.Field(description="Optional offset within the destination resource"),
         ] = None
         match_filter: Annotated[
-            t.Port[Callable[[p.Infra.RopeOccurrence], bool]] | None,
+            t.Port[t.Infra.RopeOccurrenceFilter] | None,
             m.Field(description="Optional predicate to filter moved occurrences"),
         ] = None
 
@@ -685,6 +685,10 @@ class FlextInfraModelsRefactor(
                     "lazy exports exist; only such a module imports directly"
                 ),
             ),
+        ] = False
+        generated: Annotated[
+            bool,
+            m.Field(description="Whether the module opens with the generated header"),
         ] = False
 
         @m.computed_field
