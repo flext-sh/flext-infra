@@ -16,7 +16,7 @@ from typing import NamedTuple
 
 from rope.base import ast
 
-from flext_infra import c, config, p
+from flext_infra import c, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesDiscovery,
@@ -57,22 +57,17 @@ class FlextInfraUtilitiesDomainModules:
     ) -> DomainModuleSources:
         """Read the modules whose place the domain layout decides.
 
-        A generator owns the names of the tree it emits, so a declared
-        generated tree is never renamed here.
-
         Returns:
-            Absolute governed module paths outside the generated trees, with
-            the contracts that follow a model and the modules that cannot move.
+            Absolute governed module paths, with the contracts that follow a
+            model and the modules that cannot move.
 
         """
-        generated = frozenset(config.Infra.codegen.generated_sources)
         paths = tuple(
             root / target
             for target in FlextInfraUtilitiesProjectDiscovery.governed_scan_targets(
                 root, source_project=source_project
             )
             if target.endswith(c.Infra.EXT_PYTHON)
-            and generated.isdisjoint(Path(target).parts)
         )
         texts = {path: source_project.source_text(path) for path in paths}
         return cls.DomainModuleSources(
@@ -370,7 +365,8 @@ class FlextInfraUtilitiesDomainModules:
             The imported names, up to the first word outside the statement.
 
         """
-        lines = re.sub(r"\\+n", "\n", re.sub(r"\\+\r?\n|\\{3}n", " ", text))
+        joined = re.sub(r"\\{1,8}\r?\n|\\{3}n", " ", text)
+        lines = re.sub(r"\\{1,8}n", "\n", joined)
         body = re.sub(r"#[^\n]*", "", lines).lstrip(" \t")
         body = (
             body[1:].partition(")")[0]

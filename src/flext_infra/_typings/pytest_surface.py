@@ -1,10 +1,10 @@
 """pytest and pytest-markdown-docs types, declared once for the whole fleet.
 
 flext-infra ships the runner's pytest plugin, so pytest and its Markdown SDK
-are libraries of its facade families. ``t.Infra.TestRunner`` is the single
-owner: flext-tests inherits it under ``t.Tests`` and adds only test-tier extras.
-Every member is an annotation-only PEP 695 alias, so opening ``t`` never loads
-pytest; ``FlextInfraTestRunner`` serves the runtime objects.
+are libraries of its facade families. ``t.Infra.TestRunner`` names them for that
+plugin only; the test tier reads the types flext-tests owns under ``t.Tests``.
+The aliases serve the type checker only, so opening ``t`` never loads pytest;
+``FlextInfraTestRunner`` serves the runtime objects.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT

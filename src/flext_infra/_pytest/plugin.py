@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from flext_infra._utilities import (
+from flext_infra._pytest import (
     FlextInfraUtilitiesPytestCollection,
     FlextInfraUtilitiesPytestConfigDependencies,
 )
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from flext_infra import t
 
 
-class FlextInfraUtilitiesPytestPlugin:
+class FlextInfraUtilitiesPytestPlugin(FlextInfraUtilitiesPytestConfigDependencies):
     """Pytest entry-point plugin for the runner's explicit selection contract."""
 
     @staticmethod
@@ -69,12 +69,10 @@ class FlextInfraUtilitiesPytestPlugin:
         """Record warnings once; Testmon keeps its native in-checkout default."""
         FlextInfraUtilitiesPytestCollection.collection_configure(config)
 
-    @staticmethod
-    def pytest_sessionstart(session: t.Infra.TestRunner.Session) -> None:
+    @classmethod
+    def pytest_sessionstart(cls, session: t.Infra.TestRunner.Session) -> None:
         """Bind config-dependency recording once every conftest has configured."""
-        FlextInfraUtilitiesPytestConfigDependencies.config_dependencies_bind(
-            session.config
-        )
+        cls.config_dependencies_bind(session.config)
 
     @classmethod
     @pytest.hookimpl(tryfirst=True)

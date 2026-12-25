@@ -109,9 +109,13 @@ class TestsFlextInfraClassNestingSuiteScope:
                     "pytest",
                     "-c",
                     str(root / c.PYPROJECT_FILENAME),
-                    "-p",
-                    "testmon.pytest_testmon",
-                    "--testmon",
+                    # Testmon reorders by measured duration; a collection
+                    # reads the module's own order.
+                    *(
+                        ()
+                        if "--collect-only" in arguments
+                        else ("-p", "testmon.pytest_testmon", "--testmon")
+                    ),
                     "-p",
                     "pytest_asyncio.plugin",
                     *arguments,
@@ -208,7 +212,13 @@ class TestsFlextInfraClassNestingSuiteScope:
             eq=sorted(node.replace("::TestsExisting::", renamed) for node in old_nodes),
         )
         tm.that(sum(renamed in node for node in new_nodes), eq=int(existing))
-        tm.that(len(ast.parse(published).body), eq=3)
+        owner, exports = (
+            node
+            for node in ast.parse(published).body
+            if not isinstance(node, c.Infra.AST_IMPORT_TYPES)
+        )
+        name = tm.instance(owner, ast.ClassDef).name
+        tm.that(ast.unparse(exports), eq=f"__all__: list[str] = [{name!r}]")
         TestsFlextInfraClassNestingSuiteScope._cold_pytest(root, path, "-q")
         tm.that(
             (path.parent / "session.log").read_text().splitlines(),
@@ -275,7 +285,7 @@ class TestsFlextInfraClassNestingSuiteScope:
     def test_existing_suite_retains_native_class_fixture_lifecycle(
         tmp_path: Path,
     ) -> None:
-        """Helper nesting keeps the actual suite and its class-scoped finalizer."""
+        """The nested suite keeps its tests, request class and one finalizer."""
         source = (
             "from pathlib import Path\nimport pytest\n\n"
             "class _Payload:\n    value = 7\n\n"
@@ -394,16 +404,17 @@ class TestsFlextInfraClassNestingSuiteScope:
         return alias, module_name, owner_name
 
     @classmethod
-    def _publish(cls, tmp_path: Path, source: str) -> str:
+    def _publish(cls, tmp_path: Path, source: str, *, stem: str | None = None) -> str:
         """Plan class nesting and return the source a later publish would write.
+
+        ``stem`` names an ordinary module; the models module is the default.
 
         Returns:
             The updated source, or ``source`` when the plan moves nothing.
 
         """
         repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
-        _alias, module_name, _owner_name = cls._models_owner()
-        module_path = package_root / f"{module_name}.py"
+        module_path = package_root / f"{stem or cls._models_owner()[1]}.py"
         module_path.write_text(source, encoding=c.Infra.ENCODING_DEFAULT)
         with infra.rope_workspace(repository_root) as rope:
             planned = u.Infra.plan_semantic_cutover(
@@ -570,12 +581,101 @@ class TestsFlextInfraClassNestingSuiteScope:
         tm.ok("\ndef _size() -> int:" in published)
 
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_semantic_apply_refuses_a_plan_that_breaks_import(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("header", "annotation"),
+        [
+            ('"""Doc."""\n\x0c\nimport os\n# kept\nHOME = os.sep\n', "ClassVar[int]"),
+            ("# kept\nfrom typing import cast  # why cast\n", "ClassVar[int]"),
+            ("from typing import (\n    # why\n    cast,\n)\n", "ClassVar[int]"),
+            ("import os; import typing\n", "typing.ClassVar[int]"),
+            ("from typing import ClassVar  # why\n", "ClassVar[int]"),
+            ("", "ClassVar[int]"),
+        ],
+        ids=["form-feed", "comment", "parenthesised", "module", "imported", "bare"],
+    )
+    def test_the_classvar_import_leaves_every_other_line_as_is(
+        self, tmp_path: Path, header: str, annotation: str
+    ) -> None:
+        """Moving an annotated member adds its import and keeps each comment."""
+        source = f'{header}LIMIT: int = 3\n\n\nclass Processor:\n    """Owner."""\n'
+        published = self._publish(tmp_path, source, stem="processor")
+        tm.that(published, has=f"    LIMIT: {annotation} = 3")
+        for line in header.splitlines():
+            if not line.startswith("HOME"):
+                tm.that(published.count(line) >= 1, eq=True)
+        tm.that(published.count("import ClassVar"), eq=int("." not in annotation))
+        tm.that(self._load(published, tmp_path).Processor.LIMIT, eq=3)
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "late", ["from typing import ClassVar", "import typing"]
+    )
+    def test_an_import_below_the_owner_does_not_serve_it(
+        self, tmp_path: Path, late: str
+    ) -> None:
+        """The owner's body runs first, so the import is added above the class."""
+        source = (
+            '"""Doc."""\nclass Processor:\n    """Owner."""\n\n\n'
+            f"LIMIT: int = 3\n{late}\n"
+        )
+        published = self._publish(tmp_path, source, stem="processor")
+        tm.that(published, has="    LIMIT: ")
+        tm.that(self._load(published, tmp_path).Processor.LIMIT, eq=3)
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_suite_after_a_form_feed_is_renamed(self, tmp_path: Path) -> None:
+        """A form feed does not end a line, so the class is found where it is."""
+        source = "import os\n\x0c\nclass TestThing:\n    HOME = os.sep\n"
+        root, path = self._test_workspace(tmp_path, source)
+        with infra.rope_workspace(root) as rope:
+            edits = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.CLASS_NESTING,
+                    rope_workspace=rope,
+                    sources={path: source},
+                ),
+            )
+        tm.that(edits[0].updated_source, has="class TestsFlextTestProjectThing:")
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_moved_builtin_alias_leaves_other_uses_of_the_builtin(
         self,
         tmp_path: Path,
     ) -> None:
-        """A moved default that reads a later module binding publishes nothing."""
+        """Moving ``LIMIT = len`` rewires its own readers, not every ``len`` call."""
+        source = (
+            '"""Processor."""\n\n'
+            "from __future__ import annotations\n\n"
+            "LIMIT = len\n\n"
+            "Number = int\n\n"
+            "class Processor:\n"
+            '    """Owner."""\n\n'
+            "    @staticmethod\n"
+            '    def quoted(value: "Number") -> "Number":\n'
+            '        """Quoted."""\n'
+            "        return LIMIT(str(value))\n\n"
+            "    @staticmethod\n"
+            "    def size(value: str) -> int:\n"
+            '        """Size."""\n'
+            "        return len(value)\n"
+        )
+        published = self._publish(tmp_path, source, stem="processor")
+        tm.that(published, has="return len(value)")
+        owner = self._load(published, tmp_path).Processor
+        tm.ok(vars(owner)["LIMIT"] is len)
+        tm.that(owner.size("ab"), eq=2)
+        tm.that(owner.quoted(123), eq=3)
+        tm.that(published, lacks='"Number"')
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_semantic_apply_publishes_nothing_for_a_refused_module(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A pinned suite fails the whole apply, names its members, writes nothing."""
         alias, module_name, owner_name = self._models_owner()
+        payload = f"{owner_name}Payload"
+        holder = f"{owner_name}Holder"
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         path = package / f"{module_name}.py"
         source = (
@@ -585,24 +685,21 @@ class TestsFlextInfraClassNestingSuiteScope:
             f"class {owner_name}:\n"
             '    """Owner."""\n\n'
             f"{alias} = {owner_name}\n\n"
-            "LIMIT = len\n\n"
-            "def _helper(measure: object = LIMIT) -> object:\n"
-            '    """Helper."""\n'
-            "    return measure\n"
+            f"class {payload}:\n"
+            '    """Payload."""\n\n'
+            f"class {holder}:\n"
+            '    """Holder."""\n\n'
+            f"    payload = {payload}\n"
         )
         path.write_text(source, encoding=c.Infra.ENCODING_DEFAULT)
         u.Tests.initialize_git_repo(root)
-        with (
-            infra.rope_workspace(root) as rope,
-            FlextInfraTestRunner.nodes.raises(
-                ValueError, match=r"dynamic native nesting binding: .*\.len$"
-            ),
-        ):
-            FlextInfraCodemodSemanticApply.apply(
+        with infra.rope_workspace(root) as rope:
+            applied = FlextInfraCodemodSemanticApply.apply(
                 root,
                 rope,
                 workspace_factory=infra.rope_workspace,
             )
+        tm.fail(applied, has=f"definition-time dependencies pin {holder}, {payload}")
         tm.that(path.read_text(encoding=c.Infra.ENCODING_DEFAULT), eq=source)
 
     @staticmethod
@@ -678,7 +775,8 @@ class TestsFlextInfraClassNestingSuiteScope:
         root, path = TestsFlextInfraClassNestingSuiteScope._test_workspace(
             tmp_path, source
         )
-        started = time.monotonic()
+        # CPU time: the plan's own work, whatever else the host is running.
+        started = time.process_time()
         with infra.rope_workspace(root) as rope:
             edits = tm.ok(
                 u.Infra.plan_semantic_cutover(
@@ -687,6 +785,6 @@ class TestsFlextInfraClassNestingSuiteScope:
                     sources={path: source},
                 ),
             )
-        elapsed = time.monotonic() - started
+        elapsed = time.process_time() - started
         tm.that(bool(edits), eq=True)
         tm.that(elapsed, lt=15.0)

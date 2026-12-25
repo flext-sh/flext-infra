@@ -170,7 +170,8 @@ owns the cold sequence and generation-runtime prerequisites. That tool runtime i
 not the destination's product runtime; later generation consumes the destination's
 provisioned physical environment. Initialization and
 generation never install dependencies, write locks or borrow another checkout's
-environment. Beads and Gas City belong to ai-hub (operator order 2026-12-17);
+environment. Beads and Gas City belong to the environment that enables them
+(operator order 2026-12-17);
 the adapter neither reads nor writes any Beads identity or participation flag.
 
 Private child packages publish their own implementation owners. Their parent

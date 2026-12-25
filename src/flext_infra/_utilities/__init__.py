@@ -64,6 +64,7 @@ if TYPE_CHECKING:
         FlextInfraUtilitiesGenerationInventory,
     )
     from flext_infra._utilities.git import FlextInfraUtilitiesGit
+    from flext_infra._utilities.github_rest import FlextInfraUtilitiesGithubRest
     from flext_infra._utilities.import_law import FlextInfraUtilitiesImportLaw
     from flext_infra._utilities.imported_names import FlextInfraUtilitiesImportedNames
     from flext_infra._utilities.iteration import FlextInfraUtilitiesIteration
@@ -148,17 +149,6 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities.pydantic_census import FlextInfraUtilitiesPydanticCensus
     from flext_infra._utilities.pyrefly import FlextInfraUtilitiesPyrefly
-    from flext_infra._utilities.pytest_collection import (
-        FlextInfraUtilitiesPytestCollection,
-    )
-    from flext_infra._utilities.pytest_config_dependencies import (
-        FlextInfraUtilitiesPytestConfigDependencies,
-    )
-    from flext_infra._utilities.pytest_plugin import FlextInfraUtilitiesPytestPlugin
-    from flext_infra._utilities.pytest_suite_stop import (
-        FlextInfraUtilitiesPytestSuiteStop,
-    )
-    from flext_infra._utilities.pytest_surface import FlextInfraUtilitiesPytest
     from flext_infra._utilities.python_model import FlextInfraUtilitiesPythonModel
     from flext_infra._utilities.qualified_names import FlextInfraUtilitiesQualifiedNames
     from flext_infra._utilities.quality_ledger import FlextInfraUtilitiesQualityLedger
@@ -227,6 +217,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesGateAdmission": ".gate_admission",
     "FlextInfraUtilitiesGenerationInventory": ".generation_inventory",
     "FlextInfraUtilitiesGit": ".git",
+    "FlextInfraUtilitiesGithubRest": ".github_rest",
     "FlextInfraUtilitiesImportLaw": ".import_law",
     "FlextInfraUtilitiesImportedNames": ".imported_names",
     "FlextInfraUtilitiesIteration": ".iteration",
@@ -264,11 +255,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesProtocolPublication": ".protocol_publication",
     "FlextInfraUtilitiesPydanticCensus": ".pydantic_census",
     "FlextInfraUtilitiesPyrefly": ".pyrefly",
-    "FlextInfraUtilitiesPytest": ".pytest_surface",
-    "FlextInfraUtilitiesPytestCollection": ".pytest_collection",
-    "FlextInfraUtilitiesPytestConfigDependencies": ".pytest_config_dependencies",
-    "FlextInfraUtilitiesPytestPlugin": ".pytest_plugin",
-    "FlextInfraUtilitiesPytestSuiteStop": ".pytest_suite_stop",
     "FlextInfraUtilitiesPythonModel": ".python_model",
     "FlextInfraUtilitiesQualifiedNames": ".qualified_names",
     "FlextInfraUtilitiesQualityLedger": ".quality_ledger",
@@ -321,6 +307,7 @@ __all__ = (
     "FlextInfraUtilitiesGateAdmission",
     "FlextInfraUtilitiesGenerationInventory",
     "FlextInfraUtilitiesGit",
+    "FlextInfraUtilitiesGithubRest",
     "FlextInfraUtilitiesImportLaw",
     "FlextInfraUtilitiesImportedNames",
     "FlextInfraUtilitiesIteration",
@@ -358,11 +345,6 @@ __all__ = (
     "FlextInfraUtilitiesProtocolPublication",
     "FlextInfraUtilitiesPydanticCensus",
     "FlextInfraUtilitiesPyrefly",
-    "FlextInfraUtilitiesPytest",
-    "FlextInfraUtilitiesPytestCollection",
-    "FlextInfraUtilitiesPytestConfigDependencies",
-    "FlextInfraUtilitiesPytestPlugin",
-    "FlextInfraUtilitiesPytestSuiteStop",
     "FlextInfraUtilitiesPythonModel",
     "FlextInfraUtilitiesQualifiedNames",
     "FlextInfraUtilitiesQualityLedger",

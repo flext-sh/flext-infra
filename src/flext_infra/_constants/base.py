@@ -147,6 +147,18 @@ class FlextInfraConstantsBase(
     "Pytest-asyncio ini key selecting the asynchronous fixture event-loop scope."
     PYTHON_FILES: ClassVar[str] = "python_files"
     "Pytest python_files settings key."
+    PYTEST_COLLECTION_DEFAULTS: ClassVar[Mapping[str, tuple[str, ...]]] = (
+        MappingProxyType({
+            PYTHON_FILES: ("test_*.py", "*_test.py"),
+            "python_classes": ("Test",),
+            "python_functions": ("test",),
+        })
+    )
+    """Pytest's own patterns for each setting a project leaves out.
+
+    The generated ``pyproject.toml`` never declares ``python_functions``. A test
+    compares this external contract with the installed pytest.
+    """
     MARKERS: ClassVar[str] = "markers"
     "Pytest markers settings key."
     FLEXT_FIXTURE_TREES_ROOT: ClassVar[str] = "flext_fixture_trees_root"

@@ -26,7 +26,7 @@ from warnings import WarningMessage
 from flext_cli import u
 
 from flext_infra import FlextInfraTestRunner, c, m, p, t
-from flext_infra._utilities import FlextInfraUtilitiesPytestSuiteStop
+from flext_infra._pytest import FlextInfraUtilitiesPytestSuiteStop
 
 
 class FlextInfraUtilitiesPytestCollection:

@@ -66,12 +66,12 @@ class TestsFlextInfraLazyInitHelpers:
         generated_init: bool,
     ) -> None:
         """Apply content ownership equally to every governed source package."""
-        # External consumers such as ai_hub are
+        # External consumers such as sample_app are
         # first-class FLEXT packages; prefix-specific planning created dual truth.
         repository_root, package_root = u.Tests.create_lazy_init_workspace(
             tmp_path,
-            project_name="ai-hub",
-            package_name="ai_hub",
+            project_name="sample-app",
+            package_name="sample_app",
         )
         original = (
             f'{c.Infra.AUTOGEN_HEADER}\n"""Existing initializer."""\n'
@@ -84,9 +84,9 @@ class TestsFlextInfraLazyInitHelpers:
         )
         u.Tests.write_lazy_init_namespace_module(
             package_root / "models.py",
-            class_name="AiHubModels",
+            class_name="SampleAppModels",
             alias="m",
-            docstring="AI Hub models.",
+            docstring="Sample app models.",
         )
 
         tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
@@ -96,7 +96,7 @@ class TestsFlextInfraLazyInitHelpers:
             tm.that(generated, eq=original)
             return
         tm.that(generated, has="AUTO-GENERATED FILE")
-        tm.that(generated, has='"AiHubModels"')
+        tm.that(generated, has='"SampleAppModels"')
         tm.that(generated, has='"m"')
         tm.that(generated, lacks="Existing initializer")
 
@@ -655,30 +655,30 @@ class TestsFlextInfraLazyInitHelpers:
         tmp_path: Path,
     ) -> None:
         """Derive the root ABI from facade owners, never the prior projection."""
-        # ai_hub's stale __all__ omitted r and became a second SSOT;
+        # sample_app's stale __all__ omitted r and became a second SSOT;
         # regeneration must follow the declared composition parent.
         repository_root, package_root = u.Tests.create_lazy_init_workspace(
             tmp_path,
-            project_name="ai-hub",
-            package_name="ai_hub",
+            project_name="sample-app",
+            package_name="sample_app",
         )
         package_root.joinpath(c.Infra.INIT_PY).write_text(
             f"{c.Infra.AUTOGEN_HEADER}\n"
-            '__all__: tuple[str, ...] = ("AiHubModels", "m")\n',
+            '__all__: tuple[str, ...] = ("SampleAppModels", "m")\n',
             encoding=c.DEFAULT_ENCODING,
         )
         u.Tests.write_lazy_init_namespace_module(
             package_root / "models.py",
-            class_name="AiHubModels",
+            class_name="SampleAppModels",
             alias="m",
         )
         package_root.joinpath(c.Infra.CONSTANTS_PY).write_text(
             "from __future__ import annotations\n\n"
             "from flext_infra import c as upstream\n\n"
-            "class AiHubConstants(upstream):\n"
+            "class SampleAppConstants(upstream):\n"
             "    pass\n\n"
-            "c = AiHubConstants\n"
-            '__all__ = ("AiHubConstants", "c")\n',
+            "c = SampleAppConstants\n"
+            '__all__ = ("SampleAppConstants", "c")\n',
             encoding=c.DEFAULT_ENCODING,
         )
 
@@ -699,16 +699,16 @@ class TestsFlextInfraLazyInitHelpers:
         )
         tm.that(
             u.Tests.run_lazy_init_probe(
-                "import ai_hub\nimport flext_infra\n"
+                "import sample_app\nimport flext_infra\n"
                 "from flext_tests import tm\n"
                 f"for name in {tuple(sorted(inherited_aliases))!r}:\n"
-                "    assert getattr(ai_hub, name) is getattr(flext_infra, name)\n"
-                "assert ai_hub.c is ai_hub.AiHubConstants\n"
-                "assert flext_infra.c in ai_hub.c.__mro__\n"
-                "assert ai_hub.c is not flext_infra.c\n"
-                "assert ai_hub.m is ai_hub.AiHubModels\n"
-                "assert 'tc' not in ai_hub.__all__\n"
-                "try:\n    from ai_hub import tc\n"
+                "    assert getattr(sample_app, name) is getattr(flext_infra, name)\n"
+                "assert sample_app.c is sample_app.SampleAppConstants\n"
+                "assert flext_infra.c in sample_app.c.__mro__\n"
+                "assert sample_app.c is not flext_infra.c\n"
+                "assert sample_app.m is sample_app.SampleAppModels\n"
+                "assert 'tc' not in sample_app.__all__\n"
+                "try:\n    from sample_app import tc\n"
                 "except ImportError:\n    print('undeclared alias rejected')\n"
                 "else:\n    tm.reject('tc has no public owner')\n"
                 "print('published alias identities preserved')\n",

@@ -264,7 +264,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         first_contract = (
             "try:\n    consumer.first_call()\n"
             "except AttributeError:\n    print('unavailable')\n"
-            "else:\n    tm.reject('foreign behavior adopted')\n"
+            "else:\n    raise SystemExit('foreign behavior adopted')\n"
             if relation == "foreign-only"
             else f"assert consumer.first_call() == "
             f"{'7' if relation == 'isolated' else repr('7')}\n"
@@ -274,7 +274,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                 (
                     sys.executable,
                     "-c",
-                    "import consumer\nfrom flext_tests import tm\n"
+                    "import consumer\n"
                     + first_contract
                     + "assert consumer.second_call() == '7'\n"
                     + (
@@ -387,7 +387,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                     "assert u.value_adapter().validate_python('8') == 8\n"
                 ),
                 (
-                    "from {package}.{family}.adapter import AdapterOwner",
+                    "from {package}.{family} import AdapterOwner",
                     "return t.value_adapter()",
                 ),
                 id="relocated-staticmethod-runtime",
@@ -494,11 +494,10 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                         f"from {package.name} import u; "
                         f"import runpy; runpy.run_path({str(consumer)!r}); "
                         "from pydantic import ValidationError; "
-                        "from flext_tests import tm; "
                         + closing_checks
                         + "try:\n    u.parse([])\n"
                         "except ValidationError:\n    print('rejected')\n"
-                        "else:\n    tm.reject('invalid payload accepted')\n"
+                        "else:\n    raise SystemExit('invalid payload accepted')\n"
                     ),
                 ),
                 m.Cli.RunRequest(

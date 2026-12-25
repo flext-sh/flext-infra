@@ -207,13 +207,15 @@ class FlextInfraConstantsSharedInfra:
 
     # --- Fresh-process import probe templates ---
     FRESH_IMPORT_WARNING: ClassVar[str] = "fresh-import-budget: "
-    """Prefix of a probe line that reports weight without refusing the probe.
+    """Prefix of a probe finding that is reported without refusing the probe.
 
-    Module weight, nested parts and a forbidden library loaded at first access
-    are reported until the facades fit the budget (operator decision
-    2026-12-25); a letter that is not its facade class, and every other
-    finding, refuses its probe.
+    Until the facades fit the budget these only warn (operator decisions
+    2026-12-25): module weight and the ``FRESH_IMPORT_PENDING_*`` rows. A nested
+    part warns too, which those decisions do not cover. Every other finding
+    refuses its probe.
     """
+    FRESH_IMPORT_BUDGET_SUBJECT: ClassVar[str] = " module budget"
+    """Ending of the subject of a probe that measures one import surface."""
     # The prelude imports only the standard library and the third-party
     # validators: no FLEXT package loads before every probed package's import
     # and eager-binding snapshot, so a check owner's own import can never bind
@@ -232,7 +234,7 @@ class FlextInfraConstantsSharedInfra:
         "_modules_loaded = set(sys.modules) - _modules_before\n"
         "_libraries = [name.partition('.')[0] for name in _modules_loaded]\n"
         "for _library in sorted(set(_libraries)):\n"
-        "    if not _library.startswith({prefix!r}) and _library != {package!r}:\n"
+        "    if not _library.startswith({prefix!r}) and _library != {library!r}:\n"
         "        continue\n"
         "    _limit = {limits!r}.get(_library, {max_modules!r})\n"
         "    if _libraries.count(_library) >= _limit:\n"
@@ -265,9 +267,12 @@ class FlextInfraConstantsSharedInfra:
         "_before = frozenset(sys.modules)\n"
         "{load}"
         "_owners = [name.partition('.')[0] for name in sys.modules.keys() - _before]\n"
+        "_late = sorted({pending!r} & set(_owners))\n"
+        "if _late:\n"
+        "    print(f'{warning}{subject}: first access loaded {{_late}}')\n"
         "_banned = sorted({forbidden!r} & set(_owners))\n"
         "if _banned:\n"
-        "    print(f'{warning}{subject}: first access loaded {{_banned}}')\n"
+        "    raise ImportError(f'{subject}: first access loaded {{_banned}}')\n"
         "_weights = {{\n"
         "    name: _owners.count(name) for name in set(_owners)\n"
         "    if name.startswith({prefix!r}) or name == {package!r}\n"
@@ -301,17 +306,22 @@ class FlextInfraConstantsSharedInfra:
         "    or _home.rpartition('.')[2] not in _names\n"
         "    or vars(sys.modules[_home]).get({letter!r}) is not _facade\n"
         "):\n"
-        "    raise ImportError(\n"
+        "    _said = (\n"
         "        f'{package}:{letter} resolves to {{_facade!r}}, not to the class '\n"
         "        f'that {letter} names in its facade module {{_names}}'\n"
         "    )\n"
+        # Only the class of one of its parts may still stand for a pending letter.
+        "    _held = {{f'_{{name}}' for name in _names}} & set(_home.split('.'))\n"
+        "    if not ({pending!r} and isinstance(_facade, type) and _held):\n"
+        "        raise ImportError(_said)\n"
+        "    print(f'{warning}{{_said}}')\n"
         "_parts = sorted(\n"
         "    name\n"
         "    for name in sys.modules.keys() - _before\n"
         "    if (_place := name.split('.'))[0].startswith({prefix!r})\n"
         "    or _place[0] == {package!r}\n"
         "    if _place[1:2] and _place[1] in {families!r}\n"
-        "    and any(step.startswith('_') for step in _place[2:])\n"
+        "    and (_place[3:] or any(step.startswith('_') for step in _place[2:]))\n"
         "    and (\n"
         "        not hasattr(sys.modules[name], '__path__')\n"
         "        or any(\n"
@@ -329,7 +339,7 @@ class FlextInfraConstantsSharedInfra:
     """Open one letter: the class its facade module binds, and no nested part.
 
     The facade inherits its direct parts, so they load with it. What a part keeps
-    in a private package below its family loads on first use.
+    in a package below its family loads on first use.
     """
     FRESH_IMPORT_ENTRY_LOAD_CODE: ClassVar[str] = (
         "from importlib import import_module\n"
@@ -371,10 +381,31 @@ class FlextInfraConstantsSharedInfra:
         MappingProxyType({"u": FRESH_IMPORT_PYDANTIC})
     )
     "Libraries a letter never loads, whatever its module count."
+    # Refusals that only warn until the codemod converts the library chain
+    # (operator, 2026-12-25). Each one fails again once its row is deleted.
+    FRESH_IMPORT_PENDING_LIBRARIES: ClassVar[Mapping[str, frozenset[str]]] = (
+        MappingProxyType({
+            "u": FRESH_IMPORT_PYDANTIC | FRESH_IMPORT_PYTEST,
+            "s": FRESH_IMPORT_PYTEST,
+        })
+    )
+    "Libraries a letter still loads."
+    FRESH_IMPORT_PENDING_ENTRY_LIBRARIES: ClassVar[frozenset[str]] = FRESH_IMPORT_PYTEST
+    "Libraries an entry point still loads."
+    FRESH_IMPORT_PENDING_FACADES: ClassVar[frozenset[str]] = frozenset({"d"})
+    "Letters whose facade module still names the class of a part."
     FRESH_IMPORT_ENTRY_HOSTS: ClassVar[Mapping[str, str]] = MappingProxyType({
         "pytest11": "import pytest\n"
     })
     "Entry-point groups whose host is already loaded when the entry is opened."
+    FRESH_IMPORT_RECEIVERS_CODE: ClassVar[str] = (
+        "module = importlib.import_module({package!r})\n"
+        "for name in getattr(module, '__all__', ()):\n"
+        "    getattr(module, name)\n"
+        "for name in {receivers!r}:\n"
+        "    importlib.import_module(name)\n"
+    )
+    "Import one package, its public names and the modules a change reaches."
     # Synthetic concat keeps the placeholder out of one plain literal: the
     # marker is template text substituted at render time, never an f-string.
     FRESH_IMPORT_ORIGINS_PLACEHOLDER: ClassVar[str] = "{" + "origins!r}"

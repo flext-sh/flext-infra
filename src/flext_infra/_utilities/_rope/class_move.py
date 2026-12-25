@@ -425,13 +425,71 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         changed.pop(
             intermediate.value if intermediate.value != target else source, None
         )
-        return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(
-            view.file_plans(
+        return r[tuple[p.Infra.CodegenFilePlan, ...]].ok((
+            *view.file_plans(
                 target_plan,
                 source,
                 changed,
                 resource_move=True,
-            )
+            ),
+            *cls._module_entry_points_followed(project, root, paths, view),
+        ))
+
+    @staticmethod
+    def _module_entry_points_followed(
+        project: p.Infra.RopeProject,
+        root: Path,
+        paths: tuple[Path, Path],
+        view: NativeSourceView,
+    ) -> tuple[p.Infra.CodegenFilePlan, ...]:
+        """Retarget the project values that name the moved module.
+
+        An installed entry point is ``module`` or ``module:object``. Python reads
+        it as text, so no import edit reaches it. Its key is a public name and
+        stays as declared.
+
+        Returns:
+            The declaration plan of the module's project, or none without a value.
+
+        """
+        owner = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
+            root, paths[0].parent, source_project=project
+        )
+        manifest = (owner or root) / c.PYPROJECT_FILENAME
+        planned = view.declared.get(manifest)
+        before = (
+            u.Cli.atomic_read_binary_file_state(manifest).unwrap()
+            if planned is None
+            else planned.before
+        )
+        content = before.content if planned is None else planned.desired_content
+        if content is None:
+            return ()
+        declaration = content.decode(c.DEFAULT_ENCODING)
+        old, new = (
+            ".".join((
+                FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+                    path.parent, project_root=root, source_project=project
+                ),
+                path.stem,
+            ))
+            for path in paths
+        )
+        followed = re.sub(
+            rf"(?m)^([^#=\n]+=\s*[\"']){re.escape(old)}(?=\s*[\"':\[])",
+            rf"\g<1>{new}",
+            declaration,
+        )
+        if followed == declaration:
+            return ()
+        return (
+            m.Infra.CodegenFilePlan(
+                project=root,
+                path=manifest,
+                before=before,
+                desired_content=followed.encode(c.DEFAULT_ENCODING),
+                desired_mode=before.mode if planned is None else planned.desired_mode,
+            ),
         )
 
     @classmethod
@@ -1283,43 +1341,12 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             Whether any import statement of the source may bind the name.
 
         """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         return any(
-            not cls._node_bound_names(node).isdisjoint({name, "*"})
+            not runtime.node_bound_names(node).isdisjoint({name, "*"})
             for node in ast.walk(module.get_ast())
             if isinstance(node, ast.Import | ast.ImportFrom)
         )
-
-    @staticmethod
-    def _node_bound_names(node: ast.AST) -> frozenset[str]:
-        """Name every binding one syntax node declares.
-
-        Returns:
-            The bound names, with ``*`` for a star import.
-
-        """
-        match node:
-            case ast.Import(names=aliases) | ast.ImportFrom(names=aliases):
-                names = frozenset(
-                    alias.asname or alias.name.partition(".")[0] for alias in aliases
-                )
-            case ast.Name(id=identifier, ctx=ast.Store()) | ast.arg(arg=identifier):
-                names = frozenset({identifier})
-            case (
-                ast.FunctionDef(name=identifier)
-                | ast.AsyncFunctionDef(name=identifier)
-                | ast.ClassDef(name=identifier)
-            ):
-                names = frozenset({identifier})
-            case (
-                ast.ExceptHandler(name=str() as identifier)
-                | ast.MatchAs(name=str() as identifier)
-                | ast.MatchStar(name=str() as identifier)
-                | ast.MatchMapping(rest=str() as identifier)
-            ):
-                names = frozenset({identifier})
-            case _:
-                names = frozenset()
-        return names
 
     @staticmethod
     def _quoted_stem_reference(text: str, stem: str) -> bool:

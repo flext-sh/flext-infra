@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from tests import (
+    FlextInfraGatesFreshImport,
     FlextInfraTestRunner,
     FlextInfraValidateFreshImport,
     c,
@@ -25,8 +26,7 @@ _BUDGET = config.Infra.codegen.fresh_import_max_modules
 _HEAVIEST = "too many modules of one library: flext_heavy "
 _NESTED = "first access loaded nested parts"
 _FORBIDDEN = "first access loaded ['"
-_NOT_A_FACADE = "not to the class that u names"
-_REPORTED = (_HEAVIEST, _NESTED, _FORBIDDEN)
+_REPORTED = (_HEAVIEST, _NESTED)
 
 
 def _write_facades(package: Path, *, opened: str = "", effect: str = "pass") -> None:
@@ -79,6 +79,30 @@ def _declare(repository_root: Path, table: str, value: str) -> None:
     )
 
 
+def _allow(repository_root: Path, surface: str) -> None:
+    """Declare one authorized budget exception in the project config."""
+    declared = repository_root / "config" / "codegen.yaml"
+    declared.parent.mkdir(exist_ok=True)
+    authored = (
+        declared.read_text(encoding=c.DEFAULT_ENCODING)
+        if declared.is_file()
+        else "Infra:\n  codegen:\n"
+    )
+    declared.write_text(
+        authored.replace(
+            "  codegen:\n",
+            "  codegen:\n"
+            "    fresh_import_budget_exceptions:\n"
+            f"      - surface: '{surface}'\n"
+            "        library: flext_heavy\n"
+            f"        max_modules: {_BUDGET + 20}\n"
+            "        authorization: '2026-12-24: \"allowed for this test\"'\n",
+            1,
+        ),
+        encoding=c.DEFAULT_ENCODING,
+    )
+
+
 def _report(repository_root: Path, runtime_root: Path) -> p.Infra.ValidationReport:
     """Run the public gate over one repository.
 
@@ -93,9 +117,18 @@ def _report(repository_root: Path, runtime_root: Path) -> p.Infra.ValidationRepo
     )
 
 
-def _expect(report: p.Infra.ValidationReport, reason: str, subject: str = "") -> None:
-    """Require the finding where its kind is published, or no finding at all."""
-    refused = bool(reason) and reason not in _REPORTED
+def _expect(
+    report: p.Infra.ValidationReport,
+    reason: str,
+    subject: str = "",
+    *,
+    pending: bool = False,
+) -> None:
+    """Require the finding where its kind is published, or no finding at all.
+
+    A pending refusal is only reported until the library chain is converted.
+    """
+    refused = bool(reason) and reason not in _REPORTED and not pending
     tm.that(report.passed, eq=not refused, msg=str(report.violations))
     if not reason:
         tm.that(report.summary, has="0 budget warning(s)")
@@ -118,7 +151,9 @@ class TestsFlextInfraFreshImportBudget:
             ("m", ("pydantic", _BUDGET), ""),
             ("c", ("anylib", _BUDGET), ""),
             ("u", ("pydantic", 1), _FORBIDDEN),
+            ("u", ("_pytest", 1), _FORBIDDEN),
             ("s", ("_pytest", 1), _FORBIDDEN),
+            ("t", ("_pytest", 1), _FORBIDDEN),
         ],
     )
     def test_the_weight_a_letter_loads_is_graded(
@@ -128,14 +163,14 @@ class TestsFlextInfraFreshImportBudget:
         loaded: tuple[str, int],
         reason: str,
     ) -> None:
-        """Excess weight and a forbidden library are reported."""
+        """Excess weight is reported and a forbidden library refuses its letter."""
         repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         _write_facades(package, opened=letter, effect="from . import heavy")
         (package / "heavy.py").write_text(_weight(*loaded), encoding=c.DEFAULT_ENCODING)
 
         report = _report(repository_root, suite_runtime_root)
 
-        _expect(report, reason, f"{package.name}:{letter}")
+        _expect(report, reason, f"{package.name}:{letter}", pending=letter in "us")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
@@ -173,7 +208,7 @@ class TestsFlextInfraFreshImportBudget:
 
         report = _report(repository_root, suite_runtime_root)
 
-        _expect(report, reason)
+        _expect(report, reason, pending=library == "_pytest")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
@@ -195,22 +230,37 @@ class TestsFlextInfraFreshImportBudget:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        ("effect", "accepted"),
+        ("letter", "effect", "accepted"),
         [
-            ("return type('Deferred', (), {})()", False),
-            ("return type('Deferred', (), {})", False),
-            ("from ._lazy import u; return u", False),
-            ("from .models import m; return m", False),
-            ("from .utilities import u; return u", True),
+            ("u", "return type('Deferred', (), {})()", False),
+            ("u", "return type('Deferred', (), {})", False),
+            ("u", "from ._lazy import u; return u", False),
+            ("u", "from .models import m; return m", False),
+            ("d", "return type('Deferred', (), {})", False),
+            ("d", "from ._decorators.part import Part; return Part", False),
+            ("u", "from .utilities import u; return u", True),
         ],
-        ids=["instance", "undeclared", "forwarder", "other-letter", "facade"],
+        ids=[
+            "instance",
+            "undeclared",
+            "forwarder",
+            "other-letter",
+            "undeclared-d",
+            "part-of-d",
+            "facade",
+        ],
     )
     def test_a_letter_is_the_class_its_facade_module_binds(
-        tmp_path: Path, suite_runtime_root: Path, effect: str, *, accepted: bool
+        tmp_path: Path,
+        suite_runtime_root: Path,
+        letter: str,
+        effect: str,
+        *,
+        accepted: bool,
     ) -> None:
-        """An object that stands for the facade is reported under any name."""
+        """An object that stands for the facade is refused under any name."""
         repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        _write_facades(package, opened="u", effect=effect)
+        _write_facades(package, opened=letter, effect=effect)
         (package / "_lazy.py").write_text(
             "class Forward(type):\n"
             "    def __getattr__(cls, name):\n"
@@ -221,10 +271,17 @@ class TestsFlextInfraFreshImportBudget:
             "u = Deferred\n",
             encoding=c.DEFAULT_ENCODING,
         )
+        part = package / "_decorators" / "part.py"
+        part.parent.mkdir()
+        part.write_text("class Part:\n    pass\n", encoding=c.DEFAULT_ENCODING)
 
         report = _report(repository_root, suite_runtime_root)
 
-        _expect(report, "" if accepted else _NOT_A_FACADE)
+        _expect(
+            report,
+            "" if accepted else f"not to the class that {letter} names",
+            pending="_decorators" in effect,
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
@@ -234,12 +291,13 @@ class TestsFlextInfraFreshImportBudget:
             ("_models/_early/part.py", "u"),
             ("_result/_early/part.py", "r"),
             ("_utilities/_early/__init__.py", "s"),
+            ("_utilities/early/part.py", "u"),
         ],
     )
     def test_opening_a_letter_reports_a_nested_part(
         tmp_path: Path, suite_runtime_root: Path, part: str, letter: str
     ) -> None:
-        """A private package below a family stays closed until its first use."""
+        """A package below a family stays closed until its first use."""
         repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         module = part.partition(".")[0].removesuffix("/__init__").replace("/", ".")
         _write_facades(package, opened=letter, effect=f"import {package.name}.{module}")
@@ -277,26 +335,7 @@ class TestsFlextInfraFreshImportBudget:
         (package / "heavy.py").write_text(
             _weight("flext_heavy", modules), encoding=c.DEFAULT_ENCODING
         )
-        declared = repository_root / "config" / "codegen.yaml"
-        declared.parent.mkdir(exist_ok=True)
-        authored = (
-            declared.read_text(encoding=c.DEFAULT_ENCODING)
-            if declared.is_file()
-            else "Infra:\n  codegen:\n"
-        )
-        declared.write_text(
-            authored.replace(
-                "  codegen:\n",
-                "  codegen:\n"
-                "    fresh_import_budget_exceptions:\n"
-                f"      - surface: '{surface.format(package=package.name)}'\n"
-                "        library: flext_heavy\n"
-                f"        max_modules: {_BUDGET + 20}\n"
-                "        authorization: '2026-12-24: allowed for this test'\n",
-                1,
-            ),
-            encoding=c.DEFAULT_ENCODING,
-        )
+        _allow(repository_root, surface.format(package=package.name))
 
         report = _report(repository_root, suite_runtime_root)
 
@@ -306,17 +345,139 @@ class TestsFlextInfraFreshImportBudget:
         _expect(report, _HEAVIEST, f"flext_heavy {modules} (fewer than {limit})")
 
     @staticmethod
+    def test_a_member_declares_the_exception_for_its_own_surface(
+        tmp_path: Path, suite_runtime_root: Path
+    ) -> None:
+        """The policy of each validated repository covers what that one opens."""
+        root, _ = u.Tests.create_lazy_init_workspace(tmp_path)
+        member, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-member", package_name="flext_member"
+        )
+        _write_facades(package, opened="u", effect="from . import heavy")
+        (package / "heavy.py").write_text(
+            _weight("flext_heavy", _BUDGET), encoding=c.DEFAULT_ENCODING
+        )
+        _allow(member, f"{package.name}:u")
+
+        report = tm.ok(
+            FlextInfraValidateFreshImport(
+                repository_root=root, runtime_root=suite_runtime_root
+            ).build_report(repository_roots=(root, member))
+        )
+
+        _expect(report, "")
+
+    @staticmethod
+    def test_an_exception_of_a_repository_not_validated_is_not_judged(
+        tmp_path: Path, suite_runtime_root: Path
+    ) -> None:
+        """A run over one member leaves the root's own exception alone."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        member, _ = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-member", package_name="flext_member"
+        )
+        _allow(root, f"{package.name}:u")
+
+        report = tm.ok(
+            FlextInfraValidateFreshImport(
+                repository_root=root, runtime_root=suite_runtime_root
+            ).build_report(repository_roots=(member,))
+        )
+
+        _expect(report, "")
+
+    @staticmethod
+    def test_a_subpackage_counts_the_modules_of_its_own_library(
+        tmp_path: Path, suite_runtime_root: Path
+    ) -> None:
+        """A library without the FLEXT prefix is measured below its root too."""
+        repository_root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, package_name="plain_library"
+        )
+        part = package / "part"
+        part.mkdir()
+        for index in range(_BUDGET):
+            (part / f"piece{index}.py").touch()
+        (part / c.Infra.INIT_PY).write_text(
+            "from importlib import import_module\n"
+            f"for index in range({_BUDGET}):\n"
+            "    import_module(f'{__name__}.piece{index}')\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        report = tm.ok(
+            FlextInfraValidateFreshImport(
+                repository_root=repository_root, runtime_root=suite_runtime_root
+            ).build_report(
+                packages=(f"{package.name}.part",),
+                repository_roots=(repository_root,),
+            )
+        )
+
+        tm.that(report.passed, eq=True, msg=str(report.violations))
+        tm.that(report.summary, has=f"modules of {package.name}")
+
+    @staticmethod
+    def test_an_exception_for_an_unknown_surface_is_refused(
+        tmp_path: Path, suite_runtime_root: Path
+    ) -> None:
+        """A misspelled surface fails instead of raising no budget at all."""
+        repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        _write_facades(package)
+        _allow(repository_root, f"{package.name}:utilities")
+
+        report = _report(repository_root, suite_runtime_root)
+
+        tm.that(report.passed, eq=False)
+        tm.that(report.violations[0], has=f"names {package.name}:utilities")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize("broken", [False, True])
+    def test_the_gate_receipt_keeps_the_warnings(
+        tmp_path: Path, suite_runtime_root: Path, *, broken: bool
+    ) -> None:
+        """Warnings reach the gate output, also when another probe refuses."""
+        repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        _write_facades(package, opened="u", effect="from . import heavy")
+        (package / "heavy.py").write_text(
+            # The unfinished line must not hide the finding that follows it.
+            _weight("flext_heavy", _BUDGET) + "print('loading', end='')\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        if broken:
+            _declare(repository_root, "scripts", f"{package.name}.absent:main")
+
+        execution = FlextInfraGatesFreshImport(repository_root=repository_root).check(
+            repository_root,
+            m.Infra.GateContext(
+                repository_root=repository_root,
+                reports_dir=repository_root / ".reports",
+                runtime_root=suite_runtime_root,
+            ),
+        )
+
+        tm.that(execution.result.passed, eq=not broken, msg=execution.raw_output)
+        tm.that(execution.raw_output, has=_HEAVIEST)
+
+    @staticmethod
     def test_an_exception_without_the_operator_authorization_is_refused() -> None:
         """An exception names its decision and raises the budget, or is invalid."""
         valid = {
             "surface": "flext_demo:u",
             "library": "flext_demo",
             "max_modules": _BUDGET + 1,
-            "authorization": "2026-12-24: allowed",
+            "authorization": '2026-12-24: "allowed"',
         }
         spec = m.Infra.FreshImportBudgetExceptionSpec
         tm.that(spec.model_validate(valid).max_modules, eq=_BUDGET + 1)
-        for refused in ({"authorization": ""}, {"max_modules": _BUDGET}):
+        for refused in (
+            {"authorization": ""},
+            {"authorization": "allowed"},
+            {"authorization": "2026-12-24: allowed"},
+            {"authorization": '2026-13-24: "allowed"'},
+            {"library": "pydantic"},
+            {"max_modules": _BUDGET},
+        ):
             with FlextInfraTestRunner.nodes.raises(m.ValidationError):
                 spec.model_validate({**valid, **refused})
 
@@ -338,7 +499,7 @@ class TestsFlextInfraFreshImportBudget:
 
         report = _report(repository_root, suite_runtime_root)
 
-        tm.that(report.passed, eq=True, msg=str(report.violations))
+        _expect(report, "")
 
     @staticmethod
     def test_a_letter_the_package_omits_is_not_graded(
@@ -352,7 +513,7 @@ class TestsFlextInfraFreshImportBudget:
 
         report = _report(repository_root, suite_runtime_root)
 
-        tm.that(report.passed, eq=True, msg=str(report.violations))
+        _expect(report, "")
 
     @staticmethod
     def test_the_budget_never_rises_above_the_decided_ceiling() -> None:

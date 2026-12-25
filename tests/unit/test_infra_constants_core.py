@@ -8,7 +8,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from tests import FlextInfraGateRegistry, c, config, tm
+from tests import FlextInfraGateRegistry, c, config, t, tm
 
 
 class TestsFlextInfraConstantsInfraCore:
@@ -36,6 +36,15 @@ class TestsFlextInfraConstantsInfraCore:
         registry = FlextInfraGateRegistry()
         for gate_id in config.Infra.codegen.make.check_gates_default:
             tm.that(registry.get(gate_id), none=False)
+
+    @staticmethod
+    def test_pytest_collection_defaults_are_the_native_ones(
+        pytester: t.Tests.Pytester,
+    ) -> None:
+        """A project without pytest settings is collected by pytest's own patterns."""
+        native = pytester.parseconfig()
+        for key, patterns in c.Infra.PYTEST_COLLECTION_DEFAULTS.items():
+            tm.that(tuple(native.getini(key)), eq=patterns)
 
     @staticmethod
     def test_status_constants_are_result_status_members() -> None:
