@@ -151,6 +151,9 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     GATE_ADMISSION_TICKET_SUFFIX: ClassVar[str] = ".json"
     GATE_ADMISSION_WARNED_FILE: ClassVar[str] = "pressure-warned"
     GATE_ADMISSION_LIVENESS_SUFFIX: ClassVar[str] = ".lock"
+    # A reserved turn. Its suffix is not a ticket's, so an owner that predates
+    # turns ignores the file and keeps deciding by tickets alone.
+    GATE_ADMISSION_TURN_SUFFIX: ClassVar[str] = ".turn"
     GATE_ADMISSION_HEARTBEAT_DIVISOR: ClassVar[int] = 4
     # Field 22 (starttime) of /proc/<pid>/stat, counted from field 3 after comm.
     PROC_STAT_START_INDEX: ClassVar[int] = 19
@@ -159,8 +162,6 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     # Field 5 (pgrp) of /proc/<pid>/stat, counted from field 3 after comm.
     PROC_STAT_GROUP_INDEX: ClassVar[int] = 2
     PROC_ROOT: ClassVar[str] = "/proc"
-    PROC_CPUINFO: ClassVar[str] = "/proc/cpuinfo"
-    PROC_CPUINFO_PROCESSOR: ClassVar[str] = "processor"
     GATE_ADMISSION_TICKET_ENV: ClassVar[str] = "FLEXT_GATE_ADMISSION_TICKET"
     GATE_ADMISSION_GENERATION: ClassVar[str] = "gen"
     GATE_ADMISSION_MODIFICATION: ClassVar[str] = "mod"

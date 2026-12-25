@@ -129,6 +129,14 @@ integration tip. Each keeps the rule its own operation needs:
   are regenerable. Other ignored files must be preserved outside the checkout
   before retirement. Callers can opt in to byte-identical peer copies, external
   links with surviving targets, and declared derived files in the root checkout.
+  In `accept_retained_ignored`, `True` looks for the peer copy in the source
+  repository of the request; a tuple names the retention roots, and the source
+  repository counts only when the tuple lists it. Each root is an existing
+  absolute directory. A copy counts when it has the same relative path, size and
+  SHA-256 as the ignored file and survives the removal. An ignored symlink needs no
+  copy in a root: it counts when its target survives the removal. Removal repeats
+  the proof, so a copy that changed or disappeared after the preflight blocks
+  retirement.
   With the retained-path opt-in, a physical report symlink is retained elsewhere
   only when its target exists outside the retiring checkout and Git storage.
   Broken links, links to retiring bytes, and undeclared regular reports require

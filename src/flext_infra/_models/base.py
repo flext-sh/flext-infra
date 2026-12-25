@@ -10,9 +10,9 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, ClassVar, Self
 
-from flext_cli import m, t
+from flext_cli import m
 
-from flext_infra import c
+from flext_infra import c, t
 
 
 class FlextInfraModelsBase:

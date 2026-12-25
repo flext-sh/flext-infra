@@ -128,7 +128,7 @@ class TestsFlextInfraNestingCutoverOutput:
     def test_member_trivia_moves_with_code_not_classvar_payload(
         tmp_path: Path, *, existing_owner: bool, documented: bool
     ) -> None:
-        """CST-owned prefixes stay attached without rewriting source payloads."""
+        """Comments and blank lines stay attached without rewriting source payloads."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         policy = u.Infra.facade_family_declared_by(c.Infra.UTILITIES_PY)
         module = package / policy.directory / "trivia_helpers.py"

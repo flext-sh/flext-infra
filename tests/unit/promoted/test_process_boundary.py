@@ -109,7 +109,9 @@ raise SystemExit(
         while pending:
             ready, _, _ = select.select(tuple(pending), (), (), timeout)
             if not ready:
-                pytest.fail(f"timed out waiting for live output: {pending.values()}")
+                FlextInfraTestRunner.nodes.fail(
+                    f"timed out waiting for live output: {pending.values()}"
+                )
             for descriptor in ready:
                 chunk = os.read(descriptor, 4096).decode()
                 if pending.pop(descriptor) == "stdout":
@@ -209,20 +211,30 @@ raise SystemExit(
                 self.BARRIER_TIMEOUT,
             )
             if not ready:
-                pytest.fail("child did not reach the completion barrier")
+                FlextInfraTestRunner.nodes.fail(
+                    "child did not reach the completion barrier"
+                )
             if os.read(probe.ready_read, 1) != b"1":
-                pytest.fail("child completion barrier emitted an invalid marker")
+                FlextInfraTestRunner.nodes.fail(
+                    "child completion barrier emitted an invalid marker"
+                )
             stdout, stderr = self._read_ready({
                 probe.stdout_read: "stdout",
                 probe.stderr_read: "stderr",
             })
             if stdout != "stdout-live\n":
-                pytest.fail(f"stdout was not streamed live: {stdout!r}")
+                FlextInfraTestRunner.nodes.fail(
+                    f"stdout was not streamed live: {stdout!r}"
+                )
             if stderr != "stderr-live\n":
-                pytest.fail(f"stderr was not streamed live: {stderr!r}")
+                FlextInfraTestRunner.nodes.fail(
+                    f"stderr was not streamed live: {stderr!r}"
+                )
             os.write(probe.release_write, b"1")
             if self._wait_status(probe.pid) != 0:
-                pytest.fail("successful child exit status was not preserved")
+                FlextInfraTestRunner.nodes.fail(
+                    "successful child exit status was not preserved"
+                )
             reaped = True
         finally:
             os.close(probe.ready_read)
@@ -248,7 +260,9 @@ raise SystemExit(
         )
         exit_code = self._wait_status(self._spawn_probe(command, env=self._probe_env()))
         if exit_code != self.NONZERO_EXIT:
-            pytest.fail(f"expected {self.NONZERO_EXIT}, got {exit_code}")
+            FlextInfraTestRunner.nodes.fail(
+                f"expected {self.NONZERO_EXIT}, got {exit_code}"
+            )
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_run_sigint_terminates_child_without_residual_process(
@@ -277,9 +291,13 @@ raise SystemExit(
         try:
             ready, _, _ = select.select((ready_read,), (), (), self.BARRIER_TIMEOUT)
             if not ready:
-                pytest.fail("child did not reach the SIGINT barrier")
+                FlextInfraTestRunner.nodes.fail(
+                    "child did not reach the SIGINT barrier"
+                )
             if os.read(ready_read, 1) != b"1":
-                pytest.fail("child SIGINT barrier emitted an invalid marker")
+                FlextInfraTestRunner.nodes.fail(
+                    "child SIGINT barrier emitted an invalid marker"
+                )
             child = int(child_pid.read_text(encoding="utf-8"))
             os.killpg(pid, signal.SIGINT)
             if self._wait_status(pid) == 0:
@@ -323,7 +341,7 @@ raise SystemExit(
         (tmp_path / ".venv" / "bin" / "python").unlink()
         exit_code = self._wait_status(self._spawn_probe(command, env=self._probe_env()))
         if exit_code != 0:
-            pytest.fail(
+            FlextInfraTestRunner.nodes.fail(
                 "command must run on the workspace interpreter without an owner "
                 f"venv, got {exit_code}",
             )
