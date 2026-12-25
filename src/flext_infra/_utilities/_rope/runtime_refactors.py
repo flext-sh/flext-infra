@@ -691,38 +691,12 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             The resulting ``p.Infra.RopeChangeContents``.
 
         Raises:
-            TypeError: If Rope ChangeCollector has an invalid contract; or if Rope
-                ChangeCollector returned a non-source result; or if Rope ChangeContents
-                returned an invalid content plan.
-            ValueError: If Rope source edits overlap or escape their snapshot.
+            TypeError: If Rope ChangeContents returned an invalid content plan.
 
         """
-        collector = cls.runtime_callable("rope.base.codeanalyze", "ChangeCollector")(
-            source,
-        )
-        add = getattr(collector, "add_change", None)
-        changed = getattr(collector, "get_changed", None)
-        if not callable(add) or not callable(changed):
-            msg = "Rope ChangeCollector has an invalid contract"
-            raise TypeError(msg)
-        end = 0
-        for rewrite in sorted(rewrites, key=lambda item: (item.start, item.end)):
-            if rewrite.start < end or not 0 <= rewrite.start <= rewrite.end <= len(
-                source,
-            ):
-                msg = "Rope source edits overlap or escape their snapshot"
-                raise ValueError(msg)
-            add(rewrite.start, rewrite.end, rewrite.text)
-            end = rewrite.end
-        updated = changed()
-        if updated is None:
-            updated = source
-        if not isinstance(updated, str):
-            msg = "Rope ChangeCollector returned a non-source result"
-            raise TypeError(msg)
         change = cls.runtime_callable("rope.base.change", "ChangeContents")(
             resource,
-            updated,
+            cls.changed_source(source, rewrites),
         )
         if not isinstance(change, p.Infra.RopeChangeContents):
             msg = "Rope ChangeContents returned an invalid content plan"

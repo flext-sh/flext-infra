@@ -19,7 +19,6 @@ from tests import (
     FlextInfra,
     FlextInfraCodegenLazyInit,
     FlextInfraRopeWorkspace,
-    FlextInfraWorkspaceDetector,
     c,
     config,
     m,
@@ -153,7 +152,7 @@ class TestsFlextInfraUtilitiesCodegen(
         """
         inputs = tm.ok(u.Infra.load_codegen_inputs(root))
         declared = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs),
+            u.Infra.load_workspace_spec(root, inputs=inputs),
         )
         metadata = tm.ok(u.Infra.read_project_metadata_result(root))
         project = declared.project

@@ -2277,7 +2277,8 @@ reconcile installed metadata through `make setup` before running its consumer te
 
 `make setup` provisions the declared frozen locks. Only `make upg` resolves
 updates and writes them. After editing source, run `make gen`, `make lints`
-and incremental `make tests`. Commit hooks and CI own `make check`.
+and incremental `make tests`. Commit hooks and CI run one cycle, in this order:
+`make setup`, `make check`, `make tests`.
 Run `make check-full` and `make tests-full` only on explicit operator request.
 An acceptance that
 requires complete checks or slow tests still requires that evidence; primary or

@@ -12,7 +12,6 @@ from pathlib import Path
 from flext_infra import c, m, p, t, u
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.deps import FlextInfraExtraPathsManager
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraEnsureRuffConfigPhase:
@@ -45,7 +44,7 @@ class FlextInfraEnsureRuffConfigPhase:
         """
         if not (project_dir / c.PYPROJECT_FILENAME).is_file():
             return ()
-        paths = FlextInfraWorkspaceDetector.analysis_exclusion_paths(project_dir)
+        paths = u.Infra.analysis_exclusion_paths(project_dir)
         if paths.failure:
             raise ValueError(paths.error or "workspace analysis scope is unavailable")
         return sorted(path.as_posix() for path in paths.value)
@@ -72,7 +71,7 @@ class FlextInfraEnsureRuffConfigPhase:
         """
         if not (project_dir / c.PYPROJECT_FILENAME).is_file():
             return frozenset()
-        paths = FlextInfraWorkspaceDetector.analysis_exclusion_paths(project_dir)
+        paths = u.Infra.analysis_exclusion_paths(project_dir)
         if paths.failure:
             raise ValueError(
                 paths.error or "workspace analysis exclusions are unavailable",
