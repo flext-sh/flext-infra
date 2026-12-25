@@ -75,6 +75,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.family_type_references import (
         FlextInfraUtilitiesSemanticFamilyTypeReferences,
     )
+    from flext_infra._utilities._semantic_cutover.forbidden_imports import (
+        FlextInfraUtilitiesSemanticCutoverForbiddenImports,
+    )
     from flext_infra._utilities._semantic_cutover.helper_references import (
         FlextInfraUtilitiesSemanticHelperReferences,
     )
@@ -120,6 +123,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.test_helpers import (
         FlextInfraUtilitiesSemanticTestHelpers,
     )
+    from flext_infra._utilities._semantic_cutover.test_namespace_imports import (
+        FlextInfraUtilitiesSemanticCutoverTestNamespaceImports,
+    )
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
@@ -138,6 +144,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension": ".facade_base_extension",
     "FlextInfraUtilitiesSemanticCutoverFacadeBases": ".facade_bases",
     "FlextInfraUtilitiesSemanticCutoverFacadeOwners": ".facade_owners",
+    "FlextInfraUtilitiesSemanticCutoverForbiddenImports": ".forbidden_imports",
     "FlextInfraUtilitiesSemanticCutoverModelFields": ".model_fields",
     "FlextInfraUtilitiesSemanticCutoverModelFieldsBindings": ".model_fields_bindings",
     "FlextInfraUtilitiesSemanticCutoverNesting": ".nesting",
@@ -146,6 +153,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticCutoverNestingReferences": ".nesting_references",
     "FlextInfraUtilitiesSemanticCutoverNestingRegions": ".nesting_regions",
     "FlextInfraUtilitiesSemanticCutoverOwnMro": ".own_mro",
+    "FlextInfraUtilitiesSemanticCutoverTestNamespaceImports": ".test_namespace_imports",
     "FlextInfraUtilitiesSemanticDeclarationRelocation": ".declaration_relocation",
     "FlextInfraUtilitiesSemanticDeclarationRetirement": ".declaration_retirement",
     "FlextInfraUtilitiesSemanticDelegations": ".delegations",
@@ -176,6 +184,7 @@ __all__ = (
     "FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension",
     "FlextInfraUtilitiesSemanticCutoverFacadeBases",
     "FlextInfraUtilitiesSemanticCutoverFacadeOwners",
+    "FlextInfraUtilitiesSemanticCutoverForbiddenImports",
     "FlextInfraUtilitiesSemanticCutoverModelFields",
     "FlextInfraUtilitiesSemanticCutoverModelFieldsBindings",
     "FlextInfraUtilitiesSemanticCutoverNesting",
@@ -184,6 +193,7 @@ __all__ = (
     "FlextInfraUtilitiesSemanticCutoverNestingReferences",
     "FlextInfraUtilitiesSemanticCutoverNestingRegions",
     "FlextInfraUtilitiesSemanticCutoverOwnMro",
+    "FlextInfraUtilitiesSemanticCutoverTestNamespaceImports",
     "FlextInfraUtilitiesSemanticDeclarationRelocation",
     "FlextInfraUtilitiesSemanticDeclarationRetirement",
     "FlextInfraUtilitiesSemanticDelegations",

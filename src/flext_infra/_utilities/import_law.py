@@ -100,6 +100,23 @@ class _FlextInfraUtilitiesImportLawGraph:
         return part.project_import_cycles(graph)
 
     @staticmethod
+    def requested_import_graph(
+        project: p.Infra.RopeProject,
+        *,
+        resources: Sequence[t.Infra.RopeFile] | None = None,
+    ) -> tuple[Mapping[str, frozenset[str]], Mapping[Path, str]]:
+        """Name every module and read the imports of the requested ones only.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawGraph
+
+        part = FlextInfraUtilitiesImportLawGraph
+        return part.requested_import_graph(project, resources=resources)
+
+    @staticmethod
     def snapshot_import_graph(
         project: p.Infra.RopeProject,
         *,

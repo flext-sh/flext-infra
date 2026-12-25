@@ -460,6 +460,9 @@ class FlextInfraUtilitiesImportLawNormalization(
             verdict = cls.import_violation_verdict(file_path)
             if normalized.failure:
                 return normalized
+            # A repair comes back first; what no repair reaches then aborts.
+            if verdict.failure and normalized.value == source:
+                return r[str].from_failure(verdict)
             graph = observed_graph
             if normalized.value != source:
                 candidate[file_path] = normalized.value
