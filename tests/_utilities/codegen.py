@@ -14,16 +14,16 @@ from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
 
-from flext_infra import r, u
+from flext_infra import u
 from tests import (
     FlextInfra,
     FlextInfraCodegenLazyInit,
     FlextInfraRopeWorkspace,
-    FlextInfraWorkspaceDetector,
     c,
     config,
     m,
     p,
+    r,
     t,
     tm,
 )
@@ -152,7 +152,7 @@ class TestsFlextInfraUtilitiesCodegen(
         """
         inputs = tm.ok(u.Infra.load_codegen_inputs(root))
         declared = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs),
+            u.Infra.load_workspace_spec(root, inputs=inputs),
         )
         metadata = tm.ok(u.Infra.read_project_metadata_result(root))
         project = declared.project

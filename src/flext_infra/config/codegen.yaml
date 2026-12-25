@@ -241,7 +241,7 @@ Infra:
       # override-dependencies bind only this project's own resolution, never
       # the metadata an installer of this distribution resolves.
       uv_override_dependencies:
-      - rope @ git+https://github.com/marlon-costa-dc/rope.git@94d01ea9803ab81c0322622f91a29bdd72000993
+      - rope @ git+https://github.com/marlon-costa-dc/rope.git@dc-use
       # Moving selectors consumed by generated .mise.toml and CI. Only
       # `make upg` resolves them to the newest release and writes mise.lock;
       # setup installs exactly what the committed lock pins, and only these
@@ -751,8 +751,9 @@ Infra:
         # tooling.tools.pytest.ci-excluded-markers defines the slow-test
         # exclusion for CI, not local/pre-push runs.
         # Tests discover the complete global population and execute Testmon's
-        # incremental selection. Pre-commit never runs tests. An opt-in pre-push
-        # hook reuses the primary check; the local workflow owns its test steps.
+        # incremental selection. The commit hook and CI run one cycle, in this
+        # order: setup, check, tests (make.workflow; operator 2026-12-25). An
+        # opt-in pre-push hook reuses the primary check and the tests.
       pre_commit: true
       pre_push: false
       # Public refactor violations-sweep default; custom sequences use verbs below.
@@ -810,11 +811,12 @@ Infra:
         - { step: check-primary, contexts: [ local ] }
         - { step: check-complete, contexts: [ local ] }
       # Acceptance composes operations explicitly; each operation retains its domain.
+      # Its ci rows are the same cycle that the commit hook and CI run.
       lifecycle_steps:
       - { verb: help, contexts: [ local ] }
       - { verb: setup, contexts: [ local, ci ] }
       - { verb: check, phase: primary, contexts: [ local, ci ] }
-      - { verb: tests, contexts: [ local ] }
+      - { verb: tests, contexts: [ local, ci ] }
       - { verb: build, contexts: [ local ] }
       bootstrap_bin_dir: .bin
       # Artifacts `make clean` removes, declared once for every project:
@@ -2361,6 +2363,8 @@ Infra:
           requires_package: true
           profiles: [ workspace, standalone ]
           ownership: null
+          # The seeded facade composes the ping part, so both arrive together.
+          requires_artifacts: [ "src/{package_name}/_models/ping.py" ]
         "src/{package_name}/typings.py":
           source: base/src/typings.py.j2
           requires_package: true
@@ -2371,6 +2375,8 @@ Infra:
           requires_package: true
           profiles: [ workspace, standalone ]
           ownership: null
+          # The seeded facade composes the ping part, so both arrive together.
+          requires_artifacts: [ "src/{package_name}/_protocols/ping.py" ]
         "src/{package_name}/constants.py":
           source: base/src/constants.py.j2
           requires_package: true

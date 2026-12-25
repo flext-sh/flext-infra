@@ -16,9 +16,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.refactor.import_normalization_support import (
-    TestsFlextInfraRefactorImportNormalizationSupport,
-)
+from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -159,6 +157,41 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_reader_outside_the_owner_has_only_the_root_route(
+        cls, tmp_path: Path, monkeypatch: FlextInfraTestRunner.nodes.MonkeyPatch
+    ) -> None:
+        """A subpackage of another project names what its root must publish."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {})
+        supplier = tmp_path / "installed" / "supplier_pkg"
+        monkeypatch.syspath_prepend(supplier.parent)
+        cls._lazy_init(supplier, {"SupplierApi": ".api"})
+        cls._lazy_init(supplier / "tools", {"Runner": ".runner"})
+        for path, name in (("api.py", "SupplierApi"), ("tools/runner.py", "Runner")):
+            (supplier / path).write_text(
+                f"class {name}:\n    pass\n\n\n__all__: list[str] = ['{name}']\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        consumer = package / "consumer.py"
+
+        refused = u.Infra.normalize_import_source(
+            project_root=project,
+            file_path=consumer,
+            source=(
+                "from __future__ import annotations\n\n"
+                "from supplier_pkg.tools import Runner\n\n\n"
+                "class Consumer(Runner):\n    pass\n\n\n"
+                "__all__: list[str] = ['Consumer']\n"
+            ),
+        )
+
+        reason = "supplier_pkg does not publish supplier_pkg.tools.Runner"
+        tm.fail(refused, has=f"{consumer}:3: {reason}")
+        for form in c.Infra.PUBLICATION_FORMS:
+            tm.fail(refused, has=form)
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("module", "name", "routed"),
         [
@@ -212,6 +245,61 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             ),
             eq=normalized,
         )
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("provider", "module", "name", "served"),
+        [
+            ("demo_pkg.tools._impl", "worker", "Worker", "demo_pkg.tools"),
+            ("demo_pkg.tools._impl", "worker", "Hidden", ""),
+            ("flext_core", "constants", "FlextConstants", "flext_core"),
+            ("lxml", "etree", "XML", ""),
+        ],
+        ids=["public", "private-only", "another-distribution", "compiled"],
+    )
+    def test_module_object_a_module_republishes_is_followed_to_its_source(
+        cls, tmp_path: Path, provider: str, module: str, name: str, served: str
+    ) -> None:
+        """A published module object is read as its source module, or refused."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {"DemoApi": ".api"})
+        (package / "api.py").write_text(
+            "class DemoApi:\n    pass\n\n\n__all__: list[str] = ['DemoApi']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        cls._lazy_init(package / "tools", {"Worker": "._impl.worker"})
+        cls._lazy_init(package / "tools" / "_impl", {})
+        (package / "tools" / "_impl" / "worker.py").write_text(
+            "class Worker:\n    pass\n\n\nclass Hidden:\n    pass\n\n\n"
+            "__all__: list[str] = ['Hidden', 'Worker']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (package / "board.py").write_text(
+            f"from {provider} import {module}\n\n__all__: list[str] = ['{module}']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        cls._lazy_init(project / "tests", {})
+
+        consumer = project / "tests" / "test_demo.py"
+
+        planned = u.Infra.normalize_import_source(
+            project_root=project,
+            file_path=consumer,
+            source=(
+                "from __future__ import annotations\n\n"
+                f"from demo_pkg.board import {module}\n\n\n"
+                f"def test_demo() -> None:\n    {module}.{name}()\n"
+            ),
+        )
+
+        if not served:
+            reason = f"demo_pkg does not publish demo_pkg.board.{module}.{name}"
+            tm.fail(planned, has=f"{consumer}:7: {reason}")
+            return
+        normalized = tm.ok(planned)
+        tm.that(normalized, has=f"from {served} import {name}\n")
+        tm.that(normalized, has=f"    {name}()\n")
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -315,3 +403,24 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             consumer.read_text(encoding="utf-8"),
             has="from flext_core import FlextConstants",
         )
+
+    @classmethod
+    def test_a_repeated_import_is_one_provider(cls, tmp_path: Path) -> None:
+        """The same name of the same module never competes with itself.
+
+        The object behind it lives in a dependency the project does not hold, so
+        no native identity can be read; the import text alone settles it.
+        """
+        package = u.Tests.src_package(
+            tmp_path,
+            "repeated_pkg",
+            pyproject="[project]\nname='repeated'\nversion='1.0.0'\n",
+        )
+        cls._lazy_init(package, {"r": "absent_dependency"})
+        module = package / "consumer.py"
+        source = "from repeated_pkg import r\nfrom repeated_pkg import r\n\nvalue = r\n"
+        module.write_text(source, encoding="utf-8")
+
+        normalized = cls._normalize(tmp_path, module, source)
+
+        tm.that(normalized.count("import r"), eq=1)

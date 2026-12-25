@@ -13,7 +13,6 @@ from tests import (
     FlextInfraConfig,
     FlextInfraPyprojectModernizer,
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     c,
     config,
     e,
@@ -24,7 +23,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -309,6 +308,47 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_generated_initializer_republishes_identical_bytes(
+        tmp_path: Path,
+    ) -> None:
+        """Generator-owned initializers share one repair; authored bytes do not."""
+        root = tmp_path
+        u.Tests.provision_checkout(root)
+        destination = root / c.Infra.INIT_PY
+        body = (
+            "from typing import TYPE_CHECKING\n"
+            "if TYPE_CHECKING:\n"
+            "    from .combined import Combined\n"
+            '__all__ = ("Combined",)\n'
+        )
+
+        def planned() -> p.Infra.CodegenFilePlan:
+            return m.Infra.CodegenFilePlan(
+                project=root,
+                path=destination,
+                before=tm.ok(u.Cli.atomic_read_binary_file_state(destination)),
+                desired_content=f"{c.Infra.AUTOGEN_HEADER}\n{body}".encode(
+                    c.DEFAULT_ENCODING
+                ),
+                desired_mode=c.Infra.CONFIG_SPEC[1],
+            )
+
+        def normalized() -> bytes | None:
+            changes = tm.ok(u.Infra.normalized_codegen_changes((planned(),)))
+            return changes[0].desired_content
+
+        created = tm.not_none(normalized())
+        destination.write_bytes(b"")
+        tm.that(normalized(), eq=created)
+        tm.ok(u.Infra.publish_codegen_plans(root, (planned(),)))
+        tm.that(destination.read_bytes(), eq=created)
+        tm.that(normalized(), eq=created)
+        # The author's own findings stay: only what the edit introduced is repaired.
+        destination.write_text(body, encoding=c.DEFAULT_ENCODING)
+        tm.that(normalized(), ne=created)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_normalized_python_output_is_repaired_and_idempotent(
         tmp_path: Path,
     ) -> None:
@@ -545,7 +585,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             "          project-shared-search-paths: []\n",
             encoding=c.DEFAULT_ENCODING,
         )
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         request = m.Infra.ToolingContextRequest(
             environment_dir=root / c.Infra.ENVIRONMENT_DIRECTORY,
             planned_sources={},
@@ -586,6 +626,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         manifest = {
             request.path: '[project]\nname="flext-candidate"\nversion="0.1.0"\n'
         }
+        subfacade = Path("src/flext_candidate/_utilities/xlsx.py")
         planned = u.Infra.workspace_declared_sources(
             root,
             (),
@@ -594,6 +635,12 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
                 root / "src/flext_candidate/__init__.py": (
                     '"""Production package."""\n'
                 ),
+                root / subfacade: (
+                    f"{c.Infra.AUTOGEN_HEADER}\ndef render() -> object:\n"
+                    "    from flext_candidate._utilities._xlsx import Sheet\n\n"
+                    "    return Sheet()\n"
+                ),
+                root / subfacade.with_name("_xlsx") / c.Infra.INIT_PY: "",
                 root / "tests/__init__.py": '"""Auxiliary package."""\n',
                 root / "scripts/retired.py": None,
             },
@@ -660,4 +707,23 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             )
             is tooling,
             eq=True,
+        )
+
+        def lifted(context: p.Infra.ToolingRuntimeContext) -> t.JsonMapping:
+            document = u.Tests.toml_payload(context.configuration)
+            return u.Cli.toml_mapping_ensure_path(
+                t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(document),
+                (
+                    c.Infra.TOOL,
+                    c.Infra.RUFF,
+                    c.Infra.LINT_SECTION,
+                    c.Infra.PER_FILE_IGNORES,
+                ),
+            )
+
+        declared = lifted(tm.not_none(inputs.tooling_runtime))
+        tm.that(declared, empty=False)
+        tm.that(
+            lifted(tooling),
+            eq={**declared, subfacade.as_posix(): ["import-outside-top-level"]},
         )

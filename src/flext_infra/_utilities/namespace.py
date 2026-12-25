@@ -76,11 +76,11 @@ class FlextInfraUtilitiesCodegenNamespace:
 
         """
         if project is None or sources is not None:
-            with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
                 Path(project.root.real_path) if project is not None else pkg_dir.parent,
                 planned_sources=sources,
                 source_project=project,
-            ) as (captured, _contents):
+            ) as captured:
                 return cls.facade_module_path(pkg_dir, family, project=captured)
         owners = tuple(
             path
@@ -636,7 +636,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         cls,
         file_path: Path,
         *,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         project_layout: p.Infra.RopeProjectLayout | None = None,
     ) -> tuple[str | None, str | None, str | None, Sequence[str]]:
         """Return (family_alias, expected_family, expected_alias, family_tokens).
@@ -925,7 +925,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         cls,
         file_path: Path,
         *,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         rel_path: Path | None = None,
         current_pkg: str = "",
         project_layout: p.Infra.RopeProjectLayout | None = None,
@@ -1009,7 +1009,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         cls,
         file_path: Path,
         *,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         rel_path: Path | None = None,
         current_pkg: str = "",
         project_layout: p.Infra.RopeProjectLayout | None = None,
@@ -1191,8 +1191,8 @@ class FlextInfraUtilitiesCodegenNamespace:
     @classmethod
     def _rebased_facade_source(
         cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         base_import: str,
         base_name: str,
     ) -> str | None:
@@ -1234,6 +1234,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             updated = cls._insert_import_line(
                 source=updated,
                 import_line=base_import,
+                path=Path(resource.real_path),
             )
         if updated == source:
             return None
@@ -1255,7 +1256,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         return f"{indent}class {class_name}({base_name}):"
 
     @classmethod
-    def _insert_import_line(cls, *, source: str, import_line: str) -> str:
+    def _insert_import_line(cls, *, source: str, import_line: str, path: Path) -> str:
         """Insert an import after the module docstring and future imports.
 
         Uses the docstring-aware position helper so the import can never land
@@ -1271,6 +1272,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             return source
         insert_at = FlextInfraUtilitiesRopeSource.find_import_insert_position(
             lines,
+            path,
             past_existing=False,
         )
         before = lines[:insert_at]

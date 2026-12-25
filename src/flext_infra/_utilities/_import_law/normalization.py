@@ -54,7 +54,8 @@ class FlextInfraUtilitiesImportLawNormalization(
     ``tests``) except the generated package initializers:
 
     1. Every import lives at module level; ``try/except ImportError`` guards
-       become plain imports.
+       become plain imports. Only a function of a generated subfacade may
+       import, and only from the lazy ``__init__`` of the subfolder it owns.
     2. Imports follow the tooling layer order (settings, config, c, p, t, p, m,
        u, other, base, services, api, cli). An enclosing facade that depends on
        its fragment is also a reverse edge, even at the same layer, and so is an
@@ -270,7 +271,7 @@ class FlextInfraUtilitiesImportLawNormalization(
     @classmethod
     def _import_law_import_resources(
         cls, project: p.Infra.RopeProject, paths: Sequence[Path]
-    ) -> tuple[t.Infra.RopeFile, ...]:
+    ) -> tuple[p.Infra.RopeFile, ...]:
         """Elect only owned sources through their candidate native resources.
 
         Args:
@@ -284,7 +285,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             ValueError: If a declared source is absent from its candidate view.
 
         """
-        resources: list[t.Infra.RopeFile] = []
+        resources: list[p.Infra.RopeFile] = []
         for path in paths:
             resource = FlextInfraUtilitiesRopeCore.resolve_resource_from_path(
                 project, path
@@ -672,6 +673,7 @@ class FlextInfraUtilitiesImportLawNormalization(
                         cycle=cls.import_cycle_members(module, import_graph),
                         family_letter=cls.family_letter(namespace_dir, file_path),
                         bootstrap_dependency=bootstrap,
+                        generated=source.startswith(c.Infra.AUTOGEN_MARKER),
                     ),
                     tree=tree,
                     parents=parents,
@@ -785,13 +787,13 @@ class FlextInfraUtilitiesImportLawNormalization(
         A name of ``reader``, the root package of the reading module, enters
         through the package that publishes it. Another package is entered through
         its root, also when the same project owns both: by the same name, or by
-        the root facade whose MRO composes the class. A name the root does not
-        serve enters through the nearest public package that publishes it
-        (ADR-028 Decision 10 item 1).
+        the root facade whose MRO composes the class. Only the project that
+        owns the package may read a name its root does not serve, through the
+        nearest public package that publishes it (ADR-028 Decision 10 item 1).
 
         Returns:
-            The package and the published name, an empty name when no
-            public package publishes it, or ``None`` when ``owner`` belongs to
+            The package and the published name, an empty name when the reader
+            has no route to it, or ``None`` when ``owner`` belongs to
             no lazy package.
 
         """
@@ -813,16 +815,21 @@ class FlextInfraUtilitiesImportLawNormalization(
                 published = surface.get(name) == owner
             return (package, name) if published else None
         surface = exports(root)
-        if not surface:
-            return None
-        if owner == root:
-            return (root, name) if name in surface else None
+        if not surface or owner == root:
+            return (root, name) if surface and name in surface else None
 
         def resolve(module: str, attribute: str) -> p.Infra.RopePyName | None:
             return cls.resolve_declared_binding(
                 project, (module, attribute), project_root, sources
             )
 
+        if project.find_module(owner) is None:
+            home = cls._published_module_home(resolve(*owner.rsplit(".", 1)))
+            return (
+                cls._import_law_published_route(native, reader, home, name)
+                if home
+                else None
+            ) or (root, "")
         wanted = resolve(owner, name)
         runtime = FlextInfraUtilitiesRopeRuntime
         if wanted is None or runtime.semantic_module(wanted.get_object()):
@@ -845,17 +852,40 @@ class FlextInfraUtilitiesImportLawNormalization(
             ),
             "",
         )
+        owned = cls.import_package_dir(
+            project_root, root, sources=sources, source_project=project
+        )
         # Only the same object counts: a package may publish a namesake.
         parts = owner.split(".")
         nearest = (
             package
-            for size in range(len(parts), 1, -1)
+            for size in range(0 if composer or owned is None else len(parts), 1, -1)
             if not any(part.startswith("_") for part in parts[:size])
             and name in (exports(package := ".".join(parts[:size])) or {})
             and runtime.same_name(wanted, resolve(package, name))
         )
-        published = None if composer else next(nearest, None)
+        published = next(nearest, None)
         return (published, name) if published else (root, composer)
+
+    @staticmethod
+    def _published_module_home(bound: p.Infra.RopePyName | None) -> str:
+        """Name the source module that a published module object stands for.
+
+        A module may publish a module object it imports from another place. A
+        compiled module has no source, so no route can follow it.
+
+        Returns:
+            The module's own name, or an empty name without a source module.
+
+        """
+        home = None if bound is None else bound.get_object()
+        if (
+            home is None
+            or not FlextInfraUtilitiesRopeRuntime.semantic_module(home)
+            or home.get_resource() is None
+        ):
+            return ""
+        return home.get_name()
 
     @staticmethod
     def _clean_typing_scaffold(
@@ -1176,11 +1206,11 @@ class FlextInfraUtilitiesImportLawNormalization(
             if providers.value:
                 upstream[bound] = next(iter(providers.value))
         cls._import_law_own_family_annotations(state.tree, scope.file_path)
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             Path(state.source_project.root.real_path),
             planned_sources={scope.file_path: source},
             source_project=state.source_project,
-        ) as (project, _sources):
+        ) as project:
             return r[str].ok(
                 value=FlextInfraUtilitiesSemanticCutoverOwnMro.rewrite_own_family_members(
                     (project, scope.file_path, source),

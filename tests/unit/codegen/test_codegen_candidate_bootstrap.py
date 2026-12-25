@@ -11,12 +11,9 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-import pytest
-
 from tests import (
     FlextInfraCodegenConform,
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     c,
     config,
     infra,
@@ -25,7 +22,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 
 def _write_candidate_targets(
@@ -97,7 +94,7 @@ def _declared_candidate_campaign(
     return source, candidate
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def pyproject_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     """Render the provider and target for the pyproject recovery scenarios.
 
@@ -110,7 +107,7 @@ def pyproject_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     )
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def docs_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     """Render the provider and target for docs configuration recovery.
 
@@ -123,7 +120,7 @@ def docs_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     )
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def candidate_campaign(tmp_path: Path) -> tuple[Path, Path, Path]:
     """Render the source and both target checkouts before exercising recovery.
 
@@ -218,7 +215,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
             member=f"{c.Infra.PKG_PREFIX_HYPHEN}plan-member",
         )
         TestsFlextInfraCodegenCandidateBootstrap._attach_independent_member(root)
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         workspace = workspace.model_copy(
             update={
                 "project": u.Tests.project_spec(workspace.repository.distribution),

@@ -1,8 +1,8 @@
 # Root publication routes: flext-infra requirements
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Owner:** FLEXT operator
-- **Decision date:** pending
+- **Decision date:** 2026-12-25
 - **Target phase:** 0.12.x (integration `0.12.0-dev`)
 - **Parent PRD:** [root publication and import routes](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/prd/platform/root-publication.md),
   owner of the publication forms (P-02) and of the consumers
@@ -16,7 +16,7 @@
     loading wiring, owner-above and import-budget gates.
 - **Owning ADRs:** [ADR-015 R1](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/015-consumer-consumption-law.md#r1--facade-only-import-grammar),
   [ADR-028 Decisions 10 and 21](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md),
-  [ADR-036](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/036-flext-consumes-no-ai-hub-configuration.md)
+  [ADR-036](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/README.md)
 
 <!-- TOC START -->
 
@@ -31,7 +31,6 @@
 - [Migration and rollout](#migration-and-rollout)
 - [Acceptance criteria](#acceptance-criteria)
 - [Risks](#risks)
-- [Open questions for the operator](#open-questions-for-the-operator)
 - [References](#references)
 
 <!-- TOC END -->
@@ -39,31 +38,16 @@
 ## Problem
 
 `flext-infra` is what enforces the hierarchy: it generates each package's root, elects
-the route of each import and rewrites the consumers. The election rule is right; its
-output and the package's own facade are not.
+the route of each import and rewrites the consumers. Three defects motivated this PRD.
 
-1. **The failure does not say what to do.** Route election
-   ([`normalization.py:776-858`](../../src/flext_infra/_utilities/_import_law/normalization.py))
-   tries the root, the root facade that composes the class and the nearest public
-   package. When none fits, the message is only `forbidden imports have no lazy package
-   route` and the list of locations
-   ([`normalization.py:401`](../../src/flext_infra/_utilities/_import_law/normalization.py)).
-   The reader does not learn which package must publish the name, nor in which form. The
-   rule landed with `d7f5598756` and `65c97e57d5` (`flext-qq72t`); an internal consumer
-   reported its `make gen` stopped by it on 2026-12-24 (not reproduced at this revision).
-2. **Workspace reading has no root route.** `FlextInfraWorkspaceDetector` is a service of
-   the `workspace` subpackage
-   ([`workspace/detector.py:17-20`](../../src/flext_infra/workspace/detector.py)). Since
-   [#3495](https://github.com/flext-sh/flext-infra/pull/3495) the `FlextInfra` facade
-   imports the class from that subpackage and no longer reaches it through the module
-   object. [`api.py:23`](../../src/flext_infra/api.py) still imports the private module
-   `flext_infra.codemod._rename`, which ADR-028, Decision 10, forbids.
-3. **Guides and tests still name consumers.**
-   [#3487](https://github.com/flext-sh/flext-infra/pull/3487) took the names out of the
-   code, the configuration and the generated text. They remain in six files of
-   `docs/guides`, in tests and in one comment of `config/tooling.yaml`, which changes only
-   with the operator's authorization. The hierarchy requires the opposite: the owner does
-   not know who consumes it.
+1. **The failure did not say what to do.** A read without a route listed only its
+   location. The reader did not learn which package must publish the name, nor in which
+   form.
+2. **Workspace reading had no root route.** Its methods were class methods of a service
+   of the `workspace` subpackage, so a consumer could only enter below the root.
+3. **A public subpackage was a route for anybody.** A reader of another project could
+   enter through the nearest package that publishes the name, so a root could stay
+   incomplete without anybody noticing.
 
 ## Goals
 
@@ -93,13 +77,13 @@ output and the package's own facade are not.
 
 ### Functional
 
-| ID   | Priority | Requirement                                                                                                                                                                                        | Source          |
-| ---- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| I-01 | Must     | When the root publishes the same object, the codemod rewrites the consumer import to the root, also when it comes from a public subpackage                                                         | Parent PRD P-03 |
-| I-02 | Must     | The missing-route failure names, per location, the owning package, the name and the possible publication forms (facade operation, class at the root, port)                                         | Parent PRD P-04 |
-| I-03 | Must     | Election handles the "nearest public package" branch according to the operator's decision on question 2 of the parent PRD; until then the current behavior stays                                   | Parent PRD P-01 |
-| I-04 | Must     | Reading the workspace specification and the resolution context is published at the root, as part of `u.Infra` if it is a pure read of files and Git, or as an operation of the `FlextInfra` facade | Parent PRD P-07 |
-| I-05 | Must     | `flext-infra`'s `api.py` neither reaches a class through a module object nor imports a private module                                                                                              | Parent PRD P-06 |
+| ID   | Priority | Requirement                                                                                                                                                                        | Source          |
+| ---- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| I-01 | Must     | When the root publishes the same object, the codemod rewrites the consumer import to the root, also when it comes from a public subpackage                                         | Parent PRD P-03 |
+| I-02 | Must     | The missing-route failure names, per location, the owning package, the name and the possible publication forms (facade operation, class at the root, port)                         | Parent PRD P-04 |
+| I-03 | Must     | Only the project that owns a package may enter it below its root, through the nearest public package that publishes the same object; for any other reader that package is no route | Parent PRD P-01 |
+| I-04 | Must     | Reading the workspace specification and the resolution context is published at the root as part of `u.Infra`                                                                       | Parent PRD P-07 |
+| I-05 | Must     | `flext-infra`'s `api.py` neither reaches a class through a module object nor imports a private module                                                                              | Parent PRD P-06 |
 
 ### Non-functional
 
@@ -116,30 +100,27 @@ flowchart LR
     src --> elect[election of the published route]
     gen --> elect
     elect -- root publishes the object --> rewrite[codemod rewrites the import]
-    elect -- facade composes --> report2[report: use the facade]
+    elect -- root facade composes the class --> facade[codemod reads it through the facade]
+    elect -- only a subpackage, reader in the same project --> near[nearest public package]
     elect -- no route --> report[failure with owner, name and forms]
     rewrite --> gate[make gen and make check]
+    facade --> gate
+    near --> gate
 ```
 
-- The election order stays the one in `normalization.py`; what changes is the output: a
-  rewrite when the root publishes the same object (I-01) and a useful report in the other
-  cases (I-02). Rewriting a class use to a facade changes semantics and is not done by
-  the codemod: it becomes a report item.
-- Workspace reading (I-04) follows form (a) or (b) of P-02 in the parent PRD. If the
-  detector's class methods only read files and Git facts, they belong to a `_utilities`
-  part composed into `u.Infra`; the service keeps what has state.
-- IN-02 removes the consumer name from generated text and configuration: the value
-  becomes a configuration field of the project that uses it, not a `flext-infra`
-  constant.
+- `_import_law_published_route` in `normalization.py` elects the route once per run. The
+  forms that a failure names are `c.Infra.PUBLICATION_FORMS`.
+- `FlextInfraUtilitiesWorkspaceTopology` reads the workspace from files and Git facts and
+  is composed into `u.Infra`. `FlextInfraWorkspaceDetector` keeps only the service that
+  `flext-infra workspace detect` runs.
+- The value that a consumer needs is a field of its own configuration, never a constant
+  of `flext-infra` (IN-02).
 
 ## Migration and rollout
 
-1. I-02 and I-03 with synthetic consumer fixtures (no real project name).
-2. I-04 and I-05 in the same PR: the own facade starts using the route it publishes.
-3. IN-02 at any time, without touching `config/tooling.yaml`.
-4. I-01 after slice 3 of the hierarchical reuse PRD (loading form at the tip).
-5. Each consumer receives the changes through `make upg`; its `make mod` applies the
-   rewrites.
+Each consumer receives the change through `make upg`; its `make mod` applies the
+rewrites. A failure that names a missing publication is repaired in the owning package,
+never in the reader.
 
 ## Acceptance criteria
 
@@ -147,30 +128,23 @@ flowchart LR
 | ----- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | AC-01 | I-01        | In a fixture, `from pkg.sub import X` becomes `from pkg import X` on `make mod` when the root publishes `X`                                                                  |
 | AC-02 | I-02        | In a fixture without a route, the `make gen` failure names the owning package, the name and the three forms                                                                  |
-| AC-03 | I-04, I-05  | `flext-infra`'s `make check` passes, and `api.py` contains neither `workspace.` nor `check.` as class access                                                                 |
+| AC-03 | I-04, I-05  | `flext-infra`'s `make check` passes, `u.Infra.load_workspace_spec` serves every reader, and `api.py` contains neither `workspace.` nor `check.` as class access              |
 | AC-04 | IN-01       | One `make gen` run elects each route once (count in the phase report)                                                                                                        |
 | AC-05 | IN-02       | A search for consumer names in `src`, `config` and `docs/guides` finds nothing; `config/tooling.yaml` changes only with operator authorization and release notes are history |
 
 ## Risks
 
-| Risk                                                                    | Response                                                           |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Changing the failure message breaks tests that read the whole text      | The tests assert owner, name and form, not the text                |
-| Moving workspace reading changes internal facade calls                  | I-04 and I-05 land together, with the current behavior tests       |
-| Consumers pin different `flext-infra` revisions                         | Fixes arrive through `make upg`; the parent PRD orders the phases  |
-
-## Open questions for the operator
-
-Questions 2 and 3 of the parent PRD ("nearest public package" branch and destination of
-workspace reading) decide I-03 and I-04. Recommendation for workspace reading: `u.Infra`,
-if the detector review confirms its methods have no state. This PRD has no question of
-its own.
+| Risk                                                               | Response                                                                                          |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Changing the failure message breaks tests that read the whole text | The tests assert owner, name and form, not the text                                               |
+| A root stays incomplete and a consumer is refused                  | The failure names the owner and the form; the owner publishes it and the consumer runs `make upg` |
+| Consumers pin different `flext-infra` revisions                    | Fixes arrive through `make upg`; the parent PRD orders the phases                                 |
 
 ## References
 
-- Code at revision `02503bb3`:
-  [`_import_law/normalization.py`](../../src/flext_infra/_utilities/_import_law/normalization.py),
-  [`api.py`](../../src/flext_infra/api.py),
+- Code: [`_import_law/normalization.py`](../../src/flext_infra/_utilities/_import_law/normalization.py),
+  [`_utilities/workspace_topology.py`](../../src/flext_infra/_utilities/workspace_topology.py),
   [`workspace/detector.py`](../../src/flext_infra/workspace/detector.py).
+- Operator decision of 2026-12-25 on both questions of the parent PRD (`flext-4rjo3.1`).
 - Commits `d7f5598756` and `65c97e57d5` (`flext-qq72t`).
 - Parent PRD: requirements P-01, P-03, P-04, P-06, P-07 and P-09.

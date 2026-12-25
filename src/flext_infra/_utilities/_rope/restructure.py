@@ -102,7 +102,7 @@ class FlextInfraRopeRestructure(Restructure):
 
     def _admit_match(
         self,
-        pymodule: t.Infra.RopeNativeSourceModule,
+        pymodule: p.AttributeProbe,
         match: Match,
     ) -> bool:
         """Admit each native occurrence once before native change computation.
@@ -129,7 +129,7 @@ class FlextInfraRopeRestructure(Restructure):
 
     def _admit_imports(
         self,
-        resource: t.Infra.RopeNativeResource,
+        resource: p.Infra.RopeResource,
         imports: Sequence[str],
     ) -> Sequence[str]:
         """Reuse existing bindings instead of replacing a richer public facade.

@@ -45,7 +45,7 @@ from flext_infra._utilities._semantic_cutover import (
 class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
     """Own identity-preserving class and module relocation through Rope."""
 
-    class NativeSourceView:
+    class _NativeSourceView:
         """Authenticate native candidate text against original publication witnesses.
 
         The same view owns source admission and output-plan construction, retaining
@@ -56,7 +56,6 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             self,
             sources: Mapping[Path, str],
             states: tuple[p.Cli.AtomicFileState, ...],
-            *,
             declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
         ) -> None:
             self.sources: Final = sources
@@ -191,10 +190,12 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                         c.Infra.AUTOGEN_MARKER
                     )
                 ):
-                    if path.name != c.Infra.INIT_PY:
+                    if path.name == c.Infra.INIT_PY:
+                        continue
+                    # A subfacade follows the move; its generator renews the calls.
+                    if not path.with_name(f"_{path.stem}").is_dir():
                         msg = f"module move requires joint facade projection: {path}"
                         raise ValueError(msg)
-                    continue
                 files.append(
                     m.Infra.CodegenFilePlan(
                         project=root,
@@ -213,8 +214,12 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         source_file: Path,
         destination_directory: Path | None = None,
         *,
-        inputs: NativeSourceView
-        | tuple[Mapping[Path, str], tuple[p.Cli.AtomicFileState, ...]],
+        inputs: tuple[Mapping[Path, str], tuple[p.Cli.AtomicFileState, ...]]
+        | tuple[
+            Mapping[Path, str],
+            tuple[p.Cli.AtomicFileState, ...],
+            tuple[p.Infra.CodegenFilePlan, ...],
+        ],
         destination_file: Path | None = None,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Plan a module relocation without creating its destination.
@@ -225,18 +230,18 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         A directory retains the existing class-only contract. An explicit
         ``destination_file`` relocates the complete module, including functions,
         constants and type aliases, with native resource Rename and Move changes.
-        A ``NativeSourceView`` authenticates an existing candidate cohort against
-        original physical witnesses, including unpublished new consumers.
+        ``inputs`` holds the source texts and their physical witnesses, then the
+        plans of a candidate cohort when one exists, unpublished consumers included.
 
         Returns:
             Authenticated file plans, or the original typed admission refusal.
 
         """
-        view = (
-            inputs
-            if isinstance(inputs, cls.NativeSourceView)
-            else cls.NativeSourceView(*inputs)
-        )
+        match inputs:
+            case (sources, states, declared_files):
+                view = cls._NativeSourceView(sources, states, declared_files)
+            case (sources, states):
+                view = cls._NativeSourceView(sources, states)
         if destination_file is not None:
             if destination_directory is not None:
                 return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
@@ -266,7 +271,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         rope_project: p.Infra.RopeProject,
         source_file: Path,
         destination_directory: Path,
-        view: NativeSourceView,
+        view: _NativeSourceView,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Plan the class-only module relocation into a destination directory.
 
@@ -306,7 +311,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         project: p.Infra.RopeProject,
         source_file: Path,
         destination_file: Path,
-        view: NativeSourceView,
+        view: _NativeSourceView,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Compose native resource rename and move in lookup-only source views.
 
@@ -371,7 +376,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         project: p.Infra.RopeProject,
         root: Path,
         paths: tuple[Path, Path],
-        view: NativeSourceView,
+        view: _NativeSourceView,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Compose native resource changes and publication plans.
 
@@ -2411,10 +2416,10 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
 
     @staticmethod
     def _resource(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         root: Path,
         file_path: Path,
-    ) -> t.Infra.RopeFile:
+    ) -> p.Infra.RopeFile:
 
         relative_path = file_path.relative_to(root).as_posix()
         resource = rope_project.get_resource(relative_path)

@@ -10,7 +10,7 @@ import ast
 from functools import partial
 from typing import TYPE_CHECKING, ClassVar
 
-from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -416,6 +416,91 @@ class TestsFlextInfraFacadeComponentSource:
         tm.that(
             self._class_bases(rendered, "FlextSampleConstants", "Sample"),
             eq=["FlextSampleConstantsBase"],
+        )
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("heirs", "bases"),
+        [
+            ({"SecondPart": "FirstPart[str]"}, ["SecondPart", "FirstPart[int]"]),
+            (
+                {"SecondPart": "FirstPart[str]", "ThirdPart": "FirstPart[str]"},
+                ["ThirdPart", "SecondPart", "FirstPart[int]"],
+            ),
+            (
+                {"SecondPart[T]": "FirstPart[str]", "ThirdPart": "SecondPart[int]"},
+                ["ThirdPart", "SecondPart[str]", "FirstPart[int]"],
+            ),
+        ],
+        ids=["one-heir", "two-heirs", "chain"],
+    )
+    def test_root_precedence_keeps_a_parameterized_base_behind_its_heirs(
+        self,
+        native_consumer: p.Tests.NativeConsumer,
+        tmp_path: Path,
+        heirs: dict[str, str],
+        bases: list[str],
+    ) -> None:
+        """A root that names only the covered base never moves it before its heirs."""
+        root, directory, path = self._sample_family(
+            tmp_path,
+            {"FirstPart": "    pass\n"},
+            "class FlextSampleConstants(FlextConstants):\n"
+            "    class Sample(FirstPart):\n        pass",
+        )
+        domain = directory / "_domain"
+        domain.mkdir()
+        owner = directory / "domain.py"
+        module = "flext_sample._constants._domain"
+        parts = {"FirstPart[T]": "", **heirs}
+        imports = {
+            name: f"from {module}.{name.lower()} import {name}\n"
+            for name in (declared.partition("[")[0] for declared in parts)
+        }
+        sources = {
+            path: path.read_text(encoding=c.DEFAULT_ENCODING).replace(
+                "from flext_sample._constants import FirstPart\n", imports["FirstPart"]
+            ),
+            directory / c.Infra.INIT_PY: "",
+            domain / c.Infra.INIT_PY: (
+                "".join(imports.values()) + f"__all__ = {sorted(imports)!r}\n"
+            ),
+            owner: (
+                "".join(imports.values())
+                + f"class SampleDomain({', '.join(bases)}):\n    pass\n"
+                + "__all__ = ['SampleDomain']\n"
+            ),
+        }
+        for name, (declared, base) in zip(imports, parts.items(), strict=True):
+            sources[domain / f"{name.lower()}.py"] = (
+                imports.get(base.partition("[")[0], "")
+                + f"class {declared}({base}):\n    {name.upper()} = 'kept'\n"
+                + f"__all__ = [{name!r}]\n"
+            )
+        for source_path, source in sources.items():
+            source_path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        (directory / "firstpart.py").unlink()
+        generations: list[str] = []
+        for _generation in range(2):
+            with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+                rendered = tm.ok(
+                    u.Infra.facade_component_source(
+                        rope.rope_project,
+                        owner,
+                        domain,
+                        family=c.Infra.FacadeFamily.C,
+                        owner_name="SampleDomain",
+                    )
+                )
+            tm.that(self._class_bases(rendered, "SampleDomain"), eq=bases)
+            owner.write_text(rendered, encoding=c.DEFAULT_ENCODING)
+            generations.append(rendered)
+        tm.that(generations[1], eq=generations[0])
+        native_consumer(
+            f"sys.path.insert(0, {str(path.parent.parent)!r})\n"
+            "from flext_sample._constants.domain import SampleDomain\n"
+            "assert SampleDomain.__orig_bases__[-1].__args__ == (int,)\n",
+            cwd=root,
         )
 
     @staticmethod

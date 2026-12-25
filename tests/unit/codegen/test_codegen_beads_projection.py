@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
-from tests import FlextInfraTestRunner, FlextInfraWorkspaceDetector, c, config, p, tm, u
+from tests import FlextInfraTestRunner, c, config, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -66,7 +64,7 @@ def governed_beads_project(
     )
     inputs = tm.ok(u.Infra.load_codegen_inputs(root))
     declared = tm.ok(
-        FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs),
+        u.Infra.load_workspace_spec(root, inputs=inputs),
     )
     return root, project, inputs, declared
 
@@ -82,7 +80,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         """flext-infra never projects a Beads or Gas City artifact.
 
         Operator order of 2026-12-17: Beads and Gas City projections belong to
-        ai-hub only. A Gas City rig's committed ledger files must survive
+        the environment that enables them. A rig's committed ledger files survive
         conform byte for byte, and the catalogue declares no destination under
         ``.beads`` nor the retired identity and policy-script projections.
         """
@@ -93,8 +91,8 @@ class TestsFlextInfraCodegenBeadsProjection:
         )
         committed = {
             ".beads/config.yaml": (
-                'issue_prefix: "algar"\n'
-                'issue-prefix: "algar"\n'
+                'issue_prefix: "sample"\n'
+                'issue-prefix: "sample"\n'
                 "dolt.auto-start: false\n"
                 'gc.endpoint_origin: "inherited_city"\n'
                 'gc.endpoint_status: "verified"\n'
@@ -103,8 +101,8 @@ class TestsFlextInfraCodegenBeadsProjection:
                 "  disable-event-flush: true\n"
                 'types.custom: "stalled-bead-episode"\n'
             ),
-            ".beads/metadata.json": '{"backend":"dolt","dolt_database":"algar"}\n',
-            "config/beads.yaml": "version: 1\nworkspace: algar\n",
+            ".beads/metadata.json": '{"backend":"dolt","dolt_database":"sample"}\n',
+            "config/beads.yaml": "version: 1\nworkspace: sample\n",
         }
         for relative, text in committed.items():
             (root / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -252,15 +250,17 @@ class TestsFlextInfraCodegenBeadsProjection:
     ) -> None:
         """The managed Mise manifest pins exactly the declared tools, never bd.
 
-        bd and gc are AI Hub runtime components (operator order 2026-12-17,
-        ai-hub#2734); flext-infra never projects them.
+        bd and gc are runtime components of the environment that enables Beads
+        (operator order 2026-12-17); flext-infra never projects them.
         """
         root = tmp_path / "project"
         plan = self._standalone_governed_plan(root)
         rendered_mise = u.Tests.planned_text(plan, ".mise.toml")
 
         if rendered_mise is None:
-            pytest.fail("standalone identity must produce the managed Mise manifest")
+            FlextInfraTestRunner.nodes.fail(
+                "standalone identity must produce the managed Mise manifest"
+            )
         toolchain = tm.ok(u.Infra.load_codegen_inputs(root)).spec.toolchain
         declared_tools = {
             "python",
@@ -293,7 +293,9 @@ class TestsFlextInfraCodegenBeadsProjection:
         rendered_mise = u.Tests.planned_text(plan, ".mise.toml")
 
         if rendered_mise is None:
-            pytest.fail("conform must produce the managed .mise.toml")
+            FlextInfraTestRunner.nodes.fail(
+                "conform must produce the managed .mise.toml"
+            )
         tm.fail("make" in config.Infra.codegen.toolchain.tool_versions)
         tm.that(rendered_mise, lacks="\nmake = ")
         tm.that(rendered_mise, lacks="conda")
@@ -306,7 +308,9 @@ class TestsFlextInfraCodegenBeadsProjection:
         rendered_envrc = u.Tests.planned_text(plan, ".envrc")
 
         if rendered_envrc is None:
-            pytest.fail("standalone identity must produce the managed .envrc")
+            FlextInfraTestRunner.nodes.fail(
+                "standalone identity must produce the managed .envrc"
+            )
         tm.that(rendered_envrc, lacks="AGENTS_GAS_CITY_ROOT")
         tm.that(rendered_envrc, lacks="dolt-state.json")
         tm.that(rendered_envrc, lacks="jq -er")
@@ -325,7 +329,9 @@ class TestsFlextInfraCodegenBeadsProjection:
         rendered_envrc = u.Tests.planned_text(plan, ".envrc")
 
         if rendered_envrc is None:
-            pytest.fail("standalone identity must produce the managed .envrc")
+            FlextInfraTestRunner.nodes.fail(
+                "standalone identity must produce the managed .envrc"
+            )
         frozen = rendered_envrc.index("readonly MISE_DATA_DIR mise_data_root\n")
         reader = rendered_envrc.index('\n  RUNTIME_ROOT="$(')
         local = rendered_envrc.index(
@@ -345,7 +351,9 @@ class TestsFlextInfraCodegenBeadsProjection:
         rendered_envrc = u.Tests.planned_text(plan, ".envrc")
 
         if rendered_envrc is None:
-            pytest.fail("standalone identity must produce the managed .envrc")
+            FlextInfraTestRunner.nodes.fail(
+                "standalone identity must produce the managed .envrc"
+            )
         host_rm = rendered_envrc.find('PATH_rm "${host_shims}"')
         host_add = rendered_envrc.find('PATH_add "${host_shims}"')
         mise = rendered_envrc.find('mise_environment="$(')
@@ -388,7 +396,9 @@ class TestsFlextInfraCodegenBeadsProjection:
         entry = self._planned_envrc_local_entry(root)
 
         if entry is None or entry.desired_content is None:
-            pytest.fail("custom overrides must keep .envrc.local planned")
+            FlextInfraTestRunner.nodes.fail(
+                "custom overrides must keep .envrc.local planned"
+            )
         desired = entry.desired_content.decode("utf-8")
         tm.that(desired, has="export CUSTOM_OVERRIDE=1")
         tm.that(desired, lacks="SECTION")
@@ -417,5 +427,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         entry = self._planned_envrc_local_entry(root)
 
         if entry is None:
-            pytest.fail("residue-only .envrc.local must be planned for removal")
+            FlextInfraTestRunner.nodes.fail(
+                "residue-only .envrc.local must be planned for removal"
+            )
         tm.that(entry.desired_content, none=True)
