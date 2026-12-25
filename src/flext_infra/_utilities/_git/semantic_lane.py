@@ -67,7 +67,7 @@ class FlextInfraUtilitiesGitSemanticLane:
         request: p.Infra.GitLaneRequest,
         produce: Callable[[], p.Result[bool]],
         *,
-        replay: _Replay | None = None,
+        replay: Mapping[str, Callable[[bytes], p.Result[bytes]]] | None = None,
     ) -> p.Result[bool]:
         """Carry what ``produce`` writes from ``base`` to a pull request on ``branch``.
 

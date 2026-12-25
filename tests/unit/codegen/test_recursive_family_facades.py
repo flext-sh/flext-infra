@@ -382,7 +382,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
     def test_selected_family_retains_authored_child_composition(
         cls, tmp_path: Path
     ) -> None:
-        """Keep the authored composition and close its callable consumers."""
+        """Keep the authored composition and the route its consumers read."""
         root, package, sentinel = cls._workspace(tmp_path)
         name, supplier = cls._write_selected_composition(root, package)
         origin = package / "_utilities" / "_dispatch" / "namespace.py"
@@ -410,16 +410,8 @@ class TestsFlextInfraRecursiveFamilyFacades:
         )
         publications = cls._publication_names(namespace)
         tm.that({supplier, "Stateful"} <= publications)
-        tm.that(b"u.Domain.execute()" in tm.not_none(planned[consumer].desired_content))
-        tm.that(
-            b"callback = u.Domain.execute"
-            in tm.not_none(planned[consumer].desired_content)
-        )
-        tm.fail(
-            f"u.Domain.{supplier}.".encode()
-            in tm.not_none(planned[consumer].desired_content)
-        )
-        tm.that(planned[consumer].before.content, eq=consumer.read_bytes())
+        tm.that("return Part.execute()" in candidate)
+        tm.fail(consumer in planned)
         for family in u.Infra.facade_families().values():
             if family.letter != "u":
                 tm.fail(package / f"{family.module}.py" in planned)
@@ -460,7 +452,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
             )
             if plan.path in {consumer, sibling}
         }
-        tm.that(f"    {statement}\n" in planned[consumer])
+        tm.fail(consumer in planned)
         namespace = next(
             node
             for node in ast.parse(planned[sibling]).body

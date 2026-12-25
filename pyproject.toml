@@ -507,6 +507,7 @@ split-on-trailing-comma = false
   "line-too-long",
 ]
 "tests/**/*.py" = ["assert"]
+"**/_utilities/[!_]*.py" = ["import-outside-top-level"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

@@ -35,8 +35,8 @@ if TYPE_CHECKING:
     from tests.unit.codegen.test_facade_foreign_publication import (
         TestsFlextInfraFacadeForeignPublication,
     )
-    from tests.unit.codegen.test_facade_forwarders import (
-        TestsFlextInfraFacadeForwarders,
+    from tests.unit.codegen.test_facade_operations import (
+        TestsFlextInfraFacadeOperations,
     )
     from tests.unit.codegen.test_facade_published_object import (
         TestsFlextInfraFacadePublishedObject,
@@ -57,7 +57,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "TestsFlextInfraCodegenLayoutSupport": ".layout_support",
     "TestsFlextInfraCodegenLockOwnership": ".test_codegen_lock_ownership",
     "TestsFlextInfraFacadeForeignPublication": ".test_facade_foreign_publication",
-    "TestsFlextInfraFacadeForwarders": ".test_facade_forwarders",
+    "TestsFlextInfraFacadeOperations": ".test_facade_operations",
     "TestsFlextInfraFacadePublishedObject": ".test_facade_published_object",
     "TestsFlextInfraLazyInitNoStandins": ".lazy_init_no_standins_tests",
     "TestsFlextInfraLazyInitTestNamespace": ".lazy_init_test_namespace_tests",
@@ -72,7 +72,7 @@ __all__ = (
     "TestsFlextInfraCodegenLayoutSupport",
     "TestsFlextInfraCodegenLockOwnership",
     "TestsFlextInfraFacadeForeignPublication",
-    "TestsFlextInfraFacadeForwarders",
+    "TestsFlextInfraFacadeOperations",
     "TestsFlextInfraFacadePublishedObject",
     "TestsFlextInfraLazyInitNoStandins",
     "TestsFlextInfraLazyInitTestNamespace",

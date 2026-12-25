@@ -420,8 +420,9 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 message = (
                     f"Facade domain {domain} has {len(owners)} owners in place "
                     f"{[f'{path.name}:{name}' for path, name in owners]} for its "
-                    f"parts {parts}; declare the canonical sibling "
-                    f"{canonical.name} with one class composing its parts"
+                    f"parts {parts}; declare one class in the canonical sibling "
+                    f"{canonical.name}, whose methods import the parts from the "
+                    f"lazy {domain.name}/{c.Infra.INIT_PY}"
                 )
                 raise ValueError(message)
             elected[domain] = owners
@@ -2540,7 +2541,11 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         retained = [
             (expression, base)
             for expression, base in bases
-            if not any(base in native_mro(provider)[1:] for _, provider in maximal)
+            if not any(
+                base in native_mro(provider)[1:]
+                or cls._facade_calls_part(provider_path, native_mro(provider), base)
+                for provider_path, provider in maximal
+            )
         ]
         bindings: list[str] = []
         for _provider_path, provider in maximal:
@@ -2605,6 +2610,29 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
             retained,
             tuple(bindings),
         ))
+
+    @staticmethod
+    def _facade_calls_part(
+        path: Path, order: Sequence[p.Infra.RopePyObject], base: p.Infra.RopePyObject
+    ) -> bool:
+        """Whether the subfacade at ``path`` reaches a base of its domain by calls.
+
+        Returns:
+            True for a part of the private domain that the subfacade publishes,
+            when the subfacade inherits nothing from that domain.
+
+        """
+        domain = path.with_name(f"_{path.stem}")
+
+        def declared(value: p.Infra.RopePyObject) -> bool:
+            if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(value):
+                return False
+            resource = value.get_module().get_resource()
+            return resource is not None and Path(resource.real_path).is_relative_to(
+                domain
+            )
+
+        return declared(base) and not any(map(declared, order))
 
     @classmethod
     def _facade_declared_precedence(
@@ -2939,7 +2967,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         path: Path,
         resource: p.Infra.RopeFile,
         source: str,
-        added_imports: Sequence[t.Infra.RopeFromImport],
+        added_imports: Sequence[p.Infra.RopeImportInfo],
     ) -> str:
         """Replay only the planned import delta through Rope's import owner.
 

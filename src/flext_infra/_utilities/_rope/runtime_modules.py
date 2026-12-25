@@ -1520,6 +1520,16 @@ class FlextInfraUtilitiesRopeRuntimeModules(
         rope_project: t.Infra.RopeProject,
         pymodule: t.Infra.RopeParsedModule,
     ) -> t.Infra.RopeModuleImports:
+        """Read the import statements of one parsed module.
+
+        Returns:
+            The native import inventory of the module's source.
+
+        Raises:
+            TypeError: If the module has no source, or the native inventory lacks
+                the declared contract.
+
+        """
         source_module = pymodule.get_module()
         if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(source_module):
             message = "Rope import operations require a source module"
@@ -1673,6 +1683,17 @@ class FlextInfraUtilitiesRopeRuntimeModules(
         *,
         resource: t.Infra.RopeResource | None = None,
     ) -> t.Infra.RopeSourceModule:
+        """Parse source text as a module, without a file on disk.
+
+        Without a project the module resolves no import of another module.
+
+        Returns:
+            The native source module.
+
+        Raises:
+            TypeError: If the native result is not a source module.
+
+        """
         loader = cls.runtime_callable("rope.base.libutils", "get_string_module")
         project = (
             rope_project

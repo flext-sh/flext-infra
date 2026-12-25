@@ -37,6 +37,15 @@ class FlextInfraUtilitiesTypesSemanticNesting(
         protected: tuple[int, int] | None = None,
         module: p.Infra.RopePyModule | None = None,
     ) -> tuple[p.Infra.SourceRewrite, ...]:
+        """Plan the edits that replace types named inside string annotations.
+
+        Returns:
+            One rewrite per string literal that names a replaced type.
+
+        Raises:
+            ValueError: If an annotation maps to no single string literal.
+
+        """
         project, resource = native
         # A caller that already parsed ``source`` passes its module, so the
         # scopes handed to ``replacement`` are the caller's own objects.
@@ -135,6 +144,12 @@ class FlextInfraUtilitiesTypesSemanticNesting(
         protected: tuple[int, int] | None = None,
         module: p.Infra.RopePyModule | None = None,
     ) -> str:
+        """Replace the types named inside string annotations.
+
+        Returns:
+            The rewritten source.
+
+        """
         edits = cls.quoted_type_edits(
             native,
             source,
@@ -199,6 +214,16 @@ class FlextInfraUtilitiesTypesSemanticNesting(
 
     @staticmethod
     def checked_type_reference(scope: p.Infra.RopeScope, expression: str) -> str:
+        """Require a dotted name that still resolves to the module binding.
+
+        Returns:
+            The same expression.
+
+        Raises:
+            TypeError: If the expression is not a chain of identifiers.
+            ValueError: If a local binding shadows it, or its scope has no module.
+
+        """
         if not all(part.isidentifier() for part in expression.split(".")):
             msg = f"quoted type destination is not an identifier chain: {expression}"
             raise TypeError(msg)

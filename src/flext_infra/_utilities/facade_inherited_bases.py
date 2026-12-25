@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Mapping
 from pathlib import Path
+from typing import ClassVar
 
 from flext_infra import p
 from flext_infra._utilities._rope import (
@@ -23,6 +24,10 @@ from flext_infra._utilities._rope import (
 
 class FlextInfraUtilitiesFacadeInheritedBases:
     """Retire the bases that a composed facade now provides by MRO."""
+
+    # What a body reads when it uses its receiver without naming a member.
+    _WHOLE_RECEIVER: ClassVar[str] = "the class itself"
+    _MEMBER_ACCESS: ClassVar[re.Pattern[str]] = re.compile(r"\s*\.\s*(\w+)")
 
     @classmethod
     def facade_inherited_base_sources(
@@ -121,6 +126,77 @@ class FlextInfraUtilitiesFacadeInheritedBases:
                 for other_span, other in bases
             )
         )
+
+    @staticmethod
+    def _functions(
+        owner: p.Infra.RopeSourceClass,
+    ) -> tuple[p.Infra.RopeSourceFunction, ...]:
+        """List the functions a class declares itself.
+
+        Returns:
+            Every declared function, each overload included.
+
+        """
+        return tuple(
+            scope.pyobject
+            for scope in owner.get_scope().get_scopes()
+            if FlextInfraUtilitiesRopeRuntimeTypes.py_function(scope.pyobject)
+        )
+
+    @classmethod
+    def _receiver_reads(
+        cls, owner: p.Infra.RopeSourceClass | p.Infra.RopeSourceFunction
+    ) -> frozenset[str]:
+        """Name what a class or one function reads through its own receiver.
+
+        Returns:
+            The members read from the receiver, whatever its parameter is called,
+            and ``_WHOLE_RECEIVER`` when the body uses the receiver itself.
+
+        """
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        functions: tuple[p.Infra.RopeSourceFunction, ...] = ()
+        if types.py_class(owner):
+            functions = cls._functions(owner)
+        elif types.py_function(owner):
+            functions = (owner,)
+        module = owner.get_module()
+        index = module.get_source_binding_index()
+        return frozenset(
+            cls._member_after(module.source_code, reference.end)
+            for function in functions
+            if function.get_kind() in {"classmethod", "method"}
+            for _role, receiver in function.get_parameter_layout()[:1]
+            for reference in index.name_references(receiver, function.get_scope())
+        )
+
+    @classmethod
+    def _member_after(cls, source: str, place: int) -> str:
+        """Read the member that follows one name, on its line or on a later one.
+
+        Returns:
+            The member name, or ``_WHOLE_RECEIVER`` when no member follows.
+
+        """
+        found = cls._MEMBER_ACCESS.match(source, place)
+        return found[1] if found else cls._WHOLE_RECEIVER
+
+    @staticmethod
+    def _declaring_scope(function: p.Infra.RopeSourceFunction) -> p.Infra.RopeScope:
+        """Open the scope of the class that declares one operation.
+
+        Returns:
+            The scope around the function; a module function has its module.
+
+        Raises:
+            ValueError: If Rope gives the function no enclosing scope.
+
+        """
+        scope = function.get_scope().parent
+        if scope is None:
+            msg = f"function has no declaring scope: {function.get_name()}"
+            raise ValueError(msg)
+        return scope
 
     @staticmethod
     def _native_ancestors(
