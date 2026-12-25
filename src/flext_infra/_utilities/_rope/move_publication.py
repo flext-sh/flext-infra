@@ -504,7 +504,8 @@ class FlextInfraUtilitiesRopeMovePublication:
 
         """
         scope = module.get_scope()
-        binding = scope.get_defined_names().get(name)
+        # A nested ``global`` creates the module name without defining it there.
+        binding = scope.get_names().get(name)
         finder = FlextInfraUtilitiesRopeRuntimeRefactors.lexical_occurrence_finder(
             module.pycore.project, name
         )

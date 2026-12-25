@@ -1234,6 +1234,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             updated = cls._insert_import_line(
                 source=updated,
                 import_line=base_import,
+                path=Path(resource.real_path),
             )
         if updated == source:
             return None
@@ -1255,7 +1256,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         return f"{indent}class {class_name}({base_name}):"
 
     @classmethod
-    def _insert_import_line(cls, *, source: str, import_line: str) -> str:
+    def _insert_import_line(cls, *, source: str, import_line: str, path: Path) -> str:
         """Insert an import after the module docstring and future imports.
 
         Uses the docstring-aware position helper so the import can never land
@@ -1271,6 +1272,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             return source
         insert_at = FlextInfraUtilitiesRopeSource.find_import_insert_position(
             lines,
+            path,
             past_existing=False,
         )
         before = lines[:insert_at]

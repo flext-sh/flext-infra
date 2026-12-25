@@ -230,7 +230,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         )
         # The hook passes no context token: the verb reads PREK_HOOK_STAGE.
         # MAKEFLAGS is preserved: it carries the capped -j the caller set
-        # (ai-hub wip runs the verb inside a CPU/memory-capped scope).
+        # (a host runner runs the verb inside a CPU/memory-capped scope).
         # The invoking checkout is read before the Git variables are unset.
         hook_prelude = (
             "unset $(git rev-parse --local-env-vars); "

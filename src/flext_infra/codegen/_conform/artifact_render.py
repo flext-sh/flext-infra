@@ -69,7 +69,8 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
     ) -> p.Result[p.Cli.AuthenticatedTemplateRender]:
         """Retain the original resource or Jinja observations with its text.
 
-        The text names its own declared policy, so no template types it.
+        The text names its own declared policy, so no template types it. A blank
+        render keeps no header, which would hide it from the empty-render refusal.
 
         Returns:
             The native authenticated payload, or the first read/render failure.
@@ -100,8 +101,10 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             loaded = u.Cli.template_render_authenticated(source, context)
         return loaded.map(
             lambda render: m.Cli.AuthenticatedTemplateRender(
-                rendered=u.Infra.stamp_governed(
-                    codegen, entry.destination, render.rendered
+                rendered=(
+                    u.Infra.stamp_governed(codegen, entry.destination, render.rendered)
+                    if render.rendered.strip()
+                    else render.rendered
                 ),
                 source_states=render.source_states,
             )

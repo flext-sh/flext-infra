@@ -15,6 +15,29 @@ class TestsFlextInfraProductionUsage:
     """Prove application, negative cases and a second clean pass."""
 
     @staticmethod
+    def _declare_production_usage(root: Path) -> None:
+        """Declare the callback in the workspace overlay, as this repository does."""
+        tm.ok(
+            u.Cli.yaml_dump(
+                root / "config" / "infra.yaml",
+                {
+                    "Infra": {
+                        "refactor_csv_campaigns": {
+                            "owners": [
+                                {
+                                    "id": "callback:production-usage",
+                                    "kind": "callback",
+                                    "callback": "production-usage",
+                                    "max_passes": 64,
+                                }
+                            ]
+                        }
+                    }
+                },
+            )
+        )
+
+    @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_usage_converges(tmp_path: Path) -> None:
         """Retire a test-only cycle while preserving production dispatch."""
@@ -126,6 +149,7 @@ def test_live():
 """,
             encoding="utf-8",
         )
+        TestsFlextInfraProductionUsage._declare_production_usage(tmp_path)
         u.Tests.initialize_git_repo(tmp_path)
         for check in (False, True):
             request = m.Infra.ModCommand(
@@ -245,6 +269,8 @@ assert Different().homonym() == 9
             encoding="utf-8",
         )
         u.Tests.git_bootstrap(member, ("add", "tests"))
+        for root in (workspace, member):
+            TestsFlextInfraProductionUsage._declare_production_usage(root)
         for repository in (member, workspace):
             u.Tests.git_bootstrap(repository, ("add", "src"))
         for check in (False, True):

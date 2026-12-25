@@ -129,13 +129,16 @@ Infra:
     fresh_import_timeout_seconds: 60
     # Fewer modules than this from each FLEXT library, for the package import,
     # for the first access to each facade letter and for each entry point
-    # (ADR-028 R6). An excess, a forbidden library or a letter that is not its
-    # facade class is a warning until the facades fit (operator decisions
-    # 2026-12-25), repaired at its import, never by raising the budget.
+    # (ADR-028 R6). An excess is a warning until the facades fit (operator
+    # decisions 2026-12-25), repaired at its import, never by raising the budget.
+    # A part opened below a family warns too, outside those decisions. A forbidden
+    # library or a letter that is not its facade class is refused, except where a
+    # FRESH_IMPORT_PENDING row still only warns.
     fresh_import_max_modules: 200
     # The few surfaces the operator allowed above it. A project declares its own
-    # in its committed config/codegen.yaml, each with surface, library,
-    # max_modules and authorization: the operator's decision, dated and quoted.
+    # in its committed config/codegen.yaml, a workspace member included, each
+    # with surface, library, max_modules and authorization: the operator's
+    # decision, dated and quoted.
     fresh_import_budget_exceptions: []
     # Protected-edit lint snapshots request this many threads (paths, then
     # gates per level); the execution_budget caps the request, and the nested
@@ -238,7 +241,7 @@ Infra:
       # override-dependencies bind only this project's own resolution, never
       # the metadata an installer of this distribution resolves.
       uv_override_dependencies:
-      - rope @ git+https://github.com/marlon-costa-dc/rope.git@94d01ea9803ab81c0322622f91a29bdd72000993
+      - rope @ git+https://github.com/marlon-costa-dc/rope.git@dc-use
       # Moving selectors consumed by generated .mise.toml and CI. Only
       # `make upg` resolves them to the newest release and writes mise.lock;
       # setup installs exactly what the committed lock pins, and only these
@@ -871,8 +874,7 @@ Infra:
         description: Install from the frozen locks, synchronize the physical environment and configure local integrations. For editable FLEXT distributions, set FLEXT to the workspace that provides them. This option is local only.
         arguments: [ FLEXT ]
       - name: upg
-        description: Resolve declared dependency and tool updates and publish their resolution metadata and locks. Set UPG_PACKAGES to space-separated distribution names to upgrade only those packages.
-        arguments: [ UPG_PACKAGES ]
+        description: Resolve declared dependency and tool updates and publish their resolution metadata and locks.
       - name: mod
         arguments: [ RULES ]
         description: Refactor declared source structure through the shared pipeline and publish the complete coherent change; RULES (rule ids) narrows the run to one concrete owner or declared text rules (ADR-028 Decision 18 item 2).
