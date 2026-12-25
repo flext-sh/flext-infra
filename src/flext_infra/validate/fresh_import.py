@@ -11,7 +11,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterable, Mapping, MutableSequence, Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, MutableMapping, MutableSequence, Sequence
+from importlib.metadata import EntryPoint
 from inspect import getsource
 from pathlib import Path
 from textwrap import dedent, indent
@@ -61,14 +63,25 @@ class FlextInfraValidateFreshImport(s[bool]):
         if layouts_result.failure:
             return r[p.Infra.ValidationReport].from_failure(layouts_result)
         layouts = layouts_result.value
-        origin_code = self._origin_code(layouts)
+        origins = self._origins(layouts)
+        policy = u.Infra.load_codegen_inputs(self.repository_root)
+        if policy.failure:
+            return r[p.Infra.ValidationReport].from_failure(policy)
+        limits: MutableMapping[str, dict[str, int]] = defaultdict(dict)
+        for allowed in policy.value.spec.fresh_import_budget_exceptions:
+            limits[allowed.surface][allowed.library] = allowed.max_modules
+            u.Cli.info(
+                f"fresh-import: {allowed.surface} may load fewer than "
+                f"{allowed.max_modules} modules of {allowed.library}: "
+                f"{allowed.authorization}"
+            )
         probes: MutableSequence[p.Infra.FreshImportProbe] = []
         for layout in layouts:
-            built = self._layout_probes(layout, origin_code, publications)
+            built = self._layout_probes(layout, origins, publications, limits)
             if built.failure:
                 return r[p.Infra.ValidationReport].from_failure(built)
             probes.extend(built.value)
-        packaged = self._package_probes(packages, origin_code)
+        packaged = self._package_probes(packages, origins, limits)
         if packaged.failure:
             return r[p.Infra.ValidationReport].from_failure(packaged)
         probes.extend(packaged.value)
@@ -114,17 +127,28 @@ class FlextInfraValidateFreshImport(s[bool]):
         return r[tuple[p.Infra.RopeProjectLayout, ...]].ok(tuple(layouts))
 
     @staticmethod
-    def _origin_code(layouts: Sequence[p.Infra.RopeProjectLayout]) -> str:
+    def _origins(
+        layouts: Sequence[p.Infra.RopeProjectLayout],
+    ) -> tuple[tuple[str, str], ...]:
+        """Pair each probed package with the directory it must load from.
+
+        Returns:
+            The package name and resolved directory of every layout.
+
+        """
+        return tuple(
+            (layout.package_name, str(layout.package_dir.resolve()))
+            for layout in layouts
+        )
+
+    @staticmethod
+    def _origin_code(origins: Sequence[tuple[str, str]]) -> str:
         """Render the origin-containment guard code for the probed layouts.
 
         Returns:
             The origin guard source injected into every probe.
 
         """
-        origins = tuple(
-            (layout.package_name, str(layout.package_dir.resolve()))
-            for layout in layouts
-        )
         return c.Infra.FRESH_IMPORT_ORIGIN_CODE.replace(
             c.Infra.FRESH_IMPORT_ORIGINS_PLACEHOLDER,
             repr(origins),
@@ -133,8 +157,9 @@ class FlextInfraValidateFreshImport(s[bool]):
     def _layout_probes(
         self,
         layout: p.Infra.RopeProjectLayout,
-        origin_code: str,
+        origins: Sequence[tuple[str, str]],
         publications: Sequence[p.Infra.LazyInitPlan],
+        limits: Mapping[str, Mapping[str, int]],
     ) -> p.Result[MutableSequence[p.Infra.FreshImportProbe]]:
         """Build one layout's entry-point and export probes.
 
@@ -151,18 +176,125 @@ class FlextInfraValidateFreshImport(s[bool]):
                 f"invalid published pyproject in {layout.project_root}",
             )
         metadata = m.Infra.FreshImportMetadata.model_validate(payload).project
-        probes = self._entry_point_probes(layout, metadata, origin_code)
-        export = self._export_probe(layout, origin_code, publications)
+        probes = self._entry_point_probes(layout, metadata, origins)
+        export = self._export_probe(layout, origins, publications, limits)
         if export.failure:
             return r[MutableSequence[p.Infra.FreshImportProbe]].from_failure(export)
         probes.append(export.value)
+        probes.extend(self._budget_probes(layout, metadata, limits))
         return r[MutableSequence[p.Infra.FreshImportProbe]].ok(probes)
+
+    @staticmethod
+    def _budget_probes(
+        layout: p.Infra.RopeProjectLayout,
+        metadata: p.Infra.FreshImportEntryPoints,
+        limits: Mapping[str, Mapping[str, int]],
+    ) -> Sequence[p.Infra.FreshImportProbe]:
+        """Build one bare-process module budget per letter and entry point.
+
+        Each surface needs its own process: the first letter touched loads what
+        the next one shares, so a common process would hide its weight. The
+        command router counts even when no entry names it, because every verb
+        loads it. Opening a facade letter loads the parts it inherits and none
+        of the private packages below them: those load on first use. The budget
+        is counted for each FLEXT library on its own.
+
+        Only a repository layout carries these budgets. ``packages=`` names
+        installed packages, which have no manifest to read entries from; their
+        whole import is measured by the publication probe.
+
+        Returns:
+            The budget probes of the package.
+
+        """
+        package = layout.package_name
+        nothing: frozenset[str] = frozenset()
+        runner = (
+            nothing
+            if package == c.Infra.FRESH_IMPORT_PYTEST_PACKAGE
+            else c.Infra.FRESH_IMPORT_PYTEST
+        )
+        letter_owners = c.Infra.FRESH_IMPORT_LETTER_OWNERS
+        families = tuple(
+            f"_{owner}" for owners in letter_owners.values() for owner in owners
+        )
+        surfaces = [
+            (
+                f"{package}:{letter}",
+                "",
+                c.Infra.FRESH_IMPORT_LETTER_LOAD_CODE.format(
+                    package=package,
+                    letter=letter,
+                    owners=owners,
+                    families=families,
+                    prefix=c.Infra.PKG_PREFIX_UNDERSCORE,
+                    warning=c.Infra.FRESH_IMPORT_WARNING,
+                ),
+                runner | c.Infra.FRESH_IMPORT_LETTER_FORBIDDEN.get(letter, nothing),
+            )
+            for letter, owners in letter_owners.items()
+        ]
+        router = c.Infra.FRESH_IMPORT_ROUTER_MODULE
+        opened: MutableMapping[tuple[str, str], set[str]] = defaultdict(set)
+        if (layout.package_dir / f"{router}{c.Infra.EXT_PYTHON}").is_file():
+            opened[f"{package}.{router}", ""] = set()
+        for group, declared in FlextInfraValidateFreshImport._entry_groups(metadata):
+            host = c.Infra.FRESH_IMPORT_ENTRY_HOSTS.get(group, "")
+            for name, value in declared.items():
+                entry = EntryPoint(name=name, value=value, group=group)
+                # A value that names no module already fails its own entry probe.
+                if entry.pattern.match(value):
+                    opened[entry.module, host].update(filter(None, (entry.attr,)))
+        surfaces.extend(
+            (
+                module,
+                host,
+                c.Infra.FRESH_IMPORT_ENTRY_LOAD_CODE.format(
+                    module=module, objects=sorted(objects)
+                ),
+                nothing if host else runner,
+            )
+            for (module, host), objects in sorted(opened.items())
+        )
+        return tuple(
+            m.Infra.FreshImportProbe(
+                subject=f"{subject} module budget",
+                code=c.Infra.FRESH_IMPORT_BUDGET_CODE.format(
+                    host=host,
+                    load=load,
+                    package=package,
+                    prefix=c.Infra.PKG_PREFIX_UNDERSCORE,
+                    forbidden=forbidden,
+                    subject=subject,
+                    max_modules=config.Infra.codegen.fresh_import_max_modules,
+                    limits=limits.get(subject, {}),
+                    warning=c.Infra.FRESH_IMPORT_WARNING,
+                ),
+            )
+            for subject, host, load, forbidden in surfaces
+        )
+
+    @staticmethod
+    def _entry_groups(
+        metadata: p.Infra.FreshImportEntryPoints,
+    ) -> Sequence[tuple[str, Mapping[str, str]]]:
+        """List every declared console, GUI and entry-point group.
+
+        Returns:
+            Each group name with its declared entries.
+
+        """
+        return (
+            ("console_scripts", metadata.scripts or {}),
+            ("gui_scripts", metadata.gui_scripts or {}),
+            *(metadata.entry_points or {}).items(),
+        )
 
     @staticmethod
     def _entry_point_probes(
         layout: p.Infra.RopeProjectLayout,
         metadata: p.Infra.FreshImportEntryPoints,
-        origin_code: str,
+        origins: Sequence[tuple[str, str]],
     ) -> MutableSequence[p.Infra.FreshImportProbe]:
         """Build one probe per declared console, GUI, and entry point.
 
@@ -170,15 +302,8 @@ class FlextInfraValidateFreshImport(s[bool]):
             The entry-point probes of the layout.
 
         """
-        groups: list[tuple[str, Mapping[str, str]]] = []
-        if metadata.scripts is not None:
-            groups.append(("console_scripts", metadata.scripts))
-        if metadata.gui_scripts is not None:
-            groups.append(("gui_scripts", metadata.gui_scripts))
-        if metadata.entry_points is not None:
-            groups.extend(metadata.entry_points.items())
         probes: MutableSequence[p.Infra.FreshImportProbe] = []
-        for group, entries in groups:
+        for group, entries in FlextInfraValidateFreshImport._entry_groups(metadata):
             for name, value in entries.items():
                 probes.append(
                     m.Infra.FreshImportProbe(
@@ -188,7 +313,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                             + f"EntryPoint(name={name!r}, "
                             f"value={value!r}, group={group!r}).load()\n"
                             + FlextInfraValidateFreshImport._probe_owners()
-                            + origin_code
+                            + FlextInfraValidateFreshImport._origin_code(origins)
                         ),
                     ),
                 )
@@ -197,8 +322,9 @@ class FlextInfraValidateFreshImport(s[bool]):
     @staticmethod
     def _export_probe(
         layout: p.Infra.RopeProjectLayout,
-        origin_code: str,
+        origins: Sequence[tuple[str, str]],
         publications: Sequence[p.Infra.LazyInitPlan],
+        limits: Mapping[str, Mapping[str, int]],
     ) -> p.Result[p.Infra.FreshImportProbe]:
         """Build one layout's public-export probe from its plan contract.
 
@@ -242,15 +368,18 @@ class FlextInfraValidateFreshImport(s[bool]):
         return r[p.Infra.FreshImportProbe].ok(
             m.Infra.FreshImportProbe(
                 subject=layout.package_name,
-                code=FlextInfraValidateFreshImport._export_code(targets, origin_code)
-                + origin_code,
+                code=FlextInfraValidateFreshImport._export_code(
+                    targets, origins, limits
+                )
+                + FlextInfraValidateFreshImport._origin_code(origins),
             ),
         )
 
     @staticmethod
     def _package_probes(
         packages: Sequence[str],
-        origin_code: str,
+        origins: Sequence[tuple[str, str]],
+        limits: Mapping[str, Mapping[str, int]],
     ) -> p.Result[MutableSequence[p.Infra.FreshImportProbe]]:
         """Build one whole-package import probe per declared package name.
 
@@ -268,7 +397,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                 m.Infra.FreshImportProbe(
                     subject=package,
                     code=FlextInfraValidateFreshImport._export_code(
-                        ((package, ()),), origin_code
+                        ((package, ()),), origins, limits
                     ),
                 ),
             )
@@ -327,11 +456,17 @@ class FlextInfraValidateFreshImport(s[bool]):
 
         with u.Infra.bounded_pool(workers) as executor:
             outcomes = tuple(executor.map(run_probe, enumerate(probes)))
+        warnings: MutableSequence[str] = []
         for probe, smoke in zip(probes, outcomes, strict=True):
             if smoke.failure:
                 return r[p.Infra.ValidationReport].from_failure(smoke)
             output = smoke.value
             if u.Cli.process_succeeded(output.outcome):
+                warnings.extend(
+                    line
+                    for line in output.stdout.splitlines()
+                    if line.startswith(c.Infra.FRESH_IMPORT_WARNING)
+                )
                 continue
             outcome = m.Cli.ProcessOutcome.model_validate(
                 output.outcome,
@@ -348,7 +483,13 @@ class FlextInfraValidateFreshImport(s[bool]):
                     summary=f"fresh-import failed: {probe.subject}",
                 ),
             )
-        summary = f"{len(probes)} fresh-import probe(s) passed"
+        for warning in warnings:
+            u.Cli.warning(warning)
+        verdict = (
+            f"{len(probes)} fresh-import probe(s) passed, "
+            f"{len(warnings)} budget warning(s)"
+        )
+        summary = "\n".join((verdict, *warnings))
         return r[p.Infra.ValidationReport].ok(
             m.Infra.ValidationReport(passed=True, violations=(), summary=summary),
         )
@@ -356,13 +497,16 @@ class FlextInfraValidateFreshImport(s[bool]):
     @staticmethod
     def _export_code(
         targets: Sequence[tuple[str, Sequence[str]]],
-        origin_code: str,
+        origins: Sequence[tuple[str, str]],
+        limits: Mapping[str, Mapping[str, int]],
     ) -> str:
         """Render one export probe that snapshots every target before the owners.
 
         Every probed package is imported and its eager-binding snapshot taken
-        while no FLEXT package is loaded by the probe itself. Only then do the
-        check owners load (their ``flext_core`` import resolves letters that
+        while no FLEXT package is loaded by the probe itself. The snapshot is
+        graded at once, except for a package with a module from another checkout:
+        the origin gate names that foreign path instead. Only then do the check
+        owners load (their ``flext_core`` import resolves letters that
         bind names on ``flext_core``), followed by the origin gate and each
         target's name resolution, so the snapshot grades the package's own
         import and never the check's.
@@ -375,6 +519,9 @@ class FlextInfraValidateFreshImport(s[bool]):
             c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
                 package=package,
                 max_modules=config.Infra.codegen.fresh_import_max_modules,
+                limits=limits.get(package, {}),
+                warning=c.Infra.FRESH_IMPORT_WARNING,
+                prefix=c.Infra.PKG_PREFIX_UNDERSCORE,
                 bootstrap_root=c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE,
                 bootstrap_module=c.Infra.LAZY_BOOTSTRAP_MODULE,
                 bootstrap_helpers=c.Infra.LAZY_BOOTSTRAP_HELPERS,
@@ -390,13 +537,16 @@ class FlextInfraValidateFreshImport(s[bool]):
             )
             for package, exports in targets
         )
+        verdict = c.Infra.FRESH_IMPORT_EAGER_VERDICT_CODE.replace(
+            c.Infra.FRESH_IMPORT_ORIGINS_PLACEHOLDER, repr(origins)
+        )
         return (
             FlextInfraValidateFreshImport._probe_prelude()
             + "_pre_discovery = {}\n"
             + imports
+            + verdict
             + FlextInfraValidateFreshImport._probe_owners()
-            + origin_code
-            + c.Infra.FRESH_IMPORT_EAGER_VERDICT_CODE
+            + FlextInfraValidateFreshImport._origin_code(origins)
             + resolutions
         )
 
@@ -409,7 +559,7 @@ class FlextInfraValidateFreshImport(s[bool]):
         its exports or warm its imports.
 
         Returns:
-            The standard-library and third-party imports of the probe.
+            The standard-library imports of the probe.
 
         """
         return (
@@ -423,9 +573,7 @@ class FlextInfraValidateFreshImport(s[bool]):
             "FrozenImporter, ModuleSpec\n"
             "from sys import modules\n"
             "from types import ModuleType\n"
-            "from pydantic.warnings import UnsupportedFieldAttributeWarning\n"
             "from typing import cast\n"
-            "from typing_extensions import TypeForm\n"
         )
 
     @staticmethod
@@ -438,10 +586,12 @@ class FlextInfraValidateFreshImport(s[bool]):
         binds names on ``flext_core``.
 
         Returns:
-            The Core import and the unchanged validation definitions.
+            The runtime imports and the unchanged validation definitions.
 
         """
         return (
+            "from pydantic.warnings import UnsupportedFieldAttributeWarning\n"
+            "from typing_extensions import TypeForm\n"
             "from flext_core import c, p, r, t, u\n"
             + getsource(FlextInfraWorkspaceEnvironmentProvenanceModuleSource)
             + "\nclass FlextInfraValidateFreshImport:\n"
