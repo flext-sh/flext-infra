@@ -64,6 +64,7 @@ if TYPE_CHECKING:
         FlextInfraUtilitiesGenerationInventory,
     )
     from flext_infra._utilities.git import FlextInfraUtilitiesGit
+    from flext_infra._utilities.github_rest import FlextInfraUtilitiesGithubRest
     from flext_infra._utilities.import_law import FlextInfraUtilitiesImportLaw
     from flext_infra._utilities.imported_names import FlextInfraUtilitiesImportedNames
     from flext_infra._utilities.iteration import FlextInfraUtilitiesIteration
@@ -227,6 +228,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesGateAdmission": ".gate_admission",
     "FlextInfraUtilitiesGenerationInventory": ".generation_inventory",
     "FlextInfraUtilitiesGit": ".git",
+    "FlextInfraUtilitiesGithubRest": ".github_rest",
     "FlextInfraUtilitiesImportLaw": ".import_law",
     "FlextInfraUtilitiesImportedNames": ".imported_names",
     "FlextInfraUtilitiesIteration": ".iteration",
@@ -321,6 +323,7 @@ __all__ = (
     "FlextInfraUtilitiesGateAdmission",
     "FlextInfraUtilitiesGenerationInventory",
     "FlextInfraUtilitiesGit",
+    "FlextInfraUtilitiesGithubRest",
     "FlextInfraUtilitiesImportLaw",
     "FlextInfraUtilitiesImportedNames",
     "FlextInfraUtilitiesIteration",
