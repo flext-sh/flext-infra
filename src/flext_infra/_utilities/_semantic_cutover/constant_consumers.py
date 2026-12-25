@@ -493,9 +493,10 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             elected = ast.literal_eval(literal)
             if isinstance(elected, bool) or not isinstance(elected, (str, int)):
                 continue
-            candidates.setdefault((type(elected), elected), []).append(
-                (literal, reference)
-            )
+            candidates.setdefault((type(elected), elected), []).append((
+                literal,
+                reference,
+            ))
         return candidates
 
     @staticmethod
