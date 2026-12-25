@@ -331,6 +331,14 @@ Infra:
           # check/repair contract. Projection verifies that owner's election.
           rule-owners:
             missing-trailing-comma: format
+          # Operator authorization 2026-12-24, verbatim: "autorizo o import dentro
+          # de método só nas subfachadas geradas em
+          # _utilities|models|constants|typings|protocls|qualquer_outra_oicsa/*.py,
+          # no ruff e na receita do codemod para as suas facades usando lazy
+          # import do init da pasta". The projection lists the exact path of each
+          # generated subfacade, because a Ruff `*` also crosses "/" and would reach the
+          # subfolder. A subfacade with any other inline import gets no row.
+          subfacade-rules: [ import-outside-top-level ]
           # Enforcement law ids each Ruff rule claims; the enforcement catalog
           # is derived from these claims and the other owners' declarations.
           enforce:
