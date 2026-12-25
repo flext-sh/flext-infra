@@ -1255,15 +1255,6 @@ class FlextInfraModelsConfigArtifact(
             FlextInfraModelsConfigWorkspace.RepositoryDeltaSpec,
             m.Field(description="Validated repository declaration subsection"),
         ]
-        kind: Annotated[
-            c.Infra.ProjectKind,
-            m.Field(
-                description=(
-                    "Governance kind the repository declares, validated once "
-                    "when the declaration is loaded"
-                ),
-            ),
-        ]
         sources: Annotated[
             tuple[t.Port[p.Cli.AtomicFileState], ...],
             m.Field(
@@ -1277,15 +1268,6 @@ class FlextInfraModelsConfigArtifact(
         spec: Annotated[
             FlextInfraModelsConfigArtifact.CodegenConfigSpec,
             m.Field(description="Validated effective repository codegen declaration"),
-        ]
-        kind: Annotated[
-            c.Infra.ProjectKind,
-            m.Field(
-                description=(
-                    "Governance kind the repository declares, validated once "
-                    "when the declaration is loaded"
-                ),
-            ),
         ]
         sources: Annotated[
             tuple[t.Port[p.Cli.AtomicFileState], ...],

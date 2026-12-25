@@ -25,12 +25,17 @@ class TestsFlextInfraDetectedProjectKind:
         u.Tests.write_native_resolution_project(tmp_path, "ordinary-project")
         u.Tests.initialize_git_repo(tmp_path)
         before = tm.ok(u.Infra.load_codegen_inputs(tmp_path))
-        tm.that(before.kind, eq=c.Infra.ProjectKind.INTERNAL)
+        tm.that(
+            u.Infra.detected_project_kind(tmp_path), eq=c.Infra.ProjectKind.INTERNAL
+        )
         u.Tests.write_native_resolution_project(
             tmp_path, "ordinary-project", dependencies=(c.Infra.PKG_CORE,)
         )
         after = tm.ok(u.Infra.load_codegen_inputs(tmp_path))
-        tm.that(after.kind, eq=c.Infra.ProjectKind.INTERNAL_FLEXT)
+        tm.that(
+            u.Infra.detected_project_kind(tmp_path),
+            eq=c.Infra.ProjectKind.INTERNAL_FLEXT,
+        )
         tm.that(after.sources, eq=before.sources)
 
     @staticmethod
@@ -46,7 +51,7 @@ class TestsFlextInfraDetectedProjectKind:
         source.with_name("CLAUDE.md").symlink_to("AGENTS.md")
         u.Tests.initialize_git_repo(tmp_path)
         tm.that(
-            tm.ok(u.Infra.load_codegen_inputs(tmp_path)).kind,
+            u.Infra.detected_project_kind(tmp_path),
             eq=c.Infra.ProjectKind.INTERNAL_FLEXT,
         )
 
@@ -103,7 +108,7 @@ class TestsFlextInfraDetectedProjectKind:
             encoding=c.DEFAULT_ENCODING,
         )
         tm.that(
-            tm.ok(u.Infra.load_codegen_inputs(tmp_path)).kind,
+            u.Infra.detected_project_kind(tmp_path),
             eq=c.Infra.ProjectKind.INTERNAL_FLEXT,
         )
 
@@ -119,7 +124,7 @@ class TestsFlextInfraDetectedProjectKind:
                 ("remote", "add", name, f"https://github.example/{owner}/project.git"),
             )
         tm.that(
-            tm.ok(u.Infra.load_codegen_inputs(tmp_path)).kind,
+            u.Infra.detected_project_kind(tmp_path),
             eq=c.Infra.ProjectKind.THIRD_PARTY_FORK,
         )
 
@@ -194,8 +199,7 @@ class TestsFlextInfraDetectedProjectKind:
                     tm.fail(captured, has=f"repository.{policy_key}")
                     tm.fail(policy, has=f"repository.{policy_key}")
                 else:
-                    tm.that(tm.ok(ordinary).kind, eq=kind)
-                    tm.that(tm.ok(captured).kind, eq=kind)
+                    tm.that(tm.ok(captured).spec, eq=tm.ok(ordinary).spec)
                     tm.that(tm.ok(policy), eq=tm.ok(ordinary).spec)
         if kind is c.Infra.ProjectKind.THIRD_PARTY_FORK:
             with FlextInfraTestRunner.nodes.raises(
@@ -266,7 +270,7 @@ class TestsFlextInfraDetectedProjectKind:
             },
         )
         tm.that(
-            tm.ok(u.Infra.load_codegen_inputs(tmp_path)).kind,
+            u.Infra.detected_project_kind(tmp_path),
             eq=c.Infra.ProjectKind.INTERNAL_FLEXT,
         )
         before, content = path.stat(), path.read_bytes()
