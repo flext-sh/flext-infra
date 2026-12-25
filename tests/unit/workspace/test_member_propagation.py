@@ -336,8 +336,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
         consumer_root = tmp_path / "consumer"
         consumer_root.mkdir()
         (consumer_root / "Makefile").write_text(
-            "gen check:\n"
-            "\tprintf '%s\\n' \"$@\" >> ran.txt\n",
+            "check:\n\tprintf '%s\\n' \"$@\" >> ran.txt\n",
             encoding="utf-8",
         )
         # The fixture Git owner seeds the origin a published consumer carries.
@@ -364,10 +363,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
                 "show",
                 f"{c.Infra.PROPAGATION_BRANCH}:ran.txt",
             )
-            tm.that(
-                verbs_ran.splitlines(),
-                eq=[c.Infra.VERB_GEN, c.Infra.VERB_CHECK],
-            )
+            tm.that(verbs_ran.splitlines(), eq=[c.Infra.VERB_CHECK])
             recorded = gh_log.read_text(encoding="utf-8")
             tm.that(recorded.count("pr create"), eq=2)
             tm.that(recorded, has="pr create --base main --head")

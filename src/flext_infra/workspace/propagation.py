@@ -153,22 +153,18 @@ class FlextInfraWorkspacePropagation(s[bool]):
     def _settle_external_consumer(
         consumer: p.Infra.ExternalConsumerSpec,
     ) -> p.Result[bool]:
-        """Generate the consumer, then converge and validate it through ``check``.
+        """Converge and validate the consumer through its own ``check``.
 
-        Outside CI ``check`` applies the generation, repairs and formatting it
-        owns before it validates, so no separate repair verb exists.
+        Outside CI, where propagation runs, ``check`` applies generation, repairs
+        and formatting to a fixed point before it validates.
 
         Returns:
             The resulting ``p.Result[bool]``.
 
         """
-        for verb in (c.Infra.VERB_GEN, c.Infra.VERB_CHECK):
-            settled = u.Cli.run(
-                [c.Infra.MAKE, verb], m.Cli.RunRequest(cwd=consumer.root)
-            ).map(lambda _: True)
-            if settled.failure:
-                return r[bool].from_failure(settled)
-        return r[bool].ok(value=True)
+        return u.Cli.run(
+            [c.Infra.MAKE, c.Infra.VERB_CHECK], m.Cli.RunRequest(cwd=consumer.root)
+        ).map(lambda _: True)
 
     def _report_directory(self) -> p.Result[Path]:
         """Ensure and return the propagation report directory.
@@ -205,8 +201,8 @@ class FlextInfraWorkspacePropagation(s[bool]):
             body,
             f"# Propagate the workspace flext-infra to {consumer.name}\n\n"
             f"`make propagate` at `{workspace.repository.name}` {revision} "
-            "advanced this consumer's lane through its own canonical verbs "
-            f"({c.Infra.VERB_GEN}, {c.Infra.VERB_CHECK}). Nothing else changed.\n",
+            "advanced this consumer's lane through its own canonical "
+            f"`make {c.Infra.VERB_CHECK}`. Nothing else changed.\n",
         )
         return written.map(lambda _written: body)
 

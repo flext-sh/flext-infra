@@ -112,6 +112,35 @@ class TestsFlextInfraModTextGateEngine:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_rule_never_rewrites_a_generated_source_tree(mod_workspace: Path) -> None:
+        """A tool-generated module that a rule matches keeps its bytes."""
+        names = config.Infra.codegen.generated_sources
+        tm.that(names, empty=False)
+        package = next((mod_workspace / "src").iterdir())
+        generated = package / names[0] / "wire_pb2.py"
+        authored = package / "wire.py"
+        source = "legacy_value = 1\n"
+        for path in (generated, authored):
+            tm.ok(u.Cli.ensure_dir(path.parent))
+            tm.ok(u.Cli.atomic_write_text_file(path, source))
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                mod_workspace / c.Infra.CODEMOD_TEXT_RULES_RELPATH,
+                "rules:\n"
+                "  - id: rename-value\n"
+                "    include: ['src/**/*.py']\n"
+                "    find: 'legacy_value'\n"
+                "    replace: 'current_value'\n",
+            ),
+        )
+
+        tm.ok(FlextInfraModTextGateEngine.scan(mod_workspace, fix=True))
+
+        tm.that(authored.read_text(encoding="utf-8"), eq="current_value = 1\n")
+        tm.that(generated.read_text(encoding="utf-8"), eq=source)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_yaml_method_replacement_preserves_public_class_behavior(
         mod_workspace: Path,
     ) -> None:

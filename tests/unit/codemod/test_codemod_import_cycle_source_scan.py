@@ -240,8 +240,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
             path.write_text("value = 2\n", encoding="utf-8")
 
         target_paths = {
-            project / target
-            for target in u.Infra.governed_scan_targets(project)
+            project / target for target in u.Infra.governed_scan_targets(project)
         }
         discovered = set(
             u.Infra.discover_python_files(
