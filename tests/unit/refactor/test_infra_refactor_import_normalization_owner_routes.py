@@ -424,3 +424,37 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         normalized = cls._normalize(tmp_path, module, source)
 
         tm.that(normalized.count("import r"), eq=1)
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "source",
+        [
+            (
+                "import sys\n\nif sys.argv:\n    from repeated_pkg import r\n\n"
+                "from repeated_pkg import r\n\nvalue = r\n"
+            ),
+            (
+                "import sys\n\nif sys.argv:\n    from repeated_pkg import r\n"
+                "else:\n    from repeated_pkg import r\n\nvalue = r\n"
+            ),
+        ],
+        ids=["branch-then-module", "both-branches"],
+    )
+    def test_an_import_in_one_branch_never_replaces_another(
+        cls, tmp_path: Path, source: str
+    ) -> None:
+        """A name bound only on one path stays bound on the other one."""
+        package = u.Tests.src_package(
+            tmp_path,
+            "repeated_pkg",
+            pyproject="[project]\nname='repeated'\nversion='1.0.0'\n",
+        )
+        cls._lazy_init(package, {"r": "absent_dependency"})
+        module = package / "consumer.py"
+        module.write_text(source, encoding="utf-8")
+
+        normalized = u.Infra.normalize_import_source(
+            project_root=tmp_path, file_path=module, source=source
+        )
+
+        tm.that(tm.ok(normalized), eq=source)
