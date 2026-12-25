@@ -1,8 +1,9 @@
 """Gate admission under the execution budget (operator order 2026-12-10).
 
 Every case isolates the queue inside ``tmp_path`` (``XDG_STATE_HOME``), injects
-the host load through the real ``load_source`` setting and plants holders as ticket
-files whose liveness locks the test holds, so no host load decides a result.
+the kernel pressure through the real ``kernel_pressure_root`` setting and plants
+holders as ticket files whose liveness locks the test holds, so no real host pressure
+decides a result.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -80,8 +81,8 @@ def _finish_holder(
 def queue(tmp_path: Path) -> Generator[Path]:
     """Isolate the admission queue in ``tmp_path`` and declare an idle host.
 
-    The real ``load_source`` setting points at a file the test writes, and the
-    CI markers are cleared.
+    The real ``kernel_pressure_root`` setting points at files the test writes, and
+    the CI markers are cleared.
 
     Yields:
         The isolated queue directory.
@@ -89,7 +90,7 @@ def queue(tmp_path: Path) -> Generator[Path]:
     """
     state_home = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
     with _scoped_environment({
-        **TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, 0.0),
+        **TestsFlextInfraGateAdmissionHolder.declare_pressure(tmp_path, 0.0),
         "MISE_STATE_DIR": str(state_home / "mise"),
         "XDG_STATE_HOME": str(tmp_path / "state"),
         c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV: None,
@@ -124,10 +125,9 @@ def _start_ticks(pid: int) -> int:
     return int(stat.rpartition(")")[2].split()[c.Infra.PROC_STAT_START_INDEX])
 
 
-_HOT = 99.0
+_HOT = 100.0
 _IDLE = 0.0
 _WAIT_SECONDS = 1.0
-_RATIO_DIGITS = 6
 _CHILD_SECONDS = "15"
 _READY_SECONDS = 20.0
 _COUNTING_CHILD = (
@@ -346,11 +346,11 @@ class TestsFlextInfraGateAdmissionBudget:
     @staticmethod
     def _wait_for_slot(
         tmp_path: Path,
-        load: float,
+        pressure: float,
         gate: str = "check",
     ) -> None:
         """Queue one read-only gate behind the planted holders; return if admitted."""
-        TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, load)
+        TestsFlextInfraGateAdmissionHolder.declare_pressure(tmp_path, pressure)
         with u.Infra.gate_admitted(gate, tmp_path, None):
             return
 
@@ -358,7 +358,7 @@ class TestsFlextInfraGateAdmissionBudget:
     def _start_waiter(
         cls,
         tmp_path: Path,
-        load: float,
+        pressure: float,
         name: str = "waiter",
     ) -> tuple[p.Cli.ManagedProcess, Path]:
         """Queue one real holder that records its admission in ``<name>.started``.
@@ -372,7 +372,7 @@ class TestsFlextInfraGateAdmissionBudget:
             The running waiter and its admission marker path.
 
         """
-        TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, load)
+        TestsFlextInfraGateAdmissionHolder.declare_pressure(tmp_path, pressure)
         waiter = tm.ok(
             u.Cli.process_start(
                 [
@@ -398,16 +398,14 @@ class TestsFlextInfraGateAdmissionBudget:
     def test_a_hot_host_holds_a_batch_waiter_until_the_host_cools(
         tmp_path: Path,
     ) -> None:
-        """Load per host CPU above the ceiling holds a waiter even with no holder."""
-        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
-        ceiling = budget.load_per_cpu_ceiling
+        """Pressure above a ceiling holds a waiter even with no holder."""
         waiter, started = TestsFlextInfraGateAdmissionBudget._start_waiter(
-            tmp_path, ceiling + _HOT
+            tmp_path, _HOT
         )
         tm.that(u.Infra.gate_admission_hot(tmp_path) is not None, eq=True)
         time.sleep(_WAIT_SECONDS)
         tm.that(started.exists(), eq=False)
-        TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, _IDLE)
+        TestsFlextInfraGateAdmissionHolder.declare_pressure(tmp_path, _IDLE)
         tm.that(u.Infra.gate_admission_hot(tmp_path), eq=None)
         TestsFlextInfraGateAdmissionBudget._await_file(started)
         _release_holder(tmp_path, "waiter")
@@ -415,11 +413,9 @@ class TestsFlextInfraGateAdmissionBudget:
 
     @staticmethod
     def test_idle_progress_requires_current_normal_pressure(tmp_path: Path) -> None:
-        """Authorize one idle start under load only with current normal pressure."""
+        """Authorize one idle start on a hot host only with current normal pressure."""
         snapshot = tmp_path / "pressure.json"
-        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
-        hot = budget.load_per_cpu_ceiling + _HOT
-        TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, hot)
+        TestsFlextInfraGateAdmissionHolder.declare_pressure(tmp_path, _HOT)
         with _scoped_environment({
             c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV: str(snapshot)
         }):
@@ -447,48 +443,42 @@ class TestsFlextInfraGateAdmissionBudget:
                     u.Infra.gate_admission_hot(tmp_path, idle=True) is None,
                     eq=level == "normal" and offset == 0,
                 )
-            TestsFlextInfraGateAdmissionBudget._wait_for_slot(tmp_path, hot)
+            TestsFlextInfraGateAdmissionBudget._wait_for_slot(tmp_path, _HOT)
 
     @staticmethod
     def test_the_pre_commit_hook_is_admitted_on_a_hot_host(
         tmp_path: Path,
     ) -> None:
         """The projected pre-commit stage skips the hot check."""
-        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
-        hot = budget.load_per_cpu_ceiling + _HOT
         wait = TestsFlextInfraGateAdmissionBudget._wait_for_slot
         for gate in ("check", "tests"):
             with _scoped_environment({
                 c.Infra.GATE_REPEAT_HOOK_STAGE_ENV: c.Infra.SETUP_PRE_COMMIT_STAGE
             }):
-                wait(tmp_path, hot, gate=gate)
+                wait(tmp_path, _HOT, gate=gate)
 
     @staticmethod
-    def test_load_per_cpu_divides_by_the_host_cpus(tmp_path: Path) -> None:
-        """A process limited to one CPU still reports the load per host CPU."""
-        declared = 0.5
-        environment = {
-            **TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, declared),
-            "PYTHON_CPU_COUNT": "1",
-        }
-        child = tm.ok(
-            u.Cli.process_start(
-                [
-                    sys.executable,
-                    "-m",
-                    "tests.fixtures.gate_admission_holder",
-                    "ratio",
-                    str(tmp_path),
-                    TestsFlextInfraGateAdmissionHolder.Mode.LOAD_RATIO.value,
-                    "0",
-                ],
-                cwd=Path.cwd(),
-                options=m.Cli.ProcessOptions(env=environment),
-            )
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("cpu", "disk", "reason"),
+        [
+            (0.0, 0.0, None),
+            (1.0, 0.0, "host cpu pressure"),
+            (0.0, 1.0, "host io pressure"),
+        ],
+    )
+    def test_cpu_or_disk_pressure_alone_makes_the_host_hot(
+        tmp_path: Path, cpu: float, disk: float, reason: str | None
+    ) -> None:
+        """At both ceilings the host is not hot; above either one it is."""
+        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
+        TestsFlextInfraGateAdmissionHolder.declare_pressure(
+            tmp_path,
+            budget.cpu_pressure_ceiling + cpu,
+            budget.io_pressure_ceiling + disk,
         )
-        tm.that(tm.ok(child.wait(timeout=_READY_SECONDS)), eq=0)
-        measured = float((tmp_path / "ratio.ratio").read_text(encoding="utf-8"))
-        tm.that(round(measured, _RATIO_DIGITS), eq=declared)
+        hot = u.Infra.gate_admission_hot(tmp_path)
+        tm.that((hot or "").startswith(reason or ""), eq=True)
+        tm.that(hot is None, eq=reason is None)
 
     @staticmethod
     def test_a_high_pressure_snapshot_makes_the_host_hot(
@@ -526,7 +516,7 @@ class TestsFlextInfraGateAdmissionBudget:
 
     @classmethod
     def test_one_run_per_host(cls, queue: Path, tmp_path: Path) -> None:
-        """A live holder blocks a waiter, whatever the load, until it leaves."""
+        """A live holder blocks a waiter, whatever the pressure, until it leaves."""
         cls._wait_for_slot(tmp_path, _IDLE)
         _, lock = cls._plant_holder(queue, 1, pid=os.getpid())
         waiter, started = cls._start_waiter(tmp_path, _IDLE)
@@ -906,9 +896,7 @@ class TestsFlextInfraGateAdmissionClasses:
     ) -> None:
         """Hot-host pressure and full batch slots leave the projected hook eligible."""
         infra = FlextInfraConfig.fetch_global().Infra
-        TestsFlextInfraGateAdmissionHolder.declare_load(
-            tmp_path, infra.execution_budget.load_per_cpu_ceiling + _HOT
-        )
+        TestsFlextInfraGateAdmissionHolder.declare_pressure(tmp_path, _HOT)
         tm.that(u.Infra.gate_admission_hot(queue) is not None, eq=True)
         spec = infra.gate_admission
         locks = cls._fill(queue, spec.capacity, c.Infra.VERB_CHECK_FULL)
@@ -939,9 +927,7 @@ class TestsFlextInfraGateAdmissionClasses:
             f"    assert {c.Infra.GATE_ADMISSION_TICKET_ENV!r} not in os.environ\n",
             encoding="utf-8",
         )
-        TestsFlextInfraGateAdmissionHolder.declare_load(
-            tmp_path, infra.execution_budget.load_per_cpu_ceiling + _HOT
-        )
+        TestsFlextInfraGateAdmissionHolder.declare_pressure(tmp_path, _HOT)
         spec = infra.gate_admission
         locks = cls._fill(queue, spec.capacity, c.Infra.VERB_CHECK_FULL)
         try:
@@ -1061,8 +1047,7 @@ class TestsFlextInfraGateAdmissionClasses:
     def test_a_running_commit_never_starves_batch_work_on_a_hot_host(
         cls, queue: Path, tmp_path: Path
     ) -> None:
-        """Under load and normal pressure, one batch run starts beside a commit."""
-        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
+        """On a hot host with normal pressure, one batch run starts beside a commit."""
         snapshot = tmp_path / "pressure.json"
         snapshot.write_text(
             json.dumps({
@@ -1080,9 +1065,7 @@ class TestsFlextInfraGateAdmissionClasses:
                 **_hook_marker(None),
                 c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV: str(snapshot),
             }):
-                TestsFlextInfraGateAdmissionHolder.declare_load(
-                    tmp_path, budget.load_per_cpu_ceiling + _HOT
-                )
+                TestsFlextInfraGateAdmissionHolder.declare_pressure(tmp_path, _HOT)
                 tm.that(
                     cls._admit(tmp_path, c.Infra.VERB_CHECK),
                     eq=c.Infra.VERB_CHECK,
@@ -1131,6 +1114,40 @@ class TestsFlextInfraGateAdmissionClasses:
             })
 
 
+class TestsFlextInfraGateAdmissionStateRoot:
+    """The Python and Make readers resolve one state root (flext-yphfx)."""
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("declared", "expected"),
+        [
+            ("/flext state", Path("/flext state")),
+            ("relative", Path.home() / ".local" / "state"),
+            ("", Path.home() / ".local" / "state"),
+        ],
+        ids=["absolute", "relative", "empty"],
+    )
+    def test_make_and_the_queue_share_the_platform_state_root(
+        declared: str, expected: Path
+    ) -> None:
+        """A relative ``XDG_STATE_HOME`` is invalid, so both fall back to HOME."""
+        environment = {"XDG_STATE_HOME": declared}
+        project = tm.not_none(u.Infra.project_root(Path(__file__)))
+        database = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "--print-data-base", "--dry-run", "help"],
+                cwd=project,
+                env=environment,
+            )
+        )
+        tm.that(database.stdout.splitlines(), has=f"FLEXT_STATE_HOME := {expected}")
+        with _scoped_environment(environment):
+            tm.that(
+                u.Infra.gate_admission_root(),
+                eq=expected.joinpath(*c.Infra.GATE_ADMISSION_STATE_PARTS),
+            )
+
+
 @FlextInfraTestRunner.nodes.mark.usefixtures("queue")
 class TestsFlextInfraGateAdmissionPressureAbsence:
     """Prove ADR-032 amendment 2026-12-12: who consults the pressure snapshot."""
@@ -1159,6 +1176,34 @@ class TestsFlextInfraGateAdmissionPressureAbsence:
         """
         declared = FlextInfraConfig.fetch_global().Infra.codegen.make.admission
         return tmp_path / "state" / declared.pressure_file
+
+    @staticmethod
+    def test_a_host_without_kernel_pressure_fails_loud(tmp_path: Path) -> None:
+        """An unreadable measure is never taken for an idle host."""
+        TestsFlextInfraGateAdmissionHolder.declare_pressure(tmp_path, _IDLE)
+        (tmp_path / "kernel-pressure" / "io").unlink()
+        with FlextInfraTestRunner.nodes.raises(FileNotFoundError):
+            u.Infra.gate_admission_hot(tmp_path)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "content",
+        [
+            "",
+            "0.50 0.40 0.30 1/1 1\n",
+            "some avg10=nan avg60=0.00\n",
+            "full avg10=0.00 avg60=0.00\n",
+        ],
+    )
+    def test_a_malformed_kernel_pressure_fails_loud(
+        tmp_path: Path, content: str
+    ) -> None:
+        """A file in another format names itself and never reads as idle."""
+        TestsFlextInfraGateAdmissionHolder.declare_pressure(tmp_path, _IDLE)
+        pressure = tmp_path / "kernel-pressure" / "io"
+        pressure.write_text(content, encoding="utf-8")
+        with FlextInfraTestRunner.nodes.raises(ValueError, match=str(pressure)):
+            u.Infra.gate_admission_hot(tmp_path)
 
     @classmethod
     def test_a_managed_host_warns_once_without_a_traceback(
@@ -1203,7 +1248,7 @@ class TestsFlextInfraGateAdmissionPressureAbsence:
             override = {c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV: str(snapshot)}
             with _scoped_environment(override):
                 tm.that(u.Infra.gate_admission_hot(queue), eq="host pressure critical")
-            TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, _HOT)
+            TestsFlextInfraGateAdmissionHolder.declare_pressure(tmp_path, _HOT)
             tm.that(u.Infra.gate_admission_hot(queue) is not None, eq=True)
         captured = capfd.readouterr()
         tm.that("host pressure snapshot" in captured.out + captured.err, eq=False)

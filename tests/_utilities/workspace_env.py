@@ -60,7 +60,7 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
             The Make profile derived from the repository itself.
 
         """
-        mode = tm.ok(FlextInfraWorkspaceDetector().detect(root))
+        mode = tm.ok(FlextInfraWorkspaceDetector(repository_root=root).execute())
         by_mode: MutableMapping[c.Infra.MakeProfile, c.Infra.MakeProfile] = {
             c.Infra.MakeProfile.WORKSPACE: c.Infra.MakeProfile.WORKSPACE,
             c.Infra.MakeProfile.STANDALONE: c.Infra.MakeProfile.STANDALONE,

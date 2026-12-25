@@ -16,7 +16,6 @@ from typing import Literal, cast
 from flext_infra import c, m, p, r, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from flext_infra.codegen._conform import FlextInfraCodegenConformScaffoldPlan
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
@@ -516,7 +515,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             return result_type.ok(cached)
         workspace = self.state.initial_workspace
         if workspace is None:
-            workspace_result = FlextInfraWorkspaceDetector.load_workspace_spec(
+            workspace_result = u.Infra.load_workspace_spec(
                 root,
                 inputs=inputs,
                 allow_unprovisioned_members=(
@@ -531,7 +530,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             self.state.initial_workspace is None
             and request.what not in c.Infra.DECLARED_TARGET_SURFACES
         ):
-            current_target_result = FlextInfraWorkspaceDetector.conform_target(
+            current_target_result = u.Infra.conform_target(
                 root,
                 workspace,
                 inputs=inputs,
@@ -543,9 +542,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             )
             current_repository = current_target.repository
         else:
-            rendered = FlextInfraWorkspaceDetector.conform_repository(
-                root, current_repository
-            )
+            rendered = u.Infra.conform_repository(root, current_repository)
             if rendered.failure:
                 return result_type.from_failure(rendered)
             current_target = m.Infra.RepositoryConformTarget.model_validate({
@@ -1431,7 +1428,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         if local.failure:
             return result_type.from_failure(local)
         local_workspace = local.value
-        target_result = FlextInfraWorkspaceDetector.conform_target(
+        target_result = u.Infra.conform_target(
             repository_root,
             local_workspace,
             inputs=inputs,
@@ -1468,10 +1465,9 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
 
         """
         result_type = r[m.Infra.WorkspaceSpec]
-        detector = FlextInfraWorkspaceDetector
         members: list[p.Infra.RepositoryRef] = []
         for member in workspace.subprojects:
-            rendered = detector.conform_repository(root / member.path, member)
+            rendered = u.Infra.conform_repository(root / member.path, member)
             if rendered.failure:
                 return result_type.from_failure(rendered)
             members.append(rendered.value)
@@ -1535,7 +1531,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             The resulting ``p.Result[p.Infra.WorkspaceSpec]``.
 
         """
-        declared_member = FlextInfraWorkspaceDetector.load_workspace_spec(
+        declared_member = u.Infra.load_workspace_spec(
             repository_root,
             inputs=inputs,
         )

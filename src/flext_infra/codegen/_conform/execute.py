@@ -17,10 +17,7 @@ from typing_extensions import TypeForm
 
 from flext_infra import c, m, p, r, settings, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformPlan
-from flext_infra.workspace import (
-    FlextInfraWorkspaceDetector,
-    FlextInfraWorkspaceSetupIntegration,
-)
+from flext_infra.workspace import FlextInfraWorkspaceSetupIntegration
 
 
 class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
@@ -63,9 +60,7 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             inputs = u.Infra.load_codegen_inputs(root)
             if inputs.failure:
                 return r[FlextInfraCodegenConformExecute].from_failure(inputs)
-            observed = FlextInfraWorkspaceDetector.load_workspace_spec(
-                root, inputs=inputs.value
-            )
+            observed = u.Infra.load_workspace_spec(root, inputs=inputs.value)
             if observed.failure:
                 return r[FlextInfraCodegenConformExecute].from_failure(observed)
             state.initial_workspace = observed.value
