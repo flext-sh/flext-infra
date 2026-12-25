@@ -546,7 +546,13 @@ class TestsFlextInfraApplyRenames:
                                         " native receivers together"
                                     ),
                                 ),
-                            )
+                            ),
+                            # A receiver outside the root joins by declaration.
+                            consumer_roots=tuple(
+                                project
+                                for project in projects
+                                if not project.is_relative_to(root)
+                            ),
                         ),
                     )
                 )
@@ -1167,8 +1173,7 @@ class TestsFlextInfraApplyRenames:
         authored = {
             path: path.read_bytes()
             for path in mod_workspace.rglob("*")
-            if path.is_file()
-            and path.suffix in {".py", ".md"}
+            if path.is_file() and path.suffix in {".py", ".md"}
         }
         script = (
             "import sys\nfrom pathlib import Path\n"
