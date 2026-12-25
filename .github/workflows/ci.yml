@@ -430,7 +430,7 @@ jobs:
             tests/unit/workspace/test_environment_provenance.py::TestsFlextInfraWorkspaceEnvironmentProvenance::test_toolchain_identity_observes_native_installation_provenance
             tests/unit/workspace/test_environment_provenance.py::TestsFlextInfraWorkspaceEnvironmentProvenance::test_toolchain_identity_excludes_editable_checkout_paths
             tests/unit/validate/pytest_runner_coverage_tests.py
-            tests/unit/validate/pytest_worker_ceiling_tests.py::TestsFlextInfraPytestWorkerCeiling::test_project_budget_respects_declared_and_machine_capacity
+            tests/unit/validate/pytest_worker_ceiling_tests.py::TestsFlextInfraPytestWorkerCeiling::test_project_without_overlay_receives_the_default
             tests/unit/codemod/test_engine_parity.py
             tests/unit/check/enforcement_catalog_gate_tests.py::TestsFlextInfraEnforcementCatalogGate::test_packaged_owners_derive_a_valid_catalog
         run: |
