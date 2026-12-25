@@ -311,9 +311,11 @@ class FlextInfraValidateFreshImport(s[bool]):
                     owners=owners,
                     families=families,
                     prefix=c.Infra.PKG_PREFIX_UNDERSCORE,
+                    pending=letter in c.Infra.FRESH_IMPORT_PENDING_FACADES,
                     warning=c.Infra.FRESH_IMPORT_WARNING,
                 ),
                 runner | c.Infra.FRESH_IMPORT_LETTER_FORBIDDEN.get(letter, nothing),
+                c.Infra.FRESH_IMPORT_PENDING_LIBRARIES.get(letter, nothing),
             )
             for letter, owners in letter_owners.items()
         ]
@@ -336,6 +338,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                     module=module, objects=sorted(objects)
                 ),
                 nothing if host else runner,
+                c.Infra.FRESH_IMPORT_PENDING_ENTRY_LIBRARIES,
             )
             for (module, host), objects in sorted(opened.items())
         )
@@ -347,14 +350,15 @@ class FlextInfraValidateFreshImport(s[bool]):
                     load=load,
                     package=package,
                     prefix=c.Infra.PKG_PREFIX_UNDERSCORE,
-                    forbidden=forbidden,
+                    forbidden=forbidden - pending,
+                    pending=forbidden & pending,
                     subject=subject,
                     max_modules=config.Infra.codegen.fresh_import_max_modules,
                     limits=limits.get(subject, {}),
                     warning=c.Infra.FRESH_IMPORT_WARNING,
                 ),
             )
-            for subject, host, load, forbidden in surfaces
+            for subject, host, load, forbidden, pending in surfaces
         )
 
     @staticmethod

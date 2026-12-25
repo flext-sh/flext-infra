@@ -7,14 +7,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from importlib import metadata
-from typing import TYPE_CHECKING
 
 import pytest
 
-from tests import infra, t, u
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from tests import p, t
 
 _DECLARED = "a" * 40
 _REQUIREMENT = f"rope @ git+https://example.invalid/rope.git@{_DECLARED}"
@@ -28,15 +24,9 @@ class _Distribution:
         return self._provenance
 
 
+@pytest.mark.usefixtures("rope_runtime")
 class TestsFlextInfraRopeDeclaredRevision:
     """A stale Rope override fails with a typed, actionable error."""
-
-    @staticmethod
-    def _guard(tmp_path: Path) -> type:
-        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
-        u.Tests.initialize_git_repo(root)
-        with infra.rope_workspace(root) as workspace:
-            return type(workspace.rope_project)
 
     @staticmethod
     def _patch(monkeypatch: t.Tests.MonkeyPatch, provenance: str | None) -> None:
@@ -60,10 +50,13 @@ class TestsFlextInfraRopeDeclaredRevision:
         ids=["without-requested-revision", "another-branch"],
     )
     def test_stale_revision_names_the_bootstrap(
-        self, tmp_path: Path, monkeypatch: t.Tests.MonkeyPatch, provenance: str
+        self,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        monkeypatch: t.Tests.MonkeyPatch,
+        provenance: str,
     ) -> None:
         """A commit or branch other than the declared one names the bootstrap."""
-        guard = self._guard(tmp_path)
+        guard: type = type(rope_workspace.rope_project)
         self._patch(monkeypatch, provenance)
         guard.require_declared_rope.cache_clear()
         try:
@@ -85,12 +78,12 @@ class TestsFlextInfraRopeDeclaredRevision:
     )
     def test_declared_or_unversioned_rope_is_accepted(
         self,
-        tmp_path: Path,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
         monkeypatch: t.Tests.MonkeyPatch,
         provenance: str | None,
     ) -> None:
         """The declared revision, or a Rope without VCS provenance, passes."""
-        guard = self._guard(tmp_path)
+        guard: type = type(rope_workspace.rope_project)
         self._patch(monkeypatch, provenance)
         guard.require_declared_rope.cache_clear()
         try:

@@ -12,6 +12,7 @@ from io import StringIO
 from pathlib import Path
 
 from flext_cli import u
+from rope.base.pycore import PyCore
 from typing_extensions import TypeForm
 
 from flext_infra import c, config, m, p, t
@@ -402,7 +403,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
             The native core retained by the project.
 
         """
-        return u.type_adapter(TypeForm(t.Port[t.Infra.RopeNativeCore])).validate_python(
+        return u.type_adapter(TypeForm(t.Port[PyCore])).validate_python(
             project.get_pycore(), strict=True
         )
 

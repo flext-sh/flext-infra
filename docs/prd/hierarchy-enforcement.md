@@ -14,7 +14,7 @@
   [ADR-005 §6](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/005-config-settings-constants-templates-schemas-ssot.md#6-enforcement-is-declarative-data-over-a-rope-semantic-engine),
   [ADR-010 §3a](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/010-unified-project-standardization-via-codegen.md#3a-namespaced-runtime-directories-via-settings),
   [ADR-014](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/014-family-part-shape-rope-codemod-rules.md),
-  [ADR-018](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/018-generator-declarations.md#dynamic-resolution-on-use-restored-2026-12-22),
+  [ADR-018](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/018-generator-declarations.md),
   [ADR-028](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md)
   (Decisions 10 and 16); agents ADR-0044
 
@@ -41,11 +41,12 @@
 The facades and the `__init__` files are generated, but nothing refuses a consumer that
 writes again what a library below already owns. A consumer can keep its own names for
 the XDG variables, its own placeholder engine and its own home paths, and `make check`
-accepts them. The generator also still has to connect each facade to loading on use.
+accepts them.
 
 ## Goals
 
-- A generated facade inherits the libraries below it and loads on use, as ADR-018 says.
+- A generated facade inherits the libraries below it through the native MRO (operator
+  decision 2026-12-24).
 - `make check` fails when a project duplicates what a library below owns, and says what
   to use instead.
 
@@ -78,7 +79,7 @@ accepts them. The generator also still has to connect each facade to loading on 
 | R-004 | Must     | The generator checks the bases: a consumer facade inherits the facade of every `flext-*` package it depends on in `pyproject.toml`, and shadows no attribute of an upstream namespace; the check uses `PythonModuleFacts.classes`                                                                                                                                                                                                                   | MVP   |
 | R-005 | Must     | A facade uses no metaclass, proxy, `__getattr__` or table of members. Heavy code stays in a subfolder, which a method of the direct part imports when it runs                                                                                                                                                                                                                                                                                       | MVP   |
 | R-006 | Must     | Rule `unused-parent` refuses a base whose package gives no name that the consumer reads                                                                                                                                                                                                                                                                                                                                                             | MVP   |
-| R-007 | Must     | A gate in a fresh process holds the package, each letter and each entry point below 200 modules of each FLEXT library, and finds a letter that loads a package below a family, loads a library its tier forbids, or is not the class of its facade module (ADR-028 Decision 16, R6); weight and libraries only warn until the facades fit, a letter that is not its class is refused; an excess is repaired by codemod, never by raising the budget | MVP   |
+| R-007 | Must     | A gate in a fresh process holds the package, each letter and each entry point below 200 modules of each FLEXT library, and finds a letter that loads a package below a family, loads a library its tier forbids, or is not the class of its facade module (ADR-028 Decision 16, R6); weight only warns until the facades fit; a forbidden library or another class is refused, except Pydantic in `u`, pytest in `u`, `s` or an entry point, and `d`, which warn until the codemod converts them; an excess is repaired by codemod, never by raising the budget | MVP   |
 | R-008 | Must     | Rules are data, in YAML or TOML under `config/`, not branches in code                                                                                                                                                                                                                                                                                                                                                                               | MVP   |
 | R-009 | Must     | The gate takes less than 2 s on the largest consumer and reuses the existing parse, one per module                                                                                                                                                                                                                                                                                                                                                  | MVP   |
 | R-010 | Must     | The only suppression is the authorized mechanism that already exists                                                                                                                                                                                                                                                                                                                                                                                | MVP   |
@@ -126,7 +127,7 @@ R-006 has no criterion yet, and neither have R-008 to R-010.
 | ----------------------------------------- | -------------: | ------------------------------------ | ------------------------ |
 | Duration of the gate on a consumer        |          < 2 s | duration of the gate in `make check` | the pull request         |
 | Findings in the three FLEXT base packages |              0 | the gate                             | the pull request         |
-| Modules opened by a facade                |          < 200 | `sys.modules` in a fresh process     | nested parts load on use |
+| Modules of one FLEXT library in a facade  |          < 200 | `sys.modules` in a fresh process     | nested parts load on use |
 
 ## User journey
 
