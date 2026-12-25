@@ -149,7 +149,9 @@ The approved native cutover retires copied Python setup helpers and their depend
 edges; it must not retain a generated admission resource as a cold-start prerequisite.
 Undeclared extra destinations and missing required outputs remain publication failures.
 
-A seed requires each seed that it composes and that the family stems do not supply.
+Adopting an existing package plans only its absent family files. The other package
+seeds arrive together, when the package has no `__init__.py`. A family facade
+therefore requires each part that it composes and that the family stems do not supply.
 The stems supply the base, config and settings parts. The `models.py` and
 `protocols.py` seeds also compose a ping part, so each one requires its own `ping.py`.
 A run plans a seed only when its file does not exist, and never replaces an authored

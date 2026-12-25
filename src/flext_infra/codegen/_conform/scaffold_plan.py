@@ -386,7 +386,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                     },
                 )
             planned.append(file_plan)
-        return self._artifact_dependency_plans(
+        return self.artifact_dependency_plans(
             render_inputs.codegen,
             render_inputs.target.root,
             planned,

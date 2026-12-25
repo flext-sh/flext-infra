@@ -369,6 +369,15 @@ class FlextInfraProtocolsCheck:
             ...
 
         @property
+        def repair(self) -> bool:
+            """Structural member projected from the owning model.
+
+            Whether the gates repair; a project where none applies then has nothing
+            to repair, while a verification stays incomplete.
+            """
+            ...
+
+        @property
         def pending_gates(self) -> Sequence[str]:
             """Requested gates whose project applicability is still pending."""
             ...

@@ -26,6 +26,60 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_only_a_cycle_of_the_requested_module_refuses_it(
+        cls, tmp_path: Path
+    ) -> None:
+        """A module answers for the cycle it belongs to, not for another one."""
+        project, package = cls._project(tmp_path)
+        source = '"""Cyclic."""\n\nimport demo_pkg.{0}\n\nVALUE = demo_pkg.{0}\n'
+        for name, other in (("alpha", "beta"), ("beta", "alpha")):
+            (package / f"{name}.py").write_text(
+                source.format(other), encoding=c.DEFAULT_ENCODING
+            )
+        plain = '"""Handler."""\n'
+
+        tm.ok(
+            u.Infra.normalize_import_source(
+                project_root=project, file_path=package / "handler.py", source=plain
+            ),
+            eq=plain,
+        )
+        refused = u.Infra.normalize_import_source(
+            project_root=project,
+            file_path=package / "alpha.py",
+            source=source.format("beta"),
+        )
+        tm.fail(refused, has=str(["demo_pkg.alpha", "demo_pkg.beta"]))
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_rewrite_that_closes_a_cycle_is_refused(cls, tmp_path: Path) -> None:
+        """The canonical import is refused when it makes the module cyclic."""
+        project, package = cls._project(tmp_path)
+        (package / "_models" / "record.py").write_text(
+            "class DemoRecord:\n    pass\n", encoding=c.DEFAULT_ENCODING
+        )
+        publisher = package / "_models" / c.Infra.INIT_PY
+        publisher.write_text(
+            f"{publisher.read_text(encoding=c.DEFAULT_ENCODING)}\n"
+            "import demo_pkg.handler\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        source = (
+            '"""Handler."""\n\nfrom demo_pkg._models.record import DemoRecord\n\n'
+            "VALUE = DemoRecord\n"
+        )
+        handler = package / "handler.py"
+        handler.write_text(source, encoding=c.DEFAULT_ENCODING)
+
+        refused = u.Infra.normalize_import_source(
+            project_root=project, file_path=handler, source=source
+        )
+
+        tm.fail(refused, has=str(["demo_pkg._models", "demo_pkg.handler"]))
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_plan_reads_only_the_captured_source_population(
         cls,
         tmp_path: Path,
