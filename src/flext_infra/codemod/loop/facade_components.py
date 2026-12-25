@@ -40,8 +40,8 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Plan domain owners, model nesting, then the consumers they compose.
 
-        A utility domain that no call can publish never stops the others: their
-        plans come first, and the plan fails once nothing else is pending.
+        A utility domain that no call can publish never stops the others: the
+        run names it and plans them, and fails once nothing else is pending.
 
         Returns:
             The planned file plans, the first planning failure, or every
@@ -123,6 +123,8 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
         )
         if refused and not pending:
             return result_type.fail("\n".join(refused))
+        for refusal in refused:
+            u.Cli.warning(refusal)
         return result_type.ok(pending)
 
     @classmethod

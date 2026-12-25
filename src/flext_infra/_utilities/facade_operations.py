@@ -15,10 +15,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence, Set as AbstractSet
+from contextlib import suppress
 from inspect import cleandoc
 from pathlib import Path
 from textwrap import indent
 from typing import ClassVar, Literal
+
+from rope.base import ast
 
 from flext_infra import c, m, p, r
 from flext_infra._utilities import (
@@ -50,12 +53,6 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         "override",
         "staticmethod",
     })
-    # A private name asked of an object by its name, unless of a receiver.
-    _QUOTED: ClassVar[re.Pattern[str]] = re.compile(
-        r"""attr(?:getter\(|\(\s*(?!(?:cls|self)\s*,)"""
-        rf"""{FlextInfraUtilitiesFacadeComponents.FIRST_ARGUMENT},)"""
-        r"""\s*(["'])(_[A-Za-z]\w*)\1"""
-    )
     _COMMENT: ClassVar[re.Pattern[str]] = re.compile(
         r"""[ \t]*#[^\n]*|("{3}.*?(?<!\\)"{3}|'{3}.*?(?<!\\)'{3}"""
         r"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')""",
@@ -931,11 +928,11 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         first parameter of its method.
 
         Returns:
-            True for a class that has the member and not the subfacade. A variable
-            may hold either.
+            True for a class that has the member and not the subfacade. A variable,
+            an attribute or a name bound in a class body may hold either.
 
         """
-        receiver = re.search(r"(\w+)\s*\.\s*$", reader.source_code[:place])
+        receiver = re.search(r"(?<![\w.])(\w+)\s*\.\s*$", reader.source_code[:place])
         if receiver is None:
             return False
         name = receiver[1]
@@ -952,6 +949,12 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         scope: p.Infra.RopeScope | None = reader.get_scope().get_inner_scope_for_line(
             reader.lines.get_line_number(place)
         )
+        if (
+            scope is not None
+            and scope.get_kind() == "Class"
+            and name in scope.get_names()
+        ):
+            return False
         while scope is not None and (
             scope.get_kind() not in {"Function", "Module"}
             or name not in scope.get_names()
@@ -975,6 +978,29 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             and klass is not owner
             and owner not in klass.get_mro()
         )
+
+    @classmethod
+    def _quoted_readers(
+        cls, project: p.Infra.RopeProject, owner: p.Infra.RopeSourceClass
+    ) -> Mapping[str, str]:
+        """Find who asks an object for a private member of the class by its name.
+
+        Returns:
+            Where the first read of each name stands.
+
+        """
+        private = {name for name in owner.get_attributes() if name.startswith("_")}
+        found: dict[str, str] = {}
+        for resource in project.get_python_files():
+            text = project.source_text(Path(resource.real_path))
+            if private.isdisjoint(cls._QUOTED.findall(text)):
+                continue
+            module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                project.get_pymodule(resource)
+            )
+            for name, line in cls._named_reads(module):
+                found.setdefault(name, f"from {resource.path}:{line}")
+        return found
 
     @classmethod
     def _unanswered(
@@ -1011,15 +1037,12 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         added = r"\s*\.\s*(?:cache_\w+|__wrapped__)"
         read = re.compile(rf"\.\s*(\w+)(?=({added})?)")
         spelled: dict[tuple[str, bool], list[p.Infra.RopeFile]] = {}
-        quoted: dict[str, str] = {}
         for resource in project.get_python_files():
             text = project.source_text(Path(resource.real_path))
             for name, extra in set(read.findall(text)):
                 for cached in {False, bool(extra)}:
                     spelled.setdefault((name, cached), []).append(resource)
-            for found in cls._QUOTED.finditer(text):
-                line = text.count("\n", 0, found.start()) + 1
-                quoted.setdefault(found[2], f"from {resource.path}:{line}")
+        quoted = cls._quoted_readers(project, owner)
         for name, binding in sorted(owner.get_attributes().items()):
             origin, line = binding.get_definition_location()
             resource = None if origin is None else origin.get_resource()
@@ -1493,34 +1516,51 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
 
     @classmethod
     def _quoted_names(
-        cls,
-        module: p.Infra.RopeSourceModule,
-        function: p.Infra.RopeSourceFunction,
-        region: tuple[int, int],
+        cls, module: p.Infra.RopeSourceModule, function: p.Infra.RopeSourceFunction
     ) -> AbstractSet[str]:
         """Name what a signature reads inside a quoted annotation.
 
-        A default and a literal type hold text, never a name.
+        A string is text inside a literal type or the metadata of an annotated one,
+        and when it is no expression. The names around it are read all the same.
 
         Returns:
-            Each word of every other string.
+            Each name of every other string.
 
         """
-        offset = FlextInfraUtilitiesRopeRuntimeModules.source_offset
-        source = module.source_code
-        text = source[region[0] : region[1]]
-        for value in function.get_parameter_defaults().values():
-            first = offset(source, value) - region[0]
-            last = offset(source, value, end=True) - region[0]
-            text = f"{text[:first]}{' ' * (last - first)}{text[last:]}"
-        text = re.sub(r"\bLiteral\s*\[[^\]]*\]", "", text)
-        # Two words side by side are prose, such as the metadata of an annotation.
-        return frozenset(
-            word
-            for found in cls._COMMENT.finditer(text)
-            if found[1] and not re.search(r"\w\s+\w", found[1])
-            for word in re.findall(r"\w+", found[1])
-        )
+        typed = cls._imported_names(module)
+        node = function.get_ast()
+        pending: list[tuple[ast.AST | None, bool]] = [
+            (node.returns, False),
+            *((item, False) for item in node.type_params),
+            *(
+                (item.annotation, False)
+                for item in ast.walk(node.args)
+                if isinstance(item, ast.arg)
+            ),
+        ]
+        found: set[str] = set()
+        plain: set[ast.AST] = set()
+        while pending:
+            item, quoted = pending.pop()
+            if item is None:
+                continue
+            children = list(ast.iter_child_nodes(item))
+            if item in plain:
+                plain.update(children)
+            elif isinstance(item, ast.Constant) and isinstance(item.value, str):
+                with suppress(SyntaxError):
+                    pending.append((ast.parse(item.value.strip(), mode="eval"), True))
+            if isinstance(item, ast.Name) and quoted:
+                found.add(item.id)
+            if isinstance(item, ast.Subscript):
+                form = ast.unparse(item.value).rpartition(".")[2]
+                form = typed.get(form, form)
+                if form == "Literal":
+                    plain.add(item.slice)
+                elif form == "Annotated" and isinstance(item.slice, ast.Tuple):
+                    plain.update(item.slice.elts[1:])
+            pending.extend((child, quoted) for child in children)
+        return frozenset(found)
 
     @staticmethod
     def _bound_imports(
@@ -1591,7 +1631,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                 first <= reference.start < last for first, last in omitted
             )
 
-        quoted = cls._quoted_names(module, function, region)
+        quoted = cls._quoted_names(module, function)
         read = {
             name
             for name in scope.get_names().keys() - (builtin - rebound)

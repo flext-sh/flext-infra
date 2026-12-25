@@ -461,9 +461,10 @@ class FlextInfraModHandlers:
                 return outcome.ok(value=True)
             if not passes:
                 action = "retains" if convergence.apply else "proposes"
+                paths = "\n".join(map(str, changes.value))
                 return outcome.fail(
                     f"mod: selected {owner} {action} {len(changes.value)} "
-                    f"file change(s) including {changes.value[0]}"
+                    f"file change(s):\n{paths}"
                 )
             passes -= 1
             rope.refresh()

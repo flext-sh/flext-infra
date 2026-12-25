@@ -9,11 +9,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from tests import (
+    FlextInfraCliModProgress,
     FlextInfraCodemodLoopPhaseFacadeComponents,
     FlextInfraRopeWorkspace,
     FlextInfraTestRunner,
     c,
     e,
+    infra,
+    m,
     tm,
     u,
 )
@@ -21,7 +24,7 @@ from tests import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from tests import p
+    from tests import p, t
 
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
@@ -1002,6 +1005,15 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
             (
                 _WRITER.replace(
                     "import decimal\n",
+                    "import decimal\nfrom typing import Annotated\n\nLIMIT = 3\n",
+                ).replace(
+                    "(name: str)", '(name: "Annotated[str, decimal.Decimal(LIMIT)]")'
+                ),
+                r"reads \['LIMIT'\], which only its module binds",
+            ),
+            (
+                _WRITER.replace(
+                    "import decimal\n",
                     "import decimal\n",
                 ).replace("(name: str)", "(name: str = __name__)"),
                 r"reads \['__name__'\], which only its module binds",
@@ -1058,6 +1070,7 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
             "default-named-operation",
             "parameter-named-part",
             "nested-type",
+            "quoted-metadata",
             "module-name",
             "guarded-import",
             "two-submodules",
@@ -1067,17 +1080,21 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
     def test_a_refused_domain_inherits_while_the_others_publish_calls(
         self,
         tmp_path: Path,
+        capsys: t.Tests.CaptureFixture[str],
         source: str,
         reason: str,
     ) -> None:
-        """The next run fails at the operation, and nothing leaves the subfacade."""
+        """Both runs name the operation, and nothing leaves the subfacade."""
         root, family = self._refused_workspace(tmp_path, source)
+        refusal = rf"src/flext_sample/\S+\.py:\d+ .*{reason}.*; its domain still"
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
             tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        printed = capsys.readouterr()
+        tm.that(" ".join((printed.out + printed.err).split()), match=refusal)
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
             tm.fail(
                 FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope),
-                match=rf"src/flext_sample/\S+\.py:\d+ .*{reason}.*; its domain still",
+                match=refusal,
             )
         refused = (family / "sheet.py").read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(refused, has="SheetCounter, FlextSampleUtilitiesSheetWriter\n):\n")
@@ -1111,6 +1128,37 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
 
 class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
     """What an author may write, name around generated calls."""
+
+    def test_a_check_names_each_file_and_each_refusal(
+        self, tmp_path: Path, capsys: t.Tests.CaptureFixture[str]
+    ) -> None:
+        """One check tells what a run would write, and writes nothing."""
+        root, family = self._workspace(
+            tmp_path, writer=_READER_PART.format("getattr(cls, name)(name)")
+        )
+        tm.fail(
+            infra.mod(
+                m.Infra.ModCommand(
+                    repository_root=root,
+                    rule_id="callback:facade-components",
+                    check=True,
+                ),
+                FlextInfraCliModProgress(),
+            ),
+            has=[
+                "callback facade-components proposes",
+                str(family / "sheet.py"),
+                str(family / c.Infra.INIT_PY),
+            ],
+        )
+        printed = capsys.readouterr()
+        tm.that(
+            " ".join((printed.out + printed.err).split()),
+            has="reads the class itself, which the part alone",
+        )
+        tm.that(
+            (family / "sheet.py").read_text(encoding=c.DEFAULT_ENCODING), eq=_FACADE
+        )
 
     @FlextInfraTestRunner.nodes.mark.parametrize(
         "authored",
@@ -1315,6 +1363,161 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
         ):
             FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
 
+    @FlextInfraTestRunner.nodes.mark.parametrize("first", [True, False])
+    def test_a_class_listed_before_the_subfacade_overrides_its_part(
+        self, tmp_path: Path, *, first: bool
+    ) -> None:
+        """An heir that lists the class after the subfacade never read it."""
+        root, family = self._workspace(tmp_path, writer=_OWN_READER)
+        bases = ["FlextSampleMixin", "FlextSampleUtilitiesSheet"]
+        (family.parent / "heir.py").write_text(
+            _HEIR.replace(
+                "class FlextSampleHeir(FlextSampleUtilitiesSheet):",
+                "class FlextSampleMixin:",
+            )
+            + "\n\nclass FlextSampleHeir("
+            + ", ".join(bases if first else reversed(bases))
+            + '):\n    """Bring the text of another class."""\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            if first:
+                with FlextInfraTestRunner.nodes.raises(
+                    e.OperationError,
+                    match=r"heir\.py:\d+ .*never sees the '_sheet_text' of \w+Mixin",
+                ):
+                    FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
+            else:
+                tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+
+    def test_a_family_class_that_the_facade_leaves_out_overrides_its_part(
+        self, tmp_path: Path
+    ) -> None:
+        """Only the order that the family facade itself composes is no override."""
+        root, family = self._workspace(tmp_path, writer=_OWN_READER)
+        (family / "custom.py").write_text(
+            _HEIR.replace(
+                "from flext_sample._utilities.sheet import FlextSampleUtilitiesSheet\n",
+                "",
+            ).replace(
+                "FlextSampleHeir(FlextSampleUtilitiesSheet)",
+                "FlextSampleUtilitiesCustom",
+            ),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (family.parent / "app.py").write_text(
+            '"""App."""\n\n'
+            "from __future__ import annotations\n\n"
+            "from flext_sample._utilities.custom import FlextSampleUtilitiesCustom\n"
+            "from flext_sample.utilities import FlextSampleUtilities\n\n\n"
+            "class App(FlextSampleUtilitiesCustom, FlextSampleUtilities):\n"
+            '    """Bring the text of another class."""\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        with (
+            FlextInfraRopeWorkspace.open_workspace(root) as rope,
+            FlextInfraTestRunner.nodes.raises(
+                e.OperationError,
+                match=r"app\.py:\d+ .*never sees the '_sheet_text' of \w+Custom",
+            ),
+        ):
+            FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
+
+    def test_the_calls_to_an_inherited_part_override_nothing(
+        self, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
+    ) -> None:
+        """A heir of the subfacade is accepted when a part extends another."""
+        basis = _WRITER.replace("SheetWriter", "SheetBasis").replace(
+            "sheet_write", "sheet_basis"
+        )
+        root, family = self._workspace(
+            tmp_path,
+            basis=basis,
+            writer=_READER_PART
+            .format("cls.sheet_basis(name)")
+            .replace(
+                "    if TYPE_CHECKING:\n\n        @staticmethod\n"
+                "        def _sheet_text(name: str) -> str: ...\n\n",
+                "",
+            )
+            .replace(
+                "from typing import TYPE_CHECKING\n",
+                "from flext_sample._utilities._sheet.basis import"
+                " FlextSampleUtilitiesSheetBasis\n",
+            )
+            .replace("SheetWriter:", "SheetWriter(FlextSampleUtilitiesSheetBasis):"),
+        )
+        (family.parent / "heir.py").write_text(
+            _HEIR.replace("_sheet_text", "heir_text"), encoding=c.DEFAULT_ENCODING
+        )
+        for _run in range(2):
+            with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+                tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        native_consumer(
+            f"sys.path.insert(0, {str(family.parent.parent)!r})\n"
+            "from flext_sample.heir import FlextSampleHeir as H\n"
+            "assert (H.sheet_basis('1'), H.sheet_write('2')) == ('1', '2')\n",
+            cwd=root,
+        )
+
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("signature", "bound"),
+        [
+            (
+                '(name: str, kind: Literal["]"] | "FlextSampleUtilitiesSheetKind")',
+                {"FlextSampleUtilitiesSheetKind"},
+            ),
+            ('(name: str, kind: Annotated[str, "LIMIT"])', set()),
+            ('(name: str, kind: Choice["LIMIT"])', set()),
+            ("(name: str, kind: Annotated[str, Decimal(1)])", {"Decimal"}),
+            ('(name: str, kind: "Annotated[str, Decimal(1)]")', {"Decimal"}),
+            ("(name: str, kind: \"Annotated[str, 'LIMIT']\")", set()),
+            (
+                '(name: str, kind: "Literal[FlextSampleUtilitiesSheetKind.RED]")',
+                {"FlextSampleUtilitiesSheetKind"},
+            ),
+            (
+                '[T: "FlextSampleUtilitiesSheetKind"](name: str, kind: T)',
+                {"FlextSampleUtilitiesSheetKind"},
+            ),
+        ],
+        ids=[
+            "after-a-bracket",
+            "metadata",
+            "renamed-literal",
+            "metadata-call",
+            "quoted-metadata-call",
+            "quoted-metadata",
+            "quoted-literal",
+            "quoted-bound",
+        ],
+    )
+    def test_a_quoted_annotation_brings_only_the_names_it_reads(
+        self, tmp_path: Path, signature: str, bound: set[str]
+    ) -> None:
+        """Text beside a name in a signature is no name, and hides none."""
+        root, family = self._workspace(
+            tmp_path,
+            writer=_KIND_PART.replace(
+                "(name: str, kind: FlextSampleUtilitiesSheetKind)", signature
+            ).replace(
+                "import decimal\n",
+                "import decimal\nfrom decimal import Decimal\n"
+                "from typing import Annotated, Literal, Literal as Choice\n\n"
+                "LIMIT = 3\n",
+            ),
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        imports, _class, calls = (
+            (family / "sheet.py")
+            .read_text(encoding=c.DEFAULT_ENCODING)
+            .partition("\nclass ")
+        )
+        tm.that(calls, has="return part.sheet_write(")
+        known = {"Decimal", "FlextSampleUtilitiesSheetKind"}
+        tm.that({name for name in known if name in imports}, eq=bound)
+
     @FlextInfraTestRunner.nodes.mark.parametrize(
         "reader",
         [
@@ -1329,6 +1532,22 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
             'TEXT = (lambda Writer: Writer._sheet_text("a"))(Sheet)\n',
             'TEXT = getattr(max({"a": [Sheet]}["a"], key=str), "_sheet_text")("a")\n',
             'TEXT = operator.attrgetter("_sheet_text")(Sheet)("a")\n',
+            'TEXT = vars(Sheet)["_sheet_text"]\n',
+            'TEXT = Sheet.__dict__["_sheet_text"]\n',
+            'PATCH = patch.object(Sheet, "_sheet_text")\n',
+            'TEXT = vars(Sheet).get("_sheet_text")\n',
+            'TEXT = Sheet.__dict__.get("_sheet_text")\n',
+            'PATCH = patch.object(Sheet, attribute="_sheet_text")\n',
+            (
+                "class Holder:\n"
+                '    """Hold it."""\n\n'
+                '    Writer = Sheet\n    TEXT = Writer._sheet_text("a")\n'
+            ),
+            (
+                "class Holder:\n"
+                '    """Hold it."""\n\n'
+                '    Writer = Sheet\n\n\nTEXT = Holder.Writer._sheet_text("a")\n'
+            ),
         ],
         ids=[
             "parameter",
@@ -1338,6 +1557,14 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
             "shadowed-class",
             "computed-receiver",
             "getter",
+            "namespace-call",
+            "namespace",
+            "patch",
+            "namespace-call-method",
+            "namespace-method",
+            "patch-keyword",
+            "class-body",
+            "class-attribute",
         ],
     )
     def test_a_reader_that_may_hold_the_subfacade_is_refused(
@@ -1351,7 +1578,8 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
         (family.parent / "reader.py").write_text(
             '"""Reader."""\n\n'
             "from __future__ import annotations\n\n"
-            "from pathlib import Path\n\n"
+            "from pathlib import Path\n"
+            "from unittest.mock import patch\n\n"
             "from flext_sample._utilities._sheet.writer import (\n"
             "    FlextSampleUtilitiesSheetWriter as Writer,\n)\n"
             "from flext_sample._utilities.sheet import (\n"
@@ -1364,6 +1592,36 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
                 settled = FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
             result = "" if settled.success else str(settled.error)
         tm.that(result, has="_sheet_text: a call hides it from src/flext_sample/reader")
+
+    def test_a_receiver_that_asks_itself_by_name_reads_no_subfacade(
+        self, tmp_path: Path
+    ) -> None:
+        """Its own namespace holds nothing of a part, and a comment reads nothing."""
+        root, family = self._workspace(tmp_path, writer=_OWN_READER)
+        (family / "sheet.py").write_text(
+            self._inheriting(_FACADE, "writer"), encoding=c.DEFAULT_ENCODING
+        )
+        (family.parent / "reader.py").write_text(
+            '"""Reader."""\n\n'
+            "from __future__ import annotations\n\n\n"
+            "class Reader:\n"
+            '    """Read itself."""\n\n'
+            "    def text(self) -> str:\n"
+            '        """Return the text."""\n'
+            '        # As getattr(Sheet, "_sheet_text") did.\n'
+            '        return vars(self)["_sheet_text"] + self.__dict__["_sheet_text"]\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        for changed in (True, False):
+            with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+                tm.that(
+                    tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)),
+                    eq=changed,
+                )
+        tm.that(
+            (family / "sheet.py").read_text(encoding=c.DEFAULT_ENCODING),
+            has="return part.sheet_write(name)",
+        )
 
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("body", "refused"),
@@ -1486,7 +1744,9 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
                     inputs=u.Tests.module_move_inputs(rope.rope_project),
                 )
             )
-        tm.that([plan.path for plan in plans], has=family / "sheet.py")
+        desired = {plan.path: plan.desired_content for plan in plans}
+        moved = tm.not_none(desired[family / "sheet.py"]).decode(c.DEFAULT_ENCODING)
+        tm.that(moved, has=["_utilities._paper import", "return part.sheet_write("])
 
 
 __all__: list[str] = [

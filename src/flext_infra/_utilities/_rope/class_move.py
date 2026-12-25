@@ -2011,7 +2011,10 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                     if (
                         path in virtual_paths
                         or path == request.source_file
-                        or sources[path].startswith(c.Infra.AUTOGEN_MARKER)
+                        or (
+                            path.name == c.Infra.INIT_PY
+                            and sources[path].startswith(c.Infra.AUTOGEN_MARKER)
+                        )
                     ):
                         continue
                     updated = FlextInfraUtilitiesRopeImports.plan_from_import_aliases(

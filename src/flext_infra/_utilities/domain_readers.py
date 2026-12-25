@@ -45,8 +45,6 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
     _HANDED_READ: ClassVar[re.Pattern[str]] = re.compile(
         r"""(?<![\w.])(?!(?:cls|self|[A-Z]\w*)\.)\w+\.(_[A-Za-z]\w*)"""
         r"""|[.)\]]\w*\.(_[A-Za-z]\w*)"""
-        rf"""|attr\({FlextInfraUtilitiesFacadeInheritedBases.FIRST_ARGUMENT},"""
-        r"""\s*["'](_[A-Za-z]\w*)["']"""
     )
 
     class DomainLineages(NamedTuple):
@@ -141,6 +139,13 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
             text = project.source_text(path)
             for names in cls._HANDED_READ.findall(text):
                 handed.update(filter(None, names))
+            if cls._QUOTED.search(text):
+                handed.update(
+                    name
+                    for name, _line in cls._named_reads(
+                        cls._reader_module(project, path)
+                    )
+                )
             if "class " not in text:
                 continue
             for scope in cls._class_scopes(
@@ -195,8 +200,9 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         A called part reads members from its own order. An heir of the subfacade
         that overrides one of them changes nothing, whenever it was written. So
         does another heir of the part, or what stands before the part in its order,
-        where the calls answer first. Any other class beside the subfacade only
-        shares the name, and overrides nothing.
+        where the calls answer first, and a class that the heir lists before the
+        subfacade. Any other class beside the subfacade only shares the name, and
+        overrides nothing.
 
         Yields:
             The module and line of each heir, with the part and the member.
@@ -230,18 +236,49 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
                         for heir in order
                         if answers and heir in lineages.orders
                     )
+                    # The calls to another part answer from the part itself.
+                    declared = lineages.answers(calls.get(found, found), member)
                     if base not in lineages.orders[found][1][1:] and (
-                        found == lineages.first(lineages.orders[part][1], member)
-                        or not any(
-                            part in mro[1:]
-                            and base not in mro
-                            and lineages.first(mro, member) == found
-                            for mro in beside
+                        declared == lineages.first(lineages.orders[part][1], member)
+                        or not (
+                            cls._listed_before(lineages, order, found, base)
+                            or any(
+                                part in mro[1:]
+                                and base not in mro
+                                and lineages.first(mro, member) == found
+                                for mro in beside
+                            )
                         )
                     ):
                         continue
                     reason = f"{part[1]} never sees the {member!r} of {found[1]}"
                     yield path, line, f"{name}: {reason}"
+
+    @staticmethod
+    def _listed_before(
+        lineages: DomainLineages,
+        order: Sequence[tuple[Path | None, str]],
+        found: tuple[Path | None, str],
+        base: tuple[Path | None, str],
+    ) -> bool:
+        """Whether an heir puts a class before the subfacade on purpose.
+
+        Returns:
+            False for another domain of the family facade that composes both.
+
+        """
+        if base[0] is None or found[0] is None:
+            return False
+        family = base[0].parent
+        facade = family.with_name(f"{family.name.removeprefix('_')}.py")
+        return order.index(found) < order.index(base) and not (
+            found[0].is_relative_to(family)
+            and any(
+                {found, base} <= set(lineages.orders[item][1])
+                for item in order
+                if item[0] == facade
+            )
+        )
 
     @classmethod
     def _part_reads(

@@ -11,9 +11,11 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import ClassVar
+
+from rope.base import ast
 
 from flext_infra import p
 from flext_infra._utilities._rope import (
@@ -35,11 +37,8 @@ class FlextInfraUtilitiesFacadeInheritedBases:
     _DISCARDED: ClassVar[re.Pattern[str]] = re.compile(
         r"[ \t]*(?:_ =|del) \w+[ \t]*(?:#.*)?"
     )
-    # The first argument of a call, with the calls and strings it may hold.
-    FIRST_ARGUMENT: ClassVar[str] = (
-        r"""(?:[^()"',]|"[^"\n]*"|'[^'\n]*'"""
-        r"""|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+"""
-    )
+    # A private name alone in a string, which some call may ask of an object.
+    _QUOTED: ClassVar[re.Pattern[str]] = re.compile(r"""["'](_[A-Za-z]\w*)["']""")
 
     @classmethod
     def facade_inherited_base_sources(
@@ -197,6 +196,100 @@ class FlextInfraUtilitiesFacadeInheritedBases:
                 and discarded("_", function.get_scope())
             )
         )
+
+    @staticmethod
+    def _imported_names(module: p.Infra.RopeSourceModule) -> Mapping[str, str]:
+        """Map each name that an import binds to the name it has at its origin.
+
+        Returns:
+            The original name by the bound one.
+
+        """
+        return {
+            alias or imported: imported
+            for layout in module.get_source_binding_index().import_layouts()
+            for imported, alias, _span in layout.aliases
+        }
+
+    @classmethod
+    def _named_reads(
+        cls, module: p.Infra.RopeSourceModule
+    ) -> Iterator[tuple[str, int]]:
+        """Find the private members that a module asks of an object by their name.
+
+        A receiver that asks itself is read where its class stands.
+
+        Yields:
+            Each name with its line.
+
+        """
+        origins = cls._imported_names(module)
+        for node in ast.walk(module.get_ast()):
+            holder, names = cls._asked_names(node, origins)
+            if holder is None or (
+                isinstance(holder, ast.Name) and holder.id in {"cls", "self"}
+            ):
+                continue
+            for name in names:
+                if isinstance(name, ast.Constant) and cls._QUOTED.fullmatch(
+                    repr(name.value)
+                ):
+                    yield str(name.value), name.lineno
+
+    @classmethod
+    def _asked_names(
+        cls, node: ast.AST, origins: Mapping[str, str]
+    ) -> tuple[ast.AST | None, Sequence[ast.AST]]:
+        """Read what one expression asks of an object by name.
+
+        Returns:
+            The object, none when nothing is asked, and each place of a name.
+
+        """
+        if isinstance(node, ast.Subscript):
+            return cls._namespace_holder(node.value, origins), (node.slice,)
+        if not isinstance(node, ast.Call):
+            return None, ()
+        called = cls._called_name(node, origins)
+        if called.endswith("attrgetter"):
+            return node.func, node.args
+        if called.endswith(("attr", "patch.object")):
+            keywords = (item.value for item in node.keywords)
+            return (*node.args, node.func)[0], (*node.args[1:2], *keywords)
+        if isinstance(node.func, ast.Attribute):
+            return cls._namespace_holder(node.func.value, origins), node.args[:1]
+        return None, ()
+
+    @classmethod
+    def _namespace_holder(
+        cls, node: ast.AST, origins: Mapping[str, str]
+    ) -> ast.AST | None:
+        """Open ``vars(item)`` or ``item.__dict__``.
+
+        Returns:
+            The object whose namespace it is, or none for any other expression.
+
+        """
+        if isinstance(node, ast.Attribute) and node.attr == "__dict__":
+            return node.value
+        if (
+            isinstance(node, ast.Call)
+            and node.args
+            and cls._called_name(node, origins) == "vars"
+        ):
+            return node.args[0]
+        return None
+
+    @staticmethod
+    def _called_name(node: ast.Call, origins: Mapping[str, str]) -> str:
+        """Name what a call calls, whatever name its import binds.
+
+        Returns:
+            The dotted name, with the original name of an imported one.
+
+        """
+        head, dot, rest = ast.unparse(node.func).partition(".")
+        return f"{origins.get(head, head)}{dot}{rest}"
 
     @classmethod
     def _member_read(
