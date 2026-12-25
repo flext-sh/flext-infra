@@ -377,8 +377,7 @@ class TestsFlextInfraCodemodLoopPhases:
     @FlextInfraTestRunner.nodes.mark.parametrize("callback", [False, True])
     def test_protected_accessor_publication_returns_failure(
         tmp_path: Path,
-        *,
-        callback: bool,
+        route: str,
     ) -> None:
         """Generated-owner refusal is a real failure, never an advisory success."""
         _workspace, project, _service, legacy, _foreign = _phase_fixture(tmp_path)
@@ -395,31 +394,25 @@ class TestsFlextInfraCodemodLoopPhases:
         )
         before = {path: path.read_bytes() for path in (legacy, consumer)}
 
-        result = _apply_accessor(project, callback=callback)
-
-        tm.ok(result.failure)
-        tm.that(
-            result.error, has="generated findings require canonical generator repair"
-        )
-        if not callback:
-            output = tm.ok(
-                u.Cli.run(
-                    [
-                        "flext-infra",
-                        "refactor",
-                        "accessor-migrate",
-                        "--repository-root",
-                        str(project),
-                        "--apply",
-                    ],
-                    m.Cli.RunRequest(check=False),
-                )
+        if route == "cli":
+            output = u.Tests.cli_in_process(
+                flext_infra.FlextInfraCli.infra_main,
+                [
+                    "refactor",
+                    "accessor-migrate",
+                    "--repository-root",
+                    str(project),
+                    "--apply",
+                ],
             )
             tm.that(output.outcome.raw_return_code, eq=c.Cli.EXIT_CODE_FAILURE)
-            tm.that(
-                output.stdout + output.stderr,
-                has="generated findings require canonical generator repair",
-            )
+            refusal = output.stdout + output.stderr
+        else:
+            result = _apply_accessor(project, callback=route == "loop")
+            tm.ok(result.failure)
+            refusal = result.error or ""
+
+        tm.that(refusal, has="generated findings require canonical generator repair")
         for path, content in before.items():
             tm.that(path.read_bytes(), eq=content)
 
@@ -459,5 +452,5 @@ class TestsFlextInfraCodemodLoopPhases:
         )
         tm.that(
             progress.messages,
-            has="mod: phase accessor-rename changed sources",
+            has="mod: plan phase accessor-rename",
         )

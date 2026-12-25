@@ -246,8 +246,9 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         hold every executed test, so the next selection excludes them.
         """
         TestsFlextInfraPytestRunnerSuiteStop._git_checkout(cached_runner_project)
-        if distributed:
-            u.Tests.PytestRunner.declare_parallel_project(cached_runner_project)
+        u.Tests.PytestRunner.declare_worker_ceiling(
+            cached_runner_project, 2 if distributed else 1
+        )
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
         workers = (
             runner.parallel_worker_budget(config.Infra.tooling.tools.pytest)
