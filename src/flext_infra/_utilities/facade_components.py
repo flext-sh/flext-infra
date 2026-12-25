@@ -16,7 +16,13 @@ import io
 import re
 import sys
 import tokenize
-from collections.abc import Generator, Mapping, MutableMapping, Sequence
+from collections.abc import (
+    Generator,
+    Mapping,
+    MutableMapping,
+    Sequence,
+    Set as AbstractSet,
+)
 from functools import partial
 from graphlib import CycleError, TopologicalSorter
 from itertools import pairwise
@@ -2634,23 +2640,51 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
             bindings.append(binding)
             retained.append((binding, provider))
 
+        return r[tuple[list[tuple[str, p.Infra.RopePyObject]], tuple[str, ...]]].ok((
+            cls._facade_ordered_bases(retained, precedence, parameterized),
+            tuple(bindings),
+        ))
+
+    @staticmethod
+    def _facade_ordered_bases(
+        retained: Sequence[tuple[str, p.Infra.RopePyObject]],
+        precedence: tuple[str, ...],
+        parameterized: AbstractSet[str],
+    ) -> list[tuple[str, p.Infra.RopePyObject]]:
+        """Order the retained bases by the precedence already declared.
+
+        A base takes the earliest place among its own and those of the
+        ``parameterized`` bases it inherits. ``retained`` already lists each
+        heir first, so the stable sort keeps the arguments behind it.
+
+        Returns:
+            The bases by place, in retained order within the same place.
+
+        """
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+
         def rank(item: tuple[str, p.Infra.RopePyObject]) -> int:
             name = (
                 item[1].get_name()
                 if isinstance(item[1], p.Infra.RopeNamedObject)
                 else item[0].rsplit(".", maxsplit=1)[-1]
             )
-            ordered = (
-                FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(item[1])
-                and name in precedence
-            )
+            ordered = types.abstract_class(item[1]) and name in precedence
             return precedence.index(name) if ordered else len(precedence)
 
-        retained.sort(key=rank)
-        return r[tuple[list[tuple[str, p.Infra.RopePyObject]], tuple[str, ...]]].ok((
-            retained,
-            tuple(bindings),
-        ))
+        def position(item: tuple[str, p.Infra.RopePyObject]) -> int:
+            return min(
+                rank(other)
+                for other in retained
+                if other is item
+                or (
+                    other[0] in parameterized
+                    and types.py_class(item[1])
+                    and other[1] in item[1].get_mro()[1:]
+                )
+            )
+
+        return sorted(retained, key=position)
 
     @classmethod
     def _facade_declared_precedence(
