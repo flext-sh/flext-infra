@@ -84,34 +84,33 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
     ) -> p.Infra.SourceRewrite:
         """Prune the proven preset from only the original class header region.
 
+        Rope's class layout owns the argument region, after any PEP 695 type
+        parameters, so a generic header loses exactly its base list.
+
         Returns:
             A header edit retaining the payload body and its lexical references.
 
+        Raises:
+            ValueError: The class does not belong to the planned source.
+
         """
-        header = next(
-            item
-            for item in FlextInfraUtilitiesRopeStructure.logical_statements(source)
-            if item.line == owner.get_scope().get_start()
+        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            owner.get_module()
         )
-        lines = source.splitlines(keepends=True)
-        start = sum(len(line) for line in lines[: header.line - 1])
-        end = sum(len(line) for line in lines[: header.end_line])
-        text = source[start:end]
-        name = owner.get_name()
-        name_end = text.index(name, text.index("class")) + len(name)
-        if not text[name_end:].lstrip().startswith("("):
-            return m.Infra.SourceRewrite(start=start, end=end, text=text)
-        opening = text.index("(", name_end)
-        # The header ends at its first top-level colon; the base list closes
-        # at the last parenthesis before it.
-        head = FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_segments(
-            text, 0, len(text), ":"
-        )[0]
-        closing = text.rindex(")", opening, head[1])
+        if module.source_code != source:
+            msg = (
+                "model namespace header requires its own source: "
+                f"{module.get_name()}:{owner.get_scope().get_start()}"
+            )
+            raise ValueError(msg)
+        layout = module.get_source_binding_index().class_layout(owner.get_scope())
+        arguments = layout.arguments_region
+        if arguments is None:
+            start = layout.header[0]
+            return m.Infra.SourceRewrite(start=start, end=start, text="")
+        # The argument region excludes its parentheses; they leave with it.
         return m.Infra.SourceRewrite(
-            start=start,
-            end=end,
-            text=text[:opening] + text[closing + 1 :],
+            start=arguments[0] - 1, end=arguments[1] + 1, text=""
         )
 
     @classmethod
