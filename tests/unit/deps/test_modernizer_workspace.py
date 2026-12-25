@@ -209,6 +209,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         package_init = tmp_path / "src" / "flext_example" / "__init__.py"
         package_init.parent.mkdir(parents=True)
         package_init.write_text("", encoding="utf-8")
+        u.Tests.initialize_git_repo(tmp_path)
         expected_order = (
             u.Infra.native_tool_setting(
                 config.Infra.tooling,
@@ -344,6 +345,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
             database="declared_name",
             issue_prefix="declared-name",
         )
+        u.Tests.initialize_git_repo(workspace)
 
         modernizer = FlextInfraPyprojectModernizer(
             repository_root=workspace,
@@ -378,6 +380,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
             '[project]\nname = "member"\nversion = "0.1.0"\n',
             encoding="utf-8",
         )
+        u.Tests.initialize_git_repo(workspace)
 
         modernizer = FlextInfraPyprojectModernizer(
             repository_root=workspace,
@@ -416,6 +419,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
                 encoding="utf-8",
             )
 
+        u.Tests.initialize_git_repo(workspace)
         ambiguous = FlextInfraPyprojectModernizer(
             repository_root=workspace,
             selected_projects=["shared-name"],
