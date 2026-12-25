@@ -396,6 +396,9 @@ class FlextInfraWorkspaceRoutes:
                 if converged.failure
                 else cls._check_admitted(params, root, inputs, converge=converge)
             )
+            if result.success:
+                # The commit keeps its turn for the tests its hook runs next.
+                u.Infra.gate_turn_keep(ticket)
         if complete and result.success:
             u.Infra.gate_repeat_record(ticket)
         return result
