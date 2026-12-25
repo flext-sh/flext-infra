@@ -17,7 +17,7 @@ from functools import partial
 from pathlib import Path
 from shlex import quote
 
-from flext_infra import FlextInfraTestRunner
+from tests import FlextInfraTestRunner
 from tests import (
     FlextInfraWorkspaceEnvironmentProvenance,
     c,
@@ -636,7 +636,11 @@ def _ensure_provisioned(
 
     """
     parent.mkdir(parents=True, exist_ok=True)
-    with u.Cli.file_changes_lock(parent / f"{receipt}.lock"):
+    with (
+        u.Cli.file_changes_lock(parent / f"{receipt}.lock"),
+        # Its own gate-admission queue, as in ``_provision_consumer_template``.
+        u.Tests.env_vars_context({"XDG_STATE_HOME": parent / "state"}),
+    ):
         if (parent / receipt).is_file():
             return
         match key:

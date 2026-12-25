@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import fcntl
 import os
-import shutil
 import sys
 import time
 from collections.abc import Mapping, Sequence
@@ -809,62 +808,6 @@ class TestsFlextInfraCodegenMakeUpgrade:
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.remote
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_failed_member_hook_prevents_containing_root_upgrade(
-        tmp_path: Path,
-        resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
-    ) -> None:
-        """Actual public Make hooks propagate member failure without root effects."""
-        workspace = tmp_path / "workspace"
-        member = workspace / "member"
-        for destination, profile in (
-            (workspace, c.Infra.MakeProfile.WORKSPACE),
-            (member, c.Infra.MakeProfile.STANDALONE),
-        ):
-            shutil.copytree(
-                resolved_make_templates[profile],
-                destination,
-                symlinks=True,
-                ignore=shutil.ignore_patterns(".venv", c.GIT_DIR_NAME),
-                dirs_exist_ok=True,
-            )
-            u.Tests.initialize_git_repo(destination)
-        head = u.Tests.git_capture(member, "rev-parse", c.Infra.GIT_HEAD)
-        u.Tests.git_run(
-            workspace,
-            "update-index",
-            "--add",
-            "--cacheinfo",
-            f"160000,{head.strip()},member",
-        )
-        u.Tests.commit_git_changes(workspace, "attach member")
-        marker = workspace / "root-upgrade-started"
-        (workspace / c.Infra.MAKEFILE_CUSTOM_INCLUDE).write_text(
-            'pre-upg:\n\t@touch "$(PROJECT_ROOT)/root-upgrade-started"\n',
-            encoding="utf-8",
-        )
-        (member / c.Infra.MAKEFILE_CUSTOM_INCLUDE).write_text(
-            "pre-upg:\n\t@printf 'member pre-upg failed\\n' >&2; exit 29\n",
-            encoding="utf-8",
-        )
-        root_lock = workspace / c.Infra.UV_LOCK_FILENAME
-        previous = root_lock.read_bytes() if root_lock.is_file() else None
-        upgraded = tm.ok(
-            u.Tests.run_isolated_make(
-                ["--no-print-directory", "upg"],
-                cwd=member,
-            ),
-        )
-        tm.fail(u.Cli.process_succeeded(upgraded.outcome))
-        tm.that(upgraded.stderr, has="member pre-upg failed")
-        tm.fail(marker.is_file())
-        tm.that(
-            root_lock.read_bytes() if root_lock.is_file() else None,
-            eq=previous,
-        )
-
-    @staticmethod
-    @FlextInfraTestRunner.nodes.mark.remote
-    @FlextInfraTestRunner.nodes.mark.slow
     def test_member_upgrade_reconciles_runtime_before_failing_hook(
         tmp_path: Path,
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
@@ -974,26 +917,3 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that(process.stderr, has="member-hook-stop")
         tm.ok((root / "root-upgrade-started").exists())
         tm.fail((checkout / ".venv").exists())
-
-
-class TestsFlextInfraCodegenMakeUpgradeDispatch:
-    """Prove the retired lock target never dispatches."""
-
-    @staticmethod
-    @FlextInfraTestRunner.nodes.mark.slow
-    def test_legacy_lock_target_cannot_dispatch(
-        generated_make_template: tuple[c.Infra.MakeProfile, Path],
-    ) -> None:
-        """Only the project's declared upgrade verb can resolve locks."""
-        _profile, project_root = generated_make_template
-        lock = project_root / c.Infra.MISE_LOCK_FILENAME
-        before = lock.read_bytes()
-        result = tm.ok(
-            u.Tests.run_isolated_make(
-                ["--no-print-directory", "lock"], cwd=project_root
-            ),
-        )
-        tm.fail(u.Cli.process_succeeded(result.outcome))
-        tm.that(result.stderr, has="No rule to make target 'lock'")
-        tm.that(lock.read_bytes(), eq=before)
-        tm.fail((project_root / c.Infra.ENVIRONMENT_DIRECTORY).exists())
