@@ -76,10 +76,10 @@
 	for checkout in $$checkouts; do \
 		case "$$checkout" in .) continue ;; esac; \
 		[ ! -f "$$root/$$checkout/pyproject.toml" ] || \
-			$(UV) lock{% if upgrade %} $(UV_UPGRADE_ARGS){% endif %} --project "$$root/$$checkout" --python "$$desired_python" --no-python-downloads; \
+			$(UV) lock{% if upgrade %} --upgrade{% endif %} --project "$$root/$$checkout" --python "$$desired_python" --no-python-downloads; \
 	done; \
 	set +f; \
-	$(UV) lock{% if upgrade %} $(UV_UPGRADE_ARGS){% endif %} --project "$(PROJECT_ROOT)" --python "$$desired_python" --no-python-downloads;
+	$(UV) lock{% if upgrade %} --upgrade{% endif %} --project "$(PROJECT_ROOT)" --python "$$desired_python" --no-python-downloads;
 {%- endmacro %}
 
 {#- Authorize direnv on every governed checkout that ships an .envrc so

@@ -167,7 +167,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         for verb in ("cooldown-admission", "upg-bounds", "verify-pin-convergence"):
             tm.that(lifecycle, has=f"$(PROJECT_FLEXT_INFRA) deps {verb}")
-        tm.that(lifecycle, has="$(UV) lock $(UV_UPGRADE_ARGS)")
+        tm.that(lifecycle, has="$(UV) lock --upgrade ")
         tm.ok(
             lifecycle.index("$(UV) export --frozen")
             < lifecycle.index("$(PROJECT_FLEXT_INFRA) deps cooldown-admission")
