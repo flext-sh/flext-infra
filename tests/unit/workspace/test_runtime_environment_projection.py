@@ -9,12 +9,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-import flext_infra
-from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRuntimeEnvironmentProjection:
@@ -84,8 +81,8 @@ class TestsFlextInfraRuntimeEnvironmentProjection:
         return selected, workspace
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "mode", ["standalone", "workspace", "member", "nested-member", "worktree"]
     )
     def test_editor_names_the_repository_own_environment(
@@ -106,7 +103,9 @@ class TestsFlextInfraRuntimeEnvironmentProjection:
                 project, codegen=config.Infra.codegen
             )
         )
-        document = u.Tests.json_payload(rendered)
+        document = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         editor_interpreter = u.type_adapter(str).validate_python(
             document["python.defaultInterpreterPath"]
         )

@@ -1,5 +1,7 @@
 # flext-infra API Reference
 
+<!-- @flext-generated: full -->
+
 <!-- TOC START -->
 
 - [Source of Truth](#source-of-truth)
@@ -7,8 +9,6 @@
 - [Surface Summary](#surface-summary)
 
 <!-- TOC END -->
-
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
 
 This section is generated from public exports and real docstrings.
 
@@ -27,9 +27,9 @@ This section is generated from public exports and real docstrings.
 
 ## Surface Summary
 
-- Primary facades: `FlextInfraConfig`, `FlextInfraSettings`, `FlextInfra`,
-  `FlextInfraServiceBase`, `FlextInfraProjectSelectionServiceBase`, `FlextInfraCli` (+18
+- Primary facades: `FlextInfraMain`, `FlextInfraConfig`, `FlextInfraSettings`,
+  `FlextInfra`, `FlextInfraServiceBase`, `FlextInfraProjectSelectionServiceBase` (+18
   more)
-- Generated module pages: `24`
+- Generated module pages: `21`
 
 Back to [project docs](../index.md).

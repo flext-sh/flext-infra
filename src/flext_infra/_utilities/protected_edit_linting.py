@@ -13,19 +13,19 @@ import hashlib
 import json
 import operator
 import os
-import re
 import sys
 from collections import Counter
-from collections.abc import Iterable, Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from itertools import islice
 from pathlib import Path
 from typing import ClassVar
 
 from flext_cli import FlextCliSettings, u
 
-from flext_infra import c, codegen, config, gates, m, p, r, t
+from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
+    FlextInfraUtilitiesCodegenFilePlan,
     FlextInfraUtilitiesDiscovery,
     FlextInfraUtilitiesLintRecipes,
     FlextInfraUtilitiesProcess,
@@ -81,7 +81,13 @@ class FlextInfraUtilitiesProtectedEditLinting:
             FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
         except FlextInfraUtilitiesRopeRuntime.rope_syntax_errors() as syntax_error:
             raise SyntaxError(str(syntax_error)) from None
-        if before_source is not None:
+        if before_source is not None and not (
+            path.name == c.Infra.INIT_PY
+            and source.startswith(c.Infra.AUTOGEN_MARKER)
+            and not FlextInfraUtilitiesCodegenFilePlan.codegen_initializer_is_authored(
+                before_source.encode(c.DEFAULT_ENCODING)
+            )
+        ):
             return cls._normalize_edited_source(
                 path, source, before_source, settings=arguments
             ).flat_map(
@@ -324,8 +330,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
         """Normalize Python destinations once; pass every other plan through.
 
         Check and publication share this view, so they never disagree. A plan
-        over existing bytes repairs only the findings its change introduced
-        (``normalize_source``); a new file receives the declared full repair.
+        over authored bytes repairs only findings its change introduced.
+        New files and generator-owned initializers receive full repair.
 
         Returns:
             The file changes with normalized Python bytes, or the first failure.
@@ -690,17 +696,15 @@ class FlextInfraUtilitiesProtectedEditLinting:
         if not rows:
             return r[tuple[str, bool]].ok((source, True))
         lines = source.splitlines(keepends=True)
+        tree = ast.parse(source)
         wrapped = False
         for row in rows:
-            match = re.fullmatch(
-                r"([ \t]+)(\w+): ([\w.\[\], |]+?)(,?)\n", lines[row - 1]
+            replacement = FlextInfraUtilitiesLintRecipes.line_wrap_annotation(
+                lines[row - 1], row, tree
             )
-            if match is None:
+            if replacement is None:
                 continue
-            indent, name, annotation, comma = match.groups()
-            lines[row - 1] = (
-                f"{indent}{name}: (\n{indent}    {annotation}\n{indent}){comma}\n"
-            )
+            lines[row - 1] = replacement
             wrapped = True
         if not wrapped:
             return r[tuple[str, bool]].ok((source, False))
@@ -1001,66 +1005,6 @@ class FlextInfraUtilitiesProtectedEditLinting:
         return r[str].ok(output.stdout)
 
     @classmethod
-    def normalize_sources(
-        cls,
-        repository_root: Path,
-        updates: Mapping[Path, str | None],
-    ) -> p.Result[Mapping[Path, str | None]]:
-        """Prepare composed sources through the destination's native repair gates.
-
-        Returns:
-            Prepared updates keyed by live destination, or the first failure.
-
-        """
-        return codegen.FlextInfraStagedPackage.plan_sources(
-            repository_root, updates
-        ).flat_map(
-            lambda plan: codegen.FlextInfraStagedPackage.prepare_sources(
-                plan, cls._repair_staged_sources
-            )
-        )
-
-    @classmethod
-    def _repair_staged_sources(
-        cls,
-        root: Path,
-        candidates: Mapping[Path, Path],
-    ) -> p.Result[bool]:
-        """Delegate every repair phase to the native gates, never copy recipes.
-
-        Returns:
-            Acceptance only when lint and format both confirm the prepared bytes.
-
-        """
-        grouped: MutableMapping[Path, list[Path]] = {}
-        for path in candidates.values():
-            project = cls._command_cwd(path, root)
-            grouped.setdefault(project, []).append(path)
-        for project, paths in grouped.items():
-            context = m.Infra.GateContext(
-                repository_root=root,
-                reports_dir=root,
-                apply_fixes=True,
-                selected_files=tuple(paths),
-            )
-            lint = gates.FlextInfraGatesRuffLint(root).fix(project, context)
-            if lint.outcome is c.Infra.ToolOutcome.ERROR:
-                return r[bool].fail(lint.raw_output or "configured lint repair failed")
-            formatted = gates.FlextInfraGatesRuffFormat(root).fix(project, context)
-            if not formatted.result.passed:
-                return r[bool].fail(
-                    formatted.raw_output or "configured format repair failed"
-                )
-            checked = gates.FlextInfraGatesRuffLint(root).check_files(
-                paths, project, context
-            )
-            if not checked.result.passed:
-                return r[bool].fail(
-                    checked.raw_output or "prepared source is not lint clean"
-                )
-        return r[bool].ok(value=True)
-
-    @classmethod
     def remove_orphaned_text_imports(cls, original: str, proposed: str) -> str:
         """Remove only imports whose last executable use the transformation removed.
 
@@ -1190,39 +1134,6 @@ class FlextInfraUtilitiesProtectedEditLinting:
             else ""
         )
         return not head.strip() and (not tail.strip() or tail.strip().startswith("#"))
-
-    @classmethod
-    def normalize_touched_files(
-        cls,
-        paths: Iterable[Path],
-        repository_root: Path,
-    ) -> None:
-        """Prepare touched sources with their complete destination repair policy.
-
-        Raises:
-            RuntimeError: If a Ruff subprocess rejects the touched files.
-
-        """
-        states = tuple(
-            u.Cli.atomic_read_binary_file_state(path.resolve(), required=True).unwrap()
-            for path in sorted(set(paths))
-            if path.is_file()
-        )
-        if not states:
-            return
-        sources = {
-            state.path: state.content.decode(c.DEFAULT_ENCODING)
-            for state in states
-            if state.content is not None
-        }
-        prepared = cls.normalize_sources(repository_root, sources).unwrap()
-        originals = {state.path: state for state in states}
-        for path, content in prepared.items():
-            if content is None:
-                msg = f"touched source preparation retired a file: {path}"
-                raise RuntimeError(msg)
-            if content != sources[path]:
-                u.Cli.atomic_write_text_file_guarded(originals[path], content).unwrap()
 
     @staticmethod
     def unified_diff_lines(

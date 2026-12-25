@@ -36,37 +36,6 @@ class FlextInfraUtilitiesNetwork:
         return connection_type(parts.hostname, parts.port, timeout=timeout_seconds)
 
     @staticmethod
-    def endpoint_reachable(url: str, *, timeout_seconds: float) -> p.Result[bool]:
-        """Return whether one HEAD request receives any HTTP answer in time.
-
-        A server that answers with an error status (403 from a rate limit, 404)
-        is reachable: the network path exists and a later authenticated call
-        can succeed. Only a connection failure or a timeout means offline. The
-        endpoint must be ``http`` or ``https``; any other scheme is a caller
-        defect and raises.
-
-        Returns:
-            Whether one HEAD request receives any HTTP answer in time.
-
-        """
-        connection = FlextInfraUtilitiesNetwork._connection(
-            url,
-            timeout_seconds=timeout_seconds,
-        )
-        try:
-            connection.request("HEAD", urlsplit(url).path or "/")
-            connection.getresponse()
-        except (HTTPException, OSError) as exc:
-            return r[bool].fail(
-                f"endpoint {url!r} did not respond: {exc}",
-                exception=exc,
-            )
-        else:
-            return r[bool].ok(value=True)
-        finally:
-            connection.close()
-
-    @staticmethod
     def http_bearer_text(
         method: str,
         url: str,

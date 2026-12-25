@@ -14,16 +14,22 @@ from pathlib import Path
 from shlex import quote
 from typing import ClassVar
 
-import flext_infra
-from flext_infra import FlextInfraSettings, config
-from flext_infra.check import FlextInfraGateRegistry
-from flext_infra.workspace import (
-    FlextInfraWorkspaceDetector,
+from tests import (
+    FlextInfraCli,
+    FlextInfraGateRegistry,
+    FlextInfraSettings,
+    FlextInfraTestRunner,
     FlextInfraWorkspaceEnvironmentProvenance,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
 )
-from tests import c, m, p, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class FlextInfraGitAttestationFixtures:
@@ -38,7 +44,7 @@ class FlextInfraGitAttestationFixtures:
 
         """
         return tm.ok(
-            FlextInfraWorkspaceDetector.resolution_context(
+            u.Infra.resolution_context(
                 root.expanduser().resolve(),
             ),
         )
@@ -158,7 +164,7 @@ class FlextInfraGitAttestationFixtures:
         ).oid
         return oid
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     def signed_repository_factory(self) -> Callable[[Path], Path]:
         """Create one SSH-signing fixture repository per test invocation.
 
@@ -203,7 +209,7 @@ class TestsFlextInfraGithubScannerAttestation(FlextInfraGitAttestationFixtures):
             without_scanner = tm.ok(self._runtime_identity(()))
         tm.that(unavailable, ne=without_scanner)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "gate_id", (c.Infra.CUBIC, c.Infra.SMELLS)
     )
     def test_missing_scanner_cannot_supply_complete_execution_receipt(
@@ -271,9 +277,7 @@ class TestsFlextInfraGithubScannerAttestation(FlextInfraGitAttestationFixtures):
 class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
     """Behavior tests for local SSH-signed gate attestations."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "phase", tuple(c.Infra.CheckPhase)
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("phase", tuple(c.Infra.CheckPhase))
     def test_original_capture_publishes_distinct_receipts_with_stable_context(
         self,
         tmp_path: Path,
@@ -425,9 +429,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "literal_prefix", [None, "", "key::"]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("literal_prefix", [None, "", "key::"])
     def test_signing_identity_reads_only_native_public_references(
         tmp_path: Path,
         signed_repository_factory: Callable[[Path], Path],
@@ -485,10 +487,8 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.that(restored.allowed_signers_path, eq=report.allowed_signers_path)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "literal_prefix", ["", "key::"]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize("literal_prefix", ["", "key::"])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "corruption",
         ["empty", "missing-payload", "encoding", "type", "truncated"],
     )
@@ -528,7 +528,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
             tm.that(payload not in error, truth=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declarations",
         [
             (),
@@ -613,7 +613,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.that(isolated.read_bytes(), truth=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("key", "value"),
         [
             *((key, "") for key in c.Infra.GIT_SIGNING_CONFIGURATION_KEYS),
@@ -750,9 +750,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.fail(missing_key.exists())
         tm.fail(missing_trust.exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "has_origin", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("has_origin", [False, True])
     def test_dirty_workspace_publishes_original_execution_evidence(
         self,
         tmp_path: Path,
@@ -921,7 +919,7 @@ class FlextInfraGitAttestationLane(FlextInfraGitAttestationFixtures):
         return foreign
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.skipif(
+@FlextInfraTestRunner.nodes.mark.skipif(
     shutil.which("ssh-keygen") is None,
     reason="prerequisite absent: ssh-keygen (OpenSSH) is not installed",
 )
@@ -963,6 +961,43 @@ class TestsFlextInfraGithubReceiptAttestation(FlextInfraGitAttestationLane):
         shutil.rmtree(receipt.parent)
 
         tm.that(tm.ok(self._verify(tmp_path, (document,), allowed)), eq=(document,))
+
+    def test_the_verify_route_proves_the_tree_from_signed_documents(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """The public CLI route proves the tree and refuses a tampered document."""
+        allowed = signed_repository_factory(tmp_path)
+        receipt = self._attestable_lane(tmp_path, allowed)
+        tree = self._tree(tmp_path)
+        document = tm.ok(u.Infra.gate_receipt_sign(tmp_path, receipt, tree))
+        document_path = tmp_path / "document.json"
+        document_path.write_text(
+            document.model_dump_json(), encoding=c.DEFAULT_ENCODING
+        )
+        argv = [
+            c.Infra.CLI_GROUP_WORKSPACE,
+            c.Infra.VERB_VERIFY_ATTESTATION,
+            "--repository-root",
+            str(tmp_path),
+            "--tree",
+            tree,
+            "--commit",
+            self._head(tmp_path),
+            "--documents",
+            str(document_path),
+            "--allowed-signers",
+            str(allowed),
+        ]
+        proved = u.Tests.cli_in_process(FlextInfraCli.infra_main, argv)
+        tm.ok(u.Cli.process_succeeded(proved.outcome), msg=proved.stderr)
+        tampered = document.model_copy(update={"receipt_base64": "AAAA"})
+        document_path.write_text(
+            tampered.model_dump_json(), encoding=c.DEFAULT_ENCODING
+        )
+        refused = u.Tests.cli_in_process(FlextInfraCli.infra_main, argv)
+        tm.that(u.Cli.process_succeeded(refused.outcome), eq=False)
 
     def test_verification_refuses_another_repository_or_commit(
         self,

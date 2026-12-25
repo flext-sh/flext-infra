@@ -8,18 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import p, t, u
+from tests import FlextInfraTestRunner, p, t, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsNativeReferenceEpoch:
     """Native container traversal preserves source and declaration change guards."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "defect",
         [
             "none",
@@ -31,6 +30,7 @@ class TestsNativeReferenceEpoch:
             "order",
             "executable",
             "writer",
+            "resolver",
             "unresolved",
         ],
     )
@@ -79,6 +79,10 @@ class TestsNativeReferenceEpoch:
             "elif defect == 'writer':\n"
             "    writer = PyToolConfig.__init__.__globals__['_gather_config_fields']\n"
             "    writer.__code__ = (lambda model: {}).__code__\n"
+            "elif defect == 'resolver':\n"
+            "    writer = PyToolConfig.__init__.__globals__['_gather_config_fields']\n"
+            "    resolver = writer.__globals__['_field_types']\n"
+            "    resolver.__code__ = (lambda dataclass: {}).__code__\n"
             "elif defect == 'unresolved':\n"
             "    field.type = ForwardRef('MissingNativeType')\n"
             "if defect == 'unresolved':\n"
@@ -99,7 +103,7 @@ class TestsNativeReferenceEpoch:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_native_operands_retain_distinct_source_owners(
         real_python_package: t.DirectoryPath,
     ) -> None:

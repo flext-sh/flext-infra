@@ -25,7 +25,6 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeSourceBasesAliases,
     FlextInfraUtilitiesRopeSourceBasesInventory,
 )
-from flext_infra.protocols_bootstrap import merge_class_lineages
 
 
 class FlextInfraUtilitiesRopeSourceBasesRuntime:
@@ -100,27 +99,38 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             The consistent ordered ancestors.
 
         """
-        return merge_class_lineages(lineages, message=message)
-
-    @classmethod
-    def source_member_relocation(
-        cls,
-        project: p.Infra.RopeProject,
-        receiver: tuple[p.Infra.RopePyName, p.Infra.RopePyName],
-        canonical: tuple[p.Infra.RopePyName, p.Infra.RopePyName],
-        member: str,
-    ) -> bool:
-        """Prove canonical source ancestry and absence of a retired member.
-
-        Unknown bases and inconsistent C3 orders propagate their native failure.
-
-        Returns:
-            Whether every source ancestor leaves the member undeclared.
-
-        """
-        return cls._RuntimeBaseResolver(project, {}).member_relocation_origin(
-            receiver, canonical, member
-        )
+        sequences = [list(lineage) for lineage in lineages]
+        result: list[TIdentity] = []
+        while any(sequences):
+            candidate = next(
+                (
+                    sequence[0]
+                    for sequence in sequences
+                    if sequence
+                    and all(sequence[0] not in other[1:] for other in sequences)
+                ),
+                None,
+            )
+            if candidate is None:
+                failure = ValueError(message)
+                heads = tuple(
+                    dict.fromkeys(sequence[0] for sequence in sequences if sequence)
+                )
+                conflicts = tuple(
+                    (head, sequence[0])
+                    for head in heads
+                    for sequence in sequences
+                    if sequence and head in sequence[1:]
+                )
+                failure.add_note(
+                    f"blocked_c3_heads={heads}; precedence_conflicts={conflicts}"
+                )
+                raise failure
+            result.append(candidate)
+            for sequence in sequences:
+                if sequence and sequence[0] == candidate:
+                    sequence.pop(0)
+        return tuple(result)
 
     _external_inventories: ClassVar[
         WeakKeyDictionary[
@@ -130,7 +140,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 tuple[
                     Mapping[str, p.Infra.SourceClassReference | None],
                     Mapping[str, p.Infra.SourceClassDefinition],
-                    t.Infra.RopeSourceModule,
+                    p.Infra.RopeSourceModule,
                 ],
             ],
         ]
@@ -181,41 +191,6 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
             """
             return self.source_member_binding(qualified)
-
-        def member_relocation_origin(
-            self,
-            receiver: tuple[p.Infra.RopePyName, p.Infra.RopePyName],
-            canonical: tuple[p.Infra.RopePyName, p.Infra.RopePyName],
-            member: str,
-        ) -> bool:
-            """Prove both source lineages and refuse every existing old member.
-
-            Returns:
-                Whether both origins and the retired member absence are known.
-
-            """
-            self._object_id = self._external_reference("builtins", ("object",))
-            lineage = self._linearize(self._external_identity(receiver[0].get_object()))
-            if self._external_identity(canonical[0].get_object()) not in lineage:
-                return False
-            # Identical model objects need no reconstruction of their source MRO.
-            if receiver[1].get_object() is not canonical[1].get_object() and (
-                self._external_identity(canonical[1].get_object())
-                not in self._linearize(
-                    self._external_identity(receiver[1].get_object())
-                )
-            ):
-                return False
-            for ancestor in lineage:
-                if ancestor in self._definitions:
-                    if member in self._definitions[ancestor].members:
-                        return False
-                elif ancestor in self._external:
-                    if member in self._external[ancestor].get_attributes():
-                        return False
-                else:
-                    return False
-            return True
 
         def source_member_binding(
             self, qualified: str | p.Infra.SourceClassReference
@@ -332,11 +307,11 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 str,
                 Mapping[str, p.Infra.SourceClassReference | None],
             ] = {}
-            self._providers: MutableMapping[str, t.Infra.RopeSourceModule] = {}
-            self._provider_names: dict[int, tuple[t.Infra.RopeSemanticModule, str]] = {}
+            self._providers: MutableMapping[str, p.Infra.RopeSourceModule] = {}
+            self._provider_names: dict[int, tuple[p.Infra.RopeSemanticModule, str]] = {}
             self._namespaces: set[str] = set()
             self._module_aliases: MutableMapping[str, p.Infra.SourceClassReference] = {}
-            self._external: MutableMapping[str, t.Infra.RopePyObject] = {}
+            self._external: MutableMapping[str, p.Infra.RopePyObject] = {}
             self._class_bindings: MutableMapping[str, p.Infra.RopePyName] = {}
             self._linearizations: MutableMapping[str, t.StrTuple] = {}
             self._active: set[str] = set()
@@ -472,7 +447,13 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             # ``typing.Protocol`` constructs ordinarily; its own lineage
             # (``Generic`` is a compiled builtin with no source declaration on
             # Python 3.12+) is part of that proof, not an unknown ancestor.
-            ordinary = {self._object_id, *self._linearize(protocol)}
+            # ``typing.NamedTuple`` only wraps a deferred field annotation in a
+            # ``ForwardRef``: building the class never evaluates it.
+            ordinary = {
+                self._object_id,
+                self._external_reference("typing", ("NamedTuple",)),
+                *self._linearize(protocol),
+            }
             for identity in self._linearize(self._resolve(qualified)):
                 if identity in ordinary:
                     continue
@@ -609,7 +590,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             *,
             required_line: int | None = None,
             allow_conditional: bool = False,
-            provider: t.Infra.RopePyModule | None = None,
+            provider: p.Infra.RopePyModule | None = None,
         ) -> Mapping[str, p.Infra.SourceClassReference | None]:
             """Index lexical bindings without installing a cross-module overlay.
 
@@ -699,7 +680,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         def _ensure_single_provider(
             self,
             module: str,
-            provider: t.Infra.RopeSourceModule,
+            provider: p.Infra.RopeSourceModule,
         ) -> None:
             """Reject a second, different provider for one module.
 
@@ -715,7 +696,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 message = f"Ambiguous source provider: {module}"
                 raise ValueError(message)
 
-        def _external_identity(self, value: t.Infra.RopePyObject) -> str:
+        def _external_identity(self, value: p.Infra.RopePyObject) -> str:
             """Return the declaration identity of one external Rope object.
 
             Raises:
@@ -734,7 +715,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         @staticmethod
         def _function_object_identity(
-            value: t.Infra.RopePyObject,
+            value: p.Infra.RopePyObject,
         ) -> str | None:
             """Return the constructed class identity of a TypedDict/NamedTuple.
 
@@ -806,7 +787,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         def _declared_pyclass_identity(
             self,
             value: p.Infra.RopeNamedObject,
-            module: t.Infra.RopePyModule,
+            module: p.Infra.RopePyModule,
             name: str,
             line: int,
         ) -> str:
@@ -844,7 +825,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         def _inventory_pyclass_identity(
             self,
             name: str,
-            module: t.Infra.RopePyModule,
+            module: p.Infra.RopePyModule,
             line: int,
         ) -> str:
             """Index the completed provider namespace and find its declaration.
@@ -894,7 +875,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 None,
             )
 
-        def _deduplicated_external_identity(self, value: t.Infra.RopePyObject) -> str:
+        def _deduplicated_external_identity(self, value: p.Infra.RopePyObject) -> str:
             """Return a stable shared identity for one external runtime object."""
             for identity, known in self._external.items():
                 if known == value or (
@@ -910,7 +891,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         def _provider_module(
             self,
             imported: p.Infra.RopeImportedModule,
-        ) -> t.Infra.RopeSemanticModule:
+        ) -> p.Infra.RopeSemanticModule:
             """Return the Rope module object one import points at.
 
             Returns:
@@ -945,7 +926,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         @staticmethod
         def _provider_attribute_binding(
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             name: str,
             target: str,
         ) -> p.Infra.RopePyName:
@@ -1039,7 +1020,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _declared_source_reference(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             attributes: t.StrTuple,
             visiting: frozenset[str],
             depth: int,
@@ -1190,7 +1171,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _provider_reference(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             attributes: t.StrTuple,
             visiting: frozenset[str] = frozenset(),
             depth: int = 0,
@@ -1267,7 +1248,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _cyclic_provider_failure(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             attributes: t.StrTuple,
             target: str,
             visiting: frozenset[str],
@@ -1303,7 +1284,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _undeclared_provider_reference(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             attributes: t.StrTuple,
             target: str,
             visiting: frozenset[str],
@@ -1347,7 +1328,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _native_provider_reference(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             binding: p.Infra.RopePyName,
             attributes: t.StrTuple,
             visiting: frozenset[str],
@@ -1421,7 +1402,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _missing_provider_reference(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             attributes: t.StrTuple,
             visiting: frozenset[str],
             depth: int,
@@ -1457,7 +1438,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _pep562_declared_import(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             name: str,
         ) -> p.Infra.SourceClassReference | None:
             """Read a module-level ``__getattr__`` import for a declared name.
@@ -1499,7 +1480,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _pep562_source(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
         ) -> tuple[str, Path, ast.Module] | None:
             """Return the provider's name, source path and parsed tree.
 
@@ -1577,7 +1558,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _provider_name(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
         ) -> str:
             """Return a provider's authenticated complete import identity.
 
@@ -1611,7 +1592,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _captured_provider_modules(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
         ) -> t.StrTuple:
             """Read captured module owners from the fixed exact-path index.
 
@@ -1632,7 +1613,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _source_import_override(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             binding: p.Infra.RopeImportedName,
             attributes: t.StrTuple,
         ) -> p.Infra.SourceClassReference | None:
@@ -1708,7 +1689,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _provider_lazy_bindings(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
         ) -> Mapping[str, p.Infra.SourceClassReference]:
             """Read lazy aliases from the provider's authenticated native candidate.
 
@@ -1743,9 +1724,9 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _star_reexporter(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             name: str,
-        ) -> t.Infra.RopeSemanticModule | None:
+        ) -> p.Infra.RopeSemanticModule | None:
             """Return the module a provider star re-export binds ``name`` from.
 
             ``from .reader import *`` binds every public name of ``.reader`` in
@@ -2307,13 +2288,41 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             # A part this run projects is planned for the initializer's lazy
             # exports but absent from the captured initializer bytes: the
             # single captured submodule declaring the name is its route.
-            routes = [
-                binding
+            routes = self._captured_part_routes(module, name)
+            return routes[0] if len(routes) == 1 else None
+
+        def _captured_part_routes(
+            self, module: str, name: str
+        ) -> tuple[p.Infra.SourceClassReference, ...]:
+            """Elect every captured part of one namespace that declares a name.
+
+            A direct child module is a candidate whether or not an earlier
+            question already inventoried it: its captured source is inventoried
+            once, and the result is retained for later queries. The initializer
+            projection may lag the parts it does not export yet; the declaring
+            source part remains the truth.
+
+            Returns:
+                The route bindings of the declaring parts, in module order.
+
+            """
+            parts: MutableMapping[
+                str, Mapping[str, p.Infra.SourceClassReference | None]
+            ] = {
+                submodule: inventory
                 for submodule, inventory in self._modules.items()
                 if submodule.rpartition(".")[0] == module
-                and (binding := inventory.get(name)) is not None
-            ]
-            return routes[0] if len(routes) == 1 else None
+            }
+            for submodule, captured in sorted(self._sources.items()):
+                if submodule.rpartition(".")[0] != module or submodule in parts:
+                    continue
+                parts[submodule] = self._inventory(submodule, captured)
+            self._modules.update(parts)
+            return tuple(
+                binding
+                for inventory in parts.values()
+                if (binding := inventory.get(name)) is not None
+            )
 
         def _bases(self, identity: str) -> t.StrTuple:
             """Return one identity's declared or native base identities.
@@ -2430,7 +2439,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         @staticmethod
         def _builtin_base_identity(
             value: p.AttributeProbe,
-        ) -> t.Infra.RopePyObject:
+        ) -> p.Infra.RopePyObject:
             """Narrow one constructed Rope builtin base to its object shape.
 
             Returns:
@@ -2607,27 +2616,6 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         """
         resolver = cls._RuntimeBaseResolver(project, sources)
         return tuple(resolver.class_order(group) for group in groups)
-
-    @classmethod
-    def source_class_reaches(
-        cls,
-        project: p.Infra.RopeProject,
-        sources: Mapping[str, tuple[Path, str]],
-        declarations: Sequence[p.Infra.SourceClassReference],
-        anchors: Sequence[p.Infra.SourceClassReference],
-    ) -> tuple[frozenset[str], ...]:
-        """Answer which anchors every declaration inherits, in one resolver.
-
-        Each ancestor is resolved and linearized once from the captured
-        sources, so a pass asking about many classes shares one ancestry.
-
-        Returns:
-            Per declaration, the anchor spellings its source C3 order holds.
-
-        """
-        return cls._RuntimeBaseResolver(project, sources).class_reaches(
-            declarations, anchors
-        )
 
 
 __all__: list[str] = ["FlextInfraUtilitiesRopeSourceBasesRuntime"]

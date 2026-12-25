@@ -8,21 +8,26 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, infra
-from flext_infra.codegen import FlextInfraCodegenConform
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    m,
+    tm,
+    u,
+)
 
 
 # Conform materializes a full managed tree; the real Git scenarios therefore use
 # the config-owned slow budget instead of weakening the global timeout.
-@flext_infra.FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraCodegenLinkedWorktreeManifest:
     """Keep topology inputs and writes owned by the repository being conformed."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_linked_lane_keeps_its_ledger_input_and_only_writes_lane(
         tmp_path: Path,
     ) -> None:
@@ -96,7 +101,7 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
         )
         tm.ok(all(item.path.is_relative_to(lane) for item in plan.files))
         tm.that(
-            tm.ok(FlextInfraWorkspaceDetector.resolve_repository_root(lane)),
+            tm.ok(u.Infra.resolve_repository_root(lane)),
             eq=lane.resolve(),
         )
         tm.that(lane_beads.read_bytes(), eq=lane_beads_bytes)
@@ -108,7 +113,7 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_members_keep_their_ledger_input_and_root_topology(
         tmp_path: Path,
     ) -> None:
@@ -149,7 +154,7 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
             )
         }
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         tm.that(
             tuple(project.path.as_posix() for project in workspace.subprojects),
             eq=project_names,
@@ -172,14 +177,14 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
             {path.relative_to(root).parts[0] for path in applied.written_files},
             eq=set(project_names),
         )
-        # Beads belongs to ai-hub (operator order 2026-12-17): generation
-        # renders no ledger route into any member.
+        # Beads belongs to the environment that enables it (operator order
+        # 2026-12-17): generation renders no ledger route into any member.
         for project_name in project_names:
             tm.fail((root / project_name / ".beads").exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "mode", tuple(c.Infra.CodegenConformMode)
     )
     def test_declared_subproject_cannot_escape_through_a_linked_path(

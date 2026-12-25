@@ -24,6 +24,7 @@ from tests._utilities import (
     TestsFlextInfraUtilitiesGates,
     TestsFlextInfraUtilitiesGit,
     TestsFlextInfraUtilitiesHermeticGit,
+    TestsFlextInfraUtilitiesModuleMoves,
     TestsFlextInfraUtilitiesProjectFixture,
     TestsFlextInfraUtilitiesPromoted,
     TestsFlextInfraUtilitiesRelease,
@@ -54,6 +55,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
         TestsFlextInfraUtilitiesSemanticCutover,
         TestsFlextInfraUtilitiesToml,
         TestsFlextInfraUtilitiesWorkspaceEnv,
+        TestsFlextInfraUtilitiesModuleMoves,
     ):
         """Canonical test helper namespace."""
 
@@ -149,6 +151,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                     "system_packages": overrides.system_packages,
                     "packages_read": overrides.packages_read,
                     "infra_maintenance": dist in codegen.ci_infra_maintenance,
+                    "docs_only_globs": codegen.docs_only_globs,
                     "docs_site_publish": overrides.docs_site_publish,
                     "python_version": codegen.toolchain.python_version,
                     "github_actions": codegen.github_actions,
@@ -391,6 +394,11 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             plan = u.Tests.conform_plan(
                 project_root,
                 workspace,
+                what=(
+                    c.Infra.CodegenConformSurface.ALL
+                    if bootstrap
+                    else c.Infra.CodegenConformSurface.MAKEFILE
+                ),
                 executor_root=repository_root,
             )
             # Materialize the complete activation contract through its guarded
@@ -398,7 +406,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             # self-management (config/codegen.yaml retired_projections).
             paths = {
                 project_root / c.Infra.MAKEFILE_FILENAME,
-                project_root / ".envrc",
+                project_root / c.Infra.ENVRC_FILENAME,
             }
             if bootstrap:
                 paths.update(

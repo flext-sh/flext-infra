@@ -9,12 +9,12 @@ from __future__ import annotations
 import pstats
 from typing import TYPE_CHECKING
 
-import flext_infra
 from tests import (
-    FlextInfraCli,
     FlextInfraCProfileReport,
+    FlextInfraFlextInfraCprofile,
     FlextInfraFlextInfraPytest,
     FlextInfraSettings,
+    FlextInfraTestRunner,
     c,
     config,
     tm,
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
     from tests import p
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraProfileDestinationAdmission:
@@ -51,16 +51,16 @@ class TestsFlextInfraProfileDestinationAdmission:
         FlextInfraSettings.update_global(
             Infra={"profile": True, "profile_output": str(output)}
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="cProfile path must stay under"
         ):
-            u.Tests.cli_in_process(FlextInfraCli.infra_main, ["--help"])
+            u.Tests.cli_in_process(FlextInfraFlextInfraCprofile.infra_main, ["--help"])
         for path, content in artifacts.items():
             tm.that(path.read_bytes(), eq=content)
         tm.that(frozenset(root.iterdir()), eq=entries)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_valid_capture_ignores_the_unused_shared_summary(
         profile_cli_project: Path,
     ) -> None:
@@ -77,7 +77,9 @@ class TestsFlextInfraProfileDestinationAdmission:
             Infra={"profile": True, "profile_output": str(output)}
         )
 
-        result = u.Tests.cli_in_process(FlextInfraCli.infra_main, ["--help"])
+        result = u.Tests.cli_in_process(
+            FlextInfraFlextInfraCprofile.infra_main, ["--help"]
+        )
 
         tm.ok(u.Cli.process_succeeded(result.outcome), msg=result.stderr)
         captures = tuple(output.parent.glob(f"{output.stem}-*.pstats"))
@@ -112,7 +114,9 @@ class TestsFlextInfraProfileDestinationAdmission:
             return not u.Cli.process_succeeded(captured.outcome)
 
         result = FlextInfraFlextInfraPytest.profile_operation(
-            lambda: u.Tests.cli_in_process(FlextInfraCli.infra_main, ["--help"]),
+            lambda: u.Tests.cli_in_process(
+                FlextInfraFlextInfraCprofile.infra_main, ["--help"]
+            ),
             output,
             is_failure=is_failure,
         )
@@ -140,7 +144,7 @@ class TestsFlextInfraProfileDestinationAdmission:
             directory.symlink_to(relocated, target_is_directory=True)
             return 0
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="cProfile path must stay under"
         ):
             FlextInfraFlextInfraPytest.profile_command(
@@ -185,7 +189,7 @@ class TestsFlextInfraProfileDestinationAdmission:
 
         tm.fail(result)
         tm.that(result.error, has="cProfile path must stay under")
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="cProfile path must stay under"
         ) as caught:
             result.unwrap()

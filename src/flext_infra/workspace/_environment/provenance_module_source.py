@@ -271,25 +271,6 @@ class FlextInfraWorkspaceEnvironmentProvenanceModuleSource:
             )
         ).resolve()
 
-    @staticmethod
-    def standard_library_package_roots() -> tuple[Path, ...]:
-        """Elect package-installation trees inside the interpreter's base scheme.
-
-        Returns:
-            Physical purelib and platlib roots, kept outside stdlib authority.
-
-        """
-        variables = {
-            "base": sys.base_prefix,
-            "platbase": sys.base_exec_prefix,
-        }
-        return tuple(
-            dict.fromkeys(
-                Path(sysconfig.get_path(key, vars=variables)).resolve()
-                for key in ("purelib", "platlib")
-            )
-        )
-
     @classmethod
     def _file_module_source(
         cls,

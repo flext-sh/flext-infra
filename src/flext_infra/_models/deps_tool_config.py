@@ -42,68 +42,6 @@ class FlextInfraModelsDepsToolConfig(
             description="Phase toggles read from config/tooling.yaml.",
         )
 
-    class PytestWorkerCeiling(m.ArbitraryTypesModel):
-        """Tagged per-project pytest worker ceiling: absolute or CPU fraction.
-
-        Exactly one of ``workers`` (absolute count) or ``cpu_fraction``
-        (``"numerator/denominator"`` of the process CPU count) must be set.
-        A bare integer (legacy YAML form) coerces to ``workers``.
-        """
-
-        workers: Annotated[
-            int | None,
-            m.Field(
-                gt=0,
-                le=64,
-                description="Absolute xdist worker ceiling for the project.",
-            ),
-        ] = None
-        cpu_fraction: Annotated[
-            str | None,
-            m.Field(
-                pattern=r"^[1-9][0-9]*/[1-9][0-9]*$",
-                description=(
-                    "CPU-fraction worker ceiling (numerator/denominator of "
-                    'the process CPU count), e.g. "1/4".'
-                ),
-            ),
-        ] = None
-
-        @m.model_validator(mode="before")
-        @classmethod
-        def _coerce_legacy_int(cls, data: t.JsonValue) -> t.JsonValue:
-            """Accept the legacy bare-integer form as an absolute ceiling.
-
-            Returns:
-                The resulting ``t.JsonValue``.
-
-            """
-            if isinstance(data, int) and not isinstance(data, bool):
-                return {"workers": data}
-            return data
-
-        @m.model_validator(mode="after")
-        def _require_exactly_one_form(
-            self,
-        ) -> Self:
-            """Reject ambiguous (both or neither) ceiling forms.
-
-            Returns:
-                The resulting ``FlextInfraModelsDepsToolConfig.PytestWorkerCeiling``.
-
-            Raises:
-                ValueError: If PytestWorkerCeiling requires exactly one of workers or
-                    cpu_fraction.
-
-            """
-            if (self.workers is None) == (self.cpu_fraction is None):
-                msg = (
-                    "PytestWorkerCeiling requires exactly one of"
-                    " workers or cpu_fraction"
-                )
-                raise ValueError(msg)
-            return self
-
     class PytestFixtureConfig(FlextInfraModelsMiseToolchainBase.SchemaRecord):
         """Elect an existing prepared, setup-qualified pytest fixture."""
 
@@ -226,7 +164,10 @@ class FlextInfraModelsDepsToolConfig(
             alias="parallel-workers",
             gt=0,
             le=16,
-            description="Upper pytest-xdist worker ceiling for full runs.",
+            description=(
+                "Upper pytest-xdist worker ceiling for full runs; a project changes "
+                "it only in its own config/tooling.yaml overlay."
+            ),
         )
         parallel_worker_memory_gb: int = m.Field(
             alias="parallel-worker-memory-gb",
@@ -255,21 +196,6 @@ class FlextInfraModelsDepsToolConfig(
                 " boundary in every worker instead of after each worker drains a large "
                 "pre-assigned chunk, so a red suite exits typed and early at fleet "
                 "scale inside the fixed run budget."
-            ),
-        )
-        parallel_worker_overrides: Mapping[
-            str,
-            FlextInfraModelsDepsToolConfig.PytestWorkerCeiling,
-        ] = m.Field(
-            default_factory=dict,
-            alias="parallel-worker-overrides",
-            description=(
-                "Per declared-project worker ceilings (``[project].name`` → absolute "
-                "``workers`` or CPU ``cpu_fraction``) resolved by the runner over the "
-                "fleet-wide ``parallel-workers`` default: a consumer whose measured "
-                "suite cannot fit the single-worker process boundary declares its "
-                "ceiling here, inside the fleet cycle. The legacy bare-integer form "
-                "still reads as an absolute ``workers`` ceiling."
             ),
         )
         profile_sort: Literal[
@@ -322,11 +248,6 @@ class FlextInfraModelsDepsToolConfig(
                 " selects only them."
             ),
         )
-
-        @property
-        def external_gate_deselection(self) -> str:
-            """Pytest ``-m`` expression that skips external gates."""
-            return f"not ({' or '.join(self.external_gate_markers)})"
 
         ci_excluded_markers: t.DocumentInput[
             Annotated[tuple[str, ...], m.Field(strict=True)]
@@ -744,6 +665,28 @@ class FlextInfraModelsDepsToolConfig(
                     raise ValueError(msg)
             return self
 
+    class ImportLawConfig(m.ContractModel):
+        """Service isolation declared by one project (operator, 2026-12-22).
+
+        A list declares that its surface is governed; an absent list leaves the
+        surface out of the law. Entries only leave: a listed service or test
+        module that already obeys the law is itself a finding.
+        """
+
+        pending_services: t.DocumentInput[tuple[t.NonEmptyStr, ...]] | None = m.Field(
+            default=None,
+            alias="pending-services",
+            description="Services that still import outside the isolation law.",
+        )
+        pending_tests: t.DocumentInput[tuple[t.NonEmptyStr, ...]] | None = m.Field(
+            default=None,
+            alias="pending-tests",
+            description=(
+                "Project-relative test modules that still import outside the "
+                "isolation law."
+            ),
+        )
+
     class FacadeMembersConfig(m.ArbitraryTypesModel):
         """Single owner of every facade member, derived from its runtime object."""
 
@@ -870,6 +813,11 @@ class FlextInfraModelsDepsToolConfig(
         lazy_init: FlextInfraModelsDepsToolConfig.LazyInitConfig = m.Field(
             alias="lazy-init",
             description="Declarative lazy-init generation policy.",
+        )
+        import_law: FlextInfraModelsDepsToolConfig.ImportLawConfig | None = m.Field(
+            default=None,
+            alias="import-law",
+            description="Service isolation the project declares, if any.",
         )
         facade_members: FlextInfraModelsDepsToolConfig.FacadeMembersConfig = m.Field(
             alias="facade-members",

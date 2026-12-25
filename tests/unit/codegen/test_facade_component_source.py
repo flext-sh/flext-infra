@@ -10,11 +10,9 @@ import ast
 from functools import partial
 from typing import TYPE_CHECKING, ClassVar
 
-import flext_infra
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,7 +22,7 @@ class TestsFlextInfraFacadeComponentSource:
     """Validate that the composed facade is built from the facade's own source."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_namespace_from_family_keeps_facade_source(
         tmp_path: Path,
     ) -> None:
@@ -83,26 +81,26 @@ class TestsFlextInfraFacadeComponentSource:
         tm.that(rendered, has="class FlextSampleConstants")
         tm.that("provider-only-marker" in rendered, eq=False)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "expected_names"),
         [
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 'class Composer:\n    """Published aliases."""\n    Part = Part\n',
                 ("Part",),
                 id="direct-alias-with-docstring",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "class Composer(Part):\n    Part = Part\n",
                 ("Composer", "Part"),
                 id="direct-base",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "class Composer:\n    Part = Part\n"
                 "    def deliver(self) -> str:\n        return 'part'\n",
                 ("Composer", "Part"),
                 id="direct-behavior",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "if True:\n    class Composer:\n        Part = Part\n",
                 ("Composer", "Part"),
                 id="conditional-alias",
@@ -239,8 +237,8 @@ class TestsFlextInfraFacadeComponentSource:
         "FlextSampleConstantsExtra": "    EXTRA: ClassVar[str] = 'extra'\n",
     }
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "facade",
         [
             (
@@ -303,7 +301,7 @@ class TestsFlextInfraFacadeComponentSource:
         path.write_text(rendered, encoding=c.DEFAULT_ENCODING)
         tm.that(self._render(root, directory, path), eq=rendered)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_holder_part_composes_its_domain_class(self, tmp_path: Path) -> None:
         """A part that only holds the domain class contributes ``Part.<Domain>``.
 
@@ -325,7 +323,7 @@ class TestsFlextInfraFacadeComponentSource:
             eq=["FlextSampleConstantsBase.Sample"],
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_earlier_generated_header_is_rewritten(self, tmp_path: Path) -> None:
         """A facade still carrying the pre-ADR-037 header gets the current one.
 
@@ -395,7 +393,7 @@ class TestsFlextInfraFacadeComponentSource:
         tm.that(provider.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=rendered)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_part_declaring_the_domain_beside_members_composes_whole(
         self, tmp_path: Path
     ) -> None:
@@ -420,8 +418,93 @@ class TestsFlextInfraFacadeComponentSource:
             eq=["FlextSampleConstantsBase"],
         )
 
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("heirs", "bases"),
+        [
+            ({"SecondPart": "FirstPart[str]"}, ["SecondPart", "FirstPart[int]"]),
+            (
+                {"SecondPart": "FirstPart[str]", "ThirdPart": "FirstPart[str]"},
+                ["ThirdPart", "SecondPart", "FirstPart[int]"],
+            ),
+            (
+                {"SecondPart[T]": "FirstPart[str]", "ThirdPart": "SecondPart[int]"},
+                ["ThirdPart", "SecondPart[str]", "FirstPart[int]"],
+            ),
+        ],
+        ids=["one-heir", "two-heirs", "chain"],
+    )
+    def test_root_precedence_keeps_a_parameterized_base_behind_its_heirs(
+        self,
+        native_consumer: p.Tests.NativeConsumer,
+        tmp_path: Path,
+        heirs: dict[str, str],
+        bases: list[str],
+    ) -> None:
+        """A root that names only the covered base never moves it before its heirs."""
+        root, directory, path = self._sample_family(
+            tmp_path,
+            {"FirstPart": "    pass\n"},
+            "class FlextSampleConstants(FlextConstants):\n"
+            "    class Sample(FirstPart):\n        pass",
+        )
+        domain = directory / "_domain"
+        domain.mkdir()
+        owner = directory / "domain.py"
+        module = "flext_sample._constants._domain"
+        parts = {"FirstPart[T]": "", **heirs}
+        imports = {
+            name: f"from {module}.{name.lower()} import {name}\n"
+            for name in (declared.partition("[")[0] for declared in parts)
+        }
+        sources = {
+            path: path.read_text(encoding=c.DEFAULT_ENCODING).replace(
+                "from flext_sample._constants import FirstPart\n", imports["FirstPart"]
+            ),
+            directory / c.Infra.INIT_PY: "",
+            domain / c.Infra.INIT_PY: (
+                "".join(imports.values()) + f"__all__ = {sorted(imports)!r}\n"
+            ),
+            owner: (
+                "".join(imports.values())
+                + f"class SampleDomain({', '.join(bases)}):\n    pass\n"
+                + "__all__ = ['SampleDomain']\n"
+            ),
+        }
+        for name, (declared, base) in zip(imports, parts.items(), strict=True):
+            sources[domain / f"{name.lower()}.py"] = (
+                imports.get(base.partition("[")[0], "")
+                + f"class {declared}({base}):\n    {name.upper()} = 'kept'\n"
+                + f"__all__ = [{name!r}]\n"
+            )
+        for source_path, source in sources.items():
+            source_path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        (directory / "firstpart.py").unlink()
+        generations: list[str] = []
+        for _generation in range(2):
+            with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+                rendered = tm.ok(
+                    u.Infra.facade_component_source(
+                        rope.rope_project,
+                        owner,
+                        domain,
+                        family=c.Infra.FacadeFamily.C,
+                        owner_name="SampleDomain",
+                    )
+                )
+            tm.that(self._class_bases(rendered, "SampleDomain"), eq=bases)
+            owner.write_text(rendered, encoding=c.DEFAULT_ENCODING)
+            generations.append(rendered)
+        tm.that(generations[1], eq=generations[0])
+        native_consumer(
+            f"sys.path.insert(0, {str(path.parent.parent)!r})\n"
+            "from flext_sample._constants.domain import SampleDomain\n"
+            "assert SampleDomain.__orig_bases__[-1].__args__ == (int,)\n",
+            cwd=root,
+        )
+
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_upstream_base_keeps_comments_and_layout(
         tmp_path: Path,
     ) -> None:

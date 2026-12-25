@@ -11,7 +11,7 @@
     quoted shell dirname, so a path with spaces stays one word. The Windows installer already
     renames the running binary aside before copying, and places mise-shim.exe.
     Both installers target $(BOOTSTRAP_MISE), the pinned release inside Mise's
-    own data directory; ~/.local/bin/mise belongs to ai-hub and is never
+    own data directory; ~/.local/bin/mise belongs to the host environment and is never
     written (flext-s2ugf.2.5). Native
     `mise install` provisions the pinned self-managed release, which execution
     resolves through `mise which`. -#}
@@ -76,10 +76,10 @@
 	for checkout in $$checkouts; do \
 		case "$$checkout" in .) continue ;; esac; \
 		[ ! -f "$$root/$$checkout/pyproject.toml" ] || \
-			$(UV) lock{% if upgrade %} $(UV_UPGRADE_ARGS){% endif %} --project "$$root/$$checkout" --python "$$desired_python" --no-python-downloads; \
+			$(UV) lock{% if upgrade %} --upgrade{% endif %} --project "$$root/$$checkout" --python "$$desired_python" --no-python-downloads; \
 	done; \
 	set +f; \
-	$(UV) lock{% if upgrade %} $(UV_UPGRADE_ARGS){% endif %} --project "$(PROJECT_ROOT)" --python "$$desired_python" --no-python-downloads;
+	$(UV) lock{% if upgrade %} --upgrade{% endif %} --project "$(PROJECT_ROOT)" --python "$$desired_python" --no-python-downloads;
 {%- endmacro %}
 
 {#- Authorize direnv on every governed checkout that ships an .envrc so

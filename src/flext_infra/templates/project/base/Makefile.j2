@@ -1,5 +1,5 @@
 {% from "submodule_setup_recipe.j2" import governed_checkouts, submodule_setup_recipe -%}
-{% from "tool_bootstrap_recipe.j2" import mise_operation_defines, mise_lock_defines, tool_bootstrap_recipe, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, mise_locked_reader, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
+{% from "tool_bootstrap_recipe.j2" import mise_operation_defines, mise_lock_defines, tool_bootstrap_recipe, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
 {% from "runtime_context_recipe.j2" import physical_file_reader, git_local_env_names, git_root_reader, bootstrap_root_reader, runtime_root_reader -%}
 {% set direnv_tool = toolchain.tools | selectattr("name", "equalto", "direnv") | first -%}
 {% set uv_tool = toolchain.tools | selectattr("name", "equalto", "uv") | first %}
@@ -37,10 +37,9 @@ $(shell awk -v reference="{{ reference }}" 'index($$0, reference) { count++ } EN
 {%- macro pytest_test_runner(operation="tests") -%}
 FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.tests_profile_path }}" $(PROJECT_FLEXT_INFRA) workspace {{ operation }} --repository-root "$(PROJECT_ROOT)" --scope "self"
 {%- endmacro -%}
-# @flext-generated: continuous
 # @flext-owner: flext-infra/config/codegen.yaml + flext-infra/src/flext_infra/templates/project/base/Makefile.j2
 # @flext-adjust: edit the owner configuration or template; never this projection
-# @flext-regenerate: make gen
+# @flext-regenerate: make check
 # {{ dist }} — generated project interface.
 # Managed by flext-infra codegen conform for new and existing repositories.
 # === SECTION: header (managed) ===
@@ -90,8 +89,9 @@ endif
 # The default phase is assigned before admission reads it, so a bare
 # `make check` is the primary form and never the gated check-full.
 CHECK_PHASE ?= primary
-# The per-user state home, derived exactly as the gate-admission owner does.
-override FLEXT_STATE_HOME := $(or $(value XDG_STATE_HOME),$(value HOME)/.local/state)
+# The per-user state home before Python exists, by flext-core's rule
+# (platform_state_root): a relative XDG_STATE_HOME is invalid and ignored.
+override FLEXT_STATE_HOME := $(if $(filter /%,$(firstword $(value XDG_STATE_HOME))),$(value XDG_STATE_HOME),$(value HOME)/.local/state)
 ifeq ($(MAKELEVEL)$(IN_CI),0)
 override ADMISSION_VERBS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help)
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)),mod,mod-full),$(verb)))
@@ -167,6 +167,10 @@ VERB_CONTRACT := $(filter {{ ((contract_env_values | list) + (contract_env_value
 ifeq ($(strip $({{ make.ci.variable }})),{{ make.ci.value }})
 override APPROVAL_CONTEXT := {{ make.ci.value }}
 ifneq ($(filter $(if $(VERB_CONTRACT),,upg) _upg% _provision-upg,$(MAKECMDGOALS)),)
+# Only the Release job that stamps a version may relock in CI. That mode never
+# upgrades: it records the stamped version in the existing root UV lock, and
+# the release refuses any other lock change.
+ifneq ($(UPG_RELEASE_LOCK)/$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF),1/version/$(GITHUB_REPOSITORY)/.github/workflows/release.yml@$(GITHUB_REF))
 {% if dist == "flext-infra" -%}
 ifneq ($(GITHUB_EVENT_NAME)/$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF),issue_comment/infra-maintenance/$(GITHUB_REPOSITORY)/.github/workflows/ci.yml@$(GITHUB_REF))
 $(error Resolution and member propagation are forbidden in CI)
@@ -174,6 +178,7 @@ endif
 {% else -%}
 $(error Resolution and member propagation are forbidden in CI)
 {% endif -%}
+endif
 endif
 endif
 
@@ -539,7 +544,6 @@ override UV_RUN = env -u VIRTUAL_ENV -u UV_PROJECT -u PROJECT_ROOT PATH="$(RUNTI
 # Native locked workspace membership owns control imports, never caller overlays.
 override PROJECT_INFRA_RUN = $(NATIVE_ENV_UNSET) "$(FLEXT_INFRA_PYTHON)"
 override PROJECT_FLEXT_INFRA := $(PROJECT_INFRA_RUN) -m flext_infra
-override UV_UPGRADE_ARGS = $(if $(strip $(UPG_PACKAGES)),$(foreach package,$(UPG_PACKAGES),--upgrade-package $(package)),--upgrade)
 
 # Setup checks native lock freshness without writing the lock. Native uv selects
 # every member's declared extras and groups, without copying dependency graphs.
@@ -698,14 +702,28 @@ endif
 # operation to their physical workspace owner before resolving anything.
 ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 {% if runtime_supplies_infra %}
-.PHONY: _upg_locked
+.PHONY: _upg_locked _upg_release_supported
+_upg_release_supported:
+	@:
 _provision-upg:
 	+@$(PROVISION_LOCKED) _upg_locked
+ifeq ($(UPG_RELEASE_LOCK),1)
+_upg_locked: _builtin_require_workspace
+	+@set -eu; \
+	test -n "$(PROVISION_LOCK_HELD)"; \
+	test -s "$(RUNTIME_ROOT)/{{ uv_lock_filename }}"; \
+	mise_bin="$(MISE)"; \
+	$(RESOLVE_DESIRED_PYTHON); \
+	$(UV) lock --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads; \
+	$(INSTALL_RUNTIME_RECIPE)
+else
 _upg_locked: _builtin_require_workspace _upg_toolchain
 	+@$(SELF_MAKE) _upg_lifecycle
+endif
 {% endif %}
 else
 _provision-upg: _builtin_require_workspace
+	@$(if $(filter 1,$(UPG_RELEASE_LOCK)),$(error Release relock requires the physical workspace owner),:)
 	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" upg
 endif
 
@@ -847,13 +865,8 @@ _builtin_require_environment: _builtin_require_interpreter
 # locks record them without upgrading before the final frozen installation:
 # `make check` never changes a requirement (FLEXT ADR-030 amendment
 # 2026-12-12). The lifecycle generates no other projection.
-# A targeted UV update consumes the committed toolchain just like setup.
-# Only a full upgrade resolves new Mise versions across the workspace.
 .PHONY: _upg_toolchain _upg_lifecycle
 _upg_toolchain: _builtin_require_workspace
-ifneq ($(strip $(UPG_PACKAGES)),)
-	@test -s "$(PROJECT_ROOT)/{{ mise_lock_filename }}" || { printf 'ERROR: targeted upgrade requires {{ mise_lock_filename }}; run make upg\n' >&2; exit 2; }
-endif
 	+@set -eu; \
 	$(MISE_STAGED_TRAP) \
 	$(MISE_NETWORK_ADMISSION) \
@@ -861,13 +874,9 @@ endif
 		*" pre-upg "*) $(SELF_MAKE) pre-upg ;; \
 	esac; \
 	$(MISE_ACQUISITION) \
-	if $(if $(strip $(UPG_PACKAGES)),true,false); then \
-		{{ mise_locked_reader("$(PROJECT_ROOT)", toolchain) }}
-	else \
-		{{ mise_declared_reader("$(PROJECT_ROOT)", toolchain) }}
-		{{ mise_lock_changed('$$mise_reader', '"$(PROJECT_ROOT)"') }} \
-		{{ mise_lock_publish('$$mise_reader', '$(PROJECT_ROOT)', mise_config_filename, mise_lock_filename) }} \
-	fi; \
+	{{ mise_declared_reader("$(PROJECT_ROOT)", toolchain) }}
+	{{ mise_lock_changed('$$mise_reader', '"$(PROJECT_ROOT)"') }} \
+	{{ mise_lock_publish('$$mise_reader', '$(PROJECT_ROOT)', mise_config_filename, mise_lock_filename) }} \
 	uv_lock="$(RUNTIME_ROOT)/{{ uv_lock_filename }}"; \
 	{{ toml_projection_preflight('$$mise_reader', '"$$uv_lock"') }} \
 	$(MISE_INSTALL) \
@@ -996,7 +1005,7 @@ _builtin_fix_all: _builtin_require_environment
 _builtin_clean_generated: _builtin_require_interpreter
 	@$(PROJECT_FLEXT_INFRA) maintenance clean --repository-root "$(PROJECT_ROOT)" $(if $(filter 1,$(strip $(CHECK))),--check,--apply)
 
-# Heavy verbs (check, check-full, tests, tests-full, tests-harness, mod)
+# Heavy verbs (check, check-full, tests without TESTS, tests-full, tests-harness, mod)
 # admit themselves into the per-host FIFO queue and arm their wall-time budget only once
 # admitted (FLEXT ADR-032, config Infra.gate_admission): queue time never
 # counts against a budget. GEN_PROFILE=1 / MOD_PROFILE=1 capture cProfile.
@@ -1051,6 +1060,22 @@ _builtin-tests: _builtin_tests_all
 _builtin-tests-full: _builtin_tests_full_all
 _builtin-tests-harness: _builtin_tests_harness_all
 _builtin-clean: _builtin_clean_generated
+_builtin-verify-attestation: _builtin_verify_attestation_all
+
+# Signed gate receipts prove one tree before any gate runs: TREE and COMMIT
+# name the proved revision, DOCUMENTS lists the signed receipt files and
+# ALLOWED_SIGNERS overrides the native Git setting. An unproven tree fails.
+_builtin_verify_attestation_all: _builtin_require_environment
+	@$(if $(value TREE),,$(error TREE names the tree to prove))
+	@$(if $(value COMMIT),,$(error COMMIT names the commit to prove))
+	@$(if $(value DOCUMENTS),,$(error DOCUMENTS lists the signed receipt documents))
+	@set --; for document in $(DOCUMENTS); do set -- "$$@" --documents "$$document"; done; \
+	$(PROJECT_FLEXT_INFRA) workspace verify-attestation \
+		--repository-root "$(PROJECT_ROOT)" \
+		--tree "$(TREE)" \
+		--commit "$(COMMIT)" \
+		"$$@" \
+		$(if $(ALLOWED_SIGNERS),--allowed-signers "$(ALLOWED_SIGNERS)")
 _builtin-mod: _builtin_mod_apply
 {%- if release_verbs %}
 # The repository's release capability elects these product operations.

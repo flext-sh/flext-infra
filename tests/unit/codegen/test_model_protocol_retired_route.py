@@ -8,17 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsModelProtocolRetiredRoute:
     """Route election when the projection retires a same-named authored port."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_retired_authored_protocol_never_owns_a_projected_annotation(
         tmp_path: Path,
     ) -> None:
@@ -30,13 +29,13 @@ class TestsModelProtocolRetiredRoute:
         sources = {
             package / "models.py": (
                 f"from {package.name}._models.payload import {stem}ModelsPayload\n"
-                f"class Models({stem}ModelsPayload): pass\n"
-                "m = Models\n__all__ = ['Models', 'm']\n"
+                f"class {stem}Models({stem}ModelsPayload): pass\n"
+                f"m = {stem}Models\n__all__ = ['{stem}Models', 'm']\n"
             ),
             package / "protocols.py": (
                 f"from {package.name}._protocols.plugin import {plugin_owner}\n"
-                f"class Protocols({plugin_owner}): pass\n"
-                "p = Protocols\n__all__ = ['Protocols', 'p']\n"
+                f"class {stem}Protocols({plugin_owner}): pass\n"
+                f"p = {stem}Protocols\n__all__ = ['{stem}Protocols', 'p']\n"
             ),
             package / "_protocols" / "plugin.py": (
                 "from typing import Protocol, runtime_checkable\n"

@@ -2,7 +2,8 @@
 
 Runs the same ``refactor mod --check`` route ``make mod`` rewrites from
 (ADR-028 Decision 18): every source an unpublished Rope candidate would write
-is a blocking finding, beside the project's runtime import cycles.
+is a blocking finding, beside the import-law verdict of the project. The
+warnings that route prints stay in the receipt without failing the gate.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -158,7 +159,7 @@ class FlextInfraGatesCodemod(FlextInfraGates):
         project_dir: Path,
         ctx: p.Infra.GateContext,
     ) -> tuple[bool, Sequence[p.Infra.Issue]]:
-        """Report each pending publication and each runtime import cycle.
+        """Report each pending publication and the import-law verdict.
 
         Returns:
             Whether the check passed, and its issues.
@@ -183,7 +184,7 @@ class FlextInfraGatesCodemod(FlextInfraGates):
         )
         if not (pending or u.Cli.process_succeeded(result.outcome)):
             raise RuntimeError(result.stderr or result.stdout)
-        issues = (*pending, *u.Infra.codemod_import_cycle_issues(project_dir))
+        issues = (*pending, *u.Infra.codemod_import_law_issues(project_dir))
         return (not issues, issues)
 
 

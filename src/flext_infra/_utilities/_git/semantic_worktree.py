@@ -72,46 +72,5 @@ class FlextInfraUtilitiesGitSemanticWorktree(FlextInfraUtilitiesGitRepo):
             ),
         )
 
-    @classmethod
-    def git_attach_branch_at_head(
-        cls,
-        request: p.Infra.GitBranchRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
-        """Point ``branch`` at HEAD and attach HEAD to it without moving the tree.
-
-        A detached checkout carries real work, so it is attached by rewriting the
-        ref and the symbolic HEAD rather than by ``checkout``, which would touch
-        the working tree. Upstream tracking is set only when origin already
-        carries the branch (a branch new on this side has no counterpart yet);
-        when it does, a failure to set it escapes like any other.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.GitBoolReport]``.
-
-        """
-        try:
-            cls._force_attach_branch_at_head(request)
-        except (GitCommandError, OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
-                f"failed to attach {request.branch} at HEAD: {exc}",
-                exception=exc,
-            )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
-
-    @classmethod
-    def _force_attach_branch_at_head(cls, request: p.Infra.GitBranchRequest) -> None:
-        """Force-create the branch at HEAD and set its upstream when present."""
-        repo = cls._repo(request.repo_root)
-        repo.git.branch("--quiet", "-f", request.branch, "HEAD")
-        repo.git.symbolic_ref("HEAD", f"refs/heads/{request.branch}")
-        remote_ref = f"refs/remotes/origin/{request.branch}"
-        if remote_ref in {ref.path for ref in repo.refs}:
-            repo.git.branch(
-                "--quiet",
-                "--set-upstream-to",
-                f"origin/{request.branch}",
-                request.branch,
-            )
-
 
 __all__: list[str] = ["FlextInfraUtilitiesGitSemanticWorktree"]

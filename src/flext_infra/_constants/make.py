@@ -104,12 +104,12 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     "Make variable the workspace orchestrator passes to attached members."
     VERB_CLEAN: ClassVar[str] = "clean"
     VERB_VALIDATE: ClassVar[str] = "validate"
-    VERB_PUBLISH: ClassVar[str] = "publish"
     VERB_RUN: ClassVar[str] = "run"
     VERB_CHECKS: ClassVar[str] = "checks"
     VERB_SONARCLOUD_SYNC: ClassVar[str] = "sonarcloud-sync"
     VERB_SONARCLOUD_ISSUES: ClassVar[str] = "sonarcloud-issues"
     VERB_SETUP: ClassVar[str] = "setup"
+    VERB_GEN: ClassVar[str] = "gen"
     VERB_CHECK: ClassVar[str] = "check"
     VERB_CHECK_FULL: ClassVar[str] = "check-full"
     VERB_TEST: ClassVar[str] = "tests"
@@ -118,6 +118,7 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     "Admission names of full forms without a separate public Make verb."
     VERB_TEST_HARNESS: ClassVar[str] = "tests-harness"
     VERB_NATIVE_GATE: ClassVar[str] = "native-gate"
+    VERB_VERIFY_ATTESTATION: ClassVar[str] = "verify-attestation"
     RUFF_UNSAFE_FIXES_FLAG: ClassVar[str] = "--unsafe-fixes"
     """Ruff's immutable external cache-directory environment contract."""
     TEMPORARY_DIRECTORY_VARIABLE: ClassVar[str] = "TMPDIR"
@@ -129,9 +130,7 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     CLI_GROUP_MAINTENANCE: ClassVar[str] = "maintenance"
     CLI_GROUP_REFACTOR: ClassVar[str] = "refactor"
     CLI_GROUP_RELEASE: ClassVar[str] = "release"
-    CLI_ROUTE_RELEASE: ClassVar[str] = "release run"
     CLI_GROUP_VALIDATE: ClassVar[str] = "validate"
-    CLI_ROUTE_MAINTENANCE: ClassVar[str] = "maintenance run"
     CLI_GROUP_WORKSPACE: ClassVar[str] = "workspace"
 
     # Host-wide heavy-gate admission (FLEXT ADR-032).
@@ -153,6 +152,9 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     GATE_ADMISSION_TICKET_SUFFIX: ClassVar[str] = ".json"
     GATE_ADMISSION_WARNED_FILE: ClassVar[str] = "pressure-warned"
     GATE_ADMISSION_LIVENESS_SUFFIX: ClassVar[str] = ".lock"
+    # A reserved turn. Its suffix is not a ticket's, so an owner that predates
+    # turns ignores the file and keeps deciding by tickets alone.
+    GATE_ADMISSION_TURN_SUFFIX: ClassVar[str] = ".turn"
     GATE_ADMISSION_HEARTBEAT_DIVISOR: ClassVar[int] = 4
     # Field 22 (starttime) of /proc/<pid>/stat, counted from field 3 after comm.
     PROC_STAT_START_INDEX: ClassVar[int] = 19
@@ -161,10 +163,8 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     # Field 5 (pgrp) of /proc/<pid>/stat, counted from field 3 after comm.
     PROC_STAT_GROUP_INDEX: ClassVar[int] = 2
     PROC_ROOT: ClassVar[str] = "/proc"
-    PROC_CPUINFO: ClassVar[str] = "/proc/cpuinfo"
-    PROC_CPUINFO_PROCESSOR: ClassVar[str] = "processor"
     GATE_ADMISSION_TICKET_ENV: ClassVar[str] = "FLEXT_GATE_ADMISSION_TICKET"
-    GATE_ADMISSION_GENERATION: ClassVar[str] = "gen"
+    GATE_ADMISSION_GENERATION: ClassVar[str] = VERB_GEN
     GATE_ADMISSION_MODIFICATION: ClassVar[str] = "mod"
     GATE_ADMISSION_MODIFICATION_FULL: ClassVar[str] = "mod-full"
     GATE_ADMISSION_CHECK_CONVERGING: ClassVar[str] = "check-converge"

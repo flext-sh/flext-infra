@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Annotated, override
 
 from flext_infra import FlextInfraProjectSelectionServiceBase, c, m, p, t, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraExtraPathsManager(
@@ -54,11 +53,6 @@ class FlextInfraExtraPathsManager(
         self._workspace_project_names = set(
             u.Infra.workspace_project_paths(self.repository_root),
         )
-
-    @property
-    def workspace_project_names(self) -> Sequence[str]:
-        """Managed workspace project names backing dependency resolution."""
-        return tuple(sorted(self._workspace_project_names))
 
     @property
     def analysis_excluded_top_dirs(self) -> frozenset[str]:
@@ -234,7 +228,7 @@ class FlextInfraExtraPathsManager(
             child_dirs = u.Infra.discover_python_dirs(
                 child,
                 workspace_excluded_top_dirs=(
-                    FlextInfraWorkspaceDetector.analysis_excluded_top_dirs(
+                    u.Infra.analysis_excluded_top_dirs(
                         child,
                     ).unwrap()
                 ),

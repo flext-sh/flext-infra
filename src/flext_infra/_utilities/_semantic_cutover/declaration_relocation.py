@@ -285,7 +285,10 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             ),
         )
         for path, source in sources.items():
-            if source.startswith(c.Infra.AUTOGEN_MARKER):
+            # An initializer publishes declarations and never owns one.
+            if path.name == c.Infra.INIT_PY or source.startswith(
+                c.Infra.AUTOGEN_MARKER
+            ):
                 continue
             located = cls._declaration_import_namespace(
                 path, project_roots=project_roots, source_project=project
@@ -551,34 +554,6 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             msg = "declaration-relocation: missing native source lines"
             raise TypeError(msg)
         return lines
-
-    @staticmethod
-    def _provider_file(
-        provider_resource: p.Infra.RopeResource,
-    ) -> tuple[Path, t.Infra.RopeFile]:
-        """Resolve a provider resource to its physical module file.
-
-        A package resolves to its initializer.
-
-        Returns:
-            The provider module path and its file resource.
-
-        Raises:
-            TypeError: If a folder resource is not a Rope root.
-
-        """
-        provider_path = Path(provider_resource.real_path).resolve()
-        file_resource: p.Infra.RopeResource = provider_resource
-        if provider_resource.is_folder():
-            if not isinstance(provider_resource, p.Infra.RopeRoot):
-                msg = f"declaration-relocation: invalid folder resource {provider_path}"
-                raise TypeError(msg)
-            file_resource = provider_resource.get_child(c.Infra.INIT_PY)
-            provider_path /= c.Infra.INIT_PY
-        return provider_path, FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
-            file_resource,
-            provider_path,
-        )
 
     @staticmethod
     def _resolve_binding(
@@ -1879,17 +1854,24 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         workspace: p.Infra.RopeWorkspaceDsl,
         original: Mapping[Path, str],
         proposed: Mapping[Path, str],
+        *,
+        moves: Mapping[Path, Path] | None = None,
     ) -> None:
         """Expose the existing graph guard for a composed semantic candidate."""
-        cls._preflight_declaration_graph(workspace, original, proposed)
+        cls._preflight_declaration_graph(workspace, original, proposed, moves=moves)
 
     @staticmethod
     def _preflight_declaration_graph(
         workspace: p.Infra.RopeWorkspaceDsl,
         original: Mapping[Path, str],
         proposed: Mapping[Path, str],
+        *,
+        moves: Mapping[Path, Path] | None = None,
     ) -> None:
         """Reject new runtime cycles in the proposed immutable import graph.
+
+        A cycle of the original graph is not new when ``moves`` only gave some
+        of its modules another place.
 
         Raises:
             ValueError: If declaration-relocation.
@@ -1904,10 +1886,22 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             proposed,
         )
         try:
-            old, _ = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(before)
-            new, _ = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(after)
+            old, named = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(before)
+            new, placed = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(after)
             cycles = FlextInfraUtilitiesCodemodProject.project_import_cycles(new)
-            baseline = FlextInfraUtilitiesCodemodProject.project_import_cycles(old)
+            renamed = {
+                named[source]: placed[target]
+                for source, target in (moves or {}).items()
+                if source in named and target in placed
+            }
+            baseline = {
+                renamed.get(name, name): frozenset(
+                    renamed.get(member, member) for member in members
+                )
+                for name, members in (
+                    FlextInfraUtilitiesCodemodProject.project_import_cycles(old).items()
+                )
+            }
             introduced = {
                 name: members
                 for name, members in cycles.items()

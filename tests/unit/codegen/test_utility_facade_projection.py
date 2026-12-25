@@ -6,14 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import flext_infra
-from tests.unit.codegen._utility_facade_projection.behavior import UtilityFacadeBehavior
-from tests.unit.codegen._utility_facade_projection.planning import UtilityFacadePlanning
-from tests.unit.codegen._utility_facade_projection.publication import (
+from tests import FlextInfraTestRunner
+from tests.unit.codegen._utility_facade_projection import (
+    UtilityFacadePlanning,
     UtilityFacadePublication,
 )
+from tests.unit.codegen._utility_facade_projection.behavior import UtilityFacadeBehavior
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraUtilityFacadeProjection(

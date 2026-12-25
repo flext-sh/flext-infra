@@ -10,8 +10,7 @@ import os
 import time
 from pathlib import Path
 
-from flext_infra.codegen import FlextInfraStagedPackage
-from tests import tm
+from tests import FlextInfraStagedPackage, tm
 
 
 def _preview(parent: Path, name: str, age_seconds: int) -> Path:

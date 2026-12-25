@@ -2,8 +2,8 @@
 
 Every case drives the public ``workspace fleet-gaps`` CLI over a real
 governed workspace: a superproject with one attached member gitlink, a
-declared external consumer whose checkout is absent, and a recording
-``gh`` on PATH instead of GitHub.
+external consumer published by the declared host inventory command, and a
+recording ``gh`` on PATH instead of GitHub.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -17,12 +17,19 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import FlextInfraCli
-from flext_infra.check import FlextInfraWorkspaceChecker
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceChecker,
+    c,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -61,7 +68,15 @@ class TestsFlextInfraWorkspaceFleetGaps:
             ),
         )
         u.Tests.commit_git_changes(member, "commit published facts")
-        u.Tests.checkout_integration(member)
+        integration = u.Tests.checkout_integration(member)
+        u.Tests.git_bootstrap(
+            member,
+            (
+                "update-ref",
+                f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration}",
+                c.Infra.GIT_HEAD,
+            ),
+        )
         tm.ok(
             u.Cli.run(
                 [c.Infra.GIT, "switch", "--create", "lane/unmerged"],
@@ -74,15 +89,34 @@ class TestsFlextInfraWorkspaceFleetGaps:
         (member / "stray.txt").write_text("wip\n", encoding="utf-8")
 
     @staticmethod
-    def _declare_absent_consumer(root: Path, consumer_root: Path) -> None:
-        """Declare one external consumer whose checkout does not exist."""
-        manifest = root / "config" / c.Infra.WORKSPACE_MANIFEST_FILENAME
-        loaded = tm.ok(u.Cli.config_load(manifest, expand_env=False))
-        merged: t.JsonDict = dict(loaded.data)
-        merged["external_consumers"] = [
-            {"name": "consumer-x", "root": str(consumer_root)},
-        ]
-        tm.ok(u.Cli.yaml_dump(manifest, merged))
+    def _declare_consumer(root: Path, consumer_root: Path) -> None:
+        """Publish one external consumer through the host inventory command."""
+        inventory = m.Infra.HostWorkspaceInventory(
+            entries=(
+                m.Infra.HostWorkspaceInventoryEntry(
+                    project_id="consumer-x",
+                    owner="fixture",
+                    path=consumer_root,
+                    checkout_id=str(consumer_root),
+                    governing_checkout_id=str(consumer_root),
+                    project_profile=c.Infra.ProjectKind.INTERNAL_FLEXT,
+                    upstream_project_id=None,
+                    effective_ref=None,
+                ),
+            )
+        )
+        published = root.parent / "host-inventory.json"
+        tm.ok(u.Cli.atomic_write_text_file(published, inventory.model_dump_json()))
+        policy: t.JsonDict = {
+            "Infra": {
+                "codegen": {
+                    "repository": {
+                        "workspace_inventory_command": ["cat", str(published)]
+                    }
+                }
+            }
+        }
+        tm.ok(u.Cli.yaml_dump(root / "config" / "codegen.local.yaml", policy))
 
     @staticmethod
     def _recording_gh(bin_dir: Path, script: str) -> Path:
@@ -138,19 +172,31 @@ class TestsFlextInfraWorkspaceFleetGaps:
         ])
 
     @staticmethod
-    def _receipt(root: Path) -> p.Infra.FleetGapsReport:
+    def _receipt_path(root: Path) -> Path:
+        """Locate the receipt in the invoking checkout's Git directory.
+
+        Returns:
+            The path the verb publishes to, whether or not it exists.
+
+        """
+        return (
+            tm.ok(u.Infra.refactor_report_evidence_root(root))
+            / c.Infra.FLEET_GAPS_REPORT_RELATIVE_PATH
+        )
+
+    @classmethod
+    def _receipt(cls, root: Path) -> p.Infra.FleetGapsReport:
         """Load the typed receipt the verb publishes.
 
         Returns:
             The resulting ``m.Infra.FleetGapsReport``.
 
         """
-        path = root / c.Infra.FLEET_GAPS_REPORT_RELATIVE_PATH
         return m.Infra.FleetGapsReport.model_validate_json(
-            path.read_bytes(),
+            cls._receipt_path(root).read_bytes(),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_report_observes_every_declared_repository(
         self,
         tmp_path: Path,
@@ -162,7 +208,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
             member=self.MEMBER,
         )
         self._member_facts(member)
-        self._declare_absent_consumer(root, tmp_path / "consumer-missing")
+        self._declare_consumer(root, u.Tests.git_repository(tmp_path, "consumer"))
         with self._gh_on_path(
             tmp_path,
             'printf "%s\\n" "$*" >> "{log}"\nprintf "[]"\n',
@@ -176,8 +222,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
         )
         member_row = next(row for row in report.repos if row.name == self.MEMBER)
         consumer_row = next(row for row in report.repos if row.name == "consumer-x")
-        tm.ok(member_row.present)
-        tm.that(member_row.dirty_paths, eq=("stray.txt",))
+        tm.that(tuple(member_row.dirty_paths), eq=("stray.txt",))
         tm.that(member_row.unmerged_branches, eq=1)
         tm.that(member_row.lint_findings, eq=None)
         tm.that(member_row.pyrefly_findings, eq=None)
@@ -189,8 +234,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
         )
         tm.ok(member_row.beads_config_present)
         tm.that(member_row.open_pull_requests, eq=())
-        tm.fail(consumer_row.present)
-        tm.that(consumer_row.dirty_paths, eq=())
+        tm.that(tuple(consumer_row.dirty_paths), eq=())
         tm.that(consumer_row.unmerged_branches, eq=0)
         tm.that(consumer_row.lint_findings, eq=None)
         tm.that(consumer_row.pyrefly_findings, eq=None)
@@ -200,7 +244,47 @@ class TestsFlextInfraWorkspaceFleetGaps:
         gh_log = tmp_path / "bin" / f"{c.Infra.GH}.log"
         tm.that(gh_log.read_text(encoding="utf-8"), has="pr list")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_uninitialized_member_fails_naming_it(
+        self,
+        tmp_path: Path,
+        capfd: t.Tests.CaptureFixture[str],
+    ) -> None:
+        """An empty submodule folder fails the report, as an absent consumer does."""
+        root = tmp_path / "workspace"
+        member = u.Tests.WorktreeFixture.governed_workspace_with_member(
+            root,
+            member=self.MEMBER,
+        )
+        u.Tests.git_bootstrap(root, ("submodule", "deinit", "--force", self.MEMBER))
+        tm.that(tuple(member.iterdir()), eq=())
+        with self._gh_on_path(tmp_path, 'printf "[]"\n'):
+            tm.that(self._fleet_gaps(root), ne=0)
+        captured = capfd.readouterr()
+        tm.that(captured.out + captured.err, has=self.MEMBER)
+        tm.fail(self._receipt_path(root).exists())
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_absent_consumer_checkout_fails_without_a_receipt(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """An inventory naming a missing checkout fails, never an empty row."""
+        root = tmp_path / "workspace"
+        u.Tests.WorktreeFixture.governed_workspace_with_member(
+            root,
+            member=self.MEMBER,
+        )
+        with self._gh_on_path(tmp_path, 'printf "[]"\n'):
+            self._declare_consumer(root, tmp_path / "consumer-missing")
+            tm.that(self._fleet_gaps(root), ne=0)
+            tm.fail(self._receipt_path(root).exists())
+
+            self._declare_consumer(root, u.Tests.git_repository(tmp_path, "consumer"))
+            tm.that(self._fleet_gaps(root), eq=0)
+            tm.ok(self._receipt_path(root).exists())
+
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rerun_over_unchanged_tree_republishes_identical_receipt(
         self,
         tmp_path: Path,
@@ -212,7 +296,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
             member=self.MEMBER,
         )
         self._member_facts(member)
-        receipt_path = root / c.Infra.FLEET_GAPS_REPORT_RELATIVE_PATH
+        receipt_path = self._receipt_path(root)
         with self._gh_on_path(
             tmp_path,
             'printf "%s\\n" "$*" >> "{log}"\nprintf "[]"\n',
@@ -224,7 +308,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
 
         tm.that(receipt_path.read_bytes(), eq=first)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fail_on_policy_fails_only_selected_observed_classes(
         self,
         tmp_path: Path,
@@ -259,7 +343,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
         tm.that(member_row.unmerged_branches, eq=1)
         tm.that(member_row.open_pull_requests, eq=())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failing_gh_fails_the_verb_without_a_receipt(
         self,
         tmp_path: Path,
@@ -274,9 +358,9 @@ class TestsFlextInfraWorkspaceFleetGaps:
         with self._gh_on_path(tmp_path, "exit 1\n"):
             tm.that(self._fleet_gaps(root), ne=0)
 
-        tm.fail((root / c.Infra.FLEET_GAPS_REPORT_RELATIVE_PATH).is_file())
+        tm.fail(self._receipt_path(root).is_file())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_provider_pull_requests_are_reported_with_their_head(
         self,
         tmp_path: Path,
@@ -336,7 +420,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
         native = tm.not_none(native)
         return native.parent.parent / c.Infra.CHECK_REPORT_SARIF_FILENAME, project
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_explicit_invocation_counts_only_its_own_executed_gates(
         self,
         tmp_path: Path,
@@ -346,6 +430,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
         member = u.Tests.WorktreeFixture.governed_workspace_with_member(
             root, member=self.MEMBER
         )
+        u.Tests.provision_checkout(root)
         pyproject = member / c.PYPROJECT_FILENAME
         tm.ok(
             u.Cli.atomic_write_text_file(
@@ -364,7 +449,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
         tm.that(row.lint_findings, eq=project.gates[c.Infra.LINT].finding_count)
         tm.that(row.pyrefly_findings, eq=project.gates[c.Infra.PYREFLY].finding_count)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_gate_stays_unknown_and_duplicate_receipts_fail(
         self,
         tmp_path: Path,
@@ -384,13 +469,11 @@ class TestsFlextInfraWorkspaceFleetGaps:
             )
             tm.that(row.lint_findings, eq=project.gates[c.Infra.LINT].finding_count)
             tm.that(row.pyrefly_findings, eq=None)
-            before = (root / c.Infra.FLEET_GAPS_REPORT_RELATIVE_PATH).read_bytes()
+            before = self._receipt_path(root).read_bytes()
             tm.that(self._fleet_gaps(root, selected, selected), ne=0)
-            tm.that(
-                (root / c.Infra.FLEET_GAPS_REPORT_RELATIVE_PATH).read_bytes(), eq=before
-            )
+            tm.that(self._receipt_path(root).read_bytes(), eq=before)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_selected_receipts_never_publish_green_quality(
         self,
         tmp_path: Path,
@@ -414,16 +497,14 @@ class TestsFlextInfraWorkspaceFleetGaps:
         with self._gh_on_path(tmp_path, 'printf "[]"\n'):
             for invalid in (tmp_path / "missing.sarif", malformed, unrelated):
                 tm.that(self._fleet_gaps(root, invalid), ne=0)
-                tm.that(
-                    (root / c.Infra.FLEET_GAPS_REPORT_RELATIVE_PATH).exists(), eq=False
-                )
+                tm.that(self._receipt_path(root).exists(), eq=False)
             native = project.gates[c.Infra.LINT].raw_receipt
             native = tm.not_none(native)
             native.unlink()
             tm.that(self._fleet_gaps(root, selected), ne=0)
-            tm.fail((root / c.Infra.FLEET_GAPS_REPORT_RELATIVE_PATH).exists())
+            tm.fail(self._receipt_path(root).exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unexecuted_gates_remain_unknown_in_selected_receipt(
         self,
         tmp_path: Path,
@@ -461,7 +542,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
         tm.that(row.lint_findings, eq=lint.finding_count)
         tm.that(row.pyrefly_findings, eq=None)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_native_verdict_is_not_a_quality_count(
         self,
         tmp_path: Path,
@@ -495,9 +576,9 @@ class TestsFlextInfraWorkspaceFleetGaps:
         )
         with self._gh_on_path(tmp_path, 'printf "[]"\n'):
             tm.that(self._fleet_gaps(root, selected), ne=0)
-        tm.fail((root / c.Infra.FLEET_GAPS_REPORT_RELATIVE_PATH).exists())
+        tm.fail(self._receipt_path(root).exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_file_scoped_receipt_never_claims_full_project_quality(
         self,
         tmp_path: Path,

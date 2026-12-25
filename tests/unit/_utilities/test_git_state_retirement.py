@@ -8,10 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitStateRetirement:
@@ -149,7 +148,7 @@ class TestsFlextInfraGitStateRetirement:
             eq=f"{checkpoint.worktree_commit}\t{checkpoint.checkpoint_ref}",
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "layer", ["staged", "unstaged", "untracked"]
     )
     def test_cleanup_retirement_refuses_changes_outside_the_capture(
@@ -180,7 +179,7 @@ class TestsFlextInfraGitStateRetirement:
         self._assert_preserved(checkpoint, index)
         tm.that(path.read_bytes(), eq=b"concurrent outside work\n")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("kind", "message"),
         [
             ("primary", "not a linked worktree"),
@@ -223,7 +222,7 @@ class TestsFlextInfraGitStateRetirement:
             eq=registry,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("location", "message"),
         [
             ("local", "checkpoint reference does not point at the recorded commit"),
@@ -264,8 +263,8 @@ class TestsFlextInfraGitStateRetirement:
     def _derived_path(path: str) -> bool:
         return path == "derived.bin"
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "preservation", ["declared", "retained"]
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "preservation", ["declared", "retained", "archived"]
     )
     def test_cleanup_consumes_the_same_policy_as_final_removal(
         self, tmp_path: Path, preservation: str
@@ -273,11 +272,16 @@ class TestsFlextInfraGitStateRetirement:
         checkpoint, destination, saved, publication = self._capture(tmp_path)
         source = checkpoint.snapshot.repo_root
         (source / "derived.bin").write_bytes(b"derived fixture\n")
-        if preservation == "retained":
-            (destination / "derived.bin").write_bytes(b"derived fixture\n")
+        archive = tmp_path / "archive"
+        archive.mkdir()
+        if preservation != "declared":
+            peer = destination if preservation == "retained" else archive
+            (peer / "derived.bin").write_bytes(b"derived fixture\n")
         retirement = m.Infra.GitWorktreeRetirementRequest(
             source_root=destination,
-            accept_retained_ignored=preservation == "retained",
+            accept_retained_ignored=(archive,)
+            if preservation == "archived"
+            else preservation == "retained",
             declared_ignored=self._derived_path if preservation == "declared" else None,
         )
 
