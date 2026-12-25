@@ -207,6 +207,43 @@ class TestsFlextInfraClassNestingRetirements(TestsFlextInfraClassNestingSupport)
         tm.that(planned, lacks="the operation leaves")
 
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_retired_alias_after_a_backslash_continuation_keeps_valid_syntax(
+        self, tmp_path: Path
+    ) -> None:
+        """Without parentheses only the retired name and its separator leave."""
+        planned, _source_root, _root = self._retire_compute(
+            tmp_path,
+            "from left.shared import Left, \\\n"
+            "    compute as operation\n"
+            "import sys\n\n\n"
+            "class Reader:\n"
+            "    @staticmethod\n"
+            "    def run() -> int:\n"
+            "        return operation() + len(Left.__name__) + len(sys.argv)\n",
+        )
+        tm.that(planned, has="from left.shared import Left\nimport sys\n")
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_retired_alias_keeps_the_comment_lines_that_follow_it(
+        self, tmp_path: Path
+    ) -> None:
+        """A retired alias takes its own line comment, never the next ones."""
+        planned, _source_root, _root = self._retire_compute(
+            tmp_path,
+            "from left.shared import (\n"
+            "    compute as operation,  # goes\n"
+            "    # about Left\n"
+            "    Left,  # stays\n"
+            ")\n\n\n"
+            "class Reader:\n"
+            "    @staticmethod\n"
+            "    def run() -> int:\n"
+            "        return operation() + len(Left.__name__)\n",
+        )
+        tm.that(planned, has="    # about Left\n    Left,  # stays\n")
+        tm.that(planned, lacks="# goes")
+
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_retired_import_after_a_statement_on_its_line_keeps_the_statement(
         self, tmp_path: Path
     ) -> None:

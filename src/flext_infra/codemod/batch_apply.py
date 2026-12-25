@@ -72,7 +72,10 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
     )
     consumer_roots: tuple[Path, ...] = m.Field(
         default=(),
-        description="Explicit read scopes; not additional syntax targets",
+        description=(
+            "Explicit read scopes; not additional syntax targets."
+            " Their readers receive the rewrite of each moved reference"
+        ),
     )
     rename_plan: Path | None = m.Field(
         default=None,

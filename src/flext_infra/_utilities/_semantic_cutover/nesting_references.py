@@ -770,48 +770,73 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         ) -> Sequence[m.Infra.SourceRewrite]:
             """Remove each retired alias with its own separator and comment.
 
-            An alias before the last surviving one leaves up to the next alias.
-            An alias after it leaves with its trailing comma, or its whole line
-            with its comment; without a trailing comma, the surviving alias
-            loses only its separating comma. Surviving comments stay.
+            Inside parentheses an alias alone on its line leaves with that
+            whole line and its comment; the comment lines that follow stay.
+            Without parentheses, where a line break is a backslash, an alias
+            before the last surviving one leaves up to the next alias, and the
+            aliases after it leave from the end of that surviving name.
 
             Returns:
-                One removal per retired alias, plus the separating comma.
+                One removal per retired alias or trailing run.
 
             """
             source = self.original.source_code
-            lines = self.original.lines
             spans = [span for _name, _alias, span in layout.aliases]
             last_kept = max(
                 position for position in range(len(spans)) if position not in retired
             )
+            grouped = "(" in source[layout.region[0] : spans[0][0]]
             edits: list[m.Infra.SourceRewrite] = []
             for position in (item for item in range(len(spans)) if item in retired):
-                start, end = spans[position]
-                if position < last_kept:
+                own_line = self._own_alias_line(spans[position]) if grouped else None
+                if own_line is not None:
+                    edits.append(own_line)
+                elif position < last_kept:
                     edits.append(
                         m.Infra.SourceRewrite(
-                            start=start, end=spans[position + 1][0], text=""
+                            start=spans[position][0],
+                            end=spans[position + 1][0],
+                            text="",
                         )
                     )
-                    continue
-                rest = source[end:]
-                padding = len(rest) - len(rest.lstrip(" \t"))
-                tail = end + padding + 1 if rest[padding:].startswith(",") else end
-                line = lines.get_line_number(start)
-                head = lines.get_line_start(line)
-                close = lines.get_line_end(line)
-                if not source[head:start].strip() and (
-                    not source[tail:close].strip()
-                    or source[tail:close].lstrip().startswith("#")
-                ):
-                    start, tail = head, min(close + 1, len(source))
-                edits.append(m.Infra.SourceRewrite(start=start, end=tail, text=""))
-            final = source[spans[-1][1] :].lstrip(" \t")
-            if last_kept < len(spans) - 1 and not final.startswith(","):
-                comma = source.index(",", spans[last_kept][1])
-                edits.append(m.Infra.SourceRewrite(start=comma, end=comma + 1, text=""))
+                elif not grouped and position == len(spans) - 1:
+                    edits.append(
+                        m.Infra.SourceRewrite(
+                            start=spans[last_kept][1], end=spans[position][1], text=""
+                        )
+                    )
+                elif grouped:
+                    edits.append(
+                        m.Infra.SourceRewrite(
+                            start=spans[position - 1][1],
+                            end=spans[position][1],
+                            text="",
+                        )
+                    )
             return edits
+
+        def _own_alias_line(
+            self, span: tuple[int, int]
+        ) -> m.Infra.SourceRewrite | None:
+            """Return the removal of an alias's whole line when it stands alone.
+
+            Returns:
+                The line removal with its trailing comment, or no removal when
+                the line holds anything else.
+
+            """
+            source = self.original.source_code
+            lines = self.original.lines
+            start, end = span
+            line = lines.get_line_number(start)
+            head = lines.get_line_start(line)
+            close = lines.get_line_end(line)
+            rest = source[end:close].lstrip(" \t").removeprefix(",").strip()
+            if source[head:start].strip() or (rest and not rest.startswith("#")):
+                return None
+            return m.Infra.SourceRewrite(
+                start=head, end=min(close + 1, len(source)), text=""
+            )
 
         def _code_start(self, statement: p.Infra.LogicalStatement) -> int:
             """Return where a rope logical statement's code begins.
