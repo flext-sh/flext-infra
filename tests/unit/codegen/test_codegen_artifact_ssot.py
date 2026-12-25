@@ -73,6 +73,58 @@ class TestsFlextInfraCodegenArtifactSsot:
                 cls._linked_catalog(codegen, cycle=False)
             )
 
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("change", "admitted"),
+        [("none", True), ("managed", False), ("packageless", False)],
+    )
+    def test_only_an_equally_available_seed_requires_a_seed(
+        codegen: p.Infra.CodegenConfigSpec, change: str, *, admitted: bool
+    ) -> None:
+        """A seed may require a seed; a managed or packageless artifact may not."""
+        catalog = codegen.templates.catalog
+        requirer = min(
+            name
+            for name, entry in catalog.items()
+            if entry.requires_package
+            and any(
+                catalog[required].ownership is None
+                for required in entry.requires_artifacts
+            )
+        )
+        payload = u.json_dict_adapter().validate_python(
+            codegen.templates.model_dump(
+                mode="json", by_alias=True, exclude_computed_fields=True
+            )
+        )
+        entries = u.json_dict_adapter().validate_python(payload["entries"])
+        changed = u.json_dict_adapter().validate_python(entries[requirer])
+        if change == "managed":
+            managed = min(
+                name for name, entry in catalog.items() if entry.ownership is not None
+            )
+            changed["ownership"] = u.json_dict_adapter().validate_python(
+                entries[managed]
+            )["ownership"]
+        elif change == "packageless":
+            changed["requires_package"] = False
+        entries[requirer] = changed
+        payload["entries"] = entries
+        document = u.json_dict_adapter().dump_json(payload)
+        if admitted:
+            linked = m.Infra.TemplatesSpec.model_validate_json(document)
+            tm.that(
+                set(catalog[requirer].requires_artifacts)
+                <= linked.artifact_closure(frozenset({requirer})),
+                eq=True,
+            )
+            return
+        with FlextInfraTestRunner.nodes.raises(
+            c.ValidationError, match="dependency is not always available"
+        ):
+            m.Infra.TemplatesSpec.model_validate_json(document)
+
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_cyclic_artifact_dependencies_fail_every_graph_query(
