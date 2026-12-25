@@ -193,15 +193,32 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
     def test_blocking_ci_does_not_configure_github_cli_auth(
         rendered_project: Path,
     ) -> None:
-        """FLEXT codegen never selects GitHub CLI authentication."""
-        root = rendered_project
-        workflow = (root / ".github" / "workflows" / "ci.yml").read_text(
-            encoding="utf-8",
-        )
+        """``GH_TOKEN`` reaches only a step that calls the GitHub API."""
+        path = rendered_project / ".github" / "workflows" / "ci.yml"
+        workflow = path.read_text(encoding="utf-8")
 
         tm.that(workflow, lacks="- name: Configure GitHub authentication")
-        tm.that(workflow, lacks="GH_TOKEN: ${{ github.token }}")
-        tm.that(workflow, lacks="run: gh auth setup-git")
+        tm.that(workflow, lacks="gh auth")
+        document = u.Cli.yaml_load_mapping(path)
+        jobs = [
+            u.Cli.JSON_MAPPING_ADAPTER.validate_python(job)
+            for job in u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+                document["jobs"]
+            ).values()
+        ]
+        for scope in (document, *jobs):
+            environment = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+                scope.get("env", {})
+            )
+            tm.that(environment, lacks="GH_TOKEN")
+        for job in jobs:
+            for raw_step in u.Cli.JSON_LIST_ADAPTER.validate_python(job["steps"]):
+                step = u.Cli.JSON_MAPPING_ADAPTER.validate_python(raw_step)
+                environment = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+                    step.get("env", {})
+                )
+                if "GH_TOKEN" in environment:
+                    tm.that(str(step["run"]), has="gh api")
         steps_index = workflow.index("    steps:")
         setup_index = workflow.index("run: make setup")
         tm.ok(steps_index < setup_index)
