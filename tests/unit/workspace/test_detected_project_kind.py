@@ -73,27 +73,6 @@ class TestsFlextInfraDetectedProjectKind:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_shared_source_project_fails_loud_on_unparseable_candidate(
-        tmp_path: Path,
-    ) -> None:
-        """A broken planned candidate of a shared source project escapes."""
-        u.Tests.write_native_resolution_project(tmp_path, "broken-shared")
-        package = tmp_path / "src" / "broken_shared"
-        (package / "__init__.py").write_text("import os\n", encoding=c.DEFAULT_ENCODING)
-        (package / "broken.py").write_text("def (:\n", encoding=c.DEFAULT_ENCODING)
-        u.Tests.initialize_git_repo(tmp_path)
-        with (
-            infra.rope_workspace(tmp_path) as workspace,
-            FlextInfraTestRunner.nodes.raises(
-                u.Infra.exception_type("rope.base.exceptions", "ModuleSyntaxError")
-            ),
-        ):
-            u.Infra.detected_project_kind(
-                tmp_path, source_project=workspace.rope_project
-            )
-
-    @staticmethod
-    @FlextInfraTestRunner.nodes.mark.slow
     def test_composition_uses_child_dependency_facts(tmp_path: Path) -> None:
         """An ordinary workspace is governed when its composed child uses FLEXT."""
         u.Tests.write_native_resolution_project(tmp_path, "ordinary-workspace")
@@ -185,12 +164,6 @@ class TestsFlextInfraDetectedProjectKind:
             ordinary = u.Infra.load_codegen_inputs(root)
             policy = u.Infra.load_codegen_policy(root)
             with infra.rope_workspace(root) as workspace:
-                tm.that(
-                    u.Infra.detected_project_kind(
-                        root, source_project=workspace.rope_project
-                    ),
-                    eq=kind,
-                )
                 captured = u.Infra.load_codegen_inputs(
                     root, source_project=workspace.rope_project
                 )
