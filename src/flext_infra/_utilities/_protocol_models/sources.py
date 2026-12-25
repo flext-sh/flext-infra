@@ -35,6 +35,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesLintRecipes,
     FlextInfraUtilitiesModelsProtocolContracts,
     FlextInfraUtilitiesModelsProtocolRetirement,
+    FlextInfraUtilitiesNativeTooling,
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesProtectedEditLinting,
@@ -6704,8 +6705,9 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 }
             return providers
 
+        @staticmethod
         def _source_wrap_overflowing_spellings(
-            self, path: Path, source: str, spellings: tuple[str, ...]
+            path: Path, source: str, spellings: tuple[str, ...]
         ) -> str:
             """Let respelled annotations that outgrow the line length wrap.
 
@@ -6717,7 +6719,9 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 The normalized source, rewrapped only where a line overflowed.
 
             """
-            limit = self._source_line_length()
+            limit = FlextInfraUtilitiesNativeTooling.native_tool_setting(
+                config.Infra.tooling, "ruff", "line-length", int
+            )
             lines = source.splitlines(keepends=True)
             for index, line in enumerate(lines):
                 if len(line.rstrip("\n")) <= limit:
@@ -6743,29 +6747,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
             return FlextInfraUtilitiesProtectedEditLinting.normalize_python_text(
                 path, wrapped
             ).unwrap()
-
-        def _source_line_length(self) -> int:
-            """Read the line length the repository declares for Ruff.
-
-            Returns:
-                ``[tool.ruff] line-length`` from the repository manifest.
-
-            Raises:
-                TypeError: The manifest declares no integer Ruff line length.
-
-            """
-            manifest = self.repository_root / "pyproject.toml"
-            declared = (
-                tomllib
-                .loads(self.project.source_text(manifest))
-                .get("tool", {})
-                .get("ruff", {})
-                .get("line-length")
-            )
-            if not isinstance(declared, int):
-                message = f"repository declares no Ruff line-length: {manifest}"
-                raise TypeError(message)
-            return declared
 
         @staticmethod
         def module_name_for(relative: Path) -> str:
