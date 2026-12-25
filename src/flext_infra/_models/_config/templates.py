@@ -290,6 +290,15 @@ class FlextInfraModelsConfigTemplates:
                 ),
             ),
         ] = False
+        requires_ci_maintenance: Annotated[
+            bool,
+            m.Field(
+                description=(
+                    "Whether this projection requires the distribution's declared "
+                    "native CI maintenance"
+                ),
+            ),
+        ] = False
         requires_package: Annotated[
             bool,
             m.Field(
@@ -560,6 +569,9 @@ class FlextInfraModelsConfigTemplates:
                     unavailable_capability = (
                         required.requires_release_protocol
                         and not declaration.requires_release_protocol
+                    ) or (
+                        required.requires_ci_maintenance
+                        and not declaration.requires_ci_maintenance
                     )
                     if (
                         not set(declaration.profiles) <= set(required.profiles)
