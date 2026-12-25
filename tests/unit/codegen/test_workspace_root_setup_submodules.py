@@ -425,11 +425,19 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.that((child / "lane.txt").read_text(encoding="utf-8"), eq="unsaved work\n")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+<<<<<<< HEAD
     def test_setup_keeps_a_dirty_member_at_its_prepared_gitlink(
         self,
         tmp_path: Path,
     ) -> None:
         """A dirty member whose HEAD is the prepared gitlink is not refused."""
+=======
+    def test_setup_exempts_the_invoking_checkout_from_the_dirty_refusal(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """The member being committed is skipped, never refused as a dirty one."""
+>>>>>>> origin/0.12.0-dev
         rendered = self._render_repository_root_makefile(tmp_path)
         workspace = self._create_uninitialized_workspace(tmp_path, rendered)
         env = os.environ.copy()
@@ -442,6 +450,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
             msg=initialized.stdout + initialized.stderr,
         )
         child = workspace / "flext-core"
+<<<<<<< HEAD
         tm.ok(
             u.Cli.run(
                 [c.Infra.GIT, "switch", "-c", "lane"], m.Cli.RunRequest(cwd=child)
@@ -462,6 +471,18 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
 
         tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
         tm.that(self._git_state(child), eq=("lane", lane_head))
+=======
+        (child / "lane.txt").write_text("unsaved work\n", encoding="utf-8")
+        exempt = {**env, "FLEXT_INVOKING_CHECKOUT": str(child.resolve())}
+
+        progressed = self._run_setup(workspace, exempt)
+
+        tm.that(
+            u.Cli.process_succeeded(progressed.outcome),
+            eq=True,
+            msg=progressed.stdout + progressed.stderr,
+        )
+>>>>>>> origin/0.12.0-dev
         tm.that((child / "lane.txt").read_text(encoding="utf-8"), eq="unsaved work\n")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

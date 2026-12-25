@@ -32,6 +32,24 @@ class TestsFlextInfraModSelectionPreflight:
             with_src=True,
         )
 
+    @staticmethod
+    def test_an_empty_ast_grep_election_is_legal_for_a_rope_project(
+        tmp_path: Path,
+    ) -> None:
+        """A project with only rope contracts plans no ast-grep rule."""
+        root = tmp_path / "rope-only"
+        (root / "src" / "rope_only").mkdir(parents=True)
+        (root / "pyproject.toml").write_text(
+            '[project]\nname = "rope-only"\nversion = "0.1.0"\n',
+            encoding="utf-8",
+        )
+
+        planned = tm.ok(
+            u.Infra.codemod_compose_rule_plan(root, {root: None}, catalogs={})
+        )
+
+        tm.that(planned.rules, eq=())
+
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unknown_rule_id_fails_before_any_run(cls, tmp_path: Path) -> None:
@@ -54,9 +72,8 @@ class TestsFlextInfraModSelectionPreflight:
 
         """
         root = TestsFlextInfraModSelectionPreflight._project(tmp_path)
-        authored = tm.ok(
-            u.Infra.codemod_compose_rule_plan(root, {root: None}, catalogs={})
-        )
+        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
+            authored = tm.ok(u.Infra.codemod_rule_plan(snapshot))
         return root, authored.rules[0].id
 
     @staticmethod
