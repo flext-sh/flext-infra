@@ -121,12 +121,51 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_gitignore_renders_no_beads_or_gas_city_lines() -> None:
-        """flext-infra renders no Beads or Gas City ignore line.
+    def test_runtime_skill_links_are_ignored_in_every_provider_tree() -> None:
+        """A runtime skill link is never trackable; an authored skill stays so."""
+        workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
+        for profile in (
+            c.Infra.MakeProfile.STANDALONE,
+            c.Infra.MakeProfile.WORKSPACE,
+        ):
+            rendered = tm.ok(
+                u.Infra.render_project_gitignore(
+                    config.Infra.codegen,
+                    profile=profile,
+                    project_name="probe-root",
+                    workspace=workspace,
+                ),
+            )
+            for tree in ("agents", "claude", "codex", "cursor", "gemini", "opencode"):
+                skills = f".{tree}/skills"
+                for name in (
+                    "core.gc-mail",
+                    "gascity.mayor",
+                    "gc.mayor",
+                    ".gc-skill-ownership.json",
+                ):
+                    tm.that(
+                        u.Tests.is_tracked_under(rendered, f"{skills}/{name}"),
+                        eq=False,
+                    )
+            for authored in (
+                "project-review/SKILL.md",
+                "project.lane-ops/SKILL.md",
+                ".agents-governance.json",
+            ):
+                tm.that(
+                    u.Tests.is_tracked_under(rendered, f".agents/skills/{authored}"),
+                    eq=True,
+                )
 
-        Operator order 2026-12-17: the environment that enables Beads owns those
-        lines and writes them to ``.git/info/exclude``. Authored skills stay
-        trackable.
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_tracker_runtime_state_is_ignored_in_every_profile() -> None:
+        """Tracker state lives in the project at runtime and is never trackable.
+
+        Operator order 2026-12-25, which replaces the one of 2026-12-17: the
+        host writes this state in the project, outside Git, and the generated
+        ignore file lists it. Authored skills stay trackable.
         """
         workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
         for profile in (
@@ -141,8 +180,14 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
                     workspace=workspace,
                 ),
             )
-            for marker in (".beads", ".gc/", "gc-skill-ownership", "gascity.", ".dolt"):
-                tm.that(rendered, lacks=marker)
+            for state in (
+                ".beads/config.yaml",
+                ".beads/metadata.json",
+                ".beads-credential-key",
+                ".dolt/noms/manifest",
+                ".gc/settings.json",
+            ):
+                tm.that(u.Tests.is_tracked_under(rendered, state), eq=False)
             tm.that(
                 u.Tests.is_tracked_under(
                     rendered,
