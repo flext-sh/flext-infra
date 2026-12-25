@@ -815,10 +815,29 @@ class FlextInfraUtilitiesRopeStructure:
                 assignment_lines,
             ):
                 continue
-            key = row.start_offset, occurrence.offset
+            # One import statement binds a name once, however often it spells it:
+            # ``from m import x, x as y`` repeats ``x`` only as a source name.
+            imported = row.category in {
+                c.Infra.StatementCategory.IMPORT,
+                c.Infra.StatementCategory.FROM_IMPORT,
+            }
+            key = row.start_offset, row.start_offset if imported else occurrence.offset
             if key not in seen:
                 seen.add(key)
                 declarations.append((row, occurrence.offset))
+        if (
+            expression.isidentifier()
+            and scope.get_kind() == c.Infra.RopeScopeKind.FUNCTION
+            and (local := scope.get_names().get(expression)) is not None
+            and local is not module.get_scope().get_names().get(expression)
+        ):
+            # A name the function binds itself never reads the module binding;
+            # ``global`` shares the module's own name and keeps both.
+            return [
+                declaration
+                for declaration in declarations
+                if declaration[0].enclosing_kind != c.Infra.RopeScopeKind.MODULE
+            ]
         return declarations
 
     @classmethod
