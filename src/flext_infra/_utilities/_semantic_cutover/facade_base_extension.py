@@ -23,7 +23,7 @@ from flext_infra._utilities._semantic_cutover import (
 )
 
 
-class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
+class FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension(
     FlextInfraUtilitiesSemanticComposition,
     FlextInfraUtilitiesSemanticCutoverFacadeOwners,
 ):
@@ -139,9 +139,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
                 raise ValueError(msg)
             return rewritten, tuple(changes)
 
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             root, planned_sources=sources, source_project=source_project
-        ) as (project, _sources):
+        ) as project:
             return cls._semantic_edits(
                 tuple((path, sources[path]) for path in shapes),
                 rewrite,
@@ -167,29 +167,27 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
             ValueError: If relative facade base import is not a declared owner in.
 
         """
-        imports: MutableMapping[str, tuple[str, str, int]] = {}
-        rebinds: MutableMapping[str, str] = {}
-        for node in tree.body:
-            if isinstance(node, ast.ImportFrom):
-                for imported in node.names:
-                    imports[imported.asname or imported.name] = (
-                        node.module or "",
-                        imported.name,
-                        node.level,
-                    )
-            elif (
-                isinstance(node, ast.Assign)
-                and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name)
-                and isinstance(node.value, ast.Name)
-            ):
-                rebinds[node.targets[0].id] = node.value.id
-            elif (
-                isinstance(node, ast.AnnAssign)
-                and isinstance(node.target, ast.Name)
-                and isinstance(node.value, ast.Name)
-            ):
-                rebinds[node.target.id] = node.value.id
+        imports: MutableMapping[str, tuple[str, str, int]] = {
+            imported.asname or imported.name: (
+                node.module or "",
+                imported.name,
+                node.level,
+            )
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom)
+            for imported in node.names
+        }
+        rebinds = dict(
+            rebind
+            for node in tree.body
+            if (
+                rebind
+                := FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension._name_rebind(
+                    node
+                )
+            )
+            is not None
+        )
         shapes = {
             (module, imported, base.id, node.name, level)
             for node in tree.body
@@ -206,6 +204,30 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
             (module, imported, local, facade)
             for module, imported, local, facade, _level in sorted(shapes)
         )
+
+    @staticmethod
+    def _name_rebind(node: ast.stmt) -> tuple[str, str] | None:
+        """Return the ``(target, value)`` of a plain name-to-name binding.
+
+        Returns:
+            The rebound name and the name it reads, or none for any other
+            statement.
+
+        """
+        if (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+            and isinstance(node.value, ast.Name)
+        ):
+            return node.targets[0].id, node.value.id
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and isinstance(node.value, ast.Name)
+        ):
+            return node.target.id, node.value.id
+        return None
 
     @classmethod
     def _facade_base_rewrites(
@@ -383,7 +405,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
             for layout, positions in dropped
             if len(positions) == len(layout.aliases)
         }
-        rewrites = list(cls._dropped_statements(module, whole) if whole else ())
+        rewrites = list(cls.dropped_statements(module, whole) if whole else ())
         for layout, positions in dropped:
             for first in positions:
                 if layout.region in whole or first - 1 in positions:
@@ -424,13 +446,19 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
         return m.Infra.SourceRewrite(start=comma, end=end, text="")
 
     @staticmethod
-    def _dropped_statements(
-        module: p.Infra.RopeSourceModule, dropped: set[tuple[int, int]]
+    def dropped_statements(
+        module: p.Infra.RopeSourceModule,
+        dropped: set[tuple[int, int]],
+        *,
+        drop_module_guards: bool = False,
     ) -> Iterator[p.Infra.SourceRewrite]:
         """Drop whole statements, each run that ``;`` joins as one.
 
         A run goes with the separator that joins it to a kept statement, or
         with its lines; ``pass`` fills a nested suite that would be empty.
+        With ``drop_module_guards``, a module-level ``if`` without another
+        branch whose whole suite goes leaves with it: class nesting owns
+        modules that keep no module-level statement but declarations.
 
         Yields:
             Disjoint edits of the captured module source.
@@ -438,6 +466,18 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
         """
         source = module.source_code
         lines = module.get_source_binding_index().lines
+        for node in module.get_ast().body if drop_module_guards else ():
+            start, end = lines[node]
+            if (
+                isinstance(node, ast.If)
+                and not node.orelse
+                and start is not None
+                and end is not None
+                and dropped.issuperset(lines[item] for item in node.body)
+            ):
+                dropped = (dropped - {lines[item] for item in node.body}) | {
+                    (start, end)
+                }
         hollow = {
             lines[suite[0]][0]
             for node in ast.walk(module.get_ast())
@@ -474,4 +514,4 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
             yield m.Infra.SourceRewrite(start=start, end=end, text=text)
 
 
-__all__: list[str] = ["FlextInfraUtilitiesSemanticCutoverFacadeBaseCst"]
+__all__: list[str] = ["FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension"]

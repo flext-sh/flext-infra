@@ -18,6 +18,7 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeSource,
     FlextInfraUtilitiesRopeStructure,
 )
 from flext_infra._utilities._semantic_cutover import (
@@ -27,7 +28,7 @@ from flext_infra._utilities._semantic_cutover import (
 )
 
 
-class FlextInfraUtilitiesSemanticCutoverNestingCst(
+class FlextInfraUtilitiesSemanticCutoverNestingRegions(
     FlextInfraUtilitiesSemanticCutoverNestingReferences,
     FlextInfraUtilitiesSemanticCutoverNestingOwner,
 ):
@@ -617,6 +618,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,
         source: str,
+        path: Path,
     ) -> tuple[str, str]:
         """Import ``ClassVar`` on a line of its own, leaving every other line as is.
 
@@ -666,35 +668,12 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             for layout in layouts
         ):
             return source, binding
-        position = cls._import_position(module, facts, layouts)
-        return source[:position] + statement + source[position:], binding
-
-    @staticmethod
-    def _import_position(
-        module: p.Infra.RopePyModule,
-        facts: Sequence[p.Infra.LogicalStatement],
-        layouts: Sequence[p.Infra.RopeSourceImportLayout],
-    ) -> int:
-        """Place a new import after the docstring and ``__future__`` imports.
-
-        Returns:
-            The offset of the line the import statement starts.
-
-        """
-        future = frozenset(
-            module.lines.get_line_number(layout.region[0])
-            for layout in layouts
-            if (layout.module_name, layout.level) == ("__future__", 0)
+        lines = source.split("\n")
+        position = FlextInfraUtilitiesRopeSource.find_import_insert_position(
+            lines, path, past_existing=False
         )
-        position = 0
-        for index, item in enumerate(facts):
-            if (index == 0 and module.get_doc() is not None) or item.line in future:
-                position = module.lines.get_line_end(item.end_line) + 1
-                continue
-            if not position:
-                position = module.lines.get_line_start(item.line)
-            break
-        return position
+        head = "".join(f"{line}\n" for line in lines[:position])
+        return head + statement + source[len(head) :], binding
 
     @classmethod
     def _nest_definitions(
@@ -731,7 +710,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             for selected in selection[0]
             for item in cls._nesting_statement_parts(selected)
         ):
-            source, classvar_name = cls._classvar_import(project, module, source)
+            source, classvar_name = cls._classvar_import(
+                project, module, source, Path(resource.real_path)
+            )
             module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
                 project, source, resource=resource
             )
@@ -1079,4 +1060,4 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         return None
 
 
-__all__: list[str] = ["FlextInfraUtilitiesSemanticCutoverNestingCst"]
+__all__: list[str] = ["FlextInfraUtilitiesSemanticCutoverNestingRegions"]

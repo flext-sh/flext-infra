@@ -8,15 +8,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from tests import (
     FlextInfraTestRunner,
+    FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironmentProvenance,
     c,
     config,
     m,
     p,
+    t,
     tm,
     u,
 )
@@ -26,6 +26,28 @@ pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
     """Prove generated and decorated callables authenticate their native origin."""
+
+    @staticmethod
+    def pytest_generate_tests(metafunc: t.Tests.Metafunc) -> None:
+        """Derive independent runtime probes from the real typed topology."""
+        if "live_repository" not in metafunc.fixturenames:
+            return
+        runtime = tm.ok(
+            u.Infra.git_repository_root(
+                m.Infra.GitRepoRequest(repo_root=Path(__file__).parent),
+            ),
+        ).repository_root
+        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(runtime))
+        repositories = tuple(
+            repository
+            for repository in (workspace.repository, *workspace.subprojects)
+            if repository.package and repository.editable
+        )
+        metafunc.parametrize(
+            "live_repository",
+            repositories,
+            ids=tuple(repository.distribution for repository in repositories),
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -175,10 +197,12 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
             '[metadata]\nvalues = [\n"first", # occurrence\n"second",\n]\n',
         )
         if document is None:
-            pytest.fail("The public CLI parser rejected valid TOML")
+            FlextInfraTestRunner.nodes.fail("The public CLI parser rejected valid TOML")
         table = u.Cli.toml_table_child(document, "metadata")
         if table is None:
-            pytest.fail("The public CLI parser lost the declared TOML table")
+            FlextInfraTestRunner.nodes.fail(
+                "The public CLI parser lost the declared TOML table"
+            )
         tm.that(
             u.Cli.toml_array_item_comments(table, "values"),
             eq=("# occurrence", ""),

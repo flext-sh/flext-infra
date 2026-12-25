@@ -20,7 +20,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 pytestmark = [FlextInfraTestRunner.nodes.mark.slow]
 

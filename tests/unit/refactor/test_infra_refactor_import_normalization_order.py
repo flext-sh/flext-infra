@@ -11,9 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from tests import FlextInfraTestRunner, c, p, tm, u
-from tests.unit.refactor.import_normalization_support import (
-    TestsFlextInfraRefactorImportNormalizationSupport,
-)
+from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
 # Real import-normalization work dominates this module; measured up to 2.02 s
 # at load5 55 against the 2 s ordinary budget (flext-0eqr6).

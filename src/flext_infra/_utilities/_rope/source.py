@@ -126,11 +126,13 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
             decorators = getattr(body[position], "decorator_list", ())
             if decorators:
                 start = decorators[0].lineno
-                while not lines[start - 1].startswith("@"):
+                while not lines[start - 1].lstrip(" \t\f").startswith("@"):
                     start -= 1
             if not position:
                 return start - 1
-            if end < start and not lines[end - 1].rstrip().endswith("\\"):
+            # A backslash that ends a comment continues nothing.
+            tail = lines[end - 1].encode()[body[position - 1].end_col_offset :]
+            if end < start and not tail.partition(b"#")[0].rstrip().endswith(b"\\"):
                 return end
         msg = f"{path}:{ends[pinned]}: no line can hold a new import"
         raise ValueError(msg)
@@ -157,8 +159,8 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
 
     @staticmethod
     def rewrite_source_at_offsets(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         changes: Sequence[tuple[int, int, str]],
         *,
         apply: bool = True,

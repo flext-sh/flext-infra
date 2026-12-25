@@ -219,7 +219,20 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         )
         if census.total_violations:
             return r[t.Cli.ResultValue].fail(
-                f"mod: constants census retains {census.total_violations} violation(s)"
+                "\n".join((
+                    (
+                        f"mod: constants census retains {census.total_violations}"
+                        " violation(s)"
+                    ),
+                    *(
+                        (
+                            f"{found.file_path}:{found.line}: {found.kind}: "
+                            f"{found.description}"
+                        )
+                        for project in census.projects
+                        for found in project.violations
+                    ),
+                ))
             )
         return result
 
@@ -953,12 +966,18 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         """Observe the whole-catalog text and import-law verdicts.
 
         A runtime import cycle (ENFORCE-006/ENFORCE-051) blocks the fixed
-        point exactly as it blocks check's verdict.
+        point exactly as it blocks check's verdict. An import outside the
+        canonical form is printed as a warning and blocks nothing.
 
         Returns:
-            The text report and the import-law findings.
+            The text report and the blocking import-law findings.
 
         """
+        for warning in u.Infra.codemod_import_form_issues(self.repository_root):
+            self.progress.emit(
+                f"mod: {warning.severity}: {warning.file}:{warning.line}: "
+                f"{warning.message}"
+            )
         findings = u.Infra.codemod_import_law_issues(self.repository_root)
         return (
             FlextInfraModTextGateEngine.scan(

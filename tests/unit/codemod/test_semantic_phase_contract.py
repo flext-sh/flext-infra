@@ -63,7 +63,9 @@ class TestsFlextInfraSemanticPhaseContract:
             consumer,
         )
         if specification is None or specification.loader is None:
-            pytest.fail("real declaration consumer has no import loader")
+            FlextInfraTestRunner.nodes.fail(
+                "real declaration consumer has no import loader"
+            )
         module = importlib.util.module_from_spec(specification)
         sys.modules[specification.name] = module
         try:
@@ -689,9 +691,9 @@ class TestsFlextInfraSemanticPhaseContract:
                 "def load():\n    global t\n    from flext_core import t\n"
                 "    return t.scalar_mapping_adapter()\n\n\n"
                 "value = load()\nowner = t.__name__\n",
-                "import flext_core\n"
+                "from flext_core import u\n"
                 "def load():\n    global t\n    from flext_core import t\n"
-                "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
+                "    return u.scalar_mapping_adapter()\n\n\n"
                 "value = load()\nowner = t.__name__\n",
                 id="global-import-kept-for-its-other-reader",
             ),
@@ -731,6 +733,28 @@ class TestsFlextInfraSemanticPhaseContract:
                 "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
                 "value = read()\n",
                 id="decorated-first-statement",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "\f@staticmethod\n"
+                "def read():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "import flext_core\n\f@staticmethod\n"
+                "def read():\n"
+                "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
+                "value = read()\n",
+                id="form-feed-before-the-first-decorator",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                '"""Doc."""  # Kept in C:\\\n'
+                "def read():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                '"""Doc."""  # Kept in C:\\\n\nimport flext_core\n'
+                "def read():\n"
+                "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
+                "value = read()\n",
+                id="docstring-comment-ends-with-a-backslash",
             ),
             FlextInfraTestRunner.nodes.param(
                 "flext_test_project/consumer.py",
