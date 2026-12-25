@@ -595,31 +595,7 @@ class _ProductionUsageAnalysis:
         )
 
     @staticmethod
-    def _region(
-        module: p.Infra.RopeSourceModule, node: ast.expr | ast.stmt
-    ) -> tuple[int, int]:
-        """Translate the byte columns of a node into Rope coordinates.
-
-        Returns:
-            The start and end offsets of the node.
-
-        """
-        start, end = (
-            module.lines.get_line_start(line)
-            + len(
-                module.lines
-                .get_line(line)
-                .encode(c.DEFAULT_ENCODING)[:column]
-                .decode(c.DEFAULT_ENCODING)
-            )
-            for line, column in (
-                (node.lineno, node.col_offset),
-                (node.end_lineno or node.lineno, node.end_col_offset or 0),
-            )
-        )
-        return start, end
-
-    def _standard_cache(self, module: p.Infra.RopeSourceModule, item: ast.expr) -> bool:
+    def _standard_cache(module: p.Infra.RopeSourceModule, item: ast.expr) -> bool:
         """Resolve a decorator to its declaration, never to its spelling.
 
         Returns:
@@ -643,10 +619,12 @@ class _ProductionUsageAnalysis:
             or name in index.direct_definition_names()
         ):
             return False
-        _, end = self._region(module, item)
+        region = u.Infra.node_span_offsets(module.source_code, item)
+        if region is None:
+            return False
         binding = FlextInfraUtilitiesRopeRuntimeRefactors.runtime_callable(
             "rope.base.evaluate", "eval_location"
-        )(module, end - 1)
+        )(module, region[1] - 1)
         return isinstance(
             binding, p.Infra.RopePyName
         ) and FlextInfraUtilitiesRopeRuntimeModules.native_object_identity(
@@ -913,9 +891,11 @@ class _ProductionUsageAnalysis:
         if (
             not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
             or ast.get_docstring(node, clean=False) is None
+            or (region := u.Infra.node_span_offsets(module.source_code, node.body[0]))
+            is None
         ):
             return
-        start, end = self._region(module, node.body[0])
+        start, end = region
         literal = f"``{name}``"
         while (found := self._sources[path].find(literal, start, end)) >= 0:
             start = found + len(literal)

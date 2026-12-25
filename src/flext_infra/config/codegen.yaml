@@ -932,7 +932,7 @@ Infra:
     # Governance content (.agents/.claude/.codex) and direnv runtime state stay
     # visible to the editor and watcher; source_scan keeps its dotdir skip.
     - { name: .agents, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
-    # Beads, Dolt and Gas City state is host runtime, enabled per environment
+    # Beads, Dolt and Gas City state is AI Hub runtime, enabled per environment
     # and never tracked (operator order 2026-12-25): every project ignores it.
     - { name: .beads, source_scan_ignore: true }
     - { name: .beads-credential-key, is_dir: false }

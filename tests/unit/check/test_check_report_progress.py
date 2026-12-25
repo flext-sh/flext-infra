@@ -78,6 +78,33 @@ class TestsFlextInfraCheckReportProgress:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize("apply", [False, True])
+    def test_only_a_repair_completes_without_an_applicable_gate(
+        tmp_path: Path, *, apply: bool
+    ) -> None:
+        """A repository without a package has no dependency to repair or to prove."""
+        project = u.Tests.mk_project(
+            tmp_path,
+            "umbrella",
+            pyproject='[project]\nname = "umbrella"\nversion = "0.1.0"\n',
+            with_src=False,
+        )
+        u.Tests.commit_git_changes(project, "fixture")
+        command = m.Infra.RunCommand(
+            repository_root=project,
+            scope=c.Infra.CodegenConformScope.SELF,
+            gates=c.Infra.UPG_REPAIR_GATE_IDS,
+            apply=apply,
+        )
+        result = FlextInfraWorkspaceChecker(repository_root=project).execute_payload(
+            command
+        )
+        if apply:
+            tm.ok(result)
+        else:
+            tm.fail(result, has="accounting is incomplete")
+
+    @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize("modified", [False, True])
     def test_report_records_the_tree_state_it_checked(
         tmp_path: Path,
