@@ -932,9 +932,11 @@ Infra:
     # Governance content (.agents/.claude/.codex) and direnv runtime state stay
     # visible to the editor and watcher; source_scan keeps its dotdir skip.
     - { name: .agents, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
-    # Read-side skip only: the environment that enables Beads owns the .beads
-    # ignore lines and writes them to .git/info/exclude.
-    - { name: .beads, gitignore: false, source_scan_ignore: true }
+    # Beads, Dolt and Gas City state is host runtime, enabled per environment
+    # and never tracked (operator order 2026-12-25): every project ignores it.
+    - { name: .beads, source_scan_ignore: true }
+    - { name: .beads-credential-key, is_dir: false }
+    - { name: .dolt, source_scan_ignore: true, analysis_exclude: true }
     - { name: .benchmarks, analysis_exclude: true }
     # Historical evidence trees (AGENTS.md law: archives are evidence only,
     # never live authority) are not production input to any analyzer.

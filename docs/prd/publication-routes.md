@@ -100,7 +100,7 @@ flowchart LR
     src --> elect[election of the published route]
     gen --> elect
     elect -- root publishes the object --> rewrite[codemod rewrites the import]
-    elect -- root facade composes the class --> facade[codemod reads it through the facade]
+    elect -- root facade composes the class and keeps what is read --> facade[codemod reads it through the facade]
     elect -- only a subpackage, reader in the same project --> near[nearest public package]
     elect -- no route --> report[failure with owner, name and forms]
     rewrite --> gate[make gen and make check]
@@ -110,6 +110,11 @@ flowchart LR
 
 - `_import_law_published_route` in `normalization.py` elects the route once per run. The
   forms that a failure names are `c.Infra.PUBLICATION_FORMS`.
+- A root facade stands for a class it composes only where the read reaches the same
+  declaration through it. A subclass is another object, so a read of the class itself
+  (a call, a base, an annotation, a value) never moves to the facade, and a class method
+  moves only when the facade overrides nothing. Otherwise the reader keeps the class
+  through the nearest public package, or the read is a missing route.
 - `FlextInfraUtilitiesWorkspaceTopology` reads the workspace from files and Git facts and
   is composed into `u.Infra`. `FlextInfraWorkspaceDetector` keeps only the service that
   `flext-infra workspace detect` runs.
