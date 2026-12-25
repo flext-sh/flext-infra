@@ -1457,7 +1457,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                             )
                         ),
                         in_hierarchy=True,
-                        docs=True,
+                        docs=False,
                     ),
                 ),
             ))
