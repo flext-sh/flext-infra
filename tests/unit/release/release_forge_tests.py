@@ -10,8 +10,7 @@ import os
 from json import dumps, loads
 from pathlib import Path
 
-from flext_infra.release import FlextInfraReleaseRelease
-from tests import FlextInfraTestRunner, c, m, t, tm, u
+from tests import FlextInfraReleaseRelease, FlextInfraTestRunner, c, m, t, tm, u
 
 
 class TestsFlextInfraReleaseForge:
