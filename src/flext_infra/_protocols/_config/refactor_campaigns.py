@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
 
 if TYPE_CHECKING:
-    from flext_infra import t
+    from flext_infra import c, t
 
 
 class FlextInfraProtocolsConfigRefactorCampaigns:
@@ -100,12 +100,12 @@ class FlextInfraProtocolsConfigRefactorCampaigns:
             ...
 
         @property
-        def phase(self) -> str | None:
-            """Phase."""
+        def phase(self) -> c.Infra.SemanticCutoverPhase | None:
+            """Phase; absent only for the whole cutover."""
             ...
 
         @property
-        def callback(self) -> str | None:
+        def callback(self) -> c.Infra.ModCallback | None:
             """Callback."""
             ...
 

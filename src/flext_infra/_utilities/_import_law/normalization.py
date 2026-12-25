@@ -430,7 +430,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             candidate[file_path] = source
             project = FlextInfraUtilitiesRopeRuntime.snapshot_project(origin, candidate)
             stack.callback(project.close)
-            observed_graph, modules = cls.snapshot_import_graph(project)
+            observed_graph, modules = cls.requested_import_graph(project)
             working_sources = {path: project.source_text(path) for path in modules}
             members = FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver(
                 project,
@@ -476,8 +476,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             if group := cls.import_cycle_members(modules.get(file_path, ""), graph):
                 return r[str].fail(
                     f"canonical imports retain runtime dependency cycles in "
-                    f"{project_root}: "
-                    f"{sorted({tuple(sorted(group)) for group in cycles.values()})}",
+                    f"{project_root}: {sorted(group)}",
                 )
             return r[str].ok(value=normalized.value)
 
