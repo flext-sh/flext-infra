@@ -140,6 +140,10 @@ Infra:
     # with surface, library, max_modules and authorization: the operator's
     # decision, dated and quoted.
     fresh_import_budget_exceptions: []
+    # Third-party libraries, by top-level name, that opening any facade letter
+    # never loads (ADR-018: only the classes of a private folder import a heavy
+    # one). A project declares its own in its committed config/codegen.yaml.
+    fresh_import_letter_forbidden: []
     # Protected-edit lint snapshots request this many threads (paths, then
     # gates per level); the execution_budget caps the request, and the nested
     # level gets only what the outer level leaves of max_parallel. Pyrefly
