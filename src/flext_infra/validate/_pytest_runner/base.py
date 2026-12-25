@@ -524,78 +524,21 @@ class FlextInfraPytestRunnerBase(s[int]):
         self.selection_owner()
         return self
 
-    def _declared_project_name(self) -> str | None:
-        """Read the declared project identity shared by runtime policies.
-
-        Returns:
-            The resulting ``str | None``.
-
-        """
-        pyproject_path = self.repository_root / c.PYPROJECT_FILENAME
-        payload = u.Infra.pyproject_payload(pyproject_path)
-        if "project" not in payload:
-            return None
-        return u.Infra.project_name_from_payload(pyproject_path, payload)
-
-    def _declared_worker_ceiling(self) -> int | p.Infra.PytestWorkerCeiling:
-        """Resolve the declared project's ceiling over the fleet default.
-
-        The ceiling is elected from the same governed YAML layers as the suite
-        deadline, so a project declares ``Infra.tooling.tools.pytest.
-        parallel-workers`` in its own ``config/tooling.yaml`` overlay and the
-        fleet config never has to name it.
-
-        Returns:
-            The resulting ``int | m.Infra.PytestWorkerCeiling``.
-
-        """
-        elected = self.pytest_policy()
-        name = self._declared_project_name()
-        if name is None:
-            return elected.parallel_workers
-        return elected.parallel_worker_overrides.get(name, elected.parallel_workers)
-
-    @staticmethod
-    def resolve_worker_ceiling(
-        ceiling: int | p.Infra.PytestWorkerCeiling,
-        cpu_count: int,
-    ) -> int:
-        """Resolve a declared ceiling against the process CPU count.
-
-        Absolute ``workers`` ceilings pass through; ``cpu_fraction`` ceilings
-        resolve to ``max(1, cpu_count * numerator // denominator)`` so the
-        fraction never yields zero workers on small hosts. The fleet-wide
-        default arrives as a bare int.
-
-        Returns:
-            The resulting ``int``.
-
-        """
-        if isinstance(ceiling, int):
-            return ceiling
-        if ceiling.workers is not None:
-            return ceiling.workers
-        numerator_text, denominator_text = (ceiling.cpu_fraction or "1/1").split("/")
-        return max(1, cpu_count * int(numerator_text) // int(denominator_text))
-
     def parallel_worker_budget(self, policy: p.Infra.PytestConfig) -> int:
-        """Bound xdist by configuration, CPU, and physical memory.
+        """Bound xdist by the declared ceiling and the machine capacity.
 
-        A project declares its measured ceiling in its own tooling overlay
-        (``parallel-workers``); FLEXT members may sit in the fleet override map
-        (``[project].name`` → absolute workers or CPU fraction); the fleet-wide
-        default stays one worker so ``max-failures: 1`` remains exact
-        everywhere else. CPU capacity is the process-scoped count (the cgroup
-        affinity the runner actually gets), not the host-wide count.
+        The ceiling is ``Infra.tooling.tools.pytest.parallel-workers``, elected
+        from the same governed YAML layers as the suite deadline: the fleet
+        default, which a project changes only in its own
+        ``config/tooling.yaml`` overlay. Capacity bounds it by the process CPUs
+        (the cgroup affinity the runner actually gets) and physical memory.
 
         Returns:
             The resulting ``int``.
 
         """
-        ceiling = self._declared_worker_ceiling()
-        declared_workers = self.resolve_worker_ceiling(ceiling, u.Infra.process_cpus())
         return min(
-            declared_workers,
+            self.pytest_policy().parallel_workers,
             u.Infra.machine_worker_capacity(policy.parallel_worker_memory_gb),
         )
 
