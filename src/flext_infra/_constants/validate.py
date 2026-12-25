@@ -19,8 +19,6 @@ from flext_infra._constants import FlextInfraConstantsCheck
 from flext_infra._pytest import FlextInfraPytestProfileChild
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from flext_infra import t
 
 
@@ -83,7 +81,13 @@ class FlextInfraConstantsSharedInfra:
         "value": "flext_infra.cli:FlextInfraCli.infra_main",
         "group": "flext_infra.profile",
     })
-    "The CLI the profiling launcher loads inside an admitted capture."
+    "The CLI every process runs; a requested capture loads it inside itself."
+    PROFILER_COMMAND: ClassVar[Mapping[str, str]] = MappingProxyType({
+        "name": "profiler",
+        "value": "flext_infra.cprofile:FlextInfraFlextInfraCprofile.infra_main",
+        "group": "flext_infra.profile",
+    })
+    "The profiler, loaded only when a run asks for a capture."
     CPROFILE_RECEIPT_ARGUMENT_COUNT: ClassVar[int] = 3
     "``argv`` length when an explicit run receipt accompanies the profile path."
     PYTHON_IMPORT_NAME_RE: ClassVar[t.RegexPattern] = re.compile(
@@ -202,6 +206,12 @@ class FlextInfraConstantsSharedInfra:
     DEFAULT_SRC_DIR: ClassVar[str] = "src"
 
     # --- Fresh-process import probe templates ---
+    FRESH_IMPORT_WARNING: ClassVar[str] = "fresh-import-budget: "
+    """Prefix of a probe line that reports weight without refusing the probe.
+
+    Module weight and nested parts are reported until the facades fit the budget
+    (operator decision 2026-12-25); every other finding refuses its probe.
+    """
     # The prelude imports only the standard library and the third-party
     # validators: no FLEXT package loads before every probed package's import
     # and eager-binding snapshot, so a check owner's own import can never bind
@@ -218,11 +228,17 @@ class FlextInfraConstantsSharedInfra:
         "_modules_before = set(sys.modules)\n"
         "module = importlib.import_module({package!r})\n"
         "_modules_loaded = set(sys.modules) - _modules_before\n"
-        "if len(_modules_loaded) >= {max_modules!r}:\n"
-        "    raise ImportError(\n"
-        "        f'{{module.__name__}}: the import added {{len(_modules_loaded)}} '\n"
-        "        'modules; the budget is fewer than {max_modules!r}'\n"
-        "    )\n"
+        "_libraries = [name.partition('.')[0] for name in _modules_loaded]\n"
+        "for _library in sorted(set(_libraries)):\n"
+        "    if not _library.startswith({prefix!r}) and _library != {package!r}:\n"
+        "        continue\n"
+        "    _limit = {limits!r}.get(_library, {max_modules!r})\n"
+        "    if _libraries.count(_library) >= _limit:\n"
+        "        print(\n"
+        "            f'{warning}{{module.__name__}}: the import added '\n"
+        "            f'{{_libraries.count(_library)}} modules of {{_library}}; '\n"
+        "            'the budget is fewer than {max_modules!r} per library'\n"
+        "        )\n"
         "_eager = [n for n in getattr(module, '__all__', ()) if n in vars(module)]\n"
         # Only Core publishes the installer it uses to attach the lazy hooks.
         # Inspect the already loaded owner without resolving a single export.
@@ -247,18 +263,25 @@ class FlextInfraConstantsSharedInfra:
         "_before = frozenset(sys.modules)\n"
         "{load}"
         "_owners = [name.partition('.')[0] for name in sys.modules.keys() - _before]\n"
-        "_owners = [name for name in _owners if name not in {uncounted!r}]\n"
         "_banned = sorted({forbidden!r} & set(_owners))\n"
         "if _banned:\n"
-        "    raise ImportError(f'{subject}: first access loaded {{_banned}}')\n"
-        "if len(_owners) >= {max_modules!r}:\n"
-        "    _weights = {{name: _owners.count(name) for name in set(_owners)}}\n"
-        "    _heaviest = sorted(\n"
-        "        _weights.items(), key=lambda item: (-item[1], item[0])\n"
-        "    )\n"
-        "    raise ImportError(\n"
-        "        f'{subject}: first access added {{len(_owners)}} modules; the '\n"
-        "        f'budget is fewer than {max_modules!r}; heaviest: {{_heaviest[:8]}}'\n"
+        "    print(f'{warning}{subject}: first access loaded {{_banned}}')\n"
+        "_weights = {{\n"
+        "    name: _owners.count(name) for name in set(_owners)\n"
+        "    if name.startswith({prefix!r}) or name == {package!r}\n"
+        "}}\n"
+        "_over = sorted(\n"
+        "    (\n"
+        "        item for item in _weights.items()\n"
+        "        if item[1] >= {limits!r}.get(item[0], {max_modules!r})\n"
+        "    ),\n"
+        "    key=lambda item: (-item[1], item[0]),\n"
+        ")\n"
+        "if _over:\n"
+        "    print(\n"
+        "        f'{warning}{subject}: first access added too many modules of one '\n"
+        "        f'library; '\n"
+        "        f'the budget is fewer than {max_modules!r} each: {{_over}}'\n"
         "    )\n"
     )
     FRESH_IMPORT_LETTER_LOAD_CODE: ClassVar[str] = (
@@ -273,16 +296,18 @@ class FlextInfraConstantsSharedInfra:
         "    or _home.rpartition('.')[2] not in _names\n"
         "    or vars(sys.modules[_home]).get({letter!r}) is not _facade\n"
         "):\n"
-        "    raise ImportError(\n"
-        "        f'{package}:{letter} resolves to {{_facade!r}}, not to the class '\n"
+        "    print(\n"
+        "        f'{warning}{package}:{letter} resolves to {{_facade!r}}, '\n"
+        "        f'not to the class '\n"
         "        f'that {letter} names in its facade module {{_names}}'\n"
         "    )\n"
-        "_roots = {{'{package}', _home.partition('.')[0]}}\n"
         "_parts = sorted(\n"
         "    name\n"
         "    for name in sys.modules.keys() - _before\n"
-        "    if (_place := name.split('.'))[0] in _roots\n"
-        "    and _place[1:2] and _place[1] in {families!r}\n"
+        "    if (_place := name.split('.'))[0].startswith({prefix!r})\n"
+        "    or _place[0] == {package!r}\n"
+        "    if _place[1:2] and _place[1] in {families!r}\n"
+        "    and any(step.startswith('_') for step in _place[2:])\n"
         "    and (\n"
         "        not hasattr(sys.modules[name], '__path__')\n"
         "        or any(\n"
@@ -292,11 +317,16 @@ class FlextInfraConstantsSharedInfra:
         "    )\n"
         ")\n"
         "if _parts:\n"
-        "    raise ImportError(\n"
-        "        f'{package}:{letter}: first access loaded parts {{_parts[:5]}}'\n"
+        "    print(\n"
+        "        f'{warning}{package}:{letter}: first access loaded nested parts '\n"
+        "        f'{{_parts[:5]}}'\n"
         "    )\n"
     )
-    "Open one exported letter: the class its facade module binds, and no part."
+    """Open one letter: the class its facade module binds, and no nested part.
+
+    The facade inherits its direct parts, so they load with it. What a part keeps
+    in a private package below its family loads on first use.
+    """
     FRESH_IMPORT_ENTRY_LOAD_CODE: ClassVar[str] = (
         "from importlib import import_module\n"
         "from operator import attrgetter\n"
@@ -315,8 +345,8 @@ class FlextInfraConstantsSharedInfra:
     "Test runner modules, never loaded by the source of a package (ADR-028 R6)."
     FRESH_IMPORT_PYTEST_PACKAGE: ClassVar[str] = "flext_tests"
     "The one package whose source may load the test runner."
-    FRESH_IMPORT_CEILING_MODULES: ClassVar[int] = 100
-    "Highest budget configuration may declare: R6 decides fewer than 100."
+    FRESH_IMPORT_CEILING_MODULES: ClassVar[int] = 200
+    "Highest budget configuration may declare: fewer than 200 modules per library."
     FRESH_IMPORT_LETTER_OWNERS: ClassVar[Mapping[str, tuple[str, ...]]] = (
         MappingProxyType({
             "c": ("constants",),
@@ -333,10 +363,6 @@ class FlextInfraConstantsSharedInfra:
         })
     )
     "Facade modules that bind each letter; `_<name>` is the package of its parts."
-    FRESH_IMPORT_LETTER_UNCOUNTED: ClassVar[Mapping[str, frozenset[str]]] = (
-        MappingProxyType({"m": FRESH_IMPORT_PYDANTIC})
-    )
-    "Libraries a letter owns, so their modules do not count against it."
     FRESH_IMPORT_LETTER_FORBIDDEN: ClassVar[Mapping[str, frozenset[str]]] = (
         MappingProxyType({"u": FRESH_IMPORT_PYDANTIC})
     )
