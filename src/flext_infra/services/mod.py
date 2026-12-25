@@ -423,7 +423,9 @@ class FlextInfraModHandlers:
             return outcome.ok(value=True)
         if not convergence.apply:
             return outcome.fail(
-                f"mod: selected {owner} proposes {len(planned.value)} file change(s)"
+                FlextInfraModHandlers._pending_changes(
+                    f"selected {owner} proposes", planned.value
+                )
             )
         remaining = FlextInfraModHandlers._publish_until_stable(
             rope, plan, planned.value, convergence, catalogue_inputs
@@ -432,9 +434,24 @@ class FlextInfraModHandlers:
             return outcome.from_failure(remaining)
         if remaining.value:
             return outcome.fail(
-                f"mod: selected {owner} retains {remaining.value} file change(s)"
+                FlextInfraModHandlers._pending_changes(
+                    f"selected {owner}, still planning after"
+                    f" {convergence.max_passes} publication(s), retains",
+                    remaining.value,
+                )
             )
         return outcome.ok(value=True)
+
+    @staticmethod
+    def _pending_changes(subject: str, files: Sequence[p.Infra.CodegenFilePlan]) -> str:
+        """Name every file that an owner still wants to change.
+
+        Returns:
+            The subject with its count, then one path per line.
+
+        """
+        paths = "\n".join(str(file.path) for file in files)
+        return f"mod: {subject} {len(files)} file change(s):\n{paths}"
 
     @staticmethod
     def _publish_until_stable(
@@ -443,14 +460,14 @@ class FlextInfraModHandlers:
         planned: tuple[p.Infra.CodegenFilePlan, ...],
         convergence: p.Infra.ModConvergenceRequest,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
-    ) -> p.Result[int]:
+    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Publish one plan and replan until it converges or the passes end.
 
         Returns:
-            The number of file changes the last pass still plans.
+            The file changes the last pass still plans.
 
         """
-        outcome = r[int]
+        outcome = r[tuple[p.Infra.CodegenFilePlan, ...]]
         for _ in range(convergence.max_passes):
             # Planning left its candidate bound to this session. Once the files
             # are on disk those plans are no longer a preview: the next pass
@@ -471,10 +488,10 @@ class FlextInfraModHandlers:
             replanned = plan()
             if replanned.failure:
                 return outcome.from_failure(replanned)
-            if not replanned.value:
-                return outcome.ok(value=0)
             planned = replanned.value
-        return outcome.ok(value=len(planned))
+            if not planned:
+                break
+        return outcome.ok(value=planned)
 
     @staticmethod
     def _focused_callback(

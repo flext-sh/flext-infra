@@ -100,6 +100,36 @@ class TestsFlextInfraModCheckApplyParity:
         tm.that(source.read_bytes(), eq=original)
 
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_selected_owner_names_each_file_it_would_change(
+        self, tmp_path: Path, capsys: t.Tests.CaptureFixture[str]
+    ) -> None:
+        """The refusal of a selected owner lists its files, not only their count."""
+        root, source = self._split_module_workspace(tmp_path)
+        family = source.parent / "_utilities"
+        sources = {
+            family / c.Infra.INIT_PY: '"""Utility family."""\n',
+            family / "_sheet" / c.Infra.INIT_PY: '"""Sheet parts."""\n',
+            family / "_sheet" / "writer.py": (
+                '"""Writer part."""\n\n\n'
+                "class ExampleUtilitiesSheetWriter:\n"
+                '    """Write sheets."""\n\n'
+                "    @staticmethod\n"
+                "    def sheet_write(name: str) -> str:\n"
+                '        """Write one sheet."""\n'
+                "        return name\n"
+            ),
+        }
+        for path, text in sources.items():
+            tm.ok(u.Cli.ensure_dir(path.parent))
+            tm.ok(u.Cli.atomic_write_text_file(path, text))
+        exit_code, console = self._run(
+            root, capsys, "--check", "--rule-ids", "callback:facade-components"
+        )
+        tm.that(exit_code, ne=0, msg=console)
+        tm.that(console, has=["file change(s):", str(family / "sheet.py")])
+        tm.that((family / "sheet.py").exists(), eq=False)
+
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_reports_a_pending_contract_rewrite_that_apply_publishes(
         self,
         mod_workspace: Path,

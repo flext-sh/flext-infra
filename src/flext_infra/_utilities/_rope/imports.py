@@ -7,9 +7,11 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+import re
 from collections import defaultdict
-from collections.abc import Callable, MutableMapping, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
+from typing import ClassVar
 
 from flext_cli import u
 
@@ -34,6 +36,69 @@ from flext_infra._utilities._semantic_cutover import (
 
 class FlextInfraUtilitiesRopeImports:
     """Rope-backed import organization and rename helpers."""
+
+    # What stands before the import of a generated call: its signature and docs.
+    _CALL_HEAD: ClassVar[re.Pattern[str]] = re.compile(
+        r'( *)def .*?:\n(?:\1    r?"""(?:(?!""").)*"""\n+)?\1    ', re.DOTALL
+    )
+    # How a call passes each kind of parameter, in the order a call lists them.
+    _ARGUMENT_FORMS: ClassVar[Mapping[str, str]] = {
+        "posonly": "{0}",
+        "positional": "{0}",
+        "vararg": "*{0}",
+        "kwonly": "{0}={0}",
+        "kwarg": "**{0}",
+    }
+
+    @classmethod
+    def passed_arguments(cls, function: p.Infra.RopeSourceFunction) -> str:
+        """Pass every parameter on under its own kind, without the class receiver.
+
+        Returns:
+            The argument list of the call.
+
+        """
+        order = tuple(cls._ARGUMENT_FORMS)
+        passed = function.get_parameter_layout()[function.get_kind() == "classmethod" :]
+        return ", ".join(
+            cls._ARGUMENT_FORMS[role].format(argument)
+            for role, argument in sorted(passed, key=lambda item: order.index(item[0]))
+        )
+
+    @classmethod
+    def called_part(
+        cls, function: p.Infra.RopeSourceFunction, package: str
+    ) -> str | None:
+        """Name the part of a private domain that a generated operation calls.
+
+        Returns:
+            The part, or nothing when a static method does anything else than
+            import one part of ``package`` and pass its parameters on to it.
+
+        """
+        module, scope = function.get_module(), function.get_scope()
+        layouts = module.get_source_binding_index().import_layouts(scope=scope)
+        if (
+            len(layouts) != 1
+            or layouts[0].module_name != package
+            or len(layouts[0].aliases) != 1
+            or function.get_kind() != "staticmethod"
+        ):
+            return None
+        name, alias, _span = layouts[0].aliases[0]
+        first, last = layouts[0].region
+        head = module.source_code[
+            module.lines.get_line_start(scope.get_start()) : first
+        ]
+        tail = module.source_code[last : module.lines.get_line_end(scope.get_end())]
+        call = f"part.{function.get_name()}({cls.passed_arguments(function)})"
+        generated = (
+            alias in {None, name}
+            and cls._CALL_HEAD.fullmatch(head) is not None
+            and "".join(tail.split()).replace(",)", ")").replace("returnpart.", "part.")
+            == f"part={name}{call}".replace(" ", "")
+        )
+        return name if generated else None
 
     @classmethod
     def source_import_statements(

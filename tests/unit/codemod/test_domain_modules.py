@@ -252,9 +252,14 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
         )
         tm.ok((family / "_docx" / "_reader" / "tables.py").is_file())
         facade = (family / "docx.py").read_text(encoding=c.DEFAULT_ENCODING)
-        tm.that(facade, has="from flext_sample._utilities._docx import")
-        tm.that(facade, has="FlextSampleUtilitiesDocxReader,")
-        tm.that(facade, lacks="def ")
+        tm.that(
+            facade,
+            has=(
+                "        from flext_sample._utilities._docx import"
+                " FlextSampleUtilitiesDocxReader\n"
+            ),
+        )
+        tm.that(facade, lacks="\nfrom flext_sample")
         tm.that(
             u.Tests.run_lazy_init_probe(probe, python_paths=(str(package.parent),)),
             eq=before,
@@ -283,7 +288,7 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
         tm.ok(FlextInfraApplyRenames.run(request))
         tm.that(
             (package / "_utilities" / "docx.py").read_text(encoding=c.DEFAULT_ENCODING),
-            has=[c.Infra.AUTOGEN_MARKER, f"{writer}Text,"],
+            has=f"import {writer}Text\n",
         )
         tm.that(
             u.Tests.run_lazy_init_probe(
@@ -446,22 +451,6 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
             if plan.desired_content != plan.before.content
         )
 
-    @staticmethod
-    def _operations(family: Path, *names: str) -> tuple[str, ...]:
-        """Call the public operations in a fresh interpreter.
-
-        Returns:
-            What each operation answers.
-
-        """
-        return tuple(
-            u.Tests.run_lazy_init_probe(
-                "from flext_sample import u\n"
-                + "".join(f"print(u.{name}())\n" for name in names),
-                python_paths=(str(family.parent.parent),),
-            )
-        )
-
     @FlextInfraTestRunner.nodes.mark.slow
     def test_a_part_gives_its_name_to_the_facade(self, tmp_path: Path) -> None:
         """The facade takes the name; the part states its own responsibility."""
@@ -527,8 +516,8 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
         inner = (family / "_base" / "atomic.py").read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(inner, has=f"class {self.PREFIX}BaseAtomic(")
         outer = (family / "base.py").read_text(encoding=c.DEFAULT_ENCODING)
-        tm.that(outer, has=f"    {self.PREFIX}BaseAtomic,\n")
-        tm.that(outer, lacks="AtomicPaths")
+        tm.that(outer, has=f"import {self.PREFIX}BaseAtomic\n")
+        tm.that(outer, lacks=f"import {self.PREFIX}BaseAtomicPaths")
         tm.that(self._operations(family, *names), eq=names)
         tm.that(tm.ok(self._planned(root)), eq=())
 
@@ -660,13 +649,38 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
     def test_a_facade_never_becomes_the_facade_of_a_domain_it_reads(
         self, tmp_path: Path
     ) -> None:
-        """The only heir of a domain keeps its own file when it owns another one."""
+        """The only heir of a domain keeps its own file when it owns another one.
+
+        Its facade calls the parts of its own domain, so what a part inherits
+        from another one would be lost. Such a domain keeps its bases, and the
+        next run fails at the inherited name.
+        """
         names = ("job_start", "job_state", "proc", "proc_group", "proc_monitor")
+        lost = tmp_path / "lost"
+        kept = tmp_path / "kept"
+        lost.mkdir()
+        kept.mkdir()
         root, family = self._family(
-            tmp_path,
+            lost,
             ("job_start", "JobStart", ""),
             ("job_state", "JobState", ""),
             ("proc", "Proc", "ProcGroup"),
+            ("proc_group", "ProcGroup", "JobStart"),
+        )
+        self._also_inherits(family / "proc_group.py", "JobStart", "JobState")
+        tm.that(u.Tests.run_lazy_init(root), eq=0)
+        tm.ok(u.Infra.publish_codegen_plans(root, tm.ok(self._planned(root))))
+        tm.that(self._operations(family, "job_start", "proc"), eq=("job_start", "proc"))
+        with FlextInfraTestRunner.nodes.raises(
+            e.OperationError, match="job_start: inherited from outside the domain"
+        ):
+            self._planned(root)
+
+        root, family = self._family(
+            kept,
+            ("job_start", "JobStart", ""),
+            ("job_state", "JobState", ""),
+            ("proc", "Proc", ""),
             ("proc_group", "ProcGroup", "JobStart"),
             ("proc_monitor", "ProcMonitor", ""),
         )
@@ -763,34 +777,30 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
         tm.that(str(refused.error), has="overrides its CODEC_NAME")
 
     @FlextInfraTestRunner.nodes.mark.slow
-    @FlextInfraTestRunner.nodes.mark.parametrize("heirs", [False, True])
     def test_two_domains_that_need_each_other_are_refused_whole(
-        self, tmp_path: Path, *, heirs: bool
+        self, tmp_path: Path
     ) -> None:
-        """Both sites are named before any module moves, heirs or not."""
-        own = ("AlphaBase", "BetaBase") if heirs else ("BetaBase", "AlphaBase")
+        """Both sites are named before any module moves."""
         root, family = self._family(
             tmp_path,
             ("alpha_base", "AlphaBase", ""),
-            ("alpha_top", "AlphaTop", own[0]),
+            ("alpha_top", "AlphaTop", "AlphaBase"),
             ("beta_base", "BetaBase", ""),
-            ("beta_top", "BetaTop", own[1]),
+            ("beta_top", "BetaTop", "BetaBase"),
         )
-        if heirs:
-            for reader, first, second in (
-                ("alpha_top", "AlphaBase", "BetaBase"),
-                ("beta_top", "BetaBase", "AlphaBase"),
-            ):
-                self._also_inherits(family / f"{reader}.py", first, second)
-            tm.that(u.Tests.run_lazy_init(root), eq=0)
+        for reader, first, second in (
+            ("alpha_top", "AlphaBase", "BetaBase"),
+            ("beta_top", "BetaBase", "AlphaBase"),
+        ):
+            self._also_inherits(family / f"{reader}.py", first, second)
+        tm.that(u.Tests.run_lazy_init(root), eq=0)
 
         with FlextInfraTestRunner.nodes.raises(
             e.OperationError, match="would import each other"
         ) as refused:
             self._planned(root)
 
-        sites = ("alpha.py", "beta.py") if heirs else ("_alpha/top.py", "_beta/top.py")
-        for site in sites:
+        for site in ("alpha.py", "beta.py"):
             tm.that(str(refused.value), has=f"_utilities/{site}")
         names = ("alpha_base", "alpha_top", "beta_base", "beta_top")
         tm.that(sorted(path.stem for path in family.glob("*_*.py")), has=list(names))

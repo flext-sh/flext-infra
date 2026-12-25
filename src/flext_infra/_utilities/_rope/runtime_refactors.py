@@ -1234,6 +1234,15 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
         resource: t.Infra.RopeResource,
         offset: int | None,
     ) -> t.Infra.RopeMoveGlobal:
+        """Open Rope's mover for the global declared at a source offset.
+
+        Returns:
+            The native mover.
+
+        Raises:
+            TypeError: If the native mover does not move a global.
+
+        """
         create = cls.runtime_callable("rope.refactor.move", "create_move")
         mover = create(rope_project, resource, offset)
         if not isinstance(mover, p.Infra.RopeMoveGlobal):
@@ -1361,6 +1370,15 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
         *,
         options: p.Infra.RopeRenameOptions,
     ) -> t.Infra.RopeChangeSet:
+        """Plan the rename of the name at a source offset.
+
+        Returns:
+            The native unapplied changes.
+
+        Raises:
+            TypeError: If the native renamer lacks the declared contract.
+
+        """
         renamer_factory = cls.runtime_callable("rope.refactor.rename", "Rename")
         renamer = renamer_factory(rope_project, resource, offset)
         get_changes = getattr(renamer, "get_changes", None)
