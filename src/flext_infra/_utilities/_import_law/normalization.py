@@ -132,9 +132,26 @@ class FlextInfraUtilitiesImportLawNormalization(
             declared_files=declared_files,
             snapshot=snapshot,
         )
-        if attempt.failure:
-            return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(attempt)
-        return attempt.value
+        planned = attempt.flat_map(lambda outcome: outcome)
+        if planned.failure:
+            # No repair of an aborted plan is published, so nobody asks for the
+            # refusals it left; the next plan must not answer for them.
+            cls._drain_import_violations(files)
+        return planned
+
+    @classmethod
+    def _drain_import_violations(cls, files: Collection[Path]) -> t.StrTuple:
+        """Forget what the last plans refused in ``files``.
+
+        Returns:
+            The forgotten refusals.
+
+        """
+        drained = {
+            violation for violation in cls._import_violations if violation[0] in files
+        }
+        cls._import_violations -= drained
+        return tuple(sorted(text for _, text in drained))
 
     @classmethod
     def _plan_import_normalization_phase(
@@ -329,9 +346,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         source_project, import_graph, member_resolver = native
         result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
         plans: list[p.Infra.CodegenFilePlan] = []
-        cls._import_violations -= {
-            violation for violation in cls._import_violations if violation[0] in files
-        }
+        cls._drain_import_violations(files)
         # A route is a fact of the captured sources, so one run elects it once.
         route = cache(
             partial(
@@ -375,8 +390,13 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
         cls._import_law_annotation_summary()
         cls._publication_scan_summary()
-        # The repairs publish first; what they cannot repair then aborts.
-        verdict = r[bool].ok(value=True) if plans else cls.import_violation_verdict()
+        # The repairs publish first; what they cannot repair then aborts. Another
+        # cohort's refusals wait for its own repairs.
+        verdict = (
+            r[bool].ok(value=True)
+            if plans or not files
+            else cls.import_violation_verdict(*files)
+        )
         return verdict.map(lambda _: tuple(plans))
 
     @classmethod
@@ -390,13 +410,9 @@ class FlextInfraUtilitiesImportLawNormalization(
             Success when none remains, or every location without a lazy route.
 
         """
-        drained = {
-            violation
-            for violation in cls._import_violations
-            if not files or violation[0] in files
-        }
-        cls._import_violations -= drained
-        violations = tuple(sorted(text for _, text in drained))
+        violations = cls._drain_import_violations(
+            files or {path for path, _ in cls._import_violations}
+        )
         if violations:
             return r[bool].fail(
                 "forbidden imports have no lazy package route:\n"

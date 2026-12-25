@@ -80,22 +80,15 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
         """
         if not planned:
             return r[bool].ok(value=False)
-        return (
-            FlextInfraTransformersSemantic
-            .publish_semantic_artifact_plans(
-                planned,
-                repository_root=project_root,
-                options=m.Infra.SemanticPublicationOptions(
-                    projection_roots=(project_root,)
-                ),
-            )
-            .map(bool)
-            .flat_map(
-                lambda changed: u.Infra.import_violation_verdict().map(
-                    lambda _: changed
-                )
-            )
-        )
+        # Taken before the publication: a refused one must not leave them behind.
+        verdict = u.Infra.import_violation_verdict()
+        return FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            planned,
+            repository_root=project_root,
+            options=m.Infra.SemanticPublicationOptions(
+                projection_roots=(project_root,)
+            ),
+        ).flat_map(lambda published: verdict.map(lambda _: bool(published)))
 
     def plan(
         self,
