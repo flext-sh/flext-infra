@@ -259,6 +259,63 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(residue, eq={})
 
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_strict_test_prefix_renames_every_export_entry_once(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A renamed suite keeps each ``__all__`` entry resolvable, never doubled.
+
+        The export lives in the declaring module as a literal split in two
+        pieces and in a second module that re-exports the class.
+        """
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        directory = root / "tests"
+        tm.ok(u.Cli.ensure_dir(directory))
+        tm.ok(u.Cli.atomic_write_text_file(directory / "__init__.py", ""))
+        module = directory / "test_exported.py"
+        reexport = directory / "reexport.py"
+        source = (
+            "__all__: list[str] = ['Test' 'Gadget']\n"
+            "class TestGadget:\n"
+            "    @staticmethod\n"
+            "    def test_value():\n        assert TestGadget.value() == 5\n"
+            "    @staticmethod\n"
+            "    def value():\n        return 5\n"
+        )
+        reader = (
+            "from tests.test_exported import TestGadget\n__all__ = ['TestGadget']\n"
+        )
+        for path, text in ((module, source), (reexport, reader)):
+            tm.ok(u.Cli.atomic_write_text_file(path, text))
+        updated, residue = self._plan(root, {module: source, reexport: reader})
+        with infra.rope_workspace(root) as rope:
+            prefix = rope.convention(module).module_policy.project_prefix
+        for text in updated.values():
+            tm.that(text, lacks=f"{prefix}{prefix}")
+        for path, text in updated.items():
+            tm.ok(u.Cli.atomic_write_text_file(path, text))
+        tm.that(
+            u.Tests.run_lazy_init_probe(
+                "import tests.reexport as reexport\n"
+                "import tests.test_exported as exported\n"
+                "declared = [\n"
+                "    *getattr(exported, '__all__', ()),\n"
+                "    *(name for value in vars(exported).values()\n"
+                "      for name in getattr(value, '__all__', ())),\n"
+                "]\n"
+                "pairs = ((reexport, reexport.__all__), (exported, declared))\n"
+                "for owner, names in pairs:\n"
+                "    for name in names:\n"
+                "        assert hasattr(owner, name), (owner.__name__, name)\n"
+                "print(len(reexport.__all__), len(declared))",
+                python_paths=(),
+                cwd=root,
+            ),
+            eq=["1 1"],
+        )
+        tm.that(residue, eq={})
+
+    @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("relative_module", "source", "errors"),
         [
@@ -627,6 +684,79 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
             u.Tests.run_lazy_init_probe(probe, python_paths=(), cwd=root), eq=["True"]
         )
         tm.that(residue, eq={})
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("body", "expected"),
+        [
+            (
+                '    """Line one.\n\n    Line two.\n    """\n\n    value: int = 7\n',
+                'Line two.\n    """\n        __test__ = False\n',
+            ),
+            (
+                '    b"payload"\n    value: int = 7\n',
+                '__test__ = False\n        b"payload"\n',
+            ),
+            (
+                '    f"payload"\n    value: int = 7\n',
+                '__test__ = False\n        f"payload"\n',
+            ),
+            ('    """Doc."""', '"""Doc."""\n        __test__ = False\n'),
+        ],
+        ids=["multiline-docstring", "bytes-literal", "f-string", "no-final-newline"],
+    )
+    def test_strict_helper_contract_follows_only_a_text_docstring(
+        self, tmp_path: Path, body: str, expected: str
+    ) -> None:
+        """The non-suite contract follows a docstring and precedes any other literal.
+
+        Only a plain text literal documents a class: bytes and formatted
+        strings are statements, so the contract goes before them. A module
+        without a final newline still receives a complete contract line.
+        """
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        directory = root / "tests"
+        tm.ok(u.Cli.ensure_dir(directory))
+        module = directory / "test_case.py"
+        source = (
+            "from dataclasses import dataclass\n\n\n"
+            "def test_case():\n    assert Case() is not None\n\n\n"
+            "@dataclass\n"
+            "class Case:\n"
+            f"{body}"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+        updated, residue = self._plan(root, {module: source})
+        tm.that(updated[module], has=expected)
+        compile(updated[module], str(module), "exec")
+        tm.that(residue, eq={})
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_strict_single_line_helper_refuses_the_prefix(tmp_path: Path) -> None:
+        """A one-line helper body cannot own the contract, so the plan refuses."""
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        directory = root / "tests"
+        tm.ok(u.Cli.ensure_dir(directory))
+        module = directory / "test_case.py"
+        source = (
+            "from dataclasses import dataclass\n\n\n"
+            "def test_case():\n    assert Case().value == 7\n\n\n"
+            "@dataclass\n"
+            "class Case: value: int = 7\n"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+        with (
+            infra.rope_workspace(root) as rope,
+            FlextInfraTestRunner.nodes.raises(
+                ValueError, match="cannot own the non-suite contract"
+            ),
+        ):
+            u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.CLASS_NESTING,
+                rope_workspace=rope,
+                sources={module: source},
+            )
 
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(

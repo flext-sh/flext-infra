@@ -1215,14 +1215,17 @@ class FlextInfraCodemodRenameSymbols:
                 inventory[1][path], source, planned.get(path, ())
             ).new_contents
             updated = u.Infra.retarget_imported_names(
-                current,
-                owner,
-                (old, new),
+                u.Infra.build_string_module(
+                    project, current, resource=inventory[1][path]
+                ),
+                expected,
+                (owner, new),
                 member_target=(
                     partial(
                         cls._declaring_member_target,
                         u.Infra.source_member_resolver(project, sources={}),
                         (path, package_path),
+                        f"{owner}.{old}",
                     )
                 )
                 if package_path is not None
@@ -1250,7 +1253,8 @@ class FlextInfraCodemodRenameSymbols:
     def _declaring_member_target(
         resolver: p.Infra.RopeSourceMemberResolver,
         location: tuple[Path, Path],
-        qualified: str,
+        identity: str,
+        member: str,
     ) -> tuple[str, str] | None:
         """Elect a member's actual source class and nearest package export.
 
@@ -1261,14 +1265,14 @@ class FlextInfraCodemodRenameSymbols:
             ValueError: If the native declaration lacks a source namespace.
 
         """
+        qualified = f"{identity}.{member}"
         binding = resolver(qualified)
         if not u.Infra.py_class(binding.get_object()):
             return None
-        module, _line = binding.get_definition_location()
-        resource = module.get_resource() if module is not None else None
+        value = u.Infra.require_source_object(binding.get_object(), qualified)
+        resource = value.get_module().get_resource()
         if resource is None or not Path(resource.real_path).is_relative_to(location[1]):
             return None
-        value = u.Infra.require_source_object(binding.get_object(), qualified)
         scope = value.get_scope()
         names: list[str] = []
         while scope.get_kind() == "Class":
@@ -1352,7 +1356,7 @@ class FlextInfraCodemodRenameSymbols:
                     }.values()
                 ),
                 in_hierarchy=True,
-                docs=True,
+                docs=False,
             ),
         )
         for change in changes.changes:

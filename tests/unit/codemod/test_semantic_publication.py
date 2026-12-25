@@ -602,19 +602,19 @@ class TestsFlextInfraSemanticPublication:
         source.write_text(
             f'class {owner}:\n    """Native public family owner."""\n\n'
             'class Payload:\n    """Native introducing declaration."""\n'
-            '    VALUE = "native"\n\n'
+            '    value = "native"\n\n'
             f'__all__ = ({owner!r}, "Payload")\n',
             encoding=c.DEFAULT_ENCODING,
         )
         consumer = receiver_package / "consumer.py"
         consumer.write_text(
             f"from {package.name}.{source.stem} import Payload as Bound\n"
-            "VALUE = Bound.VALUE\n",
+            "value = Bound.value\n",
             encoding=c.DEFAULT_ENCODING,
         )
         unrelated = receiver_package / "unrelated.py"
         unrelated.write_text(
-            'class Payload:\n    VALUE = "local"\nVALUE = Payload.VALUE\n',
+            'class Payload:\n    value = "local"\nvalue = Payload.value\n',
             encoding=c.DEFAULT_ENCODING,
         )
         original = tm.ok(u.Cli.atomic_read_binary_file_state(unrelated, required=True))
@@ -630,7 +630,7 @@ class TestsFlextInfraSemanticPublication:
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
         tm.that(
             u.Tests.run_lazy_init_probe(
-                "from native_receiver.consumer import VALUE\nprint(VALUE)\n",
+                "from native_receiver.consumer import value\nprint(value)\n",
                 python_paths=(str(package.parent), str(receiver_package.parent)),
             ),
             eq=["native"],
