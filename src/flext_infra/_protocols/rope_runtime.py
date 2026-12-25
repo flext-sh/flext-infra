@@ -13,9 +13,8 @@ from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, runtime_checkable
 from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
 
 if TYPE_CHECKING:
-    import ast
-
     from flext_core import p as core_p
+    from rope.base import ast
 
     from flext_infra import p, t
 

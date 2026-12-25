@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 from collections.abc import Generator, Mapping, MutableMapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -14,7 +13,7 @@ from keyword import iskeyword
 from pathlib import Path
 from typing import ClassVar
 
-from rope.base import exceptions as rope_exceptions
+from rope.base import ast, exceptions as rope_exceptions
 
 from flext_infra import c, m, p, t
 from flext_infra._utilities._rope import (

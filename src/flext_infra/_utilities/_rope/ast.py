@@ -10,12 +10,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import io
 import tokenize
 from collections.abc import Mapping, MutableMapping
 from functools import cache
 from typing import TypeGuard
+
+from rope.base import ast
 
 from flext_infra import p
 

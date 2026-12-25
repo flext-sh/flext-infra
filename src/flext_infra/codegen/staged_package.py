@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import shutil
 import time
 from collections import deque
@@ -18,6 +17,7 @@ from tempfile import TemporaryDirectory, gettempdir
 from types import MappingProxyType
 
 from flext_cli import settings
+from rope.base import ast
 
 from flext_infra import c, config, m, p, r, u
 from flext_infra.workspace import FlextInfraWorkspaceDetector

@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import re
 from collections.abc import Mapping, Sequence
 from enum import StrEnum, unique
@@ -15,6 +14,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, ClassVar
 
 from flext_core import c
+from rope.base import ast
 
 from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._pytest import FlextInfraPytestProfileChild

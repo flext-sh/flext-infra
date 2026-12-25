@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import concurrent.futures
 import difflib
 import hashlib
@@ -22,6 +21,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from flext_cli import FlextCliSettings, u
+from rope.base import ast
 
 from flext_infra import c, codegen, config, gates, m, p, r, t
 from flext_infra._utilities import (

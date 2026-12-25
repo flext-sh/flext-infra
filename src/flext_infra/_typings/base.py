@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast as _ast
 import pathlib
 from collections.abc import Callable, Mapping, MutableMapping, MutableSet, Sequence
 from datetime import date, datetime
@@ -31,6 +30,7 @@ from jinja2.environment import (
     Environment as _JinjaEnvironment,
     Template as _JinjaTemplate,
 )
+from rope.base import ast as _ast
 
 from flext_infra import c
 

@@ -6,12 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from flext_cli import u
+from rope.base import ast
 
 from flext_infra import c, config, m
 from flext_infra._utilities import FlextInfraUtilitiesGit

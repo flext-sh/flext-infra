@@ -6,9 +6,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 from collections.abc import Mapping, MutableSequence, Sequence
 from pathlib import Path
+
+from rope.base import ast
 
 from flext_infra import c, m, p, t
 from flext_infra._utilities._rope import (

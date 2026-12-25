@@ -6,12 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import Annotated, ClassVar
 
 from flext_cli import m, u
+from rope.base import ast
 from typing_extensions import TypeForm
 
 from flext_infra import p, t

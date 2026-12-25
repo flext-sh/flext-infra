@@ -6,10 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import re
 from enum import StrEnum
 from typing import TYPE_CHECKING, ClassVar
+
+from rope.base import ast
 
 if TYPE_CHECKING:
     from flext_infra import t
