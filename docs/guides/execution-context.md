@@ -3467,10 +3467,12 @@ operator allowed above the limit has a row in `fresh_import_budget_exceptions`, 
 that decision quoted. A letter must be the class its facade module binds to that name.
 Opening it loads the direct parts it inherits; a package below them that loads too is
 reported. `u` never loads Pydantic, and only `flext_tests` and a pytest plugin load
-pytest. By the same decision, four refusals only warn until the codemod converts the
-library chain: Pydantic in `u`, pytest in `u` and `s`, pytest in an entry module, and a
-`d` that names the class of a part. Each one fails again when its row leaves the
-pending constants. Only then do the check owners load — their
+pytest. A project lists in `fresh_import_letter_forbidden` of its
+`config/codegen.yaml` the third-party libraries that no letter of its package may load;
+the list is empty by default. By the same decision as the budget warning, four refusals
+only warn until the codemod converts the library chain: Pydantic in `u`, pytest in `u`
+and `s`, pytest in an entry module, and a `d` that names the class of a part. Each one
+fails again when its row leaves the pending constants. Only then do the check owners load — their
 `from flext_core import c, p, r, t, u` resolves Core's letters, which binds names on
 `flext_core` — followed by the origin gate and the export resolution. A package whose
 own import binds a declared export still fails; the check's own Core import never
