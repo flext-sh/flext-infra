@@ -782,9 +782,11 @@ def release_lane_template(
                 ),
                 encoding="utf-8",
             )
+            # The version operation regenerates the manifest, so the lane starts
+            # from the generated fixed point and the stamp is its only change.
             setup = tm.ok(
                 u.Tests.run_isolated_make(
-                    ["--no-print-directory", "setup"],
+                    ["--no-print-directory", "setup", "gen", "WHAT=pyproject"],
                     cwd=lane,
                     env={
                         **hermetic_git_environment,

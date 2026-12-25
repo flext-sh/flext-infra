@@ -1346,20 +1346,18 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
             ].from_failure(resolved)
         owner, namespace = resolved.value[0], resolved.value[1]
         index = module.get_source_binding_index()
-        framed = cls._facade_namespace_bases(
-            module,
-            namespace,
-            path,
-            declared_names=frozenset(
-                provider.get_name()
-                for _path, provider in cls._facade_protocol_bootstrap_declarations(
-                    directory, family, namespace, resolved.value[2]
-                )
-            ),
-        ).flat_map(
-            lambda found: cls._facade_protocol_marker(
-                project, module, namespace, path
-            ).map(lambda _admitted: found)
+        framed = cls._facade_protocol_marker(project, module, namespace, path).flat_map(
+            lambda _admitted: cls._facade_namespace_bases(
+                module,
+                namespace,
+                path,
+                declared_names=frozenset(
+                    provider.get_name()
+                    for _path, provider in cls._facade_protocol_bootstrap_declarations(
+                        directory, family, namespace, resolved.value[2]
+                    )
+                ),
+            )
         )
         if framed.failure:
             return r[

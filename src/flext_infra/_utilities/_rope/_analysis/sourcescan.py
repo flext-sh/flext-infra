@@ -352,8 +352,8 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
             name, class_metadata=name == c.Infra.DUNDER_ALL
         )
         if not values and name == c.Infra.DUNDER_ALL:
-            return FlextInfraUtilitiesPythonModel.python_model_exports_source(
-                source_module.source_code
+            return FlextInfraUtilitiesPythonModel.python_model_exports_tree(
+                source_module.get_ast()
             )
         return () if values is None else values
 
