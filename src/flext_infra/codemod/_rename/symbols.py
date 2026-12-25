@@ -157,6 +157,51 @@ class FlextInfraCodemodRenameSymbols:
             updates[origin] = None
         return dict(sorted(updates.items())), tuple(sorted(moves.items()))
 
+    @classmethod
+    def _refuse_dotted_references(
+        cls,
+        projects: Sequence[p.Infra.RopeProject],
+        sources: Mapping[Path, str],
+        retired: tuple[Sequence[str], str],
+        planned: Mapping[Path, Sequence[p.Infra.SourceRewrite]],
+    ) -> None:
+        """Refuse a rename that leaves the retired dotted path in a string.
+
+        A string such as the argument of ``import_module`` or ``patch`` may be read
+        at run time. Each parent package may export the name, so it counts too.
+
+        Raises:
+            ValueError: If a string that no planned edit reaches names the target.
+
+        """
+        modules, scope = retired
+        names = tuple(
+            f"{module.rsplit('.', depth)[0]}.{scope}".rstrip(".") + "."
+            for module in modules
+            for depth in range(module.count(".") + 1 if scope else 1)
+        )
+        last = (scope or modules[0]).rpartition(".")[2]
+        references = tuple(
+            f"{path}:{node.lineno}: {node.value!r}"
+            for path, _project, module in cls._owned_modules(
+                projects,
+                {path: text for path, text in sources.items() if last in text},
+                c.Infra.EXT_PYTHON,
+            )
+            for node in ast.walk(module.get_ast())
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and f"{node.value.replace(':', '.')}.".startswith(names)
+            and (span := u.Infra.node_span_offsets(module.source_code, node))
+            and not any(
+                edit.start < span[1] and span[0] < edit.end
+                for edit in planned.get(path, ())
+            )
+        )
+        if references:
+            msg = "rename leaves dynamic references: " + "; ".join(references)
+            raise ValueError(msg)
+
     @staticmethod
     def _reject_overlapping_packages(
         decisions: Sequence[p.Infra.SemanticRenameDecision],
@@ -390,9 +435,12 @@ class FlextInfraCodemodRenameSymbols:
             return
         resource = producer.get_resource(path.relative_to(root).as_posix())
         offset = cls._native_identifier_offset(producer, sources, item, replacement)
-        for project, changes in u.Infra.rename_all_changes(
+        renamed = u.Infra.rename_all_changes(
             projects, resource, offset, replacement, sources=sources
-        ):
+        )
+        retired = item.module_name if item.kind == "module" else item.scope_path
+        cls._spare_payloads(renamed, (retired.rpartition(".")[2], replacement))
+        for project, changes in renamed:
             cls._record_native_changes(project, changes, sources, effects, root)
         if item.kind == "class":
             cls._plan_class_publications(
@@ -402,6 +450,10 @@ class FlextInfraCodemodRenameSymbols:
             cls._plan_module_publications(
                 projects, sources, item, replacement, effects[0]
             )
+        scope = "" if item.kind == "module" else item.scope_path
+        cls._refuse_dotted_references(
+            projects, sources, ((item.module_name,), scope), effects[0]
+        )
 
     @classmethod
     def _plan_module_publications(
@@ -415,7 +467,7 @@ class FlextInfraCodemodRenameSymbols:
         """Retarget every lazy publication that names the renamed module."""
         parent, _, name = item.module_name.rpartition(".")
         moves = {item.module_name: f"{parent}.{replacement}".lstrip(".")}
-        for path, project, module in cls._publication_modules(
+        for path, project, module in cls._owned_modules(
             projects, {path: text for path, text in sources.items() if name in text}
         ):
             cls._record_publication(
@@ -430,20 +482,23 @@ class FlextInfraCodemodRenameSymbols:
             )
 
     @classmethod
-    def _publication_modules(
-        cls, projects: Sequence[p.Infra.RopeProject], sources: Mapping[Path, str]
+    def _owned_modules(
+        cls,
+        projects: Sequence[p.Infra.RopeProject],
+        sources: Mapping[Path, str],
+        ending: str = c.Infra.INIT_PY,
     ) -> Iterator[tuple[Path, p.Infra.RopeProject, p.Infra.RopeSourceModule]]:
-        """Read every owned package initializer through its producing project.
+        """Read every owned source with a name ending through its project.
 
         Yields:
-            The initializer path, its project and its native module.
+            The source path, its project and its native module.
 
         Raises:
-            ValueError: If an initializer differs from its source snapshot.
+            ValueError: If a module differs from its source snapshot.
 
         """
         for path in sources:
-            if path.name != c.Infra.INIT_PY:
+            if not path.name.endswith(ending):
                 continue
             owners = tuple(
                 project
@@ -521,7 +576,7 @@ class FlextInfraCodemodRenameSymbols:
         if not identity:
             msg = f"native publication declaration has no identity: {item.scope_path}"
             raise ValueError(msg)
-        for path, project, module in cls._publication_modules(projects, sources):
+        for path, project, module in cls._owned_modules(projects, sources):
             cls._record_publication(
                 (path, project, module),
                 u.Infra.class_rename_publication_edits(
@@ -1355,6 +1410,9 @@ class FlextInfraCodemodRenameSymbols:
                 docs=True,
             ),
         )
+        cls._spare_payloads(
+            ((project, changes),), (old_suffix.rpartition(".")[2], new_suffix)
+        )
         for change in changes.changes:
             cls._record_campaign_change(
                 change,
@@ -1363,7 +1421,196 @@ class FlextInfraCodemodRenameSymbols:
                 planned=planned,
                 rename_definitions=True,
             )
+        cls._refuse_dotted_references(
+            (project,),
+            sources,
+            ((owner, u.Infra.require_source_module(module).get_name()), old_suffix),
+            planned,
+        )
         return True
+
+    @classmethod
+    def _spare_payloads(
+        cls,
+        renamed: Sequence[tuple[p.Infra.RopeProject, p.Infra.RopeChangeSet]],
+        names: tuple[str, str],
+    ) -> None:
+        """Keep a documented rename out of payload strings, or refuse it.
+
+        The engine renames every text whose name resolves to the declaration where
+        it stands. The position of each string decides whether it follows.
+
+        Raises:
+            ValueError: If a string is undecided, or if any other text changed.
+
+        """
+        retired, replacement = names
+        undecided: list[str] = []
+        for project, changes in renamed:
+            for change in changes.changes:
+                if not isinstance(change, p.Infra.RopeChangeContents):
+                    continue
+                module = u.Infra.require_source_module(
+                    project.get_pymodule(change.resource)
+                )
+                render = partial(
+                    u.Infra.content_change, change.resource, module.source_code
+                )
+                edits: dict[int, p.Infra.SourceRewrite] = {}
+                for found in u.Infra.lexical_occurrence_finder(
+                    project, retired, docs=True
+                ).find_occurrences(pymodule=module):
+                    start = found.offset
+                    begin = start + len(edits) * (len(replacement) - len(retired))
+                    spelled = change.new_contents[begin : begin + len(replacement) + 1]
+                    if spelled == replacement or (
+                        spelled[:-1] == replacement and not spelled.isidentifier()
+                    ):
+                        edits[start] = m.Infra.SourceRewrite(
+                            start=start, end=start + len(retired), text=replacement
+                        )
+                if render(tuple(edits.values())).new_contents != change.new_contents:
+                    msg = f"native rename changed more than the identifier: {retired}"
+                    raise ValueError(msg)
+                undecided.extend(
+                    f"{change.resource.real_path}:{text}"
+                    for text in cls._drop_payloads(project, module, retired, edits)
+                )
+                change.new_contents = render(tuple(edits.values())).new_contents
+        if undecided:
+            msg = "rename leaves undecided strings: " + "; ".join(undecided)
+            raise ValueError(msg)
+
+    @classmethod
+    def _drop_payloads(
+        cls,
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopePyModule,
+        retired: str,
+        edits: MutableMapping[int, p.Infra.SourceRewrite],
+    ) -> Iterator[str]:
+        """Drop the edits inside data strings.
+
+        Yields:
+            The line and value of each string whose position does not decide.
+
+        """
+        source = module.source_code
+        starts = set(edits)
+        # Without docs, the engine locates the code and the quoted types.
+        code = u.Infra.lexical_occurrence_finder(project, retired)
+        texts = starts - {
+            occurrence.offset for occurrence in code.find_occurrences(pymodule=module)
+        }
+        unjudged = set(texts)
+        parents = {
+            child: node
+            for node in ast.walk(module.get_ast())
+            for child in ast.iter_child_nodes(node)
+        }
+        for node, parent in parents.items():
+            if not isinstance(node, ast.Constant) or retired not in str(node.value):
+                continue
+            span = u.Infra.node_span_offsets(source, node) or (0, 0)
+            held = {start for start in starts if span[0] <= start < span[1]}
+            # The text of a debug field, f"{Name=}", is also its code: undecided.
+            if held & texts or (held and isinstance(parent, ast.JoinedStr)):
+                unjudged -= held
+                follows = cls._string_follows(module, node, parents)
+                if follows is None or not held <= texts:
+                    yield f"{node.lineno}: {node.value!r}"
+                elif not follows:
+                    for start in held:
+                        del edits[start]
+        for begin, end, _groups in u.Infra.ignored_regions(source):
+            if source[begin] == "#":
+                unjudged -= set(range(begin, end))
+        for start in sorted(unjudged):
+            yield f"{source.count('\n', 0, start) + 1}: {retired!r}"
+
+    @classmethod
+    def _string_follows(
+        cls,
+        module: p.Infra.RopePyModule,
+        node: ast.Constant,
+        parents: Mapping[ast.AST, ast.AST],
+    ) -> bool | None:
+        """Decide by its position whether a string names a class or holds data.
+
+        Only the positions that fleet code uses are decided. A string stored first
+        and used as a name later is beyond a position: it counts as data.
+
+        Returns:
+            True for a type, documentation or an export, False for data, else None.
+
+        """
+        exports = {c.Infra.DUNDER_ALL, c.Infra.LAZY_IMPORTS}
+        held: ast.AST = node
+        parent = parents[node]
+        keyed = False
+        while isinstance(
+            parent, (ast.BinOp, ast.Dict, ast.IfExp, ast.List, ast.Tuple, ast.keyword)
+        ):
+            keyed = keyed or (isinstance(parent, ast.Dict) and held in parent.keys)
+            held, parent = parent, parents[parent]
+        follows = payload = False
+        match parent:
+            case ast.Expr():
+                follows = held is node
+            case (
+                ast.Assign(targets=[ast.Name(id=name)])
+                | ast.AnnAssign(target=ast.Name(id=name))
+            ) if name in exports:
+                follows = True
+            case ast.JoinedStr():
+                payload = True
+            case ast.Assign() | ast.Compare() | ast.Return():
+                payload = not keyed and not any(
+                    getattr(item, "attr", "") in {"__name__", "__qualname__"}
+                    for item in ast.walk(parent)
+                )
+            case ast.AnnAssign():
+                payload = not keyed and held is not node
+            case ast.Subscript(value=base):
+                identity = cls._expression_identity(module, base)
+                follows = str(node.value).replace(".", "").isidentifier() and (
+                    identity in {"builtins::dict", "builtins::list"}
+                )
+                # The first operand of Annotated is a type, the others are data.
+                payload = identity == "typing::Literal" or (
+                    identity == "typing::Annotated"
+                    and isinstance(held, ast.Tuple)
+                    and node in held.elts[1:]
+                )
+            case ast.Call(func=callee):
+                # An unknown callee, or getattr and its kin, may read a name.
+                identity = cls._expression_identity(module, callee)
+                owner, _, name = identity.partition("::")
+                payload = (
+                    bool(name)
+                    and "attr" not in name
+                    and not owner.startswith(c.Infra.TYPING_GUARD_MODULE)
+                    and (not keyed or name in c.Infra.LAZY_BOOTSTRAP_HELPERS)
+                )
+        return follows if follows or payload else None
+
+    @staticmethod
+    def _expression_identity(module: p.Infra.RopePyModule, node: ast.expr) -> str:
+        """Name the declaration an expression denotes.
+
+        Returns:
+            The declaring module and path, or empty when the engine infers none.
+
+        """
+        expression = ast.unparse(node)
+        span = u.Infra.node_span_offsets(module.source_code, node)
+        if span is None or not expression.replace(".", "").isidentifier():
+            return ""
+        scope = module.get_source_binding_index().context_at(span[0]).environment
+        binding = u.Infra.expression_name(scope, expression)
+        if binding is None:
+            return ""
+        return u.Infra.native_object_identity(binding.get_object())
 
     @classmethod
     def _record_campaign_change(

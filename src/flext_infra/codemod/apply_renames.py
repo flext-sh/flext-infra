@@ -7,8 +7,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from difflib import unified_diff
+from functools import partial
+from itertools import chain
 from os.path import commonpath
 from pathlib import Path
 
@@ -18,6 +20,7 @@ from flext_infra.codemod._rename import (
     FlextInfraCodemodRenameSymbols,
 )
 from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.validate import FlextInfraValidateFreshImport
 from flext_infra.workspace import FlextInfraRopeWorkspace
 
 
@@ -457,6 +460,34 @@ class FlextInfraApplyRenames:
             composed.update((plan.path, plan) for plan in rendered.files)
         return tuple(composed.values())
 
+    @staticmethod
+    def _import_candidates(
+        publication_root: Path, roots: tuple[Path, ...], view_root: Path
+    ) -> p.Result[bool]:
+        """Import every changed package from the staged candidate.
+
+        Returns:
+            Success, or the first runtime, import or origin failure.
+
+        """
+        owned: MutableMapping[Path, list[p.Infra.RopeProjectLayout]] = {}
+        for root in roots:
+            runtime = u.Infra.runtime_owner_root(u.Infra.import_project_roots(root)[0])
+            if runtime.failure:
+                return r[bool].from_failure(runtime)
+            layout = u.Infra.layout(view_root / root.relative_to(publication_root))
+            if layout is None:
+                return r[bool].fail(f"rename candidate lost its package: {root}")
+            owned.setdefault(runtime.value, []).append(layout)
+        candidates = tuple(chain.from_iterable(owned.values()))
+        for runtime_root, layouts in owned.items():
+            imported = FlextInfraValidateFreshImport(
+                repository_root=layouts[0].project_root, runtime_root=runtime_root
+            ).import_modules(layouts, candidates)
+            if imported.failure:
+                return imported
+        return r[bool].ok(value=True)
+
     @classmethod
     def _publish(
         cls,
@@ -467,10 +498,12 @@ class FlextInfraApplyRenames:
         *,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
     ) -> p.Result[tuple[Sequence[Path], int]]:
-        """Accept the previewed campaign by a clean re-scan, then publish it.
+        """Accept the previewed campaign, then publish it.
 
-        The re-scan reads the same snapshot with the candidate changes overlaid
-        on its Rope project, so acceptance materializes no second tree.
+        Acceptance re-scans the same snapshot with the candidate changes overlaid
+        on its Rope project, then imports every changed package from the staged
+        candidate in a fresh process. The driver and the catalogue are declared
+        publication inputs: drift seen under the publication lock has no effect.
 
         Returns:
             The changed paths and the residual pending-edit count.
@@ -483,16 +516,6 @@ class FlextInfraApplyRenames:
 
         def verify(changes: tuple[p.Cli.FileChange, ...]) -> p.Result[bool]:
             nonlocal pending
-            verified = u.Cli.atomic_verify_binary_file_states(catalogue_inputs)
-            if verified.failure:
-                return verified
-            current = u.Cli.atomic_read_binary_file_state(csv_path, required=True)
-            if current.failure:
-                return r[bool].from_failure(current)
-            if current.value != driver:
-                return r[bool].fail(
-                    f"rename campaign driver changed during publish: {csv_path}",
-                )
             proved = u.Infra.workspace_snapshot_verify(
                 snapshot,
                 [change.path for change in changes if change.path in snapshot.sources],
@@ -550,10 +573,22 @@ class FlextInfraApplyRenames:
             cls._with_facades(concrete.value, plans, projected),
             repository_root=publication_root,
             options=m.Infra.SemanticPublicationOptions(
-                plan_validator=verify, projection_roots=projected
+                inputs=(driver, *catalogue_inputs),
+                validator=partial(cls._import_candidates, publication_root, projected)
+                if projected
+                else None,
+                plan_validator=verify,
+                projection_roots=projected,
             ),
         )
         if publication.failure:
+            unchanged = u.Cli.atomic_verify_binary_file_states((driver,))
+            if unchanged.failure:
+                return r[tuple[Sequence[Path], int]].fail(
+                    f"rename campaign driver changed during publish: {csv_path}; "
+                    f"{publication.error}",
+                    exception=publication.exception,
+                )
             return r[tuple[Sequence[Path], int]].from_failure(publication)
         return r[tuple[Sequence[Path], int]].ok((publication.value, pending))
 
@@ -590,7 +625,11 @@ class FlextInfraApplyRenames:
             driver.content.decode(c.DEFAULT_ENCODING),
         )
         changed: Sequence[Path] = ()
-        with u.Infra.workspace_snapshot(Path(commonpath(roots)), roots) as snapshot:
+        root = Path(commonpath(roots))
+        with (
+            u.Infra.workspace_overlay_project(root, roots) as project,
+            u.Infra.workspace_snapshot(root, roots, source_project=project) as snapshot,
+        ):
             plans, pending, scanned = cls._plan(
                 params, pairs, (snapshot, snapshot.engine), {}
             )

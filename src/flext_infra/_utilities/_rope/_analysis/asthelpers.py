@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Mapping, Sequence
+from io import StringIO
 from pathlib import Path
 from typing import ClassVar
 
@@ -229,7 +230,8 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
         if span is None:
             return None
         start_line, start_column, end_line, end_column = span
-        lines = source.splitlines(keepends=True)
+        # Python ends a line only at \n, \r\n and \r; str.splitlines knows more.
+        lines = StringIO(source, newline="").readlines()
         prefix = lines[start_line - 1].encode(c.DEFAULT_ENCODING)[:start_column]
         suffix = lines[end_line - 1].encode(c.DEFAULT_ENCODING)[:end_column]
         start = sum(len(line) for line in lines[: start_line - 1]) + len(
