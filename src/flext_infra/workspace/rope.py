@@ -372,6 +372,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         root, project = self.repository_root, self.rope_project
         layout = self.layout(root)
         project.validate(project.root)
+        self._exported_candidate = None
         self.bind_candidate(declared_files=declared_files)
         original = {plan.path: plan for plan in declared_files}
         paths = tuple(
@@ -638,7 +639,9 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         initializer: p.Infra.SourceInitializerPlanner,
         selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
     ) -> None:
-        """Stage the initializer exports of the current candidate."""
+        """Stage the initializer exports of a candidate that changed since its last."""
+        if self._exported_candidate == (self._candidate_files, selection):
+            return
         exports = initializer(
             self.repository_root,
             declared_files=self._candidate_files,
@@ -648,6 +651,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         if exports.failure:
             u.Infra.codegen_raise_failure(scope, exports)
         self._projection_stage(exports.value)
+        self._exported_candidate = (self._candidate_files, selection)
 
     def _projection_stage(self, plans: Sequence[p.Infra.CodegenFilePlan]) -> None:
         """Advance the existing candidate while preserving physical witnesses."""
@@ -816,6 +820,13 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
     _candidate_scope: ExitStack | None = m.PrivateAttr(default=None)
     _candidate_files: tuple[p.Infra.CodegenFilePlan, ...] = m.PrivateAttr(default=())
     _candidate_source_folders: t.StrTuple | None = m.PrivateAttr(default=None)
+    _exported_candidate: (
+        tuple[
+            tuple[p.Infra.CodegenFilePlan, ...],
+            tuple[Path, c.Infra.FacadeFamily | None] | None,
+        ]
+        | None
+    ) = m.PrivateAttr(default=None)
     _project_layout_cache: MutableMapping[str, p.Infra.RopeProjectLayout | None] = (
         m.PrivateAttr(default_factory=dict)
     )

@@ -494,41 +494,19 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         """Parse captured YAML bytes through the single strict config transport.
 
         Returns:
-            A mapping, including the source's defined empty-document representation.
+            A mapping the caller owns, including the source's defined
+            empty-document representation.
 
         """
-        return r[t.JsonMapping].create_from_callable(
-            partial(
-                FlextInfraUtilitiesProjectManagedArtifacts._parse_codegen_config_document,
-                content,
-            ),
-        )
-
-    @staticmethod
-    def _parse_codegen_config_document(content: bytes) -> t.JsonMapping:
-        """Apply the strict source's mapping and empty-document contracts.
-
-        Returns:
-            Validated configuration values from immutable source bytes.
-
-        """
-        return FlextInfraUtilitiesProjectManagedArtifacts._copied_config_content(
-            content
-        )
-
-    @staticmethod
-    def _copied_config_content(content: bytes) -> t.JsonMapping:
-        """Copy the memoized parse into a document the caller owns.
-
-        The parse is memoized per exact immutable source bytes; each caller
-        receives a fresh copy, so no consumer can alter another's view.
-
-        Returns:
-            A configuration document owned by this caller.
-
-        """
-        return deepcopy(
-            FlextInfraUtilitiesProjectManagedArtifacts._parsed_config_content(content),
+        return (
+            r[t.JsonMapping]
+            .create_from_callable(
+                partial(
+                    FlextInfraUtilitiesProjectManagedArtifacts._parsed_config_content,
+                    content,
+                ),
+            )
+            .map(deepcopy)
         )
 
     @staticmethod
@@ -536,8 +514,9 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
     def _parsed_config_content(content: bytes) -> t.JsonMapping:
         """Memoize successful strict parsing of exact immutable source bytes.
 
-        Exceptions leave unchanged and are never cached. The admission owner
-        copies each successful value before exposing it to consumers.
+        Exceptions leave unchanged and are never cached. No consumer receives
+        this value: a single document is copied, and a composed one is rebuilt
+        by the validation of the model that carries it.
 
         Returns:
             The validated document owned by this content memo.
@@ -635,7 +614,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             if content is None:
                 payload: t.JsonMapping = {}
             else:
-                payload = cls._parse_codegen_config_document(content)
+                payload = cls._parsed_config_content(content)
             projected = next(
                 (item for item in projections if item.path == path),
                 None,

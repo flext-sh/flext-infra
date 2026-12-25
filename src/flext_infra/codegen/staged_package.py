@@ -320,6 +320,7 @@ class FlextInfraStagedPackage:
         *,
         options: p.Infra.StageSourceOptions | None = None,
         scoped: bool = False,
+        observed: bool = False,
     ) -> p.Result[p.Infra.StageSourcePlan]:
         """Elect the candidate closure of the desired sources.
 
@@ -328,6 +329,8 @@ class FlextInfraStagedPackage:
             updates: Desired content by live path; None retires an artifact.
             options: Composition roots, file modes and declared file effects.
             scoped: Whether the caller already elected the exact scope root.
+            observed: Whether the inputs are the whole plan of these scopes
+                before the updates, whose policy and metadata stay admitted.
 
         Returns:
             A result wrapping the planned stage source or the first failure encountered.
@@ -341,7 +344,9 @@ class FlextInfraStagedPackage:
         if modes.failure:
             return result_type.from_failure(modes)
         if options.workspaces:
-            return cls._composed_scope_plan(updates, options, modes.value)
+            return cls._composed_scope_plan(
+                workspace, updates, options, modes.value, observed=observed
+            )
         if scoped:
             workspace = workspace.resolve()
         else:
@@ -350,7 +355,7 @@ class FlextInfraStagedPackage:
                 return result_type.from_failure(containing)
             workspace = containing.value
         # No broad catch: the first exception escapes with its traceback.
-        with u.Infra.facade_source_project(
+        with u.Infra.workspace_candidate_project(
             workspace,
             declared_files=options.declared_files,
             planned_sources=updates,
@@ -362,13 +367,14 @@ class FlextInfraStagedPackage:
                 )
             ),
             source_project=u.Infra.snapshot_engine(options.snapshot, workspace),
-        ) as (source_project, _):
+        ) as source_project:
             return cls._source_plan_project(
                 workspace,
                 updates,
                 options,
                 modes.value,
                 source_project,
+                observed=observed,
             )
 
     @classmethod
@@ -379,6 +385,8 @@ class FlextInfraStagedPackage:
         options: p.Infra.StageSourceOptions,
         modes: Mapping[Path, int],
         source_project: p.Infra.RopeProject,
+        *,
+        observed: bool,
     ) -> p.Result[p.Infra.StageSourcePlan]:
         """Build the candidate plan from one Rope view of the workspace.
 
@@ -388,7 +396,7 @@ class FlextInfraStagedPackage:
         """
         discovered = cls._normalized_updates(workspace, updates).flat_map(
             lambda normalized: cls.workspace_layouts(
-                workspace, source_project=source_project
+                workspace, source_project=source_project, admitted=observed
             ).map(lambda layouts: (normalized, layouts))
         )
         if discovered.failure:
@@ -400,6 +408,7 @@ class FlextInfraStagedPackage:
             options,
             layouts,
             source_project,
+            observed=observed,
         )
         if closure.failure:
             return r[p.Infra.StageSourcePlan].from_failure(closure)
@@ -488,13 +497,17 @@ class FlextInfraStagedPackage:
     @classmethod
     def _composed_scope_plan(
         cls,
+        workspace: Path,
         updates: Mapping[Path, str | None],
         options: p.Infra.StageSourceOptions,
         modes: Mapping[Path, int],
+        *,
+        observed: bool,
     ) -> p.Result[p.Infra.StageSourcePlan]:
         """Compose one joint plan from explicit non-overlapping scope roots.
 
         Args:
+            workspace: The declared root the composed candidate always contains.
             updates: Desired content by live path; None retires an artifact.
             options: Scopes and declared file effects.
             modes: Validated file-effect modes.
@@ -549,6 +562,7 @@ class FlextInfraStagedPackage:
                     }),
                 }),
                 scoped=True,
+                observed=observed,
             )
             if planned.failure:
                 return result_type.from_failure(planned)
@@ -565,7 +579,14 @@ class FlextInfraStagedPackage:
                     )
         return result_type.ok(
             m.Infra.StageSourcePlan.model_validate({
-                "workspace": (Path(commonpath(plan.workspace for plan in plans))),
+                "workspace": (
+                    Path(
+                        commonpath((
+                            workspace.resolve(),
+                            *(plan.workspace for plan in plans),
+                        ))
+                    )
+                ),
                 "workspaces": (scopes),
                 "roots": (
                     tuple(dict.fromkeys(root for plan in plans for root in plan.roots))
@@ -625,6 +646,8 @@ class FlextInfraStagedPackage:
         options: p.Infra.StageSourceOptions,
         layouts: MutableMapping[str, p.Infra.RopeProjectLayout],
         source_project: p.Infra.RopeProject,
+        *,
+        observed: bool,
     ) -> p.Result[
         tuple[
             list[p.Infra.RopeProjectLayout],
@@ -692,6 +715,8 @@ class FlextInfraStagedPackage:
             if closure.failure:
                 return result_type.from_failure(closure)
             selected.extend(item for item in closure.value if item not in selected)
+        if observed:
+            return result_type.ok((selected, states))
         paths = cls._workspace_metadata_paths(workspace)
         if paths.failure:
             return result_type.from_failure(paths)
@@ -934,9 +959,13 @@ class FlextInfraStagedPackage:
     def workspace_layouts(
         workspace: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.RopeProject,
+        admitted: bool,
     ) -> p.Result[MutableMapping[str, p.Infra.RopeProjectLayout]]:
         """Retain Python providers independently of their generation participation.
+
+        A target's own policy is read only to refuse an invalid one, so targets
+        an earlier plan of the same run ``admitted`` are not read again.
 
         Returns:
             The mutable package-name to source-layout mapping of every
@@ -952,14 +981,13 @@ class FlextInfraStagedPackage:
             return result_type.from_failure(targets)
         layouts: MutableMapping[str, p.Infra.RopeProjectLayout] = {}
         for target in targets.value:
-            repository = target.root
-            applicability = u.Infra.repository_operation_applicability(
-                target,
-                mutating=False,
-            )
-            if applicability.failure:
-                return result_type.from_failure(applicability)
-            layout = u.Infra.layout(repository, rope_project=source_project)
+            if not admitted:
+                applicability = u.Infra.repository_operation_applicability(
+                    target, mutating=False
+                )
+                if applicability.failure:
+                    return result_type.from_failure(applicability)
+            layout = u.Infra.layout(target.root, rope_project=source_project)
             if layout is not None:
                 if layout.package_name in layouts:
                     return result_type.fail(

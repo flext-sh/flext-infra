@@ -1655,6 +1655,7 @@ class FlextInfraCodemodSemanticApply(
                 "inputs": (staged_inputs.value),
                 "snapshot": (snapshot),
             }),
+            observed=True,
         ).map(
             lambda candidate: (
                 m.Infra.SemanticSourcePlan(
