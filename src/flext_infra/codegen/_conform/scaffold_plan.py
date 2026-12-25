@@ -90,8 +90,9 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
             lambda plans: tuple({plan.path: plan for plan in (*seeds, *plans)}.values())
         )
 
-    @staticmethod
+    @classmethod
     def _absent_family_destinations(
+        cls,
         target: p.Infra.RepositoryConformTarget,
         workspace: p.Infra.WorkspaceSpec,
         codegen: p.Infra.CodegenConfigSpec,
@@ -114,21 +115,12 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         # Adopting an existing checkout also needs the family components and
         # layer-zero seeds. Existing authored destinations are never replaced.
         bootstrap_package = not (target.root / package / c.Infra.INIT_PY).is_file()
-        family_roots = FlextInfraCodegenConformScaffoldPlan._family_facades(package)
+        family_roots = cls._family_facades(package)
         destinations = (
             (
                 entry.destination,
                 entry.requires_package,
-                Path(
-                    entry.destination.format(
-                        package_name=project.package_name,
-                        ns=project.namespace,
-                        **u.Infra.runtime_module_names(
-                            project_name=target.repository.distribution,
-                            codegen=codegen,
-                        ),
-                    )
-                ),
+                Path(cls._scaffold_entry_destination(entry, target, project, codegen)),
             )
             for entry in codegen.templates.entries
             if entry.ownership is None
@@ -394,10 +386,14 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                     },
                 )
             planned.append(file_plan)
-        return self._artifact_dependency_plans(
+        return self.artifact_dependency_plans(
             render_inputs.codegen,
             render_inputs.target.root,
             planned,
+            rendered={
+                entry.destination: destination
+                for entry, destination in scaffold_entries
+            },
         )
 
     def _validated_scaffold_targets(
