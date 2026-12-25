@@ -417,43 +417,19 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
             )
         tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
-    def test_the_generated_header_leaves_with_the_first_authored_operation(
+    def test_a_subfacade_with_evaluated_annotations_publishes_no_call(
         self, tmp_path: Path
     ) -> None:
-        """The header marks calls alone, and no run drops what an author wrote."""
+        """What only an annotation reads is imported for the type checker alone."""
         root, family = self._workspace(tmp_path)
-        facade = family / "sheet.py"
+        source = _FACADE.replace("from __future__ import annotations\n\n\n", "\n")
+        (family / "sheet.py").write_text(source, encoding=c.DEFAULT_ENCODING)
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
             tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
-        source = facade.read_text(encoding=c.DEFAULT_ENCODING)
-        tm.that(source, starts=c.Infra.AUTOGEN_HEADER)
-        authored = (
-            "    @staticmethod\n"
-            "    def sheet_name(name: str) -> str:\n"
-            '        """Name one sheet."""\n'
-            "        return name.title()\n"
-        )
-        facade.write_text(
-            source.replace(
-                '    """Sheet operations."""\n',
-                f'    """Sheet operations."""\n\n{authored}',
-            ),
-            encoding=c.DEFAULT_ENCODING,
-        )
-        (family / "_sheet" / "writer.py").write_text(
-            _WRITER.replace("(name: str)", "(name: str, size: int = 1)"),
-            encoding=c.DEFAULT_ENCODING,
-        )
-        for changed in (True, False):
-            with FlextInfraRopeWorkspace.open_workspace(root) as rope:
-                tm.that(
-                    tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)),
-                    eq=changed,
-                )
-            tm.that(
-                facade.read_text(encoding=c.DEFAULT_ENCODING),
-                starts='"""Sheet boundary."""',
-                has=[authored, "part.sheet_write(name, size)", "part.sheet_count("],
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.fail(
+                FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope),
+                match=r"sheet\.py:1 write 'from __future__ import annotations'",
             )
 
     def test_a_second_run_writes_nothing(self, tmp_path: Path) -> None:
@@ -1023,6 +999,37 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
                 ),
                 r"Mode: a call cannot answer for it",
             ),
+            (
+                _WRITER.replace(
+                    "import decimal\n",
+                    "import decimal\n",
+                ).replace("(name: str)", "(name: str = __name__)"),
+                r"reads \['__name__'\], which only its module binds",
+            ),
+            (
+                _WRITER.replace(
+                    "import decimal\n",
+                    "import decimal\n\ntry:\n    from string import digits\n"
+                    "except ImportError:\n"
+                    "    from string import octdigits as digits\n",
+                ).replace("(name: str)", "(name: str = digits)"),
+                r"reads \['digits'\], which only its module binds",
+            ),
+            (
+                _WRITER.replace(
+                    "import decimal\n",
+                    "import decimal\nimport xml.dom\nimport xml.sax\n",
+                ).replace("(name: str)", "(name: str = xml.dom.XML_NAMESPACE)"),
+                r"reads \['xml'\], which only its module binds",
+            ),
+            (
+                _WRITER.replace(
+                    "import decimal\n",
+                    "import decimal\nfrom string import digits\n\n"
+                    "digits = digits[:3]\n",
+                ).replace("(name: str)", "(name: str = digits)"),
+                r"reads \['digits'\], which only its module binds",
+            ),
         ],
         ids=[
             "module-default",
@@ -1051,6 +1058,10 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
             "default-named-operation",
             "parameter-named-part",
             "nested-type",
+            "module-name",
+            "guarded-import",
+            "two-submodules",
+            "import-rebound",
         ],
     )
     def test_a_refused_domain_inherits_while_the_others_publish_calls(
@@ -1114,28 +1125,24 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
     def test_the_generated_header_never_covers_what_an_author_wrote(
         self, tmp_path: Path, authored: str
     ) -> None:
-        """What binds no name of its own takes the header off as well."""
+        """What binds no name of its own is refused at its line as well."""
         root, family = self._workspace(tmp_path)
         facade = family / "sheet.py"
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
             tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
-        facade.write_text(
-            facade.read_text(encoding=c.DEFAULT_ENCODING).replace(
-                "\n__all__", f"\n{authored}\n\n__all__"
-            ),
-            encoding=c.DEFAULT_ENCODING,
+        source = facade.read_text(encoding=c.DEFAULT_ENCODING).replace(
+            "\n__all__", f"\n{authored}\n\n__all__"
         )
-        for changed in (True, False):
-            with FlextInfraRopeWorkspace.open_workspace(root) as rope:
-                tm.that(
-                    tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)),
-                    eq=changed,
-                )
-            tm.that(
-                facade.read_text(encoding=c.DEFAULT_ENCODING),
-                starts='"""Sheet boundary."""',
-                has=authored,
-            )
+        facade.write_text(source, encoding=c.DEFAULT_ENCODING)
+        line = source.partition(authored)[0].count("\n") + 1
+        with (
+            FlextInfraRopeWorkspace.open_workspace(root) as rope,
+            FlextInfraTestRunner.nodes.raises(
+                e.OperationError, match=rf"sheet\.py:{line} .*beside generated calls"
+            ),
+        ):
+            FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
+        tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("guard", "module", "refused"),
@@ -1177,11 +1184,12 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
         ("receiver", "body"),
         [
             ("cls", "_ = cls\n        return name"),
+            ("cls", "del cls\n        return name"),
             ("cls", 'return name if hasattr(cls, "sheet_write") else ""'),
             ("cls: type[FlextSampleUtilitiesSheetWriter]", "return name"),
             ("cls", "return name\n\n    if TYPE_CHECKING:\n        sheet_root: str"),
         ],
-        ids=["discarded", "member-by-name", "annotated", "bare-annotation"],
+        ids=["discarded", "deleted", "member-by-name", "annotated", "bare-annotation"],
     )
     def test_a_receiver_that_reads_nothing_else_has_a_call(
         self,
@@ -1319,6 +1327,8 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
             'def go(kind) -> str:\n    """Go."""\n    return kind._sheet_text("a")\n',
             'TEXT = getattr(Sheet, "_sheet_text")("a")\n',
             'TEXT = (lambda Writer: Writer._sheet_text("a"))(Sheet)\n',
+            'TEXT = getattr(max({"a": [Sheet]}["a"], key=str), "_sheet_text")("a")\n',
+            'TEXT = operator.attrgetter("_sheet_text")(Sheet)("a")\n',
         ],
         ids=[
             "parameter",
@@ -1326,6 +1336,8 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
             "unknown-object",
             "name-in-string",
             "shadowed-class",
+            "computed-receiver",
+            "getter",
         ],
     )
     def test_a_reader_that_may_hold_the_subfacade_is_refused(
@@ -1404,6 +1416,35 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
                 else:
                     reported = "" if settled.success else str(settled.error)
         tm.that(reported, has=refused)
+
+    def test_an_authored_operation_never_stands_beside_generated_calls(
+        self, tmp_path: Path
+    ) -> None:
+        """The import law would move the import of every call to the top."""
+        root, family = self._workspace(tmp_path)
+        facade = family / "sheet.py"
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        source = facade.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(source, starts=c.Infra.AUTOGEN_HEADER)
+        authored = source.replace(
+            '    """Sheet operations."""\n',
+            '    """Sheet operations."""\n\n'
+            "    @staticmethod\n"
+            "    def sheet_name(name: str) -> str:\n"
+            '        """Name one sheet."""\n'
+            "        return name.title()\n",
+        )
+        facade.write_text(authored, encoding=c.DEFAULT_ENCODING)
+        with (
+            FlextInfraRopeWorkspace.open_workspace(root) as rope,
+            FlextInfraTestRunner.nodes.raises(
+                e.OperationError,
+                match=r"sheet\.py:\d+ def sheet_name\(.*move it to a part",
+            ),
+        ):
+            FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
+        tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=authored)
 
     def test_the_import_law_leaves_nothing_for_the_generator(
         self, tmp_path: Path
