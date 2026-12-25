@@ -1170,10 +1170,15 @@ class FlextInfraModTextGateEngine:
     def _rule_elects(rule: p.Infra.ModTextRule, target: str) -> bool:
         """Return whether one target path is elected by the rule globs.
 
+        Every text rule is a rewrite, and only its own tool may rewrite a tree
+        of ``codegen.generated_sources``, so no rule elects a file inside one.
+
         Returns:
             Whether one target path is elected by the rule globs.
 
         """
+        if set(Path(target).parts).intersection(config.Infra.codegen.generated_sources):
+            return False
         if rule.exclude and any(fnmatch(target, glob) for glob in rule.exclude):
             return False
         return not (

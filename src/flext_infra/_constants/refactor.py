@@ -60,6 +60,11 @@ class FlextInfraConstantsRefactor:
     "Fixed-point pass ceiling for import normalization."
     IMPORT_LAW_OTHER_LAYER: ClassVar[str] = "other"
     "Import-layer slot of a module whose path names no declared layer."
+    IMPORT_LAW_ANNOTATION_READERS: ClassVar[frozenset[str]] = frozenset({
+        "get_type_hints",
+        "get_annotations",
+    })
+    "Readers that evaluate a module's postponed annotations at runtime."
     IMPORT_LAW_FAMILY_BASE_FILE: ClassVar[str] = "base.py"
     "File name of a private family's leaf base module."
     IMPORT_LAW_ROOT_SINGLETONS: ClassVar[frozenset[str]] = frozenset({

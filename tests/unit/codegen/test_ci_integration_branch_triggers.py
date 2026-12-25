@@ -137,7 +137,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
     ) -> None:
         """Only workflows declaring PR events may reference their payload."""
         spec = u.Tests.Ci.workflow_spec(
-            dist="event-context-consumer",
+            dist=config.Infra.codegen.ci_infra_maintenance[0],
             make_profile=c.Infra.MakeProfile.STANDALONE,
             repository_branch="integration/event-context-consumer",
             ci_trigger_branches=(),
@@ -424,7 +424,13 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
             repository_branch="integration/native-maintenance",
             ci_trigger_branches=(),
         )
-        rendered = u.Tests.render_ci_workflow(spec)
+        template = (
+            u.Infra.codegen_templates_root(config.Infra.codegen)
+            / "base"
+            / c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH
+            / "infra-maintenance.yml.j2"
+        )
+        rendered = tm.ok(u.Cli.template_render(template, spec))
         document = tm.ok(u.Cli.yaml_parse(rendered))
         jobs = u.Cli.json_as_mapping(document["jobs"])
         maintenance = u.Cli.json_as_mapping(jobs["infra-maintenance"])

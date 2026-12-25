@@ -725,6 +725,10 @@ class TestsFlextInfraSemanticPublication:
         )
         root = artifact.candidate.workspace
         request = m.Infra.ModCommand(repository_root=root, rename_plan=driver.path)
+        before = {
+            path: path.read_text(encoding=c.DEFAULT_ENCODING) if path.exists() else None
+            for path in artifact.candidate.updates
+        }
         with infra.rope_workspace(root) as workspace:
             tm.that(
                 tm.ok(
@@ -738,15 +742,17 @@ class TestsFlextInfraSemanticPublication:
                 path: path.read_bytes() if path.exists() else None
                 for path in artifact.candidate.updates
             }
-            # The shared publisher normalizes every Python effect it writes.
+            # The shared publisher normalizes only what each effect changed.
             for path, desired in artifact.candidate.updates.items():
                 tm.that(
                     published[path],
                     eq=None
                     if desired is None
-                    else tm.ok(u.Infra.normalize_python_text(path, desired)).encode(
-                        c.DEFAULT_ENCODING
-                    ),
+                    else tm.ok(
+                        u.Infra.normalize_source(
+                            root, path, desired, before_source=before[path]
+                        )
+                    ).encode(c.DEFAULT_ENCODING),
                 )
             tm.fail(
                 FlextInfraCodemodSemanticApply.consume_rename_plan(request, workspace)

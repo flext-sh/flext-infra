@@ -27,6 +27,14 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
     @classmethod
     @contextmanager
     def state_leases(cls, roots: Sequence[Path]) -> Generator[None]:
+        """Hold the mutation lock of every repository while the block runs.
+
+        Locks open in one order, so two holders never wait for each other.
+
+        Yields:
+            Control, with every lock held.
+
+        """
         locks = {
             FlextInfraUtilitiesGitMutationScope.mutation_lock_path(root).unwrap()
             for root in roots
