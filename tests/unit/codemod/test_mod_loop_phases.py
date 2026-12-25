@@ -11,6 +11,7 @@ from pathlib import Path
 from tests import (
     FlextInfraAccessorMigrationOrchestrator,
     FlextInfraApplyRenames,
+    FlextInfraCli,
     FlextInfraCodemodBatchApply,
     FlextInfraCodemodLoopPhaseAccessorRename,
     FlextInfraTestRunner,
@@ -374,7 +375,7 @@ class TestsFlextInfraCodemodLoopPhases:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    @FlextInfraTestRunner.nodes.mark.parametrize("callback", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("route", ["api", "loop", "cli"])
     def test_protected_accessor_publication_returns_failure(
         tmp_path: Path,
         route: str,
@@ -396,7 +397,7 @@ class TestsFlextInfraCodemodLoopPhases:
 
         if route == "cli":
             output = u.Tests.cli_in_process(
-                flext_infra.FlextInfraCli.infra_main,
+                FlextInfraCli.infra_main,
                 [
                     "refactor",
                     "accessor-migrate",
