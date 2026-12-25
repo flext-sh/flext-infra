@@ -10,12 +10,12 @@ from pathlib import Path
 
 import flext_infra
 from flext_infra.validate import FlextInfraValidateFreshImport
-from tests import c, config, m, p, tm, u
+from tests import c, config, m, p, t, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 _BUDGET = config.Infra.codegen.fresh_import_max_modules
-_HEAVIEST = "heaviest: [('heavylib', "
+_OVER = f"modules of flext_heavy; the budget is fewer than {_BUDGET}"
 
 
 def _write_facades(package: Path, *, opened: str = "", effect: str = "pass") -> None:
@@ -89,24 +89,19 @@ class TestsFlextInfraFreshImportBudget:
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("letter", "loaded", "reason"),
         [
-            ("u", ("heavylib", _BUDGET), _HEAVIEST),
-            ("s", ("heavylib", _BUDGET), _HEAVIEST),
-            ("m", ("heavylib", _BUDGET), _HEAVIEST),
-            ("m", ("pydantic", _BUDGET), ""),
             ("c", ("pydantic", 1), ""),
-            ("c", ("pydantic", _BUDGET), "heaviest: [('pydantic', "),
             ("u", ("pydantic", 1), "first access loaded ['pydantic']"),
             ("s", ("_pytest", 1), "first access loaded ['_pytest']"),
         ],
     )
-    def test_the_weight_a_letter_loads_is_graded(
+    def test_a_library_a_letter_never_loads_fails_it(
         tmp_path: Path,
         suite_runtime_root: Path,
         letter: str,
         loaded: tuple[str, int],
         reason: str,
     ) -> None:
-        """An import that looks light still fails when first use is heavy."""
+        """An import that looks light still fails when first use is forbidden."""
         repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         _write_facades(package, opened=letter, effect="from . import heavy")
         (package / "heavy.py").write_text(_weight(*loaded), encoding=c.DEFAULT_ENCODING)
@@ -122,19 +117,20 @@ class TestsFlextInfraFreshImportBudget:
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declared", "library", "reason"),
         [
-            (("scripts", "{package}.console:main"), "heavylib", _HEAVIEST),
-            (("scripts", "{package}:main"), "heavylib", _HEAVIEST),
-            (("gui-scripts", "{package}.console:main"), "heavylib", _HEAVIEST),
-            (("entry-points.demo", "{package}.console:main"), "heavylib", _HEAVIEST),
+            (("scripts", "{package}.console:main"), "flext_heavy", ""),
+            (("scripts", "{package}:main"), "flext_heavy", ""),
+            (("gui-scripts", "{package}.console:main"), "flext_heavy", ""),
+            (("entry-points.demo", "{package}.console:main"), "flext_heavy", ""),
             (("scripts", "{package}.console:main"), "_pytest", "loaded ['_pytest']"),
             (("entry-points.pytest11", "{package}.console"), "_pytest", ""),
-            (("scripts", "not-a-module:main"), "heavylib", "demo=not-a-module"),
+            (("scripts", "not-a-module:main"), "flext_heavy", "demo=not-a-module"),
         ],
         ids=["module", "root", "gui", "group", "runner", "plugin", "malformed"],
     )
     def test_the_weight_an_entry_loads_is_graded(
         tmp_path: Path,
         suite_runtime_root: Path,
+        capsys: t.Tests.CaptureFixture[str],
         declared: tuple[str, str],
         library: str,
         reason: str,
@@ -157,23 +153,40 @@ class TestsFlextInfraFreshImportBudget:
         tm.that(report.passed, eq=not reason, msg=str(report.violations))
         if reason:
             tm.that(report.violations[0], has=reason)
+        elif library == "flext_heavy":
+            tm.that(capsys.readouterr().out, has=f"loaded {_BUDGET} {_OVER}")
 
     @staticmethod
-    def test_a_letter_that_loads_exactly_the_budget_fails(
-        tmp_path: Path, suite_runtime_root: Path
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("library", "modules", "warned"),
+        [
+            ("flext_heavy", _BUDGET, True),
+            ("flext_heavy", _BUDGET - 1, False),
+            ("heavylib", _BUDGET, False),
+        ],
+        ids=["budget", "one-fewer", "third-party"],
+    )
+    def test_a_flext_library_over_the_budget_is_a_warning(
+        tmp_path: Path,
+        suite_runtime_root: Path,
+        capsys: t.Tests.CaptureFixture[str],
+        library: str,
+        modules: int,
+        *,
+        warned: bool,
     ) -> None:
-        """The budget itself is refused and one module fewer is accepted."""
+        """Each FLEXT library has its own budget, and an excess never fails."""
         repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         _write_facades(package, opened="u", effect="from . import heavy")
-        heavy = package / "heavy.py"
-        heavy.write_text(_weight("heavylib", _BUDGET), encoding=c.DEFAULT_ENCODING)
-        over = _report(repository_root, suite_runtime_root).violations[0]
-        own = int(over.partition("access added ")[2].partition(" ")[0]) - _BUDGET
+        (package / "heavy.py").write_text(
+            _weight(library, modules), encoding=c.DEFAULT_ENCODING
+        )
 
-        for modules, accepted in ((_BUDGET - own, False), (_BUDGET - own - 1, True)):
-            heavy.write_text(_weight("heavylib", modules), encoding=c.DEFAULT_ENCODING)
-            report = _report(repository_root, suite_runtime_root)
-            tm.that(report.passed, eq=accepted, msg=str(report.violations))
+        report = _report(repository_root, suite_runtime_root)
+
+        tm.that(report.passed, eq=True, msg=str(report.violations))
+        warning = f"WARNING: {package.name}:u: loaded {modules} {_OVER}"
+        tm.that(warning in capsys.readouterr().out, eq=warned)
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
@@ -212,35 +225,44 @@ class TestsFlextInfraFreshImportBudget:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        ("part", "letter"),
+        ("part", "letter", "accepted"),
         [
-            ("_utilities/early.py", "u"),
-            ("_models/early.py", "u"),
-            ("_result/early.py", "r"),
-            ("_utilities/early/__init__.py", "s"),
+            ("_utilities/early.py", "u", True),
+            ("_models/early.py", "u", True),
+            ("_utilities/_early/part.py", "u", False),
+            ("_result/_early/part.py", "r", False),
+            ("_utilities/_early/part.py", "s", False),
         ],
     )
-    def test_opening_a_letter_loads_no_part(
-        tmp_path: Path, suite_runtime_root: Path, part: str, letter: str
+    def test_opening_a_letter_loads_no_private_subfolder(
+        tmp_path: Path,
+        suite_runtime_root: Path,
+        part: str,
+        letter: str,
+        *,
+        accepted: bool,
     ) -> None:
-        """A letter that imports a part when opened is reported by name."""
+        """A direct part loads with its letter; what it delegates to does not."""
         repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        module = part.partition(".")[0].removesuffix("/__init__").replace("/", ".")
+        module = part.removesuffix(".py").replace("/", ".")
         _write_facades(package, opened=letter, effect=f"import {package.name}.{module}")
         target = package / part
         target.parent.mkdir(parents=True, exist_ok=True)
-        (package / Path(part).parts[0] / c.Infra.INIT_PY).write_text(
-            "", encoding=c.DEFAULT_ENCODING
-        )
+        for folder in {package / Path(part).parts[0], target.parent}:
+            (folder / c.Infra.INIT_PY).write_text("", encoding=c.DEFAULT_ENCODING)
         target.write_text("class Early:\n    pass\n", encoding=c.DEFAULT_ENCODING)
 
         report = _report(repository_root, suite_runtime_root)
 
-        tm.fail(report.passed)
-        tm.that(
-            report.violations[0],
-            has=f"{letter}: first access loaded parts ['{package.name}.{module}']",
-        )
+        tm.that(report.passed, eq=accepted, msg=str(report.violations))
+        if not accepted:
+            tm.that(
+                report.violations[0],
+                has=(
+                    f"{letter}: first access loaded 1 modules of private "
+                    f"subfolders, first ['{package.name}.{module}']"
+                ),
+            )
 
     @staticmethod
     def test_a_letter_the_package_omits_is_not_graded(

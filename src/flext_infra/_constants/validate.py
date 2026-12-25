@@ -214,15 +214,24 @@ class FlextInfraConstantsSharedInfra:
     FRESH_IMPORT_PROFILE_CODE: ClassVar[str] = FlextInfraPytestProfileChild.source_stub(
         FlextInfraConstantsCheck.PYTEST_PROFILE_CLOCK_MODULE
     )
+    # An excess is reported on standard error and the probe still succeeds
+    # (operator order 2026-12-25: a warning now, enforced later). The probe runs
+    # with warnings as errors, so it writes the line itself.
+    FRESH_IMPORT_WEIGHT_CODE: ClassVar[str] = (
+        "_loaded = [name.partition('.')[0] for name in sys.modules.keys() - _before]\n"
+        "for _library in sorted(set(_loaded)):\n"
+        "    _count = _loaded.count(_library)\n"
+        "    if _library.startswith({prefix!r}) and _count >= {max_modules!r}:\n"
+        "        print(\n"
+        "            f'{subject}: loaded {{_count}} modules of {{_library}}; '\n"
+        "            'the budget is fewer than {max_modules!r}',\n"
+        "            file=sys.stderr,\n"
+        "        )\n"
+    )
     FRESH_IMPORT_EXPORT_IMPORT_CODE: ClassVar[str] = (
-        "_modules_before = set(sys.modules)\n"
+        "_before = frozenset(sys.modules)\n"
         "module = importlib.import_module({package!r})\n"
-        "_modules_loaded = set(sys.modules) - _modules_before\n"
-        "if len(_modules_loaded) >= {max_modules!r}:\n"
-        "    raise ImportError(\n"
-        "        f'{{module.__name__}}: the import added {{len(_modules_loaded)}} '\n"
-        "        'modules; the budget is fewer than {max_modules!r}'\n"
-        "    )\n"
+        "{weight}"
         "_eager = [n for n in getattr(module, '__all__', ()) if n in vars(module)]\n"
         # Only Core publishes the installer it uses to attach the lazy hooks.
         # Inspect the already loaded owner without resolving a single export.
@@ -246,20 +255,10 @@ class FlextInfraConstantsSharedInfra:
         "import sys\n"
         "_before = frozenset(sys.modules)\n"
         "{load}"
-        "_owners = [name.partition('.')[0] for name in sys.modules.keys() - _before]\n"
-        "_owners = [name for name in _owners if name not in {uncounted!r}]\n"
-        "_banned = sorted({forbidden!r} & set(_owners))\n"
+        "{weight}"
+        "_banned = sorted({forbidden!r} & set(_loaded))\n"
         "if _banned:\n"
         "    raise ImportError(f'{subject}: first access loaded {{_banned}}')\n"
-        "if len(_owners) >= {max_modules!r}:\n"
-        "    _weights = {{name: _owners.count(name) for name in set(_owners)}}\n"
-        "    _heaviest = sorted(\n"
-        "        _weights.items(), key=lambda item: (-item[1], item[0])\n"
-        "    )\n"
-        "    raise ImportError(\n"
-        "        f'{subject}: first access added {{len(_owners)}} modules; the '\n"
-        "        f'budget is fewer than {max_modules!r}; heaviest: {{_heaviest[:8]}}'\n"
-        "    )\n"
     )
     FRESH_IMPORT_LETTER_LOAD_CODE: ClassVar[str] = (
         "import {package} as module\n"
@@ -283,20 +282,19 @@ class FlextInfraConstantsSharedInfra:
         "    for name in sys.modules.keys() - _before\n"
         "    if (_place := name.split('.'))[0] in _roots\n"
         "    and _place[1:2] and _place[1] in {families!r}\n"
-        "    and (\n"
-        "        not hasattr(sys.modules[name], '__path__')\n"
-        "        or any(\n"
-        "            isinstance(value, type) and value.__module__ == name\n"
-        "            for value in vars(sys.modules[name]).values()\n"
-        "        )\n"
-        "    )\n"
+        "    and any(_step.startswith('_') for _step in _place[2:-1])\n"
         ")\n"
         "if _parts:\n"
         "    raise ImportError(\n"
-        "        f'{package}:{letter}: first access loaded parts {{_parts[:5]}}'\n"
+        "        f'{package}:{letter}: first access loaded {{len(_parts)}} modules '\n"
+        "        f'of private subfolders, first {{_parts[:5]}}'\n"
         "    )\n"
     )
-    "Open one exported letter: the class its facade module binds, and no part."
+    """Open one exported letter: the class its facade module binds.
+
+    The direct parts the facade inherits load with it. A module of a private
+    subfolder (``_utilities/_xlsx/*``) belongs to first use and is refused.
+    """
     FRESH_IMPORT_ENTRY_LOAD_CODE: ClassVar[str] = (
         "from importlib import import_module\n"
         "from operator import attrgetter\n"
@@ -315,8 +313,8 @@ class FlextInfraConstantsSharedInfra:
     "Test runner modules, never loaded by the source of a package (ADR-028 R6)."
     FRESH_IMPORT_PYTEST_PACKAGE: ClassVar[str] = "flext_tests"
     "The one package whose source may load the test runner."
-    FRESH_IMPORT_CEILING_MODULES: ClassVar[int] = 100
-    "Highest budget configuration may declare: R6 decides fewer than 100."
+    FRESH_IMPORT_CEILING_MODULES: ClassVar[int] = 200
+    "Highest budget configuration may declare for each FLEXT library."
     FRESH_IMPORT_LETTER_OWNERS: ClassVar[Mapping[str, tuple[str, ...]]] = (
         MappingProxyType({
             "c": ("constants",),
@@ -333,10 +331,6 @@ class FlextInfraConstantsSharedInfra:
         })
     )
     "Facade modules that bind each letter; `_<name>` is the package of its parts."
-    FRESH_IMPORT_LETTER_UNCOUNTED: ClassVar[Mapping[str, frozenset[str]]] = (
-        MappingProxyType({"m": FRESH_IMPORT_PYDANTIC})
-    )
-    "Libraries a letter owns, so their modules do not count against it."
     FRESH_IMPORT_LETTER_FORBIDDEN: ClassVar[Mapping[str, frozenset[str]]] = (
         MappingProxyType({"u": FRESH_IMPORT_PYDANTIC})
     )

@@ -529,7 +529,8 @@ class FlextInfraModelsConfigArtifact(
                 ge=1,
                 le=c.Infra.FRESH_IMPORT_CEILING_MODULES,
                 description=(
-                    "Module budget of one package import, facade letter or entry point"
+                    "Modules one package import, facade letter or entry point "
+                    "may load from each FLEXT library"
                 ),
             ),
         ]

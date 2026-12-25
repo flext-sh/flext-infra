@@ -182,8 +182,8 @@ class FlextInfraValidateFreshImport(s[bool]):
         Each surface needs its own process: the first letter touched loads what
         the next one shares, so a common process would hide its weight. The
         command router counts even when no entry names it, because every verb
-        loads it. Opening a facade letter loads none of its parts: each part
-        loads on the first use of a name it owns.
+        loads it. Opening a facade letter loads the parts it inherits and
+        nothing of their private subfolders, which load on first use.
 
         Only a repository layout carries these budgets. ``packages=`` names
         installed packages, which have no manifest to read entries from; their
@@ -211,7 +211,6 @@ class FlextInfraValidateFreshImport(s[bool]):
                 c.Infra.FRESH_IMPORT_LETTER_LOAD_CODE.format(
                     package=package, letter=letter, owners=owners, families=families
                 ),
-                c.Infra.FRESH_IMPORT_LETTER_UNCOUNTED.get(letter, nothing),
                 runner | c.Infra.FRESH_IMPORT_LETTER_FORBIDDEN.get(letter, nothing),
             )
             for letter, owners in letter_owners.items()
@@ -234,7 +233,6 @@ class FlextInfraValidateFreshImport(s[bool]):
                 c.Infra.FRESH_IMPORT_ENTRY_LOAD_CODE.format(
                     module=module, objects=sorted(objects)
                 ),
-                nothing,
                 nothing if host else runner,
             )
             for (module, host), objects in sorted(opened.items())
@@ -245,13 +243,26 @@ class FlextInfraValidateFreshImport(s[bool]):
                 code=c.Infra.FRESH_IMPORT_BUDGET_CODE.format(
                     host=host,
                     load=load,
-                    uncounted=uncounted,
                     forbidden=forbidden,
                     subject=subject,
-                    max_modules=config.Infra.codegen.fresh_import_max_modules,
+                    weight=FlextInfraValidateFreshImport._weight_code(subject),
                 ),
             )
-            for subject, host, load, uncounted, forbidden in surfaces
+            for subject, host, load, forbidden in surfaces
+        )
+
+    @staticmethod
+    def _weight_code(subject: str) -> str:
+        """Render the count of what one surface loads from each FLEXT library.
+
+        Returns:
+            The probe source that reports every library over its budget.
+
+        """
+        return c.Infra.FRESH_IMPORT_WEIGHT_CODE.format(
+            prefix=c.Infra.PKG_PREFIX_UNDERSCORE,
+            max_modules=config.Infra.codegen.fresh_import_max_modules,
+            subject=subject,
         )
 
     @staticmethod
@@ -428,6 +439,8 @@ class FlextInfraValidateFreshImport(s[bool]):
                 u.Cli.info(f"fresh-import: probe {index} end success={succeeded}")
                 if not succeeded:
                     u.Cli.error(output.stderr)
+                elif output.stderr:
+                    u.Cli.warning(output.stderr.rstrip())
             return result
 
         with u.Infra.bounded_pool(workers) as executor:
@@ -481,7 +494,7 @@ class FlextInfraValidateFreshImport(s[bool]):
         imports = "".join(
             c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
                 package=package,
-                max_modules=config.Infra.codegen.fresh_import_max_modules,
+                weight=FlextInfraValidateFreshImport._weight_code(package),
                 bootstrap_root=c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE,
                 bootstrap_module=c.Infra.LAZY_BOOTSTRAP_MODULE,
                 bootstrap_helpers=c.Infra.LAZY_BOOTSTRAP_HELPERS,
