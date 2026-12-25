@@ -207,9 +207,162 @@ class TestsFlextInfraCodemodLoopPhases:
 
         result = _apply_accessor(project, callback=callback)
 
-        tm.ok(result.failure)
+        collision = f"{_SOURCE_NAME} -> {_REPLACEMENT_NAME}"
+        tm.fail(result, has=f"{legacy}:3: {collision}\n{legacy}:7: {collision}")
         for path, content in before.items():
             tm.that(path.read_bytes(), eq=content)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("body", "refused_line"),
+        [
+            ("def {new}():\n    pass\n", 1),
+            ("def use({new}):\n    return {old}({new})\n", 5),
+            ("def use({new}): return {old}({new})\n", 4),
+            ("values = [{old}({new}) for {new} in (True,)]\n", 4),
+            ("for x in [{old}({new}) for {new} in (True,)]:\n    pass\n", 4),
+            ("check = lambda {new}: {old}({new})\n", 4),
+            ("class Own:\n    {new} = 1\n    def {old}(self):\n        pass\n", 6),
+            (
+                (
+                    "class Own:\n"
+                    "    {new} = 1\n"
+                    "    def {old}[T](self, value: T) -> T:\n"
+                    "        return value\n"
+                ),
+                6,
+            ),
+            (
+                (
+                    "import builtins as {new}\n\n"
+                    "def use():\n"
+                    "    from flext_core import legacy\n"
+                    "    return legacy, {new}\n"
+                ),
+                1,
+            ),
+            (
+                (
+                    "def {new}():\n"
+                    "    pass\n\n\n"
+                    "def use():\n"
+                    "    from flext_core.legacy import {old}\n"
+                    "    return {old}({new}())\n"
+                ),
+                9,
+            ),
+            (
+                (
+                    "def {new}(item):\n"
+                    "    return item\n\n\n"
+                    "def use(items):\n"
+                    "    from flext_core.legacy import {old}\n"
+                    "    return {old}(True), [{new}(item) for item in items]\n"
+                ),
+                9,
+            ),
+            (
+                (
+                    "def {new}(item):\n"
+                    "    return item\n\n\n"
+                    "def use():\n"
+                    "    from flext_core.legacy import {old}\n"
+                    "    return {old}(True), lambda item: {new}(item)\n"
+                ),
+                9,
+            ),
+            ("def other({new}):\n    return {new}\n\nvalue = {old}(True)\n", None),
+            ("def use(\n    {new},\n    check={old},\n):\n    return {new}\n", None),
+            ("@{old}\ndef use({new}):\n    return {new}\n", None),
+            (
+                (
+                    "def use():\n"
+                    "    from flext_core.legacy import {old} as {new}\n"
+                    "    return {new}(True)\n"
+                ),
+                None,
+            ),
+            (
+                (
+                    "def use({new}):\n"
+                    "    from flext_core import legacy\n"
+                    "    return legacy.{old}({new})\n"
+                ),
+                None,
+            ),
+            (
+                (
+                    "class Own:\n"
+                    "    {new} = 1\n"
+                    "    def use(self):\n"
+                    "        return {old}(True)\n"
+                ),
+                None,
+            ),
+        ],
+        ids=[
+            "redefined",
+            "parameter",
+            "one-line-function",
+            "comprehension",
+            "comprehension-in-loop",
+            "lambda",
+            "method",
+            "generic-method",
+            "module-import",
+            "captured-read",
+            "captured-comprehension-read",
+            "captured-lambda-read",
+            "unrelated-scope",
+            "default",
+            "decorator",
+            "aliased-import",
+            "attribute",
+            "class-body-name",
+        ],
+    )
+    def test_accessor_rename_refuses_only_a_name_its_scope_already_binds(
+        tmp_path: Path,
+        body: str,
+        refused_line: int | None,
+    ) -> None:
+        """The scopes a renamed name crosses decide the collision."""
+        _workspace, project, _service, legacy, _foreign = _phase_fixture(tmp_path)
+        consumer = legacy.parent / "consumer.py"
+        source = ("from flext_core.legacy import {old}\n\n\n" + body).format(
+            old=_SOURCE_NAME, new=_REPLACEMENT_NAME
+        )
+        _ = consumer.write_text(source, encoding="utf-8")
+        before = legacy.read_bytes()
+
+        result = _apply_accessor(project, callback=True)
+
+        if refused_line is not None:
+            tm.fail(result, has=f"{consumer}:{refused_line}: {_SOURCE_NAME} -> ")
+            tm.that(legacy.read_bytes(), eq=before)
+            tm.that(consumer.read_text(encoding="utf-8"), eq=source)
+            return
+        tm.ok(result)
+        tm.that(consumer.read_text(encoding="utf-8"), lacks=_SOURCE_NAME)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_method_rename_ignores_an_unrelated_module_function(
+        tmp_path: Path,
+    ) -> None:
+        """A method meets only the names of its own class."""
+        _workspace, project, _service, legacy, _foreign = _phase_fixture(tmp_path)
+        owner = legacy.parent / "owner.py"
+        _ = owner.write_text(
+            f"def {_REPLACEMENT_NAME}():\n    pass\n\n\n"
+            f"class Own:\n    def {_SOURCE_NAME}(self):\n        pass\n",
+            encoding="utf-8",
+        )
+
+        tm.ok(_apply_accessor(project, callback=True))
+
+        tm.that(owner.read_text(encoding="utf-8"), lacks=_SOURCE_NAME)
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
