@@ -140,6 +140,21 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
         return part.resource_cache_key(rope_project, resource)
 
     @staticmethod
+    def source_spans(
+        source: str,
+    ) -> Callable[[p.AttributeProbe], tuple[int, int] | None]:
+        """Read the lines of one source once and locate any of its nodes.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
+
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.source_spans(source)
+
+    @staticmethod
     def statement_target_names(statement: p.Infra.RopeAstNode) -> list[str]:
         """Extract target names from an Assign/AnnAssign/PEP-695 TypeAlias.
 
