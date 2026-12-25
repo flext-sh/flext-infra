@@ -17,6 +17,7 @@ from tests import c, m, tm, u
 pytestmark = [
     flext_infra.FlextInfraTestRunner.nodes.mark.slow,
     flext_infra.FlextInfraTestRunner.nodes.mark.remote,
+    flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission"),
 ]
 
 
@@ -32,8 +33,13 @@ class TestsFlextInfraCodegenCheckActivation:
         broken_activation = envrc.read_text(encoding="utf-8") + "\nreturn 73\n"
         envrc.write_text(broken_activation, encoding="utf-8")
 
+        make = tm.ok(u.Infra.load_codegen_policy(root)).make
         process = tm.ok(
-            u.Tests.run_isolated_make(["--no-print-directory", "check"], cwd=root),
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "check"],
+                cwd=root,
+                env={make.ci.variable: make.ci.value},
+            ),
         )
 
         tm.fail(u.Cli.process_succeeded(process.outcome))
