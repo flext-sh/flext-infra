@@ -2201,6 +2201,8 @@ does not waive the native declaration and supplier proofs above.
 Once elected, an authored sibling keeps its declared path and class identity.
 Only an owner inside the private child domain relocates to the canonical sibling;
 without an owner, the declared project and family naming rules derive the seed.
+The only part of a direct `_utilities/` domain stays in place when it writes its own
+operations beside a nested domain: its facade publishes calls and is created.
 Scanning sibling import text or ignoring read errors cannot elect an alternative
 publication. Root-family `base.py` still cannot relocate to another domain.
 An ambiguous election reports each candidate's native bases, declaration-member

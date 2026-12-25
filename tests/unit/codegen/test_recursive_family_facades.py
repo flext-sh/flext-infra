@@ -34,7 +34,15 @@ class TestsFlextInfraRecursiveFamilyFacades:
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
 
     @classmethod
-    def _workspace(cls, tmp_path: Path) -> tuple[Path, Path, Path]:
+    def _workspace(
+        cls, tmp_path: Path, selected: c.Infra.FacadeFamily | None = None
+    ) -> tuple[Path, Path, Path]:
+        """Write every family, or one beside the protocols the consumer reads.
+
+        Returns:
+            The workspace, its package and the file a forbidden import creates.
+
+        """
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         layout = tm.not_none(u.Infra.layout(root))
         sentinel = root / "provider-imported"
@@ -45,6 +53,8 @@ class TestsFlextInfraRecursiveFamilyFacades:
             "raise RuntimeError('Target provider must not be imported')\n",
         )
         for letter, family in u.Infra.facade_families().items():
+            if selected and letter not in {selected, c.Infra.FacadeFamily.P}:
+                continue
             owners = package / family.directory
             declaration = f"{layout.class_stem}{family.suffix}"
             root_owner = f"{declaration}RootOwner"
@@ -569,11 +579,17 @@ class TestsFlextInfraRecursiveFamilyFacades:
         cls, tmp_path: Path, family: c.Infra.FacadeFamily
     ) -> None:
         """Reach the fixed point of one recursive family in a single pass."""
-        root, package, sentinel = cls._workspace(tmp_path)
+        root, package, sentinel = cls._workspace(tmp_path, family)
         module = u.Infra.facade_families()[family.value].module
         selection = (package / f"{module}.py", family)
         first = tm.ok(cls._plans(root, selection))
         tm.that(len(tm.ok(u.Infra.publish_codegen_plans(root, first))), gt=0)
+        # Only a utility facade publishes calls, so only there the part stays.
+        owned = package / u.Infra.facade_families()[family.value].directory
+        calls = family is c.Infra.FacadeFamily.U
+        tm.that((owned / "_domain" / "base.py").is_file(), eq=calls)
+        facade = (owned / "domain.py").read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(".anchor()" in facade, eq=calls)
         second = tm.ok(cls._plans(root, selection))
         tm.that(u.Cli.pending_file_changes(second), eq=())
         tm.that(tm.ok(u.Infra.publish_codegen_plans(root, second)), eq=())
@@ -606,7 +622,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
         cls, tmp_path: Path
     ) -> None:
         """Retain the existing class identity while correcting its module route."""
-        root, package, sentinel = cls._workspace(tmp_path)
+        root, package, sentinel = cls._workspace(tmp_path, c.Infra.FacadeFamily.U)
         family = u.Infra.facade_families()["u"]
         layout = tm.not_none(u.Infra.layout(root))
         owners = package / family.directory
@@ -627,6 +643,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
         cls._write(
             existing,
             '"""Existing domain composition."""\n'
+            "from __future__ import annotations\n"
             f"from {package.name}.{family.directory}._domain.bridge "
             "import IntermediateHolder\n"
             f"from {package.name}.{family.directory}._domain.notes "
