@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_cli import r
-
-from flext_infra import config
+from flext_infra import config, r
 from flext_infra._utilities import (
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesProjectManagedArtifacts,
@@ -166,20 +164,6 @@ class FlextInfraUtilitiesNamespaceConfig:
                 *project.namespace_scan_dirs,
                 *project.repository_namespace_packages,
             ))
-        )
-
-    @staticmethod
-    def namespace_include_dynamic_dirs(project_root: Path) -> bool:
-        """Return whether namespace enforcement scans non-canonical dirs (off if unset).
-
-        Returns:
-            Whether namespace enforcement scans non-canonical dirs (off when unset).
-
-        """
-        return FlextInfraUtilitiesNamespaceConfig._namespace_flag(
-            project_root,
-            "include_dynamic_dirs",
-            absent=False,
         )
 
 

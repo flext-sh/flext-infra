@@ -223,17 +223,13 @@ class FlextInfraWorkspaceRoutes:
 
         """
         full = execution_mode is c.Infra.PytestExecutionMode.FULL
-        # The commit hook's incremental tests admit in the interactive class
-        # (ADR-032 amendment 2026-12-11 item 3).
-        gate = u.Infra.gate_admission_commit_gate(
-            {
-                c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
-                c.Infra.PytestExecutionMode.HARNESS: c.Infra.VERB_TEST_HARNESS,
-            }.get(execution_mode, c.Infra.VERB_TEST)
-        )
+        verb = {
+            c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
+            c.Infra.PytestExecutionMode.HARNESS: c.Infra.VERB_TEST_HARNESS,
+        }.get(execution_mode, c.Infra.VERB_TEST)
         if full:
             u.Infra.gate_repeat_refuse(
-                gate,
+                verb,
                 params.repository_root,
                 config.Infra.gate_admission.repeat.tests_full,
             )
@@ -243,13 +239,15 @@ class FlextInfraWorkspaceRoutes:
         budget = u.Infra.gate_admission_suite_budget(
             execution_mode, len(members.value) + 1, selected=bool(params.tests)
         )
-        with u.Infra.gate_admitted(gate, params.repository_root, budget) as ticket:
+        with u.Infra.gate_admitted_tests(
+            verb, params.repository_root, budget, selection=bool(params.tests)
+        ) as ticket:
             completed = infra.workspace_tests(params, execution_mode=execution_mode)
         if completed.failure:
             return r[int].from_failure(completed)
         if completed.value:
             u.Cli.framework_exit(completed.value)
-        if full:
+        if full and ticket is not None:
             u.Infra.gate_repeat_record(ticket)
         return completed
 
@@ -347,7 +345,7 @@ class FlextInfraWorkspaceRoutes:
             return r[bool].from_failure(loaded)
         inputs = loaded.value
         make = inputs.spec.make
-        spec = FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs)
+        spec = u.Infra.load_workspace_spec(root, inputs=inputs)
         if spec.failure:
             return r[bool].from_failure(spec)
         members = spec.value.subprojects
@@ -398,6 +396,9 @@ class FlextInfraWorkspaceRoutes:
                 if converged.failure
                 else cls._check_admitted(params, root, inputs, converge=converge)
             )
+            if result.success:
+                # The commit keeps its turn for the tests its hook runs next.
+                u.Infra.gate_turn_keep(ticket)
         if complete and result.success:
             u.Infra.gate_repeat_record(ticket)
         return result

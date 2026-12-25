@@ -9,10 +9,16 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import FlextInfraCli
-from flext_infra.check import FlextInfraWorkspaceChecker
-from tests import c, m, r, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceChecker,
+    c,
+    m,
+    r,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,18 +27,16 @@ if TYPE_CHECKING:
 class TestsFlextInfraWorkspaceChecker:
     """Test suite for FlextInfraWorkspaceChecker."""
 
-    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
-        "_clear_make_ci_token"
-    )
+    pytestmark = FlextInfraTestRunner.nodes.mark.usefixtures("_clear_make_ci_token")
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def _clear_make_ci_token() -> Iterator[None]:
         with u.Tests.env_vars_context(vars_to_clear=(c.Infra.PYTEST_ENV_CI,)):
             yield
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_init_creates_instance(
         tmp_path: Path,
     ) -> None:
@@ -43,7 +47,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.that(checker, none=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_init_with_custom_repository_root(
         tmp_path: Path,
     ) -> None:
@@ -54,7 +58,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.that(checker, none=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_execute_returns_failure(
         tmp_path: Path,
     ) -> None:
@@ -69,7 +73,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.that(result.error, has="Use execute_command() directly")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_cli_returns_error_without_discovered_projects(
         tmp_path: Path,
     ) -> None:
@@ -83,7 +87,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.that(exit_code, eq=1)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_cli_requires_explicit_member_selection(tmp_path: Path) -> None:
         """An omitted selection checks only the repository root."""
         project_dir = u.Tests.mk_project(
@@ -139,7 +143,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.that(selected_exit_code, eq=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_resolve_gates_with_valid_gates(tmp_path: Path) -> None:
         """Test that resolve_gates normalizes valid gate names."""
         result = FlextInfraWorkspaceChecker(repository_root=tmp_path).resolve_gates([
@@ -150,7 +154,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.ok(result, eq=["lint", "pyrefly", "format"])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_resolve_gates_rejects_a_repeated_gate(tmp_path: Path) -> None:
         """A gate named twice is an operator mistake, not something to absorb.
 
@@ -167,7 +171,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.that(result.error, has="duplicate gate 'lint'")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_resolve_gates_with_invalid_gate(tmp_path: Path) -> None:
         """Test that resolve_gates fails on invalid gate name."""
         result = FlextInfraWorkspaceChecker(repository_root=tmp_path).resolve_gates([
@@ -176,7 +180,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.fail(result)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_run_projects_creates_reports_dir(
         tmp_path: Path,
     ) -> None:
@@ -199,7 +203,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.ok(reports_dir.exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lint_returns_gate_result(
         tmp_path: Path,
     ) -> None:
@@ -219,7 +223,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.ok(result)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_format_returns_gate_result(
         tmp_path: Path,
     ) -> None:

@@ -9,9 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import config
-from flext_infra.deps import FlextInfraExtraPathsManager
-from tests import c
+from tests import FlextInfraExtraPathsManager, c, config
 
 _TEST_REPOSITORY_ROOT = Path(__file__).resolve().parent
 
@@ -98,3 +96,6 @@ class TestsFlextInfraExtraPathsSupport:
         (root / c.PYPROJECT_FILENAME).write_text(pyproject, encoding="utf-8")
         dep_root = cls.project(root, "flext-core", "flext_core")
         return root, dep_root
+
+
+__all__: list[str] = ["TestsFlextInfraExtraPathsSupport"]

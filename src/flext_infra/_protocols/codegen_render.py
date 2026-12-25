@@ -156,6 +156,11 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def release_commit_subject_prefix(self) -> t.NonEmptyStr:
+            """Subject prefix that marks a release commit."""
+            ...
+
+        @property
         def dist(self) -> t.NonEmptyStr:
             """Distribution name."""
             ...
@@ -371,6 +376,11 @@ class FlextInfraProtocolsCodegenRender:
         @property
         def make(self) -> FlextInfraProtocolsConfigMake.MakeSpec:
             """Canonical workflow command contract."""
+            ...
+
+        @property
+        def docs_only_globs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Globs naming documentation-only paths."""
             ...
 
     @runtime_checkable

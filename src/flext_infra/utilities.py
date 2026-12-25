@@ -22,11 +22,12 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesDomainModules,
     FlextInfraUtilitiesDomainReaders,
     FlextInfraUtilitiesEnforcementCatalog,
-    FlextInfraUtilitiesFacadeForwarders,
     FlextInfraUtilitiesFacadeMembers,
     FlextInfraUtilitiesFacadeNamespace,
+    FlextInfraUtilitiesFacadeOperations,
     FlextInfraUtilitiesGateAdmission,
     FlextInfraUtilitiesImportedNames,
+    FlextInfraUtilitiesImportLaw,
     FlextInfraUtilitiesLazyInitLetters,
     FlextInfraUtilitiesLazyInitPlan,
     FlextInfraUtilitiesLazyInitRender,
@@ -37,11 +38,9 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesNetwork,
     FlextInfraUtilitiesPrivateImportAncestry,
     FlextInfraUtilitiesPrivateImportFacades,
-    FlextInfraUtilitiesPrivateImportValidation,
     FlextInfraUtilitiesProcess,
     FlextInfraUtilitiesPromoted,
     FlextInfraUtilitiesProtectedEdit,
-    FlextInfraUtilitiesProtocolPublication,
     FlextInfraUtilitiesPydanticCensus,
     FlextInfraUtilitiesPyrefly,
     FlextInfraUtilitiesPytest,
@@ -53,18 +52,16 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesQualifiedNames,
     FlextInfraUtilitiesQualityLedger,
     FlextInfraUtilitiesRefactorCensus,
-    FlextInfraUtilitiesRefactorNamespaceFlext,
+    FlextInfraUtilitiesRefactorNamespaceCommon,
     FlextInfraUtilitiesRefactorNamespaceMoves,
     FlextInfraUtilitiesRelease,
     FlextInfraUtilitiesReleaseForge,
     FlextInfraUtilitiesRope,
     FlextInfraUtilitiesSemanticCutover,
     FlextInfraUtilitiesTransformerHeader,
+    FlextInfraUtilitiesWorkspaceTopology,
     FlextInfraWorktreeLifecycle,
     FlextInfraWorktreeProvisioning,
-)
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisIntrospection,
 )
 
 
@@ -82,7 +79,6 @@ class FlextInfraUtilities(FlextCliUtilities):
     """
 
     class Infra(
-        FlextInfraUtilitiesRopeAnalysisIntrospection,
         FlextInfraUtilitiesRefactorCensus,
         FlextInfraUtilitiesCodegen,
         FlextInfraUtilitiesCodemod,
@@ -92,7 +88,6 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraUtilitiesDomainModules,
         FlextInfraUtilitiesDomainReaders,
         FlextInfraUtilitiesEnforcementCatalog,
-        FlextInfraUtilitiesFacadeForwarders,
         FlextInfraUtilitiesFacadeMembers,
         FlextInfraUtilitiesFacadeNamespace,
         FlextInfraUtilitiesGateAdmission,
@@ -102,17 +97,14 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraUtilitiesLazyInitRender,
         FlextInfraUtilitiesLogParser,
         FlextInfraUtilitiesMiseBinary,
-        FlextInfraUtilitiesRefactorNamespaceFlext,
         FlextInfraUtilitiesRefactorNamespaceMoves,
         FlextInfraUtilitiesNetwork,
         FlextInfraUtilitiesPrivateImportAncestry,
         FlextInfraUtilitiesPrivateImportFacades,
-        FlextInfraUtilitiesPrivateImportValidation,
         FlextInfraUtilitiesProcess,
         FlextInfraUtilitiesPromoted,
         FlextInfraUtilitiesProtectedEdit,
         FlextInfraUtilitiesModelsProtocolContracts,
-        FlextInfraUtilitiesProtocolPublication,
         FlextInfraUtilitiesModelsProtocolRetirement,
         FlextInfraUtilitiesPydanticCensus,
         FlextInfraUtilitiesPyrefly,
@@ -132,6 +124,10 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraWorktreeProvisioning,
         FlextInfraUtilitiesDerivationCache,
         FlextInfraUtilitiesQualityLedger,
+        FlextInfraUtilitiesRefactorNamespaceCommon,
+        FlextInfraUtilitiesFacadeOperations,
+        FlextInfraUtilitiesImportLaw,
+        FlextInfraUtilitiesWorkspaceTopology,
     ):
         """Infrastructure-domain utilities - all methods exposed directly."""
 

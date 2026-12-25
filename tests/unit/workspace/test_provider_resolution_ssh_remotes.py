@@ -13,11 +13,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
@@ -33,7 +31,7 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
             ).map(lambda _: True),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ssh_origin_resolves(self, tmp_path: Path) -> None:
         """A plain SSH origin is the same repository as its HTTPS form."""
         organization = u.Tests.provider().organization
@@ -43,11 +41,11 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
         )
         self._repoint_origin(root, f"git@github.com:{organization}/ssh-origin.git")
 
-        spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        spec = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(spec.repository.name, eq="ssh-origin")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ssh_host_alias_origin_resolves(self, tmp_path: Path) -> None:
         """A deploy-key Host alias is not a different owner.
 
@@ -61,11 +59,11 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
         )
         self._repoint_origin(root, f"git@github-alias:{organization}/alias-origin.git")
 
-        spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        spec = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(spec.repository.name, eq="alias-origin")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_organization_not_alias_names_the_provider(self, tmp_path: Path) -> None:
         """Accepting SSH must not make the organization stop discriminating.
 
@@ -81,6 +79,6 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
             "git@github-alias:organization-nobody-declares/foreign-origin.git",
         )
 
-        spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        spec = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(spec.repository.provider, eq="organization-nobody-declares")

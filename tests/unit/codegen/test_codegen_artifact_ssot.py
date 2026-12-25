@@ -9,18 +9,15 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenArtifactSsot:
     """Property contracts that remain valid for arbitrary configured artifacts."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture(scope="module")
+    @FlextInfraTestRunner.nodes.fixture(scope="module")
     @staticmethod
     def codegen() -> p.Infra.CodegenConfigSpec:
         """Return the production configuration consumed by every projection.
@@ -32,13 +29,11 @@ class TestsFlextInfraCodegenArtifactSsot:
         return config.Infra.codegen
 
     @staticmethod
-    def _linked_catalog(
-        codegen: p.Infra.CodegenConfigSpec, *, cycle: bool
-    ) -> t.JsonDict:
-        """Link the first two production entries into a cycle or a dangling edge.
+    def _linked_catalog(codegen: p.Infra.CodegenConfigSpec, *, cycle: bool) -> bytes:
+        """Link two always available entries into a cycle or a dangling edge.
 
         Returns:
-            The production catalog payload with the two linked entries.
+            The production catalog as JSON text with the two linked entries.
 
         """
         payload = u.json_dict_adapter().validate_python(
@@ -47,7 +42,13 @@ class TestsFlextInfraCodegenArtifactSsot:
             )
         )
         entries = u.json_dict_adapter().validate_python(payload["entries"])
-        first, second = sorted(entries)[:2]
+        first, second = sorted(
+            name
+            for name, entry in codegen.templates.catalog.items()
+            if entry.ownership is not None
+            and not entry.requires_release_protocol
+            and set(entry.profiles) == set(c.Infra.MakeProfile)
+        )[:2]
         first_entry = u.json_dict_adapter().validate_python(entries[first])
         second_entry = u.json_dict_adapter().validate_python(entries[second])
         first_entry["requires_artifacts"] = [second]
@@ -57,42 +58,136 @@ class TestsFlextInfraCodegenArtifactSsot:
         entries[first] = first_entry
         entries[second] = second_entry
         payload["entries"] = entries
-        return payload
+        return u.json_dict_adapter().dump_json(payload)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_artifact_dependency_rejects_the_catalog(
         cls, codegen: p.Infra.CodegenConfigSpec
     ) -> None:
         """A dependency on an undeclared artifact fails while the catalog validates."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="outside the graph:"
         ):
-            m.Infra.TemplatesSpec.model_validate(
+            m.Infra.TemplatesSpec.model_validate_json(
                 cls._linked_catalog(codegen, cycle=False)
             )
 
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("change", "admitted"),
+        [("none", True), ("managed", False), ("packageless", False)],
+    )
+    def test_only_an_equally_available_seed_requires_a_seed(
+        codegen: p.Infra.CodegenConfigSpec, change: str, *, admitted: bool
+    ) -> None:
+        """A seed may require a seed; a managed or packageless artifact may not."""
+        catalog = codegen.templates.catalog
+        requirer = min(
+            name
+            for name, entry in catalog.items()
+            if entry.requires_package
+            and any(
+                catalog[required].ownership is None
+                for required in entry.requires_artifacts
+            )
+        )
+        payload = u.json_dict_adapter().validate_python(
+            codegen.templates.model_dump(
+                mode="json", by_alias=True, exclude_computed_fields=True
+            )
+        )
+        entries = u.json_dict_adapter().validate_python(payload["entries"])
+        changed = u.json_dict_adapter().validate_python(entries[requirer])
+        if change == "managed":
+            managed = min(
+                name for name, entry in catalog.items() if entry.ownership is not None
+            )
+            changed["ownership"] = u.json_dict_adapter().validate_python(
+                entries[managed]
+            )["ownership"]
+        elif change == "packageless":
+            changed["requires_package"] = False
+        entries[requirer] = changed
+        payload["entries"] = entries
+        document = u.json_dict_adapter().dump_json(payload)
+        if admitted:
+            linked = m.Infra.TemplatesSpec.model_validate_json(document)
+            tm.that(
+                set(catalog[requirer].requires_artifacts)
+                <= linked.artifact_closure(frozenset({requirer})),
+                eq=True,
+            )
+            return
+        with FlextInfraTestRunner.nodes.raises(
+            c.ValidationError, match="dependency is not always available"
+        ):
+            m.Infra.TemplatesSpec.model_validate_json(document)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_plan_without_the_required_seed_is_refused(
+        codegen: p.Infra.CodegenConfigSpec, tmp_path: Path
+    ) -> None:
+        """Every seed that requires a part needs its rendered path in the plan."""
+        templates = codegen.templates
+        rendered = {
+            name: name.replace("{package_name}", "sample") for name in templates.catalog
+        }
+        requirers = tuple(
+            name
+            for name, entry in templates.catalog.items()
+            if entry.requires_artifacts and rendered[name] != name
+        )
+        tm.ok(bool(requirers))
+        for requirer in requirers:
+            closure = templates.artifact_closure(frozenset({requirer}))
+            plans = {
+                name: m.Infra.CodegenFilePlan(
+                    project=tmp_path,
+                    path=tmp_path / rendered[name],
+                    before=u.Infra.codegen_target_snapshot(
+                        tmp_path / rendered[name]
+                    ).unwrap(),
+                    desired_content=b"",
+                    desired_mode=c.Infra.DOCS_ARTIFACT_MODE,
+                )
+                for name in closure
+            }
+            tm.ok(
+                FlextInfraCodegenConform.Generate.artifact_dependency_plans(
+                    codegen, tmp_path, tuple(plans.values()), rendered=rendered
+                )
+            )
+            tm.fail(
+                FlextInfraCodegenConform.Generate.artifact_dependency_plans(
+                    codegen, tmp_path, (plans[requirer],), rendered=rendered
+                ),
+                has="unplanned dependencies",
+            )
+
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_cyclic_artifact_dependencies_fail_every_graph_query(
         cls, codegen: p.Infra.CodegenConfigSpec
     ) -> None:
         """A cycle fails the first order or closure query that generation runs."""
-        catalog = m.Infra.TemplatesSpec.model_validate(
+        catalog = m.Infra.TemplatesSpec.model_validate_json(
             cls._linked_catalog(codegen, cycle=True)
         )
         first = min(catalog.catalog)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="cyclic dependency graph:"
         ):
             _ = catalog.artifact_order
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="cyclic dependency graph:"
         ):
             catalog.artifact_closure(frozenset({first}))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_configuration_load_never_starts_the_graph_engine() -> None:
         """A fresh process validates the whole configuration without NetworkX."""
         loaded = tm.ok(
@@ -114,7 +209,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(loaded, eq="False")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_artifact_order_puts_every_dependency_first(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -132,7 +227,7 @@ class TestsFlextInfraCodegenArtifactSsot:
             tm.ok(set(requirements) <= closure)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_artifact_names_are_unique(codegen: p.Infra.CodegenConfigSpec) -> None:
         """Reject ambiguous projection keys at the typed owner."""
         names = tuple(artifact.name for artifact in codegen.artifacts)
@@ -141,7 +236,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.ok(all(names))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_template_entries_keep_every_declared_field(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -157,7 +252,7 @@ class TestsFlextInfraCodegenArtifactSsot:
                 tm.that(getattr(entry, name), eq=getattr(declaration, name))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_vscode_maps_are_exact_projections(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -179,7 +274,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(dict(codegen.vscode_watcher_exclude_map), eq=expected_watchers)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_scan_is_exact_projection(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -196,7 +291,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(len(expected), eq=len(set(expected)))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ignore_artifacts_are_exact_projection(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -210,8 +305,8 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(len(expected), eq=len(set(expected)))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "profile",
         [c.Infra.MakeProfile.WORKSPACE, c.Infra.MakeProfile.STANDALONE],
     )
@@ -251,10 +346,10 @@ class TestsFlextInfraCodegenArtifactSsot:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_source_must_be_a_directory() -> None:
         """A generated source names a package tree, never a single file."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="must be a directory"
         ):
             m.Infra.CodegenArtifactSpec(
@@ -264,7 +359,7 @@ class TestsFlextInfraCodegenArtifactSsot:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ignore_sections_account_for_every_artifact(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -287,8 +382,8 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(unaccounted, eq=())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "profile",
         [c.Infra.MakeProfile.WORKSPACE, c.Infra.MakeProfile.STANDALONE],
     )
@@ -306,38 +401,28 @@ class TestsFlextInfraCodegenArtifactSsot:
         )
         tracked = (
             ".agents/projection.json",
-            ".agents/aihub-hooks/antigravity-preinvocation.py",
+            ".agents/runner-hooks/antigravity-preinvocation.py",
             ".agents/skills/flext-development/SKILL.md",
             ".claude/settings.json",
             ".claude/skills/flext-development/SKILL.md",
             ".codex/hooks.json",
             ".cursor/hooks.json",
             ".github/skills/flext-development/SKILL.md",
-            ".gemini/settings.json",
             ".opencode/skills/flext-development/SKILL.md",
         )
-        for relative_path in tracked:
-            tm.that(
-                u.Tests.is_tracked_under(rendered, relative_path),
-                eq=True,
-                msg=f"{profile.value}: {relative_path} must be trackable",
-            )
-        for relative_path in (".claude/settings.local.json",):
-            tm.that(
-                u.Tests.is_tracked_under(rendered, relative_path),
-                eq=False,
-                msg=f"{profile.value}: {relative_path} is machine-owned runtime state",
-            )
+        machine_owned = (
+            ".claude/settings.local.json",
+            ".gemini/settings.json",
+            ".agents/skills/flext-development/report.json",
+        )
         tm.that(
-            u.Tests.is_tracked_under(
-                rendered,
-                ".agents/skills/flext-development/report.json",
-            ),
-            eq=False,
+            sorted(u.Tests.tracked_under(rendered, (*tracked, *machine_owned))),
+            eq=sorted(tracked),
+            msg=profile.value,
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_makefile_has_one_owner_for_every_declared_profile(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -355,7 +440,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(set(entries[0].profiles), eq=declared_profiles)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_commit_workflow_provisions_before_primary_validation(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -365,12 +450,12 @@ class TestsFlextInfraCodegenArtifactSsot:
         )
         tm.that(
             tuple(step.verb for step in pre_commit),
-            eq=(c.Infra.VERB_SETUP, c.Infra.VERB_CHECK),
+            eq=(c.Infra.VERB_SETUP, c.Infra.VERB_CHECK, c.Infra.VERB_TEST),
         )
-        tm.that(pre_commit[-1].phase, eq=c.Infra.CheckPhase.PRIMARY)
+        tm.that(pre_commit[1].phase, eq=c.Infra.CheckPhase.PRIMARY)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rendered_vscode_document_consumes_projection_maps(
         tmp_path: Path,
         codegen: p.Infra.CodegenConfigSpec,
@@ -390,7 +475,9 @@ class TestsFlextInfraCodegenArtifactSsot:
         rendered: str = tm.ok(
             FlextInfraCodegenConform.Generate.render_vscode_settings(project)
         )
-        settings = u.Cli.JSON_MAPPING_ADAPTER.validate_json(rendered)
+        settings = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         tm.that(settings["files.exclude"], eq=dict(codegen.vscode_files_exclude_map))
         tm.that(settings["search.exclude"], eq=dict(codegen.vscode_search_exclude_map))
         tm.that(

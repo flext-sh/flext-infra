@@ -12,21 +12,28 @@ import threading
 from collections.abc import Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from flext_infra.transformers import FlextInfraTransformersSemantic
-from flext_infra.workspace import FlextInfraWorkspaceNativeReference
-from tests import c, m, p, r, tm, u
+from tests import (
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    FlextInfraTransformersSemantic,
+    FlextInfraWorkspaceNativeReference,
+    c,
+    infra,
+    m,
+    p,
+    r,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSemanticPublicationTransactions:
     """Publish semantic candidates atomically and prove the real public consumers."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_cold_public_cli_composes_semantic_ports_without_an_import_cycle() -> None:
         """A fresh native CLI process must finish API composition before dispatch."""
         u.Tests.run_native_callable(
@@ -53,7 +60,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         tm.ok(reference.compare(before, tm.ok(reference.capture(selections))))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_public_workspace_factory_preserves_selected_rope_root(
         tmp_path: Path,
     ) -> None:
@@ -66,7 +73,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
             tm.not_none(rope.module(path))
             tm.that(rope.source(path), eq=source)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_joint_phases_reconcile_an_unchanged_initializer_later_owned_by_lazy_init(
         self,
         mod_workspace: Path,
@@ -137,7 +144,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         )
         tm.ok(u.Cli.process_succeeded(output.outcome))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_artifact_publication_creates_absent_parent_directories(
         self,
         mod_workspace: Path,
@@ -197,7 +204,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         (normalized,) = tm.ok(u.Infra.normalized_codegen_changes((plan,)))
         tm.that(target.read_bytes(), eq=normalized.desired_content)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_artifact_publication_retires_old_package_with_its_move(
         self,
         mod_workspace: Path,
@@ -257,8 +264,8 @@ class TestsFlextInfraSemanticPublicationTransactions:
         )
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("unchanged", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("unchanged", [False, True])
     def test_stub_retirement_and_consumer_annotations_publish_together(
         self,
         mod_workspace: Path,
@@ -341,7 +348,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         tm.that(source.read_text(encoding=c.DEFAULT_ENCODING), eq=desired)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_no_effect_publication_requires_true_acceptance(
         mod_workspace: Path,
     ) -> None:
@@ -407,8 +414,8 @@ class TestsFlextInfraSemanticPublicationTransactions:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("raises", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("raises", [False, True])
     def test_no_effect_publication_retains_validator_failure(
         mod_workspace: Path,
         *,
@@ -438,7 +445,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
 
         options = m.Infra.SemanticPublicationOptions(validator=reject)
         if raises:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(RuntimeError) as raised:
+            with FlextInfraTestRunner.nodes.raises(RuntimeError) as raised:
                 publication.publish_semantic_file_plans(
                     (), repository_root=mod_workspace, options=options
                 )
@@ -451,30 +458,56 @@ class TestsFlextInfraSemanticPublicationTransactions:
             tm.ok(rejected.exception is failure)
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("rejected", [False, True])
-    def test_unchanged_semantic_entry_validates_generated_public_consumer(
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_unchanged_semantic_entry_has_no_effect(self, tmp_path: Path) -> None:
+        """Without a semantic edit, a stale projection stays with its generator."""
+        u.Tests.run_native_callable(self._scenario_unchanged_entry, tmp_path)
+
+    @staticmethod
+    def _scenario_unchanged_entry(tmp_path: Path) -> None:
+        """An entry already in lawful form publishes nothing."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        u.Tests.provision_checkout(root)
+        (package / "service.py").write_text(
+            "class FlextTestProjectService:\n"
+            '    """Lawful owner."""\n\n'
+            '__all__ = ["FlextTestProjectService"]\n',
+            encoding="utf-8",
+        )
+        (package / c.Infra.INIT_PY).write_text("", encoding="utf-8")
+        before = {path: path.read_bytes() for path in package.rglob("*.py")}
+        with infra.rope_workspace(root) as rope:
+            applied = FlextInfraCodemodSemanticApply.apply(
+                root, rope, workspace_factory=infra.rope_workspace
+            )
+        tm.that(tm.ok(applied), eq=False)
+        tm.that({path: path.read_bytes() for path in before}, eq=before)
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("rejected", [False, True])
+    def test_changed_semantic_entry_validates_generated_public_consumer(
         self,
         tmp_path: Path,
         *,
         rejected: bool,
     ) -> None:
-        """An unchanged semantic entry validates the generated public consumer.
+        """A changed semantic entry validates the generated public consumer.
 
-        Stale exports cannot be accepted without the entry's gates.
+        Neither the change nor its stale exports land without the gates.
 
         """
         u.Tests.run_native_callable(
-            self._scenario_unchanged_entry,
+            self._scenario_changed_entry,
             tmp_path,
             rejected=rejected,
         )
 
     @staticmethod
-    def _scenario_unchanged_entry(tmp_path: Path, *, rejected: bool) -> None:
+    def _scenario_changed_entry(tmp_path: Path, *, rejected: bool) -> None:
         """The real semantic entry cannot accept stale exports without its gates."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        u.Tests.provision_checkout(root)
+        tm.ok(u.Tests.provision_python_project_environment(root))
+        checked_workspace = u.Tests.checked_rope_workspaces(root)
         notice = u.Infra.copyright_notice(root)
         path = package / "service.py"
         source = (
@@ -482,15 +515,21 @@ class TestsFlextInfraSemanticPublicationTransactions:
             "from __future__ import annotations\n\n\n"
             "class FlextTestProjectService:\n"
             '    """Execute the fixture consumer contract."""\n\n'
-            "    @staticmethod\n"
+            + ('    STATE = int("consumer rejected")\n\n' if rejected else "")
+            + "    @staticmethod\n"
             "    def execute() -> bool:\n"
             '        """Return the fixture service health.\n\n'
             "        Returns:\n"
             "            Whether the fixture service is healthy.\n\n"
             '        """\n'
-            "        return True\n\n\n"
-            + ('raise RuntimeError("consumer rejected")\n\n' if rejected else "")
-            + '__all__ = ["FlextTestProjectService"]\n'
+            "        return healthy()\n\n\n"
+            "def healthy() -> bool:\n"
+            '    """Return the measured health.\n\n'
+            "    Returns:\n"
+            "        The measured health.\n\n"
+            '    """\n'
+            "    return True\n\n\n"
+            '__all__ = ["FlextTestProjectService"]\n'
         )
         path.write_text(source, encoding="utf-8")
         initializer = package / c.Infra.INIT_PY
@@ -499,17 +538,18 @@ class TestsFlextInfraSemanticPublicationTransactions:
         reports = m.Infra.RunCommand(repository_root=root).reports_dir_path
         report_glob = f"*/{c.Infra.CHECK_REPORT_SARIF_FILENAME}"
         before_reports = frozenset(reports.glob(report_glob))
-        with infra.rope_workspace(root) as rope:
+        with checked_workspace(root, None) as rope:
             result = FlextInfraCodemodSemanticApply.apply(
                 root,
                 rope,
-                workspace_factory=infra.rope_workspace,
+                workspace_factory=checked_workspace,
             )
         if rejected:
             tm.fail(result)
         else:
             tm.ok(result)
-        tm.ok(initializer.read_bytes() != original)
+        tm.that(initializer.read_bytes() != original, eq=not rejected)
+        tm.that(path.read_text(encoding="utf-8") != source, eq=not rejected)
         consumer = tm.ok(
             u.Cli.run(
                 (
@@ -530,9 +570,6 @@ class TestsFlextInfraSemanticPublicationTransactions:
             ),
         )
         tm.that(u.Cli.process_succeeded(consumer.outcome), eq=not rejected)
-        if rejected:
-            tm.that(consumer.stderr, has="consumer rejected")
-        tm.that(path.read_text(encoding="utf-8"), eq=source)
         TestsFlextInfraSemanticPublicationTransactions._assert_staged_gate_receipts(
             root,
             reports,
@@ -557,16 +594,20 @@ class TestsFlextInfraSemanticPublicationTransactions:
             )
             for report_path in report_paths
         )
+        # The envelope preview reports beside the candidate; only the candidate
+        # runs the fresh import of its public consumer.
         candidates = tuple(
             summary
             for summary in summaries
             if any(target.path != root for target in summary.targets)
+            and any(c.Infra.FRESH_IMPORT in item.gates for item in summary.results)
         )
         tm.that(candidates, length_gte=1)
         for summary in candidates:
             tm.that(summary.global_targets, eq=None)
             for target in summary.targets:
-                tm.fail(target.path.is_relative_to(root))
+                # The stage lives in the Git directory, never in the working tree.
+                tm.that(target.path.parent, eq=root / c.Infra.GIT_DIR)
                 tm.fail(target.path.exists())
                 tm.that(target.source_identity, eq=None)
             for project in summary.results:
@@ -593,7 +634,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
                 )
             )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_publication_refreshes_warm_normalized_export_route(
         self,
         mod_workspace: Path,
@@ -742,7 +783,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         )
         tm.that(initializer.read_bytes(), eq=published)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_projection_only_publication_serves_real_public_consumer(
         self,
         mod_workspace: Path,

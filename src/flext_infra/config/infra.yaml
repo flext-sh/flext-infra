@@ -50,7 +50,7 @@ Infra:
           - 0a9ebc8d4e2f3e8a22848c5258033035bec17a3012ac3fea16dbaa764489eb71
           - 8b1ff4f9c191b1040b71c37f1e445ab99732911e3cd91de52838453a854d7a17
   # Operator order 2026-12-10: every agent-run command fits 2 vCPU and 8 GiB,
-  # nothing runs with parallelism above 4, and the host load is measured
+  # nothing runs with parallelism above 4, and the host pressure is measured
   # before heavy work. Every worker pool derives its width from this block;
   # a width declared elsewhere (codegen.yaml, tooling.yaml) is only a request.
   execution_budget:
@@ -58,14 +58,16 @@ Infra:
     nice_floor: 10
     memory_gib: 8
     max_parallel: 4
-    # While the 1-minute load average per host CPU is above this ceiling the
-    # host is hot: no heavy gate is admitted, even with no holder, until the
-    # load falls.
-    load_per_cpu_ceiling: 2.0
-    # File whose first field is the 1-minute load average (kernel default).
-    load_source: /proc/loadavg
-  # Heavy gates (check, tests, tests-full, mod and ai-hub's
-  # post-edit pyrefly/pytest) share one per-host queue (ADR-032) with two
+    # Operator decision 2026-12-10, applied to the queue on 2026-12-25: while
+    # tasks wait for a CPU or for disk above these percentages (the kernel's
+    # "some avg10") the host is hot: no batch run is admitted until both fall,
+    # unless none holds a slot and the published pressure is current and normal.
+    cpu_pressure_ceiling: 40
+    io_pressure_ceiling: 30
+    # Directory of the kernel pressure files "cpu" and "io" (kernel default).
+    kernel_pressure_root: /proc/pressure
+  # Heavy gates (check, tests without an explicit selection, tests-full, mod and
+  # any consumer's post-edit pyrefly/pytest) share one per-host queue (ADR-032) with two
   # admission classes, each with its own capacity and FIFO (amendment
   # 2026-12-11 item 3): batch (`capacity`, every route but the commit hook's)
   # and interactive (`interactive.capacity`, only the commit hook's
@@ -76,10 +78,10 @@ Infra:
   # budget): (capacity 1 + interactive.capacity 1) admitted runs x
   # make.admission.max_processes 1 CPU per run = 2 <= execution_budget
   # max_parallel 4; capacity is never raised to buy latency.
-  # when the host-budget owner publishes high or critical pressure or the host
-  # load per CPU is above the execution-budget ceiling the host is hot and no
-  # waiter is admitted, even with no holder (an expired or missing snapshot
-  # never makes it hot: one WARNING per snapshot). A dead holder frees its slot at once; a live
+  # When the host-budget owner publishes high or critical pressure the host is
+  # hot and no batch waiter is admitted (an expired or missing snapshot never
+  # makes it hot: one WARNING per snapshot). Above a CPU or disk ceiling one batch
+  # run is admitted only under current normal pressure. A dead holder frees its slot at once; a live
   # holder is never reclaimed while its heartbeat is younger than its run
   # budget, because its liveness lock proves the slot is still owned. A
   # holder whose heartbeat is older than its run budget is hung: the first
@@ -98,6 +100,15 @@ Infra:
     # processes stop re-reading the queue every two seconds; any state change
     # resets the interval to poll_seconds.
     poll_seconds_max: 30
+    # A commit takes one turn: its passed check reserves the interactive slot for
+    # its own tests. A batch gate that waited overdue_seconds reserves the next
+    # gap between two commits and starts there above either ceiling and under
+    # high pressure, never under critical pressure. A reservation ends when it is
+    # used, when its process ends, or after turn_seconds. A waiting batch gate
+    # renews its own at every poll, so turn_seconds exceeds poll_seconds_max; a
+    # commit's turn is never renewed, so tests that do not start free it.
+    overdue_seconds: 900
+    turn_seconds: 120
     # Each route arms its budget only after it is admitted. Generation keeps a
     # 30 s reserve so its profile checkpoint survives a budget kill; check
     # derives its budget from the gates it runs, tests from tools.pytest. The
@@ -177,5 +188,9 @@ Infra:
       - id: callback:facade-components
         kind: callback
         callback: facade-components
+      - id: callback:production-usage
+        kind: callback
+        callback: production-usage
+        max_passes: 64
     rewire_directory: config/rewires
     campaigns: []

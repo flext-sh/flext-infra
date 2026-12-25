@@ -9,11 +9,9 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, infra, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraModelFieldContractImports:

@@ -78,17 +78,17 @@ class FlextInfraUtilitiesPythonModel:
         return facts
 
     @classmethod
-    def python_model_exports_source(cls, source: str) -> Sequence[str]:
-        """Return the names a source text publishes through its ``__all__``.
+    def python_model_exports_tree(cls, tree: ast.Module) -> Sequence[str]:
+        """Return the names a parsed module publishes through its ``__all__``.
 
-        This is the one reader of ``__all__`` for text that has no run, so the
-        literal forms, including the generated literal tuple, share it.
+        This is the one reader of ``__all__`` for a module that has no run, so
+        the literal forms, including the generated literal tuple, share it.
 
         Returns:
-            The declared names, empty when the text declares none.
+            The declared names, empty when the module declares none.
 
         """
-        facts = cls._python_model_facts(Path(), "", ast.parse(source))
+        facts = cls._python_model_facts(Path(), "", tree)
         return cls.python_model_exports(facts) or ()
 
     @classmethod
@@ -516,41 +516,6 @@ class FlextInfraUtilitiesPythonModel:
         """
         path = run.module_files.get(name)
         return None if path is None else cls.python_model_module_at(run, path, name)
-
-    @classmethod
-    def python_model_namespace_bases(
-        cls, run: p.Infra.PythonModelRun, name: str, owner: str
-    ) -> Sequence[str]:
-        """Return the base expressions of every class nested in a top-level class.
-
-        A facade composes its namespace mixins through the nested namespace
-        classes its body declares, which the module facts do not record.
-
-        Returns:
-            The unparsed base expressions in source order.
-
-        Raises:
-            TypeError: If the parsed module carries no module syntax tree.
-
-        """
-        project = run.source_project
-        parsed = project.get_pymodule(
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
-                project, run.module_files[name]
-            )
-        )
-        tree = parsed.get_ast()
-        if not isinstance(tree, ast.Module):
-            msg = f"parsed source carries no module syntax tree: {name}"
-            raise TypeError(msg)
-        return tuple(
-            ast.unparse(base)
-            for outer in tree.body
-            if isinstance(outer, ast.ClassDef) and outer.name == owner
-            for nested in ast.walk(outer)
-            if isinstance(nested, ast.ClassDef) and nested is not outer
-            for base in nested.bases
-        )
 
     @staticmethod
     def python_model_exports(

@@ -10,8 +10,9 @@ import ast
 import shutil
 import time
 from collections import deque
-from collections.abc import Callable, Mapping, MutableMapping
+from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
 from functools import lru_cache, partial
+from itertools import chain
 from os.path import commonpath
 from pathlib import Path
 from tempfile import TemporaryDirectory, gettempdir
@@ -20,7 +21,6 @@ from types import MappingProxyType
 from flext_cli import settings
 
 from flext_infra import c, config, m, p, r, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraStagedPackage:
@@ -349,7 +349,7 @@ class FlextInfraStagedPackage:
                 return result_type.from_failure(containing)
             workspace = containing.value
         # No broad catch: the first exception escapes with its traceback.
-        with u.Infra.facade_source_project(
+        with u.Infra.workspace_candidate_project(
             workspace,
             declared_files=options.declared_files,
             planned_sources=updates,
@@ -361,7 +361,7 @@ class FlextInfraStagedPackage:
                 )
             ),
             source_project=u.Infra.snapshot_engine(options.snapshot, workspace),
-        ) as (source_project, _):
+        ) as source_project:
             return cls._source_plan_project(
                 workspace,
                 updates,
@@ -679,12 +679,7 @@ class FlextInfraStagedPackage:
             return result_type.from_failure(elected)
         roots = elected.value
         roots.extend(cls._input_layouts(workspace, inputs, layouts))
-        roots.extend(
-            (layouts[name], False)
-            for _, name in u.family_discovery_candidates()
-            if name in layouts
-        )
-        for local, rewritten in roots:
+        for local, rewritten in chain(roots, cls._family_roots(layouts, selected)):
             if any(item.project_root == local.project_root for item in selected):
                 continue
             closure = cls._closure(
@@ -703,6 +698,27 @@ class FlextInfraStagedPackage:
             if path not in states:
                 states[path] = source_project.source_state(path, required=False)
         return result_type.ok((selected, states))
+
+    @staticmethod
+    def _family_roots(
+        layouts: Mapping[str, p.Infra.RopeProjectLayout],
+        selected: Sequence[p.Infra.RopeProjectLayout],
+    ) -> Iterator[tuple[p.Infra.RopeProjectLayout, bool]]:
+        """Elect the family providers the earlier roots left out.
+
+        Reading every installed distribution is the slowest step of a closure,
+        so it happens only while a layout is still unselected.
+
+        Yields:
+            Each unrewritten provider layout of the installed family.
+
+        """
+        elected = {item.project_root for item in selected}
+        if all(layout.project_root in elected for layout in layouts.values()):
+            return
+        for _, name in u.family_discovery_candidates():
+            if name in layouts:
+                yield layouts[name], False
 
     @staticmethod
     def _layout_imports(
@@ -1285,7 +1301,7 @@ class FlextInfraStagedPackage:
             return r[tuple[Path, ...]].from_failure(inside)
         if not inside.value.value:
             return r[tuple[Path, ...]].ok(())
-        context = FlextInfraWorkspaceDetector.resolution_context(workspace)
+        context = u.Infra.resolution_context(workspace)
         if context.failure:
             return r[tuple[Path, ...]].from_failure(context)
         inputs = u.Infra.load_codegen_inputs(context.value.runtime_root)

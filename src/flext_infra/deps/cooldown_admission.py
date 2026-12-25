@@ -9,8 +9,11 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from flext_infra import c, config, m, p, r, s, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.specifiers import SpecifierSet
+from packaging.utils import canonicalize_name
+
+from flext_infra import c, config, m, p, r, s, t, u
 
 
 class FlextInfraCooldownAdmission(s[bool]):
@@ -22,7 +25,9 @@ class FlextInfraCooldownAdmission(s[bool]):
     :meth:`admit` drops every refused upg-owned bound, so the native
     ``uv lock --upgrade`` picks the newest release the cooldown admits, and
     reports every other refused line, together with every consumer pin of a
-    FLEXT-managed tool, at once with its owner. After resolution,
+    FLEXT-managed tool, at once with its owner. Admission first binds every
+    line of a distribution the codegen toolchain overrides to the declared
+    direct reference (:meth:`bind_declared_overrides`). After resolution,
     :meth:`record_bounds` writes each upg-owned bound from the project's own
     ``uv.lock``, so an owned bound is always inside the window.
     """
@@ -33,13 +38,17 @@ class FlextInfraCooldownAdmission(s[bool]):
         request: p.Infra.WorkspaceRequest,
         runner: p.Cli.CommandRunner,
     ) -> p.Result[bool]:
-        """Release refused upg-owned bounds or report every other refusal.
+        """Bind declared overrides, then release or report cooldown refusals.
 
         Returns:
-            Success once every authored requirement is inside the window, else
-            one failure after every refusal is reported and nothing is written.
+            Success once every overridden line carries its declared reference
+            and every authored requirement is inside the window, else one
+            failure after every refusal is reported and no bound is released.
 
         """
+        bound = cls.bind_declared_overrides(request)
+        if bound.failure:
+            return bound
         located = cls._runtime_root(request).flat_map(
             lambda root: u.Infra.managed_mise_binary(c.Infra.UV, root).map(
                 lambda uv: (root, uv)
@@ -73,6 +82,93 @@ class FlextInfraCooldownAdmission(s[bool]):
                 "change each at its named owner before upg writes any lock",
             )
         return cls._published(plans, "released for the cooldown resolution")
+
+    @classmethod
+    def bind_declared_overrides(
+        cls,
+        request: p.Infra.WorkspaceRequest,
+    ) -> p.Result[bool]:
+        """Bind every governed requirement line to its declared UV override.
+
+        ``Infra.codegen.toolchain.uv_override_dependencies`` is the one source
+        of an overridden distribution, but only the generation phase of
+        ``make check`` projects it, and that phase runs on the environment the
+        previous lock installed. A consumer whose override still names an old
+        fork commit therefore resolves, installs and generates with that fork,
+        which may lack the API the upgraded generator calls. Upg binds each
+        ``[tool.uv] override-dependencies``, project, extra and group line of an
+        overridden distribution to the declared direct reference (extras and
+        marker kept) before the upgrading resolution, so one ``make upg``
+        locks and installs the declared fork.
+
+        Returns:
+            Success once every governed line carries the declared reference,
+            or the first configuration, read or write failure.
+
+        """
+        root = cls._runtime_root(request)
+        if root.failure:
+            return r[bool].from_failure(root)
+        plans: dict[Path, Mapping[str, str]] = {}
+        for project_root in u.Infra.governed_project_roots(root.value):
+            planned = cls._override_bindings(project_root)
+            if planned.failure:
+                return r[bool].from_failure(planned)
+            if planned.value:
+                plans[project_root / c.PYPROJECT_FILENAME] = planned.value
+        return cls._published(
+            plans, "bound to the declared UV override", constraints=False
+        )
+
+    @classmethod
+    def _override_bindings(cls, project_root: Path) -> p.Result[Mapping[str, str]]:
+        """Plan one project's requirement lines onto its declared overrides.
+
+        Returns:
+            The changed requirement lines, or the first read failure.
+
+        """
+        result = r[Mapping[str, str]]
+        inputs = u.Infra.load_codegen_inputs(project_root)
+        if inputs.failure:
+            return result.from_failure(inputs)
+        pyproject = project_root / c.PYPROJECT_FILENAME
+        payload = u.Cli.toml_read_json(pyproject)
+        if payload.failure:
+            return result.from_failure(payload)
+        tables = [
+            (u.Cli.toml_mapping_path(payload.value, path) or {}).get(key)
+            for path, key in cls._rewritable_arrays(payload.value, constraints=False)
+        ]
+        lines = [
+            line
+            for items in tables
+            for line in (items if isinstance(items, list) else [])
+            if isinstance(line, str)
+        ]
+        declared_lines = [
+            line
+            for line in inputs.value.spec.toolchain.uv_override_dependencies
+            if isinstance(line, str)
+        ]
+        try:
+            declared = {
+                canonicalize_name(override.name): override.url
+                for override in map(Requirement, declared_lines)
+                if override.url is not None
+            }
+            parsed_lines = [(line, Requirement(line)) for line in lines]
+        except InvalidRequirement as exc:
+            return result.fail(f"{pyproject}: invalid requirement: {exc}")
+        planned: dict[str, str] = {}
+        for line, parsed in parsed_lines:
+            reference = declared.get(canonicalize_name(parsed.name))
+            if reference is None or parsed.url == reference:
+                continue
+            parsed.url = reference
+            parsed.specifier = SpecifierSet()
+            planned[line] = str(parsed)
+        return result.ok(planned)
 
     @classmethod
     def _admit_project(
@@ -148,9 +244,9 @@ class FlextInfraCooldownAdmission(s[bool]):
             The runtime root, or the election failure.
 
         """
-        return FlextInfraWorkspaceDetector.resolution_context(
-            request.repository_root
-        ).map(lambda context: context.runtime_root)
+        return u.Infra.resolution_context(request.repository_root).map(
+            lambda context: context.runtime_root
+        )
 
     @classmethod
     def _locked_bounds(
@@ -393,9 +489,36 @@ class FlextInfraCooldownAdmission(s[bool]):
         return f"authored in {pyproject} [{section}]"
 
     @staticmethod
+    def _rewritable_arrays(
+        payload: t.JsonMapping,
+        *,
+        constraints: bool,
+    ) -> Sequence[tuple[tuple[str, ...], str]]:
+        """Return the requirement arrays a plan may rewrite.
+
+        Override binding passes ``constraints=False``: constraints carry
+        floors only and generation never binds them to a direct reference.
+
+        Returns:
+            ``(table path, key)`` pairs, ending with the UV override array.
+
+        """
+        return (
+            *(
+                (path, key)
+                for path, key in u.Infra.requirement_arrays(payload)
+                if constraints or key != c.Infra.UV_CONSTRAINT_DEPENDENCIES_KEY
+            ),
+            c.Infra.UV_OVERRIDE_DEPENDENCIES_ARRAY,
+        )
+
+    @classmethod
     def _published(
+        cls,
         plans: Mapping[Path, Mapping[str, str]],
         reason: str,
+        *,
+        constraints: bool = True,
     ) -> p.Result[bool]:
         """Rewrite each planned requirement line in place, one file at a time.
 
@@ -408,18 +531,31 @@ class FlextInfraCooldownAdmission(s[bool]):
             payload = u.Cli.toml_read_json(pyproject)
             if document.failure or payload.failure:
                 return r[bool].from_failure(document if document.failure else payload)
-            for path, key in u.Infra.requirement_arrays(payload.value):
+            for path, key in cls._rewritable_arrays(
+                payload.value, constraints=constraints
+            ):
                 items = (u.Cli.toml_mapping_path(payload.value, path) or {}).get(key)
                 if not isinstance(items, list) or not any(
                     item in rewrites for item in items if isinstance(item, str)
                 ):
                     continue
                 container = u.Cli.toml_table_path(document.value, path)
-                if container is None or not all(isinstance(i, str) for i in items):
+                if container is None:
                     return r[bool].fail(
-                        f"{pyproject}: [{'.'.join((*path, key))}] mixes include "
-                        "entries with an upg-owned requirement",
+                        f"{pyproject}: [{'.'.join(path)}] is not a TOML table",
                     )
+                if not all(isinstance(i, str) for i in items):
+                    # Include-group and scoped-override tables stay; only
+                    # requirement strings move.
+                    _ = u.Cli.toml_sync_value(
+                        container,
+                        key,
+                        [
+                            rewrites.get(item, item) if isinstance(item, str) else item
+                            for item in items
+                        ],
+                    )
+                    continue
                 _ = u.Cli.toml_sync_string_list(
                     container,
                     key,

@@ -6,20 +6,29 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from functools import partial
 from itertools import groupby, takewhile
 from keyword import iskeyword
 from pathlib import Path
 from typing import NamedTuple
 
-from flext_infra import c, config, p
+from rope.base import ast
+
+from flext_infra import c, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesDiscovery,
     FlextInfraUtilitiesGit,
     FlextInfraUtilitiesProjectDiscovery,
+)
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAnalysis,
+    FlextInfraUtilitiesRopeCorePyModule,
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeRefactors,
+    FlextInfraUtilitiesRopeRuntimeTypes,
 )
 
 
@@ -48,22 +57,17 @@ class FlextInfraUtilitiesDomainModules:
     ) -> DomainModuleSources:
         """Read the modules whose place the domain layout decides.
 
-        A generator owns the names of the tree it emits, so a declared
-        generated tree is never renamed here.
-
         Returns:
-            Absolute governed module paths outside the generated trees, with
-            the contracts that follow a model and the modules that cannot move.
+            Absolute governed module paths, with the contracts that follow a
+            model and the modules that cannot move.
 
         """
-        generated = frozenset(config.Infra.codegen.generated_sources)
         paths = tuple(
             root / target
             for target in FlextInfraUtilitiesProjectDiscovery.governed_scan_targets(
                 root, source_project=source_project
             )
             if target.endswith(c.Infra.EXT_PYTHON)
-            and generated.isdisjoint(Path(target).parts)
         )
         texts = {path: source_project.source_text(path) for path in paths}
         return cls.DomainModuleSources(
@@ -75,7 +79,7 @@ class FlextInfraUtilitiesDomainModules:
                 and text.startswith(c.Infra.AUTOGEN_MARKER)
                 and (model := cls._contract_model(path)) in texts
             ),
-            tuple(cls._anchored(root, texts)),
+            tuple(cls._anchored(source_project, root, texts)),
         )
 
     @staticmethod
@@ -105,49 +109,47 @@ class FlextInfraUtilitiesDomainModules:
 
     @classmethod
     def _anchored(
-        cls, root: Path, texts: Mapping[Path, str]
+        cls, project: p.Infra.RopeProject, root: Path, texts: Mapping[Path, str]
     ) -> Iterator[tuple[Path, str]]:
         """Find the modules whose meaning a move would change.
 
         A module that computes from its own location changes with it. A family
         read as an object stops answering for a part that leaves it: the import
-        repair names the class first (ADR-028 Decision 10).
+        repair names the class first (ADR-028 Decision 10). A private
+        package that holds another file cannot move whole.
 
         Yields:
-            The module with the reason it cannot move.
+            The module, package or file with the reason it cannot move.
 
         """
+        yield from cls._stranded(root, texts)
         location = {"__file__", "__package__", "__path__", "__spec__"}
         packages = {
-            path.parent.name: path.parent
+            FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+                path, project_root=root, source_project=project
+            ): path.parent
             for path in texts
             if path.name == c.Infra.INIT_PY and path.parent.name.startswith("_")
         }
-        # Parsing costs far more than reading: only a source that may match pays.
-        suspect = re.compile(
-            rf"\b(?:{'|'.join(sorted(location))})\b"
-            + (
-                rf"|\bimport\b[^\n(]*(?:\([^)]*)?\b(?:{'|'.join(sorted(packages))})\b"
-                if packages
-                else ""
-            )
-        )
+        # Only a module that spells one of the names can read it.
+        watched = (*location, *{package.name for package in packages.values()})
         for path, text in texts.items():
-            if suspect.search(text) is None:
+            if not any(name in text for name in watched):
                 continue
-            for node in ast.walk(ast.parse(text)):
+            module = cls._domain_source(project, path)
+            for node in ast.walk(module.get_ast()):
                 if isinstance(node, ast.Name) and node.id in location:
                     yield path, f"{path.name}:{node.lineno} reads {node.id}"
-                elif isinstance(node, ast.ImportFrom):
-                    for alias in node.names:
-                        package = packages.get(alias.name)
-                        if (
-                            package is not None
-                            and package.parent.name
-                            == (node.module or package.parent.name).rpartition(".")[2]
-                        ):
-                            place = f"{path.relative_to(root)}:{node.lineno}"
-                            yield package, f"{place} reads {alias.name} as an object"
+            for layout in module.get_source_binding_index().import_layouts():
+                provider = FlextInfraUtilitiesRopeAnalysis.import_provider(
+                    module, layout
+                )
+                for name, _alias, _span in layout.aliases:
+                    package = packages.get(f"{provider}.{name}" if provider else name)
+                    if package is not None:
+                        line = text.count("\n", 0, layout.region[0]) + 1
+                        place = f"{path.relative_to(root)}:{line}"
+                        yield package, f"{place} reads {package.name} as an object"
 
     @classmethod
     def domain_module_moves(cls, sources: DomainModuleSources) -> Mapping[Path, Path]:
@@ -169,14 +171,34 @@ class FlextInfraUtilitiesDomainModules:
         """
         return cls._domain_layout(sources)[1]
 
+    @staticmethod
+    def _stranded(root: Path, texts: Mapping[Path, str]) -> Iterator[tuple[Path, str]]:
+        """Find the files that a move leaves behind their private package.
+
+        A move takes the governed Python modules alone, while their code may
+        read data beside them.
+
+        Yields:
+            The file with the reason its package cannot move.
+
+        """
+        for path in FlextInfraUtilitiesGit.git_source_scope_paths(root) or ():
+            place = path.relative_to(root)
+            if (
+                path not in texts
+                and any(part.startswith("_") for part in place.parts[:-1])
+                and path.is_file()
+            ):
+                yield path, f"{place} is no governed Python source"
+
     @classmethod
     def domain_module_mentions(
         cls, project: p.Infra.RopeProject, root: Path, moves: Mapping[Path, Path]
     ) -> Mapping[Path, str]:
-        """Respell every moved module that a source or a setting names as text.
+        """Respell every moved module that a file of the project names as text.
 
-        A docstring, ``import_module`` and a configuration spell the module by
-        its dotted name or its path, which no import rewrite reaches.
+        A docstring, ``import_module``, a setting and a guide spell the module
+        by its dotted name or its path, which no import rewrite reaches.
 
         Returns:
             Each file that named a moved module, with the final names.
@@ -202,23 +224,269 @@ class FlextInfraUtilitiesDomainModules:
         if not names:
             return {}
         # After another path or name, the text may belong to another project.
+        pattern = re.compile(cls._mentioned(names))
+        return {
+            path: text
+            for path, source, regions in cls._texts(project, root, names)
+            if (
+                text := cls._rewritten(
+                    source, regions, pattern, lambda match: names[match[0]]
+                )
+            )
+            != source
+        }
+
+    @classmethod
+    def domain_module_publications(
+        cls, project: p.Infra.RopeProject, root: Path, moves: Mapping[Path, Path]
+    ) -> Mapping[tuple[str, str], str]:
+        """Read, before the moves, which packages publish what the modules declare.
+
+        A package publishes a module beside it too, under the module's own name.
+
+        Returns:
+            The package that holds each module at its final place, by the
+            package and the name through which a text may read it now.
+
+        """
+        published: dict[tuple[str, str], str] = {}
+        for source, target in moves.items():
+            if source.name == c.Infra.INIT_PY:
+                continue
+            exports = FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
+                cls._domain_source(project, source)
+            )
+            package = FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+                target, project_root=root
+            ).rpartition(".")[0]
+            parts = FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+                source, project_root=root, source_project=project
+            ).split(".")
+            published[".".join(parts[:-1]), parts[-1]] = package
+            for size in range(1, len(parts)):
+                holder = ".".join(parts[:size])
+                published |= {
+                    (holder, name): package
+                    for name in exports
+                    if cls._publishes(project, holder, name)
+                }
+        return published
+
+    @classmethod
+    def domain_export_mentions(
+        cls,
+        project: p.Infra.RopeProject,
+        root: Path,
+        published: Mapping[tuple[str, str], str],
+    ) -> tuple[Mapping[Path, str], tuple[tuple[Path, int, str], ...]]:
+        """Respell every text that reads a moved class through its old package.
+
+        ``package.Class``, ``package:Class`` and ``from package import Class``
+        name a class that the package stops publishing. The package of its
+        final module publishes it, unless the facade took the name over. A
+        module that changed its own name has no such spelling and is refused.
+
+        Returns:
+            Each file with the final names; and the place of each text that no
+            single package answers any more.
+
+        """
+        retired = {
+            (holder, name): package if cls._publishes(project, package, name) else ""
+            for (holder, name), package in published.items()
+            if not cls._publishes(project, holder, name)
+        }
+        if not retired:
+            return {}, ()
+        spellings = frozenset(retired)
+        holders = "|".join(
+            sorted({re.escape(holder) for holder, _name in spellings}, reverse=True)
+        )
         pattern = re.compile(
+            cls._mentioned(
+                holder + mark + name for holder, name in spellings for mark in ".:"
+            )
+            + rf"|\bfrom(?P<gap>[\s\\]+)(?P<holder>{holders})(?P<verb>[\s\\]+import\b)"
+        )
+        refused: list[tuple[Path, int, str]] = []
+
+        def final(path: Path, match: re.Match[str]) -> str:
+            """Name the final package of one spelling, or record its place.
+
+            Returns:
+                The spelling through the package that publishes the name now.
+
+            """
+            holder = match["holder"]
+            if holder is None:
+                holder, mark, name = re.split(r"([.:])(?=\w+$)", match[0])
+                names: tuple[str, ...] = (name,)
+                before, after = "", mark + name
+            else:
+                names = cls._quoted_import_names(match.string[match.end() :])
+                before, after = f"from{match['gap']}", match["verb"]
+            stated = [name for name in names if (holder, name) in retired]
+            if not stated:
+                return match[0]
+            # A word that no package publishes is prose after the statement.
+            packages = {
+                retired.get((holder, name), "")
+                for name in names
+                if name in stated or cls._publishes(project, holder, name)
+            }
+            package = packages.pop()
+            if package and not packages:
+                return before + package + after
+            refused.append((
+                path,
+                match.string.count("\n", 0, match.start()) + 1,
+                f"names {stated[0]} through {holder}, which stops publishing it",
+            ))
+            return match[0]
+
+        texts = {
+            path: text
+            for path, source, regions in cls._texts(
+                project, root, {name for _holder, name in spellings}
+            )
+            if (text := cls._rewritten(source, regions, pattern, partial(final, path)))
+            != source
+        }
+        return texts, tuple(sorted(refused))
+
+    @staticmethod
+    def _quoted_import_names(text: str) -> tuple[str, ...]:
+        """Read the names of an import statement that a text spells.
+
+        The text may hold the statement as code, or escaped inside a literal: a
+        comment and a continued line stand between two names in both forms.
+
+        Returns:
+            The imported names, up to the first word outside the statement.
+
+        """
+        joined = re.sub(r"\\{1,8}\r?\n|\\{3}n", " ", text)
+        lines = re.sub(r"\\{1,8}n", "\n", joined)
+        body = re.sub(r"#[^\n]*", "", lines).lstrip(" \t")
+        body = (
+            body[1:].partition(")")[0]
+            if body.startswith("(")
+            else body.partition("\n")[0]
+        )
+        names: list[str] = []
+        for part in body.split(","):
+            item = re.match(r"\s*(\w+)(?:\s+as\s+\w+)?\s*", part)
+            if item is None:
+                break
+            names.append(item[1])
+            if item.end() != len(part):
+                break
+        return tuple(names)
+
+    @staticmethod
+    def _mentioned(names: Iterable[str]) -> str:
+        """Match any of the names as a whole, never after another path or name.
+
+        Returns:
+            The pattern, the longest name first.
+
+        """
+        return (
             r"(?:(?<![\w./-])|(?<=(?<![\w./-])\./))(?:"
             + "|".join(map(re.escape, sorted(names, key=len, reverse=True)))
             + r")(?!\w)"
         )
+
+    @staticmethod
+    def _texts(
+        project: p.Infra.RopeProject, root: Path, names: Iterable[str]
+    ) -> Iterator[tuple[Path, str, tuple[tuple[int, int], ...]]]:
+        """Read every file of the project that spells one of the names as text.
+
+        Rope rewrites the code of a module, so only its literals and comments
+        are text; any other file is text as a whole.
+
+        Yields:
+            Each file with its source and the regions that hold text.
+
+        """
+        spelled = tuple(name.encode(c.DEFAULT_ENCODING) for name in names)
         files = {Path(resource.real_path) for resource in project.get_python_files()}
         files |= {
             path
             for path in FlextInfraUtilitiesGit.git_source_scope_paths(root) or ()
-            if path.suffix in c.Infra.CONFIGURATION_SUFFIXES and path.is_file()
+            # Rope already lists the modules, moved ones at their planned place.
+            if path.suffix != c.Infra.EXT_PYTHON and path.is_file()
         }
-        texts = {path: project.source_text(path) for path in sorted(files)}
-        return {
-            path: pattern.sub(lambda match: names[match[0]], text)
-            for path, text in texts.items()
-            if pattern.search(text)
-        }
+        for path in sorted(files):
+            content = project.source_bytes(path)
+            # Git calls a file with a NUL byte binary: it names no module.
+            if b"\0" in content or not any(name in content for name in spelled):
+                continue
+            source = project.source_text(path)
+            yield (
+                path,
+                source,
+                tuple(
+                    (first, last)
+                    for first, last, _groups in (
+                        FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(source)
+                    )
+                )
+                if path.suffix == c.Infra.EXT_PYTHON
+                else ((0, len(source)),),
+            )
+
+    @staticmethod
+    def _rewritten(
+        source: str,
+        regions: Sequence[tuple[int, int]],
+        pattern: re.Pattern[str],
+        replacement: Callable[[re.Match[str]], str],
+    ) -> str:
+        """Replace every match that lies in a text region of one source.
+
+        Returns:
+            The source, whose code stays as it was.
+
+        """
+        updated = source
+        for match in reversed(tuple(pattern.finditer(source))):
+            first, last = match.span()
+            if any(start <= first and last <= end for start, end in regions):
+                updated = updated[:first] + replacement(match) + updated[last:]
+        return updated
+
+    @staticmethod
+    def _domain_source(
+        project: p.Infra.RopeProject, path: Path
+    ) -> p.Infra.RopeSourceModule:
+        """Read one module through the bound source view.
+
+        Returns:
+            The native source module.
+
+        """
+        return FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            project.get_pymodule(
+                FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
+            )
+        )
+
+    @staticmethod
+    def _publishes(project: p.Infra.RopeProject, package: str, name: str) -> bool:
+        """Whether a package of the bound source view publishes a name.
+
+        Returns:
+            True when the package exists and binds the name.
+
+        """
+        folder = project.find_module(package)
+        return folder is not None and name in (
+            FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+                project, folder
+            ).get_attributes()
+        )
 
     @classmethod
     def _domain_layout(
@@ -308,7 +576,7 @@ class FlextInfraUtilitiesDomainModules:
                 )
                 reason = (
                     anchored.get(directory)
-                    or next(filter(None, map(anchored.get, targets)), "")
+                    or cls._anchor(targets, anchored)
                     or (f"{facade.name} is a contract" if facade in contracts else "")
                     or cls._refusal(domain, targets, present | contracts)
                 )
@@ -325,6 +593,25 @@ class FlextInfraUtilitiesDomainModules:
             for package in packages.keys() & set(place.parents):
                 moves[path] = packages[package] / place.relative_to(package)
         return moves
+
+    @staticmethod
+    def _anchor(sources: Iterable[Path], anchored: Mapping[Path, str]) -> str:
+        """Find what pins a module or the private package that goes with it.
+
+        Returns:
+            The first reason, or an empty text when everything may move.
+
+        """
+        return next(
+            (
+                reason
+                for source in sources
+                for path, reason in anchored.items()
+                if path == source
+                or source.with_name(f"_{source.stem}") in {path, *path.parents}
+            ),
+            "",
+        )
 
     @classmethod
     def _directory_domains(

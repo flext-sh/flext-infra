@@ -8,11 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.docs import FlextInfraDocGenerator
-from tests import m, p, tm, u
+from tests import FlextInfraDocGenerator, FlextInfraTestRunner, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _DOCS_CONSUMER_SOURCE = r"""sys.path.insert(0, sys.argv[1])
 from flext_infra.docs import FlextInfraDocGenerator

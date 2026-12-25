@@ -239,7 +239,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             )
             if completed.failure:
                 return completed
-        return forge.release_forge_publish(ctx.repository_root, ctx.tag)
+        return forge.release_forge_publish(ctx.repository_root, ctx.tag, identity.id)
 
     @classmethod
     def _github_complete_draft(
@@ -256,7 +256,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             Success only when the draft holds every attested asset, verified.
 
         """
-        uploaded = forge.release_forge_upload(ctx.repository_root, ctx.tag, missing)
+        uploaded = forge.release_forge_upload(ctx.repository_root, release_id, missing)
         if uploaded.failure:
             return uploaded
         remaining = cls._github_missing_assets(ctx, forge, release_id, artifacts)
@@ -365,7 +365,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             return r[bool].fail(f"remote release asset is not uploaded: {asset.name}")
         digest = asset.digest
         if digest is None:
-            downloaded = cls._downloaded_asset_digest(ctx, forge, asset.name)
+            downloaded = cls._downloaded_asset_digest(ctx, forge, asset)
             if downloaded.failure:
                 return r[bool].from_failure(downloaded)
             digest = f"sha256:{downloaded.value}"
@@ -379,7 +379,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
     def _downloaded_asset_digest(
         ctx: p.Infra.ReleasePhaseDispatchConfig,
         forge: p.Infra.ReleaseForge,
-        name: str,
+        asset: p.Infra.GithubReleaseAsset,
     ) -> p.Result[str]:
         """Hash downloaded bytes when GitHub provides no native digest.
 
@@ -396,15 +396,14 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
                 destination = Path(temporary) / "asset"
                 downloaded = forge.release_forge_download(
                     ctx.repository_root,
-                    ctx.tag,
-                    name,
+                    asset.id,
                     destination,
                 )
                 if downloaded.failure:
                     return r[str].from_failure(downloaded)
                 return r[str].ok(u.Cli.sha256_file(destination))
         except OSError as exc:
-            return r[str].fail_op(f"hash remote release asset {name}", exc)
+            return r[str].fail_op(f"hash remote release asset {asset.name}", exc)
 
     def _index_upload(
         self,

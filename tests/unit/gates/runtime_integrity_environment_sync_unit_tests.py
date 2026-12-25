@@ -10,10 +10,17 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import ClassVar, override
 
-import flext_infra
-from flext_infra import r, u as infra_u
-from flext_infra.gates import FlextInfraGatesRuntimeIntegrity
-from tests import c, m, p, tm, u
+from flext_infra import u as infra_u
+from tests import (
+    FlextInfraGatesRuntimeIntegrity,
+    FlextInfraTestRunner,
+    c,
+    m,
+    p,
+    r,
+    tm,
+    u,
+)
 
 _NATIVE = "error: The environment is outdated"
 _REMEDY = "make setup"
@@ -47,7 +54,7 @@ class TestsFlextInfraRuntimeIntegrityEnvironmentSyncUnit:
     """The remedy names ``make setup`` only for the native outdated exit."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("return_code", "timed_out", "signal", "remedied"),
         [
             (1, False, None, True),
@@ -95,7 +102,7 @@ class TestsFlextInfraRuntimeIntegrityEnvironmentSyncUnit:
         tm.that(_REMEDY in message, eq=remedied)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("gitmodules", "all_packages"),
         [
             (None, False),

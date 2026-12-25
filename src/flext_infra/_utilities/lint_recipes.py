@@ -16,6 +16,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import io
 import re
 import textwrap
@@ -1087,7 +1088,7 @@ class FlextInfraUtilitiesLintRecipes(
     @staticmethod
     def _raised_names(
         raised: t.Infra.AstRaiseStatement,
-        parents: Mapping[int, t.Infra.RopeAstNode],
+        parents: Mapping[int, p.Infra.RopeAstNode],
     ) -> frozenset[str]:
         """Return the exception names one ``raise`` statement raises.
 
@@ -1108,7 +1109,7 @@ class FlextInfraUtilitiesLintRecipes(
                     ".", maxsplit=1
                 )[-1]
             })
-        node: t.Infra.RopeAstNode = raised
+        node: p.Infra.RopeAstNode = raised
         while (parent := parents.get(id(node))) is not None:
             if (
                 isinstance(parent, FlextInfraUtilitiesRopeAnalysis.Tree.ExceptHandler)
@@ -1135,7 +1136,7 @@ class FlextInfraUtilitiesLintRecipes(
         cls,
         function: t.Infra.AstFunctionDefinition,
         raised: t.Infra.AstRaiseStatement,
-        parents: Mapping[int, t.Infra.RopeAstNode],
+        parents: Mapping[int, p.Infra.RopeAstNode],
     ) -> str:
         """Return the clause under which one ``raise`` statement runs.
 
@@ -1175,7 +1176,7 @@ class FlextInfraUtilitiesLintRecipes(
             )
             if stated:
                 return f"if {stated}"
-        node: t.Infra.RopeAstNode = raised
+        node: p.Infra.RopeAstNode = raised
         while (parent := parents.get(id(node))) is not None and parent is not function:
             if isinstance(parent, FlextInfraUtilitiesRopeAnalysis.Tree.If):
                 test = FlextInfraUtilitiesRopeAnalysis.Tree.unparse(parent.test)
@@ -1292,79 +1293,6 @@ class FlextInfraUtilitiesLintRecipes(
             inner = f"{inner}\n\n" + "\n\n".join(appended)
         return f'{prefix}"""{inner}\n{indent}"""'
 
-    @staticmethod
-    def _notice_span(inner: str, path: Path) -> tuple[int, int, str]:
-        """Locate the notice paragraph span and the text that follows it.
-
-        The notice paragraph starts at the line the declared notice pattern
-        (``settings.ruff.lint.flake8-copyright.notice-rgx``) matches and runs to the
-        next blank line.
-
-        Returns:
-            The resulting ``(first, last, after)`` notice span.
-
-        Raises:
-            ValueError: If module docstring carries no copyright notice.
-
-        """
-        found = re.search(
-            FlextInfraUtilitiesProjectManagedArtifacts.native_tool_setting(
-                config.Infra.tooling, "ruff.lint.flake8-copyright", "notice-rgx", str
-            ),
-            inner,
-        )
-        if found is None:
-            msg = f"{path}: module docstring carries no copyright notice"
-            raise ValueError(msg)
-        first = inner.rfind("\n", 0, found.start()) + 1
-        blank = inner.find("\n\n", found.end())
-        last = len(inner) if blank < 0 else blank
-        return first, last, inner[last:].strip("\n")
-
-    @classmethod
-    def notice_last(cls, source: str, *, path: Path) -> str:
-        """Return ``source`` with its docstring notice paragraph as the last text.
-
-        The notice paragraph starts at the line the declared notice pattern
-        (``settings.ruff.lint.flake8-copyright.notice-rgx``) matches and runs to the
-        next blank line; the other paragraphs keep their order. ``path`` names
-        the module in every refusal.
-
-        Returns:
-            The rewritten source; ``source`` itself when the notice already
-            closes the docstring.
-
-        Raises:
-            ValueError: If the module has no docstring or its docstring
-                carries no notice.
-
-        """
-        docstring = cls._docstring_expr(
-            FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
-                source, filename=str(path)
-            )
-        )
-        if docstring is None:
-            msg = f"{path}: module has no docstring carrying a notice"
-            raise ValueError(msg)
-        start, end, raw = cls._literal(
-            source.splitlines(keepends=True),
-            docstring,
-            path,
-        )
-        prefix, inner = cls._split_literal(raw)
-        first, last, after = cls._notice_span(inner, path)
-        if not after.strip():
-            return source
-        before = inner[:first].rstrip("\n")
-        text = f"{before}\n\n{after}" if before.strip() else after
-        updated = cls._with_notice(f'{prefix}"""{text}"""', inner[first:last].strip())
-        rewritten = f"{source[:start]}{updated}{source[end:]}"
-        FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
-            rewritten, filename=str(path)
-        )
-        return rewritten
-
     @classmethod
     def _with_notice(cls, raw: str, notice: str) -> str:
         """Return the module docstring with the notice as its last lines.
@@ -1410,7 +1338,8 @@ class FlextInfraUtilitiesLintRecipes(
         implicit concatenation, inside its enclosing brackets or inside new
         parentheses; a long full-line comment is reflowed at the same indent,
         and a trailing comment on an otherwise fitting code line moves to its
-        own line at the same indent. Directives that bind to their line
+        own line at the same indent. An annotated name is parenthesized, so
+        the formatter can put it on its own line. Directives that bind to their line
         (``type:``, ``noqa``, ``fmt:``, ``ruff:``, ``pylint:``, ``isort:``)
         keep their position. The parser folds implicit
         concatenation and drops comments, so the repaired module's AST must
@@ -1430,9 +1359,8 @@ class FlextInfraUtilitiesLintRecipes(
                 a structured comment block.
 
         """
-        before = FlextInfraUtilitiesRopeAnalysis.Tree.dump(
-            FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
-        )
+        tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
+        before = FlextInfraUtilitiesRopeAnalysis.Tree.dump(tree)
         blocks = cls.script_metadata_blocks(source)
         structured = {
             number
@@ -1457,6 +1385,7 @@ class FlextInfraUtilitiesLintRecipes(
                     limit,
                 )
                 or cls._line_wrap_literal(line, number, tokens, limit)
+                or cls.line_wrap_annotation(line, number, tree)
             )
             if replacement is not None:
                 lines[number - 1] = replacement
@@ -1475,6 +1404,42 @@ class FlextInfraUtilitiesLintRecipes(
             msg = "line wrap changed a structured comment block"
             raise ValueError(msg)
         return repaired
+
+    @staticmethod
+    def line_wrap_annotation(line: str, number: int, tree: ast.Module) -> str | None:
+        """Parenthesize an annotation the formatter has no point to split.
+
+        Returns:
+            The annotation, the value of a named mapping key, or the first
+            operand the formatter left alone on the line, inside parentheses;
+            ``None`` when the line holds anything else.
+
+        """
+        match = re.fullmatch(r"([ \t]*)(\w+): ([\w.\[\], |]+?)(,?)(\r?\n?)", line)
+        if match is None:
+            return None
+        indent, name, annotation, comma, ending = match.groups()
+        first, last = (len(line[:end].encode()) for end in match.span(3))
+        expressions = (
+            expression
+            for node in ast.walk(tree)
+            for expression in (
+                node.values
+                if isinstance(node, ast.Dict)
+                else (node.annotation,)
+                if isinstance(node, (ast.arg, ast.AnnAssign))
+                else ()
+            )
+            if expression is not None
+        )
+        if (number, first, number, last) not in {
+            (item.lineno, item.col_offset, item.end_lineno, item.end_col_offset)
+            for expression in expressions
+            for item in ast.walk(expression)
+            if isinstance(item, ast.expr)
+        }:
+            return None
+        return f"{indent}{name}: (\n{indent}    {annotation}\n{indent}){comma}{ending}"
 
     @staticmethod
     def _line_wrap_trailing_comment(

@@ -8,10 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitRefsSemantics:
@@ -25,8 +24,9 @@ class TestsFlextInfraGitRefsSemantics:
         request = m.Infra.GitPushRequest(repo_root=tmp_path, branch="fixture-publish")
         tm.that(
             tuple(request.model_dump()),
-            eq=("repo_root", "remote", "branch", "source"),
+            eq=("repo_root", "no_verify", "remote", "branch", "source"),
         )
+        tm.that(request.no_verify, eq=False)
         schema = m.Infra.GitPushRequest.model_json_schema()
         repo_schema = m.Infra.GitRepoRequest.model_json_schema()
         tm.that(
@@ -36,9 +36,7 @@ class TestsFlextInfraGitRefsSemantics:
         tm.that(schema["required"], has="repo_root")
         restored = type(request).model_validate_json(request.model_dump_json())
         tm.that(restored, eq=request)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            m.ValidationError, match="repo_root"
-        ):
+        with FlextInfraTestRunner.nodes.raises(m.ValidationError, match="repo_root"):
             m.Infra.GitPushRequest.model_validate({"branch": request.branch})
 
     @staticmethod

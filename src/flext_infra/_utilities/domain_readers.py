@@ -6,10 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence, Set as AbstractSet
 from pathlib import Path
+from typing import ClassVar, NamedTuple
+
+from rope.base import ast
 
 from flext_infra import c, m, p
 from flext_infra._utilities import (
@@ -37,6 +39,59 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
     reads the facade from the lazy package that publishes it. A site whose
     facade cannot replace the part is refused with its reason, never skipped.
     """
+
+    # A private member that some code reads from an object it was handed. A class
+    # by its name, or a receiver, is resolved where it stands.
+    _HANDED_READ: ClassVar[re.Pattern[str]] = re.compile(
+        r"""(?<![\w.])(?!(?:cls|self|[A-Z]\w*)\.)\w+\.(_[A-Za-z]\w*)"""
+        r"""|[.)\]]\w*\.(_[A-Za-z]\w*)"""
+        rf"""|attr\({FlextInfraUtilitiesFacadeInheritedBases.FIRST_ARGUMENT},"""
+        r"""\s*["'](_[A-Za-z]\w*)["']"""
+    )
+
+    class DomainLineages(NamedTuple):
+        """How Python resolves the members of every class of one source view.
+
+        A class is its module path, or none outside a source, with its full
+        name. ``orders`` pairs each project class with its declaration line and
+        its ancestors, itself first; Python refuses a class without any.
+        ``relays`` holds the names a class reads through ``super()``, an empty
+        one when it may read any.
+        ``reads`` lists what each project class reads through its own receiver.
+        ``handed`` holds the private names that code reads from any other object.
+        """
+
+        orders: Mapping[
+            tuple[Path | None, str], tuple[int, tuple[tuple[Path | None, str], ...]]
+        ]
+        members: Mapping[tuple[Path | None, str], frozenset[str]]
+        relays: Mapping[tuple[Path | None, str], frozenset[str]]
+        reads: Mapping[tuple[Path | None, str], frozenset[str]]
+        handed: AbstractSet[str]
+
+        def first(
+            self, order: Iterable[tuple[Path | None, str]], member: str
+        ) -> tuple[Path | None, str] | None:
+            """Elect the class of one order that answers for a member.
+
+            Returns:
+                The first class that declares it.
+
+            """
+            return next((base for base in order if member in self.members[base]), None)
+
+        def answers(
+            self, item: tuple[Path | None, str], member: str
+        ) -> tuple[Path | None, str] | None:
+            """Elect the class that answers for one member.
+
+            Returns:
+                The first class of the order that declares it.
+
+            """
+            if member in self.members.get(item, ()):
+                return item
+            return self.first(self.orders.get(item, (0, ()))[1], member)
 
     @classmethod
     def domain_reader_projection(
@@ -68,6 +123,466 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         )
 
     @classmethod
+    def domain_lineages(cls, project: p.Infra.RopeProject) -> DomainLineages:
+        """Read the member resolution of every class in the bound source view.
+
+        Returns:
+            The orders of the project classes and the members of their ancestors.
+
+        """
+        orders: dict[
+            tuple[Path | None, str], tuple[int, tuple[tuple[Path | None, str], ...]]
+        ] = {}
+        ancestors: dict[tuple[Path | None, str], p.Infra.RopePyObject] = {}
+        reads: dict[tuple[Path | None, str], frozenset[str]] = {}
+        handed: set[str] = set()
+        for resource in project.get_python_files():
+            path = Path(resource.real_path)
+            text = project.source_text(path)
+            for names in cls._HANDED_READ.findall(text):
+                handed.update(filter(None, names))
+            if "class " not in text:
+                continue
+            for scope in cls._class_scopes(
+                cls._reader_module(project, path).get_scope()
+            ):
+                owner = scope.pyobject
+                if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
+                    continue
+                order = tuple(
+                    (cls._lineage_name(ancestor), ancestor)
+                    for ancestor in owner.get_consistent_mro() or ()
+                )
+                orders[cls._lineage_name(owner)] = (
+                    scope.get_start(),
+                    tuple(name for name, _ancestor in order),
+                )
+                reads[cls._lineage_name(owner)] = cls._receiver_reads(owner)
+                for name, ancestor in order:
+                    ancestors.setdefault(name, ancestor)
+        return cls.DomainLineages(
+            orders,
+            {name: cls._lineage_members(owner) for name, owner in ancestors.items()},
+            {name: cls._lineage_relays(owner) for name, owner in ancestors.items()},
+            reads,
+            handed,
+        )
+
+    @staticmethod
+    def operation_calls(
+        actual: tuple[Path | None, str], expected: tuple[Path | None, str]
+    ) -> bool:
+        """Whether one class holds the generated calls to another.
+
+        Returns:
+            True for the class a subfacade declares for that part of its domain.
+
+        """
+        facade, part = actual[0], expected[0]
+        return (
+            facade is not None
+            and part is not None
+            and actual[1] == f"_{expected[1]}"
+            and part.is_relative_to(facade.with_name(f"_{facade.stem}"))
+        )
+
+    @classmethod
+    def ignored_overrides(
+        cls, lineages: DomainLineages
+    ) -> Iterator[tuple[Path, int, str]]:
+        """Find the overrides that the generated calls of a base never reach.
+
+        A called part reads members from its own order. An heir of the subfacade
+        that overrides one of them changes nothing, whenever it was written. So
+        does another heir of the part, or what stands before the part in its order,
+        where the calls answer first. Any other class beside the subfacade only
+        shares the name, and overrides nothing.
+
+        Yields:
+            The module and line of each heir, with the part and the member.
+
+        """
+        calls: Mapping[tuple[Path | None, str], tuple[Path | None, str]] = {
+            (folder.with_name(f"{folder.name.removeprefix('_')}.py"), f"_{part[1]}"): (
+                part
+            )
+            for part in lineages.orders
+            if part[0] is not None
+            for folder in part[0].parents
+            if folder.name.startswith("_")
+        }
+        for (path, name), (line, order) in lineages.orders.items():
+            if path is None:
+                continue
+            for base in filter(calls.__contains__, order):
+                part = calls[base]
+                answers = any(
+                    lineages.first(order, name) == base
+                    for name in lineages.members[base]
+                    if not name.startswith("_")
+                )
+                for member in cls._part_reads(lineages, part):
+                    found = lineages.first(order, member)
+                    if found is None or found not in lineages.orders:
+                        continue
+                    beside = (
+                        lineages.orders[heir][1]
+                        for heir in order
+                        if answers and heir in lineages.orders
+                    )
+                    if base not in lineages.orders[found][1][1:] and (
+                        found == lineages.first(lineages.orders[part][1], member)
+                        or not any(
+                            part in mro[1:]
+                            and base not in mro
+                            and lineages.first(mro, member) == found
+                            for mro in beside
+                        )
+                    ):
+                        continue
+                    reason = f"{part[1]} never sees the {member!r} of {found[1]}"
+                    yield path, line, f"{name}: {reason}"
+
+    @classmethod
+    def _part_reads(
+        cls, lineages: DomainLineages, part: tuple[Path | None, str]
+    ) -> Sequence[str]:
+        """List what one part reads through its receiver.
+
+        Returns:
+            The members in name order; every member when it uses the class itself.
+
+        """
+        reads = lineages.reads.get(part, frozenset())
+        if cls._WHOLE_RECEIVER in reads:
+            reads = frozenset(
+                member
+                for ancestor in lineages.orders.get(part, (0, ()))[1]
+                for member in lineages.members[ancestor]
+            )
+        return sorted(reads)
+
+    @staticmethod
+    def _lineage_name(owner: p.Infra.RopePyObject) -> tuple[Path | None, str]:
+        """Name one class by its module and its full name inside it.
+
+        Returns:
+            The identity of the class, without a path outside a Python source;
+            without a name either when Rope resolved no class for the base.
+
+        """
+        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
+            named = FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(owner)
+            return None, owner.get_name() if named else ""
+        names: list[str] = []
+        scope: p.Infra.RopeScope | None = owner.get_scope()
+        while scope is not None and scope.parent is not None:
+            names.append(scope.pyobject.get_name())
+            scope = scope.parent
+        resource = owner.get_module().get_resource()
+        return (
+            None if resource is None else Path(resource.real_path),
+            ".".join(reversed(names)),
+        )
+
+    @staticmethod
+    def _lineage_members(owner: p.Infra.RopePyObject) -> frozenset[str]:
+        """Read the names one class declares itself.
+
+        Returns:
+            Its own members. ``__slots__`` and the private names that Python
+            mangles, such as ``__cache``, belong to each class alone.
+
+        """
+        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
+            return frozenset()
+        return frozenset(
+            name
+            for name in owner.get_scope().get_defined_names()
+            if name != "__slots__"
+            and (not name.startswith("__") or name.endswith("__"))
+        )
+
+    @staticmethod
+    def _reads_super(node: ast.AST) -> bool:
+        """Whether an expression is the name ``super``.
+
+        Returns:
+            True for that name alone.
+
+        """
+        return isinstance(node, ast.Name) and node.id == "super"
+
+    @classmethod
+    def _lineage_relays(cls, owner: p.Infra.RopePyObject) -> frozenset[str]:
+        """Read the names one class asks from the next class of the order.
+
+        Returns:
+            Each ``super().name``, and an empty name when ``super`` is used in
+            any other way; a nested class answers for itself.
+
+        """
+        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
+            return frozenset()
+        if "super" not in owner.get_module().source_code:
+            return frozenset()
+        names: set[str] = set()
+        pending = list(ast.iter_child_nodes(owner.get_ast()))
+        while pending:
+            node = pending.pop()
+            if isinstance(node, ast.ClassDef):
+                continue
+            if (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Call)
+                and cls._reads_super(node.value.func)
+            ):
+                names.add(node.attr)
+                pending.extend(node.value.args)
+                continue
+            if cls._reads_super(node):
+                names.add("")
+            pending.extend(ast.iter_child_nodes(node))
+        return frozenset(names)
+
+    @classmethod
+    def domain_lineage_changes(
+        cls,
+        before: DomainLineages,
+        after: DomainLineages,
+        places: Mapping[Path, Path],
+    ) -> Iterator[tuple[Path, int, str]]:
+        """Find the classes the layout broke or gave another member.
+
+        A member may follow the class that declared it to another module or to
+        another name, and a retired forwarder answers from the part it called.
+        Every heir, and every ``super()`` call in its order, must reach that
+        same declaration.
+
+        Yields:
+            The authored module and line of each class, with what changed.
+
+        """
+        renamed = cls._lineage_renames(before, after, places)
+        for (path, name), (line, order) in before.orders.items():
+            owner = renamed[path, name]
+            if path is None or not order or owner not in after.orders:
+                continue
+            settled = after.orders[owner][1]
+            if not settled:
+                yield path, line, f"{name} would have no valid base order"
+                continue
+            if settled == tuple(renamed.get(base, base) for base in order):
+                continue
+            reads = cls._lineage_changed_reads(
+                (before, order), (after, settled), renamed
+            )
+            for member, actual, former in reads:
+                change = (
+                    f"would read {member!r} from {actual[1]} instead of {former[1]}"
+                )
+                yield path, line, change
+                break
+            else:
+                called = frozenset(
+                    base for base in order if renamed.get(base, base) not in settled
+                )
+                for reason in cls._lost_overrides(before, order, called):
+                    yield path, line, reason
+
+    @classmethod
+    def _lineage_changed_reads(
+        cls,
+        before: tuple[DomainLineages, tuple[tuple[Path | None, str], ...]],
+        after: tuple[DomainLineages, tuple[tuple[Path | None, str], ...]],
+        renamed: Mapping[tuple[Path | None, str], tuple[Path | None, str]],
+    ) -> Iterator[tuple[str, tuple[Path | None, str], tuple[Path | None, str]]]:
+        """Find the reads that one changed order answers from another class.
+
+        A subfacade calls the public operations of its parts. What a part keeps
+        to itself is missed only by a class that reads it, or by the code to which
+        a class hands itself over.
+
+        Yields:
+            The member, with the class that would answer it and the former one.
+
+        """
+        nobody = (None, "no class")
+        lineages, settled = after
+        read = frozenset[str]().union(
+            *(lineages.reads.get(base, ()) for base in settled)
+        )
+        opaque = cls._WHOLE_RECEIVER in read
+        for members, old, new in cls._lineage_reads(before, settled, renamed):
+            for member in sorted(members):
+                source = before[0].first(old, member)
+                actual = lineages.first(new, member)
+                expected = source and lineages.answers(
+                    renamed.get(source, source), member
+                )
+                unread = (
+                    new == settled
+                    and member.startswith("_")
+                    and not (opaque and member in lineages.handed)
+                    and member not in read
+                )
+                if (
+                    actual is None
+                    and (
+                        source is None
+                        or unread
+                        or cls._instance_state(before[0], settled[0], source)
+                    )
+                ) or cls._still_declares(lineages, member, actual, expected):
+                    continue
+                yield member, actual or nobody, source or nobody
+
+    @staticmethod
+    def _instance_state(
+        lineages: DomainLineages,
+        heir: tuple[Path | None, str],
+        source: tuple[Path | None, str],
+    ) -> bool:
+        """Whether a utility namespace only loses what an instance would hold.
+
+        A namespace is never instantiated: it publishes a class that keeps state
+        under its name, and does not inherit it. Any other heir may build one.
+
+        Returns:
+            True for a utility heir of a class that declares its constructor.
+
+        """
+        family = FlextInfraUtilitiesCodegenNamespace.facade_families()[
+            c.Infra.FacadeFamily.U
+        ]
+        path = heir[0]
+        return (
+            path is not None
+            and (path.stem == family.module or family.directory in path.parts)
+            and "__init__" in lineages.members[source]
+        )
+
+    @staticmethod
+    def _lineage_reads(
+        before: tuple[DomainLineages, tuple[tuple[Path | None, str], ...]],
+        settled: tuple[tuple[Path | None, str], ...],
+        renamed: Mapping[tuple[Path | None, str], tuple[Path | None, str]],
+    ) -> Iterator[
+        tuple[
+            frozenset[str],
+            tuple[tuple[Path | None, str], ...],
+            tuple[tuple[Path | None, str], ...],
+        ]
+    ]:
+        """Find every place of one order where a read of a member starts.
+
+        The heir reads each member from the start of its order. A class that
+        calls ``super()`` reads from the class after itself, which an override
+        in front of it does not show.
+
+        Yields:
+            The members read there, with the rest of the former and new order.
+
+        """
+        lineages, order = before
+        declared = frozenset(item for base in order for item in lineages.members[base])
+        yield declared, order, settled
+        for position, base in enumerate(order, 1):
+            place = renamed.get(base, base)
+            reads = lineages.relays[base]
+            if reads and place in settled:
+                yield (
+                    declared if "" in reads else reads,
+                    order[position:],
+                    settled[settled.index(place) + 1 :],
+                )
+
+    @classmethod
+    def _still_declares(
+        cls,
+        lineages: DomainLineages,
+        member: str,
+        actual: tuple[Path | None, str] | None,
+        expected: tuple[Path | None, str] | None,
+    ) -> bool:
+        """Whether the class now found still gives the former declaration.
+
+        Returns:
+            True for the same class or its generated calls, and when the nested
+            class now found under ``member`` extends the one it stands for.
+
+        """
+        if actual is None or expected is None:
+            return False
+        if actual == expected or cls.operation_calls(actual, expected):
+            return True
+        nested, former = (
+            (path, f"{name}.{member}") for path, name in (actual, expected)
+        )
+        return former in lineages.orders.get(nested, (0, ()))[1]
+
+    @classmethod
+    def _lost_overrides(
+        cls,
+        before: DomainLineages,
+        order: Sequence[tuple[Path | None, str]],
+        called: AbstractSet[tuple[Path | None, str]],
+    ) -> Iterator[str]:
+        """Find the overrides a part stops seeing once it is called.
+
+        A part that is called reads its own order, not the one of the heir. The
+        call names the last part of a domain, so its own overrides remain.
+
+        Yields:
+            The part, the member it reads and the class that overrode it.
+
+        """
+        heir = order[0]
+        for base in order:
+            if base not in called:
+                continue
+            for member in cls._part_reads(before, base):
+                own, found = before.answers(base, member), before.answers(heir, member)
+                if found is None or found == own:
+                    continue
+                lineage = before.orders.get(found, (0, ()))[1]
+                if found in called and (base in lineage or own not in lineage):
+                    continue
+                yield f"{base[1]} would no longer see the {member!r} of {found[1]}"
+
+    @staticmethod
+    def _lineage_renames(
+        before: DomainLineages, after: DomainLineages, places: Mapping[Path, Path]
+    ) -> Mapping[tuple[Path | None, str], tuple[Path | None, str]]:
+        """Follow every project class to its final module and name.
+
+        A part that gave its name to its facade keeps its place among the
+        classes of its module.
+
+        Returns:
+            The final identity of each class the first view declares.
+
+        """
+        declared: dict[Path | None, list[str]] = {}
+        for path, name in after.orders:
+            declared.setdefault(path, []).append(name)
+        authored: dict[Path | None, list[str]] = {}
+        for path, name in before.orders:
+            authored.setdefault(path, []).append(name)
+        renamed: dict[tuple[Path | None, str], tuple[Path | None, str]] = {}
+        for path, names in authored.items():
+            place = None if path is None else places.get(path, path)
+            final = declared.get(place, [])
+            renamed |= {
+                (path, name): (
+                    place,
+                    name if name in final or len(final) != len(names) else final[index],
+                )
+                for index, name in enumerate(names)
+            }
+        return renamed
+
+    @classmethod
     def _reader_plan(
         cls, project: p.Infra.RopeProject, root: Path, paths: Iterable[Path]
     ) -> tuple[
@@ -89,7 +604,7 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         for path in sorted(paths):
             if path.name == c.Infra.INIT_PY:
                 continue
-            tree = ast.parse(project.source_text(path))
+            tree = cls._reader_module(project, path).get_ast()
             runtime = frozenset(
                 FlextInfraUtilitiesPythonModel.python_model_runtime_import_nodes(
                     tree.body
@@ -290,7 +805,8 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
 
         """
         owner, name = target
-        bound = cls._reader_module(project, path).get_attributes()
+        module = cls._reader_module(project, path)
+        bound = module.get_attributes()
         locals_ = {
             alias.asname or alias.name
             for node in ast.walk(tree)
@@ -300,7 +816,14 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         }
         parts = tuple(bound[local].get_object() for local in locals_ if local in bound)
         ancestors = cls._native_ancestors(owner)
-        if not parts or any(part not in ancestors for part in parts):
+        calls = any(
+            FlextInfraUtilitiesRopeRuntimeTypes.py_class(ancestor)
+            and ancestor is not owner
+            and ancestor.get_module() is owner.get_module()
+            and ancestor.get_name().startswith("_")
+            for ancestor in ancestors
+        )
+        if not parts or (not calls and any(part not in ancestors for part in parts)):
             return f"{owner.get_name()} does not inherit it"
         if (existing := bound.get(owner.get_name())) is not None and (
             existing.get_object() is not owner
@@ -323,34 +846,94 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
             for node in tree.body
         ):
             return "the reader republishes it"
-        source = project.source_text(path)
-        members = {
-            member
-            for local in locals_
-            for member in re.findall(rf"\b{re.escape(local)}\.(\w+)", source)
-        }
         dotted = {
-            id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Attribute)
+            id(node.value): node.attr
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id in locals_
         }
+        members = set(dotted.values())
+
+        def quoted(_scope: p.Infra.RopeScope, expression: str) -> str | None:
+            head, _, rest = expression.partition(".")
+            if head in locals_ and rest:
+                members.add(rest.partition(".")[0])
+            return None
+
+        resource = FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
+        FlextInfraUtilitiesTypesSemanticNesting.quoted_type_edits(
+            (project, resource), project.source_text(path), quoted, module=module
+        )
         if any(
             isinstance(node, ast.Name) and node.id in locals_ and id(node) not in dotted
             for node in ast.walk(tree)
         ):
             # An heir, or whoever receives the class itself, answers for every
             # member of the part and not only for the ones this module names.
-            members |= {member for part in parts for member in part.get_attributes()}
+            # What a called part keeps to itself is missed only if it is read here.
+            read = module.get_source_binding_index().accessed_names()
+            members |= {
+                member
+                for part in parts
+                for member in part.get_attributes()
+                if not (calls and member.startswith("_")) or member in read
+            }
+        return cls._member_blocker(owner, parts, members)
+
+    @classmethod
+    def _member_blocker(
+        cls,
+        owner: p.Infra.RopeSourceClass,
+        parts: Sequence[p.Infra.RopePyObject],
+        members: AbstractSet[str],
+    ) -> str:
+        """Find a member the facade does not answer as the part does.
+
+        Returns:
+            The first difference, or an empty text.
+
+        """
         provided = owner.get_attributes()
         for member in sorted(members):
+            actual = provided.get(member)
             for part in parts:
                 expected = part.get_attributes().get(member)
                 if (
-                    expected is not None
-                    and not FlextInfraUtilitiesRopeRuntimeModules.same_name(
-                        expected, provided.get(member)
-                    )
+                    expected is None
+                    or FlextInfraUtilitiesRopeRuntimeModules.same_name(expected, actual)
+                    or cls._calls_operation(expected, actual)
                 ):
-                    return f"{owner.get_name()} overrides its {member}"
+                    continue
+                verb = "does not publish" if actual is None else "overrides"
+                return f"{owner.get_name()} {verb} its {member}"
         return ""
+
+    @classmethod
+    def _calls_operation(
+        cls, expected: p.Infra.RopePyName, actual: p.Infra.RopePyName | None
+    ) -> bool:
+        """Whether a subfacade member is the generated call to a part's operation.
+
+        Returns:
+            True when both are functions and their classes stand for each other.
+
+        """
+        operations = tuple(
+            function
+            for function in (
+                None if name is None else name.get_object()
+                for name in (actual, expected)
+            )
+            if FlextInfraUtilitiesRopeRuntimeTypes.py_function(function)
+        )
+        if len(operations) != len((actual, expected)):
+            return False
+        facade, part = (
+            cls._lineage_name(cls._declaring_scope(function).pyobject)
+            for function in operations
+        )
+        return cls.operation_calls(facade, part)
 
     @staticmethod
     def _reader_module(
@@ -412,7 +995,7 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
             return graph[path]
         edges = graph.setdefault(path, set())
         for node in FlextInfraUtilitiesPythonModel.python_model_runtime_import_nodes(
-            ast.parse(project.source_text(path)).body
+            cls._reader_module(project, path).get_ast().body
         ):
             for name, module in cls._imported_modules(project, path, node):
                 if not module.is_relative_to(root):
@@ -464,7 +1047,7 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         source = project.source_text(path)
         module = cls._reader_module(project, path)
         resource = runtime.file_resource_at(project, path)
-        tree = ast.parse(source)
+        tree = module.get_ast()
         bound = module.get_attributes()
         names: dict[str, str] = {}
         edits: list[p.Infra.SourceRewrite] = []
