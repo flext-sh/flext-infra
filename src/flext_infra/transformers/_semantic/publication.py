@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from contextlib import closing
+from functools import partial
 from os.path import commonpath
 from pathlib import Path
 
@@ -303,29 +304,44 @@ class FlextInfraTransformersSemanticPublication:
         """Plan one workspace's lazy-init projection over its declared candidates.
 
         A candidate the native parser rejects surfaces as a failed Result, so no
-        syntactically invalid source is ever published.
+        syntactically invalid source is ever published. Neither is a candidate
+        whose modules stop importing because it closes a new import cycle.
 
         Returns:
             The projection plans, or the planning failure.
 
         """
+        result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
         try:
-            with (
-                u.Infra.open_project(workspace, project_roots=roots) as live,
-                closing(
-                    u.Infra.planned_project(
-                        live,
-                        election=u.Infra.native_election(live),
-                        declared_files=scoped,
+            with u.Infra.open_project(workspace, project_roots=roots) as live:
+                view = partial(
+                    u.Infra.planned_project,
+                    live,
+                    election=u.Infra.native_election(live),
+                )
+                with closing(view(declared_files=scoped)) as source_project:
+                    generated = FlextInfraCodegenLazyInit(
+                        repository_root=workspace,
+                        project_scope_roots=tuple(scope_roots),
+                    ).plan_files(source_project=source_project)
+                if generated.failure:
+                    return generated
+                settled = {plan.path: plan for plan in (*scoped, *generated.value)}
+                with (
+                    closing(view()) as current,
+                    closing(view(declared_files=tuple(settled.values()))) as candidate,
+                ):
+                    before, _ = u.Infra.snapshot_import_graph(current)
+                    after, _ = u.Infra.snapshot_import_graph(candidate)
+                cycles = u.Infra.new_import_cycles(before, after)
+                if cycles:
+                    return result_type.fail(
+                        "the publication closes a new runtime import cycle; "
+                        f"nothing was written: {dict(cycles)}"
                     )
-                ) as source_project,
-            ):
-                return FlextInfraCodegenLazyInit(
-                    repository_root=workspace,
-                    project_scope_roots=tuple(scope_roots),
-                ).plan_files(source_project=source_project)
+                return generated
         except u.Infra.rope_syntax_errors() as exc:
-            return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
+            return result_type.fail(
                 f"lazy-init projection rejected by the parser: {exc!s}",
                 exception=exc,
             )

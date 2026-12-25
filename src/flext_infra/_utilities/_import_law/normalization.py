@@ -376,24 +376,24 @@ class FlextInfraUtilitiesImportLawNormalization(
         cls._import_law_annotation_summary()
         cls._publication_scan_summary()
         # The repairs publish first; what they cannot repair then aborts.
-        verdict = r[bool].ok(value=True) if plans else cls.import_violation_verdict()
+        verdict = (
+            r[bool].ok(value=True) if plans else cls.import_violation_verdict(*files)
+        )
         return verdict.map(lambda _: tuple(plans))
 
     @classmethod
     def import_violation_verdict(cls, *files: Path) -> p.Result[bool]:
-        """Refuse the forbidden imports the last plans could not repair.
+        """Refuse the forbidden imports the last plan of ``files`` did not repair.
 
-        Args:
-            files: The files to answer for; every recorded file when empty.
+        Another plan's refusals are never answered here: that plan may have
+        aborted, or its repairs may still wait for their publication.
 
         Returns:
             Success when none remains, or every location without a lazy route.
 
         """
         drained = {
-            violation
-            for violation in cls._import_violations
-            if not files or violation[0] in files
+            violation for violation in cls._import_violations if violation[0] in files
         }
         cls._import_violations -= drained
         violations = tuple(sorted(text for _, text in drained))

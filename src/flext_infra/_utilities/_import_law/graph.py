@@ -329,6 +329,34 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         return cycles
 
     @classmethod
+    def new_import_cycles(
+        cls,
+        before: Mapping[str, frozenset[str]],
+        after: Mapping[str, frozenset[str]],
+        *,
+        renamed: Mapping[str, str] | None = None,
+    ) -> Mapping[str, t.StrTuple]:
+        """Map each module of a cycle only ``after`` has to the members it imports.
+
+        A cycle is not new when ``before`` already joined all its members, also
+        under the names that ``renamed`` replaced.
+
+        Returns:
+            The modules of every new cycle and what each imports inside it.
+
+        """
+        names = {} if renamed is None else renamed
+        known = {
+            names.get(name, name): {names.get(member, member) for member in members}
+            for name, members in cls.project_import_cycles(before).items()
+        }
+        return {
+            name: tuple(sorted(after[name] & members))
+            for name, members in sorted(cls.project_import_cycles(after).items())
+            if not members <= known.get(name, set())
+        }
+
+    @classmethod
     def import_cycle_members(
         cls, module: str, graph: Mapping[str, frozenset[str]]
     ) -> frozenset[str]:
