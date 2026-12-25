@@ -1370,19 +1370,6 @@ class _FlextInfraUtilitiesDocsGithubLinks:
         return part.docs_expand_local_checkout(path)
 
     @staticmethod
-    def docs_github_commit_path(refpath: str) -> str | None:
-        """Split a commit-pinned refpath into the path after its commit ref.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._docs import FlextInfraUtilitiesDocsGithubLinks
-
-        part = FlextInfraUtilitiesDocsGithubLinks
-        return part.docs_github_commit_path(refpath)
-
-    @staticmethod
     def docs_github_governed_path(refpath: str, branch: str) -> str | None:
         """Return the path after ``branch`` when ``refpath`` starts with it.
 
@@ -1537,7 +1524,7 @@ class _FlextInfraUtilitiesDocsGithubLinks:
         *,
         repository_root: Path,
     ) -> str | None:
-        """Rewrite one governed GitHub URL onto its declared form.
+        """Rewrite a placeholder organization onto the one the repository declares.
 
         Returns:
             The result of the part.

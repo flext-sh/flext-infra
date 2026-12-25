@@ -32,7 +32,14 @@ class FlextInfraUtilitiesFacadeInheritedBases:
         r"\b(?:has|get)attr\(\s*\w+\s*,\s*([\"'])(\w+)\1\s*[,)]"
     )
     _OF_CLASS: ClassVar[re.Pattern[str]] = re.compile(r"^(?:mro|__\w+__)$")
-    _DISCARDED: ClassVar[re.Pattern[str]] = re.compile(r"[ \t]*_ = \w+[ \t]*(?:#.*)?")
+    _DISCARDED: ClassVar[re.Pattern[str]] = re.compile(
+        r"[ \t]*(?:_ =|del) \w+[ \t]*(?:#.*)?"
+    )
+    # The first argument of a call, with the calls and strings it may hold.
+    FIRST_ARGUMENT: ClassVar[str] = (
+        r"""(?:[^()"',]|"[^"\n]*"|'[^'\n]*'"""
+        r"""|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+"""
+    )
 
     @classmethod
     def facade_inherited_base_sources(
