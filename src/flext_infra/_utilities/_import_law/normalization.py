@@ -473,7 +473,9 @@ class FlextInfraUtilitiesImportLawNormalization(
                 graph, _ = cls.requested_import_graph(verified)
             # One module's rewrite changes only its own edges, so every cycle
             # it can cause contains it; the others belong to the whole check.
-            if group := cls.import_cycle_members(modules.get(file_path, ""), graph):
+            if group := cls.import_cycle_members(
+                modules.get(file_path.resolve(), ""), graph
+            ):
                 return r[str].fail(
                     f"canonical imports retain runtime dependency cycles in "
                     f"{project_root}: {sorted(group)}",

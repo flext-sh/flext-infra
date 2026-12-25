@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
 from functools import partial
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, override
 from weakref import WeakKeyDictionary
 
 from flext_cli import u
@@ -182,6 +182,30 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                 )
             return self._edges[name]
 
+        @override
+        def __contains__(self, name: object) -> bool:
+            """Tell a module of the graph without reading its source.
+
+            Returns:
+                Whether the graph names the module.
+
+            """
+            return name in self._known
+
+        @override
+        def get[D](
+            self, name: str, default: D | None = None
+        ) -> frozenset[str] | D | None:
+            """Read a named module; a KeyError raised by its reader propagates.
+
+            Returns:
+                The module's edges, or ``default`` when the graph lacks it.
+
+            """
+            if name not in self:
+                return default
+            return self[name]
+
         def __iter__(self) -> Iterator[str]:
             """Iterate the module names without reading a source.
 
@@ -334,19 +358,14 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
             The cycle's modules, or nothing when no import path leads back.
 
         """
-        reached: set[str] = set()
-        pending = [*graph.get(module, ())]
+        reached: MutableMapping[str, frozenset[str]] = {}
+        pending = [module]
         while pending:
             current = pending.pop()
             if current not in reached:
-                reached.add(current)
-                pending.extend(graph.get(current, ()))
-        if module not in reached:
-            return frozenset()
-        cycles = cls.project_import_cycles({
-            name: graph.get(name, frozenset()) for name in reached
-        })
-        return cycles.get(module, frozenset())
+                reached[current] = graph.get(current, frozenset())
+                pending.extend(reached[current])
+        return cls.project_import_cycles(reached).get(module, frozenset())
 
     @classmethod
     def import_law_reaches(
