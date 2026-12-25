@@ -59,6 +59,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesRope,
     FlextInfraUtilitiesSemanticCutover,
     FlextInfraUtilitiesTransformerHeader,
+    FlextInfraUtilitiesWorkspaceTopology,
     FlextInfraWorktreeLifecycle,
     FlextInfraWorktreeProvisioning,
 )
@@ -126,6 +127,7 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraUtilitiesRefactorNamespaceCommon,
         FlextInfraUtilitiesFacadeOperations,
         FlextInfraUtilitiesImportLaw,
+        FlextInfraUtilitiesWorkspaceTopology,
     ):
         """Infrastructure-domain utilities - all methods exposed directly."""
 

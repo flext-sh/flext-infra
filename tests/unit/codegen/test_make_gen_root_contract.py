@@ -8,16 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import (
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
-    c,
-    config,
-    infra,
-    m,
-    tm,
-    u,
-)
+from tests import FlextInfraTestRunner, c, config, infra, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -253,7 +244,7 @@ class TestsFlextInfraMakeGenRootContract:
             encoding=c.Infra.ENCODING_DEFAULT,
         )
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         elected = u.Infra.generation_root_members(root, workspace)
 
         tm.that(workspace.subprojects, empty=True)
@@ -271,7 +262,7 @@ class TestsFlextInfraMakeGenRootContract:
         )
         (member / c.Infra.MISE_LOCK_FILENAME).unlink()
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         elected = u.Infra.generation_root_members(root, workspace)
 
         tm.that(workspace.subprojects, empty=True)
