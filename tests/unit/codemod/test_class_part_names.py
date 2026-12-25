@@ -8,18 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.codemod import FlextInfraCodemodClassPartNames
-from tests import tm
+from tests import FlextInfraCodemodClassPartNames, FlextInfraTestRunner, tm
 
 
 class TestsFlextInfraCodemodClassPartNames:
     """A split number never names a class, wherever the class is declared."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "folder", ["src/demo", "tests/unit", "examples"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "name", ["DemoPart01", "DemoPart2Mixin", "DemoPart_03", "demo_part_04"]
     )
     @staticmethod
@@ -49,7 +47,7 @@ class TestsFlextInfraCodemodClassPartNames:
             eq=["src/a.py:2", "src/b.py:1"],
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "name", ["Sha256", "OAuth2Client", "Pydantic2", "Partition1", "DemoPart"]
     )
     @staticmethod

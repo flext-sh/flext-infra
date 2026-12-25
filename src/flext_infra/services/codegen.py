@@ -12,21 +12,10 @@ from typing import TYPE_CHECKING
 
 from flext_cli import FlextCli
 
-from flext_infra import (
-    c,
-    config,
-    e,
-    h,
-    m,
-    p,
-    r,
-    settings,
-    t,
-    u,
-    workspace as workspace_services,
-)
+from flext_infra import c, config, e, h, m, p, r, settings, t, u
 from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.services import FlextInfraCliModProgress
+from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -99,23 +88,19 @@ class FlextInfraCodegenHandlers:
         requested = request.root.expanduser().resolve()
         allow_unprovisioned = request.what in c.Infra.ALLOW_UNPROVISIONED_SURFACES
         admitted = u.Infra.runtime_owner_root(requested).flat_map(
-            lambda workspace_root: (
-                workspace_services.FlextInfraWorkspaceDetector.load_workspace_spec(
-                    workspace_root,
-                    allow_unprovisioned_members=allow_unprovisioned,
-                ).flat_map(
-                    lambda observed: r[
-                        m.Infra.CodegenRootSelection
-                    ].create_from_callable(
-                        lambda: m.Infra.CodegenRootSelection(
-                            workspace_root=workspace_root,
-                            requested_root=requested,
-                            members=u.Infra.generation_root_members(
-                                workspace_root,
-                                observed,
-                            ),
+            lambda workspace_root: FlextInfraWorkspaceDetector.load_workspace_spec(
+                workspace_root,
+                allow_unprovisioned_members=allow_unprovisioned,
+            ).flat_map(
+                lambda observed: r[m.Infra.CodegenRootSelection].create_from_callable(
+                    lambda: m.Infra.CodegenRootSelection(
+                        workspace_root=workspace_root,
+                        requested_root=requested,
+                        members=u.Infra.generation_root_members(
+                            workspace_root,
+                            observed,
                         ),
-                    )
+                    ),
                 )
             )
         )

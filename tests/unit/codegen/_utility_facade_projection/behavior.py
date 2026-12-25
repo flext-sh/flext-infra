@@ -10,9 +10,7 @@ import sys
 from collections.abc import MutableMapping
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, p, tm, u
 from tests.unit.codegen._utility_facade_projection.publication import (
     UtilityFacadePublication,
 )
@@ -21,7 +19,7 @@ from tests.unit.codegen._utility_facade_projection.publication import (
 class UtilityFacadeBehavior(UtilityFacadePublication):
     """Exercise behavior relocation and public facade dispatch."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_moved_service_retires_its_utility_composition(
         self,
         tmp_path: Path,
@@ -191,8 +189,8 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
             )
         return proposed
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "relation", ["isolated", "inherited", "foreign-only"]
     )
     def test_behavior_owners_follow_the_imported_package_lineage(
@@ -295,7 +293,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout, has="scoped")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_shadowed_t_with_competing_owners_is_not_a_migration(
         self,
         tmp_path: Path,
@@ -319,7 +317,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         self._converged_projection(root, sources, relocated=False)
         tm.that(consumer.read_text(encoding="utf-8"), eq=sources[consumer])
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_existing_contextual_u_call_keeps_facade_dispatch(
         self,
         tmp_path: Path,
@@ -364,11 +362,11 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("runtime_source", "facade_source", "closing_checks", "relocation_fragments"),
         [
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 (
                     "from {package} import t\n"
                     "class Runtime:\n"
@@ -394,7 +392,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                 ),
                 id="relocated-staticmethod-runtime",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 (
                     "class Runtime:\n"
                     "    @classmethod\n"
@@ -511,11 +509,11 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
         tm.that(result.stdout, has="rejected")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("runtime_source", "facade_source"),
         [
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 (
                     "from {package}.{directory}.adapter import AdapterOwner\n"
                     "class Runtime:\n    @staticmethod\n    def parse(value):\n"
@@ -530,7 +528,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                 ),
                 id="direct-adapter-runtime",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 (
                     "class Runtime:\n    @classmethod\n    def parse(cls, value):\n"
                     "        return cls.value_adapter().validate_python(value)\n"
@@ -590,10 +588,8 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout, has="nested")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "alias", ["leaf", "u\u0301"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("alias", ["leaf", "u\u0301"])
     def test_aliased_owner_projection_preserves_unicode_and_lexical_scopes(
         self,
         tmp_path: Path,
@@ -683,8 +679,8 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "conflict", ["unpublished", "shadowing"]
     )
     def test_behavior_cutover_rejects_unavailable_destination_without_mutation(
@@ -743,7 +739,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         for path, content in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=content)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_consumers_of_two_projects_are_refused_together(
         self, tmp_path: Path
     ) -> None:
@@ -816,11 +812,11 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
             self._write(package / name, source)
         return package / c.Infra.UTILITIES_PY, family / c.Infra.INIT_PY
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "published", [False, True], ids=["empty-barrel", "generated-barrel"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "header",
         [
             "class Utilities:\n    class Domain(MissingOwner, Runtime):\n",
@@ -858,8 +854,8 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         )
         tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "marked", [False, True], ids=["empty-barrel", "marked-barrel"]
     )
     def test_facade_repeats_before_its_barrel_is_published(
@@ -941,8 +937,8 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         )
         return facade, tm.not_none(u.Infra.render_utility_facade(package))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("signature", "expression", "parts"),
         [
             ("@classmethod\n        def build(cls)", "cls.make()", {}),
@@ -982,8 +978,8 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.fail(refused, has=f"Foreign facade base is still in use: {facade}:Service")
         tm.fail(refused, has=expression.rpartition(".")[2].removesuffix("()"))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("bases", "body", "parts"),
         [
             (
@@ -1049,8 +1045,8 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.fail(refused, has=f"Foreign facade base is still in use: {facade}:Service")
         tm.fail(refused, has="reads ['make']")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("body", "parts"),
         [
             (

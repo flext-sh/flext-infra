@@ -24,7 +24,8 @@ if TYPE_CHECKING:
 
     from flext_core import p as core_p
 
-    from flext_infra import p, t
+    from flext_infra import t
+    from flext_infra._protocols import FlextInfraProtocolsRope
 
 
 class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
@@ -636,21 +637,21 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         """Member lookup and class ordering bound to one captured source view."""
 
         def __call__(
-            self, qualified: str | p.Infra.SourceClassReference, /
+            self, qualified: str | FlextInfraProtocolsRope.SourceClassReference, /
         ) -> FlextInfraProtocolsRopeRuntime.RopePyName: ...
 
         def class_order(
-            self, declarations: Sequence[p.Infra.SourceClassReference]
+            self, declarations: Sequence[FlextInfraProtocolsRope.SourceClassReference]
         ) -> t.StrTuple: ...
 
         def class_reaches(
             self,
-            declarations: Sequence[p.Infra.SourceClassReference],
-            anchors: Sequence[p.Infra.SourceClassReference],
+            declarations: Sequence[FlextInfraProtocolsRope.SourceClassReference],
+            anchors: Sequence[FlextInfraProtocolsRope.SourceClassReference],
         ) -> tuple[frozenset[str], ...]: ...
 
         def class_defers_annotations(
-            self, qualified: p.Infra.SourceClassReference
+            self, qualified: FlextInfraProtocolsRope.SourceClassReference
         ) -> bool: ...
 
     @runtime_checkable

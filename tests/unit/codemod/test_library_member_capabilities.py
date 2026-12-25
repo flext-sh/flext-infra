@@ -8,10 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, config, p, tm, u
+from tests import FlextInfraTestRunner, c, config, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodemodLibraryMemberCapabilities:
@@ -64,7 +63,7 @@ class TestsFlextInfraCodemodLibraryMemberCapabilities:
         with u.Infra.workspace_snapshot(repository, (repository,)) as snapshot:
             return tuple(u.Infra.facade_library_prefixes(snapshot, repository))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_libraries_are_prefixes(
         self, tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:
@@ -72,7 +71,7 @@ class TestsFlextInfraCodemodLibraryMemberCapabilities:
         found = self.prefixes(tmp_path, session_runtime)
         tm.that("jinja2" in found and "rope" in found, eq=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_own_subpackage_is_a_capability(
         self, tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:
@@ -81,7 +80,7 @@ class TestsFlextInfraCodemodLibraryMemberCapabilities:
         tm.that("jinja2" in found, eq=False)
         tm.that("rope" in found, eq=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fixture_directory_is_not_a_capability(
         self, tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:
@@ -91,7 +90,7 @@ class TestsFlextInfraCodemodLibraryMemberCapabilities:
         )
         tm.that("jinja2" in found, eq=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_capability_is_exempt(
         self, tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:
@@ -100,7 +99,7 @@ class TestsFlextInfraCodemodLibraryMemberCapabilities:
         tm.that("rope" in found, eq=False)
         tm.that("jinja2" in found, eq=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_stdlib_backports_are_never_prefixes(
         self, tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:
