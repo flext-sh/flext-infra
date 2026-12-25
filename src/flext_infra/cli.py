@@ -31,8 +31,8 @@ class FlextInfraCli(FlextInfraCliDispatchService):
     def infra_main(args: Sequence[str] | None = None) -> int:
         """Run the canonical flext-infra CLI without profiling admission.
 
-        The console script starts at ``FlextInfraFlextInfraCprofile``, which
-        loads this command after it admits the optional capture.
+        The console script starts at ``FlextInfraMain``, which loads the
+        profiler instead when the run asks for a capture.
 
         Returns:
             The resulting ``int``.

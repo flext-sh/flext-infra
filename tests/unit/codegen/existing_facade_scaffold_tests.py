@@ -12,8 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, m, p, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -75,7 +74,7 @@ class TestsFlextInfraCodegenExistingFacadeScaffold:
         result = u.Tests.conform_plan_result(root, request)
         return m.Infra.CodegenPlan.model_validate(tm.ok(result))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_absent_facades_are_planned(self, tmp_path: Path) -> None:
         """Every absent public facade appears in the plan with its canonical class."""
         root, package = self._plan(tmp_path, authored_models=None)
@@ -86,7 +85,7 @@ class TestsFlextInfraCodegenExistingFacadeScaffold:
             tm.that(text, none=False)
             tm.that(text, has=f"class {project.class_stem}{suffix}")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_an_existing_facade_retains_authored_regions(self, tmp_path: Path) -> None:
         """Conform retains authored documentation while planning the composition."""
         authored = (

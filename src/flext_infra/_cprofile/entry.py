@@ -11,8 +11,9 @@ from collections.abc import Sequence
 from importlib.metadata import EntryPoint
 from pathlib import Path
 
-from flext_infra import c, config, settings, u, validate
+from flext_infra import c, config, settings, u
 from flext_infra._pytest import FlextInfraPytestClock
+from flext_infra.validate import FlextInfraCProfileReport
 
 
 class FlextInfraCprofileEntry:
@@ -20,7 +21,7 @@ class FlextInfraCprofileEntry:
 
     @staticmethod
     def infra_main(args: Sequence[str] | None = None) -> int:
-        """Admit optional capture, then load and run the CLI.
+        """Admit the requested capture, then load and run the CLI inside it.
 
         Loading the CLI inside the capture measures its import as well.
 
@@ -35,8 +36,6 @@ class FlextInfraCprofileEntry:
         def dispatch() -> int:
             return int(EntryPoint(**c.Infra.PROFILED_COMMAND).load()(args))
 
-        if not settings.Infra.profile:
-            return dispatch()
         output = settings.Infra.profile_output
         if output is None:
             msg = "FLEXT_INFRA_PROFILE requires FLEXT_INFRA_PROFILE_OUTPUT"
@@ -44,7 +43,7 @@ class FlextInfraCprofileEntry:
         return FlextInfraPytestClock.profile_command(
             dispatch,
             output,
-            prepare_profile=validate.FlextInfraCProfileReport.prepare_capture,
+            prepare_profile=FlextInfraCProfileReport.prepare_capture,
         )
 
     @staticmethod
@@ -71,7 +70,7 @@ class FlextInfraCprofileEntry:
             raise ValueError(msg)
         output_path = profile_path.with_suffix(".txt")
         policy = config.Infra.tooling.tools.pytest
-        validate.FlextInfraCProfileReport(
+        FlextInfraCProfileReport(
             repository_root=repository_root,
             profile=profile_path,
             output=output_path,
