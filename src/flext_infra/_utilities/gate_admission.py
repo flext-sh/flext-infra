@@ -848,27 +848,6 @@ class FlextInfraUtilitiesGateAdmission:
         return tuple(record for record in records if record.admitted_at)
 
     @classmethod
-    def _blocked_holder(
-        cls,
-        mine: m.Infra.GateTicket,
-        live: dict[Path, m.Infra.GateTicket],
-    ) -> m.Infra.GateTicket | None:
-        """The admitted holder this ticket's workspace conflicts with.
-
-        Returns:
-            The conflicting admitted ticket, or None.
-
-        """
-        return next(
-            (
-                record
-                for record in live.values()
-                if record.admitted_at and cls._workspace_conflict(mine, record)
-            ),
-            None,
-        )
-
-    @classmethod
     def _grant(cls, ticket: Path, mine: m.Infra.GateTicket) -> m.Infra.GateTicket:
         """Record the admission of a waiter; must run under the queue lock.
 

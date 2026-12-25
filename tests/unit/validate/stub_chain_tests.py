@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import MutableSequence, Sequence
 from typing import TYPE_CHECKING, override
 
-from flext_infra.validate import FlextInfraStubSupplyChain
-from tests import c, m, p, r, tm
+from tests import FlextInfraStubSupplyChain, c, m, p, r, tm
 
 if TYPE_CHECKING:
     from pathlib import Path

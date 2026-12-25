@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import re as _re
 from collections.abc import Sequence
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
-from tests import t
+if TYPE_CHECKING:
+    from tests import t
 
 
 class TestsFlextInfraConstantsScan:

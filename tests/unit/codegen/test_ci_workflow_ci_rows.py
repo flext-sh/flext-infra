@@ -14,9 +14,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, e, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, config, e, m, p, t, tm, u
 
 
 class TestsFlextInfraCiWorkflowCiRows:
@@ -75,10 +73,10 @@ class TestsFlextInfraCiWorkflowCiRows:
         return rendered
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "profile", [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_runs_only_the_declared_ci_rows(
         profile: c.Infra.MakeProfile,
     ) -> None:
@@ -236,10 +234,10 @@ class TestsFlextInfraCiWorkflowCiRows:
         tm.that(upload["if-no-files-found"], eq="error")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "profile", [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_docs_runs_the_primary_check_once(profile: c.Infra.MakeProfile) -> None:
         """The docs workflow runs one unconditional primary check."""
         root, spec = TestsFlextInfraCiWorkflowCiRows._spec(profile)
@@ -283,8 +281,8 @@ class TestsFlextInfraCiWorkflowCiRows:
         tm.that(check_steps[0].get("if"), eq=None)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL]
     )
     def test_ci_workflow_rejects_automatic_complete_checks(verb: str) -> None:
@@ -301,7 +299,7 @@ class TestsFlextInfraCiWorkflowCiRows:
                 contexts=("local", "ci"),
             ).model_dump(mode="json", exclude_computed_fields=True),
         ]
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="CI requires setup"
         ):
             u.Cli.config_decode(

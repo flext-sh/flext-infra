@@ -8,12 +8,17 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra.codegen import FlextInfraStagedPackage
-from flext_infra.validate import FlextInfraValidateFreshImport
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraStagedPackage,
+    FlextInfraTestRunner,
+    FlextInfraValidateFreshImport,
+    c,
+    m,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -23,7 +28,7 @@ class TestsFlextInfraSourceLayoutOwnership:
     """Metadata and helper locations do not invent project boundaries."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_preview_retains_the_original_storage_owner(tmp_path: Path) -> None:
         """Nested candidate reads use producer storage without writing live bytes."""
         root = u.Tests.git_repository(tmp_path / "workspace")
@@ -72,7 +77,7 @@ class TestsFlextInfraSourceLayoutOwnership:
         tm.that(any(view.exists() for view in previews), eq=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_materializes_independent_directories_with_declared_bytes_and_modes(
         tmp_path: Path,
     ) -> None:
@@ -114,7 +119,7 @@ class TestsFlextInfraSourceLayoutOwnership:
         tm.that(second.read_bytes(), eq=b"SECOND = 1\n")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_materialize_failure_leaves_live_source_untouched(tmp_path: Path) -> None:
         """A scratch symlink collision fails without following into live sources."""
         root = u.Tests.git_repository(tmp_path / "workspace")
@@ -143,11 +148,9 @@ class TestsFlextInfraSourceLayoutOwnership:
         tm.that(collision.is_symlink(), eq=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "directory", ["project", ".project"]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("directory", ["project", ".project"])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "relative",
         [".github/scripts/check.py", "automation/scripts/check.py"],
     )
@@ -194,7 +197,7 @@ class TestsFlextInfraSourceLayoutOwnership:
         tm.that(manifest.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_member_keeps_its_most_specific_declared_owner(
         tmp_path: Path,
     ) -> None:

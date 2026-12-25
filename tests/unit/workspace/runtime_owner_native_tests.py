@@ -8,20 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, FlextInfraWorkspaceDetector, c, m, tm, u
 
 
 class TestsFlextInfraRuntimeOwnerNative:
     """Authenticate the reader before native membership elects its owner."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "association",
         ["independent", "member", "excluded", "own-workspace", "monorepo", "submodule"],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_membership_uses_the_requested_projects_toolchain(
         tmp_path: Path,
         association: str,

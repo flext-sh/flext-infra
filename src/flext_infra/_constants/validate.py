@@ -19,6 +19,8 @@ from flext_infra._constants import FlextInfraConstantsCheck
 from flext_infra._pytest import FlextInfraPytestProfileChild
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from flext_infra import t
 
 
@@ -60,10 +62,6 @@ class FlextInfraConstantsSharedInfra:
         USAGE = 2
         INFRA = 3
 
-    FACADE_MODULE_DEPTH: ClassVar[int] = 3
-    "Relative path part count for root facade modules (src/<pkg>/<file>.py)."
-    FACADE_MINIMUM_BASES: ClassVar[int] = 2
-    "Minimum explicit bases required by a canonical nested project facade."
     ALIAS_NAMES: ClassVar[frozenset[str]] = frozenset({
         "c",
         "t",
@@ -78,8 +76,6 @@ class FlextInfraConstantsSharedInfra:
         "x",
         "tc",
     })
-    CLASSVAR_ANNOTATION_NAMES: ClassVar[frozenset[str]] = frozenset({"ClassVar"})
-    "Names treated as class-variable constant annotations."
     SKILLS_DIR: ClassVar[Path] = Path(".agents/skills")
     BASELINE_DEFAULT: ClassVar[str] = ".agents/skills/{skill}/baseline.json"
     PROFILED_COMMAND: ClassVar[Mapping[str, str]] = MappingProxyType({
@@ -174,7 +170,6 @@ class FlextInfraConstantsSharedInfra:
     DUNDER_VERSION: ClassVar[str] = "__version__"
     VERSION_MODULE: ClassVar[str] = "version"
     "Per-package module that owns ``__version__``; plain name, never the dunder."
-    DUNDER_INIT: ClassVar[str] = "__init__"
     DUNDER_PYCACHE: ClassVar[str] = "__pycache__"
 
     # --- File extensions (was: class Extensions) ---
@@ -200,11 +195,8 @@ class FlextInfraConstantsSharedInfra:
     # --- Timeout values in seconds (was: class Timeouts) ---
     TIMEOUT_DEFAULT: ClassVar[int] = 300
     TIMEOUT_SHORT: ClassVar[int] = 60
-    TIMEOUT_SHORT_POLL: ClassVar[int] = 2
-    "Bounded wait proving a child is still blocked on a held owner lock."
     TIMEOUT_MEDIUM: ClassVar[int] = 120
     TIMEOUT_LONG: ClassVar[int] = 600
-    TIMEOUT_CI: ClassVar[int] = 900
 
     # --- Path constants (was: class Paths) ---
     DEFAULT_SRC_DIR: ClassVar[str] = "src"
@@ -226,10 +218,10 @@ class FlextInfraConstantsSharedInfra:
         "_modules_before = set(sys.modules)\n"
         "module = importlib.import_module({package!r})\n"
         "_modules_loaded = set(sys.modules) - _modules_before\n"
-        "if len(_modules_loaded) > {max_modules!r}:\n"
+        "if len(_modules_loaded) >= {max_modules!r}:\n"
         "    raise ImportError(\n"
         "        f'{{module.__name__}}: the import added {{len(_modules_loaded)}} '\n"
-        "        'modules, over the {max_modules!r} budget'\n"
+        "        'modules; the budget is fewer than {max_modules!r}'\n"
         "    )\n"
         "_eager = [n for n in getattr(module, '__all__', ()) if n in vars(module)]\n"
         # Only Core publishes the installer it uses to attach the lazy hooks.
@@ -243,12 +235,135 @@ class FlextInfraConstantsSharedInfra:
         "            and callable(vars(module)[n])\n"
         "            and vars(module)[n] is vars(_owner).get(n)\n"
         "        )]\n"
-        # The snapshot is graded only after the origin gate, so a module loaded
-        # from outside the checkout reports its foreign path first.
+        # A package with a module from outside the checkout is left to the origin gate,
+        # which reports its foreign path.
         "_pre_discovery[module.__name__] = _eager\n"
     )
+    # The budget probe loads nothing of its own before it counts, standard
+    # library included: a prelude would warm the very modules under measure.
+    FRESH_IMPORT_BUDGET_CODE: ClassVar[str] = (
+        "{host}"
+        "import sys\n"
+        "_before = frozenset(sys.modules)\n"
+        "{load}"
+        "_owners = [name.partition('.')[0] for name in sys.modules.keys() - _before]\n"
+        "_owners = [name for name in _owners if name not in {uncounted!r}]\n"
+        "_banned = sorted({forbidden!r} & set(_owners))\n"
+        "if _banned:\n"
+        "    raise ImportError(f'{subject}: first access loaded {{_banned}}')\n"
+        "if len(_owners) >= {max_modules!r}:\n"
+        "    _weights = {{name: _owners.count(name) for name in set(_owners)}}\n"
+        "    _heaviest = sorted(\n"
+        "        _weights.items(), key=lambda item: (-item[1], item[0])\n"
+        "    )\n"
+        "    raise ImportError(\n"
+        "        f'{subject}: first access added {{len(_owners)}} modules; the '\n"
+        "        f'budget is fewer than {max_modules!r}; heaviest: {{_heaviest[:8]}}'\n"
+        "    )\n"
+    )
+    FRESH_IMPORT_LETTER_LOAD_CODE: ClassVar[str] = (
+        "import {package} as module\n"
+        "if {letter!r} not in getattr(module, '__all__', ()):\n"
+        "    raise SystemExit\n"
+        "_facade = getattr(module, {letter!r})\n"
+        "_home = str(getattr(_facade, '__module__', ''))\n"
+        "_names = {owners!r}\n"
+        "if (\n"
+        "    not isinstance(_facade, type)\n"
+        "    or _home.rpartition('.')[2] not in _names\n"
+        "    or vars(sys.modules[_home]).get({letter!r}) is not _facade\n"
+        "):\n"
+        "    raise ImportError(\n"
+        "        f'{package}:{letter} resolves to {{_facade!r}}, not to the class '\n"
+        "        f'that {letter} names in its facade module {{_names}}'\n"
+        "    )\n"
+        "_roots = {{'{package}', _home.partition('.')[0]}}\n"
+        "_parts = sorted(\n"
+        "    name\n"
+        "    for name in sys.modules.keys() - _before\n"
+        "    if (_place := name.split('.'))[0] in _roots\n"
+        "    and _place[1:2] and _place[1] in {families!r}\n"
+        "    and (\n"
+        "        not hasattr(sys.modules[name], '__path__')\n"
+        "        or any(\n"
+        "            isinstance(value, type) and value.__module__ == name\n"
+        "            for value in vars(sys.modules[name]).values()\n"
+        "        )\n"
+        "    )\n"
+        ")\n"
+        "if _parts:\n"
+        "    raise ImportError(\n"
+        "        f'{package}:{letter}: first access loaded parts {{_parts[:5]}}'\n"
+        "    )\n"
+    )
+    "Open one exported letter: the class its facade module binds, and no part."
+    FRESH_IMPORT_ENTRY_LOAD_CODE: ClassVar[str] = (
+        "from importlib import import_module\n"
+        "from operator import attrgetter\n"
+        "_module = import_module({module!r})\n"
+        "for _object in {objects!r}:\n"
+        "    attrgetter(_object)(_module)\n"
+    )
+    "Open an entry module as its host does: the module, then what it declares."
+    FRESH_IMPORT_ROUTER_MODULE: ClassVar[str] = "cli"
+    "Command router module, weighed even when a console entry serves help first."
+    FRESH_IMPORT_PYDANTIC: ClassVar[frozenset[str]] = frozenset({
+        "pydantic",
+        "pydantic_core",
+    })
+    FRESH_IMPORT_PYTEST: ClassVar[frozenset[str]] = frozenset({"pytest", "_pytest"})
+    "Test runner modules, never loaded by the source of a package (ADR-028 R6)."
+    FRESH_IMPORT_PYTEST_PACKAGE: ClassVar[str] = "flext_tests"
+    "The one package whose source may load the test runner."
+    FRESH_IMPORT_CEILING_MODULES: ClassVar[int] = 100
+    "Highest budget configuration may declare: R6 decides fewer than 100."
+    FRESH_IMPORT_LETTER_OWNERS: ClassVar[Mapping[str, tuple[str, ...]]] = (
+        MappingProxyType({
+            "c": ("constants",),
+            "t": ("typings",),
+            "p": ("protocols",),
+            "m": ("models",),
+            "u": ("utilities",),
+            "d": ("decorators",),
+            "e": ("exceptions",),
+            "h": ("handlers",),
+            "r": ("result",),
+            "s": ("service", "base"),
+            "x": ("mixins",),
+        })
+    )
+    "Facade modules that bind each letter; `_<name>` is the package of its parts."
+    FRESH_IMPORT_LETTER_UNCOUNTED: ClassVar[Mapping[str, frozenset[str]]] = (
+        MappingProxyType({"m": FRESH_IMPORT_PYDANTIC})
+    )
+    "Libraries a letter owns, so their modules do not count against it."
+    FRESH_IMPORT_LETTER_FORBIDDEN: ClassVar[Mapping[str, frozenset[str]]] = (
+        MappingProxyType({"u": FRESH_IMPORT_PYDANTIC})
+    )
+    "Libraries a letter never loads, whatever its module count."
+    FRESH_IMPORT_ENTRY_HOSTS: ClassVar[Mapping[str, str]] = MappingProxyType({
+        "pytest11": "import pytest\n"
+    })
+    "Entry-point groups whose host is already loaded when the entry is opened."
+    # Synthetic concat keeps the placeholder out of one plain literal: the
+    # marker is template text substituted at render time, never an f-string.
+    FRESH_IMPORT_ORIGINS_PLACEHOLDER: ClassVar[str] = "{" + "origins!r}"
+    # Graded before the check owners load: they import Core's letters, which
+    # fails on the very package under test when it binds its exports early.
     FRESH_IMPORT_EAGER_VERDICT_CODE: ClassVar[str] = (
+        "_homes = dict({origins!r})\n"
         "for _package, _eager in _pre_discovery.items():\n"
+        "    _home = _homes.get(_package)\n"
+        "    _files = [\n"
+        "        getattr(_loaded, '__file__', None)\n"
+        "        for _name, _loaded in tuple(sys.modules.items())\n"
+        "        if _name == _package or _name.startswith(_package + '.')\n"
+        "    ]\n"
+        "    if _home and any(\n"
+        "        _file and not Path(_file).resolve().is_relative_to(_home)\n"
+        "        for _file in _files\n"
+        "    ):\n"
+        "        continue\n"
         "    if _eager:\n"
         "        raise ImportError(\n"
         "            f'{_package}: pre-discovery bound {_eager[:5]} '\n"
@@ -283,9 +398,6 @@ class FlextInfraConstantsSharedInfra:
         "        )\n"
         "FlextInfraValidateFreshImport.require_complete_models(module, {prefix!r})\n"
     )
-    # Synthetic concat keeps the placeholder out of one plain literal: the
-    # marker is template text substituted at render time, never an f-string.
-    FRESH_IMPORT_ORIGINS_PLACEHOLDER: ClassVar[str] = "{" + "origins!r}"
     # The origin gate runs inside the same probe namespace as the export
     # resolution, so its loop names must never rebind the probed ``module``.
     FRESH_IMPORT_ORIGIN_CODE: ClassVar[str] = (

@@ -26,9 +26,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesPrivateImportFacades,
 )
-from flext_infra._utilities._promoted.workspace import (
-    FlextInfraUtilitiesPromotedWorkspace,
-)
+from flext_infra._utilities._promoted import FlextInfraUtilitiesPromotedWorkspace
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,

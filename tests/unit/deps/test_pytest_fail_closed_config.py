@@ -12,10 +12,7 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
-import flext_infra
-from flext_infra import config
-from flext_infra.deps.phases import FlextInfraToolTablesPhase
-from tests import c, t, tm, u
+from tests import FlextInfraTestRunner, FlextInfraToolTablesPhase, c, config, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,15 +22,15 @@ class TestsFlextInfraPytestFailClosedConfig:
     """Prove canonical pytest settings replace local bypasses deterministically."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.asyncio
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.asyncio
+    @FlextInfraTestRunner.nodes.mark.slow
     async def test_declared_async_provider_executes_coroutines() -> None:
         """Exercise the installed provider rather than merely registering a marker."""
         await asyncio.sleep(0)
         tm.ok(asyncio.current_task() is not None)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_phase_replaces_stale_collection_and_warning_policy(
         tmp_path: Path,
     ) -> None:

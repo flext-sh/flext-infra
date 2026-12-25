@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     from flext_cli import p
 
     from flext_infra import t
-    from flext_infra._protocols import FlextInfraProtocolsValidate
     from flext_infra._protocols._git import FlextInfraProtocolsGitIdentity
 
 
@@ -136,27 +135,6 @@ class FlextInfraProtocolsCheck:
             owner: t.Infra.NativeType,
             /,
         ) -> ValueT: ...
-
-    @runtime_checkable
-    class NativeModuleSpec(Protocol):
-        """Physical source fields supplied by the native import finder."""
-
-        @property
-        def origin(self) -> str | None: ...
-
-        @property
-        def loader(self) -> p.AttributeProbe | None: ...
-
-        @property
-        def submodule_search_locations(self) -> Sequence[str] | None: ...
-
-    @runtime_checkable
-    class PytestRunContextReceiver(Protocol):
-        """Receive the runner's immutable Pydantic receipt through explicit DI."""
-
-        def __call__(
-            self, context: (FlextInfraProtocolsValidate.PytestRunContext)
-        ) -> None: ...
 
     @runtime_checkable
     class RunCommand(FlextInfraProtocolsMixins.WriteMixin, Protocol):

@@ -11,14 +11,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-import flext_infra
-from tests import c, p, tm, u
+from tests import FlextInfraTestRunner, c, p, tm, u
 
 
 class TestsFlextInfraInfraSelection:
     """Test suite for u.Infra."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def workspace_with_projects(
         tmp_path: Path,
@@ -49,7 +48,7 @@ class TestsFlextInfraInfraSelection:
         )
         return tmp_path
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def selector() -> type[u.Infra]:
         """Provide project selector utilities class.
@@ -61,7 +60,7 @@ class TestsFlextInfraInfraSelection:
         selector_cls: type[u.Infra] = u.Infra
         return selector_cls
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def workspace_with_declared_names(
         tmp_path: Path,
@@ -98,7 +97,7 @@ class TestsFlextInfraInfraSelection:
         )
         return tmp_path
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def workspace_with_nested_members(
         tmp_path: Path,
@@ -283,7 +282,7 @@ class TestsFlextInfraInfraSelection:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("name", [".", "workspace"])
+    @FlextInfraTestRunner.nodes.mark.parametrize("name", [".", "workspace"])
     def test_resolve_projects_accepts_root_aliases(
         selector: type[u.Infra],
         workspace_with_nested_members: Path,

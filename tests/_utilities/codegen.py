@@ -13,8 +13,18 @@ from contextlib import contextmanager
 from multiprocessing import get_context
 from pathlib import Path
 
-from flext_infra import codegen, r, u, workspace
-from tests import c, config, m, p, t, tm
+from flext_infra import r, u
+from tests import (
+    FlextInfraCodegenLazyInit,
+    FlextInfraRopeWorkspace,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+)
 from tests._utilities import (
     TestsFlextInfraUtilitiesConform,
     TestsFlextInfraUtilitiesGit,
@@ -140,9 +150,7 @@ class TestsFlextInfraUtilitiesCodegen(
         """
         inputs = tm.ok(u.Infra.load_codegen_inputs(root))
         declared = tm.ok(
-            workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
-                root, inputs=inputs
-            ),
+            FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs),
         )
         metadata = tm.ok(u.Infra.read_project_metadata_result(root))
         project = declared.project
@@ -222,7 +230,7 @@ class TestsFlextInfraUtilitiesCodegen(
         """
         with (
             u.Infra.facade_source_project(repository_root) as (project, _),
-            workspace.FlextInfraRopeWorkspace.open_workspace(
+            FlextInfraRopeWorkspace.open_workspace(
                 repository_root, source_project=project
             ) as rope_workspace,
         ):
@@ -389,7 +397,7 @@ class TestsFlextInfraUtilitiesCodegen(
             The resulting ``int``.
 
         """
-        service = codegen.FlextInfraCodegenLazyInit(repository_root=repository_root)
+        service = FlextInfraCodegenLazyInit(repository_root=repository_root)
         planned = service.plan_files()
         changed = tuple(
             plan
@@ -447,7 +455,7 @@ class TestsFlextInfraUtilitiesCodegen(
 
     @staticmethod
     def materialize_lazy_init(
-        service: codegen.FlextInfraCodegenLazyInit,
+        service: FlextInfraCodegenLazyInit,
     ) -> p.Result[bool]:
         """Publish one service plan through canonical guarded file primitives.
 
@@ -522,21 +530,19 @@ class TestsFlextInfraUtilitiesCodegen(
         repository_root: Path,
         *,
         facts: dict[str, tuple[m.Infra.CodegenFilePlan, ...]] | None = None,
-    ) -> codegen.FlextInfraCodegenLazyInit:
+    ) -> FlextInfraCodegenLazyInit:
         """Provide the typed test helper `create_lazy_init_service`.
 
         Returns:
             The resulting ``FlextInfraCodegenLazyInit``.
 
         """
-        return codegen.FlextInfraCodegenLazyInit(
-            repository_root=repository_root, facts=facts
-        )
+        return FlextInfraCodegenLazyInit(repository_root=repository_root, facts=facts)
 
     @staticmethod
     def lazy_init_scenario(
         tmp_path: Path,
-    ) -> tuple[Path, Path, Path, codegen.FlextInfraCodegenLazyInit]:
+    ) -> tuple[Path, Path, Path, FlextInfraCodegenLazyInit]:
         """Create the workspace, write its namespace module, build the service.
 
         Returns:
@@ -592,7 +598,7 @@ class TestsFlextInfraUtilitiesCodegen(
                 planned = {
                     plan.path
                     for plan in tm.ok(
-                        codegen.FlextInfraCodegenLazyInit(
+                        FlextInfraCodegenLazyInit(
                             repository_root=repository_root
                         ).plan_files(source_project=source_project)
                     )

@@ -9,18 +9,25 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraCli, infra
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraCodemodBatchApplyValidation:
     """Publish the joint factory and constants candidate atomically."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("entry", "broken"),
         [("census", True), ("pipeline", False), ("noop", False)],
     )

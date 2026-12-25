@@ -37,7 +37,6 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesNetwork,
     FlextInfraUtilitiesPrivateImportAncestry,
     FlextInfraUtilitiesPrivateImportFacades,
-    FlextInfraUtilitiesPrivateImportValidation,
     FlextInfraUtilitiesProcess,
     FlextInfraUtilitiesPromoted,
     FlextInfraUtilitiesProtectedEdit,
@@ -53,7 +52,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesQualifiedNames,
     FlextInfraUtilitiesQualityLedger,
     FlextInfraUtilitiesRefactorCensus,
-    FlextInfraUtilitiesRefactorNamespaceFlext,
+    FlextInfraUtilitiesRefactorNamespaceCommon,
     FlextInfraUtilitiesRefactorNamespaceMoves,
     FlextInfraUtilitiesRelease,
     FlextInfraUtilitiesReleaseForge,
@@ -102,12 +101,10 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraUtilitiesLazyInitRender,
         FlextInfraUtilitiesLogParser,
         FlextInfraUtilitiesMiseBinary,
-        FlextInfraUtilitiesRefactorNamespaceFlext,
         FlextInfraUtilitiesRefactorNamespaceMoves,
         FlextInfraUtilitiesNetwork,
         FlextInfraUtilitiesPrivateImportAncestry,
         FlextInfraUtilitiesPrivateImportFacades,
-        FlextInfraUtilitiesPrivateImportValidation,
         FlextInfraUtilitiesProcess,
         FlextInfraUtilitiesPromoted,
         FlextInfraUtilitiesProtectedEdit,
@@ -132,6 +129,7 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraWorktreeProvisioning,
         FlextInfraUtilitiesDerivationCache,
         FlextInfraUtilitiesQualityLedger,
+        FlextInfraUtilitiesRefactorNamespaceCommon,
     ):
         """Infrastructure-domain utilities - all methods exposed directly."""
 

@@ -29,54 +29,6 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
 ):
     """Own worktree materialization operations."""
 
-    @classmethod
-    def git_add_detached_worktree(
-        cls,
-        source_root: Path,
-        worktree_root: Path,
-    ) -> p.Result[str]:
-        """Create a detached worktree at the source repository HEAD.
-
-        Returns:
-            The resulting ``p.Result[str]``.
-
-        """
-        ensure_parent = u.Cli.ensure_dir(worktree_root.parent)
-        if ensure_parent.failure:
-            return r[str].from_failure(ensure_parent)
-        if worktree_root.exists():
-            try:
-                worktree_root.rmdir()
-            except OSError as exc:
-                return r[str].fail(
-                    f"worktree target is not empty: {exc}",
-                    exception=exc,
-                )
-        head_result = cls._git_head_oid(source_root)
-        if head_result.failure:
-            return head_result
-        # An isolated transaction is a generator-validation boundary, not a user
-        # checkout. Host post-checkout hooks may depend on a toolchain which the
-        # generated project is about to declare, so they cannot be its prerequisite.
-        # Transaction validators still exercise the generated artifact explicitly.
-        try:
-            repo = cls._repo(source_root)
-            repo.git.execute([
-                c.Infra.GIT,
-                "-c",
-                "core.hooksPath=/dev/null",
-                "worktree",
-                "add",
-                "--detach",
-                str(worktree_root),
-                head_result.value,
-            ])
-        except GitCommandError as exc:
-            return r[str].fail(str(exc), exception=exc)
-        except (OSError, ValueError) as exc:
-            return r[str].fail(f"failed to add detached worktree: {exc}", exception=exc)
-        return head_result
-
     @staticmethod
     def _git_path_is_excluded(path: Path, excluded: Sequence[Path]) -> bool:
         """Return whether a relative path belongs to an excluded subtree.
