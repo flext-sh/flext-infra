@@ -460,6 +460,9 @@ class FlextInfraUtilitiesImportLawNormalization(
             verdict = cls.import_violation_verdict(file_path)
             if normalized.failure:
                 return normalized
+            # A repair comes back first; what no repair reaches then aborts.
+            if verdict.failure and normalized.value == source:
+                return r[str].from_failure(verdict)
             graph = observed_graph
             if normalized.value != source:
                 candidate[file_path] = normalized.value
@@ -470,7 +473,9 @@ class FlextInfraUtilitiesImportLawNormalization(
                 graph, _ = cls.requested_import_graph(verified)
             # One module's rewrite changes only its own edges, so every cycle
             # it can cause contains it; the others belong to the whole check.
-            if group := cls.import_cycle_members(modules.get(file_path, ""), graph):
+            if group := cls.import_cycle_members(
+                modules.get(file_path.resolve(), ""), graph
+            ):
                 return r[str].fail(
                     f"canonical imports retain runtime dependency cycles in "
                     f"{project_root}: {sorted(group)}",
