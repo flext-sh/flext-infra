@@ -209,8 +209,10 @@ class FlextInfraConstantsSharedInfra:
     FRESH_IMPORT_WARNING: ClassVar[str] = "fresh-import-budget: "
     """Prefix of a probe line that reports weight without refusing the probe.
 
-    Module weight and nested parts are reported until the facades fit the budget
-    (operator decision 2026-12-25); every other finding refuses its probe.
+    Module weight, nested parts and a forbidden library loaded at first access
+    are reported until the facades fit the budget (operator decision
+    2026-12-25); a letter that is not its facade class, and every other
+    finding, refuses its probe.
     """
     # The prelude imports only the standard library and the third-party
     # validators: no FLEXT package loads before every probed package's import
@@ -299,9 +301,8 @@ class FlextInfraConstantsSharedInfra:
         "    or _home.rpartition('.')[2] not in _names\n"
         "    or vars(sys.modules[_home]).get({letter!r}) is not _facade\n"
         "):\n"
-        "    print(\n"
-        "        f'{warning}{package}:{letter} resolves to {{_facade!r}}, '\n"
-        "        f'not to the class '\n"
+        "    raise ImportError(\n"
+        "        f'{package}:{letter} resolves to {{_facade!r}}, not to the class '\n"
         "        f'that {letter} names in its facade module {{_names}}'\n"
         "    )\n"
         "_parts = sorted(\n"
