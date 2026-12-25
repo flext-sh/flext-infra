@@ -319,8 +319,12 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
-        def authorization(self) -> t.NonEmptyStr:
-            """Operator decision that allows it: date and quoted words."""
+        def authorization(self) -> str:
+            """Structural member projected from the owning model.
+
+            Operator decision that allows it: ISO date and quoted words, as
+            2026-12-24: "words".
+            """
             ...
 
     @runtime_checkable
