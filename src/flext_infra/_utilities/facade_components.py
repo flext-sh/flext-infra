@@ -1448,6 +1448,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 )
                 if owner_name is not None
                 else (),
+                layout,
             ),
         ).flat_map(
             lambda retained: (
@@ -2026,7 +2027,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
             ):
                 continue
             bases = [
-                (source[start:end], binding.get_object())
+                (source[start:end], cls._facade_base_origin(binding.get_object()))
                 for (start, end), binding in index.class_layout(
                     klass.get_scope()
                 ).base_bindings
@@ -2059,6 +2060,24 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 )
                 return r[bool].fail(message)
         return r[bool].ok(value=True)
+
+    @staticmethod
+    def _facade_base_origin(base: p.Infra.RopePyObject) -> p.Infra.RopePyObject:
+        """Return the class a base declares.
+
+        Returns:
+            The origin class of a parameterized base (``Part[T]``), otherwise
+            the base itself.
+
+        """
+        if not isinstance(
+            base,
+            FlextInfraUtilitiesRopeRuntimeTypes.runtime_type(
+                "rope.base.builtins", "GenericAlias"
+            ),
+        ):
+            return base
+        return base.get_attributes()["__origin__"].get_object()
 
     @staticmethod
     def _facade_namespace_bases(
@@ -2099,7 +2118,9 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                         list[tuple[str, p.Infra.RopePyObject]],
                     ]
                 ].fail(message)
-            base = binding.get_object()
+            base = FlextInfraUtilitiesFacadeComponents._facade_base_origin(
+                binding.get_object()
+            )
             types = FlextInfraUtilitiesRopeRuntimeTypes
             # Reject builtin bases (object, str, Protocol, etc.) and non-declared owners
             if isinstance(
@@ -2495,13 +2516,18 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         cls,
         module: p.Infra.RopeSourceModule,
         admitted: Sequence[tuple[Path, p.Infra.RopeSourceClass]],
-        framing: tuple[Sequence[tuple[str, p.Infra.RopePyObject]], tuple[str, ...]],
+        framing: tuple[
+            Sequence[tuple[str, p.Infra.RopePyObject]],
+            tuple[str, ...],
+            p.Infra.RopeSourceClassLayout,
+        ],
     ) -> p.Result[tuple[list[tuple[str, p.Infra.RopePyObject]], tuple[str, ...]]]:
         """Retain uncovered bases and append each maximal admitted provider.
 
-        ``framing`` holds the authored bases and, for a recomposed domain owner,
-        the base precedence its family root facade already declares: bases that
-        facade names keep its order ahead of the rest, so the stale root stays
+        ``framing`` holds the authored bases, for a recomposed domain owner the
+        base precedence its family root facade already declares, and the class
+        layout that tells which bases carry type arguments. Bases that facade
+        names keep its order ahead of the rest, so the stale root stays
         linearizable until it is re-rendered in the same pass.
 
         Returns:
@@ -2534,12 +2560,36 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 for _, other in admitted
             )
         )
-        bases, precedence = framing
+        bases, precedence, layout = framing
+        parameterized = {
+            module.source_code[start:end]
+            for (start, end), binding in layout.base_bindings
+            if binding is not None
+            and cls._facade_base_origin(declared := binding.get_object())
+            is not declared
+        }
+        resource = module.get_resource()
+        location = resource.real_path if resource is not None else "<virtual>"
+        # A plain covered base is redundant. A parameterized one carries its
+        # arguments, so it stays, behind every provider that inherits it.
         retained = [
             (expression, base)
             for expression, base in bases
-            if not any(base in native_mro(provider)[1:] for _, provider in maximal)
+            if expression in parameterized
+            or not any(base in native_mro(heir)[1:] for _, heir in maximal)
         ]
+        if late := [
+            f"{expression} is inherited by {heir.get_name()}; fix: declare "
+            f"{heir.get_name()} before it"
+            for index, (expression, base) in enumerate(retained)
+            if expression in parameterized
+            for _, heir in maximal
+            if base in native_mro(heir)[1:]
+            and not any(cls._same_facade_target(b, heir) for _, b in retained[:index])
+        ]:
+            return r[
+                tuple[list[tuple[str, p.Infra.RopePyObject]], tuple[str, ...]]
+            ].fail(f"Parameterized facade base: {location}: {'; '.join(late)}")
         bindings: list[str] = []
         for _provider_path, provider in maximal:
             binding = provider.get_name()
@@ -2571,8 +2621,6 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 and not stale_import
                 and not cls._same_facade_target(occupied.get_object(), provider)
             ):
-                resource = module.get_resource()
-                location = resource.real_path if resource is not None else "<virtual>"
                 message = f"Occupied facade provider binding: {location}:{binding}"
                 return r[
                     tuple[list[tuple[str, p.Infra.RopePyObject]], tuple[str, ...]]
