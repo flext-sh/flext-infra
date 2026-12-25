@@ -34,7 +34,6 @@ class TestsFlextInfraRopeDeclaredRevision:
     @staticmethod
     def _guard(tmp_path: Path) -> type:
         root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
-        u.Tests.initialize_git_repo(root)
         with infra.rope_workspace(root) as workspace:
             return type(workspace.rope_project)
 

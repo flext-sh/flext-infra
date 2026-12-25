@@ -232,6 +232,7 @@ class TestsFlextInfraGitIdentitySubmodules:
         child = self._repo(tmp_path / "child")
         parent = self._repo(tmp_path / "parent")
         member = parent / "apps" / "member"
+        member.parent.mkdir()
         u.Tests.reflink_copy_tree(child, member)
         (parent / ".gitmodules").write_text(
             f"[submodule 'member']\n\tpath = apps/member\n\turl = {child.as_uri()}\n",

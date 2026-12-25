@@ -13,6 +13,7 @@ import venv
 from collections.abc import Mapping, Sequence
 from functools import cache, partial
 from pathlib import Path
+from typing import ClassVar
 
 from flext_infra import u
 from tests import c, config, m, t, tm
@@ -21,6 +22,13 @@ from tests._utilities import TestsFlextInfraUtilitiesProjectFixture
 
 class TestsFlextInfraUtilitiesGit:
     """Real Git repository construction and inspection fixture helpers."""
+
+    # A throwaway fixture repository pays no durability or housekeeping.
+    _FIXTURE_CONFIG: ClassVar[str] = (
+        "[core]\n\tfsync = none\n[gc]\n\tauto = 0\n"
+        "[maintenance]\n\tauto = false\n"
+        "[user]\n\temail = tests@flext.local\n\tname = Flext Tests\n"
+    )
 
     @staticmethod
     def integration_branch(repo_root: Path) -> str:
@@ -264,15 +272,25 @@ class TestsFlextInfraUtilitiesGit:
         atexit.register(partial(shutil.rmtree, root, ignore_errors=True))
         bootstrap = TestsFlextInfraUtilitiesGit.git_bootstrap
         bootstrap(root, ("init", "-b", c.Infra.GIT_MAIN))
-        # A throwaway fixture repository pays no durability or housekeeping, and
-        # one write states what one Git process per key would.
+        # One write states what one Git process per key would.
         with (root / c.Infra.GIT_DIR / "config").open("a", encoding="utf-8") as config:
-            _ = config.write(
-                "[core]\n\tfsync = none\n[gc]\n\tauto = 0\n"
-                "[maintenance]\n\tauto = false\n"
-                "[user]\n\temail = tests@flext.local\n\tname = Flext Tests\n"
-            )
+            _ = config.write(TestsFlextInfraUtilitiesGit._FIXTURE_CONFIG)
         return root
+
+    @staticmethod
+    def _holds_fixture_config(git_dir: Path) -> bool:
+        """Whether the repository already holds the fixture configuration.
+
+        Returns:
+            Whether its config file contains the complete fixture block.
+
+        """
+        config = git_dir / "config"
+        return (
+            config.is_file()
+            and TestsFlextInfraUtilitiesGit._FIXTURE_CONFIG
+            in config.read_text(encoding="utf-8")
+        )
 
     @staticmethod
     def initialize_git_repo(repo_root: Path, origin_url: str | None = None) -> None:
@@ -303,8 +321,8 @@ class TestsFlextInfraUtilitiesGit:
                 git_dir,
                 symlinks=True,
             )
-        else:
-            # An existing checkout keeps the same throwaway configuration;
+        elif not TestsFlextInfraUtilitiesGit._holds_fixture_config(git_dir):
+            # A checkout made elsewhere gets the same throwaway configuration;
             # its .git may be an empty directory, so init makes it a real repo.
             bootstrap(repo_root, ("init", "-b", c.Infra.GIT_MAIN))
             for key, value in (
