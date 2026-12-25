@@ -229,7 +229,6 @@ class FlextInfraUtilitiesProjectDiscovery(
         repository_root: Path,
         *,
         source_files: Sequence[Path] | None = None,
-        refactor_config: p.Infra.RefactorConfigSpec | None = None,
         source_project: p.Infra.RopeProject | None = None,
     ) -> Sequence[str]:
         """Return one repository's Python sources and owned stub-policy paths.
@@ -253,7 +252,6 @@ class FlextInfraUtilitiesProjectDiscovery(
 
         """
         resolved_root = repository_root.resolve()
-        del refactor_config
         nonparticipants = cls.repository_nonparticipant_paths(
             resolved_root, source_project=source_project
         )

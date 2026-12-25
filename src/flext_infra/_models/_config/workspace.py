@@ -804,14 +804,6 @@ class FlextInfraModelsConfigWorkspace:
                 ),
             ),
         ] = None
-        fix_namespace: Annotated[
-            bool,
-            m.Field(description="Run the consumer's make fix-namespace verb"),
-        ] = True
-        fix_accessors: Annotated[
-            bool,
-            m.Field(description="Run the consumer's make fix-accessors verb"),
-        ] = True
 
     class WorkspaceSpec(CandidateDependenciesSpec):
         """Local identity plus topology read from this repository's Git inputs."""

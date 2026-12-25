@@ -453,12 +453,12 @@ class TestsFlextInfraRenameCampaignMod:
         guide.write_text(original, encoding=c.DEFAULT_ENCODING)
         match changed:
             case "callback-catalogue":
-                selector = "callback:facade-components"
+                selector = "callback:duplicate-apply"
                 target = config_dir / c.Infra.INFRA_CONFIG_FILENAME
                 target.write_text(
                     "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
-                    "      - id: callback:facade-components\n"
-                    "        kind: callback\n        callback: facade-components\n",
+                    "      - id: callback:duplicate-apply\n"
+                    "        kind: callback\n        callback: duplicate-apply\n",
                     encoding=c.DEFAULT_ENCODING,
                 )
             case "csv-driver":

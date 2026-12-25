@@ -75,21 +75,21 @@ class TestsFlextInfraModTextGateEngine:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_unsupported_declared_input_is_red_and_preserves_original_sources(
+    def test_escaping_declared_input_is_red_and_preserves_original_sources(
         mod_workspace: Path,
     ) -> None:
-        """An unhandled configured input cannot masquerade as a zero-match run."""
+        """A declared input outside the repository stops the whole run."""
         selected = mod_workspace / "selected.py"
-        unsupported = mod_workspace / "declared.toml"
+        outside = mod_workspace.parent / "declared.toml"
         tm.ok(u.Cli.atomic_write_text_file(selected, 'value = "before"\n'))
-        tm.ok(u.Cli.atomic_write_text_file(unsupported, 'value = "before"\n'))
-        before = unsupported.read_bytes()
+        tm.ok(u.Cli.atomic_write_text_file(outside, 'value = "before"\n'))
+        before = outside.read_bytes()
         tm.ok(
             u.Cli.atomic_write_text_file(
                 mod_workspace / c.Infra.CODEMOD_TEXT_RULES_RELPATH,
                 "rules:\n"
-                "  - id: unhandled-declaration\n"
-                "    include: ['declared.toml']\n"
+                "  - id: escaping-declaration\n"
+                "    include: ['../declared.toml']\n"
                 "    find: 'before'\n"
                 "    replace: 'after'\n"
                 "  - id: supported-sibling\n"
@@ -102,12 +102,12 @@ class TestsFlextInfraModTextGateEngine:
             m.Infra.ModTextCommand(repository_root=mod_workspace, apply=True),
         )
         tm.fail(result)
-        tm.that("unsupported input" in str(result.error), truth=True)
+        tm.that(str(result.error), has="declares an escaping input")
         tm.that(
             selected.read_text(encoding=c.DEFAULT_ENCODING) == 'value = "before"\n',
             truth=True,
         )
-        tm.that(unsupported.read_bytes() == before, truth=True)
+        tm.that(outside.read_bytes() == before, truth=True)
         tm.fail(FlextInfraModTextGateEngine.source_paths(mod_workspace))
 
     @staticmethod
