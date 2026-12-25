@@ -73,7 +73,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
 
     @classmethod
     def _declared_binding(
-        cls, tree: ast.Module, name: str
+        cls, bindings: Mapping[str, ast.stmt], name: str
     ) -> tuple[str, ast.stmt | None]:
         """Follow module-level name aliases without executing the provider.
 
@@ -84,7 +84,6 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             ValueError: When aliases form a cycle.
 
         """
-        bindings = cls._module_bindings(tree)
         seen: set[str] = set()
         while name not in seen:
             seen.add(name)
@@ -536,7 +535,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                 # identity tracking is impossible, so resolve the alias
                 # natively at this boundary instead of following further.
                 alias_name, _boundary_declaration = cls._declared_binding(
-                    ast.parse(source), alias_name
+                    cls._module_bindings(ast.parse(source)), alias_name
                 )
                 return provider.get_attributes().get(alias_name)
             routes = FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(
@@ -555,9 +554,11 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             route = routes.get(alias_name)
             if route is None:
                 alias_name, _declaration = cls._declared_binding(
-                    FlextInfraUtilitiesRopeRuntime.require_parsed_module(
-                        project.get_module(module_name)
-                    ).get_ast(),
+                    cls._module_bindings(
+                        FlextInfraUtilitiesRopeRuntime.require_parsed_module(
+                            project.get_module(module_name)
+                        ).get_ast()
+                    ),
                     alias_name,
                 )
                 binding = provider.get_attributes().get(alias_name)
