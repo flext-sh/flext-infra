@@ -1121,8 +1121,9 @@ into services instead of exposing library names. Preserve the same native model
 and refresh affected resources incrementally; do not add a parallel parser,
 semantic index or engine to compensate for repeated work.
 
-Retire custom Python analysis or source rewriting through LibCST, regex or
-independent parsing at the native owner, closing its consumers with public
+Rope is the only Python analysis and rewriting engine (ADR-028 Decision 17).
+Retire custom analysis or source rewriting through regex or independent
+parsing at the native owner, closing its consumers with public
 runtime proof. FLEXT code consumes native scopes, bindings, objects and planned
 refactoring changes; it does not interpret an AST itself, including one supplied
 by Rope. Prove and report a missing SDK capability at its owner instead of
@@ -4978,10 +4979,9 @@ PID and the failed `PATH` probes excluded, and do not depend on load.
 Import findings (cProfile and `-X importtime` of `ai-hub --help`): every process
 that touches a flext-infra letter builds about 2,300 Pydantic classes
 (`collect_model_fields` 1.5 s of profiled time). The generated
-`FlextInfraConstants.Infra` composes `FlextInfraConstantsCst` and
-`FlextInfraConstantsPytest` into its eager MRO, so reading `c` imports libcst
-(0.32 s) and pytest (0.06 s), despite the Cst module's documented deferral and the
-no-pre-discovery law. `FlextInfraUtilitiesPytestConfigDependencies` imports
+`FlextInfraConstants.Infra` composes `FlextInfraConstantsPytest` into its eager
+MRO, so reading `c` imports pytest (0.06 s), despite the no-pre-discovery law.
+The syntax-tree library measured beside it is retired: Rope is the only engine. `FlextInfraUtilitiesPytestConfigDependencies` imports
 pytest-testmon at module import. These are generator-owned; their repair belongs to
 the lazy-init and facade generator.
 
@@ -6561,7 +6561,8 @@ or captured source view ends, never retained across publication or source change
 Method admission must use the existing DSL's native declaration, callable and
 descriptor queries, retaining conditional definitions and excluding methods
 owned by nested classes. The former predicate over cached native AST is a
-superseded implementation path, not a permitted replacement for LibCST.
+superseded implementation path, not a permitted replacement for Rope's native
+queries.
 Native member bindings are evaluated only when superclass suppliers do not elect it.
 Domains at one depth stage their seeds together before one dependent initializer
 pass; shallower domains then consume the completed child publications.
