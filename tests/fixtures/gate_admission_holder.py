@@ -26,8 +26,8 @@ from datetime import UTC, datetime
 from enum import StrEnum, unique
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, config
-from tests import c, m, u
+from flext_infra import FlextInfraConfig, config, infra
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraGateAdmissionHolder:
@@ -43,8 +43,7 @@ class TestsFlextInfraGateAdmissionHolder:
         GEN_HEALTH = "gen-health"
         HANG = "hang"
         COUNT = "count"
-        FULL_HEALTH = "full-health"
-        CONVERGE_HEALTH = "converge-health"
+        INVALID_GENERATION = "invalid-generation"
         LOAD_RATIO = "load-ratio"
 
     FAILURE_STATUS = 7
@@ -148,16 +147,28 @@ class TestsFlextInfraGateAdmissionHolder:
                 str(u.Infra.host_load_per_cpu()), encoding="utf-8"
             )
             return 0
-        if mode is cls.Mode.CONVERGE_HEALTH:
+        if mode in {cls.Mode.GEN_HEALTH, cls.Mode.INVALID_GENERATION}:
             u.Infra.gate_health_record(root, "check", success=False)
-            u.Infra.gate_health_refuse(root, gates=("check",))
-            return 0
-        if mode in {cls.Mode.GEN_HEALTH, cls.Mode.FULL_HEALTH}:
             u.Infra.gate_health_record(root, "tests", success=False)
-            u.Infra.gate_health_refuse(
-                root,
-                gates=("check",) if mode is cls.Mode.GEN_HEALTH else ("check", "tests"),
+            history = u.Infra.gate_admission_root() / c.Infra.GATE_ADMISSION_HISTORY_DIR
+            (ledger,) = history.glob(f"*{c.Infra.GATE_ADMISSION_HISTORY_SUFFIX}")
+            before = ledger.read_bytes()
+            request = m.Infra.CodegenGenerateRequest(
+                root=root,
+                what=c.Infra.CodegenConformSurface.WORKFLOWS,
+                scope=c.Infra.CodegenConformScope.SELF,
             )
+            generated = infra.codegen_generate(request)
+            if mode is cls.Mode.INVALID_GENERATION:
+                owner = u.Infra.runtime_owner_root(root)
+                tm.that(owner.failure, eq=True)
+                tm.that(generated.failure, eq=True)
+                tm.that(generated.error, eq=tm.not_none(owner.error))
+                tm.that(ledger.read_bytes(), eq=before)
+                return cls.FAILURE_STATUS
+            tm.that(bool(tm.ok(generated).written_files), eq=True)
+            tm.that(tm.ok(infra.codegen_generate(request)).written_files, len=0)
+            tm.that(ledger.read_bytes(), eq=before)
             return 0
         budget = m.Infra.RouteBudgetSpec(
             budget_seconds=int(budget_text),

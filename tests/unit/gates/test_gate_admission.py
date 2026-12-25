@@ -725,71 +725,31 @@ class TestsFlextInfraGateAdmission:
         cls._succeed(tmp_path, environment)
 
     @classmethod
-    def test_generation_health_ignores_a_red_tests_run(cls, tmp_path: Path) -> None:
-        """Generation needs a green check only; other heavy routes need tests too."""
+    def test_generation_preserves_failed_check(cls, tmp_path: Path) -> None:
+        """Real workflow generation repairs projections without certifying gates."""
         environment = cls._environment(tmp_path, None)
+        root = tmp_path / "flext-alpha"
+        u.Tests.standalone_workspace(root, root.name)
+        u.Tests.copy_tracked_mise_seeds(root)
         generation = cls._gate(
-            environment, "gen", TestsFlextInfraGateAdmissionHolder.Mode.GEN_HEALTH
+            environment,
+            "gen",
+            TestsFlextInfraGateAdmissionHolder.Mode.GEN_HEALTH,
+            root=root,
         )
         tm.that(tm.ok(generation.wait(timeout=_WAIT_SECONDS)), eq=0)
-        refused = cls._gate(
-            environment, "mod", TestsFlextInfraGateAdmissionHolder.Mode.FULL_HEALTH
-        )
-        tm.that(
-            tm.ok(refused.wait(timeout=_WAIT_SECONDS)),
-            eq=c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE,
-        )
-        tm.that("last make tests failed" in refused.stderr, eq=True)
 
     @classmethod
-    def test_check_convergence_generation_skips_the_check_health(
-        cls, tmp_path: Path
-    ) -> None:
-        """The check is the remediation: its generation needs no earlier green."""
-        environment = cls._environment(tmp_path, None)
-        refused = cls._gate(
-            environment, "gen", TestsFlextInfraGateAdmissionHolder.Mode.CONVERGE_HEALTH
-        )
-        tm.that(
-            tm.ok(refused.wait(timeout=_WAIT_SECONDS)),
-            eq=c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE,
-        )
-        tm.that("last make check failed" in refused.stderr, eq=True)
-        converge = FlextInfraConfig.fetch_global().Infra.codegen.make.ci
-        admitted = cls._gate(
-            {**environment, converge.converge_variable: "1"},
+    def test_generation_rejects_undeclared_root(cls, tmp_path: Path) -> None:
+        """A failed check cannot turn a topology error into success."""
+        invalid = cls._gate(
+            cls._environment(tmp_path, None),
             "gen",
-            TestsFlextInfraGateAdmissionHolder.Mode.CONVERGE_HEALTH,
-        )
-        tm.that(tm.ok(admitted.wait(timeout=_WAIT_SECONDS)), eq=0)
-
-    @classmethod
-    def test_stale_makefile_projection_admits_its_regenerating_check(
-        cls, tmp_path: Path
-    ) -> None:
-        """A Makefile without the converge variable is healed by its own check."""
-        environment = cls._environment(tmp_path, None)
-        converge = FlextInfraConfig.fetch_global().Infra.codegen.make.ci
-        makefile = tmp_path / c.Infra.MAKEFILE_FILENAME
-        makefile.write_text(
-            "_builtin_converge_all:\n\t$(SELF_MAKE) _builtin_gen_all\n",
-            encoding="utf-8",
-        )
-        admitted = cls._gate(
-            environment, "gen", TestsFlextInfraGateAdmissionHolder.Mode.CONVERGE_HEALTH
-        )
-        tm.that(tm.ok(admitted.wait(timeout=_WAIT_SECONDS)), eq=0)
-        makefile.write_text(
-            "_builtin_converge_all:\n"
-            f"\t{converge.converge_variable}=1 $(SELF_MAKE) _builtin_gen_all\n",
-            encoding="utf-8",
-        )
-        refused = cls._gate(
-            environment, "gen", TestsFlextInfraGateAdmissionHolder.Mode.CONVERGE_HEALTH
+            TestsFlextInfraGateAdmissionHolder.Mode.INVALID_GENERATION,
         )
         tm.that(
-            tm.ok(refused.wait(timeout=_WAIT_SECONDS)),
-            eq=c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE,
+            tm.ok(invalid.wait(timeout=_WAIT_SECONDS)),
+            eq=TestsFlextInfraGateAdmissionHolder.FAILURE_STATUS,
         )
 
     @classmethod
