@@ -3137,10 +3137,8 @@ remain declared by the same toolchain owner. Qualify changes through native
 generation, `make upg` and the locked-install checks.
 
 One `make upg` resolves the declared native project/workspace and tool manifests.
-When `UPG_PACKAGES` names Python packages, uv uses those package selectors.
-The toolchain installs from the committed Mise lock as in setup. A missing
-or unusable toolchain pin requires a full `make upg`, which resolves Mise
-manifests across the workspace.
+It has no package selector: except for the release relock described above, every
+run upgrades all pins that the manifests allow, in the uv and Mise locks.
 Attached members delegate resolution to their elected workspace; standalone
 repositories own their own locks. Lock ownership is
 [ADR-030](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/030-member-locks-composition-upg-guard.md)
