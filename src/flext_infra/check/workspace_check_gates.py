@@ -140,10 +140,7 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
                     ctx.check_progress(target.path, results[target.path])
         return m.Infra.LoopOutcome.model_validate({
             "results": tuple(results.values()),
-            "failed": sum(
-                any(not execution.result.passed for execution in result.gates.values())
-                for result in results.values()
-            ),
+            "failed": sum(result.failed for result in results.values()),
             "total_elapsed": time.monotonic() - started,
         })
 
@@ -349,7 +346,7 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
             if previous is None
             else previous
         )
-        mutating = ctx.apply_fixes and not ctx.check_only
+        mutating = ctx.repairs
         executions: MutableMapping[str, p.Infra.GateExecution] = {}
         instances = self._gate_instances(gates, mutating=mutating)
         concurrent = (
@@ -566,7 +563,7 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
             ValueError: If a repair selects a gate without a repair contract.
 
         """
-        if ctx.apply_fixes and not ctx.check_only:
+        if ctx.repairs:
             if not gate_instance.can_fix:
                 msg = f"Gate {gate_instance.gate_id} does not support repair"
                 raise ValueError(msg)
