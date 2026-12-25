@@ -104,9 +104,12 @@ and track the complete owner census in Bead `flext-43iz8`.
 - Config/settings canonical pattern: ADR-005 §§1–2 and the declaring settings/config
   docstrings (flext-z0zkq; fleet follow-up flext-la3z5).
 - Codemod authoring and application follow [FLEXT ADR-028 Decisions
-  17–18][adr-028-decision-18] and the root [Codemod Rules guide, One rule per
+  17–18][adr-028-decision-18] and 21, and the root [Codemod Rules guide, One rule per
   law][codemod-one-rule-per-law]. ADR-014 continues to own family shape, subject to the
   later accepted workspace and rule decisions.
+- Test laws become one group of `contracts.yaml` rows in one call, not a second engine:
+  [plan][test-law-plan]. Forms that Rope silently does not match are listed in the
+  [Rope rules README](src/flext_infra/config/rules/rope/README.md#patterns-that-never-match).
 - Family-wrapper flattening preserves the domain prefix in every promoted name.
   Semantic rewrites use the native workspace symbol identity for executable references
   and quoted type positions, including generic bases and deferred annotations. Ordinary
@@ -232,3 +235,4 @@ make build
 [agents-law]: https://github.com/datacosmos-br/agents/blob/dev/rules/law.md
 [agents-adr-0043]: https://github.com/datacosmos-br/agents/blob/dev/docs/adr/ADR-0043-expected-errors-and-fatal-abort.md
 [codemod-one-rule-per-law]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/guides/codemod-rules.md#one-rule-per-law
+[test-law-plan]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/plans/2026-12-25-test-law-codemod.md

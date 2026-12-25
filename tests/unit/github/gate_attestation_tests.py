@@ -19,7 +19,6 @@ from tests import (
     FlextInfraGateRegistry,
     FlextInfraSettings,
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironmentProvenance,
     c,
     config,
@@ -45,7 +44,7 @@ class FlextInfraGitAttestationFixtures:
 
         """
         return tm.ok(
-            FlextInfraWorkspaceDetector.resolution_context(
+            u.Infra.resolution_context(
                 root.expanduser().resolve(),
             ),
         )

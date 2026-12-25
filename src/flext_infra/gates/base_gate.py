@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import ClassVar
 
 from flext_infra import c, config, m, p, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraGates:
@@ -74,7 +73,7 @@ class FlextInfraGates:
         return u.Infra.discover_python_targets(
             project_dir,
             workspace_excluded_top_dirs=(
-                FlextInfraWorkspaceDetector.analysis_excluded_top_dirs(
+                u.Infra.analysis_excluded_top_dirs(
                     project_dir,
                 ).unwrap()
             ),

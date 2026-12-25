@@ -15,7 +15,6 @@ from tempfile import TemporaryDirectory
 from tests import (
     FlextInfraGitService,
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironmentProvenance,
     c,
     config,
@@ -57,7 +56,7 @@ class _LockedProvenanceFixture:
 
     @staticmethod
     def _lock_path(root: Path) -> Path:
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(root))
+        context = tm.ok(u.Infra.resolution_context(root))
         tm.ok(u.Cli.ensure_dir(context.lock_path.parent))
         return context.lock_path
 
@@ -407,7 +406,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
                 m.Infra.GitRepoRequest(repo_root=Path(__file__).parent),
             ),
         ).repository_root
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(runtime))
+        workspace = tm.ok(u.Infra.load_workspace_spec(runtime))
         repositories = tuple(
             repository
             for repository in (workspace.repository, *workspace.subprojects)

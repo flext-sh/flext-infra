@@ -1131,6 +1131,40 @@ class TestsFlextInfraGateAdmissionClasses:
             })
 
 
+class TestsFlextInfraGateAdmissionStateRoot:
+    """The Python and Make readers resolve one state root (flext-yphfx)."""
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("declared", "expected"),
+        [
+            ("/flext state", Path("/flext state")),
+            ("relative", Path.home() / ".local" / "state"),
+            ("", Path.home() / ".local" / "state"),
+        ],
+        ids=["absolute", "relative", "empty"],
+    )
+    def test_make_and_the_queue_share_the_platform_state_root(
+        declared: str, expected: Path
+    ) -> None:
+        """A relative ``XDG_STATE_HOME`` is invalid, so both fall back to HOME."""
+        environment = {"XDG_STATE_HOME": declared}
+        project = tm.not_none(u.Infra.project_root(Path(__file__)))
+        database = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "--print-data-base", "--dry-run", "help"],
+                cwd=project,
+                env=environment,
+            )
+        )
+        tm.that(database.stdout.splitlines(), has=f"FLEXT_STATE_HOME := {expected}")
+        with _scoped_environment(environment):
+            tm.that(
+                u.Infra.gate_admission_root(),
+                eq=expected.joinpath(*c.Infra.GATE_ADMISSION_STATE_PARTS),
+            )
+
+
 @FlextInfraTestRunner.nodes.mark.usefixtures("queue")
 class TestsFlextInfraGateAdmissionPressureAbsence:
     """Prove ADR-032 amendment 2026-12-12: who consults the pressure snapshot."""

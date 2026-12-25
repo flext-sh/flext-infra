@@ -10,16 +10,7 @@ import os
 import re
 from pathlib import Path
 
-from tests import (
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
-    c,
-    config,
-    infra,
-    m,
-    tm,
-    u,
-)
+from tests import FlextInfraTestRunner, c, config, infra, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -55,7 +46,7 @@ class TestsFlextInfraRuntimeRoot:
                 encoding=c.DEFAULT_ENCODING,
             )
 
-        observed = FlextInfraWorkspaceDetector.resolution_context(root)
+        observed = u.Infra.resolution_context(root)
 
         if malformed_parent_git:
             tm.ok(observed.failure)
@@ -81,7 +72,7 @@ class TestsFlextInfraRuntimeRoot:
             encoding="utf-8",
         )
 
-        observed = tm.ok(FlextInfraWorkspaceDetector.resolution_context(root))
+        observed = tm.ok(u.Infra.resolution_context(root))
 
         tm.that(observed.project_root, eq=root.resolve())
         tm.that(observed.runtime_root, eq=root.resolve())
@@ -111,7 +102,7 @@ class TestsFlextInfraRuntimeRoot:
             "[project]\nname = 'fixture-child'\nversion = '1.0'\n",
             encoding="utf-8",
         )
-        observed = tm.ok(FlextInfraWorkspaceDetector.resolution_context(child))
+        observed = tm.ok(u.Infra.resolution_context(child))
 
         owner = child if excluded else root
         tm.that(observed.project_root, eq=child.resolve())
@@ -136,7 +127,7 @@ class TestsFlextInfraRuntimeRoot:
                 encoding="utf-8",
             )
 
-        observed = tm.ok(FlextInfraWorkspaceDetector.resolution_context(child))
+        observed = tm.ok(u.Infra.resolution_context(child))
 
         tm.that(observed.project_root, eq=child.resolve())
         tm.that(observed.runtime_root, eq=child.resolve())
@@ -170,7 +161,7 @@ class TestsFlextInfraRuntimeRoot:
             encoding="utf-8",
         )
 
-        observed = tm.ok(FlextInfraWorkspaceDetector.resolution_context(child))
+        observed = tm.ok(u.Infra.resolution_context(child))
 
         tm.that(observed.project_root, eq=child.resolve())
         tm.that(
@@ -223,7 +214,7 @@ class TestsFlextInfraRuntimeRoot:
                 "[project]\nname = 'fixture-member'\nversion = '1.0'\n",
                 encoding=c.DEFAULT_ENCODING,
             )
-        observed = tm.ok(FlextInfraWorkspaceDetector.resolution_context(project))
+        observed = tm.ok(u.Infra.resolution_context(project))
         expected = workspace.resolve()
 
         tm.that(observed.project_root, eq=project.resolve())
@@ -259,7 +250,7 @@ class TestsFlextInfraRuntimeRoot:
             ),
         )
 
-        expected = tm.ok(FlextInfraWorkspaceDetector.resolution_context(repository))
+        expected = tm.ok(u.Infra.resolution_context(repository))
         observed = tm.ok(infra.project_context(repository))
 
         tm.that(observed.runtime, eq=expected)

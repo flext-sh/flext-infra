@@ -345,7 +345,7 @@ class FlextInfraWorkspaceRoutes:
             return r[bool].from_failure(loaded)
         inputs = loaded.value
         make = inputs.spec.make
-        spec = FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs)
+        spec = u.Infra.load_workspace_spec(root, inputs=inputs)
         if spec.failure:
             return r[bool].from_failure(spec)
         members = spec.value.subprojects

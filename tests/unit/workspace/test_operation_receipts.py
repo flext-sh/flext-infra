@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, FlextInfraWorkspaceDetector, c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 
 class TestsWorkspaceOperationReceipts:
@@ -20,9 +20,7 @@ class TestsWorkspaceOperationReceipts:
         """Real captured state retains its validation and complete JSON schema."""
         source = Path(__file__).resolve()
         observed = u.Cli.atomic_read_binary_file_state(source, required=True).unwrap()
-        elected = FlextInfraWorkspaceDetector.runtime_election(
-            source.parents[3]
-        ).unwrap()
+        elected = u.Infra.runtime_election(source.parents[3]).unwrap()
         original = m.Infra.WorkspaceRuntimeContext.model_validate(
             elected, from_attributes=True
         )

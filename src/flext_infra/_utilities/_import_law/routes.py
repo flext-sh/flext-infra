@@ -606,6 +606,8 @@ class FlextInfraUtilitiesImportLawRoutes(
         if previous is None:
             bindings[key] = current
             return False
+        if current == previous:
+            return True
         binding = resolve(*current)
         if binding is None or not FlextInfraUtilitiesRopeRuntime.same_name(
             binding, resolve(*previous)

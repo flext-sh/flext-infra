@@ -14,7 +14,6 @@ from pathlib import Path
 from tests import (
     FlextInfraCodegenConform,
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     c,
     config,
     infra,
@@ -216,7 +215,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
             member=f"{c.Infra.PKG_PREFIX_HYPHEN}plan-member",
         )
         TestsFlextInfraCodegenCandidateBootstrap._attach_independent_member(root)
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         workspace = workspace.model_copy(
             update={
                 "project": u.Tests.project_spec(workspace.repository.distribution),

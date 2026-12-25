@@ -12,7 +12,6 @@ from collections.abc import MutableSequence
 from flext_infra import c
 from flext_infra._utilities import FlextInfraUtilitiesTransformerHeaderParser
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
-from flext_infra.protocols_bootstrap import annotation_reference_only
 
 
 class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderParser):
@@ -469,9 +468,63 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The resulting ``bool``.
 
         """
-        return annotation_reference_only(
+        return cls.annotation_reference_only(
             tree, alias, cls._runtime_model_annotation_ids(tree)
         )
+
+    @classmethod
+    def annotation_reference_only(
+        cls,
+        tree: ast.Module,
+        alias: str,
+        runtime_annotation_ids: frozenset[int] = frozenset(),
+    ) -> bool:
+        """Prove every loaded alias belongs to a deferred type expression.
+
+        Returns:
+            Whether every reference is deferred, excluding runtime model fields.
+
+        """
+        if not any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "__future__"
+            and any(entry.name == "annotations" for entry in node.names)
+            for node in tree.body
+        ):
+            return False
+        nodes = tuple(ast.walk(tree))
+        deferred_ids = {
+            id(child)
+            for node in nodes
+            for annotation in cls._type_reference_nodes(node)
+            if annotation is not None and id(annotation) not in runtime_annotation_ids
+            for child in ast.walk(annotation)
+        }
+        uses = [
+            node for node in nodes if isinstance(node, ast.Name) and node.id == alias
+        ]
+        return bool(uses) and all(id(node) in deferred_ids for node in uses)
+
+    @staticmethod
+    def _type_reference_nodes(node: ast.AST) -> tuple[ast.expr | None, ...]:
+        """Identify existing native type-expression subtrees.
+
+        Returns:
+            Annotation, generic-bound and generic-default nodes.
+
+        """
+        annotations: tuple[ast.expr | None, ...] = ()
+        if isinstance(node, ast.AnnAssign | ast.arg):
+            annotations = (node.annotation,)
+        elif isinstance(node, c.Infra.AST_FUNCTION_TYPES):
+            annotations = (node.returns,)
+        elif isinstance(node, ast.TypeAlias):
+            annotations = (node.value,)
+        elif isinstance(node, ast.TypeVar):
+            annotations = (node.bound, node.default_value)
+        elif isinstance(node, ast.ParamSpec | ast.TypeVarTuple):
+            annotations = (node.default_value,)
+        return annotations
 
     @staticmethod
     def alias_locally_bound(source: str, alias: str) -> bool:

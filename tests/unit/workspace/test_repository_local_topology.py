@@ -73,14 +73,14 @@ class TestsFlextInfraRepositoryLocalTopology:
     ) -> None:
         """Identity survives invalid exports while the layout parser stays red."""
         root = self._self_named_governed_root(tmp_path, "invalid-exports")
-        before = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        before = tm.ok(u.Infra.load_workspace_spec(root))
         metadata = tm.ok(u.Infra.read_project_metadata_result(root))
         source = root / "src" / metadata.package_name / "api.py"
         source.write_text(
             '"""unterminated export documentation\n', encoding=c.DEFAULT_ENCODING
         )
 
-        after = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        after = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(after.repository.distribution, eq=metadata.project.name)
         tm.that(after.repository.package, eq=before.repository.package)
@@ -122,7 +122,7 @@ class TestsFlextInfraRepositoryLocalTopology:
             },
         )
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(
             workspace.repository.kind,
@@ -137,13 +137,13 @@ class TestsFlextInfraRepositoryLocalTopology:
     ) -> None:
         """No Beads input participates in the workspace contract."""
         root = self._self_named_governed_root(tmp_path, "without-beads")
-        observed = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        observed = tm.ok(u.Infra.load_workspace_spec(root))
         (root / "config" / "beads.yaml").unlink()
         ledger = root / c.Infra.BEADS_DIRNAME
         if ledger.is_dir():
             shutil.rmtree(ledger)
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(workspace, eq=observed)
 
@@ -160,7 +160,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         root = self._self_named_governed_root(tmp_path, f"retired-{retired_key}")
         u.Tests.override_repository_declaration(root, {retired_key: False})
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has=retired_key)
 
@@ -176,7 +176,7 @@ class TestsFlextInfraRepositoryLocalTopology:
             {"distribution": "different-distribution"},
         )
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has="distribution")
 
@@ -192,7 +192,7 @@ class TestsFlextInfraRepositoryLocalTopology:
             {"unknown_contract": True},
         )
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has="unknown_contract")
 
@@ -214,8 +214,8 @@ class TestsFlextInfraRepositoryLocalTopology:
         )
         u.Tests.WorktreeFixture.write_gitmodules(root, ())
 
-        mode = tm.ok(FlextInfraWorkspaceDetector().detect(root))
-        target = tm.ok(FlextInfraWorkspaceDetector.conform_target(root))
+        mode = tm.ok(FlextInfraWorkspaceDetector(repository_root=root).execute())
+        target = tm.ok(u.Infra.conform_target(root))
 
         tm.that(mode, eq=c.Infra.MakeProfile.STANDALONE)
         tm.that(target.make_profile, eq=c.Infra.MakeProfile.STANDALONE)
@@ -248,8 +248,8 @@ class TestsFlextInfraRepositoryLocalTopology:
             ),
         )
 
-        mode = tm.ok(FlextInfraWorkspaceDetector().detect(child))
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(child))
+        mode = tm.ok(FlextInfraWorkspaceDetector(repository_root=child).execute())
+        workspace = tm.ok(u.Infra.load_workspace_spec(child))
         resolved = tm.ok(
             u.Infra.git_show_toplevel(m.Infra.GitRepoRequest(repo_root=child)),
         ).repository_root
@@ -308,7 +308,7 @@ class TestsFlextInfraRepositoryLocalTopology:
             ).map(lambda _: True),
         )
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(workspace.subprojects, empty=True)
         tm.that(workspace.external_dependency_paths, has=Path(relative))
@@ -331,7 +331,7 @@ class TestsFlextInfraRepositoryLocalTopology:
             u.Tests.WorktreeFixture.governed_repository_url("foreign-member"),
         )
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has="subproject origin differs from its .gitmodules URL")
 
@@ -345,7 +345,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         root = member.parents[1]
         (member / c.PYPROJECT_FILENAME).unlink()
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has="repository has no pyproject.toml")
 
@@ -384,7 +384,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         for destination in c.Infra.MAKEFILE_BOOTSTRAP_DESTINATIONS:
             tm.that(planned, has=root / destination)
         tm.fail(
-            FlextInfraWorkspaceDetector.load_workspace_spec(root),
+            u.Infra.load_workspace_spec(root),
             has="governed subproject checkout is missing",
         )
 
@@ -396,7 +396,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         """A composed project keeps its own coordinates."""
         member = self._attached_member(tmp_path)
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(member))
+        workspace = tm.ok(u.Infra.load_workspace_spec(member))
 
         # Topology is the declared role alone; being checked out inside a
         # workspace right now is the Git fact carried by ``editable``.
@@ -416,7 +416,7 @@ class TestsFlextInfraRepositoryLocalTopology:
             {"uv_link_mode": "clone"},
         )
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(member))
+        workspace = tm.ok(u.Infra.load_workspace_spec(member))
 
         tm.that(workspace.repository.path, eq=Path())
         tm.that(workspace.repository.role, eq=c.Infra.MakeProfile.STANDALONE)
@@ -434,7 +434,7 @@ class TestsFlextInfraRepositoryLocalTopology:
             {"role": c.Infra.MakeProfile.WORKSPACE.value},
         )
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has="role")
 
@@ -503,7 +503,7 @@ class TestsFlextInfraRepositoryLocalTopology:
             ).map(lambda _: True),
         )
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(
             tuple(project.path.as_posix() for project in workspace.subprojects),
@@ -511,6 +511,6 @@ class TestsFlextInfraRepositoryLocalTopology:
         )
         tm.that(workspace.external_dependency_paths, eq=(Path(service_project),))
         tm.that(
-            FlextInfraWorkspaceDetector.workspace_analysis_exclusion_paths(workspace),
+            u.Infra.workspace_analysis_exclusion_paths(workspace),
             eq=(Path(service_project),),
         )

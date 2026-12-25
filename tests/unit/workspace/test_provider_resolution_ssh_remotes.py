@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, FlextInfraWorkspaceDetector, c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -41,7 +41,7 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
         )
         self._repoint_origin(root, f"git@github.com:{organization}/ssh-origin.git")
 
-        spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        spec = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(spec.repository.name, eq="ssh-origin")
 
@@ -59,7 +59,7 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
         )
         self._repoint_origin(root, f"git@github-alias:{organization}/alias-origin.git")
 
-        spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        spec = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(spec.repository.name, eq="alias-origin")
 
@@ -79,6 +79,6 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
             "git@github-alias:organization-nobody-declares/foreign-origin.git",
         )
 
-        spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        spec = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(spec.repository.provider, eq="organization-nobody-declares")

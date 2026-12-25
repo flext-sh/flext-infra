@@ -17,10 +17,7 @@ from typing_extensions import TypeForm
 
 from flext_infra import c, m, p, r, settings, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformPlan
-from flext_infra.workspace import (
-    FlextInfraWorkspaceDetector,
-    FlextInfraWorkspaceSetupIntegration,
-)
+from flext_infra.workspace import FlextInfraWorkspaceSetupIntegration
 
 
 class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
@@ -63,9 +60,7 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             inputs = u.Infra.load_codegen_inputs(root)
             if inputs.failure:
                 return r[FlextInfraCodegenConformExecute].from_failure(inputs)
-            observed = FlextInfraWorkspaceDetector.load_workspace_spec(
-                root, inputs=inputs.value
-            )
+            observed = u.Infra.load_workspace_spec(root, inputs=inputs.value)
             if observed.failure:
                 return r[FlextInfraCodegenConformExecute].from_failure(observed)
             state.initial_workspace = observed.value
@@ -98,17 +93,8 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
         """
         if execution_context is None:
             return r[p.Infra.CodegenResult].fail(
-                "source bootstrap requires bound generation collaborators"
+                "generation requires bound collaborators"
             )
-        # Facades and their initializers precede the protocols projected
-        # through them: those surfaces publish first, and the next generation
-        # projects the members.
-        if request.what is c.Infra.CodegenConformSurface.ALL:
-            bootstrap = u.Infra.bootstrap_protocol_model_sources(
-                request.root, ports=execution_context.codegen_conform_collaborators()
-            )
-            if bootstrap.failure:
-                return r[p.Infra.CodegenResult].from_failure(bootstrap)
         admitted = m.Infra.CodegenGenerateRequest.model_validate(
             request, from_attributes=True
         )

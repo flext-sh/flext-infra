@@ -1022,15 +1022,16 @@ class FlextInfraModelsConfigMake(
             """Validate the workflow verbs against the declared public verbs.
 
             CI provisions first and runs the read-only check and complete test
-            owners in order. The pre-commit rows run setup, then the read-only
-            check.
+            owners in order. The pre-commit rows and the CI lifecycle rows run the
+            same cycle once: setup, check, tests.
 
             Raises:
                 ValueError: If make workflow verbs must be unique; or if make
                     workflow verbs are not declared public verbs; or if make
                     workflow verbs must be available in every profile; or if CI
                     approval boundaries or milestone order are invalid; or if
-                    the pre-commit rows are not setup followed by check.
+                    the pre-commit rows or the CI lifecycle rows are not setup,
+                    then check, then tests.
 
             """
             workflow_verbs = tuple(step.make_verb for step in self.workflow)
@@ -1097,17 +1098,22 @@ class FlextInfraModelsConfigMake(
                     "and the fast tests only"
                 )
                 raise ValueError(msg)
-            hook = tuple(
-                step.verb for step in self.workflow if "pre_commit" in step.contexts
-            )
-            # The hook runs what CI runs, setup first (ADR-038 decision 7,
-            # operator order 11): setup, the fast check, optionally the tests.
-            if hook not in {
-                (c.Infra.VERB_SETUP, c.Infra.VERB_CHECK),
-                (c.Infra.VERB_SETUP, c.Infra.VERB_CHECK, c.Infra.VERB_TEST),
-            }:
-                msg = "the pre-commit hook requires setup, then check, then tests"
-                raise ValueError(msg)
+            # The hook and the acceptance matrix run what CI runs, once and in the
+            # same order (ADR-038 decision 7; operator 2026-12-25).
+            cycle = (c.Infra.VERB_SETUP, c.Infra.VERB_CHECK, c.Infra.VERB_TEST)
+            for name, verbs in (
+                (
+                    "pre-commit hook",
+                    tuple(s.verb for s in self.workflow if "pre_commit" in s.contexts),
+                ),
+                (
+                    "CI lifecycle",
+                    tuple(s.verb for s in self.lifecycle_steps if "ci" in s.contexts),
+                ),
+            ):
+                if verbs != cycle:
+                    msg = f"the {name} requires setup, then check, then tests"
+                    raise ValueError(msg)
 
         def _validate_workflow_requirements(self) -> None:
             """Validate the declared phase dependency topology and contexts.
