@@ -9,10 +9,21 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, infra
-from flext_infra.codemod import FlextInfraApplyRenames, FlextInfraCodemodBatchApply
-from tests import c, e, m, p, r, t, tm, u
+from tests import (
+    FlextInfraApplyRenames,
+    FlextInfraCodemodBatchApply,
+    FlextInfraTestRunner,
+    c,
+    config,
+    e,
+    infra,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
+)
 
 
 class _RecordingProgress:
@@ -327,8 +338,8 @@ class TestsFlextInfraModLoopResilience:
     """External drift and one module's failure never abort the mod loop."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("focused", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("focused", [False, True])
     def test_ambiguous_literal_is_warned_and_reported(
         tmp_path: Path, *, focused: bool
     ) -> None:
@@ -395,7 +406,7 @@ class TestsFlextInfraModLoopResilience:
             tm.that(inspect(), eq=([], []))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_external_drift_discards_iteration_and_adopts_disk(
         tmp_path: Path,
     ) -> None:
@@ -419,7 +430,7 @@ class TestsFlextInfraModLoopResilience:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_failure_quarantines_only_that_module(
         tmp_path: Path,
     ) -> None:
@@ -458,7 +469,7 @@ class TestsFlextInfraModLoopResilience:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_modules_refused_together_are_quarantined_in_one_iteration(
         tmp_path: Path,
     ) -> None:
@@ -476,7 +487,7 @@ class TestsFlextInfraModLoopResilience:
         tm.that(gamma.read_text(encoding="utf-8"), eq=desired)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_names_the_module_that_voided_its_plan(tmp_path: Path) -> None:
         """A plan voided by one module is a failure, never "nothing pending"."""
         project, alpha, beta, gamma = _fixture(tmp_path)
@@ -496,7 +507,7 @@ class TestsFlextInfraModLoopResilience:
             tm.that(path.read_bytes(), eq=content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_names_every_module_refused_together(tmp_path: Path) -> None:
         """An inspection reports all the modules one pass refuses."""
         project, alpha, beta, _gamma = _fixture(tmp_path)
@@ -509,7 +520,7 @@ class TestsFlextInfraModLoopResilience:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_reports_a_source_changed_while_it_planned(tmp_path: Path) -> None:
         """A plan voided by an external change is a failure naming the source."""
         project, _alpha, _beta, gamma = _fixture(tmp_path)

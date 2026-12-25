@@ -12,16 +12,14 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import flext_infra
-from flext_infra.codegen import FlextInfraCodegenScaffolder
-from tests import c, p, tm, u
+from tests import FlextInfraCodegenScaffolder, FlextInfraTestRunner, c, p, tm, u
 
 
 class TestsFlextInfraCodegenScaffolder:
     """Tests for ``FlextInfraCodegenScaffolder``."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_repository_propagates_discovery_failure(tmp_path: Path) -> None:
         """A missing repository cannot produce a successful empty scaffold."""
         missing = tmp_path / "missing"
@@ -55,7 +53,7 @@ class TestsFlextInfraCodegenScaffolder:
         )
         return project_info
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_all_modules_present_creates_nothing(self, tmp_path: Path) -> None:
         """Test all modules present creates nothing."""
         project = self._create_test_project(tmp_path, with_all_modules=True)
@@ -65,7 +63,7 @@ class TestsFlextInfraCodegenScaffolder:
         tm.that(len(result.files_skipped), eq=5)
         tm.that(result.project, eq="test-project")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_creates_missing_src_modules(self, tmp_path: Path) -> None:
         """Test creates missing src modules."""
         project = self._create_test_project(tmp_path, with_all_modules=False)
@@ -76,7 +74,7 @@ class TestsFlextInfraCodegenScaffolder:
         for mod, _suffix, _base, _description in c.Infra.SRC_MODULES:
             tm.ok((pkg / mod).exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_creates_only_missing_modules(self, tmp_path: Path) -> None:
         """Test creates only missing modules."""
         project = self._create_test_project(tmp_path, with_all_modules=False)
@@ -90,7 +88,7 @@ class TestsFlextInfraCodegenScaffolder:
         created_names = sorted(Path(f).name for f in result.files_created)
         tm.that(created_names, eq=["protocols.py", "typings.py", "utilities.py"])
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_creates_tests_modules_when_tests_dir_exists(self, tmp_path: Path) -> None:
         """Test creates tests modules when tests dir exists."""
         project = self._create_test_project(tmp_path, with_all_modules=True)
@@ -130,7 +128,7 @@ class TestsFlextInfraCodegenScaffolder:
             eq=["c = TestsTestProjectConstants"],
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_skips_tests_modules_when_no_tests_dir(self, tmp_path: Path) -> None:
         """Test skips tests modules when no tests dir."""
         project = self._create_test_project(tmp_path, with_all_modules=True)
@@ -139,7 +137,7 @@ class TestsFlextInfraCodegenScaffolder:
         tests_created = [f for f in result.files_created if "tests" in f]
         tm.that(tests_created, empty=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_second_run_is_noop(self, tmp_path: Path) -> None:
         """Test second run is noop."""
         project = self._create_test_project(tmp_path, with_all_modules=False)
@@ -150,7 +148,7 @@ class TestsFlextInfraCodegenScaffolder:
         tm.that(second_result.files_created, empty=True)
         tm.that(len(second_result.files_skipped), eq=5)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_examples_and_scripts_inherit_project_facade(self, tmp_path: Path) -> None:
         """Test examples and scripts inherit project facade."""
         project = self._create_test_project(tmp_path, with_all_modules=True)

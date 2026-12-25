@@ -16,7 +16,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 
 from flext_infra import FlextInfraConfig, c, config, m, p, r, t, u
-from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import FlextInfraRopeNativeProject
 
 
 class FlextInfraModTextGateEngine:
@@ -838,9 +838,7 @@ class FlextInfraModTextGateEngine:
                     error_code=c.Infra.ToolOutcome.ERROR.value,
                 )
             if path.suffix == c.Infra.EXT_PYTHON:
-                _rope.FlextInfraRopeNativeProject.validate_python_candidate(
-                    path, updated
-                )
+                FlextInfraRopeNativeProject.validate_python_candidate(path, updated)
             plans.append(
                 m.Infra.CodegenFilePlan(
                     project=root,

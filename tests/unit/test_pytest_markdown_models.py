@@ -6,8 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import flext_infra
-from tests import m, tm
+from tests import FlextInfraTestRunner, m, tm
 
 
 class TestsFlextInfraModelsPytestMarkdown:
@@ -43,9 +42,7 @@ class TestsFlextInfraModelsPytestMarkdown:
     @staticmethod
     def test_markdown_collection_validates_nested_origins() -> None:
         """Mutable defaults do not weaken validation of supplied observations."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="start_line"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="start_line"):
             m.Infra.PytestMarkdownCollection.model_validate(
                 {
                     "eligible": [
