@@ -370,7 +370,11 @@ class FlextInfraUtilitiesDomainModules:
             The imported names, up to the first word outside the statement.
 
         """
-        lines = re.sub(r"\\+n", "\n", re.sub(r"\\+\r?\n|\\{3}n", " ", text))
+        lines = re.sub(
+            r"(?<!\\)\\++n",
+            "\n",
+            re.sub(r"(?<!\\)\\++\r?\n|\\{3}n", " ", text),
+        )
         body = re.sub(r"#[^\n]*", "", lines).lstrip(" \t")
         body = (
             body[1:].partition(")")[0]

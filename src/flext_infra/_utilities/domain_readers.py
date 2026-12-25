@@ -119,8 +119,7 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         orders: dict[
             tuple[Path | None, str], tuple[int, tuple[tuple[Path | None, str], ...]]
         ] = {}
-        members: dict[tuple[Path | None, str], frozenset[str]] = {}
-        relays: dict[tuple[Path | None, str], frozenset[str]] = {}
+        ancestors: dict[tuple[Path | None, str], p.Infra.RopePyObject] = {}
         for resource in project.get_python_files():
             path = Path(resource.real_path)
             if "class " not in project.source_text(path):
@@ -140,10 +139,12 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
                     tuple(name for name, _ancestor in order),
                 )
                 for name, ancestor in order:
-                    if name not in members:
-                        members[name] = cls._lineage_members(ancestor)
-                        relays[name] = cls._lineage_relays(ancestor)
-        return cls.DomainLineages(orders, members, relays)
+                    ancestors.setdefault(name, ancestor)
+        return cls.DomainLineages(
+            orders,
+            {name: cls._lineage_members(owner) for name, owner in ancestors.items()},
+            {name: cls._lineage_relays(owner) for name, owner in ancestors.items()},
+        )
 
     @staticmethod
     def _lineage_name(owner: p.Infra.RopePyObject) -> tuple[Path | None, str]:
@@ -187,7 +188,17 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         )
 
     @staticmethod
-    def _lineage_relays(owner: p.Infra.RopePyObject) -> frozenset[str]:
+    def _reads_super(node: ast.AST) -> bool:
+        """Whether an expression is the name ``super``.
+
+        Returns:
+            True for that name alone.
+
+        """
+        return isinstance(node, ast.Name) and node.id == "super"
+
+    @classmethod
+    def _lineage_relays(cls, owner: p.Infra.RopePyObject) -> frozenset[str]:
         """Read the names one class asks from the next class of the order.
 
         Returns:
@@ -201,17 +212,18 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         pending = list(ast.iter_child_nodes(owner.get_ast()))
         while pending:
             node = pending.pop()
-            match node:
-                case ast.ClassDef():
-                    continue
-                case ast.Attribute(value=ast.Call(func=ast.Name(id="super"))):
-                    names.add(node.attr)
-                    pending.extend(node.value.args)
-                    continue
-                case ast.Name(id="super"):
-                    names.add("")
-                case _:
-                    pass
+            if isinstance(node, ast.ClassDef):
+                continue
+            if (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Call)
+                and cls._reads_super(node.value.func)
+            ):
+                names.add(node.attr)
+                pending.extend(node.value.args)
+                continue
+            if cls._reads_super(node):
+                names.add("")
             pending.extend(ast.iter_child_nodes(node))
         return frozenset(names)
 
