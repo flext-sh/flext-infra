@@ -11,14 +11,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-import flext_infra
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, m, p, tm, u
 
 
 class TestsFlextInfraDiscoveryInfraDiscovery:
     """Tests for ``FlextInfraDiscoveryInfraDiscovery``."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def service() -> u.Infra:
         """Provide ``service``.
@@ -29,7 +28,7 @@ class TestsFlextInfraDiscoveryInfraDiscovery:
         """
         return u.Infra()
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def workspace_with_projects(
         tmp_path: Path,

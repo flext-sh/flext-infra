@@ -19,8 +19,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, tm
+from tests import c, config, tm
 
 
 class TestsFlextInfraCustomSurfaceNeverShadowsPublicVerbs:

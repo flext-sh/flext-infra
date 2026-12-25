@@ -9,8 +9,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from flext_infra import infra, p, u as flext_infra_u
-from tests import c, m
+from flext_infra import u as flext_infra_u
+from tests import c, infra, m, p
 from tests._utilities import TestsFlextInfraUtilitiesGit
 
 

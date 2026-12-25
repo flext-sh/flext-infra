@@ -11,17 +11,46 @@ import pstats
 import sys
 from pathlib import Path
 
-import flext_infra
-from tests import c, m, t, tm, u
+from tests import FlextInfraTestRunner, c, m, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCProfileCli:
     """Exercise native CLI processes independently of report rendering."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
+    def test_an_ordinary_run_never_loads_the_profiler(
+        profile_cli_project: Path,
+    ) -> None:
+        """The declared console command pays for the profiler only on request."""
+        consumer = (
+            "import atexit, sys\n"
+            "from importlib.metadata import entry_points\n"
+            "names = ('cProfile', 'flext_infra.cprofile', 'flext_infra._cprofile')\n"
+            "atexit.register(lambda: print(\n"
+            "    'loaded', [name for name in names if name in sys.modules],\n"
+            "    file=sys.stderr))\n"
+            "(script,) = entry_points(group='console_scripts', name='flext-infra')\n"
+            "sys.argv = ['flext-infra', '--help']\n"
+            "sys.exit(script.load()())\n"
+        )
+        ran = tm.ok(
+            u.Cli.run(
+                (sys.executable, "-c", consumer),
+                m.Cli.RunRequest(
+                    cwd=profile_cli_project,
+                    remove_env_keys=(
+                        "FLEXT_INFRA_PROFILE",
+                        "FLEXT_INFRA_PROFILE_OUTPUT",
+                    ),
+                ),
+            )
+        )
+        tm.that(ran.stderr, has="loaded []")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
     def test_cli_profiles_retain_each_run_and_measure_startup(
         profile_cli_project: Path,
     ) -> None:
@@ -59,8 +88,8 @@ class TestsFlextInfraCProfileCli:
                 tm.that(rendered.getvalue(), has="(<module>)")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "arguments",
         [("--help",), ("validate", "cprofile-report", "--invalid-profile-option")],
     )
@@ -107,7 +136,7 @@ class TestsFlextInfraCProfileCli:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
+    @FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
     def test_profile_publication_failure_keeps_the_original_cli_exception(
         profile_cli_project: Path,
     ) -> None:
