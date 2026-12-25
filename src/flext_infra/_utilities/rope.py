@@ -1713,7 +1713,7 @@ class _FlextInfraUtilitiesRopeModulePatch:
         module: p.Infra.RopeSourceModule,
         source: str,
         *,
-        route: Callable[[str, str], tuple[str, str] | None],
+        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
     ) -> tuple[str, tuple[tuple[int, str], ...]]:
         """Bind every published name through the lazy package that publishes it.
 
@@ -1992,6 +1992,19 @@ class _FlextInfraUtilitiesRopeRuntimeAliasIndices:
 
 class _FlextInfraUtilitiesRopeRuntimeBase:
     """Calls to ``FlextInfraUtilitiesRopeRuntimeBase``."""
+
+    @staticmethod
+    def changed_source(source: str, rewrites: Sequence[p.Infra.SourceRewrite]) -> str:
+        """Apply checked, disjoint edits through Rope's change collector.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
+
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.changed_source(source, rewrites)
 
     @staticmethod
     def exception_type(module_name: str, attribute: str) -> type[BaseException]:

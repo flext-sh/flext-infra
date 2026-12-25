@@ -44,34 +44,36 @@ class TestsFlextInfraGateAdmissionHolder:
         NESTED = "nested"
         HANG = "hang"
         COUNT = "count"
-        LOAD_RATIO = "load-ratio"
 
     FAILURE_STATUS = 7
     HANG_SECONDS = 600
 
     @staticmethod
-    def declare_load(
-        root: Path, load_per_cpu: float, *, poll_seconds: int | None = None
+    def declare_pressure(
+        root: Path, cpu: float, io: float = 0.0, *, poll_seconds: int | None = None
     ) -> dict[str, str]:
-        """Declare the host load through the real config overlay.
+        """Declare the kernel pressure through the real config overlay.
 
-        Writes a load-average file under ``root`` and an operator overlay that
-        names it as ``execution_budget.load_source`` through the config owner's
-        environment seam, so capacity cases never depend on the real host load.
-        Calling it again only rewrites the load. ``poll_seconds`` also fixes the
-        waiters' poll interval, without backoff.
+        Writes the ``cpu`` and ``io`` files under ``root`` and an operator overlay
+        that names their directory as ``execution_budget.kernel_pressure_root``
+        through the config owner's environment seam, so capacity cases never depend
+        on the real host. Calling it again only rewrites the pressure.
+        ``poll_seconds`` also fixes the waiters' poll interval, without backoff.
 
         Returns:
             The environment entry that selects the overlay.
 
         """
-        loadavg = root / "loadavg"
-        loadavg.write_text(
-            f"{load_per_cpu * u.Infra.host_cpus()} 0.00 0.00 1/1 1\n",
-            encoding="utf-8",
-        )
+        pressure = root / "kernel-pressure"
+        pressure.mkdir(exist_ok=True)
+        for resource, percentage in (("cpu", cpu), ("io", io)):
+            u.Cli.atomic_write_text_file(
+                pressure / resource,
+                f"some avg10={percentage:.2f} avg60=0.00 avg300=0.00 total=0\n"
+                "full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n",
+            ).unwrap()
         delta: dict[str, dict[str, str | int]] = {
-            "execution_budget": {"load_source": str(loadavg)}
+            "execution_budget": {"kernel_pressure_root": str(pressure)}
         }
         if poll_seconds is not None:
             delta["gate_admission"] = {
@@ -178,11 +180,6 @@ class TestsFlextInfraGateAdmissionHolder:
         name, root_text, mode_text, budget_text, *options = arguments
         root, mode = Path(root_text), cls.Mode(mode_text)
         repeat, repository = cls._options(options, root)
-        if mode is cls.Mode.LOAD_RATIO:
-            (root / f"{name}.ratio").write_text(
-                str(u.Infra.host_load_per_cpu()), encoding="utf-8"
-            )
-            return 0
         budget = m.Infra.RouteBudgetSpec(
             budget_seconds=int(budget_text),
             grace_seconds=(int(budget_text) - 1 if mode is cls.Mode.COUNT else 1),
