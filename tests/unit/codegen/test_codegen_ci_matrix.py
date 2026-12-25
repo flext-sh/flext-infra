@@ -64,7 +64,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
     def test_external_attestation_orchestration_is_not_generated_by_flext(
         rendered_project: Path,
     ) -> None:
-        """FLEXT exposes primitives without selecting AI Hub's GitHub capability."""
+        """FLEXT exposes primitives without selecting a consumer's GitHub capability."""
         root = rendered_project
         makefile = (root / "Makefile").read_text(encoding="utf-8")
         tm.that(makefile, lacks="_builtin_checkpoint_")
@@ -250,6 +250,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
     @FlextInfraTestRunner.nodes.mark.slow
     def test_rendered_pre_commit_uses_typed_hook_contexts(
         rendered_project: Path,
+        tmp_path: Path,
     ) -> None:
         """Generated hooks select the declared commands at real Git stages."""
         document = u.Cli.yaml_load_mapping(
@@ -275,10 +276,11 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         )
         # The hook passes no context token: the verb reads PREK_HOOK_STAGE.
         # MAKEFLAGS is preserved: it carries the caller's capped -j.
-        hook_prelude = "unset $(git rev-parse --local-env-vars);"
         for hook, step in zip(commits, commit_steps, strict=True):
             # Every commit row runs its declared verb through Make.
-            tm.that(hook["entry"], has=f"{hook_prelude} {step.make_command}")
+            u.Tests.assert_hook_reaches_make(
+                tmp_path, str(hook["entry"]), step.make_verb
+            )
             tm.that(hook["pass_filenames"], eq=False)
         pushes = [hook for hook in hooks if hook.get("stages") == ["pre-push"]]
         expected = tuple(

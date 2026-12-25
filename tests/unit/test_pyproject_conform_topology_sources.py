@@ -24,9 +24,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.pyproject_conform_topology_support import (
-    TestsFlextInfraPyprojectConformTopologySupport,
-)
+from tests.unit import TestsFlextInfraPyprojectConformTopologySupport
 
 
 class TestsFlextInfraPyprojectConformTopologySources(

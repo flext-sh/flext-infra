@@ -136,3 +136,6 @@ __all__: list[str] = ["LIMIT", "write"]
                     target.id for target in targets if isinstance(target, ast.Name)
                 )
         return tuple(names)
+
+
+__all__: list[str] = ["TestsFlextInfraClassNestingSupport"]

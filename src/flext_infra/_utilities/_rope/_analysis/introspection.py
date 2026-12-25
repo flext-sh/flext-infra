@@ -15,7 +15,7 @@ from flext_infra import m
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore
 
 if TYPE_CHECKING:
-    from flext_infra import p, t
+    from flext_infra import p
 
 
 class FlextInfraUtilitiesRopeAnalysisIntrospection:
@@ -32,8 +32,8 @@ class FlextInfraUtilitiesRopeAnalysisIntrospection:
 
     @staticmethod
     def resolve_module_symbols(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
     ) -> Sequence[p.Infra.SymbolInfo]:
         """Return top-level symbols defined in one module through Rope metadata.
 

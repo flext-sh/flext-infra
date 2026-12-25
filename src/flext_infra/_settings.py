@@ -10,15 +10,11 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os as _os
-from typing import TYPE_CHECKING, ClassVar
+from typing import ClassVar
 
-from flext_core import FlextSettings, FlextSettingsConfig
+from flext_core import FlextSettings, FlextSettingsConfig, m, t
 
-from flext_infra import m
 from flext_infra._models import FlextInfraModelsSettings
-
-if TYPE_CHECKING:
-    from flext_infra import t
 
 
 class FlextInfraSettings(FlextSettings):

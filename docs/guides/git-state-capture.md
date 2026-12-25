@@ -1,6 +1,6 @@
 # Durable Git state capture
 
-<!-- Revision 2026-12-13.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-24.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -129,6 +129,14 @@ integration tip. Each keeps the rule its own operation needs:
   are regenerable. Other ignored files must be preserved outside the checkout
   before retirement. Callers can opt in to byte-identical peer copies, external
   links with surviving targets, and declared derived files in the root checkout.
+  In `accept_retained_ignored`, `True` looks for the peer copy in the source
+  repository of the request; a tuple names the retention roots, and the source
+  repository counts only when the tuple lists it. Each root is an existing
+  absolute directory. A copy counts when it has the same relative path, size and
+  SHA-256 as the ignored file and survives the removal. An ignored symlink needs no
+  copy in a root: it counts when its target survives the removal. Removal repeats
+  the proof, so a copy that changed or disappeared after the preflight blocks
+  retirement.
   With the retained-path opt-in, a physical report symlink is retained elsewhere
   only when its target exists outside the retiring checkout and Git storage.
   Broken links, links to retiring bytes, and undeclared regular reports require
@@ -144,6 +152,17 @@ protocol branch
 (`release/next`, the propagation lane). It starts only from a clean checkout on the
 declared integration branch and continues that branch when it already exists
 locally or on the remote.
+
+The lane and the release publication call GitHub only through REST (`gh api`), so they
+also work on a host where GitHub refuses GraphQL. The lane reads its open pull request
+before it creates a branch, a commit or a push. A missing, unauthenticated or refused
+`gh` therefore stops the verb with the native cause and leaves the checkout on its
+integration branch. That read proves authentication and reachability, not permission to
+write. When GitHub refuses the pull request itself, the verb fails with the native cause
+after the push. Grant the token write access to pull requests, return to the integration
+branch and run the verb again: it continues the same lane. `make release-publish`
+likewise creates its draft only after the release tag on `origin` and the asset upload
+host `uploads.github.com` have answered.
 
 Continuing the lane merges the base in with `git merge --no-ff`. A full generated
 projection declares itself with the `@flext-generated: full` header, which opens its

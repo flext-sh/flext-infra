@@ -592,10 +592,12 @@ class TestsFlextInfraSelfFacadeCutover:
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         owner = package / "_utilities" / "owner.py"
         owner.parent.mkdir()
-        (owner.parent / c.Infra.INIT_PY).write_text("", encoding="utf-8")
         consumer = owner.parent / "consumer.py"
         first, second = ("first", "second") if "first" in declaration else ("u", "u")
         sources = {
+            owner.parent / c.Infra.INIT_PY: (
+                "from .owner import Owner\n__all__ = ('Owner',)\n"
+            ),
             package / c.Infra.INIT_PY: (
                 "from .utilities import Utilities as u\n__all__ = ('u',)\n"
             ),
@@ -730,6 +732,9 @@ class TestsFlextInfraSelfFacadeCutover:
                 "class Utilities(Owner):\n"
                 "    pass\n"
                 "__all__ = ('Utilities',)\n"
+            ),
+            owner.parent / c.Infra.INIT_PY: (
+                "from .owner import Owner\n__all__ = ('Owner',)\n"
             ),
             owner: f"class Owner:\n{method}__all__ = ('Owner',)\n",
             consumer: source,

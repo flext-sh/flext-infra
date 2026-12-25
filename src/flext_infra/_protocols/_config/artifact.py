@@ -751,15 +751,6 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
-        def kind(self) -> c.Infra.ProjectKind:
-            """Structural member projected from the owning model.
-
-            Governance kind the repository declares, validated once when the
-            declaration is loaded.
-            """
-            ...
-
-        @property
         def sources(self) -> tuple[p.Cli.AtomicFileState, ...]:
             """Exact consulted configuration input states."""
             ...
@@ -771,15 +762,6 @@ class FlextInfraProtocolsConfigArtifact:
         @property
         def spec(self) -> FlextInfraProtocolsConfigArtifact.CodegenConfigSpec:
             """Validated effective repository codegen declaration."""
-            ...
-
-        @property
-        def kind(self) -> c.Infra.ProjectKind:
-            """Structural member projected from the owning model.
-
-            Governance kind the repository declares, validated once when the
-            declaration is loaded.
-            """
             ...
 
         @property
@@ -1043,11 +1025,6 @@ class FlextInfraProtocolsConfigArtifact:
         @property
         def candidate_sha(self) -> str | None:
             """Selected repository HEAD; absent without a Git candidate."""
-            ...
-
-        @property
-        def candidate_dirty(self) -> bool | None:
-            """Candidate worktree state; absent without Git ownership."""
             ...
 
         @property

@@ -13,10 +13,9 @@ from typing import Literal, TypedDict
 
 from flext_infra import c
 from flext_infra._protocols import FlextInfraProtocolsRopeRuntime
-from flext_infra._typings import FlextInfraTypesRopeNative
 
 
-class FlextInfraTypesRope(FlextInfraTypesRopeNative):
+class FlextInfraTypesRope:
     """Rope type aliases — accessed via t.Infra.*."""
 
     type RopeSourceMemberResolverFactory = Callable[
@@ -64,35 +63,9 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
         bool,
     ]
 
-    type RopeProject = FlextInfraProtocolsRopeRuntime.RopeProject
-    type RopeResource = FlextInfraProtocolsRopeRuntime.RopeResource
-    type RopeFile = FlextInfraProtocolsRopeRuntime.RopeFile
-    type RopeRoot = FlextInfraProtocolsRopeRuntime.RopeRoot
-    type RopeLocation = FlextInfraProtocolsRopeRuntime.RopeLocation
-    type RopeSemanticModule = FlextInfraProtocolsRopeRuntime.RopeSemanticModule
-    type RopeParsedModule = FlextInfraProtocolsRopeRuntime.RopeParsedModule
-    type RopePyModule = FlextInfraProtocolsRopeRuntime.RopePyModule
-    type RopeSourceModule = FlextInfraProtocolsRopeRuntime.RopeSourceModule
-    type RopePublicationContext = tuple[
-        RopeSourceModule,
-        FlextInfraTypesRopeNative.RopeNativeBindingIndex,
-        Sequence[RopeProject],
+    type RopeOccurrenceFilter = Callable[
+        [FlextInfraProtocolsRopeRuntime.RopeOccurrence], bool
     ]
-    type RopePyName = FlextInfraProtocolsRopeRuntime.RopePyName
-    type RopeAssignedName = FlextInfraProtocolsRopeRuntime.RopeAssignedName
-    type RopePyObject = FlextInfraProtocolsRopeRuntime.RopePyObject
-    type RopeAstNode = FlextInfraProtocolsRopeRuntime.RopeAstNode
-    type RopeScope = FlextInfraProtocolsRopeRuntime.RopeScope
-    type RopeFromImport = FlextInfraProtocolsRopeRuntime.RopeFromImport
-    type RopeNormalImport = FlextInfraProtocolsRopeRuntime.RopeNormalImport
-    type RopeImportInfo = FlextInfraProtocolsRopeRuntime.RopeImportInfo
-    type RopeImportStatement = FlextInfraProtocolsRopeRuntime.RopeImportStatement
-    type RopeModuleImports = FlextInfraProtocolsRopeRuntime.RopeModuleImports
-    type RopeChangeSet = FlextInfraProtocolsRopeRuntime.RopeChangeSet
-    type RopeMoveGlobal = FlextInfraProtocolsRopeRuntime.RopeMoveGlobal
-    type RopeOccurrence = FlextInfraProtocolsRopeRuntime.RopeOccurrence
-    type RopeOccurrenceFinder = FlextInfraProtocolsRopeRuntime.RopeOccurrenceFinder
-    type RopeOccurrenceFilter = Callable[[RopeOccurrence], bool]
 
     class RopeOccurrenceOptions(TypedDict, total=False):
         """Native reference search policy shared by the Rope adapters."""
@@ -100,10 +73,11 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
         in_hierarchy: bool
         unsure: bool
 
-    type RopeBindingIndex = FlextInfraProtocolsRopeRuntime.RopeSourceBindingIndex
-
     type RopeMatchFilter = Callable[
-        [RopePyModule, FlextInfraProtocolsRopeRuntime.RopeContractMatch],
+        [
+            FlextInfraProtocolsRopeRuntime.RopePyModule,
+            FlextInfraProtocolsRopeRuntime.RopeContractMatch,
+        ],
         bool,
     ]
 

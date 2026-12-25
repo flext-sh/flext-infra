@@ -97,10 +97,13 @@ class TestsFlextInfraGitFixtureIsolation:
             u.Tests.locked_dependency_project(producer, storage, requirement)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "existing", [False, True], ids=["fresh", "existing"]
+    )
     def test_initialize_git_repo_ignores_inherited_git_local_environment(
-        tmp_path: Path,
+        tmp_path: Path, *, existing: bool
     ) -> None:
-        """Test initialize git repo ignores inherited git local environment."""
+        """The fixture settles its own repository, never the inherited one."""
         poison = tmp_path / "poison"
         poison.mkdir()
         tm.ok(
@@ -110,6 +113,10 @@ class TestsFlextInfraGitFixtureIsolation:
         )
         target = tmp_path / "target"
         target.mkdir()
+        if existing:
+            u.Tests.git_run(target, "init", "-b", "main")
+            u.Tests.git_run(target, "config", "user.email", "other@flext.local")
+        inherited = (poison / c.GIT_DIR_NAME / "config").read_bytes()
         poisoned_environment = {
             "GIT_DIR": str(poison / c.GIT_DIR_NAME),
             "GIT_WORK_TREE": str(poison),
@@ -129,3 +136,8 @@ class TestsFlextInfraGitFixtureIsolation:
             ).map(lambda output: output.stdout.strip()),
         )
         tm.that(Path(resolved).resolve(), eq=target.resolve())
+        tm.that((poison / c.GIT_DIR_NAME / "config").read_bytes(), eq=inherited)
+        tm.that(
+            u.Tests.git_capture(target, "config", "--get-all", "user.email"),
+            eq="tests@flext.local",
+        )

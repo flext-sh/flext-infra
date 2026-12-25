@@ -7,8 +7,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 
+from flext_cli import u
 from git import GitCommandError, Repo
 
 from flext_infra import c, m, p, r
@@ -311,6 +313,33 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
 
     @classmethod
+    def _fetched(
+        cls, repo_root: Path, remote: str, fetch: Callable[[Repo], object]
+    ) -> p.Result[p.Infra.GitBoolReport]:
+        """Run ``fetch`` in the turn of the repository, whatever worktree asks.
+
+        Worktrees share ``refs/remotes``: Git refuses to write a reference that
+        another fetch moved after this one read it.
+
+        Returns:
+            The resulting ``p.Result[p.Infra.GitBoolReport]``.
+
+        """
+        try:
+            repo = cls._repo(repo_root)
+            lock = Path(repo.common_dir) / c.Infra.GIT_FETCH_LOCK_NAME
+            with u.Cli.file_changes_lock(lock):
+                fetch(repo)
+        except GitCommandError as exc:
+            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
+        except (OSError, ValueError, IndexError, AssertionError) as exc:
+            return r[p.Infra.GitBoolReport].fail(
+                f"failed to fetch {remote}: {exc}",
+                exception=exc,
+            )
+        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+
+    @classmethod
     def git_fetch_origin(
         cls,
         request: p.Infra.GitRepoRequest,
@@ -321,17 +350,10 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
             The resulting ``p.Result[p.Infra.GitBoolReport]``.
 
         """
-        try:
-            repo = cls._repo(request.repo_root)
-            repo.remotes[c.Infra.GIT_DEFAULT_REMOTE].fetch()
-        except GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
-        except (OSError, ValueError, AssertionError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
-                f"failed to fetch origin: {exc}",
-                exception=exc,
-            )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+        remote = c.Infra.GIT_DEFAULT_REMOTE
+        return cls._fetched(
+            request.repo_root, remote, lambda repo: repo.remotes[remote].fetch()
+        )
 
     @classmethod
     def git_push_upstream(
@@ -397,17 +419,28 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
             The resulting ``p.Result[p.Infra.GitBoolReport]``.
 
         """
-        try:
-            repo = cls._repo(request.repo_root)
-            repo.git.fetch("--prune", request.remote)
-        except GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
-        except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
-                f"failed to fetch {request.remote}: {exc}",
-                exception=exc,
-            )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+        return cls._fetched(
+            request.repo_root,
+            request.remote,
+            lambda repo: repo.git.fetch("--prune", request.remote),
+        )
+
+    @classmethod
+    def git_fetch_remote_branch(
+        cls,
+        request: p.Infra.GitRemoteBranchRequest,
+    ) -> p.Result[p.Infra.GitBoolReport]:
+        """Fetch one branch of one named remote; a branch it lacks is a failure.
+
+        Returns:
+            The resulting ``p.Result[p.Infra.GitBoolReport]``.
+
+        """
+        return cls._fetched(
+            request.repo_root,
+            request.remote,
+            lambda repo: repo.git.fetch(request.remote, request.branch),
+        )
 
     @classmethod
     def git_delete_remote_branch(

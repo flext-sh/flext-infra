@@ -179,5 +179,21 @@ class TestsFlextInfraDomainModulesSupport:
         tm.that(u.Tests.run_lazy_init(root), eq=0)
         return root, family
 
+    @staticmethod
+    def _operations(family: Path, *names: str) -> tuple[str, ...]:
+        """Call the public operations in a fresh interpreter.
+
+        Returns:
+            What each operation answers.
+
+        """
+        return tuple(
+            u.Tests.run_lazy_init_probe(
+                "from flext_sample import u\n"
+                + "".join(f"print(u.{name}())\n" for name in names),
+                python_paths=(str(family.parent.parent),),
+            )
+        )
+
 
 __all__: list[str] = ["TestsFlextInfraDomainModulesSupport"]

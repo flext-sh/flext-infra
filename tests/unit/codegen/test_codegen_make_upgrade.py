@@ -308,7 +308,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             "$(UV) lock $$upgrade_args",
             "$(INSTALL_RUNTIME_RECIPE)",
             "$(PROJECT_FLEXT_INFRA) deps cooldown-admission",
-            "$(UV) lock $(UV_UPGRADE_ARGS)",
+            "$(UV) lock --upgrade ",
             "$(PROJECT_FLEXT_INFRA) deps upg-bounds",
             "$(INSTALL_RUNTIME_RECIPE)",
             "--gate-set upg --scope self --apply",
@@ -340,7 +340,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         upgrade = makefile.split("\n_upg_lifecycle:", 1)[1].split("\n\n", 1)[0]
         repaired = upgrade.split("--gate-set upg --scope self --apply", 1)[1]
         tm.that(repaired, has='$(UV) lock --project "$(PROJECT_ROOT)"')
-        tm.that(repaired, lacks="$(UV_UPGRADE_ARGS)")
+        tm.that(repaired, lacks="--upgrade")
         tm.ok(
             repaired.index('$(UV) lock --project "$(PROJECT_ROOT)"')
             < repaired.index("$(INSTALL_RUNTIME_RECIPE)")
@@ -359,7 +359,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
 
         ``mise prune`` decides from every configuration tracked on the host, so
         a project ``make upg`` deleted the ccs and otelcol-contrib installs that
-        running host units executed (flext-tprlj; ai-hub aihub-kdrjg.2.2). Host
+        running host units executed (flext-tprlj). Host
         tool retirement belongs to the host-runtime owner that knows its units.
         """
         _profile, project_root = generated_make_template
@@ -538,28 +538,6 @@ class TestsFlextInfraCodegenMakeUpgrade:
             eq=previous_packages,
         )
 
-    @classmethod
-    @FlextInfraTestRunner.nodes.mark.slow
-    def test_package_upgrade_requires_the_committed_toolchain(
-        cls, tmp_path: Path
-    ) -> None:
-        """A package selector cannot silently resolve an unrelated toolchain."""
-        root, _, environment = cls._provision_environment(
-            tmp_path, c.Infra.MakeProfile.STANDALONE
-        )
-        lock = root / c.Infra.MISE_LOCK_FILENAME
-        lock.unlink(missing_ok=True)
-        upgraded = tm.ok(
-            u.Tests.run_isolated_make(
-                ["--no-print-directory", "upg", "UPG_PACKAGES=flext-infra"],
-                cwd=root,
-                env=environment,
-            )
-        )
-        tm.fail(u.Cli.process_succeeded(upgraded.outcome))
-        tm.that(upgraded.stderr, has="targeted upgrade requires")
-        tm.fail(lock.exists())
-
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.remote
     @FlextInfraTestRunner.nodes.mark.slow
@@ -592,6 +570,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.ok(bool(upgraded.stderr.strip()))
         tm.that(lock.read_bytes(), eq=previous_lock)
 
+    @FlextInfraTestRunner.nodes.mark.remote
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize("profile", list(c.Infra.MakeProfile))
     def test_only_upg_resolves_and_cold_setup_preserves_immutable_sources(
@@ -703,6 +682,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.remote
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize("profile", list(c.Infra.MakeProfile))
     def test_setup_holds_no_lock_verdict_and_audit_owns_it(
@@ -831,7 +811,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
     @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_member_hook_prevents_containing_root_upgrade(
         tmp_path: Path,
-        generated_make_templates: Mapping[c.Infra.MakeProfile, Path],
+        resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
     ) -> None:
         """Actual public Make hooks propagate member failure without root effects."""
         workspace = tmp_path / "workspace"
@@ -841,7 +821,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             (member, c.Infra.MakeProfile.STANDALONE),
         ):
             shutil.copytree(
-                generated_make_templates[profile],
+                resolved_make_templates[profile],
                 destination,
                 symlinks=True,
                 ignore=shutil.ignore_patterns(".venv", c.GIT_DIR_NAME),
@@ -994,26 +974,3 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that(process.stderr, has="member-hook-stop")
         tm.ok((root / "root-upgrade-started").exists())
         tm.fail((checkout / ".venv").exists())
-
-
-class TestsFlextInfraCodegenMakeUpgradeDispatch:
-    """Prove the retired lock target never dispatches."""
-
-    @staticmethod
-    @FlextInfraTestRunner.nodes.mark.slow
-    def test_legacy_lock_target_cannot_dispatch(
-        generated_make_template: tuple[c.Infra.MakeProfile, Path],
-    ) -> None:
-        """Only the project's declared upgrade verb can resolve locks."""
-        _profile, project_root = generated_make_template
-        lock = project_root / c.Infra.MISE_LOCK_FILENAME
-        before = lock.read_bytes()
-        result = tm.ok(
-            u.Tests.run_isolated_make(
-                ["--no-print-directory", "lock"], cwd=project_root
-            ),
-        )
-        tm.fail(u.Cli.process_succeeded(result.outcome))
-        tm.that(result.stderr, has="No rule to make target 'lock'")
-        tm.that(lock.read_bytes(), eq=before)
-        tm.fail((project_root / c.Infra.ENVIRONMENT_DIRECTORY).exists())

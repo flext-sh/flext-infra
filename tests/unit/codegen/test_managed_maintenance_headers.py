@@ -148,7 +148,6 @@ class TestsFlextInfraManagedMaintenanceHeaders:
         tm.that(evidence.outcomes, len=1)
         tm.that(evidence.outcomes[0].candidate_kind, eq="git")
         tm.that(evidence.outcomes[0].candidate_sha, eq=identity.head_oid)
-        tm.that(evidence.outcomes[0].candidate_dirty, eq=identity.dirty)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

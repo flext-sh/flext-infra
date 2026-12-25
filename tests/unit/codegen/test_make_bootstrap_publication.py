@@ -357,3 +357,6 @@ class TestsMakeBootstrapPublication:
             u.Cli.process_succeeded(self._run(root, hosted=hosted).outcome), eq=True
         )
         tm.ok((root / c.Infra.MAKEFILE_FILENAME).is_file())
+
+
+__all__: list[str] = ["TestsMakeBootstrapPublication"]

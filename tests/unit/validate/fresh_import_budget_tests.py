@@ -26,8 +26,7 @@ _BUDGET = config.Infra.codegen.fresh_import_max_modules
 _HEAVIEST = "too many modules of one library: flext_heavy "
 _NESTED = "first access loaded nested parts"
 _FORBIDDEN = "first access loaded ['"
-_NOT_A_FACADE = "not to the class that u names"
-_REPORTED = (_HEAVIEST, _NESTED, _FORBIDDEN)
+_REPORTED = (_HEAVIEST, _NESTED)
 
 
 def _write_facades(package: Path, *, opened: str = "", effect: str = "pass") -> None:
@@ -118,9 +117,18 @@ def _report(repository_root: Path, runtime_root: Path) -> p.Infra.ValidationRepo
     )
 
 
-def _expect(report: p.Infra.ValidationReport, reason: str, subject: str = "") -> None:
-    """Require the finding where its kind is published, or no finding at all."""
-    refused = bool(reason) and reason not in _REPORTED
+def _expect(
+    report: p.Infra.ValidationReport,
+    reason: str,
+    subject: str = "",
+    *,
+    pending: bool = False,
+) -> None:
+    """Require the finding where its kind is published, or no finding at all.
+
+    A pending refusal is only reported until the library chain is converted.
+    """
+    refused = bool(reason) and reason not in _REPORTED and not pending
     tm.that(report.passed, eq=not refused, msg=str(report.violations))
     if not reason:
         tm.that(report.summary, has="0 budget warning(s)")
@@ -143,7 +151,9 @@ class TestsFlextInfraFreshImportBudget:
             ("m", ("pydantic", _BUDGET), ""),
             ("c", ("anylib", _BUDGET), ""),
             ("u", ("pydantic", 1), _FORBIDDEN),
+            ("u", ("_pytest", 1), _FORBIDDEN),
             ("s", ("_pytest", 1), _FORBIDDEN),
+            ("t", ("_pytest", 1), _FORBIDDEN),
         ],
     )
     def test_the_weight_a_letter_loads_is_graded(
@@ -153,14 +163,14 @@ class TestsFlextInfraFreshImportBudget:
         loaded: tuple[str, int],
         reason: str,
     ) -> None:
-        """Excess weight and a forbidden library are reported."""
+        """Excess weight is reported and a forbidden library refuses its letter."""
         repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         _write_facades(package, opened=letter, effect="from . import heavy")
         (package / "heavy.py").write_text(_weight(*loaded), encoding=c.DEFAULT_ENCODING)
 
         report = _report(repository_root, suite_runtime_root)
 
-        _expect(report, reason, f"{package.name}:{letter}")
+        _expect(report, reason, f"{package.name}:{letter}", pending=letter in "us")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
@@ -198,7 +208,7 @@ class TestsFlextInfraFreshImportBudget:
 
         report = _report(repository_root, suite_runtime_root)
 
-        _expect(report, reason)
+        _expect(report, reason, pending=library == "_pytest")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
@@ -220,22 +230,37 @@ class TestsFlextInfraFreshImportBudget:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        ("effect", "accepted"),
+        ("letter", "effect", "accepted"),
         [
-            ("return type('Deferred', (), {})()", False),
-            ("return type('Deferred', (), {})", False),
-            ("from ._lazy import u; return u", False),
-            ("from .models import m; return m", False),
-            ("from .utilities import u; return u", True),
+            ("u", "return type('Deferred', (), {})()", False),
+            ("u", "return type('Deferred', (), {})", False),
+            ("u", "from ._lazy import u; return u", False),
+            ("u", "from .models import m; return m", False),
+            ("d", "return type('Deferred', (), {})", False),
+            ("d", "from ._decorators.part import Part; return Part", False),
+            ("u", "from .utilities import u; return u", True),
         ],
-        ids=["instance", "undeclared", "forwarder", "other-letter", "facade"],
+        ids=[
+            "instance",
+            "undeclared",
+            "forwarder",
+            "other-letter",
+            "undeclared-d",
+            "part-of-d",
+            "facade",
+        ],
     )
     def test_a_letter_is_the_class_its_facade_module_binds(
-        tmp_path: Path, suite_runtime_root: Path, effect: str, *, accepted: bool
+        tmp_path: Path,
+        suite_runtime_root: Path,
+        letter: str,
+        effect: str,
+        *,
+        accepted: bool,
     ) -> None:
-        """An object that stands for the facade is reported under any name."""
+        """An object that stands for the facade is refused under any name."""
         repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        _write_facades(package, opened="u", effect=effect)
+        _write_facades(package, opened=letter, effect=effect)
         (package / "_lazy.py").write_text(
             "class Forward(type):\n"
             "    def __getattr__(cls, name):\n"
@@ -246,10 +271,17 @@ class TestsFlextInfraFreshImportBudget:
             "u = Deferred\n",
             encoding=c.DEFAULT_ENCODING,
         )
+        part = package / "_decorators" / "part.py"
+        part.parent.mkdir()
+        part.write_text("class Part:\n    pass\n", encoding=c.DEFAULT_ENCODING)
 
         report = _report(repository_root, suite_runtime_root)
 
-        _expect(report, "" if accepted else _NOT_A_FACADE)
+        _expect(
+            report,
+            "" if accepted else f"not to the class that {letter} names",
+            pending="_decorators" in effect,
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
@@ -331,6 +363,25 @@ class TestsFlextInfraFreshImportBudget:
             FlextInfraValidateFreshImport(
                 repository_root=root, runtime_root=suite_runtime_root
             ).build_report(repository_roots=(root, member))
+        )
+
+        _expect(report, "")
+
+    @staticmethod
+    def test_an_exception_of_a_repository_not_validated_is_not_judged(
+        tmp_path: Path, suite_runtime_root: Path
+    ) -> None:
+        """A run over one member leaves the root's own exception alone."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        member, _ = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-member", package_name="flext_member"
+        )
+        _allow(root, f"{package.name}:u")
+
+        report = tm.ok(
+            FlextInfraValidateFreshImport(
+                repository_root=root, runtime_root=suite_runtime_root
+            ).build_report(repository_roots=(member,))
         )
 
         _expect(report, "")

@@ -22,8 +22,6 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import pytest
-
 from tests import FlextInfraConfig, FlextInfraTestRunner, c, m, p, tm, u
 from tests.fixtures import TestsFlextInfraGateAdmissionHolder
 
@@ -873,7 +871,7 @@ class TestsFlextInfraGateAdmissionBudget:
         tm.that((queue / c.Infra.GATE_ADMISSION_QUEUE_LOCK).exists(), eq=True)
 
 
-@pytest.mark.usefixtures("queue")
+@FlextInfraTestRunner.nodes.mark.usefixtures("queue")
 class TestsFlextInfraGateAdmissionClasses:
     """Prove the interactive class of ADR-032 amendment 2026-12-11 item 3."""
 
@@ -977,7 +975,9 @@ class TestsFlextInfraGateAdmissionClasses:
                 raise RuntimeError(msg)
 
         with _scoped_environment({**_hook_marker("interactive"), variable: ancestor}):
-            with pytest.raises(RuntimeError, match="selected test failed"):
+            with FlextInfraTestRunner.nodes.raises(
+                RuntimeError, match="selected test failed"
+            ):
                 fail_selected()
             tm.that(os.environ[variable], eq=ancestor)
 
@@ -1057,6 +1057,39 @@ class TestsFlextInfraGateAdmissionClasses:
                 os.close(lock)
         _finish_holder(waiter, marker)
 
+    @classmethod
+    def test_a_running_commit_never_starves_batch_work_on_a_hot_host(
+        cls, queue: Path, tmp_path: Path
+    ) -> None:
+        """Under load and normal pressure, one batch run starts beside a commit."""
+        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
+        snapshot = tmp_path / "pressure.json"
+        snapshot.write_text(
+            json.dumps({
+                "level": "normal",
+                "observed_at": datetime.now(UTC).isoformat(),
+                "valid_seconds": 3600,
+            }),
+            encoding="utf-8",
+        )
+        commit = TestsFlextInfraGateAdmissionHolder.plant(
+            queue, 1, c.Infra.GATE_ADMISSION_CHECK_COMMIT
+        )
+        try:
+            with _scoped_environment({
+                **_hook_marker(None),
+                c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV: str(snapshot),
+            }):
+                TestsFlextInfraGateAdmissionHolder.declare_load(
+                    tmp_path, budget.load_per_cpu_ceiling + _HOT
+                )
+                tm.that(
+                    cls._admit(tmp_path, c.Infra.VERB_CHECK),
+                    eq=c.Infra.VERB_CHECK,
+                )
+        finally:
+            os.close(commit)
+
     @staticmethod
     def test_batch_work_under_the_hook_marker_fails_loud(tmp_path: Path) -> None:
         """A route without an interactive form cannot borrow the hook's class."""
@@ -1098,7 +1131,7 @@ class TestsFlextInfraGateAdmissionClasses:
             })
 
 
-@pytest.mark.usefixtures("queue")
+@FlextInfraTestRunner.nodes.mark.usefixtures("queue")
 class TestsFlextInfraGateAdmissionPressureAbsence:
     """Prove ADR-032 amendment 2026-12-12: who consults the pressure snapshot."""
 
@@ -1129,7 +1162,10 @@ class TestsFlextInfraGateAdmissionPressureAbsence:
 
     @classmethod
     def test_a_managed_host_warns_once_without_a_traceback(
-        cls, queue: Path, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+        cls,
+        queue: Path,
+        tmp_path: Path,
+        capfd: FlextInfraTestRunner.nodes.CaptureFixture[str],
     ) -> None:
         """An unexpected absence is one diagnostic WARNING, never an exception."""
         snapshot = cls._declared_snapshot(tmp_path)
@@ -1145,7 +1181,10 @@ class TestsFlextInfraGateAdmissionPressureAbsence:
 
     @classmethod
     def test_a_ci_runner_does_not_consult_the_snapshot(
-        cls, queue: Path, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+        cls,
+        queue: Path,
+        tmp_path: Path,
+        capfd: FlextInfraTestRunner.nodes.CaptureFixture[str],
     ) -> None:
         """Absent by design on a CI runner: no warning, and no read of the file."""
         snapshot = cls._declared_snapshot(tmp_path)

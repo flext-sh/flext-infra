@@ -23,9 +23,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.codemod.declaration_relocation_support import (
-    TestsFlextInfraDeclarationRelocationSupport,
-)
+from tests.unit.codemod import TestsFlextInfraDeclarationRelocationSupport
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

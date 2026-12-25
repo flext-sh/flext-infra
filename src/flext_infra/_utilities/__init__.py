@@ -47,15 +47,15 @@ if TYPE_CHECKING:
     from flext_infra._utilities.facade_components import (
         FlextInfraUtilitiesFacadeComponents,
     )
-    from flext_infra._utilities.facade_forwarders import (
-        FlextInfraUtilitiesFacadeForwarders,
-    )
     from flext_infra._utilities.facade_inherited_bases import (
         FlextInfraUtilitiesFacadeInheritedBases,
     )
     from flext_infra._utilities.facade_members import FlextInfraUtilitiesFacadeMembers
     from flext_infra._utilities.facade_namespace import (
         FlextInfraUtilitiesFacadeNamespace,
+    )
+    from flext_infra._utilities.facade_operations import (
+        FlextInfraUtilitiesFacadeOperations,
     )
     from flext_infra._utilities.gate_admission import FlextInfraUtilitiesGateAdmission
     from flext_infra._utilities.generation_inventory import (
@@ -64,6 +64,7 @@ if TYPE_CHECKING:
         FlextInfraUtilitiesGenerationInventory,
     )
     from flext_infra._utilities.git import FlextInfraUtilitiesGit
+    from flext_infra._utilities.github_rest import FlextInfraUtilitiesGithubRest
     from flext_infra._utilities.import_law import FlextInfraUtilitiesImportLaw
     from flext_infra._utilities.imported_names import FlextInfraUtilitiesImportedNames
     from flext_infra._utilities.iteration import FlextInfraUtilitiesIteration
@@ -220,13 +221,14 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesEnforcementCatalog": ".enforcement_catalog",
     "FlextInfraUtilitiesExecutionBudget": ".execution_budget",
     "FlextInfraUtilitiesFacadeComponents": ".facade_components",
-    "FlextInfraUtilitiesFacadeForwarders": ".facade_forwarders",
     "FlextInfraUtilitiesFacadeInheritedBases": ".facade_inherited_bases",
     "FlextInfraUtilitiesFacadeMembers": ".facade_members",
     "FlextInfraUtilitiesFacadeNamespace": ".facade_namespace",
+    "FlextInfraUtilitiesFacadeOperations": ".facade_operations",
     "FlextInfraUtilitiesGateAdmission": ".gate_admission",
     "FlextInfraUtilitiesGenerationInventory": ".generation_inventory",
     "FlextInfraUtilitiesGit": ".git",
+    "FlextInfraUtilitiesGithubRest": ".github_rest",
     "FlextInfraUtilitiesImportLaw": ".import_law",
     "FlextInfraUtilitiesImportedNames": ".imported_names",
     "FlextInfraUtilitiesIteration": ".iteration",
@@ -314,13 +316,14 @@ __all__ = (
     "FlextInfraUtilitiesEnforcementCatalog",
     "FlextInfraUtilitiesExecutionBudget",
     "FlextInfraUtilitiesFacadeComponents",
-    "FlextInfraUtilitiesFacadeForwarders",
     "FlextInfraUtilitiesFacadeInheritedBases",
     "FlextInfraUtilitiesFacadeMembers",
     "FlextInfraUtilitiesFacadeNamespace",
+    "FlextInfraUtilitiesFacadeOperations",
     "FlextInfraUtilitiesGateAdmission",
     "FlextInfraUtilitiesGenerationInventory",
     "FlextInfraUtilitiesGit",
+    "FlextInfraUtilitiesGithubRest",
     "FlextInfraUtilitiesImportLaw",
     "FlextInfraUtilitiesImportedNames",
     "FlextInfraUtilitiesIteration",

@@ -350,7 +350,7 @@ class FlextInfraStagedPackage:
                 return result_type.from_failure(containing)
             workspace = containing.value
         # No broad catch: the first exception escapes with its traceback.
-        with u.Infra.facade_source_project(
+        with u.Infra.workspace_candidate_project(
             workspace,
             declared_files=options.declared_files,
             planned_sources=updates,
@@ -362,7 +362,7 @@ class FlextInfraStagedPackage:
                 )
             ),
             source_project=u.Infra.snapshot_engine(options.snapshot, workspace),
-        ) as (source_project, _):
+        ) as source_project:
             return cls._source_plan_project(
                 workspace,
                 updates,

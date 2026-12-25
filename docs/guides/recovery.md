@@ -18,8 +18,8 @@
 
 How to diagnose and heal a checkout whose own tooling is the broken part.
 Every cure here is owned state re-applied by a verb — never a hand patch
-that the next generation cannot reproduce (aihub-l42it.11 consolidation
-postmortem, 2026-10-13).
+that the next generation cannot reproduce (consolidation postmortem,
+2026-10-13).
 
 For `flext-0029c`, the [native-bootstrap task route](execution-context.md#native-bootstrap-task-route-flext-0029c)
 overrides the general Make-first recovery sequence below: use the direct public
@@ -58,8 +58,8 @@ established non-Python repository that never tracked `pyproject.toml`; having a
 commit does not prohibit generation. Missing metadata alone never declares that
 intent. The Detector owns admission for ordinary generation and initialization,
 including the checks for removed tracked metadata and existing authored Python
-sources. Beads and Gas City are ai-hub runtime components; generation reads and
-writes nothing for them (operator order 2026-12-17).
+sources. Beads and Gas City are runtime components of the environment that enables
+them; generation reads and writes nothing for them (operator order 2026-12-17).
 Generation materializes files; installation and runtime bootstrap belong to `setup`.
 
 For that standalone cold entry, run `codegen init`, `make upg`, `make setup`,

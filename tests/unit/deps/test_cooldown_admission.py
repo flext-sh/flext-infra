@@ -57,9 +57,9 @@ class TestsFlextInfraDepsCooldownAdmission:
     ) -> None:
         """A stale fork pin moves to the codegen-declared reference before locking.
 
-        Consumers carried rope at fcfb49b1 (agents) and 553940f9 (algar) while
-        the generator declares another commit; the generation phase could not
-        project it because it ran on the stale fork.
+        Two consumers carried rope at fcfb49b1 and 553940f9 while the generator
+        declares another commit; the generation phase could not project it
+        because it ran on the stale fork.
         """
         u.Tests.initialize_git_repo(tmp_path)
         toolchain = u.Infra.load_codegen_inputs(tmp_path).unwrap().spec.toolchain

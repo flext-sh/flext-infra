@@ -379,12 +379,12 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
             Each ``p.Infra.RopeProject``.
 
         """
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             Path(project.root.real_path),
             planned_sources={path: source},
             source_project=project,
         ) as binding:
-            yield binding[0]
+            yield binding
 
     @classmethod
     def _restructure(

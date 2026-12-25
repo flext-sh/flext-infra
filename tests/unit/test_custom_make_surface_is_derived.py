@@ -15,9 +15,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+from importlib.resources import files
 from pathlib import Path
 
-import flext_infra
 from tests import FlextInfraTestRunner, c, tm
 
 
@@ -32,7 +32,7 @@ class TestsFlextInfraCustomMakeSurfaceIsDerived:
             Every shipped engine module, excluding the template tree.
 
         """
-        root = Path(flext_infra.__file__).resolve().parent
+        root = Path(str(files("flext_infra")))
         templates = root / "templates"
         return tuple(
             sorted(
@@ -80,7 +80,7 @@ class TestsFlextInfraCustomMakeSurfaceIsDerived:
     @FlextInfraTestRunner.nodes.mark.slow
     def test_no_engine_module_retypes_the_custom_surface_literal(self) -> None:
         """Only the constants SSOT may contain the literal filename."""
-        package_root = Path(flext_infra.__file__).resolve().parent
+        package_root = Path(str(files("flext_infra")))
         ssot = package_root / "_constants"
         offenders = sorted(
             str(module.relative_to(package_root))

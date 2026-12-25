@@ -17,7 +17,6 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesProjectDiscovery,
 )
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -27,7 +26,6 @@ class FlextInfraUtilitiesDiscovery(
     FlextInfraUtilitiesNamespaceConfig,
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesPyprojectConform,
-    FlextInfraUtilitiesRopeAnalysis,
 ):
     """Canonical discovery helpers for path, package, and Rope-backed scans."""
 

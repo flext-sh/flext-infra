@@ -307,7 +307,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         )
         tracked = (
             ".agents/projection.json",
-            ".agents/aihub-hooks/antigravity-preinvocation.py",
+            ".agents/runner-hooks/antigravity-preinvocation.py",
             ".agents/skills/flext-development/SKILL.md",
             ".claude/settings.json",
             ".claude/skills/flext-development/SKILL.md",

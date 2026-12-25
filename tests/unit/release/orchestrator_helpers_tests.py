@@ -111,7 +111,7 @@ class TestsFlextInfraReleaseHelpers:
             """The canonical formatter leaves generated notes byte-identical."""
             notes_path = tmp_path / "release" / c.Infra.RELEASE_NOTES_FILENAME
             first_subject = (
-                "fix(release): *.aihub-prior-* marker and a subject long enough to "
+                "fix(release): *.owner-prior-* marker and a subject long enough to "
                 "cross the print budget and wrap onto a continuation line"
             )
             second_subject = "feat(x): add [link](x) and `code` and _em_ and ~tilde~"
@@ -266,13 +266,13 @@ class TestsFlextInfraReleaseHelpers:
                 c.Tests.RELEASE_VERSION_TARGET,
                 c.Tests.RELEASE_TAG_TARGET,
                 [],
-                "- chore(deps): bump *.aihub-prior-* and _underscore_",
+                "- chore(deps): bump *.owner-prior-* and _underscore_",
                 notes_path,
             )
 
             notes = notes_path.read_text(encoding="utf-8")
             tm.ok(result)
-            tm.that(notes, has=r"\*.aihub-prior-\*")
+            tm.that(notes, has=r"\*.owner-prior-\*")
             tm.that(notes, has=r"\_underscore\_")
 
         @staticmethod
@@ -303,7 +303,7 @@ class TestsFlextInfraReleaseHelpers:
             """Re-stamping an unchanged subject set produces byte-identical notes."""
             first = tmp_path / "first" / c.Infra.RELEASE_NOTES_FILENAME
             second = tmp_path / "second" / c.Infra.RELEASE_NOTES_FILENAME
-            changes = "- fix: *.aihub-prior-* and a long trailing subject that wraps"
+            changes = "- fix: *.owner-prior-* and a long trailing subject that wraps"
 
             first_result = u.Infra.generate_notes(
                 c.Tests.RELEASE_VERSION_TARGET,

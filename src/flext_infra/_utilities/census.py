@@ -576,8 +576,8 @@ class FlextInfraUtilitiesRefactorCensus:
 
     @staticmethod
     def pyname_definition_line(
-        pyname: t.Infra.RopePyName,
-        resource: t.Infra.RopeResource,
+        pyname: p.Infra.RopePyName,
+        resource: p.Infra.RopeResource,
     ) -> int | None:
         """Return the local definition line for one Rope symbol.
 

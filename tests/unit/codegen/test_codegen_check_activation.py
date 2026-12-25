@@ -24,14 +24,16 @@ class TestsFlextInfraCodegenCheckActivation:
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_check_without_environment_fails_before_effects(tmp_path: Path) -> None:
-        """A checkout that setup never provisioned stops before any hook."""
+        """CI never provisions inside a verb: check stops before any hook."""
         root = u.Tests.infra_source_checkout(tmp_path)
         envrc = root / c.Infra.ENVRC_FILENAME
         broken_activation = envrc.read_text(encoding="utf-8") + "\nreturn 73\n"
         envrc.write_text(broken_activation, encoding="utf-8")
 
         process = tm.ok(
-            u.Tests.run_isolated_make(["--no-print-directory", "check"], cwd=root),
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "check", "CI=Y"], cwd=root
+            ),
         )
 
         tm.fail(u.Cli.process_succeeded(process.outcome))

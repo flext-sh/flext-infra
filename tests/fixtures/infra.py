@@ -14,20 +14,31 @@ from contextlib import chdir
 from importlib.metadata import version
 from pathlib import Path
 
-import pytest
-
-from tests import FlextInfraSettings, config, settings
-from tests import FlextInfraWorkspaceDetector
-from tests import FlextInfraCodegenConform
-from tests import FlextInfraCodemodLoopPhaseImportNormalization
-from tests import FlextInfraPyprojectModernizer
-from tests import c, infra, m, p, t, tm, u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraCodemodLoopPhaseImportNormalization,
+    FlextInfraPyprojectModernizer,
+    FlextInfraSettings,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    settings,
+    t,
+    tm,
+    u,
+)
 
 _PROJECT_ROOT = tm.not_none(u.Infra.project_root(Path(__file__)))
 
 
-@pytest.fixture(scope="session")
-def rope_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
+@FlextInfraTestRunner.nodes.fixture(scope="session")
+def rope_runtime(
+    tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
+) -> None:
     """Open one rope workspace per worker, at session setup.
 
     The first rope workspace costs ~0.5 s. Session setup belongs to the suite
@@ -38,8 +49,10 @@ def rope_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
         pass
 
 
-@pytest.fixture(scope="session")
-def import_normalization_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
+@FlextInfraTestRunner.nodes.fixture(scope="session")
+def import_normalization_runtime(
+    tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
+) -> None:
     """Normalize one lazy-package checkout per worker, at session setup.
 
     The first normalization loads the graph engine behind import-cycle
@@ -58,8 +71,10 @@ def import_normalization_runtime(tmp_path_factory: pytest.TempPathFactory) -> No
     )
 
 
-@pytest.fixture(scope="session")
-def codegen_render_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
+@FlextInfraTestRunner.nodes.fixture(scope="session")
+def codegen_render_runtime(
+    tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
+) -> None:
     """Render one Git project's codegen projections per worker, at session setup.
 
     The first codegen-input load imports the Rope project-kind probe, builds
@@ -88,8 +103,10 @@ def codegen_render_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
     tm.ok(FlextInfraCodegenConform.Generate.render_vscode_settings(project))
 
 
-@pytest.fixture(scope="session")
-def pyproject_conform_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
+@FlextInfraTestRunner.nodes.fixture(scope="session")
+def pyproject_conform_runtime(
+    tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
+) -> None:
     """Conform one Git project's pyproject per worker, at session setup.
 
     The first ``conform_source`` call loads the codegen inputs, the tooling
@@ -121,7 +138,7 @@ def pyproject_conform_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
     )
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def native_cprofile(tmp_path: Path) -> Path:
     """Create real pstats outside any profiler owned by the pytest worker.
 
@@ -134,19 +151,22 @@ def native_cprofile(tmp_path: Path) -> Path:
     workload = tmp_path / "profile_workload.py"
     workload.write_text("sum(range(3))\n", encoding=c.DEFAULT_ENCODING)
     tm.ok(
-        u.Cli.run((
-            sys.executable,
-            "-m",
-            "cProfile",
-            "-o",
-            str(profile),
-            str(workload),
-        ), m.Cli.RunRequest(cwd=tmp_path)).map(lambda _: True)
+        u.Cli.run(
+            (
+                sys.executable,
+                "-m",
+                "cProfile",
+                "-o",
+                str(profile),
+                str(workload),
+            ),
+            m.Cli.RunRequest(cwd=tmp_path),
+        ).map(lambda _: True)
     )
     return profile
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def native_consumer(tmp_path: Path) -> p.Tests.NativeConsumer:
     """Run native reference probes against real fixture source trees.
 
@@ -177,7 +197,7 @@ def native_consumer(tmp_path: Path) -> p.Tests.NativeConsumer:
     return consume
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def lazy_init_directory_workspace(
     governed_project: Path,
     *,
@@ -196,7 +216,7 @@ def lazy_init_directory_workspace(
     )
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def declaration_workspace(
     tmp_path: Path,
     session_runtime: p.Tests.SessionRuntime,
@@ -222,7 +242,7 @@ def declaration_workspace(
     return root, package
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def source_preview_workspace(
     tmp_path: Path,
     session_runtime: p.Tests.SessionRuntime,
@@ -283,7 +303,7 @@ def _write_modernizer_codegen_config(workspace: Path) -> None:
     )
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def deptry_report_payload(fixture_tree: p.Tests.FixtureTree) -> t.JsonPayload:
     """Provide ``deptry_report_payload``.
 
@@ -299,7 +319,7 @@ def deptry_report_payload(fixture_tree: p.Tests.FixtureTree) -> t.JsonPayload:
     return parsed.value
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def runner_ci_context_cleared() -> Iterator[None]:
     """Keep the runner's CI context out of every test body.
 
@@ -322,9 +342,9 @@ def runner_ci_context_cleared() -> Iterator[None]:
         yield
 
 
-@pytest.fixture(scope="session")
+@FlextInfraTestRunner.nodes.fixture(scope="session")
 def suite_git_config_isolated(
-    tmp_path_factory: pytest.TempPathFactory,
+    tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
 ) -> Iterator[Path]:
     """Keep the host's global and system Git configuration out of every test.
 
@@ -354,7 +374,7 @@ def suite_git_config_isolated(
         yield global_config
 
 
-@pytest.fixture(scope="session")
+@FlextInfraTestRunner.nodes.fixture(scope="session")
 def suite_runtime_root() -> Path:
     """Elect the runtime that owns this suite's checkout, through its owner.
 
@@ -369,7 +389,7 @@ def suite_runtime_root() -> Path:
     return tm.ok(u.Infra.runtime_owner_root(_PROJECT_ROOT))
 
 
-@pytest.fixture(scope="session")
+@FlextInfraTestRunner.nodes.fixture(scope="session")
 def infra_project_root() -> Path:
     """Return the flext-infra checkout whose real facades the suite exercises.
 
@@ -380,7 +400,7 @@ def infra_project_root() -> Path:
     return _PROJECT_ROOT
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def profiling_enabled() -> Iterator[None]:
     """Opt child processes into profiling through the typed settings owner.
 
@@ -399,7 +419,7 @@ def profiling_enabled() -> Iterator[None]:
         yield
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def profile_cli_project(tmp_path: Path) -> Iterator[Path]:
     """Provide a real CLI project and restore its profiling settings.
 
@@ -425,7 +445,7 @@ def profile_cli_project(tmp_path: Path) -> Iterator[Path]:
         )
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def tool_config_document() -> p.Infra.ToolConfigDocument:
     """Provide ``tool_config_document``.
 
@@ -436,7 +456,7 @@ def tool_config_document() -> p.Infra.ToolConfigDocument:
     return u.Tests.tool_config_document()
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def real_toml_project(tmp_path: Path) -> Path:
     """Create a real project with valid pyproject.toml.
 
@@ -461,7 +481,7 @@ authors = [{name = "Test", email = "test@example.com"}]
     return project_root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def real_makefile_project(tmp_path: Path) -> Path:
     """Create a real project with valid Makefile.
 
@@ -490,7 +510,7 @@ test:
     return project_root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def real_python_package(tmp_path: Path) -> Path:
     """Create a real Python package with src layout.
 
@@ -520,7 +540,7 @@ def real_python_package(tmp_path: Path) -> Path:
     return project_root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def cached_runner_project(tmp_path: Path) -> Path:
     """Create a real one-test consumer for the public cached pytest runner.
 
@@ -578,7 +598,7 @@ def cached_runner_project(tmp_path: Path) -> Path:
     return project_root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def policy_violation_project(
     tmp_path: Path,
     fixture_tree: p.Tests.FixtureTree,
@@ -616,7 +636,7 @@ def policy_violation_project(
     return project_root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def repository_campaign_workspace(tmp_path: Path) -> Path:
     """Prepare the real Git workspace before repository campaign operations.
 
@@ -628,7 +648,7 @@ def repository_campaign_workspace(tmp_path: Path) -> Path:
     return root
 
 
-@pytest.fixture(scope="session")
+@FlextInfraTestRunner.nodes.fixture(scope="session")
 def mod_workspace_artifact(
     session_runtime: p.Tests.SessionRuntime,
 ) -> tuple[Path, Path]:
@@ -735,7 +755,7 @@ def mod_workspace_artifact(
     return workspace, wheels[0]
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def mod_workspace(
     installed_dependency_path: Path,
     mod_workspace_artifact: tuple[Path, Path],
@@ -755,20 +775,23 @@ def mod_workspace(
     workspace = installed_dependency_path.parent / template.name
     u.Tests.reflink_copy_tree(template, workspace)
     tm.ok(
-        u.Cli.run((
-            u.Tests.managed_uv(),
-            "pip",
-            "install",
-            "--no-config",
-            "--link-mode",
-            config.Infra.codegen.toolchain.uv_link_mode,
-            "--python",
-            sys.executable,
-            "--no-deps",
-            "--target",
-            str(installed_dependency_path),
-            str(wheel),
-        ), m.Cli.RunRequest(cwd=workspace)).map(lambda _: True),
+        u.Cli.run(
+            (
+                u.Tests.managed_uv(),
+                "pip",
+                "install",
+                "--no-config",
+                "--link-mode",
+                config.Infra.codegen.toolchain.uv_link_mode,
+                "--python",
+                sys.executable,
+                "--no-deps",
+                "--target",
+                str(installed_dependency_path),
+                str(wheel),
+            ),
+            m.Cli.RunRequest(cwd=workspace),
+        ).map(lambda _: True),
     )
     u.Tests.initialize_git_repo(workspace)
     tm.ok(
@@ -781,7 +804,7 @@ def mod_workspace(
     return workspace
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def real_workspace(tmp_path: Path) -> Path:
     """Create a real multi-project workspace.
 
@@ -809,7 +832,7 @@ def real_workspace(tmp_path: Path) -> Path:
     return repository_root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def modernizer_workspace(tmp_path: Path) -> Path:
     """Provide ``modernizer_workspace``.
 
@@ -837,7 +860,7 @@ def modernizer_workspace(tmp_path: Path) -> Path:
     return workspace
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def modernizer_workspace_with_projects(modernizer_workspace: Path) -> Path:
     """Provide ``modernizer_workspace_with_projects``.
 
@@ -878,7 +901,7 @@ def modernizer_workspace_with_projects(modernizer_workspace: Path) -> Path:
     return modernizer_workspace
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def real_docs_project(tmp_path: Path) -> Path:
     """Create a real project with documentation.
 
@@ -899,12 +922,12 @@ def real_docs_project(tmp_path: Path) -> Path:
     return project_root
 
 
-@pytest.fixture
-def semantic_rope_workspace(tmp_path: Path) -> tuple[t.Infra.RopeProject, Path]:
+@FlextInfraTestRunner.nodes.fixture
+def semantic_rope_workspace(tmp_path: Path) -> tuple[p.Infra.RopeProject, Path]:
     """Create a real rope workspace with semantic-analysis fixtures.
 
     Returns:
-        The resulting ``tuple[t.Infra.RopeProject, Path]``.
+        The resulting ``tuple[p.Infra.RopeProject, Path]``.
 
     """
     repository_root = tmp_path / "rope_workspace"
@@ -939,10 +962,10 @@ def semantic_rope_workspace(tmp_path: Path) -> tuple[t.Infra.RopeProject, Path]:
     return rope_project, repository_root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def models_resource(
-    semantic_rope_workspace: tuple[t.Infra.RopeProject, Path],
-) -> t.Infra.RopeFile:
+    semantic_rope_workspace: tuple[p.Infra.RopeProject, Path],
+) -> p.Infra.RopeFile:
     """Return the Rope resource for the semantic models fixture module.
 
     Returns:
@@ -957,10 +980,10 @@ def models_resource(
     return tm.not_none(resource)
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def services_resource(
-    semantic_rope_workspace: tuple[t.Infra.RopeProject, Path],
-) -> t.Infra.RopeFile:
+    semantic_rope_workspace: tuple[p.Infra.RopeProject, Path],
+) -> p.Infra.RopeFile:
     """Return the Rope resource for the semantic services fixture module.
 
     Returns:

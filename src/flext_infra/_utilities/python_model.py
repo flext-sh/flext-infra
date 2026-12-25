@@ -78,17 +78,17 @@ class FlextInfraUtilitiesPythonModel:
         return facts
 
     @classmethod
-    def python_model_exports_source(cls, source: str) -> Sequence[str]:
-        """Return the names a source text publishes through its ``__all__``.
+    def python_model_exports_tree(cls, tree: ast.Module) -> Sequence[str]:
+        """Return the names a parsed module publishes through its ``__all__``.
 
-        This is the one reader of ``__all__`` for text that has no run, so the
-        literal forms, including the generated literal tuple, share it.
+        This is the one reader of ``__all__`` for a module that has no run, so
+        the literal forms, including the generated literal tuple, share it.
 
         Returns:
-            The declared names, empty when the text declares none.
+            The declared names, empty when the module declares none.
 
         """
-        facts = cls._python_model_facts(Path(), "", ast.parse(source))
+        facts = cls._python_model_facts(Path(), "", tree)
         return cls.python_model_exports(facts) or ()
 
     @classmethod

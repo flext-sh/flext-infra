@@ -75,5 +75,10 @@ class FlextInfraTypesAdapters:
     )
     "Validates one PEP 508 requirement into its canonical distribution identity."
 
+    IGNORED_REGIONS_ADAPTER: ClassVar[
+        t.TypeAdapter[Sequence[tuple[int, int, dict[str, str | None]]]]
+    ] = u.type_adapter(Sequence[tuple[int, int, dict[str, str | None]]])
+    "Validates the literal and comment ranges read from the native lexer."
+
 
 __all__: list[str] = ["FlextInfraTypesAdapters"]

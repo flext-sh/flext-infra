@@ -948,11 +948,6 @@ class FlextInfraProtocolsWorkspace:
             ...
 
         @property
-        def present(self) -> bool:
-            """Whether the declared checkout exists on disk."""
-            ...
-
-        @property
         def dirty_paths(self) -> Sequence[str]:
             """Porcelain status paths of the checkout."""
             ...
@@ -961,7 +956,7 @@ class FlextInfraProtocolsWorkspace:
         def open_pull_requests(
             self,
         ) -> tuple[FlextInfraProtocolsWorkspace.FleetPullRequest, ...]:
-            """Open pull requests; empty when the query fails."""
+            """Open pull requests the provider reports."""
             ...
 
         @property

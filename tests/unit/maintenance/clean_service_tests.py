@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
-
 from tests import FlextInfraMaintenanceClean, FlextInfraTestRunner, c, config, tm, u
 
 if TYPE_CHECKING:
@@ -88,7 +86,9 @@ class TestsFlextInfraCleanService:
         kept = cache / "kept.py"
         kept.write_text("value = 1\n")
 
-        with pytest.raises(ValueError, match="authored or unpublished source"):
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="authored or unpublished source"
+        ):
             FlextInfraMaintenanceClean(
                 repository_root=tmp_path,
                 apply_changes=True,

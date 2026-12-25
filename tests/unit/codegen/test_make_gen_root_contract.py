@@ -56,7 +56,10 @@ class TestsFlextInfraMakeGenRootContract:
                 has='--repository-root "$(PROJECT_ROOT)" --scope "self"',
             )
         selected = rendered.split("_builtin_tests_all:", 1)[1].split("\n\n", 1)[0]
-        tm.that(selected, has="$(foreach entry,$(TESTS), --tests '$(entry)')")
+        tm.that(
+            selected,
+            has='for entry in $$TESTS; do set -- "$$@" --tests "$$entry"; done',
+        )
         full = rendered.split("_builtin_tests_full_all:", 1)[1].split("\n\n", 1)[0]
         tm.that(full, lacks="--tests")
 
@@ -287,6 +290,7 @@ class TestsFlextInfraMakeGenRootContract:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
     def test_generation_admits_a_governed_attached_member(tmp_path: Path) -> None:
         """The public service generates inside a declared governed member."""
         root = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "attached-ws")

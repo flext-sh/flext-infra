@@ -229,6 +229,8 @@ unset -f _flext_git _flext_facts
     def exact_worktree_root(
         cls,
         requested: Path,
+        *,
+        include_status: bool = False,
     ) -> p.Result[p.Infra.GitIdentityReport]:
         """Reject Git parent discovery and unregistered nesting under a root.
 
@@ -238,7 +240,9 @@ unset -f _flext_git _flext_facts
         worktree or a real Git submodule — no ancestor directory may itself be
         a separate Git repository. An unregistered nested ``.git`` (a plain
         ``git init`` under an existing checkout) satisfies "requested == root"
-        on its own but is never the exact worktree root callers intend.
+        on its own but is never the exact worktree root callers intend. Admission
+        needs no working-tree scan; a caller that records the tree state elects
+        ``include_status=True``.
 
         Returns:
             The resulting ``p.Result[p.Infra.GitIdentityReport]``.
@@ -247,7 +251,10 @@ unset -f _flext_git _flext_facts
         control = cls.exact_worktree_git_dir(requested)
         if control.failure:
             return r[p.Infra.GitIdentityReport].from_failure(control)
-        return cls.git_identity(m.Infra.GitRepoRequest(repo_root=requested))
+        return cls.git_identity(
+            m.Infra.GitRepoRequest(repo_root=requested),
+            include_status=include_status,
+        )
 
     @classmethod
     def exact_worktree_git_dir(cls, requested: Path) -> p.Result[Path]:
