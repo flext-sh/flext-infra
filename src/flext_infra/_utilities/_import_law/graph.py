@@ -67,16 +67,44 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
             The resulting ``tuple[Mapping[str, frozenset[str]], Mapping[Path,
                 str]]``.
 
-        Raises:
-            e.OperationError: If rope could not name one importable module; its
-                context names that module.
-
         """
         raw: MutableMapping[str, set[str]] = {}
         modules: MutableMapping[Path, str] = {}
         aliases: MutableMapping[str, str] = {}
         cls.codemod_progress("import graph start")
         due = 0.0
+        for path, name in modules.items():
+            due = cls.codemod_progress(
+                f"import graph modules={len(graph)} file={path}",
+                due,
+            )
+            graph[name] = edges[name]
+        cls.codemod_progress(f"import graph finish modules={len(modules)}")
+        return graph, modules
+
+    @classmethod
+    def requested_import_graph(
+        cls,
+        project: p.Infra.RopeProject,
+        *,
+        resources: Sequence[p.Infra.RopeFile] | None = None,
+    ) -> tuple[Mapping[str, frozenset[str]], Mapping[Path, str]]:
+        """Name every module and read the imports of the requested ones only.
+
+        The mapping holds the edges ``snapshot_import_graph`` reads; following
+        them from one module reads that module's dependencies and no others.
+
+        Returns:
+            The runtime import graph, read per requested module, and the module
+            name of each file.
+
+        Raises:
+            e.OperationError: If rope could not name one importable module; its
+                context names that module.
+
+        """
+        inventory: MutableMapping[str, list[p.Infra.RopeFile]] = {}
+        modules: MutableMapping[Path, str] = {}
         for resource in (
             FlextInfraUtilitiesRopeCore.python_resources(project)
             if resources is None
@@ -113,21 +141,45 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                     msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
                 )
             modules[path] = name
-            facts = cls._module_import_facts(project, resource, name)
-            raw[name] = set(facts.imports)
-            aliases.update({
-                f"{name}.{export}": provider
-                for export, provider in facts.aliases.items()
-            })
-        known = frozenset(raw)
-        cls.codemod_progress(f"import graph finish modules={len(modules)}")
-        graph = {
-            name: frozenset(
-                target
-                for imported in targets
-                if (
-                    target := cls._import_law_known_prefix(
-                        aliases.get(imported, imported), known
+            inventory.setdefault(name, []).append(resource)
+        return (
+            cls._RequestedImports(
+                inventory,
+                partial(cls._module_import_facts, project),
+                cls._import_law_known_prefix,
+            ),
+            modules,
+        )
+
+    class _RequestedImports(Mapping[str, frozenset[str]]):
+        """Resolve each module's runtime edges once, when they are requested."""
+
+        def __init__(
+            self,
+            inventory: Mapping[str, Sequence[p.Infra.RopeFile]],
+            read: Callable[[p.Infra.RopeFile, str], p.Infra.ImportGraphModuleFacts],
+            known_prefix: Callable[[str, frozenset[str]], str | None],
+        ) -> None:
+            """Bind the named files and the owners that read and resolve them."""
+            self._inventory = inventory
+            self._read = read
+            self._known_prefix = known_prefix
+            self._known = frozenset(inventory)
+            self._facts: MutableMapping[
+                str, tuple[p.Infra.ImportGraphModuleFacts, ...]
+            ] = {}
+            self._edges: MutableMapping[str, frozenset[str]] = {}
+
+        def __getitem__(self, name: str) -> frozenset[str]:
+            """Return the project modules one module imports at runtime."""
+            if name not in self._edges:
+                self._edges[name] = frozenset(
+                    target
+                    for imported in self._module_facts(name)[-1].imports
+                    if (
+                        target := self._known_prefix(
+                            self._provider(imported), self._known
+                        )
                     )
                 )
                 is not None
@@ -351,11 +403,9 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         """
         found = project.find_module(module)
         if FlextInfraUtilitiesRopeRuntimeTypes.folder_resource(found):
-            found = (
-                found.get_child(c.Infra.INIT_PY)
-                if found.has_child(c.Infra.INIT_PY)
-                else None
-            )
+            if not found.has_child(c.Infra.INIT_PY):
+                return None
+            found = found.get_child(c.Infra.INIT_PY)
         if FlextInfraUtilitiesRopeRuntimeTypes.file_resource(
             found
         ) and found.name.endswith(c.Infra.EXT_PYTHON):

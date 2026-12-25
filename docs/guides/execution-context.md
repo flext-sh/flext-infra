@@ -516,7 +516,10 @@ Python, each lock written by its own native writer:
 
 `_upg_toolchain` runs in the `make upg` process itself, which elects the
 bootstrap scope without the native workspace reader, so neither a missing
-toolchain nor a corrupt lock stops it:
+toolchain nor a corrupt lock stops it. After network admission and
+the `pre-upg` hook it runs the shared WIP-preserving submodule alignment, because
+this stage already writes member Mise locks: a fresh clone initializes its members
+before the first one is read.
 
 1. Acquire the pinned Mise through the official installer.
 

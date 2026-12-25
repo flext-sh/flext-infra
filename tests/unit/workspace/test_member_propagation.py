@@ -25,6 +25,7 @@ from tests import (
     c,
     infra,
     m,
+    p,
     tm,
     u,
 )
@@ -43,7 +44,12 @@ class TestsFlextInfraWorkspaceMemberPropagation:
     SETTLED = "fixture-beta"
     MEMBERS = (CHANGED, SETTLED)
 
-    def _template(self, tmp_path: Path, settled: Sequence[str]) -> Path:
+    def _template(
+        self,
+        tmp_path: Path,
+        settled: Sequence[str],
+        session_runtime: p.Tests.SessionRuntime,
+    ) -> Path:
         """Return the declared workspace with ``settled`` members conformed.
 
         Declaring members and settling some is this class's arrange phase, not
@@ -83,6 +89,16 @@ class TestsFlextInfraWorkspaceMemberPropagation:
                 f"160000,{head.strip()},{name}",
             )
         u.Tests.commit_git_changes(root, "declare members")
+        # The workspace environment proves every member's generated imports.
+        tm.ok(
+            u.Tests.create_python_environment(
+                root,
+                dependency_projects=u.Tests.python_dependency_projects(
+                    root, session_runtime=session_runtime
+                ),
+                session_runtime=session_runtime,
+            )
+        )
         for name in settled:
             tm.ok(
                 FlextInfraCodegenConform.execute_request(
@@ -104,6 +120,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
         *,
         settled: Sequence[str],
         hermetic: Mapping[str, str],
+        session_runtime: p.Tests.SessionRuntime,
         external: Sequence[tuple[str, Path]] = (),
     ) -> Generator[tuple[Path, Path]]:
         """Yield a clone of the workspace whose ``settled`` members are propagated.
@@ -128,7 +145,9 @@ class TestsFlextInfraWorkspaceMemberPropagation:
             env_vars={**hermetic, "MISE_TRUSTED_CONFIG_PATHS": trusted}
         ):
             root = tmp_path / "workspace"
-            shutil.copytree(self._template(tmp_path, settled), root, symlinks=True)
+            shutil.copytree(
+                self._template(tmp_path, settled, session_runtime), root, symlinks=True
+            )
             origins = dict((
                 *external,
                 *(
@@ -234,12 +253,14 @@ class TestsFlextInfraWorkspaceMemberPropagation:
         self,
         tmp_path: Path,
         hermetic_git_environment: Mapping[str, str],
+        session_runtime: p.Tests.SessionRuntime,
     ) -> None:
         """Only the member whose projections change is proposed, exactly once."""
         with self._workspace(
             tmp_path,
             settled=(self.SETTLED,),
             hermetic=hermetic_git_environment,
+            session_runtime=session_runtime,
         ) as (root, gh_log):
             tm.that(self._propagate(root), eq=0)
 
@@ -287,12 +308,14 @@ class TestsFlextInfraWorkspaceMemberPropagation:
         self,
         tmp_path: Path,
         hermetic_git_environment: Mapping[str, str],
+        session_runtime: p.Tests.SessionRuntime,
     ) -> None:
         """A second run continues the open lane and changes no published tip."""
         with self._workspace(
             tmp_path,
             settled=(self.SETTLED,),
             hermetic=hermetic_git_environment,
+            session_runtime=session_runtime,
         ) as (root, _):
             tm.that(self._propagate(root), eq=0)
             first = self._published(tmp_path, self.CHANGED)
@@ -311,12 +334,14 @@ class TestsFlextInfraWorkspaceMemberPropagation:
         self,
         tmp_path: Path,
         hermetic_git_environment: Mapping[str, str],
+        session_runtime: p.Tests.SessionRuntime,
     ) -> None:
         """The first member failure ends the run before any later member."""
         with self._workspace(
             tmp_path,
             settled=(),
             hermetic=hermetic_git_environment,
+            session_runtime=session_runtime,
         ) as (root, gh_log):
             (root / self.CHANGED / "stray.txt").write_text("wip\n", encoding="utf-8")
 
@@ -338,6 +363,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
         self,
         tmp_path: Path,
         hermetic_git_environment: Mapping[str, str],
+        session_runtime: p.Tests.SessionRuntime,
     ) -> None:
         """A declared external consumer advances its lane through its make verbs."""
         consumer_root = tmp_path / "consumer"
@@ -356,6 +382,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
             tmp_path,
             settled=(self.SETTLED,),
             hermetic=hermetic_git_environment,
+            session_runtime=session_runtime,
             external=(consumer,),
         ) as (root, gh_log):
             u.Tests.declare_host_inventory(root, {consumer_root: "main"})

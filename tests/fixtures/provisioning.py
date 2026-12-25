@@ -17,8 +17,8 @@ from functools import partial
 from pathlib import Path
 from shlex import quote
 
-from tests import FlextInfraTestRunner
 from tests import (
+    FlextInfraTestRunner,
     FlextInfraWorkspaceEnvironmentProvenance,
     c,
     config,
@@ -454,6 +454,43 @@ def _make_template_shape(profile: c.Infra.MakeProfile) -> u.Tests.MakeEnvironmen
     return u.Tests.MakeEnvironmentShape(extra_verbs=verbs)
 
 
+def _candidate_status_target() -> str:
+    """Compose the Make target that proves which flext-infra the consumer runs.
+
+    Returns:
+        The status hook bound to the commit this checkout's own lock names.
+
+    """
+    candidate_url = u.Tests.repository_ref(
+        config.Infra.codegen.infra_repository.distribution,
+    ).url
+    candidate = next(
+        source
+        for source in u.Tests.locked_git_sources(_PROJECT_ROOT)
+        if source[0] == candidate_url
+    )
+    probe = (
+        "import base64,hashlib,importlib.metadata as md,json,pathlib,sys,flext_infra; "
+        f"distribution=md.distribution({config.Infra.name!r}); "
+        "source=json.loads(distribution.read_text('direct_url.json')); "
+        f"assert source['url']=={candidate[0]!r},source; "
+        f"assert source['vcs_info']['commit_id']=={candidate[2]!r},source; "
+        "module=pathlib.Path(flext_infra.__file__).resolve(); "
+        "assert module.is_relative_to(pathlib.Path(sys.prefix).resolve()),module; "
+        "record=next(item for item in distribution.files "
+        "if distribution.locate_file(item).resolve()==module); "
+        "assert record.hash is not None,record; "
+        "digest=hashlib.new(record.hash.mode,module.read_bytes()); "
+        "assert base64.urlsafe_b64encode(digest.digest()).rstrip(b'=').decode()"
+        "==record.hash.value,record; "
+        f"print('candidate-source={candidate[0]}#{candidate[2]}'); "
+        "print('candidate-module='+str(module)); "
+        "print('candidate-module-record='+record.hash.value); "
+        "print('candidate-prefix='+str(pathlib.Path(sys.prefix).resolve()))"
+    )
+    return f"post-status:\n\t@$(PROJECT_INFRA_RUN) -I -c {quote(probe)}\n"
+
+
 def _provision_make_template(
     run_root: Path,
     profile: c.Infra.MakeProfile,
@@ -477,46 +514,18 @@ def _provision_make_template(
     root, _ = u.Tests.render_make_environment(
         parent, profile, bootstrap=True, shape=_make_template_shape(profile)
     )
-    candidate_url = u.Tests.repository_ref(
-        config.Infra.codegen.infra_repository.distribution,
-    ).url
-    candidate = next(
-        source
-        for source in u.Tests.locked_git_sources(_PROJECT_ROOT)
-        if source[0] == candidate_url
-    )
-    source_probe = (
-        "import base64,hashlib,importlib.metadata as md,json,pathlib,sys,flext_infra; "
-        f"distribution=md.distribution({config.Infra.name!r}); "
-        "source=json.loads(distribution.read_text('direct_url.json')); "
-        f"assert source['url']=={candidate[0]!r},source; "
-        f"assert source['vcs_info']['commit_id']=={candidate[2]!r},source; "
-        "module=pathlib.Path(flext_infra.__file__).resolve(); "
-        "assert module.is_relative_to(pathlib.Path(sys.prefix).resolve()),module; "
-        "record=next(item for item in distribution.files "
-        "if distribution.locate_file(item).resolve()==module); "
-        "assert record.hash is not None,record; "
-        "digest=hashlib.new(record.hash.mode,module.read_bytes()); "
-        "assert base64.urlsafe_b64encode(digest.digest()).rstrip(b'=').decode()"
-        "==record.hash.value,record; "
-        f"print('candidate-source={candidate[0]}#{candidate[2]}'); "
-        "print('candidate-module='+str(module)); "
-        "print('candidate-module-record='+record.hash.value); "
-        "print('candidate-prefix='+str(pathlib.Path(sys.prefix).resolve()))"
-    )
     hostile_venv = parent / c.Tests.MAKE_TEMPLATE_HOSTILE_VENV
     (hostile_venv / "bin").mkdir(parents=True)
     (hostile_venv / "sentinel").write_text("untouched\n", encoding="utf-8")
-    system_tools = u.Tests.system_path_without_mise(
-        parent, search_path=os.get_exec_path()
-    )
-    custom = root / c.Infra.CUSTOM_MAKE_FILENAME
-    custom.write_text(
-        custom.read_text(encoding="utf-8") + ".PHONY: post-upg post-status\n"
-        "post-upg:\n\t@printf '%s\\n' 'upg-hook-ran'\n"
-        f"post-status:\n\t@$(PROJECT_INFRA_RUN) -I -c {quote(source_probe)}\n",
-        encoding="utf-8",
-    )
+    caller_path = os.pathsep.join((
+        str(hostile_venv / "bin"),
+        str(u.Tests.system_path_without_mise(parent, search_path=os.get_exec_path())),
+    ))
+    with (root / c.Infra.CUSTOM_MAKE_FILENAME).open("a", encoding="utf-8") as custom:
+        custom.write(
+            ".PHONY: post-upg post-status\n"
+            "post-upg:\n\t@printf '%s\\n' 'upg-hook-ran'\n" + _candidate_status_target()
+        )
     upgrade = tm.ok(
         u.Tests.run_isolated_make(
             ["--no-print-directory", "upg"],
@@ -525,7 +534,7 @@ def _provision_make_template(
             env={
                 **git_environment,
                 **u.Tests.hostile_uv_environment(hostile_venv),
-                "PATH": os.pathsep.join((str(hostile_venv / "bin"), str(system_tools))),
+                "PATH": caller_path,
             },
         ),
     )
@@ -554,15 +563,13 @@ def _provision_make_template(
         profile,
     )
     make = config.Infra.codegen.make
-    ci_custom = checkout / c.Infra.CUSTOM_MAKE_FILENAME
-    ci_custom.write_text(
+    (checkout / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
         ".PHONY: post-setup\npost-setup:\n"
         '\t@test -x "$(MAKE_COMMAND)"\n'
         '\t@test "$(MAKE_COMMAND)" = "$(SELF_MAKE_EXECUTABLE)"\n'
         f'\t@test "$({make.ci.variable})" = "{make.ci.value}"\n'
         "\t@printf '%s\\n' 'ci-runtime-provisioned'\n"
-        ".PHONY: post-status\n"
-        f"post-status:\n\t@$(PROJECT_INFRA_RUN) -I -c {quote(source_probe)}\n",
+        ".PHONY: post-status\n" + _candidate_status_target(),
         encoding="utf-8",
     )
     cold_environment = {
@@ -893,10 +900,7 @@ def real_detector_project(
         updated: t.JsonMapping = {**payload, "project": project_update}
         tm.ok(u.Cli.toml_write_mapping(manifest, updated))
         (root / "src" / root.name.replace("-", "_") / "__init__.py").write_text(
-            "\n".join(
-                f"import {name}" for name in ("flext_core", *c.Tests.CONSUMER_MODULES)
-            )
-            + "\n",
+            "\n".join(f"import {name}" for name in ("flext_core", *modules)) + "\n",
             encoding="utf-8",
         )
         runtime = u.Infra.runtime_environment_dir(root)
