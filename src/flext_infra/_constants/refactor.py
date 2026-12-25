@@ -343,6 +343,14 @@ class FlextInfraConstantsRefactor:
     "Regex: Python identifier word boundary match."
     MEMBER_DOT_PATTERN: ClassVar[t.RegexPattern] = re.compile(r"\s*\.\s*")
     "Regex: the dot of a member read, which brackets may put on another line."
+    CONSTRUCTOR_MEMBERS: ClassVar[tuple[str, ...]] = ("__new__", "__init__")
+    "Members a call of a class runs, also when no source class declares them."
+    PUBLICATION_FORMS: ClassVar[tuple[str, ...]] = (
+        "an operation of the root facade, composed by its MRO",
+        "a class declared in a root module",
+        "a port of the root protocols",
+    )
+    "The forms, in election order, by which a package root publishes a capability."
 
 
 __all__: list[str] = ["FlextInfraConstantsRefactor"]
