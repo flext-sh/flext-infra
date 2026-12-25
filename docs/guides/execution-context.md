@@ -3611,7 +3611,11 @@ prefix for these verbs.
   publishes a current normal pressure reading. A commit-hook run does not hold it.
   FIFO order, class capacity and workspace conflicts still apply.
   A missing, expired or future reading cannot authorize progress over the
-  ceiling. High or critical pressure always holds batch work.
+  ceiling. High or critical pressure holds batch work, with one exception: the first
+  batch waiter, once it waited `overdue_seconds`, starts between two commits above
+  the ceiling and under high pressure, never under critical pressure or without a
+  current reading. While a commit runs, it reserves the next gap for itself, in every
+  other `overdue_seconds` period.
   The snapshot path resolves from `make.admission.pressure_file` under
   `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
   Makefile exports it only when the file exists. An expired or missing snapshot never
@@ -3660,6 +3664,12 @@ prefix for these verbs.
   under the marker fails loud. Workspace conflicts still read every holder.
   Projected commit hooks are exempt from the host-load and pressure-snapshot
   wait. Their FIFO, capacity and workspace conflict checks still apply.
+- One commit takes one turn. Its check and its tests are two processes of one hook
+  runner, so a passed check reserves the interactive slot for that runner, and the
+  tests enter ahead of the FIFO. A reservation (a `.turn` file in the queue
+  directory) ends when it is used, when its process ends, or after `turn_seconds`.
+  An owner that predates turns ignores the file: it can enter first, the tests then
+  wait for it, and the capacity still holds.
 - The classes never raise the host total. Each admitted run is a Make verb whose
   pools and xdist workers are bounded by the CPUs the admission prelude exports
   (`make.admission.max_processes`, or a verb override), and the configuration load
