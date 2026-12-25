@@ -1202,4 +1202,4 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 .strip()
             )
             tm.that(Path(resolved).name, eq=tool)
-            tm.that(str(Path(resolved).parent.parent), has=["/mise/"], msg=resolved)
+            tm.that(str(Path(resolved).parent), has=["/mise/"], msg=resolved)
