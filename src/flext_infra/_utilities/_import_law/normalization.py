@@ -823,7 +823,8 @@ class FlextInfraUtilitiesImportLawNormalization(
                 project, (module, attribute), project_root, sources
             )
 
-        wanted = resolve(owner, name)
+        owner = cls._published_module_name(project, owner, resolve)
+        wanted = resolve(owner, name) if owner else None
         runtime = FlextInfraUtilitiesRopeRuntime
         if wanted is None or runtime.semantic_module(wanted.get_object()):
             return None
@@ -856,6 +857,30 @@ class FlextInfraUtilitiesImportLawNormalization(
         )
         published = None if composer else next(nearest, None)
         return (published, name) if published else (root, composer)
+
+    @staticmethod
+    def _published_module_name(
+        project: p.Infra.RopeProject,
+        owner: str,
+        resolve: Callable[[str, str], p.Infra.RopePyName | None],
+    ) -> str:
+        """Name the module ``owner`` stands for.
+
+        A module may publish a module object it imports from another place, so
+        ``owner`` is then a published name and not the path of a module.
+
+        Returns:
+            The module's own name, or an empty name when ``owner`` is no module.
+
+        """
+        if project.find_module(owner) is not None:
+            return owner
+        holder, _, member = owner.rpartition(".")
+        bound = resolve(holder, member)
+        home = None if bound is None else bound.get_object()
+        if home is None or not FlextInfraUtilitiesRopeRuntime.semantic_module(home):
+            return ""
+        return home.get_name()
 
     @staticmethod
     def _clean_typing_scaffold(

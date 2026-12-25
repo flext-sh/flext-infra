@@ -216,6 +216,57 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("exports", "routed"),
+        [({"Worker": "._impl.worker"}, True), ({"Other": "._impl.other"}, False)],
+        ids=["public", "private-only"],
+    )
+    def test_module_object_a_module_republishes_is_followed_to_its_source(
+        cls, tmp_path: Path, exports: dict[str, str], *, routed: bool
+    ) -> None:
+        """A published module object is read as the module it stands for."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {"DemoApi": ".api"})
+        (package / "api.py").write_text(
+            "class DemoApi:\n    pass\n\n\n__all__: list[str] = ['DemoApi']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        cls._lazy_init(package / "tools", exports)
+        cls._lazy_init(package / "tools" / "_impl", {})
+        for name in ("Worker", "Other"):
+            (package / "tools" / "_impl" / f"{name.lower()}.py").write_text(
+                f"class {name}:\n    pass\n\n\n__all__: list[str] = ['{name}']\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        (package / "board.py").write_text(
+            "from demo_pkg.tools._impl import worker\n\n"
+            "__all__: list[str] = ['worker']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        cls._lazy_init(project / "tests", {})
+
+        consumer = project / "tests" / "test_demo.py"
+
+        planned = u.Infra.normalize_import_source(
+            project_root=project,
+            file_path=consumer,
+            source=(
+                "from __future__ import annotations\n\n"
+                "from demo_pkg.board import worker\n\n\n"
+                "def test_demo() -> None:\n    worker.Worker()\n"
+            ),
+        )
+
+        if not routed:
+            reason = "demo_pkg does not publish demo_pkg.board.worker.Worker"
+            tm.fail(planned, has=f"{consumer}:7: {reason}")
+            return
+        normalized = tm.ok(planned)
+        tm.that(normalized, has="from demo_pkg.tools import Worker\n")
+        tm.that(normalized, has="    Worker()\n")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("annotation", "routed"),
         [("str", "str"), ('"list[tool_box.Runner]"', '"list[Runner]"')],
     )
