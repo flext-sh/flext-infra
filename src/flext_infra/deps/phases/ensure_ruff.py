@@ -183,6 +183,11 @@ class FlextInfraEnsureRuffConfigPhase:
                 ),
             })
         )
+        if ruff_cfg.lint.subfacade_rules:
+            u.Cli.toml_mapping_ensure_table(lint_options, "per-file-ignores").update({
+                module.as_posix(): list[t.JsonValue](ruff_cfg.lint.subfacade_rules)
+                for module in u.Infra.subfacade_modules(path.parent)
+            })
         isort_options = u.Cli.toml_mapping_ensure_table(lint_options, c.Infra.ISORT)
         isort_options[c.Infra.KNOWN_FIRST_PARTY_HYPHEN] = list[t.JsonValue](
             sorted(facts.first_party)

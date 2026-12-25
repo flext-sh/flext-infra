@@ -114,6 +114,7 @@ class TestsFlextInfraRuffProjectPolicy:
         delegate: bool,
     ) -> None:
         """Changing explicit policy changes only delegation, never rule selection."""
+        u.Tests.initialize_git_repo(tmp_path)
         tooling = config.Infra.tooling
         declared = tooling.tools.ruff.lint
         lint_payload = declared.model_dump(
@@ -180,6 +181,7 @@ class TestsFlextInfraRuffProjectPolicy:
         tmp_path: Path,
     ) -> None:
         """Replace local masks with the complete declared native policy."""
+        u.Tests.initialize_git_repo(tmp_path)
         payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Tests.toml_payload(
                 '[project]\nname = "retired-exemptions"\n'
@@ -297,6 +299,63 @@ class TestsFlextInfraRuffProjectPolicy:
             eq=True,
         )
         tm.that(selected.read_text(encoding="utf-8"), eq="import os\n")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_inline_import_is_lifted_only_in_the_exact_subfacade(
+        tmp_path: Path,
+    ) -> None:
+        """The subfolder, a plain module and an authored twin keep the finding."""
+        project = u.Tests.mk_project(
+            tmp_path,
+            "subfacade-policy",
+            pyproject='[project]\nname = "subfacade-policy"\nversion = "0.0.0"\n',
+        )
+        family = project / c.Infra.DEFAULT_SRC_DIR / "demo_pkg" / "_utilities"
+        subfacade, *refused = modules = (
+            family / "xlsx.py",
+            family / "_xlsx" / "render.py",
+            family / "helper.py",
+            family / "docx.py",
+        )
+        nested = family / "_xlsx" / "_render"
+        nested.mkdir(parents=True)
+        (family / "_docx").mkdir()
+        for package in (nested.parent, nested, family / "_docx"):
+            (package / c.Infra.INIT_PY).write_text("", encoding=c.DEFAULT_ENCODING)
+        for module in modules:
+            header = "" if module.stem == "docx" else f"{c.Infra.AUTOGEN_HEADER}\n"
+            module.write_text(
+                f"{header}def render() -> object:\n"
+                "    from demo_pkg._utilities._xlsx import DemoSheet\n\n"
+                "    return DemoSheet()\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        pyproject = project / c.PYPROJECT_FILENAME
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
+            u.Tests.toml_payload(pyproject.read_text(encoding=c.DEFAULT_ENCODING)),
+        )
+        FlextInfraEnsureRuffConfigPhase(
+            config.Infra.tooling,
+            codegen=tm.ok(u.Infra.load_codegen_inputs(project)).spec,
+        ).apply_payload(payload, path=pyproject, analysis_exclusions=())
+        pyproject.write_text(
+            u.Cli.toml_dumps(u.Cli.toml_document_from_mapping(payload)),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        gate = FlextInfraGatesRuffLint(tmp_path)
+        context = m.Infra.GateContext(
+            repository_root=tmp_path,
+            reports_dir=tmp_path / "reports",
+        )
+
+        def codes(module: Path) -> list[str]:
+            issues = gate.check_files((module,), project, context).issues
+            return [issue.code for issue in issues]
+
+        tm.that(codes(subfacade), lacks="import-outside-top-level")
+        for module in refused:
+            tm.that(codes(module), has="import-outside-top-level")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

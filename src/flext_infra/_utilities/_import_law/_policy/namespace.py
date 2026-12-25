@@ -167,6 +167,53 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         )
 
     @staticmethod
+    def subfacade_subfolder(module: str) -> str | None:
+        """Name the private subfolder a subfacade module may own.
+
+        A subfacade is a direct module of a family folder: ``pkg._utilities.xlsx``
+        may own ``pkg._utilities._xlsx``. A module inside a subfolder never is one.
+
+        Returns:
+            The dotted subfolder, or ``None`` when the module is no subfacade.
+
+        """
+        *packages, family, stem = ("", *module.split("."))
+        return (
+            f"{module.rpartition('.')[0]}._{stem}"
+            if any(packages)
+            and family.startswith("_")
+            and not any(part.startswith("_") for part in (*packages, stem))
+            else None
+        )
+
+    @classmethod
+    def subfacade_modules(cls, project_root: Path) -> tuple[Path, ...]:
+        """List the generated subfacades that own a subfolder package on disk.
+
+        Returns:
+            Each module path relative to the project root, in path order.
+
+        """
+        source_dir = project_root / c.Infra.DEFAULT_SRC_DIR
+        return tuple(
+            sorted(
+                module.relative_to(project_root)
+                for init in source_dir.glob(f"**/_*/_*/{c.Infra.INIT_PY}")
+                if (
+                    module := init.parent.with_name(
+                        f"{init.parent.name.removeprefix('_')}{c.Infra.EXT_PYTHON}"
+                    )
+                ).is_file()
+                and cls.subfacade_subfolder(
+                    ".".join(module.relative_to(source_dir).with_suffix("").parts)
+                )
+                and module.read_text(encoding=c.DEFAULT_ENCODING).startswith(
+                    c.Infra.AUTOGEN_MARKER
+                )
+            )
+        )
+
+    @staticmethod
     @cache
     def _layer_alias_modules() -> Mapping[str, str]:
         """Derive the module stem of every declared layer alias.

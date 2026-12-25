@@ -148,6 +148,16 @@ class FlextInfraModelsDepsToolConfigLinters(FlextInfraModelsDepsToolConfigProjec
                 "never silenced by manual hints."
             ),
         )
+        subfacade_rules: t.DocumentInput[
+            Annotated[tuple[t.Infra.RuffRule, ...], m.Field(strict=True)]
+        ] = m.Field(
+            default=(),
+            alias="subfacade-rules",
+            description=(
+                "Operator-authorized rules lifted only in the generated subfacades "
+                "found on disk; projected into per-file-ignores by exact path."
+            ),
+        )
         enforce: Annotated[
             Mapping[t.Infra.RuffRule, t.DocumentInput[t.Infra.EnforcementIds]],
             m.Field(

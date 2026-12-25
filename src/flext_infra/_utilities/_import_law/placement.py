@@ -38,6 +38,10 @@ class FlextInfraUtilitiesImportLawPlacement(
     finding stays visible for the manual repair the law requires. A
     ``try/except ImportError`` guard around imports becomes the plain imports:
     a missing dependency fails loud at import time.
+
+    One import keeps its place in a function: a generated subfacade reading its own
+    subfolder through the lazy ``__init__`` (``_utilities/xlsx.py`` importing
+    from ``_utilities._xlsx``), so opening the facade never loads the subfolder.
     """
 
     _IMPORT_SECTION_FUTURE = 0
@@ -450,8 +454,18 @@ class FlextInfraUtilitiesImportLawPlacement(
             bound = alias.asname or alias.name.partition(".")[0]
             if not cls._import_law_runtime_uses(state, bound):
                 continue
+            reads = state.runtime_reads.get(bound, ())
+            if (
+                bound not in state.scope.own_exports
+                and isinstance(node, ast.ImportFrom)
+                and cls._import_law_reads_own_subfolder(state, node)
+                and all(
+                    cls._import_law_read_binds_inline(state, read, node.module)
+                    for read in reads
+                )
+            ):
+                continue
             if cls._import_law_is_reverse(state, node, alias):
-                reads = state.runtime_reads.get(bound, ())
                 positions = ", ".join(
                     f"{read.lineno}:{read.col_offset + 1}" for read in reads
                 )
@@ -530,11 +544,74 @@ class FlextInfraUtilitiesImportLawPlacement(
                 if cls._import_law_binds_same(existing, node, alias)
                 else c.Infra.ImportPlacement.STAY
             )
+        if reverse:
+            return c.Infra.ImportPlacement.TYPING
         return (
-            c.Infra.ImportPlacement.TYPING
-            if reverse
+            c.Infra.ImportPlacement.STAY
+            if cls._import_law_reads_own_subfolder(state, node)
+            and isinstance(
+                cls._import_law_enclosing_scope(node, state.parents),
+                c.Infra.AST_FUNCTION_TYPES,
+            )
             else c.Infra.ImportPlacement.RUNTIME
         )
+
+    @classmethod
+    def _import_law_reads_own_subfolder(
+        cls,
+        state: p.Infra.ImportLawPass,
+        node: ast.Import | ast.ImportFrom,
+    ) -> bool:
+        """Return whether a generated subfacade imports the subfolder it owns.
+
+        Returns:
+            Whether the import names the lazy package of the module's subfolder.
+
+        """
+        subfolder = cls.subfacade_subfolder(state.scope.module)
+        if (
+            subfolder is None
+            or not state.scope.generated
+            or not isinstance(node, ast.ImportFrom)
+            or node.level
+            or node.module != subfolder
+        ):
+            return False
+        directory = cls.import_package_dir(
+            state.scope.project_root,
+            subfolder,
+            sources=state.sources,
+            source_project=state.source_project,
+        )
+        return directory is not None and directory.is_relative_to(
+            state.scope.project_root / c.Infra.DEFAULT_SRC_DIR
+        )
+
+    @classmethod
+    def _import_law_read_binds_inline(
+        cls,
+        state: p.Infra.ImportLawPass,
+        read: ast.Name,
+        module: str | None,
+    ) -> bool:
+        """Return whether a function around one read imports that name itself.
+
+        Returns:
+            Whether the read never reaches the module-level binding.
+
+        """
+        scope = cls._import_law_enclosing_scope(read, state.parents)
+        while scope is not None:
+            if isinstance(scope, c.Infra.AST_FUNCTION_TYPES) and any(
+                isinstance(node, ast.ImportFrom)
+                and node.module == module
+                and cls._import_law_enclosing_scope(node, state.parents) is scope
+                and any((alias.asname or alias.name) == read.id for alias in node.names)
+                for node in cls._import_law_iter_imports(state.tree)
+            ):
+                return True
+            scope = cls._import_law_enclosing_scope(scope, state.parents)
+        return False
 
     @classmethod
     def _import_law_is_reverse(
