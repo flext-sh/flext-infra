@@ -86,6 +86,10 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
         pins the position just above that statement: returning 0 would insert
         above comment-only header lines (shebang, encoding) and corrupt them.
 
+        The line always begins a statement, decorators included. An import that
+        shares its line with the next statement therefore stays below the
+        position.
+
         ``lines`` may or may not carry trailing newlines (callers feed both
         ``splitlines()`` and ``splitlines(keepends=True)``), so separators are
         normalized here: a ``"".join`` collapse would hand ``ast.parse`` one
@@ -94,32 +98,41 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
         Returns:
             The module-level line index where an import may be inserted.
 
+        Raises:
+            ValueError: If the docstring or a ``__future__`` import shares its
+                line with the next statement; the message starts with the line.
+
         """
         source = "\n".join(line.removesuffix("\n") for line in lines)
-        module = ast.parse(source)
-        position = 0
-        for statement in module.body:
-            if isinstance(statement, ast.Expr) and isinstance(
-                statement.value,
-                ast.Constant,
-            ):
-                if isinstance(statement.value.value, str) and position == 0:
-                    position = statement.end_lineno or position
-                    continue
-                break
+        body = ast.parse(source).body
+        leading = pinned = int(ast.get_docstring(ast.Module(body, [])) is not None)
+        for statement in body[pinned:]:
             if (
                 isinstance(statement, ast.ImportFrom)
                 and statement.module == "__future__"
             ):
-                position = statement.end_lineno or position
-                continue
-            if past_existing and isinstance(statement, c.Infra.AST_IMPORT_TYPES):
-                position = statement.end_lineno or position
-                continue
-            if position == 0 and statement.lineno:
-                position = statement.lineno - 1
-            break
-        return position
+                pinned = leading = leading + 1
+            elif past_existing and isinstance(statement, c.Infra.AST_IMPORT_TYPES):
+                leading += 1
+            else:
+                break
+        ends = [0, *(statement.end_lineno or 0 for statement in body[:leading])]
+        for position in range(leading, pinned - 1, -1):
+            end = ends[position]
+            if position == len(body):
+                return end
+            start = body[position].lineno
+            decorators = getattr(body[position], "decorator_list", ())
+            if decorators:
+                start = decorators[0].lineno
+                while not lines[start - 1].startswith("@"):
+                    start -= 1
+            if not position:
+                return start - 1
+            if end < start and not lines[end - 1].rstrip().endswith("\\"):
+                return end
+        msg = f"{ends[pinned]}: no line can hold a new import"
+        raise ValueError(msg)
 
     @staticmethod
     def parse_import_names(names_str: str) -> t.StrPairSequence:
