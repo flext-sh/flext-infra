@@ -17,7 +17,7 @@ from functools import partial
 from pathlib import Path
 from shlex import quote
 
-from flext_infra import FlextInfraTestRunner
+from tests import FlextInfraTestRunner
 from tests import (
     FlextInfraWorkspaceEnvironmentProvenance,
     c,
