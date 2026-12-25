@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import ast
 from codecs import BOM_UTF8
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import ClassVar
 
@@ -217,23 +217,50 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
         return (lineno, col_offset, end_lineno, end_col_offset)
 
     @staticmethod
-    def node_span_offsets(
+    def source_spans(
         source: str,
-        node: p.AttributeProbe,
-    ) -> tuple[int, int] | None:
-        """Resolve one AST node's start and end character offsets in source.
+    ) -> Callable[[p.AttributeProbe], tuple[int, int] | None]:
+        """Read the lines of one source once and locate any of its nodes.
 
         Rope's adapter splits the lines as the parser does and converts the UTF-8
         columns. The parser drops a leading byte order mark, so the adapter reads
         the text after it.
 
         Returns:
-            The start and end character offsets, or ``None`` without a span.
+            A reader of the character offsets of a node; ``None`` without a span.
 
         """
         header = FlextInfraUtilitiesRopeAnalysisAstHelpers.text_start(source)
-        start, end = ASTLinesAdapter(source[header:])[node]
-        return None if start is None or end is None else (header + start, header + end)
+        lines = ASTLinesAdapter(source[header:])
+
+        def span(node: p.AttributeProbe) -> tuple[int, int] | None:
+            """Locate one node.
+
+            Returns:
+                The start and end character offsets, or ``None`` without a span.
+
+            """
+            start, end = lines[node]
+            return (
+                None if start is None or end is None else (header + start, header + end)
+            )
+
+        return span
+
+    @staticmethod
+    def node_span_offsets(
+        source: str,
+        node: p.AttributeProbe,
+    ) -> tuple[int, int] | None:
+        """Resolve one AST node's start and end character offsets in source.
+
+        A caller that locates several nodes of one source keeps ``source_spans``.
+
+        Returns:
+            The start and end character offsets, or ``None`` without a span.
+
+        """
+        return FlextInfraUtilitiesRopeAnalysisAstHelpers.source_spans(source)(node)
 
     @staticmethod
     def text_start(source: str) -> int:

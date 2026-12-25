@@ -26,6 +26,25 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_unresolved_path_does_not_hide_a_cycle(cls, tmp_path: Path) -> None:
+        """A cyclic module is refused however its path is spelled."""
+        project, package = cls._project(tmp_path)
+        source = '"""Cyclic."""\n\nimport demo_pkg.{0}\n\nVALUE = demo_pkg.{0}\n'
+        for name, other in (("alpha", "beta"), ("beta", "alpha")):
+            (package / f"{name}.py").write_text(
+                source.format(other), encoding=c.DEFAULT_ENCODING
+            )
+
+        refused = u.Infra.normalize_import_source(
+            project_root=project,
+            file_path=package / "_models" / ".." / "alpha.py",
+            source=source.format("beta"),
+        )
+
+        tm.fail(refused, has=str(["demo_pkg.alpha", "demo_pkg.beta"]))
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_plan_reads_only_the_captured_source_population(
         cls,
         tmp_path: Path,
