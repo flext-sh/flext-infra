@@ -338,7 +338,9 @@ class TestsFlextInfraGateAcceptance:
         )
         tm.that(
             tuple(verdict.gates),
-            eq=requested[:1] if fail_fast else prerequisites or same_phase,
+            eq=(prerequisites or requested)[:1]
+            if fail_fast
+            else prerequisites or same_phase,
         )
         for execution in verdict.gates.values():
             tm.fail(execution.result.passed)
