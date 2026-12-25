@@ -11,6 +11,7 @@ from collections.abc import Mapping, MutableSequence, Sequence
 from pathlib import Path
 
 from flext_cli import u
+from rope.base.pycore import PyCore
 from typing_extensions import TypeForm
 
 from flext_infra import config, m, p, t
@@ -222,14 +223,14 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         return project
 
     @staticmethod
-    def project_core(project: p.Infra.RopeProject) -> t.Infra.RopeNativeCore:
+    def project_core(project: p.Infra.RopeProject) -> PyCore:
         """Admit the original untyped SDK result at the native boundary.
 
         Returns:
             The native core retained by the project.
 
         """
-        return u.type_adapter(TypeForm(t.Port[t.Infra.RopeNativeCore])).validate_python(
+        return u.type_adapter(TypeForm(t.Port[PyCore])).validate_python(
             project.get_pycore(), strict=True
         )
 

@@ -21,6 +21,11 @@ Infra:
           - "config/**/*.yml"
           - "src/**/*.j2"
         exclude_globs: []
+      - id: csv:rope-native-types
+        csv: rules/mod/renames/rope-native-types.csv
+        roots: [src]
+        bindings:
+          t: [flext_infra.t]
     owners:
       - id: semantic:cutover
         kind: semantic

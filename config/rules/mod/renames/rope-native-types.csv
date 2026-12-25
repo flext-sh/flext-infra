@@ -1,0 +1,5 @@
+old,new
+t.Infra.RopeNativeObject,t.Infra.RopePyObject
+t.Infra.RopeNativeResource,t.Infra.RopeResource
+t.Infra.RopeNativeSourceModule,t.Infra.RopeSourceModule
+t.Infra.RopeNativeParsedModule,t.Infra.RopeParsedModule

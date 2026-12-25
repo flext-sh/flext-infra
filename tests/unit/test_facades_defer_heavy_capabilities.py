@@ -2,7 +2,8 @@
 
 The syntax tree (libcst) is a heavy capability: its runtime classes are the
 separate lazy entry ``FlextInfraSyntaxTree`` and the ``t.Infra.SyntaxTree``
-aliases read it only when a value is evaluated. Testmon is read only inside
+aliases read it only when a value is evaluated. Rope is named only by the
+private adapters, so ``p`` describes its objects by shape. Testmon is read only inside
 the recorder operation that needs it. Each observation runs in a fresh
 interpreter, so it is the real import closure of the public facades and never
 this test process, which already holds every library.
@@ -41,14 +42,17 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         return output.stdout
 
+    @FlextInfraTestRunner.nodes.mark.parametrize("library", ["libcst", "rope"])
     @FlextInfraTestRunner.nodes.mark.parametrize("letter", ["c", "t", "p", "m"])
-    def test_facade_letter_loads_no_libcst(self, letter: str) -> None:
-        """A fresh import of one facade letter imports no libcst module."""
+    def test_facade_letter_loads_no_heavy_library(
+        self, letter: str, library: str
+    ) -> None:
+        """A fresh import of one facade letter imports no heavy library module."""
         script = (
             "import sys\n"
             f"from flext_infra import {letter}\n"
             "print(sorted(name for name in sys.modules"
-            " if name.partition('.')[0] == 'libcst'))\n"
+            f" if name.partition('.')[0] == {library!r}))\n"
         )
         tm.that(self._run(script), eq="[]\n")
 
