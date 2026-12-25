@@ -19,7 +19,8 @@ class TestsFlextInfraCiInfraMaintenance:
 
     ci_template = (
         Path(__file__).resolve().parents[3]
-        / "src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2"
+        / "src/flext_infra/templates/project/base/.github/workflows"
+        / "infra-maintenance.yml.j2"
     )
 
     @FlextInfraTestRunner.nodes.mark.slow
@@ -67,7 +68,13 @@ class TestsFlextInfraCiInfraMaintenance:
     def test_maintenance_requires_the_declared_distribution_opt_in(
         self, dist: str, *, expected: bool
     ) -> None:
-        """Only declared consumers enable maintenance through the typed render flag."""
+        """Only declared consumers render the comment workflow, and CI never does."""
+        entry = next(
+            entry
+            for entry in config.Infra.codegen.templates.entries
+            if entry.destination == ".github/workflows/infra-maintenance.yml"
+        )
+        tm.that(entry.requires_ci_maintenance, eq=True)
         tm.that(
             config.Infra.codegen.ci_infra_maintenance,
             eq=("flext-infra", "agents-governance"),
@@ -79,17 +86,28 @@ class TestsFlextInfraCiInfraMaintenance:
             ci_trigger_branches=("develop",),
         )
         tm.that(spec.infra_maintenance, eq=expected)
-        for candidate, enabled in (
-            (spec, expected),
-            (spec.model_copy(update={"infra_maintenance": not expected}), not expected),
-        ):
-            rendered = tm.ok(u.Cli.template_render(self.ci_template, candidate))
+        rendered = tm.ok(u.Cli.template_render(self.ci_template, spec))
+        tm.that(bool(rendered.strip()), eq=expected)
+        if expected:
             document = tm.ok(u.Cli.yaml_parse(rendered))
-            jobs = u.Cli.json_as_mapping(document["jobs"])
-            triggers = u.Cli.json_as_mapping(document["on"])
-            tm.that("infra-maintenance" in jobs, eq=enabled)
-            tm.that("prepare-maintenance-commit" in jobs, eq=enabled)
-            tm.that("issue_comment" in triggers, eq=enabled)
+            tm.that(
+                u.Cli.json_as_mapping(document["on"]),
+                eq={"issue_comment": {"types": ["created"]}},
+            )
+            tm.that(
+                tuple(u.Cli.json_as_mapping(document["jobs"])),
+                eq=("infra-maintenance", "prepare-maintenance-commit"),
+            )
+        ci = tm.ok(
+            u.Cli.yaml_parse(
+                tm.ok(
+                    u.Cli.template_render(self.ci_template.with_name("ci.yml.j2"), spec)
+                )
+            )
+        )
+        tm.that(tuple(u.Cli.json_as_mapping(ci["on"])), lacks="issue_comment")
+        for job in ("infra-maintenance", "prepare-maintenance-commit"):
+            tm.that(tuple(u.Cli.json_as_mapping(ci["jobs"])), lacks=job)
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_generation_runs_after_setup_publishes_tool_paths(self) -> None:

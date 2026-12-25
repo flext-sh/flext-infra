@@ -533,7 +533,6 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             ci["if"],
             eq="${{ !cancelled() && needs.candidate.result != 'failure' "
             "&& needs.candidate.outputs.proven != 'true' "
-            "&& github.event_name != 'issue_comment' "
             "&& (github.event_name != 'pull_request' "
             "|| github.event.pull_request.draft == false) }}",
         )

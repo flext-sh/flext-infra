@@ -113,10 +113,15 @@ class TestsFlextInfraGeneratedHeader:
             and profile in entry.profiles
             # The fixture declares no release, so its workflows are not selected.
             and not entry.requires_release_protocol
+            and not entry.requires_ci_maintenance
             # The fixture workspace provides no bootstrap distribution.
             and entry.bootstrap_distribution is None
         }
         tm.that(governed, empty=False)
+        for entry in config.Infra.codegen.templates.entries:
+            if entry.requires_ci_maintenance:
+                # The fixture distribution declares no native CI maintenance.
+                tm.that(planned, lacks=entry.destination)
         failures: dict[str, str] = {}
         for destination, policy in governed.items():
             content = tm.not_none(planned[destination])

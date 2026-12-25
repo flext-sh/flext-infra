@@ -337,6 +337,47 @@ class TestsFlextInfraToolchainMake:
             tm.that(args, has=["--all-groups", "--all-extras", "--no-editable"])
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("workflow", "admitted"), [("infra-maintenance", True), ("ci", False)]
+    )
+    def test_ci_relocks_for_the_isolated_maintenance_workflow(
+        tmp_path: Path, workflow: str, *, admitted: bool
+    ) -> None:
+        """Only the comment workflow of flext-infra may upgrade in CI."""
+        project = tmp_path / "project"
+        workspace = u.Tests.standalone_workspace(project, "flext-infra")
+        u.Tests.copy_tracked_mise_seeds(project)
+        (project / c.Infra.MAKEFILE_FILENAME).write_text(
+            u.Tests.conform_makefile_text(project, workspace),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        process = tm.ok(
+            u.Cli.run(
+                [c.Infra.MAKE, "_upg_release_supported"],
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
+                    env={
+                        "GITHUB_ACTIONS": "true",
+                        "GITHUB_EVENT_NAME": "issue_comment",
+                        "GITHUB_JOB": "infra-maintenance",
+                        "GITHUB_REF": "refs/heads/dev",
+                        "GITHUB_REPOSITORY": "example/project",
+                        "GITHUB_WORKFLOW_REF": (
+                            f"example/project/.github/workflows/{workflow}.yml@refs/heads/dev"
+                        ),
+                    },
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                ),
+            )
+        )
+        evidence = process.stdout + process.stderr
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=admitted, msg=evidence)
+        if not admitted:
+            tm.that(evidence, has="forbidden in CI")
+
+    @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("workflow", "job", "release_lock", "admitted"),
         [

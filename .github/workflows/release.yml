@@ -171,10 +171,7 @@ jobs:
     # The called CI lists runs (tree proof) and prunes its own caches.
     permissions:
       actions: write
-
-      contents: write
-      pull-requests: read
-
+      contents: read
 
     uses: ./.github/workflows/ci.yml
     with:

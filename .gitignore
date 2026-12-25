@@ -332,6 +332,7 @@ CLAUDE.local.md
 !.github/workflows/
 !.github/workflows/ci-matrix.yml
 !.github/workflows/ci.yml
+!.github/workflows/infra-maintenance.yml
 !config/
 !config/gitleaks-release.toml
 !config/infra.yaml

@@ -2078,6 +2078,15 @@ Infra:
           ownership:
             owner: codegen
             policy: full
+        # Comment events run in their own workflow, so CI never holds the
+        # maintenance permissions or shares its caches with a comment run.
+        .github/workflows/infra-maintenance.yml:
+          source: base/.github/workflows/infra-maintenance.yml.j2
+          requires_ci_maintenance: true
+          profiles: [ workspace, standalone ]
+          ownership:
+            owner: codegen
+            policy: full
         .pre-commit-config.yaml:
           source: base/.pre-commit-config.yaml.j2
           profiles: [ workspace, standalone ]
