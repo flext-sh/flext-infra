@@ -18,6 +18,34 @@ from tests import c, m, p, tm, u
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
+def _write_lazy_package(
+    package: Path,
+    bindings: Sequence[tuple[str, int]],
+) -> Path:
+    """Write a package whose initializer binds no export before first access.
+
+    Returns:
+        The written initializer path.
+
+    """
+    exports = tuple(name for name, _ in bindings)
+    (package / "values.py").write_text(
+        "".join(f"{name} = {value}\n" for name, value in bindings),
+        encoding=c.DEFAULT_ENCODING,
+    )
+    initializer = package / c.Infra.INIT_PY
+    initializer.write_text(
+        f"__all__ = {exports!r}\n"
+        "def __getattr__(name):\n"
+        "    if name in __all__:\n"
+        "        from . import values\n"
+        "        return getattr(values, name)\n"
+        "    raise AttributeError(name)\n",
+        encoding=c.DEFAULT_ENCODING,
+    )
+    return initializer
+
+
 def _probe_publication(
     package: Path,
     *,
@@ -199,10 +227,7 @@ class TestsFlextInfraFreshImportPublication:
         instead of rejecting it for the missing plan.
         """
         repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        (package / c.Infra.INIT_PY).write_text(
-            "value = 17\n__all__ = ('value',)\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
+        _write_lazy_package(package, (("value", 17),))
 
         report = tm.ok(
             FlextInfraValidateFreshImport(
@@ -478,11 +503,9 @@ class TestsFlextInfraFreshImportPublication:
         package = tmp_path / c.Infra.DEFAULT_SRC_DIR / "flext_import_probe"
         package.mkdir(parents=True)
         exports = tuple(f"export_{index:05d}_published_name" for index in range(6000))
-        initializer = package / c.Infra.INIT_PY
-        initializer.write_text(
-            "".join(f"{name} = {index}\n" for index, name in enumerate(exports))
-            + f"__all__ = {exports!r}\n",
-            encoding=c.DEFAULT_ENCODING,
+        initializer = _write_lazy_package(
+            package,
+            tuple((name, index) for index, name in enumerate(exports)),
         )
         (tmp_path / c.PYPROJECT_FILENAME).write_text(
             '[project]\nname = "flext-import-probe"\nversion = "1.0"\n',
@@ -610,14 +633,8 @@ class TestsFlextInfraFreshImportPublication:
         package = tmp_path / c.Infra.DEFAULT_SRC_DIR / "flext_import_probe"
         subpackage = package / "sub"
         subpackage.mkdir(parents=True)
-        (package / c.Infra.INIT_PY).write_text(
-            "value = 17\n__all__ = ('value',)\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        (subpackage / c.Infra.INIT_PY).write_text(
-            "leaf = 1\n__all__ = ('leaf',)\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
+        _write_lazy_package(package, (("value", 17),))
+        _write_lazy_package(subpackage, (("leaf", 1),))
         (tmp_path / c.PYPROJECT_FILENAME).write_text(
             '[project]\nname = "flext-import-probe"\nversion = "1.0"\n',
             encoding=c.DEFAULT_ENCODING,

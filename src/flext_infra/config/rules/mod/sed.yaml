@@ -1,6 +1,7 @@
-# Packaged sed-by-list catalogue. The static-test-method decorator order is the
-# ast-grep rule `tests-staticmethod-decorator-order`; the engine requires this
-# provider file.
+# Packaged sed-by-list catalogue. The static-test-method decorator order was the
+# ast-grep rule `tests-staticmethod-decorator-order`, superseded with the ast-grep
+# catalog (flext-we0yy): the tests-tier facade law now lives in the generated
+# import-header documents. The engine requires this provider file.
 #
 # One-shot migrations are deleted at fleet census zero (ADR-028 Decision 18).
 #
