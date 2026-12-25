@@ -4,6 +4,5 @@ Infra:
   tooling:
     tools:
       pytest:
-        parallel-worker-overrides:
-          flext-infra:
-            workers: 1
+        # This project's own worker ceiling, declared like any project's.
+        parallel-workers: 1

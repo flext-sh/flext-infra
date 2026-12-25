@@ -1,8 +1,8 @@
 """The flext-infra facades compose no heavy capability (FLEXT ADR-018).
 
-The syntax tree (libcst) is a heavy capability: its runtime classes are the
-separate lazy entry ``FlextInfraSyntaxTree`` and the ``t.Infra.SyntaxTree``
-aliases read it only when a value is evaluated. Testmon is read only inside
+The syntax tree (libcst), Rope and pytest are heavy capabilities: the ``t.Infra``
+aliases name their classes for the type checker only, and runtime operands read
+the owner, as the lazy entry ``FlextInfraSyntaxTree``. Testmon is read only inside
 the recorder operation that needs it. Each observation runs in a fresh
 interpreter, so it is the real import closure of the public facades and never
 this test process, which already holds every library.
@@ -16,10 +16,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraFacadesDeferHeavyCapabilities:
@@ -42,16 +41,14 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         return output.stdout
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "letter", ["c", "t", "p", "m"]
-    )
-    def test_facade_letter_loads_no_libcst(self, letter: str) -> None:
-        """A fresh import of one facade letter imports no libcst module."""
+    @FlextInfraTestRunner.nodes.mark.parametrize("name", ["c", "t", "p", "m", "config"])
+    def test_a_light_facade_loads_no_heavy_library(self, name: str) -> None:
+        """A fresh import of one light facade imports none of them."""
         script = (
             "import sys\n"
-            f"from flext_infra import {letter}\n"
-            "print(sorted(name for name in sys.modules"
-            " if name.partition('.')[0] == 'libcst'))\n"
+            f"from flext_infra import {name}\n"
+            "heavy = {'libcst', 'rope', 'pytest', '_pytest'}\n"
+            "print(sorted(heavy & sys.modules.keys()))\n"
         )
         tm.that(self._run(script), eq="[]\n")
 
@@ -79,17 +76,16 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
         tm.that(self._run(script), eq="False\n")
 
     def test_libcst_lazy_entry_resolves_the_library_objects(self) -> None:
-        """First access loads libcst; aliases and operands are its own classes."""
+        """First access loads libcst, and the operands are its own classes."""
         script = (
             "import sys\n"
-            "from flext_infra import c, t\n"
+            "from flext_infra import c\n"
             "before = 'libcst' in sys.modules\n"
             "from flext_infra import FlextInfraSyntaxTree\n"
             "import libcst\n"
             "print(before, FlextInfraSyntaxTree.nodes.Name is libcst.Name,\n"
-            "      t.Infra.SyntaxTree.Name.__value__ is libcst.Name,\n"
             "      FlextInfraSyntaxTree.DEFINITION_TYPES"
             " == (libcst.ClassDef, libcst.FunctionDef),\n"
             "      hasattr(c.Infra, 'Cst') or hasattr(c.Infra, 'SyntaxTree'))\n"
         )
-        tm.that(self._run(script), eq="False True True True False\n")
+        tm.that(self._run(script), eq="False True True False\n")

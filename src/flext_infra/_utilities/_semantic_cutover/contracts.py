@@ -21,6 +21,7 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from flext_cli import cli, u
+from rope.base.pyobjects import PyObject
 from typing_extensions import TypeForm
 
 from flext_infra import c, config, m, p, r, t
@@ -47,6 +48,7 @@ from flext_infra._utilities._rope._analysis import (
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
+    FlextInfraUtilitiesSemanticBaseAddition,
     FlextInfraUtilitiesSemanticConstantSources,
     FlextInfraUtilitiesSemanticCutoverClassScope,
     FlextInfraUtilitiesSemanticCutoverModelFields,
@@ -56,9 +58,6 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
     FlextInfraUtilitiesSemanticModelFieldContracts,
     FlextInfraUtilitiesSemanticOpaquePorts,
-)
-from flext_infra._utilities._semantic_cutover.base_addition import (
-    FlextInfraUtilitiesSemanticBaseAddition,
 )
 from flext_infra._utilities._semantic_cutover.model_envelopes import (
     FlextInfraUtilitiesSemanticModelEnvelopes,
@@ -186,6 +185,11 @@ class FlextInfraUtilitiesSemanticContracts(
                         file_path=path,
                         original_source=original,
                         updated_source=working[path],
+                        retire_file=any(
+                            edit.retire_file
+                            for edit in standard.value
+                            if edit.file_path == path
+                        ),
                         changes=tuple(
                             dict.fromkeys(changes or ("contract normalization",))
                         ),
@@ -3130,9 +3134,7 @@ class FlextInfraUtilitiesSemanticContracts(
                 "typing.Literal",
             )
         )
-        unknown = u.type_adapter(
-            TypeForm(t.Port[t.Infra.RopeNativeObject])
-        ).validate_python(
+        unknown = u.type_adapter(TypeForm(t.Port[PyObject])).validate_python(
             FlextInfraUtilitiesRopeRuntimeTypes.runtime_callable(
                 c.Infra.ROPE_PYOBJECTS_MODULE, "get_unknown"
             )(),

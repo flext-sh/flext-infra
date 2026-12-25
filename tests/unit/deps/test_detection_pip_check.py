@@ -9,19 +9,17 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra.deps import FlextInfraDependencyDetectionService
-from tests import c, tm, u
+from tests import FlextInfraDependencyDetectionService, FlextInfraTestRunner, c, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDepsDetectionPipCheck:
     """A native UV verdict belongs to the selected physical environment."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("conflict", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("conflict", [False, True])
     def test_installed_package_requirements_determine_the_verdict(
         tmp_path: Path,
         *,
@@ -51,7 +49,7 @@ class TestsFlextInfraDepsDetectionPipCheck:
             tm.that("\n".join(lines), has=distribution)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_environment_is_a_failure(tmp_path: Path) -> None:
         """An absent environment cannot report no conflicts."""
         tm.fail(
@@ -62,7 +60,7 @@ class TestsFlextInfraDepsDetectionPipCheck:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unlaunchable_environment_is_a_failure(tmp_path: Path) -> None:
         """A broken interpreter preserves the native checker failure."""
         venv_bin = tmp_path / "venv" / "bin"

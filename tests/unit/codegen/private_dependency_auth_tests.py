@@ -11,9 +11,7 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, t, tm, u
 
 
 class TestsFlextInfraCodegenPrivateDependencyAuth:
@@ -298,9 +296,9 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
                 eq=1,
             )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "template",
         ["ci.yml.j2", "release-plan.yml.j2", "docs.yml.j2"],
     )
@@ -322,8 +320,8 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
         for index, job in enumerate(jobs):
             self._assert_token_scoped(tmp_path / f"job-{index}", job)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "template",
         [
             "ci.yml.j2",
@@ -366,8 +364,8 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
                     tm.that(step.get("working-directory"), eq=".")
         tm.that(checked_out > 0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "template",
         [
             "ci.yml.j2",
@@ -425,8 +423,8 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
             tm.that(steps.index(init) < steps.index(fetches[0]))
         tm.that(pinned > 0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "template",
         ["ci.yml.j2", "docs.yml.j2", "release-plan.yml.j2", "release.yml.j2"],
     )

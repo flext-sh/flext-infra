@@ -170,8 +170,8 @@ member class remains inherited from its family part, with its original identity,
 parameters, bounds, defaults, variance and constructor. Automatic facade rendering
 adds no type-only shadow. An explicit `Name: TypeAlias = Part.Name` specializes
 the bare class without its parameters; a PEP 695 `type` declaration creates a
-non-callable `TypeAliasType`. Importing the facade loads no part (ADR-018, every
-facade part is deferred). Each render retires only a generated guard made entirely
+non-callable `TypeAliasType`. Opening a facade loads its direct parts and none of
+the subfolders below them. Each render retires only a generated guard made entirely
 of exact inherited member aliases, recognizing both the former annotated form and
 the direct form. Each binding must repeat the effective native C3 member identity.
 Authored specializations and unrelated guarded declarations remain intact. Any
@@ -994,6 +994,10 @@ Deptry retains explicitly declared repository namespaces and admits a production
 package before its files exist on disk; auxiliary packages stay outside its
 production set. Reuse the existing namespace owner at both public context ingress
 and final scaffold projection, preserving the unchanged context on a repeated pass.
+`u.Infra.first_party_namespaces` is that owner for import order. The projection of
+Ruff's `known-first-party`, the import codemod and the initializer renderer all read
+it, and every module or member name sorts by `isort_name_key`, Ruff's natural order.
+A module that Ruff accepts is therefore never reordered by the codemod.
 `--isolated` controls configuration discovery, not filesystem package discovery;
 derive the explicit namespace list in the existing tooling owner instead of
 changing import order by hand or creating another normalization pass.
@@ -1117,8 +1121,9 @@ into services instead of exposing library names. Preserve the same native model
 and refresh affected resources incrementally; do not add a parallel parser,
 semantic index or engine to compensate for repeated work.
 
-Retire custom Python analysis or source rewriting through LibCST, regex or
-independent parsing at the native owner, closing its consumers with public
+Rope is the only Python analysis and rewriting engine (ADR-028 Decision 17).
+Retire custom analysis or source rewriting through regex or independent
+parsing at the native owner, closing its consumers with public
 runtime proof. FLEXT code consumes native scopes, bindings, objects and planned
 refactoring changes; it does not interpret an AST itself, including one supplied
 by Rope. Prove and report a missing SDK capability at its owner instead of
@@ -3132,10 +3137,8 @@ remain declared by the same toolchain owner. Qualify changes through native
 generation, `make upg` and the locked-install checks.
 
 One `make upg` resolves the declared native project/workspace and tool manifests.
-When `UPG_PACKAGES` names Python packages, uv uses those package selectors.
-The toolchain installs from the committed Mise lock as in setup. A missing
-or unusable toolchain pin requires a full `make upg`, which resolves Mise
-manifests across the workspace.
+It has no package selector: except for the release relock described above, every
+run upgrades all pins that the manifests allow, in the uv and Mise locks.
 Attached members delegate resolution to their elected workspace; standalone
 repositories own their own locks. Lock ownership is
 [ADR-030](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/030-member-locks-composition-upg-guard.md)
@@ -3424,14 +3427,26 @@ with the interpreter hosting the tool. Without a declaration, the owner derives 
 checkout's Git root; a declaration without an interpreter fails.
 
 Each probe grades only the code under test. Its prelude imports the standard
-library and the third-party validators but no FLEXT package; every probed package
-(or entry point) is imported first, and its import-weight budget
-(`fresh_import_max_modules`) and ADR-018 no-pre-discovery snapshot (no declared
-export bound before its first access) are taken at that point. Only then do the
-check owners load — their `from flext_core import c, p, r, t, u` resolves Core's
-letters, which binds names on `flext_core` — followed by the origin gate and the
-export resolution. A package whose own import binds a declared export still fails;
-the check's own Core import never counts against `flext_core`.
+library and no FLEXT package; every probed package (or entry point) is imported
+first, and its import-weight budget (`fresh_import_max_modules`) and ADR-018
+no-pre-discovery snapshot (no declared export bound before its first access) are
+taken at that point, before the third-party validators load. The same budget holds
+for the first access to each facade letter and for each entry module, each in its own
+process. The budget counts the modules of each FLEXT library on its own; the standard
+library and external libraries do not count. An excess is a warning, by operator
+decision of 2026-12-25, and will fail the gate once the facades fit. A surface that the
+operator allowed above the limit has a row in `fresh_import_budget_exceptions`, with
+that decision quoted. A letter must be the class its facade module binds to that name.
+Opening it loads the direct parts it inherits; a package below them that loads too is
+reported. `u` never loads Pydantic, and only `flext_tests` and a pytest plugin load
+pytest. By the same decision, four refusals only warn until the codemod converts the
+library chain: Pydantic in `u`, pytest in `u` and `s`, pytest in an entry module, and a
+`d` that names the class of a part. Each one fails again when its row leaves the
+pending constants. Only then do the check owners load — their
+`from flext_core import c, p, r, t, u` resolves Core's letters, which binds names on
+`flext_core` — followed by the origin gate and the export resolution. A package whose
+own import binds a declared export still fails; the check's own Core import never
+counts against `flext_core`.
 
 Fresh-import admission reports each declared probe's start and outcome without
 changing probe coverage, isolation, ordering or timeout. When native profiling is
@@ -3592,10 +3607,10 @@ prefix for these verbs.
   local check adds for its gen, fix and fmt phases; operator order 2026-12-05).
   Check arms the largest declared budget of the gates it runs; tests keep the
   deadline of the pytest runner.
-- When the 1-minute load per host CPU exceeds `load_per_cpu_ceiling`, an idle
-  queue can admit one eligible batch waiter if the host publishes a current
-  normal pressure reading. The queue checks all classes for holders under its
-  lock. FIFO order, class capacity and workspace conflicts still apply.
+- When the 1-minute load per host CPU exceeds `load_per_cpu_ceiling`, the queue
+  can admit one eligible batch waiter if no batch run is admitted and the host
+  publishes a current normal pressure reading. A commit-hook run does not hold it.
+  FIFO order, class capacity and workspace conflicts still apply.
   A missing, expired or future reading cannot authorize progress over the
   ceiling. High or critical pressure always holds batch work.
   The snapshot path resolves from `make.admission.pressure_file` under
@@ -4729,7 +4744,9 @@ when signal registration fails; a cleanup diagnostic cannot replace that cause.
 
 The existing opt-in public CLI form is
 `FLEXT_INFRA_PROFILE=true FLEXT_INFRA_PROFILE_OUTPUT=<file> flext-infra <command> ...`.
-The CLI entry profiles the whole command once. The generated gen, mod, check and
+The console script and `python -m flext_infra` load the CLI directly. Only that setting
+makes them load the profiler, which loads and runs the CLI inside one capture of the
+whole command. The generated gen, mod, check and
 tests recipes declare the destination through `FLEXT_INFRA_PROFILE_OUTPUT` (make
 `generation_profile_path`, `modification_profile_path`, `check_profile_path` and
 `tests_profile_path`).
@@ -4973,7 +4990,9 @@ that touches a flext-infra letter builds about 2,300 Pydantic classes
 `FlextInfraConstants.Infra` composes `FlextInfraConstantsCst` and
 `FlextInfraConstantsPytest` into its eager MRO, so reading `c` imports libcst
 (0.32 s) and pytest (0.06 s), despite the Cst module's documented deferral and the
-no-pre-discovery law. `FlextInfraUtilitiesPytestConfigDependencies` imports
+no-pre-discovery law.
+LibCST was retired after this measurement (ADR-028 Decision 17).
+`FlextInfraUtilitiesPytestConfigDependencies` imports
 pytest-testmon at module import. These are generator-owned; their repair belongs to
 the lazy-init and facade generator.
 
@@ -5212,12 +5231,12 @@ When facade composition needs to add a nested domain class, it expands an
 inline class body into an indented suite before appending the domain class.
 The original statements retain their order and remain in the outer class.
 
-Generated family initializers publish through `flext_core.lazy.install_lazy_exports`,
-declare their part modules in `deferred_members`, and call `defer_lazy_bases`
-(`flext_core.lazy.defer_bases`) for the composed facade parts. Those names are the
-generator's output contract — owned by the `flext-infra` lazy-init planner and
-`flext_core.lazy`, emitted by `make check`, and never authored or hand-edited. The
-current `flext-api` and `flext-auth` family initializers are the reference shape.
+Generated initializers publish through `flext_core.lazy.install_lazy_exports` and one
+`_LAZY_IMPORTS` map. The first access to a name imports the module that owns it and
+stores the value in the package, so the next access is a plain read. The map is the
+generator's output contract: the `flext-infra` lazy-init planner writes it in
+`make check`, and nobody edits it by hand. An initializer publishes the real object
+only; a name listed in `c.Infra.LAZY_REMOVED_NAMES` fails generation.
 
 Facade inheritance never treats the package currently being planned as its own
 parent. Its direct modules have already elected its local publications; reading
@@ -5225,39 +5244,20 @@ that package's previous generated initializer would reintroduce retired exports.
 Other packages still inherit from this root through its completed plan. Missing
 bindings in authored declaration owners remain errors, not optional exports.
 
-A deferred facade part follows the root ADR-018 stand-in composition law. A base
+A facade part follows the root ADR-018 composition law. A base
 that another package's generated initializer publishes is shared as
 `(package, export)` exactly as the source imports it, whether the source names the
 class or its published letter. The route comes from that package's generator-owned
 plan in the same run, or else from the generated initializer that the project's
 module finder elects, searching the project's source folders before its python
 path, read without import. The facade walk stops at such a base, because the
-publishing package's own plan decides its stand-ins, so workspace, standalone and
+publishing package's own plan decides its parts, so workspace, standalone and
 consumer runs select the same parts and render the same initializer. A base that is
 neither a class of its package nor published by a generated FLEXT initializer, such
 as a builtin or third-party class, fails generation by name. So does an in-package
 base flattened after such a route or derived from one, because the flattened order
 could differ from the real MRO. A module-less ancestor directory receives its
 initializer unless the project declares it a repository namespace.
-
-A part a stand-in cannot represent also fails generation by name (rule 5): one
-that defines a dunder or `__slots__`, an annotated attribute a model would collect
-as a field (class constants are `ClassVar`), a `field_validator`,
-`model_validator` or `computed_field`, a zero-argument `super()` or an
-`isinstance` against its own class in a method, a `Protocol` base, or a metaclass
-other than `type`. The facts come from the run's one parse of each module. The
-fresh-import admission then checks every exported stand-in against its real
-class: the non-dunder names each exposes at runtime, including names bound by
-unpacking, decorators or `setattr`, must be equal, or the stale initializer fails
-with a `make check` fix (rule 2).
-
-Two composed classes stay real instead of becoming stand-ins (rule 5): a class
-whose body binds no member and names no base, and a class the package's own
-import-time code reads. That code is each module an eager dunder binding loads
-while the package initializes, together with every in-package module those
-modules import at runtime, transitively; the facts are the same parse's runtime
-imports. A stand-in published there would make the
-process mix stand-ins and real classes, which the eager lazy mode refuses.
 
 Lazy initializer planning keeps facade exports lazy. A version metadata export
 whose name collides with its child module uses the existing eager-dunder contract:
@@ -6554,7 +6554,8 @@ or captured source view ends, never retained across publication or source change
 Method admission must use the existing DSL's native declaration, callable and
 descriptor queries, retaining conditional definitions and excluding methods
 owned by nested classes. The former predicate over cached native AST is a
-superseded implementation path, not a permitted replacement for LibCST.
+superseded implementation path, not a permitted replacement for Rope's native
+queries.
 Native member bindings are evaluated only when superclass suppliers do not elect it.
 Domains at one depth stage their seeds together before one dependent initializer
 pass; shallower domains then consume the completed child publications.
@@ -6851,9 +6852,9 @@ Namespace discovery prunes hidden and excluded directories before descending
 into them, including a provisioned checkout runtime.
 Physical checkout discovery continues to use Git's inventory.
 The lazy-initializer orchestrator binds its existing planning, rendering, source-view
-and snapshot owners directly. Its first-party namespace phase likewise binds the
-consumed utilities directly and loads runtime detector and dependency services only
-when their operations need them. Neither initializer planning nor source-view
+and snapshot owners directly. It likewise reads the first-party set from the discovery
+utility, which needs no runtime detector and no dependency service. Neither
+initializer planning nor source-view
 namespace discovery composes the generated root utility facade that it may need to
 repair. Publication remains with the same conformance publisher; these dependency
 boundaries introduce no alternate generator or initializer writer.
