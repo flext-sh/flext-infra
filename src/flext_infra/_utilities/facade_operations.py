@@ -57,16 +57,17 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         domain: Path,
         owner_name: str,
         *,
-        adopts: bool = False,
+        adopts: AbstractSet[Path] = frozenset(),
     ) -> p.Result[str]:
         """Render the subfacade of one private domain.
 
         An operation the subfacade declares itself stays authored and wins over
-        the part's operation of the same name. A subfacade that inherits no part
-        and declares its own operations already chooses what it publishes: the
-        parts stay its private detail, and its source is returned as it is.
-        ``adopts`` tells that this very run created the subfacade or gave the
-        domain public parts: it then publishes them, whatever it declares itself.
+        the part's operation of the same name. A subfacade publishes the parts it
+        inherits or calls: any other part stays its private detail until an author
+        inherits it. One that only declares operations is returned as it is, once
+        each imports its part inside its body; an empty one publishes its whole
+        domain. ``adopts`` names what this very run made public: the domain of a
+        subfacade it created, or each part it moved there.
 
         Returns:
             The rendered source, or every member that has no exact call form.
@@ -85,18 +86,20 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                 domain.relative_to(Path(project.root.real_path)).as_posix()
             )
         ).get_name()
-        declared = tuple(
-            part for _path, part in cls.facade_component_declarations(project, domain)
+        declared = cls.facade_component_declarations(project, domain)
+        called = cls._call_groups(
+            owner, tuple(part for _path, part in declared), package
         )
-        called = cls._call_groups(owner, declared, package)
         if called.failure:
             return r[str].fail(f"{facade}: {called.error}")
         authored = {item.get_name() for item in cls._functions(owner)}
         if authored and not (adopts or called.value or cls._composes(owner, domain)):
-            return r[str].ok(module.source_code)
+            return cls._opening_nothing(module, module.source_code, package)
         parts = tuple(
             part
-            for part in declared
+            for part in cls._published(
+                owner, declared, called.value, (domain, package, adopts)
+            )
             if FlextInfraUtilitiesDeclarationPayload.utility_namespace_declaration(
                 project, part
             )
@@ -116,6 +119,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         }
         gaps = [str(item.error) for item in rendered.values() if item.failure]
         gaps.extend(cls._unanswered(project, owner, domain, rendered.keys() | authored))
+        gaps.extend(cls._withdrawn(called.value, declared, rendered.keys() | authored))
         imports, clashes = cls._merged_imports(
             module, {name: item for name, item in rendered.items() if item.success}
         )
@@ -135,6 +139,133 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             Path(project.root.real_path),
             facade,
             cls._with_imports(project, facade, source, imports),
+        ).flat_map(lambda text: cls._opening_nothing(module, text, package))
+
+    @classmethod
+    def _published(
+        cls,
+        owner: p.Infra.RopeSourceClass,
+        declared: Sequence[tuple[Path, p.Infra.RopeSourceClass]],
+        groups: Sequence[p.Infra.RopeSourceClass],
+        scope: tuple[Path, str, AbstractSet[Path]],
+    ) -> tuple[p.Infra.RopeSourceClass, ...]:
+        """Select the parts that a subfacade offers.
+
+        Returns:
+            Each part it inherits, calls, or received in this very run, with their
+            ancestors; the whole domain for a subfacade that offers nothing yet.
+
+        """
+        domain, package, adopts = scope
+        if not (groups or cls._functions(owner) or cls._composes(owner, domain)):
+            return tuple(part for _path, part in declared)
+        opened = {
+            FlextInfraUtilitiesRopeImports.called_part(item, package)
+            for group in groups
+            for item in cls._functions(group)
+        }
+        roots = (
+            owner,
+            *(
+                part
+                for path, part in declared
+                if part.get_name() in opened
+                or any(path.is_relative_to(adopted) for adopted in adopts)
+            ),
+        )
+        reached = {
+            id(ancestor)
+            for klass in roots
+            for ancestor in (klass, *cls._native_ancestors(klass))
+        }
+        return tuple(part for _path, part in declared if id(part) in reached)
+
+    @classmethod
+    def _opening_nothing(
+        cls, module: p.Infra.RopeSourceModule, source: str, package: str
+    ) -> p.Result[str]:
+        """Accept the final source of a subfacade only if it opens no part.
+
+        Whatever an author writes there owes the same form as a generated call:
+        the part by its name, imported inside the operation.
+
+        Returns:
+            The source, or the line in the current file of each import that opens
+            a part with the subfacade or binds the private folder itself.
+
+        """
+        kept = cls._opened_parts(
+            FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source),
+            package,
+        )
+        found = "\n".join(
+            cls._site(
+                module,
+                line,
+                f"{reason}; import the part by its name inside the operation"
+                " that calls it",
+            )
+            for route, (line, reason) in cls._opened_parts(module, package).items()
+            if route in kept
+        )
+        return r[str].fail(found) if found else r[str].ok(source)
+
+    @staticmethod
+    def _opened_parts(
+        module: p.Infra.RopeSourceModule, package: str
+    ) -> Mapping[str, tuple[int, str]]:
+        """Find what a subfacade imports of its domain outside the call form.
+
+        The type checker's imports open nothing.
+
+        Returns:
+            The line and the fault of each import, by the name it reaches.
+
+        """
+        index = module.get_source_binding_index()
+        outer = {
+            layout.region for layout in index.import_layouts(scope=module.get_scope())
+        }
+        found: dict[str, tuple[int, str]] = {}
+        for layout in index.import_layouts():
+            line = module.lines.get_line_number(layout.region[0])
+            direct = module.lines.get_line_start(line) == layout.region[0]
+            if layout.region in outer and not direct:
+                continue
+            for imported, _alias, _span in layout.aliases:
+                route = ".".join(filter(None, (layout.module_name, imported)))
+                if route == package:
+                    folder = package.rpartition(".")[2]
+                    found[route] = (line, f"{folder}: read as a module object")
+                elif direct and route.startswith(f"{package}."):
+                    found[route] = (line, f"{imported}: opened with the subfacade")
+        return found
+
+    @classmethod
+    def _withdrawn(
+        cls,
+        groups: Sequence[p.Infra.RopeSourceClass],
+        declared: Sequence[tuple[Path, p.Infra.RopeSourceClass]],
+        names: AbstractSet[str],
+    ) -> Sequence[str]:
+        """Name each call whose operation left the parts the subfacade offers.
+
+        Returns:
+            The line of the call, and the internal part that declares it now.
+
+        """
+        return tuple(
+            cls._site(
+                group.get_module(),
+                item.get_scope().get_start(),
+                f"{item.get_name()}: moved to {part.get_name()}, which the subfacade"
+                " does not publish; inherit that part, or move the operation back",
+            )
+            for group in groups
+            for item in cls._functions(group)
+            if item.get_name() not in names and "overload" not in cls._decorators(item)
+            for _path, part in declared
+            if item.get_name() in part.get_scope().get_defined_names()
         )
 
     @classmethod
@@ -199,12 +330,12 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
     @classmethod
     def subfacade_form(
         cls, project: p.Infra.RopeProject, facade: Path, domain: Path, owner_name: str
-    ) -> Literal["calls", "parts", "empty"]:
+    ) -> Literal["calls", "parts", "own", "empty"]:
         """Tell how a subfacade publishes its domain in the bound source view.
 
         Returns:
-            Calls also when an author changed one since; empty for a subfacade
-            that offers nothing of the domain yet.
+            Calls also when an author changed one since; own for a subfacade that
+            only declares its operations; empty for one that offers nothing yet.
 
         """
         module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
@@ -225,7 +356,9 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         )
         if called.failure or called.value:
             return "calls"
-        return "parts" if cls._composes(owner, domain) else "empty"
+        if cls._composes(owner, domain):
+            return "parts"
+        return "own" if cls._functions(owner) else "empty"
 
     @classmethod
     def _composes(cls, owner: p.Infra.RopeSourceClass, domain: Path) -> bool:
@@ -543,19 +676,6 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                 else "inherited from outside the domain"
             )
             yield cls._site(origin, line, f"{name}: {reason}")
-
-    @staticmethod
-    def _site(
-        module: p.Infra.RopeParsedModule | None, line: int | None, reason: str
-    ) -> str:
-        """Place one refusal at the source line its owner must correct.
-
-        Returns:
-            The project path, the line and the reason.
-
-        """
-        resource = None if module is None else module.get_resource()
-        return reason if resource is None else f"{resource.path}:{line} {reason}"
 
     @classmethod
     def _suppliers(

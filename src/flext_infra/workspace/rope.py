@@ -214,7 +214,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
 
         """
         return tuple(
-            f"{reason}; its domain still inherits its parts"
+            f"{reason}; its domain still publishes no generated call"
             for domain in sorted(self._refusals)
             for reason in self._refusals[domain].splitlines()
         )
@@ -693,9 +693,10 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         opens it only then. A domain inside a private folder is already behind
         that call, and the other families declare: those owners inherit.
         A domain that no call can publish yet keeps its bases, or inherits its
-        parts when nothing offers them, and is reported. One that already
-        publishes calls stops the run: its part or its calls changed since, and
-        either form would hide that.
+        parts when nothing offers them, and is reported. One that writes its own
+        operations keeps them, and is reported where it opens a part too early.
+        One that already publishes calls stops the run: its part or its calls
+        changed since, and either form would hide that.
         The renderer is imported by its class: it must run while the utility
         facade it writes does not compose it yet.
         """
@@ -716,20 +717,22 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             rendered = composed()
         else:
             renderer = FlextInfraUtilitiesFacadeOperations
+            adopts = {
+                domain if plan.path == target else plan.path
+                for plan in self._candidate_files
+                if (plan.path == target and plan.before.content is None)
+                or (
+                    plan.move_source is not None
+                    and plan.path.is_relative_to(domain)
+                    and not plan.move_source.is_relative_to(domain)
+                )
+            }
             rendered = renderer.facade_operation_source(
                 project,
                 target,
                 domain,
                 name,
-                adopts=any(
-                    (plan.path == target and plan.before.content is None)
-                    or (
-                        plan.move_source is not None
-                        and plan.path.is_relative_to(domain)
-                        and not plan.move_source.is_relative_to(domain)
-                    )
-                    for plan in self._candidate_files
-                ),
+                adopts=adopts,
             )
             form = (
                 renderer.subfacade_form(project, target, domain, name)
@@ -738,7 +741,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             )
             if form != "calls":
                 self._refusals[domain] = str(rendered.error)
-                if form == "parts":
+                if form == "parts" or (form == "own" and not adopts):
                     return
                 rendered = composed()
         if rendered.failure:

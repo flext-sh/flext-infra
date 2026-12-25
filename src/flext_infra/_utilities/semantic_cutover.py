@@ -10,14 +10,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import ast
-    from collections.abc import (
-        Callable,
-        Iterator,
-        Mapping,
-        MutableMapping,
-        MutableSequence,
-        Sequence,
-    )
+    from collections.abc import Callable, Iterator, Mapping, MutableSequence, Sequence
     from contextlib import AbstractContextManager
     from pathlib import Path
 
@@ -209,29 +202,6 @@ class _FlextInfraUtilitiesDeclarationPayload:
 
         part = FlextInfraUtilitiesDeclarationPayload
         return part.utility_namespace_declaration(project, owner)
-
-
-class _FlextInfraUtilitiesSemanticBaseAddition:
-    """Calls to ``FlextInfraUtilitiesSemanticBaseAddition``."""
-
-    @staticmethod
-    def class_base_addition(
-        lines: Sequence[str],
-        declaration: ast.ClassDef,
-        additions: Sequence[str],
-    ) -> p.Infra.SourceRewrite:
-        """Plan appending composed bases to one class declaration header.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticBaseAddition,
-        )
-
-        part = FlextInfraUtilitiesSemanticBaseAddition
-        return part.class_base_addition(lines, declaration, additions)
 
 
 class _FlextInfraUtilitiesSemanticComposition:
@@ -719,114 +689,6 @@ class _FlextInfraUtilitiesSemanticDeclarationRelocation:
         return part.remove_orphaned_imports(project, resource, original, proposed)
 
 
-class _FlextInfraUtilitiesSemanticDeclarationRetirement:
-    """Calls to ``FlextInfraUtilitiesSemanticDeclarationRetirement``."""
-
-    @staticmethod
-    def contract_assignment(
-        binding: p.Infra.RopePyName,
-    ) -> (
-        tuple[
-            p.Infra.RopeSourceModule,
-            p.Infra.RopeScope,
-            p.Infra.RopeSourceAssignmentLayout,
-        ]
-        | None
-    ):
-        """Locate one original alias or direct assignment through native metadata.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDeclarationRetirement,
-        )
-
-        part = FlextInfraUtilitiesSemanticDeclarationRetirement
-        return part.contract_assignment(binding)
-
-    @staticmethod
-    def contract_transfer_binding(
-        project: p.Infra.RopeProject,
-        identity: tuple[str, str],
-        owned_modules: Mapping[str, t.Infra.RopeSourcePath],
-    ) -> p.Infra.RopePyName | None:
-        """Resolve only an original owned resource, never an installed SDK fallback.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDeclarationRetirement,
-        )
-
-        part = FlextInfraUtilitiesSemanticDeclarationRetirement
-        return part.contract_transfer_binding(project, identity, owned_modules)
-
-    @staticmethod
-    def contract_transfer_module(
-        binding: p.Infra.RopePyName,
-    ) -> p.Infra.RopeSourceModule:
-        """Retain native source ownership without inferring a lazy alias value.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDeclarationRetirement,
-        )
-
-        part = FlextInfraUtilitiesSemanticDeclarationRetirement
-        return part.contract_transfer_module(binding)
-
-    @staticmethod
-    def retire_contract_owners(
-        workspace: p.Infra.RopeWorkspaceDsl,
-        proposed: MutableMapping[t.Infra.RopeSourcePath, str],
-        rules: Sequence[p.Infra.RopeContractRule],
-        owned_modules: Mapping[str, t.Infra.RopeSourcePath],
-    ) -> tuple[t.Infra.RopeImplementationPaths, t.Infra.RopeImplementationPaths]:
-        """Retire elected declarations only after native receiver completeness.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDeclarationRetirement,
-        )
-
-        part = FlextInfraUtilitiesSemanticDeclarationRetirement
-        return part.retire_contract_owners(workspace, proposed, rules, owned_modules)
-
-
-class _FlextInfraUtilitiesSemanticDelegations:
-    """Calls to ``FlextInfraUtilitiesSemanticDelegations``."""
-
-    @staticmethod
-    def materialize_delegations(
-        project: p.Infra.RopeProject,
-        sources: Mapping[Path, str],
-        editable: tuple[Path, ...],
-        rule_id: str,
-    ) -> list[p.Infra.RopeChangeContents]:
-        """Discover assignments by native factory identity, never a class-name map.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticDelegations,
-        )
-
-        part = FlextInfraUtilitiesSemanticDelegations
-        return part.materialize_delegations(project, sources, editable, rule_id)
-
-
 class _FlextInfraUtilitiesSemanticFamilyTypeReferences:
     """Calls to ``FlextInfraUtilitiesSemanticFamilyTypeReferences``."""
 
@@ -973,28 +835,6 @@ class _FlextInfraUtilitiesSemanticFamilyTypeReferences:
         return part.string_constant(literal)
 
 
-class _FlextInfraUtilitiesSemanticModelAliases:
-    """Calls to ``FlextInfraUtilitiesSemanticModelAliases``."""
-
-    @staticmethod
-    def plan_model_aliases(
-        workspace: p.Infra.RopeWorkspaceDsl,
-        sources: Mapping[Path, str],
-    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
-        """Plan native consumer/import changes; generated exports remain owner-written.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticModelAliases,
-        )
-
-        part = FlextInfraUtilitiesSemanticModelAliases
-        return part.plan_model_aliases(workspace, sources)
-
-
 class _FlextInfraUtilitiesSemanticModelEnvelopes:
     """Calls to ``FlextInfraUtilitiesSemanticModelEnvelopes``."""
 
@@ -1073,31 +913,6 @@ class _FlextInfraUtilitiesSemanticModelFieldContracts:
 
         part = FlextInfraUtilitiesSemanticModelFieldContracts
         return part.resolve_model_protocol(model_str, routes)
-
-
-class _FlextInfraUtilitiesSemanticOpaquePorts:
-    """Calls to ``FlextInfraUtilitiesSemanticOpaquePorts``."""
-
-    @staticmethod
-    def opaque_port_changes(
-        project: p.Infra.RopeProject,
-        rule: p.Infra.RopeContractRule,
-        resources: Sequence[p.Infra.RopeResource],
-        issues: Sequence[p.Infra.Issue],
-        routes: Mapping[str, str],
-    ) -> list[p.Infra.RopeChangeContents]:
-        """Restructure only opaque fields linked to a diagnosed returning mutator.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticOpaquePorts,
-        )
-
-        part = FlextInfraUtilitiesSemanticOpaquePorts
-        return part.opaque_port_changes(project, rule, resources, issues, routes)
 
 
 class _FlextInfraUtilitiesTypesSemanticNesting:
@@ -1188,7 +1003,6 @@ class _FlextInfraUtilitiesTypesSemanticNesting:
 
 class FlextInfraUtilitiesSemanticCutover(
     _FlextInfraUtilitiesDeclarationPayload,
-    _FlextInfraUtilitiesSemanticBaseAddition,
     _FlextInfraUtilitiesSemanticComposition,
     _FlextInfraUtilitiesSemanticConstantSources,
     _FlextInfraUtilitiesSemanticContracts,
@@ -1200,13 +1014,9 @@ class FlextInfraUtilitiesSemanticCutover(
     _FlextInfraUtilitiesSemanticCutoverNesting,
     _FlextInfraUtilitiesSemanticCutoverOwnMro,
     _FlextInfraUtilitiesSemanticDeclarationRelocation,
-    _FlextInfraUtilitiesSemanticDeclarationRetirement,
-    _FlextInfraUtilitiesSemanticDelegations,
     _FlextInfraUtilitiesSemanticFamilyTypeReferences,
-    _FlextInfraUtilitiesSemanticModelAliases,
     _FlextInfraUtilitiesSemanticModelEnvelopes,
     _FlextInfraUtilitiesSemanticModelFieldContracts,
-    _FlextInfraUtilitiesSemanticOpaquePorts,
     _FlextInfraUtilitiesTypesSemanticNesting,
 ):
     """Plan class-nesting, compatibility-alias, and private-import cutovers."""

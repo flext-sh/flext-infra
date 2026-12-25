@@ -12,7 +12,6 @@ if TYPE_CHECKING:
     import ast
     from collections.abc import (
         Callable,
-        Iterator,
         Mapping,
         MutableMapping,
         Sequence,
@@ -1658,27 +1657,6 @@ class _FlextInfraUtilitiesRopeImports:
         return part.source_import_targets(project, source, resource=resource)
 
 
-class _FlextInfraUtilitiesRopeInline:
-    """Calls to ``FlextInfraUtilitiesRopeInline``."""
-
-    @staticmethod
-    def inline_function(
-        project: p.Infra.RopeProject,
-        resource: p.Infra.RopeResource,
-        offset: int,
-    ) -> p.Result[Mapping[Path, str]]:
-        """Inline one function declaration and every call, natively.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeInline
-
-        part = FlextInfraUtilitiesRopeInline
-        return part.inline_function(project, resource, offset)
-
-
 class _FlextInfraUtilitiesRopeInventory:
     """Calls to ``FlextInfraUtilitiesRopeInventory``."""
 
@@ -1721,38 +1699,6 @@ class _FlextInfraUtilitiesRopeInventory:
             include_references=include_references,
             reference_kinds=reference_kinds,
         )
-
-
-class _FlextInfraUtilitiesRopeMissingImports:
-    """Calls to ``FlextInfraUtilitiesRopeMissingImports``."""
-
-    @staticmethod
-    def execute(
-        request: p.Infra.RefactorNamespaceEnforceInput,
-    ) -> p.Result[t.Cli.ResultValue]:
-        """Run the repair through the standard refactor request surface.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeMissingImports
-
-        part = FlextInfraUtilitiesRopeMissingImports
-        return part.execute(request)
-
-    @staticmethod
-    def repair(repository_root: Path, *, apply: bool = False) -> list[dict[str, str]]:
-        """Repair F821 findings in one repository.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeMissingImports
-
-        part = FlextInfraUtilitiesRopeMissingImports
-        return part.repair(repository_root, apply=apply)
 
 
 class _FlextInfraUtilitiesRopeModulePatch:
@@ -1991,126 +1937,6 @@ class _FlextInfraUtilitiesRopeMovePublication:
         return part.rewrite_module_move_publications(
             module, package=package, moves=moves, exports=exports
         )
-
-
-class _FlextInfraUtilitiesRopePydantic:
-    """Calls to ``FlextInfraUtilitiesRopePydantic``."""
-
-    @staticmethod
-    def class_facts(
-        workspace: p.Infra.RopeWorkspaceDsl,
-        path: Path,
-    ) -> t.Infra.PydanticClassFacts:
-        """Read every class's declared base and line through the native scan.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
-
-        part = FlextInfraUtilitiesRopePydantic
-        return part.class_facts(workspace, path)
-
-    @staticmethod
-    def field_facts(
-        workspace: p.Infra.RopeWorkspaceDsl,
-        path: Path,
-    ) -> Iterator[t.Infra.PydanticFieldFact]:
-        """Serve every annotated class field as a native fact.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
-
-        part = FlextInfraUtilitiesRopePydantic
-        return part.field_facts(workspace, path)
-
-    @staticmethod
-    def literals(
-        workspace: p.Infra.RopeWorkspaceDsl,
-        path: Path,
-    ) -> Iterator[t.Infra.PydanticLiteralFact]:
-        """Serve every ``Literal`` annotation of one module as native facts.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
-
-        part = FlextInfraUtilitiesRopePydantic
-        return part.literals(workspace, path)
-
-    @staticmethod
-    def member_map(node: t.Infra.RopeAstNode) -> Mapping[str, str]:
-        """Flatten one module's declared members to name -> annotation text.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
-
-        part = FlextInfraUtilitiesRopePydantic
-        return part.member_map(node)
-
-    @staticmethod
-    def model_rebuild_calls(
-        workspace: p.Infra.RopeWorkspaceDsl,
-        path: Path,
-    ) -> Iterator[t.Infra.PydanticRebuildFact]:
-        """Serve every ``model_rebuild`` call of one module as native facts.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
-
-        part = FlextInfraUtilitiesRopePydantic
-        return part.model_rebuild_calls(workspace, path)
-
-    @staticmethod
-    def module_from_text(source: str, filename: str) -> t.Infra.RopeAstNode:
-        """Parse one in-memory module text inside the Rope family owner.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
-
-        part = FlextInfraUtilitiesRopePydantic
-        return part.module_from_text(source, filename)
-
-    @staticmethod
-    def preset_names() -> frozenset[str]:
-        """Read preset identities from the live model facade.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
-
-        part = FlextInfraUtilitiesRopePydantic
-        return part.preset_names()
-
-    @staticmethod
-    def tier(path: Path) -> str:
-        """Resolve the facade tier letter of one source path.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
-
-        part = FlextInfraUtilitiesRopePydantic
-        return part.tier(path)
 
 
 class _FlextInfraUtilitiesRopeRuntimeAliasIndices:
@@ -4439,12 +4265,9 @@ class FlextInfraUtilitiesRope(
     _FlextInfraUtilitiesRopeCoreResources,
     _FlextInfraUtilitiesRopeHelpers,
     _FlextInfraUtilitiesRopeImports,
-    _FlextInfraUtilitiesRopeInline,
     _FlextInfraUtilitiesRopeInventory,
-    _FlextInfraUtilitiesRopeMissingImports,
     _FlextInfraUtilitiesRopeModulePatch,
     _FlextInfraUtilitiesRopeMovePublication,
-    _FlextInfraUtilitiesRopePydantic,
     _FlextInfraUtilitiesRopeRuntimeAliasIndices,
     _FlextInfraUtilitiesRopeRuntimeBase,
     _FlextInfraUtilitiesRopeRuntimeMatching,

@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from contextlib import AbstractContextManager
     from pathlib import Path
-    from typing import BinaryIO
 
     from flext_infra import p
 
@@ -200,65 +199,6 @@ class _FlextInfraUtilitiesGitMutationScope:
 
         part = FlextInfraUtilitiesGitMutationScope
         return part.mutation_lock_path(root)
-
-
-class _FlextInfraUtilitiesGitPhysicalScope:
-    """Calls to ``FlextInfraUtilitiesGitPhysicalScope``."""
-
-    @staticmethod
-    def lock_path(root: Path) -> Path:
-        """Derive the canonical lock from the same authenticated physical scope.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._git import FlextInfraUtilitiesGitPhysicalScope
-
-        part = FlextInfraUtilitiesGitPhysicalScope
-        return part.lock_path(root)
-
-    @staticmethod
-    def scope_paths(root: Path) -> tuple[Path, Path | None]:
-        """Authenticate the declared scope and its nearest Git storage directory.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._git import FlextInfraUtilitiesGitPhysicalScope
-
-        part = FlextInfraUtilitiesGitPhysicalScope
-        return part.scope_paths(root)
-
-
-class _FlextInfraUtilitiesGitRemote:
-    """Calls to ``FlextInfraUtilitiesGitRemote``."""
-
-    @staticmethod
-    def canonical_origin_remote(url: str) -> str:
-        """Return one transport-stable repository identity for a remote URL.
-
-        The part documents the rest.
-
-        """
-        from flext_infra._utilities._git import FlextInfraUtilitiesGitRemote
-
-        part = FlextInfraUtilitiesGitRemote
-        return part.canonical_origin_remote(url)
-
-    @staticmethod
-    def redact_origin_remote(url: str) -> str:
-        """Remove credentials and sensitive query values from a remote URL.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._git import FlextInfraUtilitiesGitRemote
-
-        part = FlextInfraUtilitiesGitRemote
-        return part.redact_origin_remote(url)
 
 
 class _FlextInfraUtilitiesGitRepo:
@@ -1795,23 +1735,6 @@ class _FlextInfraUtilitiesGitWorktreeFacts:
         return part.worktrees_report(query, mode=mode, apply=apply)
 
 
-class _FlextInfraUtilitiesGitWorktreeIO:
-    """Calls to ``FlextInfraUtilitiesGitWorktreeIO``."""
-
-    @staticmethod
-    def git_stdin(data: bytes | None) -> AbstractContextManager[BinaryIO | None]:
-        """Yield a seekable stream accepted by GitPython's ``istream`` boundary.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._git import FlextInfraUtilitiesGitWorktreeIO
-
-        part = FlextInfraUtilitiesGitWorktreeIO
-        return part.git_stdin(data)
-
-
 class _FlextInfraUtilitiesGitWorktreeMaterialization:
     """Calls to ``FlextInfraUtilitiesGitWorktreeMaterialization``."""
 
@@ -2202,8 +2125,6 @@ class _FlextInfraUtilitiesGitignore:
 class FlextInfraUtilitiesGit(
     _FlextInfraUtilitiesGitAttestation,
     _FlextInfraUtilitiesGitMutationScope,
-    _FlextInfraUtilitiesGitPhysicalScope,
-    _FlextInfraUtilitiesGitRemote,
     _FlextInfraUtilitiesGitRepo,
     _FlextInfraUtilitiesGitRequirementSource,
     _FlextInfraUtilitiesGitScope,
@@ -2222,7 +2143,6 @@ class FlextInfraUtilitiesGit(
     _FlextInfraUtilitiesGitStateTrees,
     _FlextInfraUtilitiesGitWorktreeDiscovery,
     _FlextInfraUtilitiesGitWorktreeFacts,
-    _FlextInfraUtilitiesGitWorktreeIO,
     _FlextInfraUtilitiesGitWorktreeMaterialization,
     _FlextInfraUtilitiesGitWorktreeRemoval,
     _FlextInfraUtilitiesGitWorktreeRoots,

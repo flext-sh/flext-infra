@@ -456,6 +456,19 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                     classes[id(klass)] = klass
         return classes
 
+    @staticmethod
+    def _site(
+        module: p.Infra.RopeParsedModule | None, line: int | None, reason: str
+    ) -> str:
+        """Place one refusal at the source line its owner must correct.
+
+        Returns:
+            The project path, the line and the reason.
+
+        """
+        resource = None if module is None else module.get_resource()
+        return reason if resource is None else f"{resource.path}:{line} {reason}"
+
     @classmethod
     def _facade_member_collisions(
         cls,
@@ -474,7 +487,8 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         member the namespace binds itself shadows every part.
 
         Returns:
-            True, or the first member two unrelated project parts declare.
+            True, or each member two unrelated project parts declare, at the
+            line of the first one.
 
         """
         classes = cls._facade_project_classes(project, providers)
@@ -505,12 +519,21 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 cls._facade_member_declaration(classes[key], member) for key in roots
             }
             if len(roots) > 1 and len(bound) > 1:
-                names = sorted(classes[key].get_name() for key in roots)
+                parts = sorted(
+                    (classes[key] for key in roots), key=lambda part: part.get_name()
+                )
+                names = [part.get_name() for part in parts]
+                module, line = (
+                    parts[0]
+                    .get_scope()
+                    .get_defined_names()[member]
+                    .get_definition_location()
+                )
                 message = (
                     f"Facade composition declares {member!r} in unrelated parts "
                     f"{names}; rename one of them or let one part extend the other"
                 )
-                collisions.append(message)
+                collisions.append(cls._site(module, line, message))
         if collisions:
             return r[bool].fail("\n".join(collisions))
         return r[bool].ok(value=True)

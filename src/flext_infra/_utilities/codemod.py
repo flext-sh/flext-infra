@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping
     from pathlib import Path
 
     from flext_infra import p, t
@@ -64,77 +64,6 @@ class _FlextInfraUtilitiesCodemodImportLawRules:
         return part.codemod_service_isolation_issues(root)
 
 
-class _FlextInfraUtilitiesCodemodNativePackage:
-    """Calls to ``FlextInfraUtilitiesCodemodNativePackage``."""
-
-    @staticmethod
-    def codemod_exact_names_rule(names: Sequence[str]) -> t.JsonDict:
-        """Match a captured identifier that is exactly one of ``names``.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodNativePackage,
-        )
-
-        part = FlextInfraUtilitiesCodemodNativePackage
-        return part.codemod_exact_names_rule(names)
-
-    @staticmethod
-    def codemod_facade_packages(
-        snapshot: p.Infra.WorkspaceSnapshot, project: Path
-    ) -> t.StrTuple:
-        """The own package and every imported package publishing facade aliases.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodNativePackage,
-        )
-
-        part = FlextInfraUtilitiesCodemodNativePackage
-        return part.codemod_facade_packages(snapshot, project)
-
-    @staticmethod
-    def codemod_imported_top_modules(
-        snapshot: p.Infra.WorkspaceSnapshot, project: Path
-    ) -> t.StrTuple:
-        """Top-level packages the project's modules import absolutely.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodNativePackage,
-        )
-
-        part = FlextInfraUtilitiesCodemodNativePackage
-        return part.codemod_imported_top_modules(snapshot, project)
-
-    @staticmethod
-    def codemod_provider_aliases(
-        snapshot: p.Infra.WorkspaceSnapshot,
-        package: str,
-    ) -> frozenset[str]:
-        """Read the package's declared runtime aliases through the native source.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodNativePackage,
-        )
-
-        part = FlextInfraUtilitiesCodemodNativePackage
-        return part.codemod_provider_aliases(snapshot, package)
-
-
 class _FlextInfraUtilitiesCodemodProject:
     """Calls to ``FlextInfraUtilitiesCodemodProject``."""
 
@@ -168,59 +97,6 @@ class _FlextInfraUtilitiesCodemodProject:
 
         part = FlextInfraUtilitiesCodemodProject
         return part.project_import_graph(root)
-
-
-class _FlextInfraUtilitiesCodemodRulesDistributions:
-    """Calls to ``FlextInfraUtilitiesCodemodRulesDistributions``."""
-
-    @staticmethod
-    def codemod_runtime_distributions(root: Path) -> Mapping[str, t.StrTuple]:
-        """Map import packages to the distributions of the project's own runtime.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodRulesDistributions,
-        )
-
-        part = FlextInfraUtilitiesCodemodRulesDistributions
-        return part.codemod_runtime_distributions(root)
-
-    @staticmethod
-    def codemod_target_environment(
-        root: Path,
-    ) -> p.Result[p.Infra.PythonEnvironmentObservation]:
-        """Observe the TARGET repository's own provisioned Python environment.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodRulesDistributions,
-        )
-
-        part = FlextInfraUtilitiesCodemodRulesDistributions
-        return part.codemod_target_environment(root)
-
-    @staticmethod
-    def project_requirements(
-        root: Path,
-    ) -> p.Result[tuple[str, Sequence[str]]]:
-        """Read the name and the runtime requirements a project declares.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._codemod import (
-            FlextInfraUtilitiesCodemodRulesDistributions,
-        )
-
-        part = FlextInfraUtilitiesCodemodRulesDistributions
-        return part.project_requirements(root)
 
 
 class _FlextInfraUtilitiesCodemodTypeSetRules:
@@ -277,9 +153,7 @@ class _FlextInfraUtilitiesCodemodTypeSetRules:
 
 class FlextInfraUtilitiesCodemod(
     _FlextInfraUtilitiesCodemodImportLawRules,
-    _FlextInfraUtilitiesCodemodNativePackage,
     _FlextInfraUtilitiesCodemodProject,
-    _FlextInfraUtilitiesCodemodRulesDistributions,
     _FlextInfraUtilitiesCodemodTypeSetRules,
 ):
     """Facade for codemod."""
