@@ -65,6 +65,30 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
             return module_name
         return module_name.rsplit(".", maxsplit=1)[0] if "." in module_name else ""
 
+    @classmethod
+    def import_provider(
+        cls, module: p.Infra.RopeSourceModule, layout: p.Infra.RopeSourceImportLayout
+    ) -> str:
+        """Name the module or package that one ``from`` import reads.
+
+        An initializer is named by its package, so its first dot is itself.
+
+        Returns:
+            The absolute provider, an empty name for a plain import, or the
+            relative spelling when it leaves the packages of the module.
+
+        """
+        name, resource = module.get_name(), module.get_resource()
+        package = (
+            "" if resource is None else cls.package_name_for_module(name, resource)
+        )
+        provider = layout.module_name or ""
+        if layout.level > len(package.split(".") if package else ()):
+            return f"{'.' * layout.level}{provider}"
+        return cls.resolve_import_module(
+            current_package=package, module_name=provider, level=layout.level
+        )
+
     @staticmethod
     def resolve_import_module(
         *,
