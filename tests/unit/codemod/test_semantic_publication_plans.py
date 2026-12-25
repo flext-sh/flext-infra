@@ -11,10 +11,12 @@ from functools import partial
 from pathlib import Path
 
 from tests import (
+    FlextInfraCliModProgress,
     FlextInfraCodemodSemanticApply,
     FlextInfraTestRunner,
     FlextInfraTransformersSemantic,
     c,
+    infra,
     m,
     p,
     r,
@@ -329,6 +331,42 @@ class TestsFlextInfraSemanticPublicationPlans:
             has=edit.file_path.name,
         )
         tm.that(edit.file_path.read_text(), eq='value = "concurrent"\n')
+
+    @staticmethod
+    def test_batch_without_edits_honours_its_validator(tmp_path: Path) -> None:
+        """A verdict over an unchanged tree binds exactly like one over an edit."""
+        publish = partial(
+            FlextInfraCodemodSemanticApply.publish_planned_edits, tmp_path, ()
+        )
+
+        tm.fail(
+            publish(validator=lambda _root: r[bool].ok(value=False)),
+            has="acceptance rejected",
+        )
+        tm.fail(publish(validator=lambda _root: r[bool].fail("broken")), has="broken")
+        tm.that(
+            tm.ok(publish(validator=lambda _root: r[bool].ok(value=True))), eq=False
+        )
+
+    @staticmethod
+    def test_selected_rule_without_edits_still_imports_the_package(
+        mod_workspace: Path,
+    ) -> None:
+        """A rule with nothing to rewrite refuses a package that cannot be imported."""
+        request = m.Infra.ModCommand(
+            repository_root=mod_workspace, rule_id="result-failure-rebind"
+        )
+        tm.ok(infra.mod(request, FlextInfraCliModProgress()))
+        package = next((mod_workspace / c.Infra.DEFAULT_SRC_DIR).iterdir())
+        initializer = package / c.Infra.INIT_PY
+        source = (
+            initializer.read_text(encoding=c.DEFAULT_ENCODING)
+            + "\nimport absent_dependency\n"
+        )
+        initializer.write_text(source, encoding=c.DEFAULT_ENCODING)
+
+        tm.fail(infra.mod(request, FlextInfraCliModProgress()), has="absent_dependency")
+        tm.that(initializer.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
     def _concurrent_creator(destination: Path, _candidate_root: Path) -> p.Result[bool]:

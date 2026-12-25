@@ -324,7 +324,7 @@ class TestsFlextInfraDepsModernizerToolTables:
             encoding="utf-8",
         )
         u.Tests.initialize_git_repo(project_dir)
-        namespaces = FlextInfraToolTablesPhase.first_party_namespaces(path=project_dir)
+        namespaces = u.Infra.first_party_namespaces(path=project_dir)
         tm.that(namespaces, has="demo_app", lacks="demo_distribution")
 
     @staticmethod
@@ -368,7 +368,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         )
         u.Tests.initialize_git_repo(project_dir)
 
-        namespaces = FlextInfraToolTablesPhase.first_party_namespaces(path=project_dir)
+        namespaces = u.Infra.first_party_namespaces(path=project_dir)
 
         tm.that(set(namespaces), eq={"demo_app", *expected})
 
@@ -514,7 +514,7 @@ class TestsFlextInfraDepsModernizerToolTables:
 
         The config list stays the SSOT; the projection filters on the
         workspace's declared analysis exclusions — order-independent across
-        the deps pass and the root-materializing gen pass (invest repro:
+        the deps pass and the root-materializing gen pass (consumer repro:
         scripts/ retired, dead-code scope kept scanning it — bead flext-x44z3).
         """
         project_dir = self._workspace_with_exclusion(tmp_path, "scripts")

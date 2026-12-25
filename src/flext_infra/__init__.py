@@ -14,6 +14,7 @@ from flext_core.lazy import install_lazy_exports
 if TYPE_CHECKING:
     from flext_cli import d, e, h, r, x
 
+    from flext_infra.__main__ import FlextInfraMain
     from flext_infra._config import FlextInfraConfig, config
     from flext_infra._settings import FlextInfraSettings, settings
     from flext_infra.api import FlextInfra, infra
@@ -30,20 +31,8 @@ if TYPE_CHECKING:
     from flext_infra.preview import FlextInfraFlextInfraPreview
     from flext_infra.promoted import FlextInfraPromoted
     from flext_infra.protocols import FlextInfraProtocols, p
-    from flext_infra.protocols_bootstrap import (
-        annotation_reference_only,
-        consolidate_protocol_owners,
-        declared_protocol_package,
-        is_source_bootstrap_owned,
-        merge_class_lineages,
-        normalize_model_alias_tree,
-        normalize_protocol_source,
-        plan_protocol_facades,
-        plan_protocol_family_inits,
-    )
     from flext_infra.pytest import FlextInfraFlextInfraPytest
     from flext_infra.pytest_profile import FlextInfraPytestProfile
-    from flext_infra.syntax_tree import FlextInfraSyntaxTree
     from flext_infra.test_runner import FlextInfraTestRunner
     from flext_infra.typings import FlextInfraTypes, t
     from flext_infra.utilities import FlextInfraUtilities, u
@@ -73,6 +62,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraFlextInfraPreview": ".preview",
     "FlextInfraFlextInfraPytest": ".pytest",
     "FlextInfraGitService": ".git",
+    "FlextInfraMain": ".__main__",
     "FlextInfraModels": ".models",
     "FlextInfraProjectSelectionServiceBase": ".base_selection",
     "FlextInfraPromoted": ".promoted",
@@ -80,7 +70,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraPytestProfile": ".pytest_profile",
     "FlextInfraServiceBase": ".base",
     "FlextInfraSettings": "._settings",
-    "FlextInfraSyntaxTree": ".syntax_tree",
     "FlextInfraTestRunner": ".test_runner",
     "FlextInfraTypes": ".typings",
     "FlextInfraUtilities": ".utilities",
@@ -94,23 +83,14 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "__url__": ".version",
     "__version__": ".version",
     "__version_info__": ".version",
-    "annotation_reference_only": ".protocols_bootstrap",
     "c": ".constants",
     "config": "._config",
-    "consolidate_protocol_owners": ".protocols_bootstrap",
     "d": "flext_cli",
-    "declared_protocol_package": ".protocols_bootstrap",
     "e": "flext_cli",
     "h": "flext_cli",
     "infra": ".api",
-    "is_source_bootstrap_owned": ".protocols_bootstrap",
     "m": ".models",
-    "merge_class_lineages": ".protocols_bootstrap",
-    "normalize_model_alias_tree": ".protocols_bootstrap",
-    "normalize_protocol_source": ".protocols_bootstrap",
     "p": ".protocols",
-    "plan_protocol_facades": ".protocols_bootstrap",
-    "plan_protocol_family_inits": ".protocols_bootstrap",
     "r": "flext_cli",
     "s": ".base",
     "settings": "._settings",
@@ -130,6 +110,7 @@ __all__ = (
     "FlextInfraFlextInfraPreview",
     "FlextInfraFlextInfraPytest",
     "FlextInfraGitService",
+    "FlextInfraMain",
     "FlextInfraModels",
     "FlextInfraProjectSelectionServiceBase",
     "FlextInfraPromoted",
@@ -137,7 +118,6 @@ __all__ = (
     "FlextInfraPytestProfile",
     "FlextInfraServiceBase",
     "FlextInfraSettings",
-    "FlextInfraSyntaxTree",
     "FlextInfraTestRunner",
     "FlextInfraTypes",
     "FlextInfraUtilities",
@@ -151,23 +131,14 @@ __all__ = (
     "__url__",
     "__version__",
     "__version_info__",
-    "annotation_reference_only",
     "c",
     "config",
-    "consolidate_protocol_owners",
     "d",
-    "declared_protocol_package",
     "e",
     "h",
     "infra",
-    "is_source_bootstrap_owned",
     "m",
-    "merge_class_lineages",
-    "normalize_model_alias_tree",
-    "normalize_protocol_source",
     "p",
-    "plan_protocol_facades",
-    "plan_protocol_family_inits",
     "r",
     "s",
     "settings",

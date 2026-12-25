@@ -22,7 +22,6 @@ from packaging.utils import NormalizedName, canonicalize_name
 from flext_infra import c, config, m, p, r, u
 from flext_infra.workspace import (
     FlextInfraBindingService,
-    FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironment,
 )
 
@@ -56,7 +55,7 @@ class FlextInfraWorkspaceFlextEditable:
             The number of distributions installed editable (0 when cleared).
 
         """
-        context = FlextInfraWorkspaceDetector.resolution_context(
+        context = u.Infra.resolution_context(
             request.repository_root,
         )
         if context.failure:
@@ -107,7 +106,7 @@ class FlextInfraWorkspaceFlextEditable:
             The provided distribution sources and the metadata paths.
 
         """
-        spec = FlextInfraWorkspaceDetector.load_workspace_spec(flext_root)
+        spec = u.Infra.load_workspace_spec(flext_root)
         if spec.failure:
             return r[tuple[dict[str, Path], tuple[str, ...]]].from_failure(spec)
         observed = FlextInfraBindingService.consumer_package_environment(
@@ -191,9 +190,7 @@ class FlextInfraWorkspaceFlextEditable:
         inputs = u.Infra.load_codegen_inputs(runtime_root)
         if inputs.failure:
             return r[bool].from_failure(inputs)
-        workspace = FlextInfraWorkspaceDetector.load_workspace_spec(
-            runtime_root, inputs=inputs.value
-        )
+        workspace = u.Infra.load_workspace_spec(runtime_root, inputs=inputs.value)
         if workspace.failure:
             return r[bool].from_failure(workspace)
         installed = u.Cli.run(
@@ -203,7 +200,7 @@ class FlextInfraWorkspaceFlextEditable:
                 "install",
                 "--no-config",
                 "--link-mode",
-                u.Infra.uv_link_mode(
+                u.Infra.link_mode(
                     workspace.value.repository, inputs.value.spec.toolchain
                 ),
                 "--reinstall",
@@ -308,9 +305,7 @@ class FlextInfraWorkspaceFlextEditable:
             The number of distributions installed editable.
 
         """
-        workspace = FlextInfraWorkspaceDetector.load_workspace_spec(
-            selection.flext_root
-        )
+        workspace = u.Infra.load_workspace_spec(selection.flext_root)
         if workspace.failure:
             return r[int].from_failure(workspace)
         provided = {

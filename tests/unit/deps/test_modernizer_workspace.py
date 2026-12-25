@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-import pytest
 from typing_extensions import TypeForm
 
 from tests import (
@@ -210,6 +209,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         package_init = tmp_path / "src" / "flext_example" / "__init__.py"
         package_init.parent.mkdir(parents=True)
         package_init.write_text("", encoding="utf-8")
+        u.Tests.initialize_git_repo(tmp_path)
         expected_order = (
             u.Infra.native_tool_setting(
                 config.Infra.tooling,
@@ -254,16 +254,20 @@ class TestsFlextInfraDepsModernizerWorkspace:
         payload = u.Cli.toml_mapping_from_text(rendered)
         tm.that(payload, none=False)
         if payload is None:
-            pytest.fail("conformed pyproject must remain valid TOML")
+            FlextInfraTestRunner.nodes.fail(
+                "conformed pyproject must remain valid TOML"
+            )
         project = u.Cli.toml_mapping_child(payload, c.Infra.PROJECT)
         tm.that(project, none=False)
         if project is None:
-            pytest.fail("conformed pyproject must retain [project]")
+            FlextInfraTestRunner.nodes.fail("conformed pyproject must retain [project]")
         tm.that(project.get("description"), eq=description)
         groups = u.Cli.toml_mapping_child(payload, "dependency-groups")
         tm.that(groups, none=False)
         if groups is None:
-            pytest.fail("conformed pyproject must retain [dependency-groups]")
+            FlextInfraTestRunner.nodes.fail(
+                "conformed pyproject must retain [dependency-groups]"
+            )
         tm.that(u.Cli.json_as_sequence(groups.get(c.Infra.DEV)), eq=["pytest"])
         tm.that(list(payload)[: len(expected_order)], eq=list(expected_order))
 
@@ -341,6 +345,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
             database="declared_name",
             issue_prefix="declared-name",
         )
+        u.Tests.initialize_git_repo(workspace)
 
         modernizer = FlextInfraPyprojectModernizer(
             repository_root=workspace,
@@ -375,6 +380,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
             '[project]\nname = "member"\nversion = "0.1.0"\n',
             encoding="utf-8",
         )
+        u.Tests.initialize_git_repo(workspace)
 
         modernizer = FlextInfraPyprojectModernizer(
             repository_root=workspace,
@@ -412,7 +418,9 @@ class TestsFlextInfraDepsModernizerWorkspace:
                 '[project]\nname = "shared-name"\nversion = "0.1.0"\n',
                 encoding="utf-8",
             )
+        u.Tests.initialize_git_repo(workspace)
 
+        u.Tests.initialize_git_repo(workspace)
         ambiguous = FlextInfraPyprojectModernizer(
             repository_root=workspace,
             selected_projects=["shared-name"],

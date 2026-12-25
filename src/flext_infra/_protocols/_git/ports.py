@@ -146,10 +146,6 @@ class FlextInfraProtocolsGitPorts:
             """Read the exact bytes one path holds at one ref."""
             ...
 
-        def tree_mode(self, repo_root: Path, ref: str, path: str) -> p.Result[str]:
-            """Read the Git file mode one path holds at one ref; ``""`` when absent."""
-            ...
-
         def resolve_commit(
             self,
             repo_root: Path,

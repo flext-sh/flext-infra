@@ -56,9 +56,10 @@ class FlextInfraUtilitiesSemanticCutoverBase(
         """Plan one phase without effects at its declared result boundary.
 
         A typed failure of ``u.Infra.MOD_MODULE_FAILURE_TYPES`` born for
-        one module (its context names ``c.Infra.MOD_FAILURE_MODULE_KEY``)
-        becomes the phase's failed result, so its ``error_data`` attributes
-        the module. Every engine exception escapes unchanged.
+        one module (its context names ``c.Infra.MOD_FAILURE_MODULE_KEY``) or
+        for several (``c.Infra.MOD_FAILURE_CAUSES_KEY``) becomes the phase's
+        failed result, so its ``error_data`` attributes them. Every engine
+        exception escapes unchanged.
 
         Returns:
             The immutable result view of the selected phase's source edits.

@@ -98,7 +98,9 @@ class TestsFlextInfraPytestSelectedRun:
         modes = [c.Infra.PytestExecutionMode.FULL]
         tm.that([receipt.execution_mode for receipt in receipts], eq=modes)
         tm.that(len({receipt.testmon_db for receipt in receipts}), eq=1)
-        tm.that({receipt.deadline_monotonic for receipt in receipts}, eq={None})
+        for receipt in receipts:
+            tm.that(receipt.target_selection, eq=(str(relative),))
+            tm.that(receipt.deadline_monotonic, none=False)
         if expected and not failure:
             TestsFlextInfraPytestSelectedRun._assert_rerun_executes_again(
                 root,

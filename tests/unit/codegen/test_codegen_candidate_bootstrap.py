@@ -11,12 +11,9 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-import pytest
-
 from tests import (
     FlextInfraCodegenConform,
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     c,
     config,
     infra,
@@ -97,7 +94,7 @@ def _declared_candidate_campaign(
     return source, candidate
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def pyproject_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     """Render the provider and target for the pyproject recovery scenarios.
 
@@ -110,7 +107,7 @@ def pyproject_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     )
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def docs_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     """Render the provider and target for docs configuration recovery.
 
@@ -123,7 +120,7 @@ def docs_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     )
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def candidate_campaign(tmp_path: Path) -> tuple[Path, Path, Path]:
     """Render the source and both target checkouts before exercising recovery.
 
@@ -218,7 +215,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
             member=f"{c.Infra.PKG_PREFIX_HYPHEN}plan-member",
         )
         TestsFlextInfraCodegenCandidateBootstrap._attach_independent_member(root)
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         workspace = workspace.model_copy(
             update={
                 "project": u.Tests.project_spec(workspace.repository.distribution),
@@ -351,17 +348,21 @@ class TestsFlextInfraCodegenCandidateBootstrap:
     @FlextInfraTestRunner.nodes.mark.slow
     def test_current_repository_is_a_valid_relative_bootstrap_target() -> None:
         """Self recovery remains relative while invalid path inputs fail."""
-        target = m.Infra.CandidateBootstrapTargetSpec.model_validate({
-            "path": ".",
-            "what": c.Infra.CodegenConformSurface.MAKEFILE,
-        })
+        surface = c.Infra.CodegenConformSurface.MAKEFILE.value
+        target = u.Cli.config_decode(
+            {"path": ".", "what": surface}, m.Infra.CandidateBootstrapTargetSpec
+        )
         tm.that(target.path, eq=Path())
-        for invalid in ("", " ", Path.cwd()):
-            with FlextInfraTestRunner.nodes.raises(m.ValidationError):
-                m.Infra.CandidateBootstrapTargetSpec.model_validate({
-                    "path": invalid,
-                    "what": c.Infra.CodegenConformSurface.MAKEFILE,
-                })
+        for invalid, reason in (
+            ("", "must not be empty"),
+            (" ", "must not be empty"),
+            (str(Path.cwd()), "must be relative"),
+        ):
+            with FlextInfraTestRunner.nodes.raises(m.ValidationError, match=reason):
+                u.Cli.config_decode(
+                    {"path": invalid, "what": surface},
+                    m.Infra.CandidateBootstrapTargetSpec,
+                )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

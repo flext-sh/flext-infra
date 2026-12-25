@@ -14,10 +14,10 @@ from tests import (
     FlextInfraCodegenLazyInit,
     FlextInfraTestRunner,
     c,
+    e,
     infra,
     m,
     p,
-    r,
     tm,
     u,
 )
@@ -114,24 +114,52 @@ class TestsFlextInfraRecursiveFamilyFacades:
 
     @staticmethod
     def _project(
+        root: Path,
         workspace: p.Infra.RopeWorkspaceDsl,
         declared_files: tuple[p.Infra.CodegenFilePlan, ...],
         selection: tuple[Path, c.Infra.FacadeFamily] | None,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Close facade cohorts through the session's public projection DSL.
 
+        The codemod settles the owner of every domain and its consumers first;
+        the generator then renders the family facades from those owners, and
+        their exports last.
+
         Returns:
             The declared candidate advanced by every projected effect; the
             first projection failure propagates with its native cause.
 
         """
-        outcome = workspace.facade_projection(
+        owned = workspace.domain_owner_projection(
             declared_files=declared_files,
+            initializer=FlextInfraCodegenLazyInit.plan_candidate,
             selection=selection,
         )
-        return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(
-            u.Infra.codegen_compose_file_plans(
-                (*declared_files, *outcome.files), ordered=True
+        settled = u.Infra.codegen_compose_file_plans(
+            (*declared_files, *owned.files), ordered=True
+        )
+        # Only the cases that select one family call a component directly.
+        if selection is not None:
+            consumers = u.Infra.plan_component_consumers(
+                root, source_project=workspace.rope_project, declared_files=settled
+            )
+            settled = u.Infra.codegen_compose_file_plans(
+                (*settled, *consumers), ordered=True
+            )
+        rendered = workspace.facade_projection(
+            declared_files=settled, selection=selection
+        )
+        composed = u.Infra.codegen_compose_file_plans(
+            (*settled, *rendered.files), ordered=True
+        )
+        return FlextInfraCodegenLazyInit.plan_candidate(
+            root,
+            declared_files=composed,
+            snapshot=workspace.snapshot,
+            selection=selection,
+        ).map(
+            lambda exports: u.Infra.codegen_compose_file_plans(
+                (*composed, *exports), ordered=True
             )
         )
 
@@ -147,14 +175,16 @@ class TestsFlextInfraRecursiveFamilyFacades:
                 declared_files=(),
                 snapshot=workspace.snapshot,
                 selection=selection,
-            ).flat_map(lambda initial: cls._project(workspace, initial, selection))
+            ).flat_map(
+                lambda initial: cls._project(root, workspace, initial, selection)
+            )
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_uncomposed_type_publications_do_not_elect_a_holder(
         cls, tmp_path: Path
     ) -> None:
-        """Ordinary class publications need a public MRO before composition election."""
+        """Naming a part as a member is no composition: the part owns its domain."""
         root, package, sentinel = cls._workspace(tmp_path)
         layout = tm.not_none(u.Infra.layout(root))
         directory = package / "_utilities" / "_dispatch"
@@ -178,7 +208,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
                         snapshot.engine, directory.parent
                     ),
                 ),
-                eq=[],
+                eq=[(directory / "runner.py", supplier)],
             )
         tm.fail(sentinel.exists())
 
@@ -186,13 +216,16 @@ class TestsFlextInfraRecursiveFamilyFacades:
     def _write_selected_composition(cls, root: Path, package: Path) -> tuple[str, str]:
         """Declare a published composition with behavior and a stateful helper.
 
+        It publishes classes, which a utilities subfacade refuses to do, so it
+        lives in a family that composes its domains by inheritance.
+
         Returns:
             The authored composition and method-provider class names.
 
         """
         layout = tm.not_none(u.Infra.layout(root))
-        directory = package / "_utilities" / "_dispatch"
-        name = f"{layout.class_stem}DispatchUtilities"
+        directory = package / "_models" / "_dispatch"
+        name = f"{layout.class_stem}DispatchModels"
         supplier = f"{layout.class_stem}DispatchRunner"
         stateful = f"{layout.class_stem}DispatchState"
         cls._write(directory / c.Infra.INIT_PY, '"""Dispatch capabilities."""\n')
@@ -208,47 +241,47 @@ class TestsFlextInfraRecursiveFamilyFacades:
         cls._write(
             origin,
             '"""Authored dispatch composition."""\n'
-            f"from {package.name}._utilities._dispatch.runner import {supplier}\n"
-            f"from {package.name}._utilities._dispatch.stateful import {stateful}\n"
-            f"class {name}:\n"
+            f"from {package.name}._models._dispatch.runner import {supplier}\n"
+            f"from {package.name}._models._dispatch.stateful import {stateful}\n"
+            f"class {name}({supplier}, {stateful}):\n"
             f"    {supplier} = {supplier}\n"
             f"    Stateful = {stateful}\n"
             f"__all__ = [{name!r}]\n",
         )
-        destination = package / "utilities.py"
-        declaration = f"{layout.class_stem}{u.Infra.facade_families()['u'].suffix}"
+        destination = package / "models.py"
+        declaration = f"{layout.class_stem}{u.Infra.facade_families()['m'].suffix}"
         root_owner = f"{declaration}RootOwner"
         cls._write(
-            package / "_utilities" / c.Infra.INIT_PY,
+            package / "_models" / c.Infra.INIT_PY,
             f"{c.Infra.AUTOGEN_HEADER}\n"
-            f"from {package.name}._utilities._dispatch.namespace import {name}\n"
-            f"from {package.name}._utilities.base import {root_owner}\n"
+            f"from {package.name}._models._dispatch.namespace import {name}\n"
+            f"from {package.name}._models.base import {root_owner}\n"
             f"__all__ = [{name!r}, {root_owner!r}]\n",
         )
         cls._write(
             destination,
             '"""Public composition authenticates its authored child holder."""\n'
-            f"from {package.name}._utilities import {root_owner}, {name}\n"
+            f"from {package.name}._models import {root_owner}, {name}\n"
             f"class {declaration}:\n"
             f"    class Domain({root_owner}, {name}):\n"
             '        """Public dispatch namespace."""\n'
-            f"u = {declaration}\n"
-            f"__all__ = [{declaration!r}, 'u']\n",
+            f"m = {declaration}\n"
+            f"__all__ = [{declaration!r}, 'm']\n",
         )
         cls._write(
             package / c.Infra.INIT_PY,
             (package / c.Infra.INIT_PY).read_text(encoding=c.DEFAULT_ENCODING)
-            + f"\nfrom {package.name}.utilities import {declaration}, u\n"
-            + f"__all__ = ['r', {declaration!r}, 'u']\n",
+            + f"\nfrom {package.name}.models import {declaration}, m\n"
+            + f"__all__ = ['r', {declaration!r}, 'm']\n",
         )
         consumer = package / "dispatch_consumer.py"
         cls._write(
             consumer,
-            f"from {package.name} import u\n"
+            f"from {package.name} import m\n"
             "def dispatch() -> str:\n"
-            f"    callback = u.Domain.{supplier}.execute\n"
-            f"    return callback() + u.Domain.{supplier}.execute() + "
-            f"u.Domain.{supplier}.execute()\n",
+            f"    callback = m.Domain.{supplier}.execute\n"
+            f"    return callback() + m.Domain.{supplier}.execute() + "
+            f"m.Domain.{supplier}.execute()\n",
         )
         return name, supplier
 
@@ -281,11 +314,11 @@ class TestsFlextInfraRecursiveFamilyFacades:
     def test_initializer_projection_keeps_observed_composition_ownership(
         cls, tmp_path: Path
     ) -> None:
-        """Move an observed owner even when pending exports hide its old route."""
+        """Move an observed owner whose old route the pending exports still publish."""
         root, package, sentinel = cls._workspace(tmp_path)
         name, _supplier = cls._write_selected_composition(root, package)
-        destination = package / "utilities.py"
-        selection = (destination, c.Infra.FacadeFamily.U)
+        destination = package / "models.py"
+        selection = (destination, c.Infra.FacadeFamily.M)
         with infra.rope_workspace(root) as workspace:
             initial = tm.ok(
                 FlextInfraCodegenLazyInit.plan_candidate(
@@ -299,27 +332,27 @@ class TestsFlextInfraRecursiveFamilyFacades:
                 namespace = u.Infra.require_class_object(
                     u.Infra
                     .facade_source_classes(
-                        package.name, ("u",), source_project=binding[0]
-                    )["u"]
+                        package.name, ("m",), source_project=binding[0]
+                    )["m"]
                     .get_attributes()["Domain"]
                     .get_object(),
                     "projected public namespace",
                 )
                 tm.that(
-                    any(
-                        not u.Infra.abstract_class(base)
+                    all(
+                        u.Infra.abstract_class(base)
                         for base in namespace.get_superclasses()
                     )
                 )
-            planned = tm.ok(cls._project(workspace, initial, selection))
-            repeated = tm.ok(cls._project(workspace, planned, selection))
+            planned = tm.ok(cls._project(root, workspace, initial, selection))
+            repeated = tm.ok(cls._project(root, workspace, planned, selection))
             tm.that(
                 {plan.path: (plan.before, plan.desired_content) for plan in repeated},
                 eq={plan.path: (plan.before, plan.desired_content) for plan in planned},
             )
         tm.that(
             any(
-                plan.path == package / "_utilities" / "dispatch.py"
+                plan.path == package / "_models" / "dispatch.py"
                 and plan.desired_content is not None
                 and f"class {name}(".encode() in plan.desired_content
                 for plan in planned
@@ -333,7 +366,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
         """An unresolved input provider never becomes an accepted native owner."""
         root, package, sentinel = cls._workspace(tmp_path)
         name, _supplier = cls._write_selected_composition(root, package)
-        destination = package / "utilities.py"
+        destination = package / "models.py"
         cls._write(
             destination,
             destination.read_text(encoding=c.DEFAULT_ENCODING).replace(
@@ -341,9 +374,10 @@ class TestsFlextInfraRecursiveFamilyFacades:
             ),
         )
         with FlextInfraTestRunner.nodes.raises(
-            TypeError, match="expected a native Rope class:"
+            e.OperationError,
+            match=f"Unresolved facade base: {destination}:UnresolvedProvider",
         ):
-            cls._plans(root, (destination, c.Infra.FacadeFamily.U))
+            cls._plans(root, (destination, c.Infra.FacadeFamily.M))
         tm.fail(sentinel.exists())
 
     @classmethod
@@ -351,17 +385,17 @@ class TestsFlextInfraRecursiveFamilyFacades:
     def test_selected_family_retains_authored_child_composition(
         cls, tmp_path: Path
     ) -> None:
-        """Keep the authored MRO alias-free and close its callable consumers."""
+        """Keep the authored composition and close its callable consumers."""
         root, package, sentinel = cls._workspace(tmp_path)
         name, supplier = cls._write_selected_composition(root, package)
-        origin = package / "_utilities" / "_dispatch" / "namespace.py"
-        destination = package / "utilities.py"
+        origin = package / "_models" / "_dispatch" / "namespace.py"
+        destination = package / "models.py"
         consumer = package / "dispatch_consumer.py"
         planned = {
             plan.path: plan
-            for plan in tm.ok(cls._plans(root, (destination, c.Infra.FacadeFamily.U)))
+            for plan in tm.ok(cls._plans(root, (destination, c.Infra.FacadeFamily.M)))
         }
-        sibling = package / "_utilities" / "dispatch.py"
+        sibling = package / "_models" / "dispatch.py"
         tm.that(sibling in planned and destination in planned)
         tm.that(planned[origin].desired_content is None)
         tm.that(planned[sibling].before.content is None)
@@ -378,20 +412,19 @@ class TestsFlextInfraRecursiveFamilyFacades:
             if isinstance(node, ast.ClassDef) and node.name == name
         )
         publications = cls._publication_names(namespace)
-        tm.fail(supplier in publications)
-        tm.that("Stateful" in publications)
-        tm.that(b"u.Domain.execute()" in tm.not_none(planned[consumer].desired_content))
+        tm.that({supplier, "Stateful"} <= publications)
+        tm.that(b"m.Domain.execute()" in tm.not_none(planned[consumer].desired_content))
         tm.that(
-            b"callback = u.Domain.execute"
+            b"callback = m.Domain.execute"
             in tm.not_none(planned[consumer].desired_content)
         )
         tm.fail(
-            f"u.Domain.{supplier}.".encode()
+            f"m.Domain.{supplier}.".encode()
             in tm.not_none(planned[consumer].desired_content)
         )
         tm.that(planned[consumer].before.content, eq=consumer.read_bytes())
         for family in u.Infra.facade_families().values():
-            if family.letter != "u":
+            if family.letter != "m":
                 tm.fail(package / f"{family.module}.py" in planned)
                 tm.fail(
                     any(
@@ -399,41 +432,45 @@ class TestsFlextInfraRecursiveFamilyFacades:
                         for path in planned
                     )
                 )
-        tm.fail(package / "_utilities" / "base.py" in planned)
+        tm.fail(package / "_models" / "base.py" in planned)
         tm.fail(sentinel.exists())
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_provider_mutations_reject_the_public_candidate(
-        cls, tmp_path: Path
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "mutation", ["{} = callback", "del {}", "{} += callback"]
+    )
+    def test_a_provider_mutation_keeps_the_owner_it_reaches(
+        cls, tmp_path: Path, mutation: str
     ) -> None:
-        """Reject each unsafe mutation without publishing or retargeting its owner."""
+        """Leave the mutation as written, with the publication it goes through."""
         root, package, sentinel = cls._workspace(tmp_path)
-        _name, supplier = cls._write_selected_composition(root, package)
+        name, supplier = cls._write_selected_composition(root, package)
         consumer = package / "dispatch_consumer.py"
-        destination = package / "utilities.py"
-        original = consumer.read_text(encoding=c.DEFAULT_ENCODING)
-        reference = f"u.Domain.{supplier}.execute"
-        for statement in (
-            f"{reference} = callback",
-            f"del {reference}",
-            f"{reference} += callback",
-        ):
-            mutated = (
-                original
-                + "\ndef mutations():\n"
-                + f"    callback = {reference}\n    {statement}\n"
+        sibling = package / "_models" / "dispatch.py"
+        reference = f"m.Domain.{supplier}.execute"
+        statement = mutation.format(reference)
+        mutated = (
+            consumer.read_text(encoding=c.DEFAULT_ENCODING)
+            + "\ndef mutations():\n"
+            + f"    callback = {reference}\n    {statement}\n"
+        )
+        cls._write(consumer, mutated)
+        planned = {
+            plan.path: tm.not_none(plan.desired_content).decode(c.DEFAULT_ENCODING)
+            for plan in tm.ok(
+                cls._plans(root, (package / "models.py", c.Infra.FacadeFamily.M))
             )
-            cls._write(consumer, mutated)
-            with FlextInfraTestRunner.nodes.raises(
-                (TypeError, ValueError),
-                match=(
-                    r"expected a native Rope class: facade component ancestry"
-                    r"|provider publication has a surviving consumer:"
-                ),
-            ):
-                cls._plans(root, (destination, c.Infra.FacadeFamily.U))
-            tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=mutated)
+            if plan.path in {consumer, sibling}
+        }
+        tm.that(f"    {statement}\n" in planned[consumer])
+        namespace = next(
+            node
+            for node in ast.parse(planned[sibling]).body
+            if isinstance(node, ast.ClassDef) and node.name == name
+        )
+        tm.that(supplier in cls._publication_names(namespace))
+        tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=mutated)
         tm.fail(sentinel.exists())
 
     @staticmethod
@@ -524,9 +561,23 @@ class TestsFlextInfraRecursiveFamilyFacades:
             eq=["leftright", "True", "leftright", "left", "leftright"],
         )
         tm.fail(sentinel.exists())
-        second = tm.ok(cls._plans(root))
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("family", tuple(c.Infra.FacadeFamily))
+    def test_a_second_generation_changes_nothing(
+        cls, tmp_path: Path, family: c.Infra.FacadeFamily
+    ) -> None:
+        """Reach the fixed point of one recursive family in a single pass."""
+        root, package, sentinel = cls._workspace(tmp_path)
+        module = u.Infra.facade_families()[family.value].module
+        selection = (package / f"{module}.py", family)
+        first = tm.ok(cls._plans(root, selection))
+        tm.that(len(tm.ok(u.Infra.publish_codegen_plans(root, first))), gt=0)
+        second = tm.ok(cls._plans(root, selection))
         tm.that(u.Cli.pending_file_changes(second), eq=())
         tm.that(tm.ok(u.Infra.publish_codegen_plans(root, second)), eq=())
+        tm.fail(sentinel.exists())
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -560,6 +611,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
         layout = tm.not_none(u.Infra.layout(root))
         owners = package / family.directory
         existing = owners / "legacy_domain.py"
+        selection = (package / f"{family.module}.py", c.Infra.FacadeFamily.U)
         base = f"{layout.class_stem}{family.suffix}DomainBase"
         cls._write(
             owners / "_domain" / "bridge.py",
@@ -570,27 +622,33 @@ class TestsFlextInfraRecursiveFamilyFacades:
             "__all__ = ['IntermediateHolder']\n",
         )
         cls._write(
+            owners / "_domain" / "notes.py", cls._part("DomainNotes", "u", "Notes")
+        )
+        cls._write(
             existing,
             '"""Existing domain composition."""\n'
             f"from {package.name}.{family.directory}._domain.bridge "
             "import IntermediateHolder\n"
-            "class ExistingDomainFacade(IntermediateHolder):\n"
+            f"from {package.name}.{family.directory}._domain.notes "
+            "import DomainNotes\n"
+            "class ExistingDomainFacade(IntermediateHolder, DomainNotes):\n"
             '    """Inherited domain behavior."""\n'
             "__all__ = ['ExistingDomainFacade']\n",
         )
-        plans = tm.ok(cls._plans(root))
+        plans = tm.ok(cls._plans(root, selection))
         tm.ok(u.Infra.publish_codegen_plans(root, plans))
         tm.fail(existing.exists())
         tm.that(
             u.Tests.run_lazy_init_probe(
                 f"from {package.name}.{family.directory}.domain "
                 "import ExistingDomainFacade\n"
-                "print(ExistingDomainFacade.anchor())\n",
+                "print(ExistingDomainFacade.anchor())\n"
+                "print(ExistingDomainFacade.notes())\n",
                 python_paths=(str(package.parent),),
             ),
-            eq=["anchor"],
+            eq=["anchor", "notes"],
         )
         tm.fail(sentinel.exists())
-        second = tm.ok(cls._plans(root))
+        second = tm.ok(cls._plans(root, selection))
         tm.that(u.Cli.pending_file_changes(second), eq=())
         tm.that(tm.ok(u.Infra.publish_codegen_plans(root, second)), eq=())

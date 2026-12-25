@@ -29,7 +29,6 @@ if TYPE_CHECKING:
     from flext_infra.codegen.py_typed import FlextInfraCodegenPyTyped
     from flext_infra.codegen.scaffolder import FlextInfraCodegenScaffolder
     from flext_infra.codegen.staged_package import FlextInfraStagedPackage
-    from flext_infra.codegen.touched_sources import FlextInfraTouchedSources
     from flext_infra.codegen.version_file import FlextInfraCodegenVersionFile
 
 
@@ -48,7 +47,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraCodegenVersionFile": ".version_file",
     "FlextInfraGatesCodegenQuality": ".constants_quality_gate",
     "FlextInfraStagedPackage": ".staged_package",
-    "FlextInfraTouchedSources": ".touched_sources",
 }
 __all__ = (
     "FlextInfraCodegenConform",
@@ -65,7 +63,6 @@ __all__ = (
     "FlextInfraCodegenVersionFile",
     "FlextInfraGatesCodegenQuality",
     "FlextInfraStagedPackage",
-    "FlextInfraTouchedSources",
 )
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

@@ -102,6 +102,4 @@ class TestsFlextInfraPyprojectConformSupport:
         )
 
 
-__all__: list[str] = [
-    "TestsFlextInfraPyprojectConformSupport",
-]
+__all__: list[str] = ["TestsFlextInfraPyprojectConformSupport"]

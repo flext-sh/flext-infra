@@ -11,9 +11,9 @@ from pathlib import Path
 from typing import override
 
 from tests import (
+    FlextInfra,
     FlextInfraCli,
     FlextInfraCliModProgress,
-    FlextInfraModHandlers,
     FlextInfraTestRunner,
     c,
     infra,
@@ -25,6 +25,7 @@ from tests import (
 )
 
 
+@FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
 class TestsFlextInfraRenameCampaignMod:
     """Use separate processes and real config files, never patched owner state."""
 
@@ -166,7 +167,7 @@ class TestsFlextInfraRenameCampaignMod:
             dry_run_mode=True,
         )
         with FlextInfraTestRunner.nodes.raises(RuntimeError) as caught:
-            FlextInfraModHandlers.mod(infra, request, UnavailableProgress())
+            FlextInfra.mod(infra, request, UnavailableProgress())
 
         tm.ok(caught.value is failure)
         (report,) = reports
@@ -453,12 +454,12 @@ class TestsFlextInfraRenameCampaignMod:
         guide.write_text(original, encoding=c.DEFAULT_ENCODING)
         match changed:
             case "callback-catalogue":
-                selector = "callback:facade-components"
+                selector = "callback:duplicate-apply"
                 target = config_dir / c.Infra.INFRA_CONFIG_FILENAME
                 target.write_text(
                     "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
-                    "      - id: callback:facade-components\n"
-                    "        kind: callback\n        callback: facade-components\n",
+                    "      - id: callback:duplicate-apply\n"
+                    "        kind: callback\n        callback: duplicate-apply\n",
                     encoding=c.DEFAULT_ENCODING,
                 )
             case "csv-driver":

@@ -526,6 +526,45 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.that((child / "lane.txt").read_text(encoding="utf-8"), eq="unsaved work\n")
 
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("dirty", [False, True])
+    def test_a_member_commit_never_moves_its_siblings(
+        self,
+        tmp_path: Path,
+        *,
+        dirty: bool,
+    ) -> None:
+        """Setup run by one member's hook leaves every other lane where it is."""
+        rendered = self._render_repository_root_makefile(tmp_path)
+        workspace = self._create_uninitialized_workspace(tmp_path, rendered)
+        env = os.environ.copy()
+        env["GIT_ALLOW_PROTOCOL"] = "file"
+        env["MISE_TRUSTED_CONFIG_PATHS"] = str(workspace)
+        initialized = self._run_setup(workspace, env)
+        tm.that(
+            u.Cli.process_succeeded(initialized.outcome),
+            eq=True,
+            msg=initialized.stdout + initialized.stderr,
+        )
+        sibling = workspace / "flext-core"
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "switch", "-c", "lane"], m.Cli.RunRequest(cwd=sibling)
+            ).map(lambda _: True)
+        )
+        (sibling / "lane.txt").write_text("lane work\n", encoding="utf-8")
+        u.Tests.commit_git_changes(sibling, "lane work")
+        lane = ("lane", self._git_stdout(sibling, "rev-parse", "HEAD"))
+        content = "unsaved work\n" if dirty else "lane work\n"
+        (sibling / "lane.txt").write_text(content, encoding="utf-8")
+        invoking = {**env, "FLEXT_INVOKING_CHECKOUT": str(tmp_path / "other-member")}
+
+        process = self._run_setup(workspace, invoking)
+
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
+        tm.that(self._git_state(sibling), eq=lane)
+        tm.that((sibling / "lane.txt").read_text(encoding="utf-8"), eq=content)
+
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_exempts_the_invoking_checkout_from_the_dirty_refusal(
         self,
         tmp_path: Path,
@@ -552,6 +591,46 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
             u.Cli.process_succeeded(progressed.outcome),
             eq=True,
             msg=progressed.stdout + progressed.stderr,
+        )
+        tm.that((child / "lane.txt").read_text(encoding="utf-8"), eq="unsaved work\n")
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_linked_lane_keeps_its_member_wip(self, tmp_path: Path) -> None:
+        """A linked lane never advances its member: the member WIP is lane work."""
+        rendered = self._render_repository_root_makefile(tmp_path)
+        workspace = self._create_uninitialized_workspace(tmp_path, rendered)
+        env = os.environ.copy()
+        env["GIT_ALLOW_PROTOCOL"] = "file"
+        env["MISE_TRUSTED_CONFIG_PATHS"] = str(workspace)
+        tm.ok(u.Cli.process_succeeded(self._run_setup(workspace, env).outcome))
+        linked = tmp_path / "linked-lane"
+        self._git_stdout(
+            workspace,
+            "worktree",
+            "add",
+            "-b",
+            "linked-lane",
+            str(linked),
+            "0.12.0-dev",
+        )
+        child = linked / "flext-core"
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "submodule", "update", "--init", "--", "flext-core"],
+                m.Cli.RunRequest(cwd=linked, env=env),
+            ).map(lambda _: True)
+        )
+        (child / "lane.txt").write_text("lane work\n", encoding="utf-8")
+        u.Tests.commit_git_changes(child, "lane work")
+        (child / "lane.txt").write_text("unsaved work\n", encoding="utf-8")
+        env["MISE_TRUSTED_CONFIG_PATHS"] = f"{workspace}{os.pathsep}{linked}"
+
+        process = self._run_setup(linked, env)
+
+        tm.that(
+            u.Cli.process_succeeded(process.outcome),
+            eq=True,
+            msg=process.stdout + process.stderr,
         )
         tm.that((child / "lane.txt").read_text(encoding="utf-8"), eq="unsaved work\n")
 

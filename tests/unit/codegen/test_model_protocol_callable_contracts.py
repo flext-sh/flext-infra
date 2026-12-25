@@ -169,8 +169,8 @@ class TestsModelProtocolCallableContracts:
 
         generated = projected[(package / "_protocols" / "payload.py").relative_to(root)]
         tm.ok("@runtime_checkable" in generated)
-        tm.ok("@property\n        def normal_name(self) -> str: ..." in generated)
-        tm.ok("@property\n        def annotated_name(self) -> str: ..." in generated)
+        tm.ok("@property\n        def normal_name(self) -> str:\n" in generated)
+        tm.ok("@property\n        def annotated_name(self) -> str:\n" in generated)
         for name in ("normalize_name", "require_name"):
             tm.fail(name in generated)
         tm.fail("require_release_commands" in generated)
@@ -202,7 +202,7 @@ class TestsModelProtocolCallableContracts:
 
         generated = projected[(package / "_protocols" / "payload.py").relative_to(root)]
         tm.ok("from functools import cached_property" in generated)
-        tm.ok("@cached_property\n        def artifact(self) -> str: ..." in generated)
+        tm.ok("@cached_property\n        def artifact(self) -> str:\n" in generated)
         tm.fail("@property\n        def artifact(self)" in generated)
         ast.parse(generated, filename="generated-payload.py")
 
@@ -276,7 +276,7 @@ class TestsModelProtocolCallableContracts:
         with (
             u.Infra.facade_source_project(root) as binding,
             FlextInfraTestRunner.nodes.raises(
-                ValueError, match="no unique upstream package exposing"
+                ValueError, match=r"no family class: p\.AbsentUpstreamContract"
             ),
         ):
             u.Infra.protocol_model_sources_from_source(root, binding[0])
@@ -294,7 +294,7 @@ class TestsModelProtocolCallableContracts:
         frozen: bool,
         typed_config: bool,
     ) -> None:
-        """Fields, decorators, async methods and RootModel copy remain truthful."""
+        """Instance members and RootModel copy remain truthful; helpers stay out."""
         config_type = ": ClassVar[ConfigDict]" if typed_config else ""
         root, package = TestsModelProtocolCallableContracts._model_workspace(
             tmp_path,
@@ -336,7 +336,7 @@ class TestsModelProtocolCallableContracts:
             tm.ok(u.Cli.atomic_write_text_file(root / relative, source))
         generated = planned[(package / "_protocols" / "payload.py").relative_to(root)]
         tm.ok("from flext_core import FlextProtocols" in generated)
-        tm.ok("class Entity(FlextProtocols.ModelCopy, Protocol):" in generated)
+        tm.ok("class Entity(FlextProtocols.BaseModel, Protocol):" in generated)
         tm.fail("from flext_core import p\n" in generated)
         native_consumer(
             "import asyncio\n"
@@ -350,11 +350,14 @@ class TestsModelProtocolCallableContracts:
             "value = m.Entity(owner='O', table='T')\n"
             "tm.ok(is_protocol(p.Entity))\n"
             "tm.ok(isinstance(value, p.Entity))\n"
-            "tm.ok(issubclass(p.Entity, FlextProtocols.ModelCopy))\n"
+            "tm.ok(issubclass(p.Entity, FlextProtocols.BaseModel))\n"
             "tm.that(value.nome(), eq='O.T')\n"
-            "for name in ('nome', 'format', 'ordinal', 'label', 'text'):\n"
+            "for name in ('nome', 'format', 'text'):\n"
             "    tm.that(signature(getattr(p.Entity, name)), eq=signature(geta"
             "ttr(m.Entity, name)))\n"
+            "for name in ('ordinal', 'label'):\n"
+            "    tm.fail(hasattr(p.Entity, name))\n"
+            "tm.that((m.Entity.ordinal(1), m.Entity.label('a')), eq=(2, 'A'))\n"
             "tm.ok(iscoroutinefunction(p.Entity.text))\n"
             "tm.that(asyncio.run(value.text('actual')), eq='actual')\n"
             "tm.ok(get_type_hints(p.Entity.model_copy)['return'] is Self)\n"
@@ -365,7 +368,7 @@ class TestsModelProtocolCallableContracts:
             "names = m.Names(('first', 'second'))\n"
             "tm.ok(isinstance(names, p.Names))\n"
             "tm.that(names.model_copy().join('|'), eq='first|second')\n"
-            "tm.ok(isinstance(vars(p.Entity).get('owner'), property))\n"
+            f"tm.that(isinstance(vars(p.Entity).get('owner'), property), eq={frozen})\n"
             "tm.ok(isinstance(vars(p.Entity)['dotted'], property))\n",
             cwd=root,
         )
@@ -410,7 +413,7 @@ class TestsModelProtocolCallableContracts:
 
         generated = planned[(package / "_protocols" / "payload.py").relative_to(root)]
         tm.ok("from flext_cli import FlextCliProtocols" in generated)
-        tm.ok("class Request(FlextCliProtocols.ModelCopy, Protocol):" in generated)
+        tm.ok("class Request(FlextCliProtocols.BaseModel, Protocol):" in generated)
         tm.fail("from flext_core import p\n" in generated)
         destination = package / "_protocols" / "payload.py"
         tm.ok(u.Cli.ensure_dir(destination.parent))
@@ -440,7 +443,10 @@ class TestsModelProtocolCallableContracts:
             ),
             package / "protocols.py": (
                 "from flext_cli import FlextCliProtocols\n"
-                "class FlextInfraProtocols(FlextCliProtocols): pass\n"
+                f"from {package.name}._protocols.payload "
+                "import FlextInfraProtocolsPayload\n"
+                "class FlextInfraProtocols(FlextCliProtocols):\n"
+                "    class Infra(FlextInfraProtocolsPayload): pass\n"
                 "p = FlextInfraProtocols\n"
             ),
             package / "_models/payload.py": (
@@ -483,11 +489,6 @@ class TestsModelProtocolCallableContracts:
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "failure", "message"),
         [
-            (
-                "        @staticmethod\n        def method(self) -> int: return 1\n",
-                TypeError,
-                "parameter has no annotation",
-            ),
             (
                 "        def method(self, value) -> int: return value\n",
                 TypeError,
@@ -613,7 +614,7 @@ class TestsModelProtocolCallableContracts:
     def test_native_schema_preserves_mutable_structural_field_capabilities(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
-        """Native schemas preserve mutable field and container capabilities."""
+        """Model-typed fields are read structurally and stay mutable on the model."""
         root, package = cls._model_workspace(
             tmp_path,
             "from __future__ import annotations\n"
@@ -638,10 +639,12 @@ class TestsModelProtocolCallableContracts:
         # The reference and the declaration agree on the sibling contract.
         tm.ok("\n    class EnvelopePage(" in generated)
         tm.fail("\n        class Page(" in generated)
-        tm.ok("child: p.EnvelopePage" in generated)
-        tm.ok("pages: dict[str, p.EnvelopePage]" in generated)
-        tm.fail("def child(" in generated)
-        tm.fail("def pages(" in generated)
+        # A writable attribute is invariant, so a model-typed field is a reader.
+        tm.ok("def child(self) -> ProtocolsPayload.EnvelopePage:" in generated)
+        tm.ok(
+            "def pages(self) -> Mapping[str, ProtocolsPayload.EnvelopePage]:"
+            in generated
+        )
         native_consumer(
             f"sys.path.insert(0, {str(package.parent)!r})\n"
             f"from {package.name}.models import m\n"

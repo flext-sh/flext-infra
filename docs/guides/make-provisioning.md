@@ -279,9 +279,10 @@ the job. The CI fixture exclusions in `tests/conftest.py` and
 `src/flext_infra/config/tooling.yaml` also apply to a manual CI run of
 `make tests-full`. Run the external installation case on a provisioned
 developer machine outside CI, in an isolated checkout with registry access.
+Local agents run these verbs through the command wrapper their environment declares.
 
 ```sh
-ai-hub run -- make tests TESTS='tests/unit/codegen/test_codegen_setup_submodules.py::TestsFlextInfraCodegenSetupSubmodules::test_setup_is_repeatable_without_gitmodules'
+make tests TESTS='tests/unit/codegen/test_codegen_setup_submodules.py::TestsFlextInfraCodegenSetupSubmodules::test_setup_is_repeatable_without_gitmodules'
 ```
 
 The `resolved_make_templates` fixture obtains its own dependency locks via
@@ -439,9 +440,9 @@ do not force copy mode merely to hide the warning, clone caches per invocation,
 or remove a shared cache to make a run appear cold. Measure a real installation,
 not only an already-synchronized environment.
 
-Adopt the reviewed producer through the consumer's local
-`make upg UPG_PACKAGES=flext-infra` path where available. Run `make setup`,
-`make check` and `make tests` and review the generated diff before merging.
+Adopt the reviewed producer through the consumer's own `make upg`. Run
+`make setup`, `make check` and `make tests` and review the generated diff
+before merging.
 Align any authored cache readers with the consumer's actual pin. The
 manifest and writer tests live in `test_ci_tool_cache_reuse.py`.
 
@@ -512,15 +513,17 @@ selectors whose definitions have no parametrization decorators. The 87-to-38
 comparison is historical; it does not report the new combined inventory.
 Use a native collection receipt for that count.
 
-The producer now admits proof reuse only when `inputs.ref` is empty.
-An explicit candidate skips `proof`. For an otherwise admitted run, `ci`
+Only non-draft pull requests without an explicit `inputs.ref` can reuse
+same-tree evidence. Release dispatch runs the gates and binds the final
+`proof` to the checked-out SHA requested by Release. An explicit reusable
+workflow candidate skips `candidate` and `proof`. For an otherwise admitted run, `ci`
 uses `!cancelled()` so a skipped dependency does not block its gates through
 an implicit `success()` check. The existing failure, draft and event guards
 still apply, and checkout uses `inputs.ref || github.sha`. GitHub's
 [reusable workflow context](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#github-context)
 belongs to the caller; its event SHA cannot attest a different explicit
 candidate. The [status-function contract](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions)
-supports this admission after a skipped proof job.
+supports this admission after a skipped candidate job.
 
 The cache correction limits failed-setup invalidation to returned IDs for
 an exact key and the run's ref. It does not attribute corruption to setup

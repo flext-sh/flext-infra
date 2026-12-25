@@ -159,6 +159,27 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.that(set(changed), eq={readme.resolve(), created.resolve()})
 
     @staticmethod
+    def test_a_commit_range_names_both_sides_of_a_move(real_git_repo: Path) -> None:
+        """A moved file is one removal and one addition, never the new name alone."""
+        for arguments in (
+            ("mv", "README.md", "MOVED.md"),
+            ("commit", "-q", "-m", "move one file"),
+        ):
+            tm.ok(
+                u.Cli.run(
+                    [c.Infra.GIT, *arguments], m.Cli.RunRequest(cwd=real_git_repo)
+                )
+            )
+
+        changed = tm.ok(
+            u.Infra.git_range_changed_paths(
+                m.Infra.GitRepoRequest(repo_root=real_git_repo), "HEAD~1", "HEAD"
+            )
+        )
+
+        tm.that(set(changed), eq={"README.md", "MOVED.md"})
+
+    @staticmethod
     def test_status_classifies_registered_nested_worktrees_as_administrative(
         tmp_path: Path,
     ) -> None:
@@ -508,6 +529,37 @@ class TestsFlextInfraGitWorktreeRemoval:
         tm.ok(defaulted.value)
 
     @staticmethod
+    def test_merge_incoming_paths_name_both_sides_of_a_rename(
+        tmp_path: Path,
+    ) -> None:
+        """A file the merged-in side moved is listed where it was and where it is."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / "before.txt").write_text("same content\n", encoding="utf-8")
+        (repository / "shared.txt").write_text("base\n", encoding="utf-8")
+        _ = u.Tests.git_run(repository, "add", "before.txt", "shared.txt")
+        _ = u.Tests.git_run(repository, "commit", "-m", "base")
+        _ = u.Tests.git_run(repository, "switch", "-c", "incoming")
+        _ = u.Tests.git_run(repository, "mv", "before.txt", "after.txt")
+        (repository / "shared.txt").write_text("incoming\n", encoding="utf-8")
+        _ = u.Tests.git_run(repository, "commit", "-am", "incoming")
+        _ = u.Tests.git_run(repository, "switch", "-")
+        (repository / "shared.txt").write_text("local\n", encoding="utf-8")
+        _ = u.Tests.git_run(repository, "commit", "-am", "local")
+        tm.fail(
+            u.Infra.git_merge_no_edit(
+                m.Infra.GitCommitishRequest(repo_root=repository, commitish="incoming"),
+            ),
+        )
+
+        incoming = tm.ok(
+            u.Infra.git_merge_incoming_paths(
+                m.Infra.GitRepoRequest(repo_root=repository),
+            ),
+        )
+
+        tm.that(set(incoming), eq={"before.txt", "after.txt", "shared.txt"})
+
+    @staticmethod
     def test_merge_conflict_is_listed_aborted_or_concluded_as_a_merge(
         tmp_path: Path,
     ) -> None:
@@ -688,6 +740,69 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
             [path.read_text(encoding="utf-8") for path in paths],
             eq=["operator data\n"] * len(paths),
         )
+
+    @staticmethod
+    def test_retirement_rechecks_private_copies_before_removal(tmp_path: Path) -> None:
+        """Only a surviving byte-identical peer can protect an ignored file."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            "session.dat\n", encoding="utf-8"
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "session-lane")
+        original = lane / "session.dat"
+        original.write_bytes(b"private")
+        primary = repository / original.name
+        primary.write_bytes(b"primary")
+        archive = tmp_path / "archive"
+        archive.mkdir()
+        copy = archive / original.name
+        roots = (repository, lane, archive)
+        for invalid in (Path(archive.name), archive / "missing"):
+            tm.fail(
+                u.Infra.git_remove_clean_worktree(
+                    repository, lane, accept_retained_ignored=(archive, invalid)
+                ),
+                has=f"existing absolute directories: {invalid}",
+            )
+        tm.fail(
+            u.Infra.git_preflight_worktree_removal(
+                repository, lane, accept_retained_ignored=roots
+            ),
+            has=original.name,
+        )
+        primary.write_bytes(original.read_bytes())
+        tm.fail(
+            u.Infra.git_preflight_worktree_removal(
+                repository, lane, accept_retained_ignored=(archive,)
+            ),
+            has=original.name,
+        )
+        primary.write_bytes(b"primary")
+        copy.write_bytes(original.read_bytes())
+        (receipt,) = tm.ok(
+            u.Infra.git_preflight_worktree_removal(
+                repository, lane, accept_retained_ignored=roots
+            )
+        )
+        tm.that(receipt.retained_elsewhere, eq=1)
+        copy.write_bytes(b"changed")
+        tm.fail(
+            u.Infra.git_remove_clean_worktree(
+                repository, lane, accept_retained_ignored=roots
+            ),
+            has=original.name,
+        )
+        tm.that(original.read_bytes(), eq=b"private")
+        copy.write_bytes(original.read_bytes())
+        (removed,) = tm.ok(
+            u.Infra.git_remove_clean_worktree(
+                repository, lane, accept_retained_ignored=roots
+            )
+        )
+        tm.that(removed.retained_elsewhere, eq=1)
+        tm.that(primary.read_bytes(), eq=b"primary")
+        tm.that(copy.read_bytes(), eq=b"private")
+        tm.that(lane.exists(), eq=False)
 
     @staticmethod
     def test_retirement_classifies_the_intact_checkout_before_any_removal(

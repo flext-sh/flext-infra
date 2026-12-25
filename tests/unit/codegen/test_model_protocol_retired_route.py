@@ -29,13 +29,13 @@ class TestsModelProtocolRetiredRoute:
         sources = {
             package / "models.py": (
                 f"from {package.name}._models.payload import {stem}ModelsPayload\n"
-                f"class Models({stem}ModelsPayload): pass\n"
-                "m = Models\n__all__ = ['Models', 'm']\n"
+                f"class {stem}Models({stem}ModelsPayload): pass\n"
+                f"m = {stem}Models\n__all__ = ['{stem}Models', 'm']\n"
             ),
             package / "protocols.py": (
                 f"from {package.name}._protocols.plugin import {plugin_owner}\n"
-                f"class Protocols({plugin_owner}): pass\n"
-                "p = Protocols\n__all__ = ['Protocols', 'p']\n"
+                f"class {stem}Protocols({plugin_owner}): pass\n"
+                f"p = {stem}Protocols\n__all__ = ['{stem}Protocols', 'p']\n"
             ),
             package / "_protocols" / "plugin.py": (
                 "from typing import Protocol, runtime_checkable\n"

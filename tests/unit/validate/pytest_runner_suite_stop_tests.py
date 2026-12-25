@@ -246,8 +246,9 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         hold every executed test, so the next selection excludes them.
         """
         TestsFlextInfraPytestRunnerSuiteStop._git_checkout(cached_runner_project)
-        if distributed:
-            u.Tests.PytestRunner.declare_parallel_project(cached_runner_project)
+        u.Tests.PytestRunner.declare_worker_ceiling(
+            cached_runner_project, 2 if distributed else 1
+        )
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
         workers = (
             runner.parallel_worker_budget(config.Infra.tooling.tools.pytest)
@@ -346,7 +347,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
 
     @staticmethod
     def _hanging_runner(project: Path) -> FlextInfraPytestRunner:
-        """Leave native startup time before the configured shutdown reserve.
+        """Leave selection and suite startup time before the shutdown reserve.
 
         Returns:
             The resulting ``FlextInfraPytestRunner``.
@@ -360,7 +361,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
                 "started_at_monotonic": time.monotonic()
                 - policy.run_timeout_seconds
                 + policy.termination_grace_seconds
-                + 3 * policy.ordinary_timeout_seconds,
+                + 6 * policy.ordinary_timeout_seconds,
             },
         )
 
@@ -376,6 +377,8 @@ class TestsFlextInfraPytestRunnerSuiteStop:
             "pytest-runner-hanging-first",
             destination=cached_runner_project / target,
         )
+        # A second worker would complete the project's own item meanwhile.
+        (cached_runner_project / target / "test_runtime.py").unlink()
         runner = self._hanging_runner(cached_runner_project)
 
         result = tm.ok(runner.execute())

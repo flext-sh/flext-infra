@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from tests import FlextInfraInjectCommentsPhase, FlextInfraTestRunner, c, tm, u
+from tests import FlextInfraInjectCommentsPhase, FlextInfraTestRunner, tm, u
 
 
 class TestsFlextInfraDepsModernizerComments:
@@ -28,7 +28,7 @@ class TestsFlextInfraDepsModernizerComments:
         """Inject the canonical managed banner."""
         rendered = "[project]\nname = 'test'"
         result, changes = FlextInfraInjectCommentsPhase().apply(rendered)
-        tm.that(result, starts=c.Infra.BANNER)
+        tm.that(result, starts=u.Infra.pyproject_banner())
         tm.ok(any("banner" in change for change in changes))
 
     @staticmethod
@@ -94,7 +94,7 @@ class TestsFlextInfraDepsModernizerComments:
         """Return a change record when injecting the banner."""
         rendered = '[project]\nname = "test"\n'
         result, changes = FlextInfraInjectCommentsPhase().apply(rendered)
-        tm.that(result, starts=c.Infra.BANNER)
+        tm.that(result, starts=u.Infra.pyproject_banner())
         tm.that(changes, has="managed banner injected")
 
     @staticmethod
@@ -153,7 +153,7 @@ class TestsFlextInfraDepsModernizerComments:
             "[project.optional-dependencies]\ndev = ['pytest']"
         )
         result, _changes = FlextInfraInjectCommentsPhase().apply(rendered)
-        tm.that(result, starts=c.Infra.BANNER)
+        tm.that(result, starts=u.Infra.pyproject_banner())
         tm.fail("[AUTO]" in result)
 
     @FlextInfraTestRunner.nodes.mark.slow

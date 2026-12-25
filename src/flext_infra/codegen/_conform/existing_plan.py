@@ -1426,7 +1426,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             if planned.failure:
                 return result_type.from_failure(planned)
             plans.append(planned.value)
-        return self._artifact_dependency_plans(codegen, target.root, plans)
+        return self.artifact_dependency_plans(codegen, target.root, plans)
 
     def _bootstrap_destination_plan(
         self,
@@ -1578,7 +1578,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         plan = self.file_plan(
             target.root,
             destination,
-            rendered.value.rendered,
+            u.Infra.stamp_governed(codegen, destination, rendered.value.rendered),
             mode=managed[0].mode,
         )
         if plan.failure:
@@ -1673,7 +1673,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             if rendered.failure:
                 u.Infra.codegen_raise_failure(path, rendered)
             planned.append(rendered.value)
-        return self._artifact_dependency_plans(codegen, root, planned)
+        return self.artifact_dependency_plans(codegen, root, planned)
 
     @staticmethod
     def _managed_file_skipped(
@@ -2288,6 +2288,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                         desired_mode=None,
                         owner=request.governed.owner,
                         policy=request.governed.policy,
+                        tracking=request.governed.tracking,
                     ),
                     True,
                 ),

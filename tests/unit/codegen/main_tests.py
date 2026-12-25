@@ -16,17 +16,7 @@ from pathlib import Path
 
 from typing_extensions import TypeForm
 
-from tests import (
-    FlextInfraCli,
-    FlextInfraCliRouteService,
-    FlextInfraTestRunner,
-    c,
-    config,
-    m,
-    t,
-    tm,
-    u,
-)
+from tests import FlextInfraCli, FlextInfraTestRunner, c, config, m, t, tm, u
 
 
 class TestsFlextInfraCodegenMain:
@@ -220,7 +210,7 @@ class TestsFlextInfraCodegenMain:
             """The root process entrypoint serves the route owner's declared help."""
             route = next(
                 item
-                for item in FlextInfraCliRouteService.route_table_for(
+                for item in FlextInfraCli.route_table_for(
                     c.Infra.CLI_GROUP_CODEGEN,
                 )
                 if item.name == "init"

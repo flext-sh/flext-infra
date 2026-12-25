@@ -13,7 +13,6 @@ from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
     from flext_infra.docs.auditor import FlextInfraDocAuditor
-    from flext_infra.docs.auditor_mixin import FlextInfraDocAuditorMixin
     from flext_infra.docs.base import FlextInfraDocServiceBase
     from flext_infra.docs.builder import FlextInfraDocBuilder
     from flext_infra.docs.collector import FlextInfraDocCollector
@@ -26,7 +25,6 @@ if TYPE_CHECKING:
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraDocAuditor": ".auditor",
-    "FlextInfraDocAuditorMixin": ".auditor_mixin",
     "FlextInfraDocBuilder": ".builder",
     "FlextInfraDocCollector": ".collector",
     "FlextInfraDocFixer": ".fixer",
@@ -38,7 +36,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
 }
 __all__ = (
     "FlextInfraDocAuditor",
-    "FlextInfraDocAuditorMixin",
     "FlextInfraDocBuilder",
     "FlextInfraDocCollector",
     "FlextInfraDocFixer",

@@ -1,3 +1,4 @@
+# @flext-generated: merge
 Infra:
   release:
     publishable_prefixes:
@@ -38,10 +39,6 @@ Infra:
       - id: semantic:contract-normalization
         kind: semantic
         phase: contract-normalization
-      - id: callback:production-usage
-        kind: callback
-        callback: production-usage
-        max_passes: 64
       - id: callback:namespace-relocations
         kind: callback
         callback: namespace-relocations

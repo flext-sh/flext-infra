@@ -33,10 +33,6 @@ class FlextInfraWorkspaceEnvironmentContracts:
         r"^# === SECTION: .* \(managed\) ===$",
     )
     _MANAGED_SECTION_END: Final[t.RegexPattern] = re.compile(r"^# End SECTION: .*$")
-    _ENVRC_LOCAL_GENERATED_MARKERS: Final[Sequence[str]] = (
-        *c.Infra.WORKSPACE_ENV_GENERATED_MARKERS,
-        *c.Infra.TEMPLATE_GENERATED_MARKERS,
-    )
     # Local overrides carry operator customization only. Beads activation is a
     # generated property of `.envrc`; any residue here is a second activation
     # owner whose drift already diverged (historical jq conditions differed).
@@ -170,10 +166,7 @@ class FlextInfraWorkspaceEnvironmentContracts:
             if cls._MANAGED_SECTION_START.match(stripped):
                 skipping = True
                 continue
-            if stripped and any(
-                stripped.startswith(marker)
-                for marker in cls._ENVRC_LOCAL_GENERATED_MARKERS
-            ):
+            if u.Infra.generated_content(stripped.encode(c.DEFAULT_ENCODING)):
                 continue
             kept.append(line)
         normalized = "\n".join(kept).strip("\n")
@@ -212,10 +205,7 @@ class FlextInfraWorkspaceEnvironmentContracts:
                     ),
                 )
                 continue
-            if any(
-                stripped.startswith(marker)
-                for marker in cls._ENVRC_LOCAL_GENERATED_MARKERS
-            ):
+            if u.Infra.generated_content(stripped.encode(c.DEFAULT_ENCODING)):
                 violations.append(
                     m.Infra.EnvironmentContractViolation(
                         line=line_number,

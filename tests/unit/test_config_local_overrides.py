@@ -74,6 +74,31 @@ class TestsFlextInfraConfigLocalOverrides:
         )
 
     @staticmethod
+    def test_a_local_layer_cannot_repeat_a_packaged_markdown_rule(
+        tmp_path: Path,
+    ) -> None:
+        """A Markdown rule keeps one declaration across every layer."""
+        rule, _options = (
+            FlextInfraConfig.fetch_global().Infra.tooling.tools.markdown.rules[0]
+        )
+        _, _, local = FlextInfraConfig.config_layer_paths_for_repository(
+            tmp_path,
+            filename="tooling.yaml",
+        )
+        local.parent.mkdir(parents=True)
+        tm.ok(
+            u.Cli.yaml_dump(
+                local,
+                {
+                    "Infra": {
+                        "tooling": {"tools": {"markdown": {"rules": [[rule, False]]}}}
+                    }
+                },
+            )
+        )
+        tm.fail(u.Infra.load_tooling_inputs(tmp_path), has=f"duplicated=['{rule}']")
+
+    @staticmethod
     def test_local_layer_dict_entries_add_beside_packaged_ones(
         tmp_path: Path,
     ) -> None:
@@ -100,6 +125,38 @@ class TestsFlextInfraConfigLocalOverrides:
         inputs = tm.ok(u.Infra.load_codegen_inputs(tmp_path))
         overrides = inputs.spec.layout.project_overrides
         tm.that(set(overrides), eq={*baseline, "example-project"})
+
+    @staticmethod
+    def test_a_layer_change_reaches_the_next_load_of_the_same_repository(
+        tmp_path: Path,
+    ) -> None:
+        """Equal layer bytes share one policy; new, broken or removed ones do not."""
+        u.Tests.initialize_git_repo(tmp_path)
+        packaged = tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec
+        tm.that(tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec is packaged, eq=True)
+        _, _, local = FlextInfraConfig.config_layer_paths_for_repository(
+            tmp_path,
+            filename=c.Infra.CODEGEN_CONFIG_FILENAME,
+        )
+        local.parent.mkdir()
+        limit = packaged.loc_cap.max_lines + 1
+        local.write_text(
+            f"Infra:\n  codegen:\n    loc_cap:\n      max_lines: {limit}\n",
+            encoding="utf-8",
+        )
+        changed = tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec
+        tm.that(changed.loc_cap.max_lines, eq=limit)
+        local.write_text(
+            "Infra:\n  codegen:\n    loc_cap:\n      max_lines: many\n",
+            encoding="utf-8",
+        )
+        for _attempt in range(2):
+            tm.fail(u.Infra.load_codegen_inputs(tmp_path), has="max_lines")
+        local.unlink()
+        tm.that(
+            tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec.loc_cap.max_lines,
+            eq=packaged.loc_cap.max_lines,
+        )
 
     @staticmethod
     def test_target_and_local_layers_use_explicit_repository_root(

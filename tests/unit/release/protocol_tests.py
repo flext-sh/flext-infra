@@ -16,7 +16,16 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tests import FlextInfraTestRunner, c, m, p, t, tm, u
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceSetupIntegration,
+    c,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -44,6 +53,16 @@ def _release_lane_workspace(
     else:
         workspace = tmp_path / template.name
         u.Tests.reflink_copy_tree(template, workspace)
+        # direnv authorizes one path, so the setup of the template does not
+        # cover its copy.
+        with u.Tests.env_vars_context(
+            env_vars={"MISE_TRUSTED_CONFIG_PATHS": str(workspace)}
+        ):
+            tm.ok(
+                FlextInfraWorkspaceSetupIntegration.authorize_environments(
+                    m.Infra.WorkspaceRequest(repository_root=workspace)
+                )
+            )
     u.Tests.commit_git_changes(workspace, "chore: seed release resolution inputs")
     local_origin = tmp_path / "remote"
     bare_origin = u.Tests.configure_local_origin(workspace, local_origin)
@@ -925,6 +944,32 @@ class TestsFlextInfraReleaseProtocol:
         """Release-lane phases: open the pull request and resume it idempotently."""
 
         @staticmethod
+        def test_release_rejects_unexpected_lock_and_gitlink_changes(
+            tmp_path: Path,
+        ) -> None:
+            """The candidate may carry only the expected root lock change."""
+            root = u.Tests.create_release_workspace(tmp_path)
+            lock = root / c.Infra.UV_LOCK_FILENAME
+            lock.write_bytes(b"expected root lock\n")
+            expected = lock.read_bytes()
+            u.Tests.commit_git_changes(root, "Record release fixture lock")
+            base = u.Tests.git_capture(root, "rev-parse", "HEAD").strip()
+            verify = u.Infra.verify_release_locks
+            tm.ok(verify(root, expected, base))
+
+            mise = root / c.Infra.MISE_LOCK_FILENAME
+            mise.write_text("unapproved lock change\n", encoding="utf-8")
+            tm.fail(verify(root, expected, base))
+            mise.unlink()
+
+            u.Tests.git_capture(
+                root, "update-index", "--add", "--cacheinfo", f"160000,{base},member"
+            )
+            tm.fail(verify(root, expected, base))
+            u.Tests.git_capture(root, "commit", "-m", "Record the unauthorized gitlink")
+            tm.fail(u.Infra.verify_release_committed_paths(root, base), has="gitlinks")
+
+        @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow
         def test_apply_opens_the_release_pull_request(
             tmp_path: Path,
@@ -1054,11 +1099,11 @@ class TestsFlextInfraReleaseProtocol:
                 tm.that(
                     recorded,
                     has=(
-                        f"pr create --base {integration} "
-                        f"--head {c.Infra.RELEASE_BRANCH}"
+                        "api --method POST repos/{owner}/{repo}/pulls "
+                        f"-f base={integration} -f head={c.Infra.RELEASE_BRANCH}"
                     ),
                 )
-                tm.that(recorded, has="--title chore(release): v0.1.0")
+                tm.that(recorded, has="-f title=chore(release): v0.1.0")
 
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow

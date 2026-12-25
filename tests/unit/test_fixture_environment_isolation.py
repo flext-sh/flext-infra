@@ -66,3 +66,30 @@ class TestsFlextInfraFixtureEnvironmentIsolation:
         tm.ok(u.Tests.create_python_environment(first))
         tm.that(tm.ok(probe(second, locate)), eq=owners[1])
         tm.that(Path(owners[0]).is_file(), eq=True)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_only_the_bound_closure_provides_a_checkout_executable(
+        tmp_path: Path,
+        session_runtime: p.Tests.SessionRuntime,
+    ) -> None:
+        """A tool linked from any other closure is a conflict, never accepted."""
+        root = u.Tests.create_lazy_init_workspace(tmp_path / "case")[0]
+        tm.ok(u.Tests.provision_scan_workspace(root, session_runtime=session_runtime))
+        u.Tests.provision_checkout(root)
+        tool = u.Infra.runtime_python(root).with_name(c.Infra.PYTEST)
+        bound = tool.readlink()
+        foreign = tmp_path / bound.parents[2].name / "other"
+        (foreign / "lib" / "python3" / "site-packages").mkdir(parents=True)
+        (foreign / tool.parent.name).mkdir()
+        (foreign / tool.parent.name / tool.name).write_bytes(bound.read_bytes())
+        for target in (foreign / tool.parent.name / tool.name, Path("/bin/sh")):
+            tool.unlink()
+            tool.symlink_to(target)
+            with FlextInfraTestRunner.nodes.raises(
+                FileExistsError, match="conflicts with provisioned executable"
+            ):
+                u.Tests.provision_checkout(root)
+        tool.unlink()
+        tool.symlink_to(bound)
+        u.Tests.provision_checkout(root)

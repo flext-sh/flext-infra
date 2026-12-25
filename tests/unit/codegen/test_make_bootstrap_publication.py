@@ -359,6 +359,4 @@ class TestsMakeBootstrapPublication:
         tm.ok((root / c.Infra.MAKEFILE_FILENAME).is_file())
 
 
-__all__: list[str] = [
-    "TestsMakeBootstrapPublication",
-]
+__all__: list[str] = ["TestsMakeBootstrapPublication"]

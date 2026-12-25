@@ -145,42 +145,72 @@ class TestsFlextInfraLiteralEnums:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    @FlextInfraTestRunner.nodes.mark.parametrize("case", ["shadowed", "ambiguous"])
-    def test_competing_enum_bindings_fail_before_publication(
+    def test_field_named_after_its_enum_elects_the_member(
         constants_workspace: tuple[Path, Path],
-        case: str,
     ) -> None:
-        """A singleton annotation never selects an arbitrary member or facade."""
+        """Of two enums with one value, only the field's own name elects one."""
         root, package = constants_workspace
-        owner = package / c.Infra.CONSTANTS_PY
         consumer = package / "consumer.py"
-        extra = (
-            "    class Other(StrEnum):\n        ALPHA = 'alpha'\n"
-            if case == "ambiguous"
-            else ""
+        header = f"from typing import Literal\nfrom {package.name} import c\n"
+        fields = (
+            "class Consumer:\n    kind: Literal[{0}]\n    label: Literal['alpha']\n"
         )
-        shadow = "    c = str\n" if case == "shadowed" else ""
         sources = {
-            owner: (
+            package / c.Infra.CONSTANTS_PY: (
                 "from enum import StrEnum\n"
                 "class Values:\n"
                 "    class Kind(StrEnum):\n"
                 "        ALPHA = 'alpha'\n"
-                f"{extra}"
+                "    class Other(StrEnum):\n"
+                "        ALPHA = 'alpha'\n"
+                "c = Values\n"
+                "__all__ = ['c']\n"
+            ),
+            package / c.Infra.INIT_PY: "from .constants import c\n__all__ = ['c']\n",
+            consumer: header + fields.format("'alpha'"),
+        }
+        for path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(path, content))
+        kept: list[p.Infra.AmbiguousLiteral] = []
+        with infra.rope_workspace(root) as workspace:
+            workspace.ambiguous_literal_recorder = kept.extend
+            edits = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
+                    rope_workspace=workspace,
+                    sources=sources,
+                )
+            )
+        tm.that(
+            {edit.file_path: edit.updated_source for edit in edits}[consumer],
+            eq=header + fields.format("c.Kind.ALPHA"),
+        )
+        tm.that([(item.path, item.line) for item in kept], eq=[(consumer, 5)])
+        tm.that(set(kept[0].candidates), eq={"c.Kind.ALPHA", "c.Other.ALPHA"})
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_shadowed_enum_facade_fails_before_publication(
+        constants_workspace: tuple[Path, Path],
+    ) -> None:
+        """A singleton annotation never binds a shadowed facade."""
+        root, package = constants_workspace
+        consumer = package / "consumer.py"
+        sources = {
+            package / c.Infra.CONSTANTS_PY: (
+                "from enum import StrEnum\n"
+                "class Values:\n"
+                "    class Kind(StrEnum):\n"
+                "        ALPHA = 'alpha'\n"
                 "c = Values\n"
             ),
             consumer: (
                 "from typing import Literal\n"
                 "class Consumer:\n"
-                f"{shadow}"
+                "    c = str\n"
                 "    kind: Literal['alpha']\n"
             ),
         }
-        message = (
-            "literal constant facade c is shadowed"
-            if case == "shadowed"
-            else "literal annotation has ambiguous enum owners"
-        )
         for path, content in sources.items():
             tm.ok(u.Cli.atomic_write_text_file(path, content))
         before = {path: path.read_bytes() for path in sources}
@@ -190,12 +220,9 @@ class TestsFlextInfraLiteralEnums:
                 rope_workspace=workspace,
                 sources=sources,
             )
-        tm.fail(planned, has=f"{message} in {consumer}")
+        tm.fail(planned, has=f"literal constant facade c is shadowed in {consumer}")
         tm.that(
             tm.not_none(planned.error_data)[c.Infra.MOD_FAILURE_MODULE_KEY],
             eq=str(consumer),
         )
-        if case == "ambiguous":
-            tm.that(planned.error, has="c.Kind")
-            tm.that(planned.error, has="c.Other")
         tm.that({path: path.read_bytes() for path in sources}, eq=before)

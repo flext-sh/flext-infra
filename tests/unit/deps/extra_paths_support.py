@@ -98,6 +98,4 @@ class TestsFlextInfraExtraPathsSupport:
         return root, dep_root
 
 
-__all__: list[str] = [
-    "TestsFlextInfraExtraPathsSupport",
-]
+__all__: list[str] = ["TestsFlextInfraExtraPathsSupport"]

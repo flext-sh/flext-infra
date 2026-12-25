@@ -38,7 +38,7 @@ class FlextInfraProtocolsConfigTemplates:
         def runtime_environment_token(self) -> t.NonEmptyStr | None:
             """Structural member projected from the owning model.
 
-            Declared generation token replaced by the topology-owned environment
+            Declared generation token replaced by the repository's own environment
             path, relative to the opened workspace folder.
             """
             ...
@@ -310,19 +310,6 @@ class FlextInfraProtocolsConfigTemplates:
         @property
         def path(self) -> t.Infra.DocumentPath:
             """Repository-relative file path."""
-            ...
-
-    @runtime_checkable
-    class GitignoreRenderContext(
-        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def gitignore_sections(
-            self,
-        ) -> tuple[FlextInfraProtocolsConfigScaffold.ScaffoldGitignoreSectionSpec, ...]:
-            """Applicable Git ignore sections."""
             ...
 
     @runtime_checkable

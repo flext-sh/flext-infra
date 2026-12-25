@@ -15,6 +15,7 @@ from flext_infra import c, m, p, r, t, u
 from flext_infra.codegen import FlextInfraStagedPackage
 from flext_infra.codemod import (
     FlextInfraApplyRenames,
+    FlextInfraCodemodAmbiguousLiterals,
     FlextInfraCodemodBatchApply,
     FlextInfraCodemodSemanticApply,
     FlextInfraModTextGateEngine,
@@ -23,12 +24,16 @@ from flext_infra.codemod.loop import (
     FlextInfraCodemodLoopPhaseAccessorRename,
     FlextInfraCodemodLoopPhaseCensusInline,
     FlextInfraCodemodLoopPhaseCliRuntimeMigration,
+    FlextInfraCodemodLoopPhaseDomainModules,
     FlextInfraCodemodLoopPhaseDuplicateApply,
     FlextInfraCodemodLoopPhaseFacadeComponents,
     FlextInfraCodemodLoopPhaseImportNormalization,
+)
+from flext_infra.codemod.loop.production_usage import (
     FlextInfraCodemodLoopPhaseProductionUsage,
 )
 from flext_infra.gates import FlextInfraGatesPyrefly
+from flext_infra.transformers import FlextInfraTransformersSemantic
 from flext_infra.validate import FlextInfraValidateFreshImport
 
 
@@ -137,8 +142,17 @@ class FlextInfraModHandlers:
                     "method_transfers": (selected.method_transfers),
                 }),
             )
-            if planned.failure:
-                return outcome.from_failure(planned)
+            if planned.failure or not planned.value:
+                # An empty plan already proves the fixed point of the live tree,
+                # so only the import half of the validator is still open.
+                verdict = (
+                    r[bool].from_failure(planned)
+                    if planned.failure
+                    else FlextInfraTransformersSemantic.require_acceptance(
+                        FlextInfraModHandlers._accept_fresh_imports(root, root)
+                    )
+                )
+                return verdict.flat_map(lambda _: outcome.ok(value=True))
             staged = FlextInfraStagedPackage.plan_sources(
                 candidate.workspace,
                 {edit.file_path: edit.updated_source for edit in planned.value},
@@ -219,20 +233,20 @@ class FlextInfraModHandlers:
             return outcome.from_failure(planned)
         if planned.value:
             return outcome.fail("selected semantic candidate is not a fixed point")
-        return (
-            FlextInfraValidateFreshImport(
-                repository_root=root,
-                runtime_root=u.Infra.runtime_owner_root(reports_root).unwrap(),
-            )
-            .build_report(repository_roots=(root,))
-            .flat_map(
-                lambda report: (
-                    outcome.ok(value=True)
-                    if report.passed
-                    else outcome.fail("\n".join((report.summary, *report.violations)))
-                )
-            )
-        )
+        return FlextInfraModHandlers._accept_fresh_imports(root, reports_root)
+
+    @staticmethod
+    def _accept_fresh_imports(root: Path, reports_root: Path) -> p.Result[bool]:
+        """Import the public names of the repository's packages in fresh processes.
+
+        Returns:
+            The acceptance of the fresh-import gate, or its failure.
+
+        """
+        return FlextInfraValidateFreshImport(
+            repository_root=root,
+            runtime_root=u.Infra.runtime_owner_root(reports_root).unwrap(),
+        ).accept((root,))
 
     @staticmethod
     def _semantic_decisions_request(
@@ -395,6 +409,7 @@ class FlextInfraModHandlers:
                 FlextInfraCodemodLoopPhaseProductionUsage, consumer_roots
             ),
             "import-normalization": FlextInfraCodemodLoopPhaseImportNormalization,
+            "domain-modules": FlextInfraCodemodLoopPhaseDomainModules,
             "facade-components": FlextInfraCodemodLoopPhaseFacadeComponents,
             "duplicate-apply": FlextInfraCodemodLoopPhaseDuplicateApply,
             "census-inline": FlextInfraCodemodLoopPhaseCensusInline,
@@ -421,61 +436,37 @@ class FlextInfraModHandlers:
 
         """
         outcome = r[t.Cli.ResultValue]
-        planned = plan()
-        if planned.failure:
-            return outcome.from_failure(planned)
-        if not planned.value:
-            return outcome.ok(value=True)
-        if not convergence.apply:
-            return outcome.fail(
-                f"mod: selected {owner} proposes {len(planned.value)} file change(s)"
+        options = m.Infra.SemanticPublicationOptions(inputs=catalogue_inputs)
+        passes = convergence.max_passes if convergence.apply else 0
+        while True:
+            planned = plan()
+            if planned.failure:
+                return outcome.from_failure(planned)
+            if not planned.value:
+                return outcome.ok(value=True)
+            if passes:
+                # Planning left its candidate bound to this session. Once the
+                # files are on disk those plans are no longer a preview: the
+                # next pass must read the published bytes, not the replaced ones.
+                rope.release_candidate()
+            changes = FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+                planned.value,
+                repository_root=rope.repository_root,
+                options=options,
+                publish=passes > 0,
             )
-        remaining = FlextInfraModHandlers._publish_until_stable(
-            rope, plan, planned.value, convergence, catalogue_inputs
-        )
-        if remaining.failure:
-            return outcome.from_failure(remaining)
-        if remaining.value:
-            return outcome.fail(
-                f"mod: selected {owner} retains {remaining.value} file change(s)"
-            )
-        return outcome.ok(value=True)
-
-    @staticmethod
-    def _publish_until_stable(
-        rope: p.Infra.RopeWorkspaceDsl,
-        plan: Callable[[], p.Result[tuple[p.Infra.CodegenFilePlan, ...]]],
-        planned: tuple[p.Infra.CodegenFilePlan, ...],
-        convergence: p.Infra.ModConvergenceRequest,
-        catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
-    ) -> p.Result[int]:
-        """Publish one plan and replan until it converges or the passes end.
-
-        Returns:
-            The number of file changes the last pass still plans.
-
-        """
-        outcome = r[int]
-        for _ in range(convergence.max_passes):
-            published = u.Infra.publish_codegen_plans(
-                rope.repository_root,
-                tuple(
-                    file.model_copy(
-                        update={"inputs": (*file.inputs, *catalogue_inputs)}
-                    )
-                    for file in planned
-                ),
-            )
-            if published.failure:
-                return outcome.from_failure(published)
+            if changes.failure:
+                return outcome.from_failure(changes)
+            if not changes.value:
+                return outcome.ok(value=True)
+            if not passes:
+                action = "retains" if convergence.apply else "proposes"
+                return outcome.fail(
+                    f"mod: selected {owner} {action} {len(changes.value)} "
+                    f"file change(s) including {changes.value[0]}"
+                )
+            passes -= 1
             rope.refresh()
-            replanned = plan()
-            if replanned.failure:
-                return outcome.from_failure(replanned)
-            if not replanned.value:
-                return outcome.ok(value=0)
-            planned = replanned.value
-        return outcome.ok(value=len(planned))
 
     @staticmethod
     def _focused_callback(
@@ -642,9 +633,9 @@ class FlextInfraModHandlers:
                 FlextInfraModHandlers._run_declared_owner,
                 context,
                 request,
-                owner,
-                campaigns.rewire_directory,
+                (owner, campaigns.rewire_directory),
                 tuple(catalogue_inputs),
+                progress,
             )
         )
 
@@ -652,9 +643,9 @@ class FlextInfraModHandlers:
     def _run_declared_owner(
         context: p.Infra.ModExecutionContext,
         request: p.Infra.ModCommand,
-        owner: p.Infra.ModOwnerSpec,
-        rewire_directory: Path,
+        elected: tuple[p.Infra.ModOwnerSpec, Path],
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
+        progress: p.Infra.ModProgress,
     ) -> p.Result[t.Cli.ResultValue]:
         """Run the elected semantic phase or callback in its Rope workspace.
 
@@ -662,20 +653,25 @@ class FlextInfraModHandlers:
             The selected owner's result.
 
         """
+        owner, rewire_directory = elected
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
         structural_root = u.Infra.import_project_roots(root)[0].resolve()
         with context.rope_workspace(root, structural_root) as rope:
             if owner.kind == "semantic":
-                return FlextInfraModHandlers._focused_semantic(
-                    rope=rope,
-                    convergence=m.Infra.ModConvergenceRequest(
-                        apply=request.apply,
-                    ),
-                    catalogue_inputs=catalogue_inputs,
-                    phase=(
-                        c.Infra.SemanticCutoverPhase(owner.phase)
-                        if owner.phase is not None
-                        else None
+                return FlextInfraCodemodAmbiguousLiterals(root, progress).run(
+                    rope,
+                    partial(
+                        FlextInfraModHandlers._focused_semantic,
+                        rope=rope,
+                        convergence=m.Infra.ModConvergenceRequest(
+                            apply=request.apply,
+                        ),
+                        catalogue_inputs=catalogue_inputs,
+                        phase=(
+                            c.Infra.SemanticCutoverPhase(owner.phase)
+                            if owner.phase is not None
+                            else None
+                        ),
                     ),
                 )
             if owner.callback is None:

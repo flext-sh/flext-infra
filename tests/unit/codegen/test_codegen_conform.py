@@ -17,7 +17,6 @@ from tests import (
     FlextInfraCodegenMiseToolchainProof,
     FlextInfraDocGenerator,
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     c,
     config,
     e,
@@ -727,7 +726,7 @@ class TestsFlextInfraCodegenConform:
             in u.Infra.discover_python_dirs(
                 root,
                 workspace_excluded_top_dirs=(
-                    FlextInfraWorkspaceDetector.analysis_excluded_top_dirs(
+                    u.Infra.analysis_excluded_top_dirs(
                         root,
                     ).unwrap()
                 ),
@@ -810,7 +809,7 @@ class TestsFlextInfraCodegenConform:
             tm.ok(u.Cli.atomic_write_text_file(root / relative, content))
         u.Tests.commit_git_changes(root, "Seed manifest-less tree")
 
-        derived = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        derived = tm.ok(u.Infra.load_workspace_spec(root))
         tm.that(derived.repository.name, eq=repository.name)
         tm.that(derived.repository.distribution, eq=repository.distribution)
         tm.that(derived.repository.url, eq=repository.url)
@@ -1160,8 +1159,10 @@ class TestsFlextInfraCodegenBootstrap:
             ),
         )
         plan = tm.ok(planner.check_managed(request)).plan
-        editor_settings = u.Cli.JSON_MAPPING_ADAPTER.validate_json(
-            settings_path.read_text(encoding=c.DEFAULT_ENCODING),
+        editor_settings = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(
+                settings_path.read_text(encoding=c.DEFAULT_ENCODING)
+            )
         )
         TestsFlextInfraCodegenBootstrap._assert_editor_settings(
             settings_path,
@@ -1202,10 +1203,10 @@ class TestsFlextInfraCodegenBootstrap:
             has=f"MAKE_PROFILE := {c.Infra.MakeProfile.STANDALONE.value}",
         )
         tm.that(plan.request.root, eq=root.resolve())
-        manifest = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        manifest = tm.ok(u.Infra.load_workspace_spec(root))
         tm.that(manifest.name, eq=name)
-        # Beads belongs to ai-hub (operator order 2026-12-17): a new project
-        # carries no generated ledger identity nor route.
+        # Beads belongs to the environment that enables it (operator order
+        # 2026-12-17): a new project carries no generated ledger identity nor route.
         tm.fail((root / "config" / "beads.yaml").exists())
         tm.fail((root / c.Infra.BEADS_DIRNAME).exists())
         tm.ok((root / c.PYPROJECT_FILENAME).is_file())

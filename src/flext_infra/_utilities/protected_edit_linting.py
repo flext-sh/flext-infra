@@ -13,7 +13,6 @@ import hashlib
 import json
 import operator
 import os
-import re
 import sys
 from collections import Counter
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
@@ -26,6 +25,7 @@ from flext_cli import FlextCliSettings, u
 from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
+    FlextInfraUtilitiesCodegenFilePlan,
     FlextInfraUtilitiesDiscovery,
     FlextInfraUtilitiesLintRecipes,
     FlextInfraUtilitiesProcess,
@@ -81,7 +81,13 @@ class FlextInfraUtilitiesProtectedEditLinting:
             FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
         except FlextInfraUtilitiesRopeRuntime.rope_syntax_errors() as syntax_error:
             raise SyntaxError(str(syntax_error)) from None
-        if before_source is not None:
+        if before_source is not None and not (
+            path.name == c.Infra.INIT_PY
+            and source.startswith(c.Infra.AUTOGEN_MARKER)
+            and not FlextInfraUtilitiesCodegenFilePlan.codegen_initializer_is_authored(
+                before_source.encode(c.DEFAULT_ENCODING)
+            )
+        ):
             return cls._normalize_edited_source(
                 path, source, before_source, settings=arguments
             ).flat_map(
@@ -182,10 +188,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
             )
         )
         return formatted.flat_map(
-            lambda text: cls._wrap_long_annotations(path, text, settings=arguments)
-        ).flat_map(
-            lambda wrapped: cls._checked_width_repair(
-                path, wrapped[0], original, settings=arguments
+            lambda formatted: cls._checked_width_repair(
+                path, formatted, original, settings=arguments
             )
         )
 
@@ -326,8 +330,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
         """Normalize Python destinations once; pass every other plan through.
 
         Check and publication share this view, so they never disagree. A plan
-        over existing bytes repairs only the findings its change introduced
-        (``normalize_source``); a new file receives the declared full repair.
+        over authored bytes repairs only findings its change introduced.
+        New files and generator-owned initializers receive full repair.
 
         Returns:
             The file changes with normalized Python bytes, or the first failure.
@@ -692,17 +696,15 @@ class FlextInfraUtilitiesProtectedEditLinting:
         if not rows:
             return r[tuple[str, bool]].ok((source, True))
         lines = source.splitlines(keepends=True)
+        tree = ast.parse(source)
         wrapped = False
         for row in rows:
-            match = re.fullmatch(
-                r"([ \t]+)(\w+): ([\w.\[\], |]+?)(,?)\n", lines[row - 1]
+            replacement = FlextInfraUtilitiesLintRecipes.line_wrap_annotation(
+                lines[row - 1], row, tree
             )
-            if match is None:
+            if replacement is None:
                 continue
-            indent, name, annotation, comma = match.groups()
-            lines[row - 1] = (
-                f"{indent}{name}: (\n{indent}    {annotation}\n{indent}){comma}\n"
-            )
+            lines[row - 1] = replacement
             wrapped = True
         if not wrapped:
             return r[tuple[str, bool]].ok((source, False))

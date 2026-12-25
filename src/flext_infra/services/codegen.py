@@ -7,12 +7,17 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from contextlib import ExitStack
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_cli import FlextCli
 
 from flext_infra import c, config, e, h, m, p, r, settings, t, u
 from flext_infra.codegen import FlextInfraCodegenConform
-from flext_infra.workspace import FlextInfraWorkspaceDetector
+from flext_infra.services import FlextInfraCliModProgress
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 class FlextInfraCodegenHandlers:
@@ -65,11 +70,13 @@ class FlextInfraCodegenHandlers:
 
     @h.handler(command=m.Infra.CodegenGenerateRequest)
     def codegen_generate(
-        self: p.Infra.CodegenExecutionContext,
+        self: p.Infra.CodegenService,
         request: p.Infra.CodegenGenerateRequest,
     ) -> p.Result[p.Infra.CodegenResult]:
         """Generate projections only inside the declared workspace topology.
 
+        A complete generation first applies its codemod rules under the same
+        admission, so every projection reads the normalized sources.
         Missing files during admission return a failed Result with their cause.
         Collaborator binding, generation and cleanup exceptions propagate unchanged.
 
@@ -80,7 +87,7 @@ class FlextInfraCodegenHandlers:
         requested = request.root.expanduser().resolve()
         allow_unprovisioned = request.what in c.Infra.ALLOW_UNPROVISIONED_SURFACES
         admitted = u.Infra.runtime_owner_root(requested).flat_map(
-            lambda workspace_root: FlextInfraWorkspaceDetector.load_workspace_spec(
+            lambda workspace_root: u.Infra.load_workspace_spec(
                 workspace_root,
                 allow_unprovisioned_members=allow_unprovisioned,
             ).flat_map(
@@ -127,11 +134,47 @@ class FlextInfraCodegenHandlers:
                     exc,
                     result_type=r[p.Infra.CodegenResult],
                 )
+            normalized = FlextInfraCodegenHandlers._normalize_sources(
+                self, request, admitted.value
+            )
+            if normalized.failure:
+                return r[p.Infra.CodegenResult].from_failure(normalized)
             return FlextInfraCodegenConform.Generate.execute_request(
                 request,
                 execution_context=self,
                 repository_root=workspace_root,
             )
+
+    @staticmethod
+    def _normalize_sources(
+        service: p.Infra.CodegenService,
+        request: p.Infra.CodegenGenerateRequest,
+        selection: p.Infra.CodegenRootSelection,
+    ) -> p.Result[Sequence[t.Cli.ResultValue]]:
+        """Apply the generation codemod rules to each selected repository.
+
+        A partial surface writes only what it names, so it changes no source.
+
+        Returns:
+            The rule results in order, or the first failure.
+
+        """
+        roots: tuple[Path, ...] = ()
+        if request.what == c.Infra.CodegenConformSurface.ALL:
+            roots = (selection.requested_root,)
+            if (
+                request.scope == c.Infra.CodegenConformScope.ALL
+                and selection.requested_root == selection.workspace_root
+            ):
+                roots += selection.members
+        progress = FlextInfraCliModProgress()
+        return r[t.Cli.ResultValue].traverse(
+            [(root, rule) for root in roots for rule in c.Infra.GENERATION_RULE_IDS],
+            lambda item: service.mod(
+                m.Infra.ModCommand(repository_root=item[0], rule=item[1]),
+                progress,
+            ),
+        )
 
     @h.handler(command=m.Infra.CodegenConformRequest)
     def codegen_conform(

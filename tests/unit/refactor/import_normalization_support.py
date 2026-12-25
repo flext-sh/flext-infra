@@ -147,6 +147,4 @@ class TestsFlextInfraRefactorImportNormalizationSupport:
         return project, package
 
 
-__all__: list[str] = [
-    "TestsFlextInfraRefactorImportNormalizationSupport",
-]
+__all__: list[str] = ["TestsFlextInfraRefactorImportNormalizationSupport"]

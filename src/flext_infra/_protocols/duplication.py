@@ -548,30 +548,6 @@ class FlextInfraProtocolsDuplication:
             """Budget verification status; absence never authorizes promotion."""
             ...
 
-    @runtime_checkable
-    class JscpdScan(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def exit_code(self) -> t.NonNegativeInt:
-            """Raw jscpd process exit code."""
-            ...
-
-        @property
-        def report(self) -> FlextInfraProtocolsDuplication.JscpdReport:
-            """Validated report from this exact scan."""
-            ...
-
-        @property
-        def stderr(self) -> str:
-            """Raw jscpd standard error."""
-            ...
-
-        @property
-        def stdout(self) -> str:
-            """Raw jscpd standard output."""
-            ...
-
 
 __all__: list[str] = [
     "FlextInfraProtocolsDuplication",

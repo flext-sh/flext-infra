@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from tests import FlextInfraTestRunner
 from tests.unit.codegen._utility_facade_projection import (
-    UtilityFacadeBehavior,
     UtilityFacadePlanning,
     UtilityFacadePublication,
 )
+from tests.unit.codegen._utility_facade_projection.behavior import UtilityFacadeBehavior
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

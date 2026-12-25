@@ -19,12 +19,7 @@ if TYPE_CHECKING:
     from flext_infra._models.codegen_render import FlextInfraModelsCodegenRender
     from flext_infra._models.codegen_toolchain import FlextInfraModelsCodegenToolchain
     from flext_infra._models.codemod import FlextInfraModelsCodemod
-    from flext_infra._models.deps import (
-        FlextInfraModelsDeps,
-        GitSourceRefFromField,
-        GitSourceRefToField,
-        GitSourceUrlPrefixField,
-    )
+    from flext_infra._models.deps import FlextInfraModelsDeps
     from flext_infra._models.deps_toml import FlextInfraModelsDepsToml
     from flext_infra._models.deps_tool_config import FlextInfraModelsDepsToolConfig
     from flext_infra._models.deps_tool_config_linters import (
@@ -66,9 +61,6 @@ if TYPE_CHECKING:
     )
     from flext_infra._models.refactor import FlextInfraModelsRefactor
     from flext_infra._models.refactor_migration import FlextInfraModelsRefactorMigration
-    from flext_infra._models.refactor_namespace_enforcer import (
-        FlextInfraModelsNamespaceEnforcer,
-    )
     from flext_infra._models.release import FlextInfraModelsRelease
     from flext_infra._models.rope import FlextInfraModelsRope
     from flext_infra._models.rope_move import FlextInfraModelsRopeMove
@@ -112,7 +104,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraModelsMiseToolchainBase": ".mise_toolchain_base",
     "FlextInfraModelsMiseToolchainRepair": ".mise_toolchain_repair",
     "FlextInfraModelsMixins": ".mixins",
-    "FlextInfraModelsNamespaceEnforcer": ".refactor_namespace_enforcer",
     "FlextInfraModelsProjectArtifacts": ".project_artifacts",
     "FlextInfraModelsProjectGitignore": ".project_gitignore",
     "FlextInfraModelsPromoted": ".promoted",
@@ -130,9 +121,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraModelsWorkspace": ".workspace",
     "FlextInfraModelsWorkspaceSnapshot": ".workspace_snapshot",
     "FlextInfraModelsWorktree": ".worktree",
-    "GitSourceRefFromField": ".deps",
-    "GitSourceRefToField": ".deps",
-    "GitSourceUrlPrefixField": ".deps",
 }
 __all__ = (
     "FlextInfraModelsBase",
@@ -163,7 +151,6 @@ __all__ = (
     "FlextInfraModelsMiseToolchainBase",
     "FlextInfraModelsMiseToolchainRepair",
     "FlextInfraModelsMixins",
-    "FlextInfraModelsNamespaceEnforcer",
     "FlextInfraModelsProjectArtifacts",
     "FlextInfraModelsProjectGitignore",
     "FlextInfraModelsPromoted",
@@ -181,9 +168,6 @@ __all__ = (
     "FlextInfraModelsWorkspace",
     "FlextInfraModelsWorkspaceSnapshot",
     "FlextInfraModelsWorktree",
-    "GitSourceRefFromField",
-    "GitSourceRefToField",
-    "GitSourceUrlPrefixField",
 )
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

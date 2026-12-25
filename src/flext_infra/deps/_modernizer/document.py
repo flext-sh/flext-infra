@@ -10,7 +10,7 @@ from collections.abc import MutableSequence, Sequence
 from typing import TYPE_CHECKING, Annotated
 
 from flext_infra import FlextInfraProjectSelectionServiceBase, c, config, m, p, r, t, u
-from flext_infra._models import (
+from flext_infra._models.deps import (
     GitSourceRefFromField,
     GitSourceRefToField,
     GitSourceUrlPrefixField,

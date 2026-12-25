@@ -576,7 +576,7 @@ class TestsFlextInfraPytestRunner:
         in-flight item completes, so a run surfaces at most one failure per
         worker and never executes the rest of the selection.
         """
-        u.Tests.PytestRunner.declare_parallel_project(cached_runner_project)
+        u.Tests.PytestRunner.declare_worker_ceiling(cached_runner_project, 2)
         cache = config.Infra.codegen.make.testmon_cache
         (
             cached_runner_project / cache.target_directory / "test_failures.py"
@@ -922,7 +922,9 @@ class TestsFlextInfraPytestRunner:
             / config.Infra.codegen.make.testmon_cache.database_filename,
         )
         tm.ok(database.is_file())
-        tm.that({context.deadline_monotonic for context in parsed}, eq={None})
+        for context in parsed:
+            tm.that(context.target_selection, eq=(str(declared),))
+            tm.that(context.deadline_monotonic, none=False)
         (file_report,) = (path.parent for path in contexts)
         tm.that(
             (file_report / "summary.txt").read_text(),
@@ -941,9 +943,11 @@ class TestsFlextInfraPytestRunner:
             any("not-a-node" in node_id for node_id in manifest.node_ids),
             eq=False,
         )
+        # The suite collects in xdist workers, whose stdout is the controller's
+        # message channel: only what a worker writes to stderr reaches the log.
         tm.that(
             (file_report / "pytest.log").read_text(),
-            has=["diagnostic::not-a-node", "stderr::not-a-node"],
+            has="stderr::not-a-node",
         )
 
     @staticmethod

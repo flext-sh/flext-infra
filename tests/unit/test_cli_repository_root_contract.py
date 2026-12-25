@@ -10,7 +10,6 @@ from pathlib import Path
 
 from tests import (
     FlextInfraCli,
-    FlextInfraCliRouteService,
     FlextInfraCodegenConform,
     FlextInfraTestRunner,
     c,
@@ -114,7 +113,7 @@ class TestsFlextInfraCliRepositoryRootContract:
         """Match each generated recipe to its public route's scope field."""
         route = next(
             route
-            for route in FlextInfraCliRouteService.route_table_for(group)
+            for route in FlextInfraCli.route_table_for(group)
             if route.name == command
         )
         field_names = tuple(route.resolved_model_cls.model_fields)
@@ -180,7 +179,7 @@ class TestsFlextInfraCliRepositoryRootContract:
         """Keep direct CLI contracts after Make retires their former recipes."""
         route = next(
             route
-            for route in FlextInfraCliRouteService.route_table_for(group)
+            for route in FlextInfraCli.route_table_for(group)
             if route.name == command
         )
         field_names = tuple(route.resolved_model_cls.model_fields)

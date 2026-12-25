@@ -108,6 +108,4 @@ class TestsFlextInfraDeclarationRelocationSupport:
         return root, sources
 
 
-__all__: list[str] = [
-    "TestsFlextInfraDeclarationRelocationSupport",
-]
+__all__: list[str] = ["TestsFlextInfraDeclarationRelocationSupport"]

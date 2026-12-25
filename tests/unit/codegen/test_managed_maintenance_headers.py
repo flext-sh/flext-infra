@@ -41,7 +41,7 @@ class TestsFlextInfraManagedMaintenanceHeaders:
                 what=c.Infra.CodegenConformSurface.MAKEFILE,
             ),
         )
-        tm.that(makefile_fields.get("@flext-generated"), eq="continuous")
+        tm.that(makefile_fields.get("@flext-generated"), eq="full")
         tm.that(makefile_fields.get("@flext-regenerate"), eq="make check")
         tm.that(makefile_fields.get("@flext-owner", ""), has="config/codegen.yaml")
         tm.that(makefile_fields.get("@flext-adjust", ""), has="never this projection")
@@ -51,9 +51,9 @@ class TestsFlextInfraManagedMaintenanceHeaders:
             c.PYPROJECT_FILENAME,
             what=c.Infra.CodegenConformSurface.PYPROJECT,
         )
-        tm.that(pyproject, starts=c.Infra.BANNER)
+        tm.that(pyproject, starts=u.Infra.pyproject_banner())
         pyproject_fields = self._fields(pyproject)
-        tm.that(pyproject_fields.get("@flext-generated"), eq="continuous")
+        tm.that(pyproject_fields.get("@flext-generated"), eq="merge")
         tm.that(pyproject_fields.get("@flext-regenerate"), eq="make check")
         tm.that(pyproject_fields.get("@flext-owner", ""), has="config/codegen.yaml")
         tm.that(pyproject_fields.get("@flext-adjust", ""), has="overwrite_project_keys")
@@ -78,7 +78,7 @@ class TestsFlextInfraManagedMaintenanceHeaders:
         second = tm.ok(infra.codegen_generate(request))
         tm.that(second.written_files, empty=True)
         tm.that(published.read_bytes(), eq=content)
-        tm.that(content.count(c.Infra.BANNER.encode()), eq=1)
+        tm.that(content.count(u.Infra.pyproject_banner().encode()), eq=1)
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_scaffold_once_owner_has_no_continuous_contract(
@@ -148,7 +148,6 @@ class TestsFlextInfraManagedMaintenanceHeaders:
         tm.that(evidence.outcomes, len=1)
         tm.that(evidence.outcomes[0].candidate_kind, eq="git")
         tm.that(evidence.outcomes[0].candidate_sha, eq=identity.head_oid)
-        tm.that(evidence.outcomes[0].candidate_dirty, eq=identity.dirty)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

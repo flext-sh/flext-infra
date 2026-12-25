@@ -904,6 +904,4 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         )
 
 
-__all__: list[str] = [
-    "UtilityFacadePublication",
-]
+__all__: list[str] = ["UtilityFacadePublication"]

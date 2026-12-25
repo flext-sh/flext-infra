@@ -57,8 +57,8 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.external_model_owner import (
         FlextInfraUtilitiesSemanticCutoverExternalModelOwner,
     )
-    from flext_infra._utilities._semantic_cutover.facade_base_cst import (
-        FlextInfraUtilitiesSemanticCutoverFacadeBaseCst,
+    from flext_infra._utilities._semantic_cutover.facade_base_extension import (
+        FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension,
     )
     from flext_infra._utilities._semantic_cutover.facade_bases import (
         FlextInfraUtilitiesSemanticCutoverFacadeBases,
@@ -78,11 +78,11 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.helper_references import (
         FlextInfraUtilitiesSemanticHelperReferences,
     )
+    from flext_infra._utilities._semantic_cutover.literal_election import (
+        FlextInfraUtilitiesSemanticLiteralElection,
+    )
     from flext_infra._utilities._semantic_cutover.model_aliases import (
         FlextInfraUtilitiesSemanticModelAliases,
-    )
-    from flext_infra._utilities._semantic_cutover.model_envelopes import (
-        FlextInfraUtilitiesSemanticModelEnvelopes,
     )
     from flext_infra._utilities._semantic_cutover.model_field_contracts import (
         FlextInfraUtilitiesSemanticModelFieldContracts,
@@ -96,9 +96,6 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.nesting import (
         FlextInfraUtilitiesSemanticCutoverNesting,
     )
-    from flext_infra._utilities._semantic_cutover.nesting_cst import (
-        FlextInfraUtilitiesSemanticCutoverNestingCst,
-    )
     from flext_infra._utilities._semantic_cutover.nesting_module_aliases import (
         FlextInfraUtilitiesSemanticCutoverNestingModuleAliases,
     )
@@ -108,6 +105,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.nesting_references import (
         FlextInfraUtilitiesSemanticCutoverNestingReferences,
     )
+    from flext_infra._utilities._semantic_cutover.nesting_regions import (
+        FlextInfraUtilitiesSemanticCutoverNestingRegions,
+    )
     from flext_infra._utilities._semantic_cutover.nesting_types import (
         FlextInfraUtilitiesTypesSemanticNesting,
     )
@@ -116,9 +116,6 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities._semantic_cutover.own_mro import (
         FlextInfraUtilitiesSemanticCutoverOwnMro,
-    )
-    from flext_infra._utilities._semantic_cutover.private_import_cst import (
-        FlextInfraUtilitiesSemanticCutoverPrivateImportCst,
     )
     from flext_infra._utilities._semantic_cutover.test_helpers import (
         FlextInfraUtilitiesSemanticTestHelpers,
@@ -138,18 +135,17 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticCutoverClassScope": ".class_scope",
     "FlextInfraUtilitiesSemanticCutoverEdits": ".edits",
     "FlextInfraUtilitiesSemanticCutoverExternalModelOwner": ".external_model_owner",
-    "FlextInfraUtilitiesSemanticCutoverFacadeBaseCst": ".facade_base_cst",
+    "FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension": ".facade_base_extension",
     "FlextInfraUtilitiesSemanticCutoverFacadeBases": ".facade_bases",
     "FlextInfraUtilitiesSemanticCutoverFacadeOwners": ".facade_owners",
     "FlextInfraUtilitiesSemanticCutoverModelFields": ".model_fields",
     "FlextInfraUtilitiesSemanticCutoverModelFieldsBindings": ".model_fields_bindings",
     "FlextInfraUtilitiesSemanticCutoverNesting": ".nesting",
-    "FlextInfraUtilitiesSemanticCutoverNestingCst": ".nesting_cst",
     "FlextInfraUtilitiesSemanticCutoverNestingModuleAliases": ".nesting_module_aliases",
     "FlextInfraUtilitiesSemanticCutoverNestingOwner": ".nesting_owner",
     "FlextInfraUtilitiesSemanticCutoverNestingReferences": ".nesting_references",
+    "FlextInfraUtilitiesSemanticCutoverNestingRegions": ".nesting_regions",
     "FlextInfraUtilitiesSemanticCutoverOwnMro": ".own_mro",
-    "FlextInfraUtilitiesSemanticCutoverPrivateImportCst": ".private_import_cst",
     "FlextInfraUtilitiesSemanticDeclarationRelocation": ".declaration_relocation",
     "FlextInfraUtilitiesSemanticDeclarationRetirement": ".declaration_retirement",
     "FlextInfraUtilitiesSemanticDelegations": ".delegations",
@@ -157,8 +153,8 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticFamilyReferences": ".family_references",
     "FlextInfraUtilitiesSemanticFamilyTypeReferences": ".family_type_references",
     "FlextInfraUtilitiesSemanticHelperReferences": ".helper_references",
+    "FlextInfraUtilitiesSemanticLiteralElection": ".literal_election",
     "FlextInfraUtilitiesSemanticModelAliases": ".model_aliases",
-    "FlextInfraUtilitiesSemanticModelEnvelopes": ".model_envelopes",
     "FlextInfraUtilitiesSemanticModelFieldContracts": ".model_field_contracts",
     "FlextInfraUtilitiesSemanticOpaquePorts": ".opaque_ports",
     "FlextInfraUtilitiesSemanticTestHelpers": ".test_helpers",
@@ -177,18 +173,17 @@ __all__ = (
     "FlextInfraUtilitiesSemanticCutoverClassScope",
     "FlextInfraUtilitiesSemanticCutoverEdits",
     "FlextInfraUtilitiesSemanticCutoverExternalModelOwner",
-    "FlextInfraUtilitiesSemanticCutoverFacadeBaseCst",
+    "FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension",
     "FlextInfraUtilitiesSemanticCutoverFacadeBases",
     "FlextInfraUtilitiesSemanticCutoverFacadeOwners",
     "FlextInfraUtilitiesSemanticCutoverModelFields",
     "FlextInfraUtilitiesSemanticCutoverModelFieldsBindings",
     "FlextInfraUtilitiesSemanticCutoverNesting",
-    "FlextInfraUtilitiesSemanticCutoverNestingCst",
     "FlextInfraUtilitiesSemanticCutoverNestingModuleAliases",
     "FlextInfraUtilitiesSemanticCutoverNestingOwner",
     "FlextInfraUtilitiesSemanticCutoverNestingReferences",
+    "FlextInfraUtilitiesSemanticCutoverNestingRegions",
     "FlextInfraUtilitiesSemanticCutoverOwnMro",
-    "FlextInfraUtilitiesSemanticCutoverPrivateImportCst",
     "FlextInfraUtilitiesSemanticDeclarationRelocation",
     "FlextInfraUtilitiesSemanticDeclarationRetirement",
     "FlextInfraUtilitiesSemanticDelegations",
@@ -196,8 +191,8 @@ __all__ = (
     "FlextInfraUtilitiesSemanticFamilyReferences",
     "FlextInfraUtilitiesSemanticFamilyTypeReferences",
     "FlextInfraUtilitiesSemanticHelperReferences",
+    "FlextInfraUtilitiesSemanticLiteralElection",
     "FlextInfraUtilitiesSemanticModelAliases",
-    "FlextInfraUtilitiesSemanticModelEnvelopes",
     "FlextInfraUtilitiesSemanticModelFieldContracts",
     "FlextInfraUtilitiesSemanticOpaquePorts",
     "FlextInfraUtilitiesSemanticTestHelpers",

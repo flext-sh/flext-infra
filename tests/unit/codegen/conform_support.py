@@ -10,17 +10,7 @@ from difflib import unified_diff
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from tests import (
-    FlextInfraCodegenConform,
-    FlextInfraWorkspaceDetector,
-    c,
-    config,
-    infra,
-    m,
-    p,
-    tm,
-    u,
-)
+from tests import FlextInfraCodegenConform, c, config, infra, m, p, tm, u
 
 
 class TestsFlextInfraConformSupport:
@@ -71,7 +61,7 @@ class TestsFlextInfraConformSupport:
                 },
             ),
         )
-        return tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        return tm.ok(u.Infra.load_workspace_spec(root))
 
     @staticmethod
     def activation_checkout(tmp_path: Path, template: Path) -> Path:
@@ -394,6 +384,4 @@ class TestsFlextInfraConformSupport:
         return service, request
 
 
-__all__: list[str] = [
-    "TestsFlextInfraConformSupport",
-]
+__all__: list[str] = ["TestsFlextInfraConformSupport"]

@@ -103,6 +103,8 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
             (c.Infra.PROJECT, c.Infra.OPTIONAL_DEPENDENCIES),
             (c.Infra.DEPENDENCY_GROUPS,),
             (c.Infra.TOOL, "uv", "sources"),
+            (c.Infra.TOOL, c.Infra.POETRY, c.Infra.DEPENDENCIES),
+            (c.Infra.TOOL, c.Infra.POETRY, c.Infra.GROUP),
         ):
             value: object = native
             for segment in path:
@@ -294,12 +296,56 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
             One mapping validated by the shared TOML ingress.
 
         """
+        text = FlextInfraUtilitiesPyprojectDocument._manifest_text(
+            pyproject_path, source_project
+        )
+        if text is None:
+            return {}
+        # The parse is memoized by the live text, never by the path alone: a
+        # process that rewrites a manifest (gen, mod, a test) reads its new
+        # content on the next call instead of a stale parse.
+        return FlextInfraUtilitiesPyprojectDocument._parsed_pyproject_payload(text)
+
+    @classmethod
+    def pyproject_dependency_leaves(
+        cls,
+        pyproject_path: Path,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> t.JsonMapping:
+        """Return only the requirement leaves of a live ``pyproject.toml``.
+
+        A manifest may carry native TOML values JSON cannot represent, such as
+        a ``tool.uv.exclude-newer`` timestamp. A reader that asks which
+        distributions a project declares never sends them to the JSON boundary.
+
+        Returns:
+            The present requirement and source leaves; empty when absent.
+
+        """
+        text = cls._manifest_text(pyproject_path, source_project)
+        if text is None:
+            return {}
+        return cls._dependency_source_payload(
+            u.Cli.toml_read_document(pyproject_path, source=text).unwrap()
+        )
+
+    @staticmethod
+    def _manifest_text(
+        pyproject_path: Path, source_project: p.Infra.RopeProject | None
+    ) -> str | None:
+        """Read one live manifest with its managed merge conflicts resolved.
+
+        Returns:
+            The recovered text, or ``None`` when the manifest is absent.
+
+        """
         if not (
             pyproject_path.is_file()
             if source_project is None
             else source_project.source_query(pyproject_path, "isfile")
         ):
-            return {}
+            return None
         live = (
             FlextInfraUtilitiesPyprojectDocument.live_pyproject_text(pyproject_path)
             if source_project is None
@@ -307,15 +353,11 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                 source_project.source_text(pyproject_path)
             )
         )
-        text = live.map_error(
+        return live.map_error(
             lambda error: (
                 f"failed to read pyproject payload at {pyproject_path}: {error}"
             ),
         ).unwrap()
-        # The parse is memoized by the live text, never by the path alone: a
-        # process that rewrites a manifest (gen, mod, a test) reads its new
-        # content on the next call instead of a stale parse.
-        return FlextInfraUtilitiesPyprojectDocument._parsed_pyproject_payload(text)
 
     @staticmethod
     @cache
@@ -329,19 +371,6 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
 
         """
         return u.Cli.toml_mapping_from_text_result(text).unwrap()
-
-    @staticmethod
-    def normalized_toml_payload(document: t.Cli.TomlDocument) -> t.JsonMapping:
-        """Return the shared TOML ingress's validated document mapping.
-
-        Returns:
-            One mapping validated by the shared TOML ingress.
-
-        """
-        payload = u.Cli.toml_as_mapping(document)
-        if not payload:
-            return {}
-        return payload
 
     @staticmethod
     def tool_flext_meta(project_root: Path) -> t.JsonMapping:

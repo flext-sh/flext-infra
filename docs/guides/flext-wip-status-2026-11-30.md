@@ -872,12 +872,12 @@ receipt][v18-sonar-analyses] identifies analysis
 for `c33f9b697c11899cb213fa6ae5e6e24b59994fce`. The [public new-code security
 query][v18-sonar-issues] reports four OPEN findings:
 
-| Finding                | Rule                   | Source at `c33f9b69`                               |
-| ---------------------- | ---------------------- | -------------------------------------------------- |
-| `AaHDJM8o__TgKab75PGM` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 4  |
-| `AaHDJM8o__TgKab75PGN` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 10 |
-| `AaHDJM8o__TgKab75PGO` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 30 |
-| `AaFW-IYcx7x0cPygmn5y` | `pythonsecurity:S8707` | [`clock.py:467`, `os.link`][v18-profile-link]      |
+| Finding                | Rule                   | Source at `c33f9b69`                          |
+| ---------------------- | ---------------------- | --------------------------------------------- |
+| `AaHDJM8o__TgKab75PGM` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 4      |
+| `AaHDJM8o__TgKab75PGN` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 10     |
+| `AaHDJM8o__TgKab75PGO` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 30     |
+| `AaFW-IYcx7x0cPygmn5y` | `pythonsecurity:S8707` | [`clock.py:467`, `os.link`][v18-profile-link] |
 
 Finding identity is verified. Attribution to the profiling delivery and
 exploitability remain **unverified**. Native CI success does not erase this
@@ -1209,7 +1209,7 @@ WIP remain **unverified**. No DONE or tracker closure is asserted.
 **Current continuation prompt — revision 1.6.**
 
 ```text
-Continue a entrega AI Hub/FLEXT pelo primeiro aceite ainda não comprovado.
+Continue a entrega consumidor A/FLEXT pelo primeiro aceite ainda não comprovado.
 Use somente o conector GitHub e o feedback do CI. Leia este checkpoint 1.6
 e a continuação Infra #3034. Revalide refs, HEADs, reviews e recibos.
 Não retome o prompt 1.5 abaixo como estado atual. Não reabra entregas
@@ -1234,7 +1234,7 @@ Não gere locks/projeções à mão nem crie gatilhos de manutenção.
 
 Integre o filho qualificado, depois o gitlink do pai em commit separado.
 Preserve as PRs pai 769/772 integradas e a ancestralidade comprovada
-de 773; preserve Core, CLI, Meltano, AIHub e todos os WIPs concorrentes.
+de 773; preserve Core, CLI, Meltano, consumidor A e todos os WIPs concorrentes.
 Registre item|command|directory|exit|decisive output|receipt/SHA|file:line.
 Beads/OpenViking/coordenação/code-review-graph/WIP local: unverified.
 Renove evidências a cada HEAD. Até o escopo integral comprovado, IN PROGRESS.
@@ -1471,7 +1471,7 @@ maintenance contract is inferred from the documentation request.
 | Core         | `17b82960084cabcdb94645978ddad1de8472237b` | [CI 46464152430/job142008111062][v15-core-ci]: 2,460 passed, 11 deselected/27.17 s; COMPLETE skipped; [Sonar 142008785064][v15-core-sonar] failed Reliability E.                                    |
 | CLI          | `b52336ac99880a6cf29ba85e129803a3380c7caa` | [CI 46465650675/job142013467970][v15-cli-ci]: 1,329 passed, 65 deselected/31.33 s; second test step selected zero; COMPLETE skipped; [Sonar 142013976369][v15-cli-sonar] failed Reliability E.      |
 | Meltano      | `01535310ace11a1cd9d9c51090afab667293ade6` | CI46336426094 remains green; [Docs 46336426004/job141577701809][meltano-docs] failed first at `make gen`: no target, exit 2, before the secondary missing upload.                                   |
-| AI Hub       | `4df8815e211e1a90410be503257e76784f2b40c9` | [CI 46594931824/job142465494364][v15-ai-ci]: 1,903 passed, 683 deselected/163.34 s and 16 policy cases/6.03 s; COMPLETE skipped; [Release 46594932094/job142472074840][v15-ai-release] failed Boot. |
+| Consumer A   | `4df8815e211e1a90410be503257e76784f2b40c9` | CI 46594931824/job142465494364: 1,903 passed, 683 deselected/163.34 s and 16 policy cases/6.03 s; COMPLETE skipped; Release 46594932094/job142472074840 failed Boot.                              |
 
 Parent `9b32938b` actually pins Infra
 `a6cafe0ad46d2886a13a9783b666ee1d0cff3384`, Core `17b82960`,
@@ -1482,7 +1482,7 @@ checkouts. The historical parent
 with Infra `86a6956e`. The newer small parent test population does not
 independently explain that historical cause.
 
-AI Hub's historical [46349311906/job141618898845][aihub-ci] on
+Consumer A's historical 46349311906/job141618898845 on
 `b1714282` retains the GNU Make resolution failure and 1 failed,
 228 passed, 674 deselected/23.32 s. The case with the same name passes at
 `4df8815e`, log 893; unchanged test semantics and causal attribution
@@ -1526,7 +1526,7 @@ of these differences remains unverified. Neither preserved ref is
 qualified for removal.
 
 The observed open-PR census was zero for parent/Core/CLI/Meltano.
-AI Hub [#2069][v15-ai-pr] remains open on `wip/aihub-3ohgm`,
+Consumer A #2069 remains open on its lane branch,
 HEAD `2ffd138391475b7d1580cc44e210407e47f45301`; preserve its work
 and re-read its current reviews and CI when that unit is reached.
 The parent also has a separate failed Dependabot root run 46561108705,
@@ -1550,14 +1550,14 @@ maintenance | existing contract/template read | Infra3256c552 | API success | ex
 release-template | existing CI/Release-plan read | PR2960 2daf41e4 | mixed | 2614passed/172.97s;bootstrap checksum failure;projection P1 open | 46602450904;46602450883 | release.yml.j2:80;PR review4750872092
 release-plan-new | existing Release-plan read | PR2960 eb201f00 | success | newer plan passed;does not erase prior failure or publish workflow | 46644417069 | PR2960 current checks
 supplier | existing native wheel/full tests | Rope1745c16c | 0 | 53contracts;3530passed56skipped269subtests | 46583849727/142424780699 | CI log:1019,8751
-fleet | refs/trees/PR/CI and member compares | FLEXT/AI Hub remote | API success | newer pins preserved;772/773 divergent | parent9b32938b;AIHub4df8815e | parent AGENTS.md:202-211
+fleet | refs/trees/PR/CI and member compares | FLEXT/consumer A remote | API success | newer pins preserved;772/773 divergent | parent9b32938b;ConsumerA4df8815e | parent AGENTS.md:202-211
 tracking | connector-only visibility | Beads/OpenViking/coordination/local WIP | unverified | no claim,update,closure or cleanup attested | unverified | AGENTS.md:302-308
 ```
 
 **Current continuation prompt — revision 1.5.**
 
 ```text
-Continue a entrega AI Hub/FLEXT autorizada pelo primeiro aceite não comprovado.
+Continue a entrega consumidor A/FLEXT autorizada pelo primeiro aceite não comprovado.
 Use somente o conector GitHub e feedback CI. Leia o checkpoint 1.5 deste
 documento e a continuação Infra #2960; revalide refs, HEADs, reviews e recibos.
 Não reabra #2948/#2949/#2950 nem recrie trabalhos já integrados.
@@ -1603,7 +1603,7 @@ em 1e37d935. A projeção Makefile ainda declara -raP: preserve o P3 e gere
 pelo escritor canônico, sem edição manual. Preserve a documentação
 permanente e comprove a operação sem instrumentação no SHA correspondente.
 
-Conclua esta unidade antes dos pais/membros/AI Hub. Pai #769 já integrado;
+Conclua esta unidade antes dos pais/membros/consumidor A. Pai #769 já integrado;
 #772/#773 fechadas mas refs/conteúdos divergentes exigem reconciliação.
 Não declare cleanup, reviews, Beads/OpenViking ou WIP local sem prova real.
 Atualize checkpoint/Markdown com recibos posteriores, sem apagar os antigos.
@@ -1670,7 +1670,7 @@ only**. This handoff was prepared through that route. No local shell, browser
 session, alternative runtime, manual lock generation, or generated-file repair
 is part of this documentation delivery.
 
-The canonical [13 laws][laws] and [session-preflight][preflight] were read through
+The canonical 13 laws and session-preflight were read through
 the connector. `session-preflight.md:59-72` permits separately authorized Git, PR
 and CI evidence when the selected tracker is unavailable, with closure left
 open. This permission does not prove tracker identity or waive runtime acceptance.
@@ -2047,27 +2047,26 @@ Repair the actual workflow/template/Make contract through its owners
 when that serial delivery is reached; no manual generated adaptation
 or completed Meltano delivery is claimed here.
 
-##### AI Hub #2001: integrated, newer integration still has a failing test
+##### Consumer A #2001: integrated, newer integration still has a failing test
 
-[AI Hub #2001][aihub-pr] is **closed and merged** into `dev` at
+Consumer A #2001 is **closed and merged** into `dev` at
 `7e740849f87dd54165f05b30d113ddba9f3bb7ac`, preserving head
 `5d89205bfa46c58a7b1c734d0714d66f290a3924`. The observed integration
 has since advanced to `b171428226bec459e070922ee945fac5d959c43e`.
 Do not report the old #2001 Pyrefly findings as the current verdict.
 
-[Current CI 46349311906 / job 141618898845][aihub-ci] passed setup
+Current CI 46349311906 / job 141618898845 passed setup
 and PRIMARY, then reported **1 failed / 228 passed / 674 deselected /
 23.32 s**, zero runtime warnings, exit 2. The failing case is:
 
 ```text
-tests/unit/test_aihub_dependency_provenance_policy.py
-::TestsAiHubDependencyProvenancePolicy
+<consumer dependency-provenance test module>
 ::test_make_runtime_excludes_flext_checkout_pythonpaths
 AssertionError: Makefile:124: *** Cannot resolve physical GNU Make executable: make. Stop.
 ```
 
 This is the observed failure, not an isolated environmental diagnosis.
-[Release 46349312013][aihub-release] also failed. Later lanes
+Release 46349312013 also failed. Later lanes
 PRs #2010/#2011/#2012 are mentioned in the preserved checkpoint but were
 not reconciled in this bounded handoff audit; their current state is
 **unverified**.
@@ -2102,7 +2101,7 @@ title `Wip/flext 5dbxq.1`, with no body returned. Its unique source intent
 and acceptance remain **unverified**. Preserve and reconcile the contributions;
 this census does not authorize dropping a ref or changing an auto-merge setting.
 
-AI Hub still has `dev@b171428226bec459e070922ee945fac5d959c43e` and
+Consumer A still has `dev@b171428226bec459e070922ee945fac5d959c43e` and
 zero open PRs in the observed census. This does not close its failed CI.
 The historical 31-member preservation capture belongs to
 `1ab11c229da7f207a96b35882d8ef38218e01a34`; it is not a current census.
@@ -2116,7 +2115,7 @@ present and fully ancestral to `9b7bba95`, respectively three and one
 commits behind, with no unique commits reported. No deletion is claimed.
 The 29 observed Rope branches are not all adjudicated for removal.
 Historical refs remain subject to their dependent locks and fork policy.
-Native `ai-hub wip` help/status/doctor/clean were not executed through this
+Native lane-tool help/status/doctor/clean were not executed through this
 connector. Local law identity, worktrees and unpublished WIP remain unverified.
 
 The authored handoff also needs native documentation convergence:
@@ -2205,7 +2204,7 @@ documentation and CI must continue to follow their existing owners.
 
 ```text
 item | command | directory | exit | decisive output | receipt/SHA | file:line
-authority | GitHub fetch canonical law/preflight | datacosmos-br/agents remote | API success | 13 laws read; connector evidence allowed; tracker closure open | b196c66c | commands/governance/session-preflight.md:59-72
+authority | GitHub fetch canonical law/preflight | governance catalog remote | API success | 13 laws read; connector evidence allowed; tracker closure open | b196c66c | commands/governance/session-preflight.md:59-72
 identity | GitHub refs/PR/compare/tree reads | flext-sh/flext-infra remote | API success | integration043a52a0; candidate0a345aa8;10ahead0behind5paths | #2948/043a52a0/0a345aa8 | AGENTS.md:121-126
 integration | make setup/check PRIMARY/tests via CI | Infra runner /043a52a0 | 2 | setup/PRIMARY green;facade timeout>2s;1failed885passed | 46352939432/141630352351 | tests/unit/codegen/test_facade_provider_removal.py:39
 diagnostic | make setup/check PRIMARY/tests via CI | Infra PR2948 previewc9ef8211 | 0 | 2655passed;oldRopedc.9;COMPLETE/FULLskipped | 46361958505/141658898679 | src/flext_infra/_utilities/_rope/source_bases_runtime.py:192-231
@@ -2222,7 +2221,7 @@ Copy the following prompt with the current PR and document links. Reconcile
 new remote facts before applying this snapshot.
 
 ```text
-Atue como Lead Architect da entrega AI Hub/FLEXT já autorizada.
+Atue como Lead Architect da entrega consumidor A/FLEXT já autorizada.
 
 Use exclusivamente o conector GitHub e o feedback do CI.
 Leia primeiro o Markdown docs/guides/flext-wip-status-2026-11-30.md
@@ -2274,7 +2273,7 @@ Preserve a contribuição já integrada da PR #2949 e qualifique seu aceite
 específico ainda sem recibo; não repita seu merge. Preserve também Rope
 PR #72 em bcf75a9c, pai #769 em 58ce3f1b, #772 em a9789a53 e
 #773 em 35d2e9d1. #772 e #773 tinham auto-merge ativo; reconcilie o
-conteúdo antes de integrar, sem presumir absorção. AI Hub dev b1714282
+conteúdo antes de integrar, sem presumir absorção. Consumidor A dev b1714282
 tem zero PRs abertas, mas CI vermelho por resolução de GNU Make.
 O pai falha na coleta por ModelMetaclass.model_fields. Preserve cada
 recibo distinto dos timeouts de init/family_flatten e seu SHA.
@@ -2315,8 +2314,6 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
 [parent-pr]: https://github.com/flext-sh/flext/pull/769
 [beads-pr]: https://github.com/flext-sh/flext-infra/pull/2949
-[laws]: https://github.com/datacosmos-br/agents/blob/b196c66c57cc4001fd0765448d27d1bff9d931eb/rules/law.md
-[preflight]: https://github.com/datacosmos-br/agents/blob/b196c66c57cc4001fd0765448d27d1bff9d931eb/commands/governance/session-preflight.md#L59
 [infra-integration]: https://github.com/flext-sh/flext-infra/commit/043a52a034b65986df7bfffee4ead26cee8b33a3
 [infra-compare]: https://github.com/flext-sh/flext-infra/compare/043a52a034b65986df7bfffee4ead26cee8b33a3...0a345aa88c47a5ac6d4850421203632cf188eeab
 [integration-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46352939432/job/141630352351
@@ -2344,9 +2341,6 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [meltano-pr]: https://github.com/flext-sh/flext-meltano/pull/210
 [meltano-ci]: https://github.com/flext-sh/flext-meltano/actions/runs/46336426094/job/141577701912
 [meltano-docs]: https://github.com/flext-sh/flext-meltano/actions/runs/46336426004/job/141577701809
-[aihub-pr]: https://github.com/datacosmos-br/ai-hub/pull/2001
-[aihub-ci]: https://github.com/datacosmos-br/ai-hub/actions/runs/46349311906/job/141618898845
-[aihub-release]: https://github.com/datacosmos-br/ai-hub/actions/runs/46349312013
 
 [current-integration]: https://github.com/flext-sh/flext-infra/commit/046fcaae035ede5bc03bd573db66a2223b338084
 [current-integration-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46419308271/job/141850020212
@@ -2393,12 +2387,9 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [v15-core-sonar]: https://github.com/flext-sh/flext-core/runs/142008785064
 [v15-cli-ci]: https://github.com/flext-sh/flext-cli/actions/runs/46465650675/job/142013467970
 [v15-cli-sonar]: https://github.com/flext-sh/flext-cli/runs/142013976369
-[v15-ai-ci]: https://github.com/datacosmos-br/ai-hub/actions/runs/46594931824/job/142465494364
-[v15-ai-release]: https://github.com/datacosmos-br/ai-hub/actions/runs/46594932094/job/142472074840
 [v15-parent769-compare]: https://github.com/flext-sh/flext/compare/33fc18f58dff9ea0318cda978a46764951b7846b...9b32938b9bffb449f82a3c7323d0794d44b03961
 [v15-parent772-compare]: https://github.com/flext-sh/flext/compare/a9789a53b9c8c0cebee1a8c711bac6bbb522f8bc...9b32938b9bffb449f82a3c7323d0794d44b03961
 [v15-parent773-compare]: https://github.com/flext-sh/flext/compare/35d2e9d13f3754457b4d7ff265957a796bb35dc8...9b32938b9bffb449f82a3c7323d0794d44b03961
-[v15-ai-pr]: https://github.com/datacosmos-br/ai-hub/pull/2069
 [v15-retirement]: https://github.com/flext-sh/flext-infra/commit/1e37d93593b472823458571919df6912ea82521d
 [v15-retirement-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46645382222/job/142635117249
 [v15-retirement-plan]: https://github.com/flext-sh/flext-infra/actions/runs/46645382192/job/142635116632

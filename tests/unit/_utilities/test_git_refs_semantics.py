@@ -24,8 +24,9 @@ class TestsFlextInfraGitRefsSemantics:
         request = m.Infra.GitPushRequest(repo_root=tmp_path, branch="fixture-publish")
         tm.that(
             tuple(request.model_dump()),
-            eq=("repo_root", "remote", "branch", "source"),
+            eq=("repo_root", "no_verify", "remote", "branch", "source"),
         )
+        tm.that(request.no_verify, eq=False)
         schema = m.Infra.GitPushRequest.model_json_schema()
         repo_schema = m.Infra.GitRepoRequest.model_json_schema()
         tm.that(

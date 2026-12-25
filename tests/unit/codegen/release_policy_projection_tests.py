@@ -54,11 +54,11 @@ class TestsFlextInfraReleasePolicyProjection:
                     filename="infra.yaml",
                 ),
             )
-            policy = tm.ok(
-                u.validate_value(
-                    m.Infra.ReleasePolicySpec,
+            policy = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(
                     u.Cli.json_walk_path(selected.values, ("Infra", "release")),
                 ),
+                m.Infra.ReleasePolicySpec,
             )
             line = tm.not_none(policy.maintenance_line)
         version = f"{line[0]}.{line[1]}.6"
@@ -153,6 +153,8 @@ class TestsFlextInfraReleasePolicyProjection:
                 [c.Infra.GIT, "checkout", "--detach"], m.Cli.RunRequest(cwd=standalone)
             ).map(lambda _: True)
         )
+        # A clone never inherits the fixture's local Git identity.
+        u.Tests.configure_git_identity(standalone)
         tm.fail((standalone / ".gitmodules").exists())
         tm.that((standalone / "config" / "infra.yaml").read_text(), eq=staged)
         u.Tests.checkout_integration(standalone)
@@ -204,11 +206,11 @@ class TestsFlextInfraReleasePolicyProjection:
         effective = tm.ok(
             u.Infra.load_config_document_inputs(root, filename="infra.yaml"),
         )
-        policy = tm.ok(
-            u.validate_value(
-                m.Infra.ReleasePolicySpec,
+        policy = u.Cli.config_decode(
+            u.json_mapping_adapter().validate_python(
                 u.Cli.json_walk_path(effective.values, ("Infra", "release")),
             ),
+            m.Infra.ReleasePolicySpec,
         )
         tm.that(policy.maintenance_line, eq=None)
         tm.that(policy.finalize_maintenance, eq=False)

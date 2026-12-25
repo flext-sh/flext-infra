@@ -185,7 +185,7 @@ class TestsFlextInfraVscodeOwnerMerge:
     def test_invalid_policy_precedes_native_project_classification(
         tmp_path: Path,
     ) -> None:
-        """Invalid captured policy retains its cause before native source parsing."""
+        """Policy loads by its own layers; the manifest's reader keeps its cause."""
         u.Tests.write_native_resolution_project(tmp_path, "policy-project")
         u.Tests.initialize_git_repo(tmp_path)
         path = tmp_path / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME
@@ -222,9 +222,10 @@ class TestsFlextInfraVscodeOwnerMerge:
         tm.fail(recovered)
         original = tm.not_none(recovered.exception)
         producer = tm.not_none(original.__traceback__)
-        native = u.Infra.load_codegen_inputs(tmp_path)
-        tm.fail(native)
-        cause = tm.not_none(native.exception)
+        tm.ok(u.Infra.load_codegen_inputs(tmp_path))
+        with FlextInfraTestRunner.nodes.raises(type(expected)) as classified:
+            u.Infra.detected_project_kind(tmp_path)
+        cause = classified.value
         tm.ok(cause is original)
         tm.ok(type(cause) is type(expected))
         tm.that(str(cause), eq=str(expected))
@@ -241,7 +242,6 @@ class TestsFlextInfraVscodeOwnerMerge:
         )
         tm.that(details.get("error_code"), eq=recovered.error_code)
         tm.that(details.get("error_data"), eq=recovered.error_data)
-        tm.that(native.error, has=str(cause))
         tm.that(manifest.read_text(encoding=c.DEFAULT_ENCODING), eq=malformed)
 
     @staticmethod
@@ -306,7 +306,12 @@ class TestsFlextInfraVscodeOwnerMerge:
                 tmp_path, spec=composed
             )
         )
-        tm.that(u.Tests.json_payload(rendered)[key], eq=replacement)
+        tm.that(
+            tm.ok(FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered))[
+                key
+            ],
+            eq=replacement,
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -424,7 +429,9 @@ class TestsFlextInfraVscodeOwnerMerge:
         rendered = tm.ok(
             FlextInfraCodegenConform.Generate.render_vscode_settings(root, spec=elected)
         )
-        document = u.Tests.json_payload(rendered)
+        document = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         for name, value in values.items():
             tm.that(
                 FlextInfraCodegenConform.Generate.vscode_settings(elected)[name],
@@ -462,7 +469,9 @@ class TestsFlextInfraVscodeOwnerMerge:
                 tmp_path, spec=composed
             )
         )
-        document = u.Tests.json_payload(rendered)
+        document = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         for key, value in values.items():
             tm.that(document[key], eq=value)
 
@@ -472,15 +481,20 @@ class TestsFlextInfraVscodeOwnerMergePublication:
 
     @staticmethod
     def _bound_declaration(root: Path, value: t.JsonValue) -> t.JsonValue:
-        """Bind the declared runtime token to the checkout's runtime environment.
+        """Bind the declared runtime token to the repository's own environment.
+
+        The committed projection serves the repository cloned alone, so the
+        binding is its own ``.venv`` even when the checkout is attached to a
+        workspace with a shared runtime (operator decision 2026-12-21).
 
         Returns:
             The declared value as the checkout's editor projection carries it.
 
         """
-        environment = u.Infra.runtime_environment_dir(root).relative_to(
-            root.resolve(), walk_up=True
-        )
+        environment = u.Infra.runtime_environment_dir(
+            root,
+            runtime_root=root,
+        ).relative_to(root.resolve(), walk_up=True)
         token = tm.not_none(config.Infra.codegen.vscode.runtime_environment_token)
         text = tm.ok(u.Cli.json_dumps(value)).replace(
             token, f"${{workspaceFolder}}/{environment.as_posix()}"
@@ -705,7 +719,9 @@ class TestsFlextInfraVscodeOwnerMergePublication:
                 spec=spec,
             ),
         )
-        settings = u.Cli.JSON_MAPPING_ADAPTER.validate_json(rendered)
+        settings = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         tm.that(settings["editor.fontLigatures"], eq=True)
         tm.that(settings["workbench.colorTheme"], eq="operator-theme")
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
@@ -728,7 +744,9 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         result = FlextInfraCodegenConform.Generate.render_vscode_settings(root)
 
         tm.ok(result)
-        doc = u.Cli.JSON_MAPPING_ADAPTER.validate_json(result.value)
+        doc = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(result.value)
+        )
         for key, expected_value in FlextInfraCodegenConform.Generate.vscode_settings(
             config.Infra.codegen.vscode
         ).items():
@@ -802,7 +820,9 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         result = FlextInfraCodegenConform.Generate.render_vscode_settings(root)
 
         tm.ok(result)
-        doc = u.Cli.JSON_MAPPING_ADAPTER.validate_json(result.value)
+        doc = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(result.value)
+        )
         tm.that(
             doc["files.exclude"],
             eq=dict(config.Infra.codegen.vscode_files_exclude_map),
@@ -832,7 +852,9 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         result = FlextInfraCodegenConform.Generate.render_vscode_settings(root)
 
         tm.ok(result)
-        doc = u.Cli.JSON_MAPPING_ADAPTER.validate_json(result.value)
+        doc = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(result.value)
+        )
         tm.fail("python.analysis.typeCheckingMode" in doc)
         tm.fail("python.analysis.diagnosticSeverityOverrides" in doc)
         tm.fail("ruff.nativeServer" in doc)
@@ -881,7 +903,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         rendered = tm.ok(
             FlextInfraCodegenConform.Generate.render_vscode_settings(member)
         )
-        doc = u.Cli.JSON_MAPPING_ADAPTER.validate_json(rendered)
+        doc = tm.ok(FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered))
         declared = dict(
             FlextInfraCodegenConform.Generate.vscode_settings(
                 config.Infra.codegen.vscode
@@ -896,13 +918,14 @@ class TestsFlextInfraVscodeOwnerMergePublication:
             if key in config.Infra.codegen.vscode.stripped_keys:
                 continue
             if key == "pyrefly.lspPath":
-                expected_interpreter = u.Infra.runtime_python(parent)
+                # The raw relative path targets the member's own environment,
+                # the one that exists when the repository is cloned alone.
+                interpreter = u.Infra.runtime_python(parent)
                 tm.that(
-                    Path(
-                        member, u.type_adapter(str).validate_python(doc[key])
-                    ).resolve(),
-                    eq=expected_interpreter.with_name(
-                        f"{c.Infra.PYREFLY}{expected_interpreter.suffix}"
+                    u.type_adapter(str).validate_python(doc[key]),
+                    eq=(
+                        f"{c.Infra.ENVIRONMENT_DIRECTORY}/bin/"
+                        f"{c.Infra.PYREFLY}{interpreter.suffix}"
                     ),
                 )
             else:
@@ -938,7 +961,9 @@ class TestsFlextInfraVscodeOwnerMergePublication:
                 standalone,
             ),
         )
-        standalone_doc = u.Cli.JSON_MAPPING_ADAPTER.validate_json(standalone_rendered)
+        standalone_doc = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(standalone_rendered)
+        )
         standalone_expected = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
             TestsFlextInfraVscodeOwnerMergePublication._bound_declaration(
                 standalone, declared
@@ -1028,7 +1053,9 @@ class TestsFlextInfraMarkdownEditorRetirement:
         )
 
         rendered = tm.ok(FlextInfraCodegenConform.Generate.render_vscode_settings(root))
-        document = u.Tests.json_payload(rendered)
+        document = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
 
         tm.that(set(retirement.RETIRED) & document.keys(), eq=set())
         tm.that(document[retirement.APPLIES_TO], eq="noFiles")
