@@ -247,7 +247,7 @@ project-excludes = [
   ".github/instructions/**",
   ".github/skills/**",
 ]
-project-includes = ["scripts/**/*.py*", "src/**/*.py*", "tests/**/*.py*"]
+project-includes = ["src/**/*.py*", "tests/**/*.py*"]
 python-version = "3.13"
 search-path = ["src", "."]
 use-ignore-files = false
@@ -443,7 +443,7 @@ namespace-packages = ["examples", "scripts", "tests"]
 preview = true
 respect-gitignore = true
 show-fixes = true
-src = ["scripts", "src", "tests"]
+src = ["src", "tests"]
 target-version = "py313"
 
 [tool.ruff.format]
@@ -496,7 +496,7 @@ msg = "Use cli.create_app_with_common_params / cli.register_command from flext_c
 [tool.ruff.lint.isort]
 combine-as-imports = true
 force-single-line = false
-known-first-party = ["flext_infra", "scripts", "tests"]
+known-first-party = ["flext_infra", "tests"]
 split-on-trailing-comma = false
 
 [tool.ruff.lint.per-file-ignores]
