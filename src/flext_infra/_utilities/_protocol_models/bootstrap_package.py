@@ -23,14 +23,16 @@ from flext_infra.protocols_bootstrap import (
 )
 
 if TYPE_CHECKING:
-    from flext_infra._utilities import FlextInfraUtilitiesModelsProtocol
+    from flext_infra._utilities._protocol_models import (
+        FlextInfraUtilitiesModelsProtocolSources,
+    )
 
 
 class FlextInfraUtilitiesModelsProtocolBootstrapPackage:
     """Own one declared package's prepared and installed bootstrap sources."""
 
     _ModelProtocolProjection: ClassVar[
-        type[FlextInfraUtilitiesModelsProtocol._ModelProtocolProjection]
+        type[FlextInfraUtilitiesModelsProtocolSources._ModelProtocolProjection]
     ]
     protocol_model_sources_from_source: ClassVar[
         Callable[..., p.Result[Mapping[Path, str]]]
@@ -124,7 +126,7 @@ class FlextInfraUtilitiesModelsProtocolBootstrapPackage:
         for path in (
             manifest,
             package / c.Infra.MODELS_PY,
-            Path(__file__).resolve().parent.parent / "protocol_models.py",
+            Path(__file__).resolve().with_name("sources.py"),
         ):
             inputs[path] = project.source_state(path)
         members = [

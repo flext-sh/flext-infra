@@ -147,10 +147,27 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
             )
         tm.that(cls._stopped(root, reason), lacks="Traceback")
 
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_two_domains_that_only_call_each_other_settle(self, tmp_path: Path) -> None:
+        """A facade opens its parts inside the call, so no import closes a cycle."""
+        names = ("alpha_base", "alpha_top", "beta_base", "beta_top")
+        root, family = self._family(
+            tmp_path,
+            ("alpha_base", "AlphaBase", ""),
+            ("alpha_top", "AlphaTop", "BetaBase"),
+            ("beta_base", "BetaBase", ""),
+            ("beta_top", "BetaTop", "AlphaBase"),
+        )
+
+        tm.ok(u.Infra.publish_codegen_plans(root, tm.ok(self._planned(root))))
+
+        tm.that(self._operations(family, *names), eq=names)
+        tm.that(tm.ok(self._planned(root)), eq=())
+
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_a_part_that_reads_its_facade_is_refused(cls, tmp_path: Path) -> None:
-        """Composing the part would close an import cycle, so nothing moves."""
+    def test_a_part_may_call_the_facade_that_calls_it(cls, tmp_path: Path) -> None:
+        """The facade opens the part inside the call, so no import closes a cycle."""
         root, family = cls._family(
             tmp_path, ("docx", "Docx", ""), ("docx_reader", "DocxReader", "")
         )
@@ -167,7 +184,10 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
             encoding=c.DEFAULT_ENCODING,
         )
         tm.that(u.Tests.run_lazy_init(root), eq=0)
-        cls._stopped(root, r"runtime import cycle; nothing published")
+        tm.ok(u.Infra.publish_codegen_plans(root, tm.ok(cls._planned(root))))
+        tm.that((family / "_docx" / "reader.py").is_file(), eq=True)
+        tm.that(cls._operations(family, "docx", "docx_reader"), eq=("docx", "docx"))
+        tm.that(tm.ok(cls._planned(root)), eq=())
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow

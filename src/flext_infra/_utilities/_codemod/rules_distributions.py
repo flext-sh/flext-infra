@@ -26,7 +26,12 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
     def project_requirements(
         root: Path,
     ) -> p.Result[tuple[str, Sequence[str]]]:
+        """Read the name and the runtime requirements a project declares.
 
+        Returns:
+            The project name and its requirements, or the manifest failure.
+
+        """
         pyproject = root / c.PYPROJECT_FILENAME
         document = u.Cli.toml_read_document(pyproject)
         if document.failure:

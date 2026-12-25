@@ -116,11 +116,17 @@ class TestsFlextInfraWorkspaceMemberPropagation:
 
         """
         # Dependency reads use the run's local mirrors without resolving locks.
-        variable = "MISE_TRUSTED_CONFIG_PATHS"
+        # Each checkout renders its own Mise declaration, trusted by path through
+        # Mise's native setting instead of the host's trust records.
         trusted = os.pathsep.join(
-            filter(None, (u.Infra.env_value(variable), str(Path.cwd()), str(tmp_path)))
+            filter(
+                None,
+                (u.Infra.env_value("MISE_TRUSTED_CONFIG_PATHS"), str(tmp_path)),
+            )
         )
-        with u.Tests.env_vars_context(env_vars={**hermetic, variable: trusted}):
+        with u.Tests.env_vars_context(
+            env_vars={**hermetic, "MISE_TRUSTED_CONFIG_PATHS": trusted}
+        ):
             root = tmp_path / "workspace"
             shutil.copytree(self._template(tmp_path, settled), root, symlinks=True)
             origins = dict((
