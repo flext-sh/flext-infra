@@ -920,7 +920,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         if member_resolver is None or not cls._import_law_defers_annotations(tree):
             return frozenset()
         lines: set[int] = set()
-        for node in ast.walk(tree):
+        for node in cls._import_law_nodes(tree):
             if not isinstance(node, ast.ClassDef) or not any(
                 isinstance(statement, ast.AnnAssign) for statement in node.body
             ):
@@ -1613,7 +1613,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             ValueError: An annotation requires canonical structural rewriting.
 
         """
-        for node in ast.walk(tree):
+        for node in cls._import_law_nodes(tree):
             annotation = (
                 node.annotation
                 if isinstance(node, (ast.AnnAssign, ast.arg))
@@ -1943,7 +1943,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         )
         parents = {
             id(child): parent
-            for parent in ast.walk(tree)
+            for parent in cls._import_law_nodes(tree)
             for child in ast.iter_child_nodes(parent)
         }
         for node in cls._import_law_iter_imports(tree):
