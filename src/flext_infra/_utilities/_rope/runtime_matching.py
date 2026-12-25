@@ -9,9 +9,9 @@ from __future__ import annotations
 from collections.abc import Generator, Iterator, Mapping, MutableMapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import ClassVar, Unpack
+from typing import ClassVar
 
-from flext_infra import p, t
+from flext_infra import m, p, t
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeRuntimeBase,
@@ -249,7 +249,9 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
         rope_project: t.Infra.RopeProject,
         name: str,
         pyname: t.Infra.RopePyName,
-        **options: Unpack[t.Infra.RopeFinderOptions],
+        *,
+        imports: bool,
+        options: p.Infra.RopeOccurrenceOptions | None = None,
     ) -> t.Infra.RopeOccurrenceFinder:
         """Delegate occurrence selection to the native SDK filters.
 
@@ -262,21 +264,19 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
             TypeError: If the SDK returns an invalid occurrence finder.
 
         """
+        policy = options or m.Infra.RopeOccurrenceOptions()
         create_finder = cls.runtime_callable(
             "rope.refactor.occurrences",
             "create_finder",
         )
 
-        def include_occurrence(_: t.Infra.RopeOccurrence) -> bool:
-            return True
-
         finder = create_finder(
             rope_project,
             name,
             pyname,
-            imports=options["imports"],
-            in_hierarchy=options["in_hierarchy"],
-            unsure=include_occurrence if options.get("include_unsure") else None,
+            imports=imports,
+            in_hierarchy=policy.in_hierarchy,
+            unsure=cls._always_unsure if policy.unsure else None,
         )
         if not isinstance(finder, p.Infra.RopeOccurrenceFinder):
             msg = "rope occurrence finder does not satisfy p.Infra.RopeOccurrenceFinder"
@@ -341,6 +341,16 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
 
         """
         return cls.word_finder(source).is_a_function_being_called(offset)
+
+    @staticmethod
+    def _always_unsure(_name: p.Infra.RopePyName) -> bool:
+        """Accept every unsure occurrence Rope offers.
+
+        Returns:
+            True for every candidate.
+
+        """
+        return True
 
     @classmethod
     def word_finder(cls, source: str) -> p.Infra.RopeWorder:

@@ -10,7 +10,6 @@ import ast
 from collections import defaultdict
 from collections.abc import Callable, MutableMapping, Sequence
 from pathlib import Path
-from typing import Unpack
 
 from flext_cli import u
 
@@ -252,7 +251,7 @@ class FlextInfraUtilitiesRopeImports:
         offset: int,
         *,
         resources: Sequence[t.Infra.RopeResource] | None = None,
-        **options: Unpack[t.Infra.RopeOccurrenceOptions],
+        options: p.Infra.RopeOccurrenceOptions | None = None,
     ) -> Sequence[t.Infra.RopeLocation]:
         """Find all occurrences of the symbol at offset across the project.
 
@@ -263,6 +262,7 @@ class FlextInfraUtilitiesRopeImports:
             RuntimeError: If rope find_occurrences failed for.
 
         """
+        policy = options or m.Infra.RopeOccurrenceOptions()
         runtime_errors: tuple[type[BaseException], ...] = (
             *FlextInfraUtilitiesRopeRuntime.runtime_errors(),
             TypeError,
@@ -274,7 +274,7 @@ class FlextInfraUtilitiesRopeImports:
                 resource,
                 offset,
                 resources=resources,
-                **options,
+                options=policy,
             )
         except runtime_errors as exc:
             msg = (

@@ -215,6 +215,9 @@ jobs:
             {{ report_root }}.reports/codegen-plan.json
             {{ report_root }}.reports/codegen-publication.json
             {{ report_root }}.reports/codegen-publication/**/*.json
+            # The blocking collection receipt: its warning categories are the
+            # cause when the incremental selection is refused.
+            {{ report_root }}.reports/tests/**/testmon-selection.events.diagnostics.json
             {{ report_root }}{{ setup_operations_report_directory }}/*.json
           include-hidden-files: true
           if-no-files-found: error

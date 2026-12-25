@@ -1006,7 +1006,6 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             declaration[1].pyobject.get_name(),
             declaration[2],
             imports=True,
-            in_hierarchy=False,
         )
         protected = (
             declaration[1].get_start(),
@@ -1047,9 +1046,43 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                 else None,
             ),
         )
-        return tuple(
-            {(change.start, change.end): change for change in changes}.values()
-        )
+        return cls._non_overlapping_rewrites(changes)
+
+    @staticmethod
+    def _non_overlapping_rewrites(
+        changes: Sequence[p.Infra.SourceRewrite],
+    ) -> tuple[p.Infra.SourceRewrite, ...]:
+        """Keep one replacement per span, dropping those a wider one covers.
+
+        One native content change carries every rewrite of a module, so the
+        spans must be disjoint. A span inside another is obsolete: the wider
+        replacement rewrites its whole text. A partial overlap is a real
+        conflict and fails loud instead of applying either edit.
+
+        Returns:
+            The disjoint rewrites in source order.
+
+        Raises:
+            ValueError: If two rewrites overlap without one containing the other.
+
+        """
+        merged: list[p.Infra.SourceRewrite] = []
+        for change in sorted(
+            {(item.start, item.end): item for item in changes}.values(),
+            key=lambda item: (item.start, item.end),
+        ):
+            previous = merged[-1] if merged else None
+            if previous is None or change.start >= previous.end:
+                merged.append(change)
+                continue
+            if change.end <= previous.end:
+                continue
+            msg = (
+                "declaration-relocation: overlapping payload rewrites "
+                f"{previous.start}:{previous.end} and {change.start}:{change.end}"
+            )
+            raise ValueError(msg)
+        return tuple(merged)
 
     @classmethod
     def _checked_relocation_reference(
@@ -1783,7 +1816,6 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                 name,
                 binding,
                 imports=False,
-                in_hierarchy=False,
             )
             if any(
                 not occurrence.is_defined() and first <= occurrence.offset < last
