@@ -153,6 +153,19 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
         return part.statement_target_names(statement)
 
     @staticmethod
+    def text_start(source: str) -> int:
+        """Locate the first character the parser reads.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
+
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.text_start(source)
+
+    @staticmethod
     def walk_ast_nodes(root: p.Infra.RopeAstNode) -> Sequence[p.Infra.RopeAstNode]:
         """Return every AST node reachable from ``root``, ``root`` included.
 
@@ -1713,7 +1726,7 @@ class _FlextInfraUtilitiesRopeModulePatch:
         module: p.Infra.RopeSourceModule,
         source: str,
         *,
-        route: Callable[[str, str], tuple[str, str] | None],
+        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
     ) -> tuple[str, tuple[tuple[int, str], ...]]:
         """Bind every published name through the lazy package that publishes it.
 
