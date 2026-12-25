@@ -21,6 +21,7 @@ from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenFilePlan,
     FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesPrivateImportFacades,
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
@@ -335,7 +336,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         # A route is a fact of the captured sources, so one run elects it once.
         route = cache(
             partial(
-                cls._import_law_published_route, (project_root, sources, source_project)
+                cls._import_law_route, (project_root, sources, source_project)
             )
         )
         for path in files:
@@ -448,7 +449,7 @@ class FlextInfraUtilitiesImportLawNormalization(
                     project,
                     cache(
                         partial(
-                            cls._import_law_published_route,
+                            cls._import_law_route,
                             (project_root, working_sources, project),
                         )
                     ),
@@ -775,6 +776,39 @@ class FlextInfraUtilitiesImportLawNormalization(
         return cls._clean_typing_scaffold(project, file_path, unaliased.value)
 
     @classmethod
+    def _import_law_route(
+        cls,
+        native: tuple[Path, Mapping[Path, str], p.Infra.RopeProject],
+        reader: str,
+        owner: str,
+        name: str,
+    ) -> tuple[str, str] | None:
+        """Elect the published name of one read, or the class of a lazy singleton.
+
+        The ``fetch_global`` of a lazy singleton enters through the class that
+        owns it, and through no other: a facade that composes the class holds an
+        instance of its own (ADR-016 item 6).
+
+        Returns:
+            The route of the published name; for the accessor of an entry, the
+            package and its class, an empty name when the package does not
+            publish the class, or ``None`` when the entry is not lazy.
+
+        """
+        if name != c.Infra.SINGLETON_ACCESSOR:
+            return cls._import_law_published_route(native, reader, owner, name)
+        holder = cls._singleton_holder(native, owner)
+        if holder is None:
+            return None
+        package = owner.rpartition(".")[0]
+        served = (
+            cls._import_law_published_route(native, reader, package, holder)
+            if holder
+            else None
+        )
+        return served if served and served[1] == holder else (package, "")
+
+    @classmethod
     def _import_law_published_route(
         cls,
         native: tuple[Path, Mapping[Path, str], p.Infra.RopeProject],
@@ -854,15 +888,57 @@ class FlextInfraUtilitiesImportLawNormalization(
         )
         # Only the same object counts: a package may publish a namesake.
         parts = owner.split(".")
-        nearest = (
-            package
-            for size in range(len(parts), 1, -1)
-            if not any(part.startswith("_") for part in parts[:size])
-            and name in (exports(package := ".".join(parts[:size])) or {})
-            and runtime.same_name(wanted, resolve(package, name))
+        published = next(
+            (
+                package
+                for size in range(0 if composer else len(parts), 1, -1)
+                if not any(part.startswith("_") for part in parts[:size])
+                and name in (exports(package := ".".join(parts[:size])) or {})
+                and runtime.same_name(wanted, resolve(package, name))
+            ),
+            None,
         )
-        published = None if composer else next(nearest, None)
         return (published, name) if published else (root, composer)
+
+    @classmethod
+    def _singleton_holder(
+        cls, native: tuple[Path, Mapping[Path, str], p.Infra.RopeProject], entry: str
+    ) -> str | None:
+        """Name the class whose instance one published lazy entry builds.
+
+        Returns:
+            The class, an empty name when the module hook builds the entry in a
+            form that names no class, or ``None`` when the entry is not lazy.
+
+        """
+        project_root, sources, project = native
+        package, _, name = entry.rpartition(".")
+        while (
+            surface := cls.import_lazy_exports(
+                project_root, package, sources=sources, source_project=project
+            )
+        ) is not None:
+            if surface.get(name, package) == package:
+                return None
+            package = surface[name]
+        resource = project.find_module(package)
+        if resource is None:
+            return None
+        tree = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource).get_ast()
+        for node in tree.body:
+            if (
+                isinstance(node, ast.FunctionDef)
+                and node.name == "__getattr__"
+                and any(
+                    isinstance(part, ast.Constant) and part.value == name
+                    for part in ast.walk(node)
+                )
+            ):
+                read = FlextInfraUtilitiesPrivateImportFacades.lazy_singleton_entry(
+                    node
+                )
+                return read[1] if read else ""
+        return None
 
     @staticmethod
     def _published_module_home(bound: p.Infra.RopePyName | None) -> str:
