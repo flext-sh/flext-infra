@@ -27,7 +27,7 @@ _HEAVIEST = "too many modules of one library: flext_heavy "
 _NESTED = "first access loaded nested parts"
 _FORBIDDEN = "first access loaded ['"
 _NOT_A_FACADE = "not to the class that u names"
-_REPORTED = (_HEAVIEST, _NESTED, _FORBIDDEN, _NOT_A_FACADE)
+_REPORTED = (_HEAVIEST, _NESTED, _FORBIDDEN)
 
 
 def _write_facades(package: Path, *, opened: str = "", effect: str = "pass") -> None:

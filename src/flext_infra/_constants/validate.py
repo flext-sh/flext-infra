@@ -210,10 +210,10 @@ class FlextInfraConstantsSharedInfra:
     """Prefix of a probe finding that is reported without refusing the probe.
 
     Until the facades fit the budget these only warn (operator decision
-    2026-12-25): module weight, Pydantic or pytest where a surface must not load
-    it, and a letter that is not the class of its facade. A nested part warns
-    too, which that decision does not cover. Every other finding refuses its
-    probe.
+    2026-12-25): module weight, and Pydantic or pytest where a surface must not
+    load it. A nested part warns too, which that decision does not cover. A
+    letter that is not the class of its facade, and every other finding, refuses
+    its probe.
     """
     FRESH_IMPORT_BUDGET_SUBJECT: ClassVar[str] = " module budget"
     """Ending of the subject of a probe that measures one import surface."""
@@ -304,9 +304,8 @@ class FlextInfraConstantsSharedInfra:
         "    or _home.rpartition('.')[2] not in _names\n"
         "    or vars(sys.modules[_home]).get({letter!r}) is not _facade\n"
         "):\n"
-        "    print(\n"
-        "        f'{warning}{package}:{letter} resolves to {{_facade!r}}, '\n"
-        "        f'not to the class '\n"
+        "    raise ImportError(\n"
+        "        f'{package}:{letter} resolves to {{_facade!r}}, not to the class '\n"
         "        f'that {letter} names in its facade module {{_names}}'\n"
         "    )\n"
         "_parts = sorted(\n"
