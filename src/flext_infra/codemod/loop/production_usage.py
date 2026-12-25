@@ -595,7 +595,31 @@ class _ProductionUsageAnalysis:
         )
 
     @staticmethod
-    def _standard_cache(module: p.Infra.RopeSourceModule, item: ast.expr) -> bool:
+    def _region(
+        module: p.Infra.RopeSourceModule, node: ast.expr | ast.stmt
+    ) -> tuple[int, int]:
+        """Translate the byte columns of a node into Rope coordinates.
+
+        Returns:
+            The start and end offsets of the node.
+
+        """
+        start, end = (
+            module.lines.get_line_start(line)
+            + len(
+                module.lines
+                .get_line(line)
+                .encode(c.DEFAULT_ENCODING)[:column]
+                .decode(c.DEFAULT_ENCODING)
+            )
+            for line, column in (
+                (node.lineno, node.col_offset),
+                (node.end_lineno or node.lineno, node.end_col_offset or 0),
+            )
+        )
+        return start, end
+
+    def _standard_cache(self, module: p.Infra.RopeSourceModule, item: ast.expr) -> bool:
         """Resolve a decorator to its declaration, never to its spelling.
 
         Returns:
@@ -609,13 +633,20 @@ class _ProductionUsageAnalysis:
             ):
                 return False
             item = item.func
-        if not isinstance(item, (ast.Name, ast.Attribute)) or not item.end_lineno:
+        if not isinstance(item, (ast.Name, ast.Attribute)):
             return False
-        line = module.lines.get_line(item.end_lineno).encode(c.DEFAULT_ENCODING)
-        column = len(line[: item.end_col_offset].decode(c.DEFAULT_ENCODING))
+        # Rope keeps the last binding of a name, not the one the decorator read.
+        name = ast.unparse(item).partition(".")[0]
+        index = module.get_source_binding_index()
+        if (
+            len(index.import_bindings().get(name, ())) != 1
+            or name in index.direct_definition_names()
+        ):
+            return False
+        _, end = self._region(module, item)
         binding = FlextInfraUtilitiesRopeRuntimeRefactors.runtime_callable(
             "rope.base.evaluate", "eval_location"
-        )(module, module.lines.get_line_start(item.end_lineno) + column - 1)
+        )(module, end - 1)
         return isinstance(
             binding, p.Infra.RopePyName
         ) and FlextInfraUtilitiesRopeRuntimeModules.native_object_identity(
@@ -832,11 +863,8 @@ class _ProductionUsageAnalysis:
                     or self._classes[key] in self._live
                 ):
                     self._retire(path, self._decorators.get(key, line), end)
-                if (
-                    self._decorators.get(key, line) == line
-                    and self._module(path).lines.get_line(line)
-                    == self._module(path).lines.get_line(line).lstrip()
-                ):
+                declaration = self._module(path).lines.get_line(line)
+                if declaration == declaration.lstrip():
                     self._exports[path].add(name)
                 for consumer in self._imports.get(key, ()):
                     self._retired_imports[consumer].add(name)
@@ -887,9 +915,7 @@ class _ProductionUsageAnalysis:
             or ast.get_docstring(node, clean=False) is None
         ):
             return
-        text = node.body[0]
-        start = module.lines.get_line_start(text.lineno)
-        end = module.lines.get_line_end(text.end_lineno or text.lineno)
+        start, end = self._region(module, node.body[0])
         literal = f"``{name}``"
         while (found := self._sources[path].find(literal, start, end)) >= 0:
             start = found + len(literal)

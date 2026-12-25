@@ -212,7 +212,9 @@ def test_live():
             'from .report import Report\n__all__ = ["Report"]\n', encoding="utf-8"
         )
         (package / "local.py").write_text(
-            "def cache(function):\n    return function\n", encoding="utf-8"
+            "def cache(function):\n    return function\n\n"
+            "def registered(function):\n    return function\n",
+            encoding="utf-8",
         )
         report = package / "report.py"
         report.write_text(
@@ -220,6 +222,18 @@ def test_live():
 from functools import cache as remember, lru_cache
 
 from .local import cache
+
+try:
+    from .local import registered
+except ImportError:
+    from functools import cache as registered
+
+__all__ = ["Report", "stale"]
+
+
+@lru_cache
+def stale():
+    return 1
 
 
 class Report:
@@ -246,9 +260,18 @@ class Report:
     def foreign(self):
         return 1
 
+    @registered
+    def rebound(self):
+        return 1
+
+    @remember
+    def label(self):
+        "Name ``label``."; note = "``label``"
+        return note
+
     def run(self):
         \"\"\"Return what ``rows`` reads.\"\"\"
-        return Report.rows("a")
+        return [self.label(), *Report.rows("a")]
 
 
 print(Report().run())
@@ -262,7 +285,7 @@ print(Report().run())
         for command in (request, request.model_copy(update={"check": True})):
             tm.ok(infra.mod(command, FlextInfraCliModProgress()))
             result = report.read_text(encoding="utf-8")
-            for name in ("unused", "_orphan", "lru_cache"):
+            for name in ("unused", "_orphan", "lru_cache", "stale"):
                 tm.that(result, lacks=name)
             for text in (
                 "@functools.cache\n    def _rows(path):",
@@ -270,8 +293,11 @@ print(Report().run())
                 "@remember\n    def _cells(path):",
                 "return Report._cells(path)",
                 "@cache\n    def foreign(self):",
+                "@registered\n    def rebound(self):",
+                "Name ``_label``.",
+                'note = "``label``"',
                 "Return what ``rows`` reads.",
-                'return Report._rows("a")',
+                '[self._label(), *Report._rows("a")]',
             ):
                 tm.that(result, has=text)
 
