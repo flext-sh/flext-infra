@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
+from typing import ClassVar
 
 from flext_cli import u
 
@@ -28,12 +29,19 @@ from flext_infra._utilities._rope import (
 class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
     """Read and validate the runtime graph, including requested lazy providers."""
 
+    # A module's name, place and text give its facts, so the candidate graph of a
+    # plan parses only the sources that the plan rewrote. A lazy map declared in
+    # another module is the one other input; the alias reader keeps it per run.
+    _module_facts: ClassVar[
+        MutableMapping[tuple[str, Path, str], p.Infra.ImportGraphModuleFacts]
+    ] = {}
+
     @classmethod
     def snapshot_import_graph(
         cls,
         project: p.Infra.RopeProject,
         *,
-        resources: Sequence[t.Infra.RopeFile] | None = None,
+        resources: Sequence[p.Infra.RopeFile] | None = None,
     ) -> tuple[Mapping[str, frozenset[str]], Mapping[Path, str]]:
         """Read runtime imports from an immutable proposed-source Rope graph.
 
@@ -118,10 +126,11 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         }
         return graph, modules
 
-    @staticmethod
+    @classmethod
     def _module_import_facts(
+        cls,
         project: p.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        resource: p.Infra.RopeFile,
         name: str,
     ) -> p.Infra.ImportGraphModuleFacts:
         """Parse one module's runtime imports and lazy export providers.
@@ -132,9 +141,12 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         """
         path = Path(resource.real_path).resolve()
         source = resource.read()
+        key = (name, path, u.Cli.sha256_content(source))
+        if known := cls._module_facts.get(key):
+            return known
         package = name if path.name == c.Infra.INIT_PY else name.rpartition(".")[0]
         pymodule = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
-        return m.Infra.ImportGraphModuleFacts(
+        facts = m.Infra.ImportGraphModuleFacts(
             name=name,
             imports=tuple(
                 sorted(
@@ -152,6 +164,8 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                 )
             ),
         )
+        cls._module_facts[key] = facts
+        return facts
 
     @classmethod
     def import_cycle_statements(

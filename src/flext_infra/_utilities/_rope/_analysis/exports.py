@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import MutableSequence, Sequence
 
-from flext_infra import c, m, p, t
+from flext_infra import c, m, p
 from flext_infra._utilities import FlextInfraUtilitiesPythonModel
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 from flext_infra._utilities._rope._analysis import (
@@ -38,9 +38,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
             c.Infra.DUNDER_ALL, class_metadata=True
         )
         model = FlextInfraUtilitiesPythonModel
-        derived = declared or model.python_model_exports_source(
-            source_module.source_code
-        )
+        derived = declared or model.python_model_exports_tree(source_module.get_ast())
         if derived or declared is not None:
             return tuple(dict.fromkeys(derived))
         if resolved_options.require_explicit_all:
@@ -174,7 +172,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
     @classmethod
     def main_guard_entry_names(
         cls,
-        module: t.Infra.RopeNativeParsedModule,
+        module: p.Infra.RopeParsedModule,
     ) -> frozenset[str]:
         """Return every name called inside an ``if __name__ == "__main__"`` guard.
 

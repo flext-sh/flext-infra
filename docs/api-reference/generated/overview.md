@@ -9,7 +9,7 @@
 <!-- TOC END -->
 
 - Package: `flext_infra`
-- Version: `0.12.20`
+- Version: `0.12.21`
 - Description: FLEXT Infrastructure Tooling - Build automation, code generation, and
   workspace management
 - Doc summary: Flext Infra package.
@@ -20,16 +20,15 @@
   Generators, Typing :: Typed
 - Project class: `infra`
 - Keywords: `automation`, `codegen`, `flext`, `infrastructure`, `tooling`
-- Main facades: `FlextInfraConfig`, `FlextInfraSettings`, `FlextInfra`,
-  `FlextInfraServiceBase`, `FlextInfraProjectSelectionServiceBase`, `FlextInfraCli`,
-  `FlextInfraFlextInfraConfig`, `FlextInfraFlextInfraConform` (+16 more)
+- Main facades: `FlextInfraMain`, `FlextInfraConfig`, `FlextInfraSettings`,
+  `FlextInfra`, `FlextInfraServiceBase`, `FlextInfraProjectSelectionServiceBase`,
+  `FlextInfraCli`, `FlextInfraFlextInfraConfig` (+16 more)
 - Alias exports: `s`, `c`, `m`, `p`, `t`, `u`, `d`, `e`, `h`, `r`, `x`
-- Public symbol exports: `FlextInfraConfig`, `config`, `FlextInfraSettings`, `settings`,
-  `FlextInfra`, `infra`, `FlextInfraServiceBase`,
-  `FlextInfraProjectSelectionServiceBase`, `FlextInfraCli`, `FlextInfraFlextInfraConfig`
-  (+17 more)
+- Public symbol exports: `FlextInfraMain`, `FlextInfraConfig`, `config`,
+  `FlextInfraSettings`, `settings`, `FlextInfra`, `infra`, `FlextInfraServiceBase`,
+  `FlextInfraProjectSelectionServiceBase`, `FlextInfraCli` (+17 more)
 - Exported module shortcuts: *none*
-- Generated module pages: `24`
+- Generated module pages: `23`
 
 ## Next Pages
 

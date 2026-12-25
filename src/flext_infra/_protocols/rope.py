@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 """Application-level protocols for Rope-backed infra utilities.
 
-Concrete Rope objects are typed in ``t.Infra.Rope*``. This module keeps only
+Concrete Rope objects are typed in ``p.Infra.Rope*``. This module keeps only
 FLEXT callback contracts that do not have a concrete Rope class.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
@@ -283,6 +283,10 @@ class FlextInfraProtocolsRope:
             additional_source_folders: t.StrTuple | None = None,
         ) -> None:
             """Advance the same session's source candidate without physical writes."""
+            ...
+
+        def release_candidate(self) -> None:
+            """Restore the physical sources a bound candidate was hiding."""
             ...
 
         def resource(
@@ -647,7 +651,7 @@ class FlextInfraProtocolsRope:
         """Structural data contract projected from the owning model."""
 
         @property
-        def project(self) -> t.Infra.RopeProject:
+        def project(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
             """Open Rope project scoped to the analysis roots."""
             ...
 
@@ -720,7 +724,7 @@ class FlextInfraProtocolsRope:
         """Structural data contract projected from the owning model."""
 
         @property
-        def project(self) -> t.Infra.RopeProject:
+        def project(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
             """Rope snapshot project resolving every consumer."""
             ...
 
@@ -735,7 +739,7 @@ class FlextInfraProtocolsRope:
             ...
 
         @property
-        def wrapper(self) -> t.Infra.RopePyName:
+        def wrapper(self) -> FlextInfraProtocolsRopeRuntime.RopePyName:
             """Rope identity of the flattened namespace wrapper."""
             ...
 
@@ -763,7 +767,7 @@ class FlextInfraProtocolsRope:
         """Structural data contract projected from the owning model."""
 
         @property
-        def resource(self) -> t.Infra.RopeResource:
+        def resource(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeResource:
             """Rope resource of the scanned module."""
             ...
 
@@ -899,13 +903,13 @@ class FlextInfraProtocolsRope:
     class RopeInventoryRecordInput(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        rope_project: t.Infra.RopeProject
-        resource: t.Infra.RopeResource
+        rope_project: FlextInfraProtocolsWorkspaceSnapshot.RopeProject
+        resource: FlextInfraProtocolsWorkspaceSnapshot.RopeResource
         source: str
         parameter_lines: Mapping[tuple[int, str], int]
         constant_bindings: frozenset[tuple[int, str]]
         name: str
-        pyname: t.Infra.RopePyName
+        pyname: FlextInfraProtocolsRopeRuntime.RopePyName
         module_name: str
         project_name: str
 

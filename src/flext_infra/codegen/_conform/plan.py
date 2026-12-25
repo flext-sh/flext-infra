@@ -589,13 +589,13 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             if probe.failure:
                 return r[p.Infra.CodegenPlanningReport].from_failure(probe)
             candidate_sha: str | None = None
-            candidate_dirty: bool | None = None
             candidate_kind: Literal["git", "unversioned"] = "unversioned"
             # A scaffold does not inherit its containing checkout's identity.
             # Existing Git metadata must still expose its original identity failure.
             if probe.value.value or (project_root / c.GIT_DIR_NAME).exists():
                 identity = u.Infra.git_identity(
                     m.Infra.GitRepoRequest(repo_root=project_root),
+                    include_status=False,
                     include_topology=False,
                 )
                 if identity.failure:
@@ -603,14 +603,12 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                 if identity.value.repo_root.resolve() == project_root:
                     candidate_kind = "git"
                     candidate_sha = identity.value.head_oid
-                    candidate_dirty = identity.value.dirty
             evidence.append(
                 m.Infra.CodegenPlanningRepositoryEvidence(
                     repository=outcome.repository,
                     root=project_root,
                     candidate_kind=candidate_kind,
                     candidate_sha=candidate_sha,
-                    candidate_dirty=candidate_dirty,
                     files=tuple(
                         m.Infra.CodegenPlanningFileEvidence(
                             path=file.path,

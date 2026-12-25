@@ -558,10 +558,10 @@ class FlextInfraUtilitiesRopeStructure:
             return False
         first, last = regions[0]
         value = cls._binding_expression(holder_text[first:last])
-        if value is None:
+        if value is None or cls._names_builtin(holder_scope, value):
             # A sole unconditional declaration whose value is not a dotted
-            # name has no alias hop to chase: the binding is already proven
-            # stable at its owner by the single-reaching-declaration proof.
+            # name, or is a builtin, has no alias hop to chase: the binding is
+            # already proven stable by the single-reaching-declaration proof.
             return True
         # The guard keys the link chased next (the assigned value), never the
         # link already proven: an import hop records (module, name) before this
@@ -573,6 +573,22 @@ class FlextInfraUtilitiesRopeStructure:
             holder_offset,
             sources,
             visited=visited | {key},
+        )
+
+    @staticmethod
+    def _names_builtin(scope: p.Infra.RopeScope, name: str) -> bool:
+        """Report whether the name reaches a builtin that nothing shadows.
+
+        Returns:
+            Whether no declaration or import binds the name in the scope.
+
+        """
+        target = FlextInfraUtilitiesRopeRuntimeModules.expression_name(scope, name)
+        return (
+            name in c.Infra.DUPLICATE_BUILTIN_NAMES
+            and target is not None
+            and not isinstance(target, p.Infra.RopeImportedName)
+            and target.get_definition_location() == (None, None)
         )
 
     @classmethod
@@ -782,7 +798,12 @@ class FlextInfraUtilitiesRopeStructure:
         name = expression.rpartition(".")[-1]
         binding = runtime.expression_name(scope, expression)
         assignment_lines: frozenset[int | None] = (
-            frozenset(assignment.get_lineno() for assignment in binding.assignments)
+            # An annotation without a value assigns nothing and has no value line.
+            frozenset(
+                assignment.get_lineno()
+                for assignment in binding.assignments
+                if assignment.ast_node is not None
+            )
             if isinstance(binding, p.Infra.RopeAssignedName)
             else frozenset()
         )
@@ -815,10 +836,29 @@ class FlextInfraUtilitiesRopeStructure:
                 assignment_lines,
             ):
                 continue
-            key = row.start_offset, occurrence.offset
+            # One import statement binds a name once, however often it spells it:
+            # ``from m import x, x as y`` repeats ``x`` only as a source name.
+            imported = row.category in {
+                c.Infra.StatementCategory.IMPORT,
+                c.Infra.StatementCategory.FROM_IMPORT,
+            }
+            key = row.start_offset, row.start_offset if imported else occurrence.offset
             if key not in seen:
                 seen.add(key)
                 declarations.append((row, occurrence.offset))
+        if (
+            expression.isidentifier()
+            and scope.get_kind() == c.Infra.RopeScopeKind.FUNCTION
+            and (local := scope.get_names().get(expression)) is not None
+            and local is not module.get_scope().get_names().get(expression)
+        ):
+            # A name the function binds itself never reads the module binding;
+            # ``global`` shares the module's own name and keeps both.
+            return [
+                declaration
+                for declaration in declarations
+                if declaration[0].enclosing_kind != c.Infra.RopeScopeKind.MODULE
+            ]
         return declarations
 
     @classmethod
@@ -868,9 +908,14 @@ class FlextInfraUtilitiesRopeStructure:
         )
         if found_scope is not scope and (
             found_scope.get_kind() != c.Infra.RopeScopeKind.MODULE
+            or cls._function_local(module, scope, expression)
         ):
             return False
         imported = cls._occurrence_is_imported(module, row, expression)
+        _start, end = occurrence.get_word_range()
+        if imported and module.source_code[end:].split(maxsplit=1)[:1] == ["as"]:
+            # ``import X as Y`` binds only ``Y``; ``X`` names the source.
+            return False
         assigned = (
             occurrence.is_defined()
             or (expression.isidentifier() and occurrence.lineno in assignment_lines)
@@ -883,6 +928,26 @@ class FlextInfraUtilitiesRopeStructure:
         if row.text.lstrip().startswith("del "):
             assigned = True
         return assigned or imported
+
+    @staticmethod
+    def _function_local(
+        module: p.Infra.RopePyModule, scope: p.Infra.RopeScope, expression: str
+    ) -> bool:
+        """Report whether the function binds the expression's root for itself.
+
+        Python makes such a name local to the whole function, so a module
+        binding of the same spelling never reaches it. A ``global`` name keeps
+        the module's own binding and is not local.
+
+        Returns:
+            Whether module declarations cannot reach the queried function.
+
+        """
+        if scope.get_kind() != c.Infra.RopeScopeKind.FUNCTION:
+            return False
+        root = expression.partition(".")[0]
+        local = scope.get_names().get(root)
+        return local is not None and local is not module.get_attributes().get(root)
 
     @staticmethod
     def _occurrence_writes_header_name(

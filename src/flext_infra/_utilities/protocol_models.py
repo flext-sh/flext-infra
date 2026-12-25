@@ -1461,8 +1461,8 @@ class FlextInfraUtilitiesModelsProtocol(
             """
             model_module = self.project.get_module(f"{package_name}.models")
             protocol_module = self.project.get_module(f"{package_name}.protocols")
-            model_facade = model_module.get_attribute("m").get_object()
-            protocol_facade = protocol_module.get_attribute("p").get_object()
+            model_facade = self._source_class(model_module.get_attribute("m"))
+            protocol_facade = self._source_class(protocol_module.get_attribute("p"))
             model_prefix = model_facade.get_name()
             family = model_prefix.removesuffix("Models").removeprefix("Flext")
             public_roots = [model_facade]
@@ -2097,7 +2097,7 @@ class FlextInfraUtilitiesModelsProtocol(
             module = self.project.get_module(f"{self.package_name}.protocols")
             source, facade, namespace = self._source_aggregate_namespace(
                 source,
-                module.get_attribute("p").get_object().get_name(),
+                self._source_class(module.get_attribute("p")).get_name(),
                 class_stem,
                 package_dir,
                 destination,
@@ -2393,13 +2393,11 @@ class FlextInfraUtilitiesModelsProtocol(
             models = package_dir / c.Infra.MODELS_PY
             if not self.project.source_query(models, "isfile"):
                 return None
-            facade_name = (
-                self.project
-                .get_module(f"{self.package_name}.models")
-                .get_attribute("m")
-                .get_object()
-                .get_name()
-            )
+            facade_name = self._source_class(
+                self.project.get_module(f"{self.package_name}.models").get_attribute(
+                    "m"
+                )
+            ).get_name()
             facade = next(
                 (
                     node
@@ -2735,11 +2733,8 @@ class FlextInfraUtilitiesModelsProtocol(
 
             """
             protocols_root = (package_dir / "_protocols").resolve()
-            facade = (
-                self.project
-                .get_module(f"{package_name}.protocols")
-                .get_attribute("p")
-                .get_object()
+            facade = self._source_class(
+                self.project.get_module(f"{package_name}.protocols").get_attribute("p")
             )
             protocol_base = self.qualified_name(
                 self.project, "Protocol", module_name="typing"
@@ -3245,12 +3240,9 @@ class FlextInfraUtilitiesModelsProtocol(
                 self.source_model_facade_import_roots = remembered_import_roots
                 return remembered_owners
             module = self.project.get_module(f"{package_name}.models")
-            facade = module.get_attribute("m").get_object()
-            protocol_facade = (
-                self.project
-                .get_module(f"{package_name}.protocols")
-                .get_attribute("p")
-                .get_object()
+            facade = self._source_class(module.get_attribute("m"))
+            protocol_facade = self._source_class(
+                self.project.get_module(f"{package_name}.protocols").get_attribute("p")
             )
             model_base = self.qualified_name(
                 self.project, "BaseModel", module_name="pydantic"
@@ -8741,7 +8733,7 @@ class FlextInfraUtilitiesModelsProtocol(
                     "if TYPE_CHECKING:\n" + "\n".join(context.sibling_import_lines)
                 )
             position = FlextInfraUtilitiesRopeSource.find_import_insert_position(
-                source.splitlines(keepends=True), past_existing=False
+                source.splitlines(keepends=True), destination, past_existing=False
             )
             imports = [statement for statement in imports if statement not in source]
             lines.insert(position, "\n".join(imports) + "\n" if imports else "")
