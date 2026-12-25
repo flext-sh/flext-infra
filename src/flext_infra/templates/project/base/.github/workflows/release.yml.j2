@@ -115,12 +115,7 @@ jobs:
     # The called CI lists runs (tree proof) and prunes its own caches.
     permissions:
       actions: write
-{% if infra_maintenance %}
-      contents: write
-      pull-requests: read
-{% else %}
       contents: read
-{% endif %}
 {% if packages_read %}
       packages: read
 {% endif %}
