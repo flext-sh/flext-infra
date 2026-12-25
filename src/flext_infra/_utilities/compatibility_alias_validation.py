@@ -31,9 +31,7 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         if not aliases:
             return
         module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
-        sequence = module.get_source_binding_index().assignment_string_sequence(
-            "__all__"
-        )
+        sequence = module.get_string_sequence("__all__")
         if sequence is None:
             return
         if sequence == () and "__all__" in source:
@@ -55,9 +53,7 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
 
         """
         module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
-        sequence = module.get_source_binding_index().assignment_string_sequence(
-            "__all__"
-        )
+        sequence = module.get_string_sequence("__all__")
         if sequence is not None and any(
             alias in sequence for alias in exported_aliases
         ):
