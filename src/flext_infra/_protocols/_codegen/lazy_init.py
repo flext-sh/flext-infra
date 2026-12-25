@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 from flext_cli import FlextCliProtocols
 
 from flext_infra._protocols import FlextInfraProtocolsMixins
-from flext_infra._typings import FlextInfraTypesBase
 
 if TYPE_CHECKING:
     from flext_infra import c, t
@@ -40,7 +39,7 @@ class FlextInfraProtocolsCodegenLazyInit:
             ...
 
         @property
-        def members(self) -> Mapping[str, FlextInfraTypesBase.PythonMemberKind]:
+        def members(self) -> Mapping[str, t.Infra.PythonMemberKind]:
             """Every bound top-level name, in declaration order."""
             ...
 
@@ -98,7 +97,7 @@ class FlextInfraProtocolsCodegenLazyInit:
         path: Path
         name: str
         is_init: bool
-        members: dict[str, FlextInfraTypesBase.PythonMemberKind]
+        members: dict[str, t.Infra.PythonMemberKind]
         imports: dict[str, str]
         classes: dict[str, Sequence[str]]
         class_exports: dict[str, Sequence[str] | None]
@@ -114,9 +113,7 @@ class FlextInfraProtocolsCodegenLazyInit:
         modules: MutableMapping[
             Hashable, FlextInfraProtocolsCodegenLazyInit.PythonModuleFacts
         ]
-        project_notices: dict[
-            Path, tuple[FlextInfraTypesBase.DocumentationLanguage, str]
-        ]
+        project_notices: dict[Path, tuple[t.Infra.DocumentationLanguage, str]]
 
     @runtime_checkable
     class LazyInitPackageContext(FlextCliProtocols.BaseModel, Protocol):

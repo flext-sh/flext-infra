@@ -392,3 +392,6 @@ class TestsFlextInfraConformSupport:
             initial_context=infra.context,
         )
         return service, request
+
+
+__all__: list[str] = ["TestsFlextInfraConformSupport"]

@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from flext_infra import FlextInfraModels as ImportedModels
 
+type ImportedRequest = ImportedModels.Infra.WorkspaceTestsRequest
 
-class TestsImportedModelReference:
+
+class TestsImportedModelReference[T: ImportedModels.Infra.WorkspaceTestsRequest]:
     """Keep real imported reads distinct from local names and payloads."""
 
     @staticmethod

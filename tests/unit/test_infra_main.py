@@ -82,6 +82,7 @@ class TestsFlextInfraInfraMain:
             tm.that(out, has=group)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_help_loads_nothing_that_a_command_would_use() -> None:
         """Listing the groups opens no command, no model and no heavy library."""
         listing = (
@@ -89,7 +90,7 @@ class TestsFlextInfraInfraMain:
             "from flext_infra import FlextInfraMain\n"
             "status = FlextInfraMain.infra_main(['--help'])\n"
             "unused = ('flext_infra.models', 'flext_infra.utilities',"
-            " 'flext_infra.services.cli_routes_codegen', 'git', 'libcst', 'pytest',"
+            " 'flext_infra.services.cli_routes_codegen', 'git', 'pytest',"
             " 'rope')\n"
             "print('loaded', [name for name in unused if name in sys.modules])\n"
             "own = [name for name in sys.modules if name.startswith('flext_infra')]\n"

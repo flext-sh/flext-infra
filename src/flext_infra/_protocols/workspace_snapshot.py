@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from flext_infra import t
+    from flext_infra._protocols import FlextInfraProtocolsRopeRuntime
 
 
 class FlextInfraProtocolsWorkspaceSnapshot:
@@ -319,7 +320,9 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             ...
 
         @property
-        def modules(self) -> tuple[t.Infra.RopeSourceModule, ...]:
+        def modules(
+            self,
+        ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceModule, ...]:
             """Native modules of the source epoch."""
             ...
 
@@ -358,7 +361,7 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             ...
 
         @property
-        def engine(self) -> t.Infra.RopeProject:
+        def engine(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
             """The one source engine project; planned effects enter its overlay."""
             ...
 

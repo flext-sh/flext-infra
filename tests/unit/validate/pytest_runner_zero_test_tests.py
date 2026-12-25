@@ -55,7 +55,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         """Build a real consumer project that owns no test module at all.
 
         The tracked tests root exists (the fleet scaffold materializes it and
-        the invest root carries ``tests/fixtures``), but it holds no
+        a consumer root carries ``tests/fixtures``), but it holds no
         ``test_*.py``/``*_test.py`` module — an empty suite by design.
 
         Returns:

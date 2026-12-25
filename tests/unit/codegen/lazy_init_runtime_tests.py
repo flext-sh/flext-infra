@@ -12,8 +12,6 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
 
-import pytest
-
 from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
@@ -42,7 +40,9 @@ class TestsFlextInfraLazyInitRuntime:
         )
         layout = u.Infra.layout(repository)
         if layout is None:
-            pytest.fail("The fixture must declare its native project layout")
+            FlextInfraTestRunner.nodes.fail(
+                "The fixture must declare its native project layout"
+            )
         u.Tests.write_lazy_init_namespace_module(
             package / "constants.py",
             class_name=f"{layout.class_stem}Constants",
