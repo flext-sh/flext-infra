@@ -294,6 +294,40 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
     @runtime_checkable
+    class FreshImportBudgetExceptionSpec(
+        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
+    ):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def surface(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model.
+
+            Import surface as the gate names it: package, package:letter or entry
+            module.
+            """
+            ...
+
+        @property
+        def library(self) -> t.NonEmptyStr:
+            """FLEXT library whose modules exceed the budget."""
+            ...
+
+        @property
+        def max_modules(self) -> int:
+            """Budget of that library on that surface alone."""
+            ...
+
+        @property
+        def authorization(self) -> str:
+            """Structural member projected from the owning model.
+
+            Operator decision that allows it: ISO date and quoted words, as
+            2026-12-24: "words".
+            """
+            ...
+
+    @runtime_checkable
     class CodegenModesSpec(FlextInfraProtocolsConfigContract.ConfigContract, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -418,7 +452,20 @@ class FlextInfraProtocolsConfigArtifact:
 
         @property
         def fresh_import_max_modules(self) -> int:
-            """Module budget of one package import in the fresh-import probe."""
+            """Structural member projected from the owning model.
+
+            Modules one package import, facade letter or entry point may load from
+            each FLEXT library.
+            """
+            ...
+
+        @property
+        def fresh_import_budget_exceptions(
+            self,
+        ) -> tuple[
+            FlextInfraProtocolsConfigArtifact.FreshImportBudgetExceptionSpec, ...
+        ]:
+            """Import surfaces the operator allowed above the budget."""
             ...
 
         @property
@@ -704,15 +751,6 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
-        def kind(self) -> c.Infra.ProjectKind:
-            """Structural member projected from the owning model.
-
-            Governance kind the repository declares, validated once when the
-            declaration is loaded.
-            """
-            ...
-
-        @property
         def sources(self) -> tuple[p.Cli.AtomicFileState, ...]:
             """Exact consulted configuration input states."""
             ...
@@ -724,15 +762,6 @@ class FlextInfraProtocolsConfigArtifact:
         @property
         def spec(self) -> FlextInfraProtocolsConfigArtifact.CodegenConfigSpec:
             """Validated effective repository codegen declaration."""
-            ...
-
-        @property
-        def kind(self) -> c.Infra.ProjectKind:
-            """Structural member projected from the owning model.
-
-            Governance kind the repository declares, validated once when the
-            declaration is loaded.
-            """
             ...
 
         @property
@@ -996,11 +1025,6 @@ class FlextInfraProtocolsConfigArtifact:
         @property
         def candidate_sha(self) -> str | None:
             """Selected repository HEAD; absent without a Git candidate."""
-            ...
-
-        @property
-        def candidate_dirty(self) -> bool | None:
-            """Candidate worktree state; absent without Git ownership."""
             ...
 
         @property

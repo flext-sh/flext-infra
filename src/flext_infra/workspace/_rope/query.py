@@ -12,6 +12,7 @@ from contextlib import ExitStack
 from operator import attrgetter
 from pathlib import Path
 from time import perf_counter
+from types import TracebackType
 from typing import ClassVar
 
 from flext_infra import c, m, p, s, t, u
@@ -43,7 +44,7 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
     )
 
     _rope_repository_root: Path
-    _rope_project: t.Infra.RopeProject | None = m.PrivateAttr(
+    _rope_project: p.Infra.RopeProject | None = m.PrivateAttr(
         default_factory=lambda: None,
     )
     _owns_rope_project: bool = m.PrivateAttr(default=True)
@@ -51,13 +52,16 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
         default_factory=lambda: None,
     )
     _snapshot_scope: ExitStack | None = m.PrivateAttr(default_factory=lambda: None)
-    _view_project: t.Infra.RopeProject | None = m.PrivateAttr(
+    _view_project: p.Infra.RopeProject | None = m.PrivateAttr(
         default_factory=lambda: None,
     )
+    _candidate_scope: ExitStack | None = m.PrivateAttr(default=None)
+    _candidate_files: tuple[p.Infra.CodegenFilePlan, ...] = m.PrivateAttr(default=())
+    _candidate_source_folders: t.StrTuple | None = m.PrivateAttr(default=None)
     _workspace_index: p.Infra.RopeWorkspaceIndex | None = m.PrivateAttr(
         default_factory=lambda: None,
     )
-    _resource_cache: MutableMapping[str, t.Infra.RopeFile | None] = m.PrivateAttr(
+    _resource_cache: MutableMapping[str, p.Infra.RopeFile | None] = m.PrivateAttr(
         default_factory=dict,
     )
     _name_index: (
@@ -72,6 +76,24 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
         c.Infra.DIR_EXAMPLES,
         c.Infra.DIR_SCRIPTS,
     )
+
+    def release_candidate(
+        self,
+        exc_type: type[BaseException] | None = None,
+        exc: BaseException | None = None,
+        traceback: TracebackType | None = None,
+    ) -> None:
+        """Restore the physical sources a bound candidate was hiding.
+
+        A caller that publishes its plans releases them first: the restoration
+        proves the original bytes, which the publication then replaces.
+        """
+        scope = self._candidate_scope
+        self._candidate_scope = None
+        self._candidate_files = ()
+        self._candidate_source_folders = None
+        if scope is not None:
+            scope.__exit__(exc_type, exc, traceback)
 
     @property
     def model_protocol_routes(self) -> Mapping[str, str]:
@@ -150,7 +172,7 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
         return snapshot
 
     @property
-    def rope_project(self) -> t.Infra.RopeProject:
+    def rope_project(self) -> p.Infra.RopeProject:
         """Shared Rope project: the snapshot's one engine, unless a view is bound."""
         rope_project = self._rope_project
         if rope_project is None:
@@ -185,7 +207,7 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
             )
         return workspace_index
 
-    def resource(self, file_path: Path) -> t.Infra.RopeFile | None:
+    def resource(self, file_path: Path) -> p.Infra.RopeFile | None:
         """Resolve one cached live resource or bound planning resource.
 
         Returns:
@@ -383,7 +405,7 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
         }
         return self._name_index
 
-    def _resource_for(self, file_path: Path) -> t.Infra.RopeFile:
+    def _resource_for(self, file_path: Path) -> p.Infra.RopeFile:
         """Require a resource inside the active Rope workspace.
 
         Returns:

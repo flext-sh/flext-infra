@@ -11,9 +11,8 @@ from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence, 
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import cast
 
-from flext_infra import c, m, p, t, u
+from flext_infra import c, m, p, u
 
 
 class FlextInfraCodemodRenameSymbols:
@@ -341,14 +340,14 @@ class FlextInfraCodemodRenameSymbols:
     @classmethod
     def _record_native_changes(
         cls,
-        producer: tuple[p.Infra.RopeProject, Path],
+        project: p.Infra.RopeProject,
         changes: p.Infra.RopeChangeSet,
         sources: Mapping[Path, str],
         effects: tuple[
             MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
             MutableMapping[Path, Path],
         ],
-        identity: tuple[str, str, str],
+        root: Path,
     ) -> None:
         """Record one project's native content changes and module moves.
 
@@ -356,13 +355,12 @@ class FlextInfraCodemodRenameSymbols:
             TypeError: If Rope emits an unsupported native effect.
 
         """
-        project, root = producer
         for change in changes.changes:
             if isinstance(change, p.Infra.RopeChangeContents):
                 cls._record_campaign_change(
                     change,
                     context=(project, sources),
-                    identity=identity,
+                    identity=(),
                     planned=effects[0],
                     rename_definitions=True,
                 )
@@ -392,17 +390,10 @@ class FlextInfraCodemodRenameSymbols:
             return
         resource = producer.get_resource(path.relative_to(root).as_posix())
         offset = cls._native_identifier_offset(producer, sources, item, replacement)
-        identity = (
-            item.module_name,
-            item.scope_path or item.module_name.rpartition(".")[2],
-            replacement,
-        )
         for project, changes in u.Infra.rename_all_changes(
             projects, resource, offset, replacement, sources=sources
         ):
-            cls._record_native_changes(
-                (project, root), changes, sources, effects, identity
-            )
+            cls._record_native_changes(project, changes, sources, effects, root)
         if item.kind == "class":
             cls._plan_class_publications(
                 projects, sources, item, replacement, effects[0]
@@ -1054,7 +1045,7 @@ class FlextInfraCodemodRenameSymbols:
         sources: Mapping[Path, str],
         ordered_paths: Sequence[Path],
         root: Path,
-    ) -> Mapping[Path, t.Infra.RopeFile]:
+    ) -> Mapping[Path, p.Infra.RopeFile]:
         """Authenticate every planned source against its live Rope resource.
 
         Returns:
@@ -1065,7 +1056,7 @@ class FlextInfraCodemodRenameSymbols:
             ValueError: If Rope input changed after authentication.
 
         """
-        resources: MutableMapping[Path, t.Infra.RopeFile] = {}
+        resources: MutableMapping[Path, p.Infra.RopeFile] = {}
         for path in ordered_paths:
             resource = project.get_resource(path.relative_to(root).as_posix())
             if not u.Infra.file_resource(resource):
@@ -1099,7 +1090,7 @@ class FlextInfraCodemodRenameSymbols:
             Mapping[Path, str],
             Mapping[Path, frozenset[tuple[str, ...]]],
         ],
-        inventory: tuple[Sequence[Path], Mapping[Path, t.Infra.RopeResource]],
+        inventory: tuple[Sequence[Path], Mapping[Path, p.Infra.RopeResource]],
         plan: tuple[
             MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
             bool,
@@ -1198,7 +1189,7 @@ class FlextInfraCodemodRenameSymbols:
         project: p.Infra.RopeProject,
         identity: tuple[str, str, str],
         sources: Mapping[Path, str],
-        inventory: tuple[Sequence[Path], Mapping[Path, t.Infra.RopeResource]],
+        inventory: tuple[Sequence[Path], Mapping[Path, p.Infra.RopeResource]],
         planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
     ) -> None:
         """Extend the existing campaign to bare imports of its native source owner."""
@@ -1224,14 +1215,17 @@ class FlextInfraCodemodRenameSymbols:
                 inventory[1][path], source, planned.get(path, ())
             ).new_contents
             updated = u.Infra.retarget_imported_names(
-                current,
-                owner,
-                (old, new),
+                u.Infra.build_string_module(
+                    project, current, resource=inventory[1][path]
+                ),
+                expected,
+                (owner, new),
                 member_target=(
                     partial(
                         cls._declaring_member_target,
                         u.Infra.source_member_resolver(project, sources={}),
                         (path, package_path),
+                        f"{owner}.{old}",
                     )
                 )
                 if package_path is not None
@@ -1259,7 +1253,8 @@ class FlextInfraCodemodRenameSymbols:
     def _declaring_member_target(
         resolver: p.Infra.RopeSourceMemberResolver,
         location: tuple[Path, Path],
-        qualified: str,
+        identity: str,
+        member: str,
     ) -> tuple[str, str] | None:
         """Elect a member's actual source class and nearest package export.
 
@@ -1270,14 +1265,14 @@ class FlextInfraCodemodRenameSymbols:
             ValueError: If the native declaration lacks a source namespace.
 
         """
+        qualified = f"{identity}.{member}"
         binding = resolver(qualified)
         if not u.Infra.py_class(binding.get_object()):
             return None
-        module, _line = binding.get_definition_location()
-        resource = module.get_resource() if module is not None else None
+        value = u.Infra.require_source_object(binding.get_object(), qualified)
+        resource = value.get_module().get_resource()
         if resource is None or not Path(resource.real_path).is_relative_to(location[1]):
             return None
-        value = u.Infra.require_source_object(binding.get_object(), qualified)
         scope = value.get_scope()
         names: list[str] = []
         while scope.get_kind() == "Class":
@@ -1303,7 +1298,7 @@ class FlextInfraCodemodRenameSymbols:
         identity: tuple[str, str, str],
         corpus: tuple[
             Mapping[Path, str],
-            Mapping[Path, t.Infra.RopeResource],
+            Mapping[Path, p.Infra.RopeResource],
         ],
         planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
         *,
@@ -1361,7 +1356,7 @@ class FlextInfraCodemodRenameSymbols:
                     }.values()
                 ),
                 in_hierarchy=True,
-                docs=True,
+                docs=False,
             ),
         )
         for change in changes.changes:
@@ -1374,129 +1369,6 @@ class FlextInfraCodemodRenameSymbols:
             )
         return True
 
-    @staticmethod
-    def _string_literals(source: str) -> tuple[tuple[int, int, bool], ...]:
-        """Locate string constants, telling apart documentation and exports.
-
-        Returns:
-            Ordered ``(start, end, documentary)`` spans. The echoed text of a
-            self-documenting f-string field belongs to its expression.
-
-        """
-        tree = ast.parse(source)
-        documentary: set[int] = set()
-        echoed: set[int] = set()
-        for node in ast.walk(tree):
-            if isinstance(node, c.Infra.AST_SCOPE_OWNER_TYPES):
-                if node.body and isinstance(node.body[0], ast.Expr):
-                    documentary.add(id(node.body[0].value))
-            elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
-                targets = (
-                    node.targets if isinstance(node, ast.Assign) else [node.target]
-                )
-                if node.value is not None and any(
-                    isinstance(target, ast.Name) and target.id == c.Infra.DUNDER_ALL
-                    for target in targets
-                ):
-                    documentary.update(map(id, ast.walk(node.value)))
-            elif isinstance(node, ast.JoinedStr):
-                fields = tuple(
-                    (field.lineno, field.col_offset)
-                    for field in node.values
-                    if isinstance(field, ast.FormattedValue)
-                )
-                echoed.update(
-                    id(part)
-                    for part in node.values
-                    if isinstance(part, ast.Constant)
-                    and any(
-                        (part.lineno, part.col_offset)
-                        <= field
-                        < (part.end_lineno or 0, part.end_col_offset or 0)
-                        or (part.lineno, part.col_offset - 1) == field
-                        for field in fields
-                    )
-                )
-        lines = source.split("\n")
-        starts = [0]
-        for line in lines:
-            starts.append(starts[-1] + len(line) + 1)
-
-        def position(line: int, column: int) -> int:
-            """Translate one CPython byte column.
-
-            Returns:
-                The matching source offset.
-
-            """
-            text = lines[line - 1].encode(c.DEFAULT_ENCODING)[:column]
-            return starts[line - 1] + len(text.decode(c.DEFAULT_ENCODING))
-
-        return tuple(
-            sorted(
-                (
-                    position(node.lineno, node.col_offset),
-                    position(node.end_lineno or 0, node.end_col_offset or 0),
-                    id(node) in documentary,
-                )
-                for node in ast.walk(tree)
-                if isinstance(node, ast.Constant)
-                and isinstance(node.value, str)
-                and id(node) not in echoed
-            )
-        )
-
-    @classmethod
-    def _preserve_payloads(
-        cls,
-        project: p.Infra.RopeProject,
-        change: p.Infra.RopeChangeContents,
-        original: str,
-        retired: str,
-    ) -> str:
-        """Restore ordinary string payloads that Rope matched by spelling only.
-
-        Docstrings, comments, explicit exports and quoted types follow the rename.
-
-        Returns:
-            The renamed source with every other string constant as authored.
-
-        Raises:
-            ValueError: If the rename changed the string constants themselves.
-
-        """
-        updated = change.new_contents
-        before, after = map(cls._string_literals, (original, updated))
-        if len(before) != len(after):
-            msg = f"native rename changed string constants: {change.resource.real_path}"
-            raise ValueError(msg)
-        renamed = tuple(
-            (old, new)
-            for old, new in zip(before, after, strict=True)
-            if not old[2] and original[old[0] : old[1]] != updated[new[0] : new[1]]
-        )
-        if not renamed:
-            return updated
-        module = u.Infra.require_source_module(project.get_pymodule(change.resource))
-        # The project selector owns type positions; Rope adds its ``cast`` operands.
-        references = cast(
-            "Sequence[tuple[int, int, int, int, p.AttributeProbe, str]]",
-            module.get_source_binding_index().quoted_annotation_references(retired),
-        )
-        types = (
-            *(
-                region[:2]
-                for region in u.Infra.quoted_type_regions(original, project, module)
-            ),
-            *(reference[:2] for reference in references),
-        )
-        for old, new in reversed(renamed):
-            if not any(old[0] <= start and end <= old[1] for start, end in types):
-                updated = (
-                    updated[: new[0]] + original[old[0] : old[1]] + updated[new[1] :]
-                )
-        return updated
-
     @classmethod
     def _record_campaign_change(
         cls,
@@ -1508,10 +1380,6 @@ class FlextInfraCodemodRenameSymbols:
         rename_definitions: bool = False,
     ) -> None:
         """Validate and record one Rope content change from a CSV campaign.
-
-        A definition rename names its retired ``identity`` so that the string
-        payloads Rope matches by spelling keep their bytes; an already
-        identity-proven literal publication carries no identity.
 
         Raises:
             TypeError: If the campaign produced a non-content effect.
@@ -1528,11 +1396,7 @@ class FlextInfraCodemodRenameSymbols:
             msg = f"CSV Rope campaign escaped known inventory: {path}"
             raise ValueError(msg)
         original = sources[path]
-        updated = change.new_contents
-        if rename_definitions and identity:
-            retired = identity[1].rpartition(".")[2]
-            updated = cls._preserve_payloads(project, change, original, retired)
-        rewrites = u.Infra.source_content_rewrites(original, updated)
+        rewrites = u.Infra.source_content_rewrites(original, change.new_contents)
         if rename_definitions:
             edits = planned.setdefault(path, [])
             edits.extend(edit for edit in rewrites if edit not in edits)

@@ -14,7 +14,6 @@ from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
 
 from flext_infra import c, config, m, p, r, s, t, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraCooldownAdmission(s[bool]):
@@ -245,9 +244,9 @@ class FlextInfraCooldownAdmission(s[bool]):
             The runtime root, or the election failure.
 
         """
-        return FlextInfraWorkspaceDetector.resolution_context(
-            request.repository_root
-        ).map(lambda context: context.runtime_root)
+        return u.Infra.resolution_context(request.repository_root).map(
+            lambda context: context.runtime_root
+        )
 
     @classmethod
     def _locked_bounds(

@@ -79,6 +79,7 @@ class FlextInfraProtocolsDepsToolConfigLinters:
 
         rule_owners: Mapping[t.Infra.RuffRule, t.NonEmptyStr]
         ruling_disabled_rules: tuple[t.NonEmptyStr, ...]
+        subfacade_rules: tuple[t.Infra.RuffRule, ...]
         enforce: Mapping[t.Infra.RuffRule, t.Infra.EnforcementIds]
         fix_recipes: Mapping[t.Infra.RuffRule, c.Infra.LintFixRecipe]
         fix_recipe_phases: tuple[tuple[c.Infra.LintFixRecipe, ...], ...]

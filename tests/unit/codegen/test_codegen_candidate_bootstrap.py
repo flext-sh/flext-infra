@@ -11,14 +11,18 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-import pytest
-
-import flext_infra
-from flext_infra import config, infra
-from flext_infra.codegen import FlextInfraCodegenConform
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, p, tm, u
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 
 def _write_candidate_targets(
@@ -90,7 +94,7 @@ def _declared_candidate_campaign(
     return source, candidate
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def pyproject_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     """Render the provider and target for the pyproject recovery scenarios.
 
@@ -103,7 +107,7 @@ def pyproject_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     )
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def docs_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     """Render the provider and target for docs configuration recovery.
 
@@ -116,7 +120,7 @@ def docs_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     )
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def candidate_campaign(tmp_path: Path) -> tuple[Path, Path, Path]:
     """Render the source and both target checkouts before exercising recovery.
 
@@ -195,8 +199,8 @@ class TestsFlextInfraCodegenCandidateBootstrap:
             (package / c.Infra.INIT_PY).unlink()
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "failure", ["root-source", "member-package"]
     )
     def test_repository_failure_stops_planning_with_its_cause(
@@ -211,7 +215,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
             member=f"{c.Infra.PKG_PREFIX_HYPHEN}plan-member",
         )
         TestsFlextInfraCodegenCandidateBootstrap._attach_independent_member(root)
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         workspace = workspace.model_copy(
             update={
                 "project": u.Tests.project_spec(workspace.repository.distribution),
@@ -237,7 +241,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
         TestsFlextInfraCodegenCandidateBootstrap._break_repository(failed, failure)
         before = TestsFlextInfraConformSupport.project_tree(root)
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError,
             match=(
                 "cannot resolve package name" if failure == "member-package" else None
@@ -258,7 +262,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_public_bootstrap_rewrites_own_pyproject_and_repeats(
         tmp_path: Path,
     ) -> None:
@@ -341,7 +345,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_current_repository_is_a_valid_relative_bootstrap_target() -> None:
         """Self recovery remains relative while invalid path inputs fail."""
         surface = c.Infra.CodegenConformSurface.MAKEFILE.value
@@ -354,16 +358,14 @@ class TestsFlextInfraCodegenCandidateBootstrap:
             (" ", "must not be empty"),
             (str(Path.cwd()), "must be relative"),
         ):
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                m.ValidationError, match=reason
-            ):
+            with FlextInfraTestRunner.nodes.raises(m.ValidationError, match=reason):
                 u.Cli.config_decode(
                     {"path": invalid, "what": surface},
                     m.Infra.CandidateBootstrapTargetSpec,
                 )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_empty_campaign_fails_loud(tmp_path: Path) -> None:
         """An empty typed list cannot produce a green no-op bootstrap.
 
@@ -390,7 +392,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
         tm.that(result.error, has="candidate bootstrap targets are not declared")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_duplicate_target_worktree_is_rejected_without_publication(
         pyproject_candidate_campaign: tuple[Path, Path],
     ) -> None:
@@ -473,7 +475,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
         )
         return observed.strip()
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_initializer_surface_recovers_without_touching_module_source(
         self,
         candidate_campaign: tuple[Path, Path, Path],
@@ -539,7 +541,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_complete_generation_is_refused_before_publication(
         candidate_campaign: tuple[Path, Path, Path],
     ) -> None:
@@ -571,7 +573,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
     # per case): integration-scale, so it runs in the slow phase under its
     # per-item bound (rules/workflow/gate-budget.md), never a raised limit.
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_second_target_preserves_first_and_allows_retry(
         candidate_campaign: tuple[Path, Path, Path],
     ) -> None:
@@ -588,7 +590,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
         original = second_declaration.read_text(encoding="utf-8")
         second_declaration.write_text("invalid: [\n", encoding="utf-8")
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(u.Yaml.YAMLError):
+        with FlextInfraTestRunner.nodes.raises(u.Yaml.YAMLError):
             infra.bootstrap_candidate(
                 m.Infra.CandidateBootstrapCommand(repository_root=source),
             )
@@ -604,7 +606,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_two_targets_reach_one_repeatable_fixed_point(
         candidate_campaign: tuple[Path, Path, Path],
     ) -> None:
@@ -644,7 +646,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_makefile_bootstrap_does_not_parse_corrupt_tooling(
         candidate_campaign: tuple[Path, Path, Path],
     ) -> None:
@@ -673,7 +675,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_only_reports_drift_without_publication(
         candidate_campaign: tuple[Path, Path, Path],
     ) -> None:
@@ -696,7 +698,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_docs_config_conflict_recovers_from_declared_template(
         docs_candidate_campaign: tuple[Path, Path],
     ) -> None:
@@ -717,8 +719,8 @@ class TestsFlextInfraCodegenCandidateBootstrap:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "conflict_section", ["tool", "dependency-groups"]
     )
     def test_pyproject_bootstrap_uses_declared_candidate_surface(

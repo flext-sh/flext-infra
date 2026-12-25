@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, infra, m, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
 
 class TestsFlextInfraNestingCutoverOutput:
@@ -55,7 +54,7 @@ class TestsFlextInfraNestingCutoverOutput:
 
         return tm.ok(planned)[0].updated_source
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_emitted_source_carries_no_blank_line_with_indentation(
         self,
         tmp_path: Path,
@@ -69,7 +68,7 @@ class TestsFlextInfraNestingCutoverOutput:
 
         tm.that(indented_blanks, empty=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_emitted_source_keeps_docstrings_at_their_new_depth(
         self,
         tmp_path: Path,
@@ -92,7 +91,7 @@ class TestsFlextInfraNestingCutoverOutput:
             tm.ok(line.startswith(" " * depth) or not line.startswith(" "))
             break
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_emitted_source_passes_the_whitespace_and_docstring_gates(
         self,
         tmp_path: Path,
@@ -122,14 +121,14 @@ class TestsFlextInfraNestingCutoverOutput:
         tm.ok(linted)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("existing_owner", "documented"), [(False, False), (True, False), (True, True)]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_member_trivia_moves_with_code_not_classvar_payload(
         tmp_path: Path, *, existing_owner: bool, documented: bool
     ) -> None:
-        """CST-owned prefixes stay attached without rewriting source payloads."""
+        """Comments and blank lines stay attached without rewriting source payloads."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         policy = u.Infra.facade_family_declared_by(c.Infra.UTILITIES_PY)
         module = package / policy.directory / "trivia_helpers.py"
@@ -202,7 +201,7 @@ class TestsFlextInfraNestingCutoverOutput:
         tm.that(emitted, has="# Import-only contract.\nfrom functools")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "owner_body"),
         [
             ("type Self[Self] = tuple[Self]\n", "    pass\n"),
@@ -212,7 +211,7 @@ class TestsFlextInfraNestingCutoverOutput:
             ),
         ],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ambiguous_generic_declaration_scope_fails_before_source_effects(
         tmp_path: Path, declaration: str, owner_body: str
     ) -> None:
@@ -233,3 +232,60 @@ class TestsFlextInfraNestingCutoverOutput:
             eq=str(module),
         )
         tm.that(module.read_text(encoding="utf-8"), eq=source)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_member_regions_follow_logical_statements_in_one_pass(
+        tmp_path: Path,
+    ) -> None:
+        """Each member keeps exactly its own logical region, end of file included.
+
+        A line with two statements, a continued statement followed by a
+        member, a string and a comment between members, and a last member
+        without a final newline each own their region once.
+        """
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        policy = u.Infra.facade_family_declared_by(c.Infra.UTILITIES_PY)
+        module = package / policy.directory / "region_helpers.py"
+        tm.ok(u.Cli.ensure_dir(module.parent))
+        tm.ok(u.Cli.atomic_write_text_file(module.parent / "__init__.py", ""))
+        source = (
+            '"""Region helpers."""\n'
+            "from __future__ import annotations\n\n"
+            "FIRST = 1; SECOND = 2\n"
+            "TOTAL = (\n    1\n    + 2\n)\n"
+            "def total() -> int:\n    return 3\n\n"
+            '"""Between the members."""\n'
+            "# Comment before the last member.\n"
+            "def last() -> int:\n    return 1"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+        with infra.rope_workspace(root) as rope:
+            planned = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.CLASS_NESTING,
+                    rope_workspace=rope,
+                    sources={module: source},
+                )
+            )
+        emitted = next(
+            edit.updated_source for edit in planned if edit.file_path == module
+        )
+        compile(emitted, str(module), "exec")
+        for text in (
+            "    FIRST: ClassVar[int] = 1; SECOND: ClassVar[int] = 2\n",
+            "        + 2\n    )\n",
+            "    def total() -> int:",
+            "    # Comment before the last member.\n    @staticmethod\n",
+            "    def last() -> int:\n        return 1\n",
+            '"""Between the members."""',
+        ):
+            tm.that(emitted.count(text), eq=1)
+        tm.that(
+            emitted.index("FIRST: ClassVar")
+            < emitted.index("TOTAL: ClassVar")
+            < emitted.index("def total()")
+            < emitted.index("# Comment before the last member.")
+            < emitted.index("def last()"),
+            eq=True,
+        )

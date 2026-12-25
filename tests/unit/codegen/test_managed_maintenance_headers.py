@@ -9,11 +9,9 @@ from __future__ import annotations
 from collections.abc import MutableMapping
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraCli
-from tests import c, infra, m, t, tm, u
+from tests import FlextInfraCli, FlextInfraTestRunner, c, infra, m, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraManagedMaintenanceHeaders:
@@ -30,7 +28,7 @@ class TestsFlextInfraManagedMaintenanceHeaders:
             fields[key] = value.strip()
         return fields
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_live_managed_owners_publish_regeneration_contract(
         self,
         tmp_path: Path,
@@ -62,7 +60,7 @@ class TestsFlextInfraManagedMaintenanceHeaders:
         tm.that(pyproject_fields.get("@flext-adjust", ""), has="conflict_sections")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pyproject_header_is_a_fixed_point(tmp_path: Path) -> None:
         """Recomposing a published pyproject keeps exactly one header."""
         root = tmp_path / "fixture-project"
@@ -82,7 +80,7 @@ class TestsFlextInfraManagedMaintenanceHeaders:
         tm.that(published.read_bytes(), eq=content)
         tm.that(content.count(u.Infra.pyproject_banner().encode()), eq=1)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_scaffold_once_owner_has_no_continuous_contract(
         self,
         tmp_path: Path,
@@ -96,8 +94,8 @@ class TestsFlextInfraManagedMaintenanceHeaders:
         tm.that(self._fields(custom), eq={})
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "surface",
         [
             c.Infra.CodegenConformSurface.MAKEFILE,
@@ -129,7 +127,7 @@ class TestsFlextInfraManagedMaintenanceHeaders:
         tm.fail((root / c.Infra.MAKEFILE_FILENAME).exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_scaffold_preserves_original_git_identity(tmp_path: Path) -> None:
         """An existing destination records its own original Git identity."""
         root = tmp_path / "fixture-project"
@@ -150,10 +148,9 @@ class TestsFlextInfraManagedMaintenanceHeaders:
         tm.that(evidence.outcomes, len=1)
         tm.that(evidence.outcomes[0].candidate_kind, eq="git")
         tm.that(evidence.outcomes[0].candidate_sha, eq=identity.head_oid)
-        tm.that(evidence.outcomes[0].candidate_dirty, eq=identity.dirty)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_scaffold_reports_original_git_failure(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],

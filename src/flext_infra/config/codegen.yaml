@@ -127,10 +127,19 @@ Infra:
     # One probe imports a whole package; a project whose import is slower
     # declares its own deadline under the same key.
     fresh_import_timeout_seconds: 60
-    # A package import loads its own modules only; the budget bounds the
-    # modules one probe import may add, so an eager part or a heavy library
-    # pulled at import time fails the gate instead of hiding.
-    fresh_import_max_modules: 400
+    # Fewer modules than this from each FLEXT library, for the package import,
+    # for the first access to each facade letter and for each entry point
+    # (ADR-028 R6). An excess is a warning until the facades fit (operator
+    # decisions 2026-12-25), repaired at its import, never by raising the budget.
+    # A part opened below a family warns too, outside those decisions. A forbidden
+    # library or a letter that is not its facade class is refused, except where a
+    # FRESH_IMPORT_PENDING row still only warns.
+    fresh_import_max_modules: 200
+    # The few surfaces the operator allowed above it. A project declares its own
+    # in its committed config/codegen.yaml, a workspace member included, each
+    # with surface, library, max_modules and authorization: the operator's
+    # decision, dated and quoted.
+    fresh_import_budget_exceptions: []
     # Protected-edit lint snapshots request this many threads (paths, then
     # gates per level); the execution_budget caps the request, and the nested
     # level gets only what the outer level leaves of max_parallel. Pyrefly
@@ -232,7 +241,7 @@ Infra:
       # override-dependencies bind only this project's own resolution, never
       # the metadata an installer of this distribution resolves.
       uv_override_dependencies:
-      - rope @ git+https://github.com/marlon-costa-dc/rope.git@94d01ea9803ab81c0322622f91a29bdd72000993
+      - rope @ git+https://github.com/marlon-costa-dc/rope.git@dc-use
       # Moving selectors consumed by generated .mise.toml and CI. Only
       # `make upg` resolves them to the newest release and writes mise.lock;
       # setup installs exactly what the committed lock pins, and only these
@@ -742,8 +751,9 @@ Infra:
         # tooling.tools.pytest.ci-excluded-markers defines the slow-test
         # exclusion for CI, not local/pre-push runs.
         # Tests discover the complete global population and execute Testmon's
-        # incremental selection. Pre-commit never runs tests. An opt-in pre-push
-        # hook reuses the primary check; the local workflow owns its test steps.
+        # incremental selection. The commit hook and CI run one cycle, in this
+        # order: setup, check, tests (make.workflow; operator 2026-12-25). An
+        # opt-in pre-push hook reuses the primary check and the tests.
       pre_commit: true
       pre_push: false
       # Public refactor violations-sweep default; custom sequences use verbs below.
@@ -801,11 +811,12 @@ Infra:
         - { step: check-primary, contexts: [ local ] }
         - { step: check-complete, contexts: [ local ] }
       # Acceptance composes operations explicitly; each operation retains its domain.
+      # Its ci rows are the same cycle that the commit hook and CI run.
       lifecycle_steps:
       - { verb: help, contexts: [ local ] }
       - { verb: setup, contexts: [ local, ci ] }
       - { verb: check, phase: primary, contexts: [ local, ci ] }
-      - { verb: tests, contexts: [ local ] }
+      - { verb: tests, contexts: [ local, ci ] }
       - { verb: build, contexts: [ local ] }
       bootstrap_bin_dir: .bin
       # Artifacts `make clean` removes, declared once for every project:
@@ -865,8 +876,7 @@ Infra:
         description: Install from the frozen locks, synchronize the physical environment and configure local integrations. For editable FLEXT distributions, set FLEXT to the workspace that provides them. This option is local only.
         arguments: [ FLEXT ]
       - name: upg
-        description: Resolve declared dependency and tool updates and publish their resolution metadata and locks. Set UPG_PACKAGES to space-separated distribution names to upgrade only those packages.
-        arguments: [ UPG_PACKAGES ]
+        description: Resolve declared dependency and tool updates and publish their resolution metadata and locks.
       - name: mod
         arguments: [ RULES ]
         description: Refactor declared source structure through the shared pipeline and publish the complete coherent change; RULES (rule ids) narrows the run to one concrete owner or declared text rules (ADR-028 Decision 18 item 2).
@@ -922,9 +932,11 @@ Infra:
     # Governance content (.agents/.claude/.codex) and direnv runtime state stay
     # visible to the editor and watcher; source_scan keeps its dotdir skip.
     - { name: .agents, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
-    # Read-side skip only: the environment that enables Beads owns the .beads
-    # ignore lines and writes them to .git/info/exclude.
-    - { name: .beads, gitignore: false, source_scan_ignore: true }
+    # Beads, Dolt and Gas City state is AI Hub runtime, enabled per environment
+    # and never tracked (operator order 2026-12-25): every project ignores it.
+    - { name: .beads, source_scan_ignore: true }
+    - { name: .beads-credential-key, is_dir: false }
+    - { name: .dolt, source_scan_ignore: true, analysis_exclude: true }
     - { name: .benchmarks, analysis_exclude: true }
     # Historical evidence trees (AGENTS.md law: archives are evidence only,
     # never live authority) are not production input to any analyzer.
@@ -2353,6 +2365,8 @@ Infra:
           requires_package: true
           profiles: [ workspace, standalone ]
           ownership: null
+          # The seeded facade composes the ping part, so both arrive together.
+          requires_artifacts: [ "src/{package_name}/_models/ping.py" ]
         "src/{package_name}/typings.py":
           source: base/src/typings.py.j2
           requires_package: true
@@ -2363,6 +2377,8 @@ Infra:
           requires_package: true
           profiles: [ workspace, standalone ]
           ownership: null
+          # The seeded facade composes the ping part, so both arrive together.
+          requires_artifacts: [ "src/{package_name}/_protocols/ping.py" ]
         "src/{package_name}/constants.py":
           source: base/src/constants.py.j2
           requires_package: true

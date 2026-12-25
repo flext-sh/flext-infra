@@ -9,12 +9,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import flext_infra
-from tests import c, m, p, r, tm, u
+from tests import FlextInfraTestRunner, c, m, p, r, tm, u
 
 pytestmark = [
-    flext_infra.FlextInfraTestRunner.nodes.mark.slow,
-    flext_infra.FlextInfraTestRunner.nodes.mark.remote,
+    FlextInfraTestRunner.nodes.mark.slow,
+    FlextInfraTestRunner.nodes.mark.remote,
 ]
 
 if TYPE_CHECKING:
@@ -178,7 +177,7 @@ class TestsFlextInfraCodegenUpgWorkspace:
         u.Tests.commit_git_changes(root, "Declare additional governed member")
         return root / added.path
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_upg_materializes_member_before_resolving_workspace_lock(
         self,
         tmp_path: Path,
@@ -188,6 +187,7 @@ class TestsFlextInfraCodegenUpgWorkspace:
             tmp_path,
             c.Infra.MakeProfile.WORKSPACE,
             bootstrap=True,
+            shape=u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT),
         )
         self._author_infra_source(root)
         gitlink, checkout, member = self._declared_member_checkout(root, tmp_path)
@@ -217,7 +217,7 @@ class TestsFlextInfraCodegenUpgWorkspace:
         checkout = root / member.path
         tm.fail((checkout / c.PYPROJECT_FILENAME).exists())
         tm.fail((root / c.Infra.UV_LOCK_FILENAME).exists())
-        custom = root / c.Infra.MAKEFILE_CUSTOM_INCLUDE
+        custom = root / c.Infra.CUSTOM_MAKE_FILENAME
         custom.write_text(
             custom.read_text(encoding="utf-8") + "post-upg:\n"
             '\t@$(UV) lock --check --project "$(RUNTIME_ROOT)"\n'
@@ -248,24 +248,25 @@ class TestsFlextInfraCodegenUpgWorkspace:
             eq=gitlink,
         )
         locked = u.Tests.toml_payload((root / c.Infra.UV_LOCK_FILENAME).read_text())
-        packages = u.Cli.JSON_LIST_ADAPTER.validate_python(locked["package"])
         tm.that(
-            tuple(
-                u.Cli.JSON_MAPPING_ADAPTER.validate_python(item)["name"]
-                for item in packages
+            u.Cli.JSON_LIST_ADAPTER.validate_python(
+                u.Tests.toml_mapping(locked["manifest"])["overrides"]
             ),
-            has=member.distribution,
+            has={
+                "name": member.distribution,
+                "editable": member.path.as_posix(),
+            },
         )
         tm.that(
             (u.Infra.runtime_environment_dir(root) / "pyvenv.cfg").is_file(),
             eq=True,
         )
         tm.fail((checkout / ".venv").exists())
-        tm.fail((checkout / c.Infra.UV_LOCK_FILENAME).exists())
+        tm.ok((checkout / c.Infra.UV_LOCK_FILENAME).is_file())
         tm.that(process.stdout, has=f"hook-native-lock-satisfied {root}")
 
-        # The running Makefile does not yet declare this new Git member. Its
-        # generated successor must include it in the containing root's lock.
+        # The running Makefile does not name this new Git member: the inventory
+        # is read from Git, so the same Makefile forms the member's own lock.
         added_checkout = self._added_member_checkout(root, tmp_path)
         tm.fail((added_checkout / c.Infra.UV_LOCK_FILENAME).exists())
         expanded = tm.ok(
@@ -288,5 +289,5 @@ class TestsFlextInfraCodegenUpgWorkspace:
         tm.ok((root / c.Infra.UV_LOCK_FILENAME).is_file())
         tm.that(expanded.stdout, has=f"hook-native-lock-satisfied {root}")
         for project in (checkout, added_checkout):
-            tm.fail((project / c.Infra.UV_LOCK_FILENAME).exists())
+            tm.ok((project / c.Infra.UV_LOCK_FILENAME).is_file())
         tm.fail((added_checkout / ".venv").exists())

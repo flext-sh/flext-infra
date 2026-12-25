@@ -18,16 +18,23 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import FlextInfraCli, infra
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorkspaceMemberPropagation:
@@ -37,7 +44,12 @@ class TestsFlextInfraWorkspaceMemberPropagation:
     SETTLED = "fixture-beta"
     MEMBERS = (CHANGED, SETTLED)
 
-    def _template(self, tmp_path: Path, settled: Sequence[str]) -> Path:
+    def _template(
+        self,
+        tmp_path: Path,
+        settled: Sequence[str],
+        session_runtime: p.Tests.SessionRuntime,
+    ) -> Path:
         """Return the declared workspace with ``settled`` members conformed.
 
         Declaring members and settling some is this class's arrange phase, not
@@ -77,6 +89,16 @@ class TestsFlextInfraWorkspaceMemberPropagation:
                 f"160000,{head.strip()},{name}",
             )
         u.Tests.commit_git_changes(root, "declare members")
+        # The workspace environment proves every member's generated imports.
+        tm.ok(
+            u.Tests.create_python_environment(
+                root,
+                dependency_projects=u.Tests.python_dependency_projects(
+                    root, session_runtime=session_runtime
+                ),
+                session_runtime=session_runtime,
+            )
+        )
         for name in settled:
             tm.ok(
                 FlextInfraCodegenConform.execute_request(
@@ -98,6 +120,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
         *,
         settled: Sequence[str],
         hermetic: Mapping[str, str],
+        session_runtime: p.Tests.SessionRuntime,
         external: Sequence[tuple[str, Path]] = (),
     ) -> Generator[tuple[Path, Path]]:
         """Yield a clone of the workspace whose ``settled`` members are propagated.
@@ -122,7 +145,9 @@ class TestsFlextInfraWorkspaceMemberPropagation:
             env_vars={**hermetic, "MISE_TRUSTED_CONFIG_PATHS": trusted}
         ):
             root = tmp_path / "workspace"
-            shutil.copytree(self._template(tmp_path, settled), root, symlinks=True)
+            shutil.copytree(
+                self._template(tmp_path, settled, session_runtime), root, symlinks=True
+            )
             origins = dict((
                 *external,
                 *(
@@ -212,28 +237,30 @@ class TestsFlextInfraWorkspaceMemberPropagation:
         ).strip()
 
     @staticmethod
-    def _on_clean_base(member: Path) -> bool:
-        """Return whether the member checkout rests clean on its integration line.
+    def _on_clean_base(member: Path, base: str = "") -> bool:
+        """Return whether the checkout rests clean on ``base`` or the fleet line.
 
         Returns:
-            Whether the member checkout rests clean on its integration line.
+            Whether the checkout rests clean on that branch.
 
         """
         current = u.Tests.git_capture(member, "branch", "--show-current").strip()
         status = u.Tests.git_capture(member, "status", "--porcelain").strip()
-        return current == u.Tests.integration_branch(member) and not status
+        return current == (base or u.Tests.integration_branch(member)) and not status
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_changed_member_gets_one_lane_and_settled_member_nothing(
         self,
         tmp_path: Path,
         hermetic_git_environment: Mapping[str, str],
+        session_runtime: p.Tests.SessionRuntime,
     ) -> None:
         """Only the member whose projections change is proposed, exactly once."""
         with self._workspace(
             tmp_path,
             settled=(self.SETTLED,),
             hermetic=hermetic_git_environment,
+            session_runtime=session_runtime,
         ) as (root, gh_log):
             tm.that(self._propagate(root), eq=0)
 
@@ -266,26 +293,29 @@ class TestsFlextInfraWorkspaceMemberPropagation:
             tm.ok(u.Cli.process_succeeded(help_output.outcome))
             tm.that(help_output.stdout, lacks="propagate")
             recorded = gh_log.read_text(encoding="utf-8")
-            tm.that(recorded.count("pr create"), eq=1)
+            opened = "api --method POST repos/{owner}/{repo}/pulls"
+            tm.that(recorded.count(opened), eq=1)
             tm.that(
                 recorded,
                 has=(
-                    f"pr create --base {u.Tests.integration_branch(changed)} "
-                    f"--head {c.Infra.PROPAGATION_BRANCH}"
+                    f"{opened} -f base={u.Tests.integration_branch(changed)} "
+                    f"-f head={c.Infra.PROPAGATION_BRANCH}"
                 ),
             )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rerun_commits_nothing_new(
         self,
         tmp_path: Path,
         hermetic_git_environment: Mapping[str, str],
+        session_runtime: p.Tests.SessionRuntime,
     ) -> None:
         """A second run continues the open lane and changes no published tip."""
         with self._workspace(
             tmp_path,
             settled=(self.SETTLED,),
             hermetic=hermetic_git_environment,
+            session_runtime=session_runtime,
         ) as (root, _):
             tm.that(self._propagate(root), eq=0)
             first = self._published(tmp_path, self.CHANGED)
@@ -299,17 +329,19 @@ class TestsFlextInfraWorkspaceMemberPropagation:
             tm.that(self._published(tmp_path, self.SETTLED), eq="")
             tm.ok(self._on_clean_base(root / self.CHANGED))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failing_member_stops_the_run(
         self,
         tmp_path: Path,
         hermetic_git_environment: Mapping[str, str],
+        session_runtime: p.Tests.SessionRuntime,
     ) -> None:
         """The first member failure ends the run before any later member."""
         with self._workspace(
             tmp_path,
             settled=(),
             hermetic=hermetic_git_environment,
+            session_runtime=session_runtime,
         ) as (root, gh_log):
             (root / self.CHANGED / "stray.txt").write_text("wip\n", encoding="utf-8")
 
@@ -326,18 +358,18 @@ class TestsFlextInfraWorkspaceMemberPropagation:
                 tm.that(self._published(tmp_path, name), eq="")
             tm.fail(gh_log.exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_external_consumer_lane_runs_its_own_verbs(
         self,
         tmp_path: Path,
         hermetic_git_environment: Mapping[str, str],
+        session_runtime: p.Tests.SessionRuntime,
     ) -> None:
         """A declared external consumer advances its lane through its make verbs."""
         consumer_root = tmp_path / "consumer"
         consumer_root.mkdir()
         (consumer_root / "Makefile").write_text(
-            "gen fix-namespace fix-accessors fix fmt:\n"
-            "\tprintf '%s\\n' \"$@\" >> ran.txt\n",
+            "check:\n\tprintf '%s\\n' \"$@\" >> ran.txt\n",
             encoding="utf-8",
         )
         # The fixture Git owner seeds the origin a published consumer carries.
@@ -350,39 +382,23 @@ class TestsFlextInfraWorkspaceMemberPropagation:
             tmp_path,
             settled=(self.SETTLED,),
             hermetic=hermetic_git_environment,
+            session_runtime=session_runtime,
             external=(consumer,),
         ) as (root, gh_log):
-            manifest = root / "config" / "workspace.yaml"
-            manifest.write_text(
-                manifest.read_text(encoding="utf-8")
-                + (
-                    "external_consumers:\n"
-                    f"  - name: consumer-x\n"
-                    f"    root: {consumer_root}\n"
-                ),
-                encoding="utf-8",
-            )
+            u.Tests.declare_host_inventory(root, {consumer_root: "main"})
 
             tm.that(self._propagate(root), eq=0)
 
             lane = self._published(tmp_path, "consumer")
             tm.that(lane, ne="")
-            tm.ok(self._on_clean_base(consumer_root))
+            tm.ok(self._on_clean_base(consumer_root, "main"))
             verbs_ran = u.Tests.git_capture(
                 consumer_root,
                 "show",
                 f"{c.Infra.PROPAGATION_BRANCH}:ran.txt",
             )
-            tm.that(
-                verbs_ran.splitlines(),
-                eq=[
-                    "gen",
-                    "fix-namespace",
-                    "fix-accessors",
-                    "fix",
-                    "fmt",
-                ],
-            )
+            tm.that(verbs_ran.splitlines(), eq=[c.Infra.VERB_CHECK])
             recorded = gh_log.read_text(encoding="utf-8")
-            tm.that(recorded.count("pr create"), eq=2)
-            tm.that(recorded, has="pr create --base main --head")
+            opened = "api --method POST repos/{owner}/{repo}/pulls"
+            tm.that(recorded.count(opened), eq=2)
+            tm.that(recorded, has=f"{opened} -f base=main -f head=")

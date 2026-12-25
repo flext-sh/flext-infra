@@ -9,16 +9,15 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
-from tests import c, infra, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, p, t, tm, u
 
 
 class TestsFlextInfraConstantsLiteral:
     """Exercise the constants phase through its public planning boundary."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("literal_source", "return_source"),
         [
             ("'wire-value'", '"wire-value"'),
@@ -102,8 +101,8 @@ class TestsFlextInfraConstantsLiteral:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("body", "elected"),
         [
             ("def value():\n    return {0}\n", None),
@@ -201,7 +200,7 @@ class TestsFlextInfraConstantsLiteral:
         tm.that(set(kept[0].candidates), eq={"c.TOKEN", "c.OTHER", "c.STR"})
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_returned_constant_never_elects_a_predicate(
         constants_workspace: tuple[Path, Path],
     ) -> None:
@@ -246,7 +245,7 @@ class TestsFlextInfraConstantsLiteral:
         tm.that([(item.path, item.line) for item in kept], eq=[(consumer, 3)])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_shadowed_facade_fails_before_publication(
         constants_workspace: tuple[Path, Path],
     ) -> None:
@@ -279,7 +278,7 @@ class TestsFlextInfraConstantsLiteral:
         tm.that({path: path.read_bytes() for path in sources}, eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_every_refused_module_is_reported_in_one_pass(
         constants_workspace: tuple[Path, Path],
     ) -> None:

@@ -12,12 +12,21 @@ from collections.abc import Sequence
 from pathlib import Path
 from types import CodeType
 
-import flext_infra
-from flext_infra import FlextInfraCli, infra
-from flext_infra.refactor import FlextInfraRefactorCensus
-from tests import c, m, p, r, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraRefactorCensus,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 @dataclasses.dataclass(frozen=True)
@@ -93,42 +102,41 @@ class TestsFlextInfraRefactorMainCli:
         "    return payload\n"
     )
 
-    _UNREFERENCED_FUNCTION_SERVICE = (
+    _TEST_ONLY_FUNCTION_SERVICE = (
         "from __future__ import annotations\n\n"
-        '__all__: list[str] = ["unreferenced"]\n\n'
-        "def unreferenced(value: int) -> int:\n"
+        '__all__: list[str] = ["only_for_tests"]\n\n'
+        "def only_for_tests(value: int) -> int:\n"
         "    return value + 1\n"
     )
 
-    _REFERENCING_TEST = (
+    _TEST_ONLY_FUNCTION_TEST = (
         "from __future__ import annotations\n\n"
-        "from sample_pkg.service import unreferenced\n\n"
-        "def test_unreferenced_returns_incremented_value() -> None:\n"
-        "    assert unreferenced(1) == 2\n"
+        "from sample_pkg.service import only_for_tests\n\n"
+        "def test_only_for_tests_returns_incremented_value() -> None:\n"
+        "    assert only_for_tests(1) == 2\n"
     )
 
-    # Any surface's reference proves use, so a removal candidate's suite only
-    # shares the object's name as text.
-    _UNREFERENCING_TEST = (
+    _UNUSED_FUNCTION_SERVICE = (
         "from __future__ import annotations\n\n"
-        "def test_unreferenced_is_never_called() -> None:\n"
-        "    assert 'unreferenced'.isidentifier()\n"
+        '__all__: list[str] = ["only_for_cleanup"]\n\n'
+        "def only_for_cleanup(value: int) -> int:\n"
+        "    return value + 1\n"
     )
 
-    _UNREFERENCED_SEQUENCE_SERVICE = (
-        "from __future__ import annotations\n"
-        "from collections.abc import Sequence\n\n"
-        '__all__: list[str] = ["unreferenced"]\n\n'
-        "def unreferenced(values: Sequence[int]) -> int:\n"
-        "    return len(values)\n"
-    )
+    _UNRELATED_TEST = "def test_unrelated() -> None:\n    assert int('1') == 1\n"
 
-    _UNREFERENCED_METHOD_SERVICE = (
+    _UNUSED_METHOD_SERVICE = (
         "from __future__ import annotations\n\n"
         '__all__: list[str] = ["Service"]\n\n'
         "class Service:\n"
-        "    def unreferenced(self, value: int) -> int:\n"
+        "    def only_for_cleanup(self, value: int) -> int:\n"
         "        return value + 1\n"
+    )
+
+    _UNUSED_METHOD_TEST = (
+        "from __future__ import annotations\n\n"
+        "from sample_pkg.service import Service\n\n"
+        "assert Service() is not None\n"
     )
 
     _UNUSED_NESTED_FUNCTION_SERVICE = (
@@ -173,14 +181,14 @@ class TestsFlextInfraRefactorMainCli:
         "from __future__ import annotations\n\n"
         "import functools\n"
         "from collections.abc import Callable\n\n"
-        '__all__: list[str] = ["unreferenced"]\n\n'
+        '__all__: list[str] = ["only_for_cleanup"]\n\n'
         "def log_entry(fn: Callable[[int], int]) -> Callable[[int], int]:\n"
         "    @functools.wraps(fn)\n"
         "    def wrapper(value: int) -> int:\n"
         "        return fn(value)\n"
         "    return wrapper\n\n"
         "@log_entry\n"
-        "def unreferenced(value: int) -> int:\n"
+        "def only_for_cleanup(value: int) -> int:\n"
         "    return value + 1\n"
     )
 
@@ -350,30 +358,27 @@ class TestsFlextInfraRefactorMainCli:
         return cls._build_module_workspace(tmp_path, cls._FACADE_MEMBER_MODULE)
 
     @classmethod
-    def _build_unreferenced_workspace(cls, tmp_path: Path) -> Path:
+    def _build_test_only_workspace(cls, tmp_path: Path) -> Path:
         return cls._build_service_workspace(
             tmp_path,
-            service_source=cls._UNREFERENCED_FUNCTION_SERVICE,
-            test_source=cls._UNREFERENCING_TEST,
+            service_source=cls._TEST_ONLY_FUNCTION_SERVICE,
+            test_source=cls._TEST_ONLY_FUNCTION_TEST,
         )[0]
 
     @classmethod
-    def _build_unreferenced_workspace_with_source_import(
-        cls,
-        tmp_path: Path,
-    ) -> tuple[Path, Path]:
+    def _build_unused_function_workspace(cls, tmp_path: Path) -> Path:
         return cls._build_service_workspace(
             tmp_path,
-            service_source=cls._UNREFERENCED_SEQUENCE_SERVICE,
-            test_source=cls._UNREFERENCING_TEST,
-        )
+            service_source=cls._UNUSED_FUNCTION_SERVICE,
+            test_source=cls._UNRELATED_TEST,
+        )[0]
 
     @classmethod
-    def _build_unreferenced_method_workspace(cls, tmp_path: Path) -> Path:
+    def _build_unused_method_workspace(cls, tmp_path: Path) -> Path:
         return cls._build_service_workspace(
             tmp_path,
-            service_source=cls._UNREFERENCED_METHOD_SERVICE,
-            test_source=cls._UNREFERENCING_TEST,
+            service_source=cls._UNUSED_METHOD_SERVICE,
+            test_source=cls._UNUSED_METHOD_TEST,
         )[0]
 
     @classmethod
@@ -416,7 +421,7 @@ class TestsFlextInfraRefactorMainCli:
         cls._write(workspace / "tests" / "test_operations.py", cls._LAZY_CASCADE_TEST)
         return workspace, service_file, init_path
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_accepts_the_repository_root_option(
         self,
         tmp_path: Path,
@@ -436,15 +441,15 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(result, eq=0)
         tm.ok(u.Cli.json_read(report_path))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("kinds", "rules", "families"),
         [
             (("function",), ("unused",), None),
             ((" function , ", ""), (" unused , ", ""), (" , \t",)),
         ],
     )
-    def test_refactor_census_flags_unused_source_with_normalized_selectors(
+    def test_refactor_census_flags_a_function_without_references(
         self,
         tmp_path: Path,
         kinds: Sequence[str],
@@ -452,7 +457,7 @@ class TestsFlextInfraRefactorMainCli:
         families: Sequence[str] | None,
     ) -> None:
         """The public census normalizes selectors without changing request data."""
-        workspace = self._build_unreferenced_workspace(tmp_path)
+        workspace = self._build_unused_function_workspace(tmp_path)
         u.Tests.provision_checkout(workspace)
         request = m.Infra.CensusInput(
             repository_root=workspace,
@@ -472,7 +477,7 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(len(report.removal_candidates), eq=1)
         tm.that(len(violations), eq=1)
         tm.that(violations[0].kind, eq="unused")
-        tm.that(violations[0].object_name, eq="unreferenced")
+        tm.that(violations[0].object_name, eq="only_for_cleanup")
         candidate = report.removal_candidates[0]
         tm.that(candidate.reason, eq="unused")
         tm.that(candidate.suggested_action, eq="delete_object_definition")
@@ -483,25 +488,7 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(rendered, has="Removal candidates:")
         tm.that(rendered, has="Candidate preview:")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_refactor_census_keeps_source_that_only_tests_reference(
-        self, tmp_path: Path
-    ) -> None:
-        """A reference from any surface, tests included, proves the object used."""
-        workspace, _ = self._build_service_workspace(
-            tmp_path,
-            service_source=self._UNREFERENCED_FUNCTION_SERVICE,
-            test_source=self._REFERENCING_TEST,
-        )
-
-        report = u.Tests.census_report(
-            workspace, kinds=("function",), rules=("unused",)
-        )
-
-        tm.that(report.unused_count, eq=0)
-        tm.that(report.removal_candidates, eq=())
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_keeps_facade_members_out_of_removal_candidates(
         self,
         tmp_path: Path,
@@ -519,13 +506,13 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(report.removal_candidate_count, eq=0)
         tm.that(report.removal_candidates, eq=())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_apply_removes_unused_source_without_touching_tests(
         self,
         tmp_path: Path,
     ) -> None:
         """Test refactor census apply removes unused source without touching tests."""
-        workspace = self._build_unreferenced_workspace(tmp_path)
+        workspace = self._build_unused_function_workspace(tmp_path)
         service_file = workspace / "src" / "sample_pkg" / "service.py"
         test_file = workspace / "tests" / "test_service.py"
 
@@ -533,14 +520,23 @@ class TestsFlextInfraRefactorMainCli:
 
         service_source = service_file.read_text(encoding="utf-8")
         test_source = test_file.read_text(encoding="utf-8")
-        tm.that(service_source, lacks="unreferenced")
-        tm.that(test_source, has="unreferenced")
+        tm.that(service_source, lacks="only_for_cleanup")
+        tm.that(test_source, eq=self._UNRELATED_TEST)
         tm.ok(self._parse_source_ast(service_source))
-        tm.ok(self._parse_source_ast(test_source))
 
         self._assert_no_unused_functions(workspace)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_refactor_census_counts_a_test_reference_as_use(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A definition that only tests reference is used, never removable."""
+        workspace = self._build_test_only_workspace(tmp_path)
+
+        self._assert_no_unused_functions(workspace)
+
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_preserves_published_lazy_exports(
         self,
         tmp_path: Path,
@@ -589,7 +585,7 @@ class TestsFlextInfraRefactorMainCli:
         )
         tm.that(probe.stdout.splitlines(), eq=["2", "4"])
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_apply_removes_decorated_unused_function(
         self,
         tmp_path: Path,
@@ -598,19 +594,18 @@ class TestsFlextInfraRefactorMainCli:
         workspace, service_file = self._build_service_workspace(
             tmp_path,
             service_source=self._DECORATED_UNUSED_SERVICE,
-            test_source=self._UNREFERENCING_TEST,
         )
 
         self._apply_census(workspace, rules="unused", kinds="function")
 
         service_source = service_file.read_text(encoding="utf-8")
-        tm.that(service_source, lacks="unreferenced")
+        tm.that(service_source, lacks="only_for_cleanup")
         tm.that(service_source, lacks="@log_entry")
         tm.that(service_source, has="def log_entry")
         tm.ok(self._parse_source_ast(service_source))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_strip_module_all_entry_multi_line() -> None:
         """Test refactor census strip module all entry multi line."""
         source = (
@@ -626,7 +621,7 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(stripped, has='"alpha"')
         tm.that(stripped, has='"gamma"')
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_apply_against_cloned_flext_layout(
         self,
         tmp_path: Path,
@@ -656,7 +651,7 @@ class TestsFlextInfraRefactorMainCli:
         report = u.Tests.census_report(clone, kinds=("function",), rules=("unused",))
         tm.that(report.unused_count, eq=0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_apply_removes_unused_top_level_and_cleans_imports(
         self,
         tmp_path: Path,
@@ -675,37 +670,13 @@ class TestsFlextInfraRefactorMainCli:
 
         self._assert_no_unused_functions(workspace)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_refactor_census_dry_run_validates_candidate_after_import_cleanup(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """Test refactor census dry run validates candidate after import cleanup."""
-        workspace, service_file = self._build_unreferenced_workspace_with_source_import(
-            tmp_path,
-        )
-        u.Tests.provision_checkout(workspace)
-
-        report = u.Tests.census_report(
-            workspace,
-            kinds=("function",),
-            rules=("unused",),
-        )
-
-        tm.that(report.unused_count, eq=1)
-        tm.that(report.removal_candidate_count, eq=1)
-        tm.that(report.removal_candidates[0].object_name, eq="unreferenced")
-        service_source = service_file.read_text(encoding="utf-8")
-        tm.that(service_source, has="from collections.abc import Sequence")
-        tm.that(service_source, has="def unreferenced")
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_apply_dry_run_does_not_mutate_files(
         self,
         tmp_path: Path,
     ) -> None:
         """Test refactor census apply dry run does not mutate files."""
-        workspace = self._build_unreferenced_workspace(tmp_path)
+        workspace = self._build_unused_function_workspace(tmp_path)
         service_file = workspace / "src" / "sample_pkg" / "service.py"
         test_file = workspace / "tests" / "test_service.py"
 
@@ -721,8 +692,8 @@ class TestsFlextInfraRefactorMainCli:
 
         tm.that(report.unused_count, eq=1)
         tm.that(report.removal_candidate_count, eq=1)
-        tm.that(service_file.read_text(encoding="utf-8"), has="unreferenced")
-        tm.that(test_file.read_text(encoding="utf-8"), has="unreferenced")
+        tm.that(service_file.read_text(encoding="utf-8"), has="only_for_cleanup")
+        tm.that(test_file.read_text(encoding="utf-8"), eq=self._UNRELATED_TEST)
 
     def _assert_dry_run_one_violation_no_candidate(
         self,
@@ -755,24 +726,24 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(violations[0].object_name, eq=expectation.expected_object_name)
         tm.that(len(self._impact_map_entries(impact_map_path)), eq=0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_dry_run_excludes_unsupported_method_candidate(
         self,
         tmp_path: Path,
     ) -> None:
         """Test refactor census dry run excludes unsupported method candidate."""
         self._assert_dry_run_one_violation_no_candidate(
-            self._build_unreferenced_method_workspace(tmp_path),
+            self._build_unused_method_workspace(tmp_path),
             impact_map_path=tmp_path / "method-impact-map.json",
             expectation=CensusViolationExpectation(
                 kind="method",
                 rule="unused",
                 count_attr="unused_count",
-                expected_object_name="unreferenced",
+                expected_object_name="only_for_cleanup",
             ),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_dry_run_excludes_unsupported_nested_unused_function(
         self,
         tmp_path: Path,
@@ -789,7 +760,7 @@ class TestsFlextInfraRefactorMainCli:
             ),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_dry_run_validates_unused_candidate_after_import_cleanup(
         self,
         tmp_path: Path,
@@ -830,7 +801,7 @@ class TestsFlextInfraRefactorMainCli:
             eq=["delete_object_definition: only_for_cleanup (unused)"],
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_dry_run_excludes_unsupported_local_unused_object(
         self,
         tmp_path: Path,
@@ -847,13 +818,13 @@ class TestsFlextInfraRefactorMainCli:
             ),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_writes_impact_map_for_removal_candidates(
         self,
         tmp_path: Path,
     ) -> None:
         """Test refactor census writes impact map for removal candidates."""
-        workspace = self._build_unreferenced_workspace(tmp_path)
+        workspace = self._build_unused_function_workspace(tmp_path)
         impact_map_path = tmp_path / "impact-map.json"
 
         u.Tests.census_report(
@@ -874,16 +845,16 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(service_entry["success"], eq=True)
         tm.that(
             list(self._strings(service_entry["changes"])),
-            eq=["delete_object_definition: unreferenced (unused)"],
+            eq=["delete_object_definition: only_for_cleanup (unused)"],
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_cli_writes_impact_map_for_removal_candidates(
         self,
         tmp_path: Path,
     ) -> None:
         """Test refactor census cli writes impact map for removal candidates."""
-        workspace = self._build_unreferenced_workspace(tmp_path)
+        workspace = self._build_unused_function_workspace(tmp_path)
         u.Tests.provision_checkout(workspace)
         impact_map_path = tmp_path / "cli-impact-map.json"
 
@@ -902,13 +873,13 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(result, eq=0)
         tm.that(len(self._impact_map_entries(impact_map_path)), eq=1)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_apply_preserves_impact_map_plan(
         self,
         tmp_path: Path,
     ) -> None:
         """Test refactor census apply preserves impact map plan."""
-        workspace = self._build_unreferenced_workspace(tmp_path)
+        workspace = self._build_unused_function_workspace(tmp_path)
         impact_map_path = tmp_path / "apply-impact-map.json"
 
         report = u.Tests.census_report(

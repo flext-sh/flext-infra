@@ -952,10 +952,6 @@ class FlextInfraModelsWorkspace:
 
         name: Annotated[str, m.Field(description="Repository name")]
         root: Annotated[Path, m.Field(description="Repository checkout root")]
-        present: Annotated[
-            bool,
-            m.Field(description="Whether the declared checkout exists on disk"),
-        ]
         dirty_paths: Annotated[
             Sequence[str],
             m.Field(description="Porcelain status paths of the checkout"),
@@ -965,7 +961,7 @@ class FlextInfraModelsWorkspace:
                 FlextInfraModelsWorkspace.FleetPullRequest,
                 ...,
             ],
-            m.Field(description="Open pull requests; empty when the query fails"),
+            m.Field(description="Open pull requests the provider reports"),
         ]
         unmerged_branches: Annotated[
             int,

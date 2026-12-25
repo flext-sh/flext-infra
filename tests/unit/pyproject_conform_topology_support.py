@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, m, p, tm, u
+from tests import c, config, m, p, tm, u
 
 
 class TestsFlextInfraPyprojectConformTopologySupport:
@@ -135,3 +134,6 @@ class TestsFlextInfraPyprojectConformTopologySupport:
 
         """
         return tm.ok(u.Infra.overlay_preserved(source, rendered))
+
+
+__all__: list[str] = ["TestsFlextInfraPyprojectConformTopologySupport"]

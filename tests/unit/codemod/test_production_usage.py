@@ -8,33 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
-from flext_infra.services import FlextInfraCliModProgress
-from tests import m, tm, u
+from tests import FlextInfraCliModProgress, FlextInfraTestRunner, infra, m, tm, u
 
 
 class TestsFlextInfraProductionUsage:
-    """Prove application, negative cases and a second clean pass."""
+    """Prove application, negative cases and a second clean pass.
+
+    No fixture declares the callback: every project receives it packaged.
+    """
 
     @staticmethod
-    def _declare_owner(root: Path) -> None:
-        """Declare the usage phase in the project, which alone may elect it."""
-        declaration = root / "config" / "infra.yaml"
-        declaration.parent.mkdir(exist_ok=True)
-        declaration.write_text(
-            "Infra:\n"
-            "  refactor_csv_campaigns:\n"
-            "    owners:\n"
-            "      - id: callback:production-usage\n"
-            "        kind: callback\n"
-            "        callback: production-usage\n"
-            "        max_passes: 64\n",
-            encoding="utf-8",
-        )
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_usage_converges(tmp_path: Path) -> None:
         """Retire a test-only cycle while preserving production dispatch."""
         (tmp_path / "pyproject.toml").write_text(
@@ -104,14 +88,34 @@ class Service:
     def indirect(self):
         return 3
 
+    def named(self):
+        return 4
+
+    def aliased(self):
+        return 5
+
+    def legacy_only(self):
+        return 6
+
+    def read_both(self):
+        alias = Service
+        return Service.named(self) + alias.aliased(self)
+
 def main():
     name = "indirect"
     alias = name
     result = Service().run() + getattr(Service(), "dynamic")()
+    result += Service().read_both()
     return result + getattr(Service(), alias)()
 
 main()
 """,
+            encoding="utf-8",
+        )
+        legacy = package / "legado" / "report.py"
+        legacy.parent.mkdir()
+        legacy.write_text(
+            "from sample import Service\nprint(Service().legacy_only())\n",
             encoding="utf-8",
         )
         consumer = tmp_path / "tests" / "test_service.py"
@@ -145,14 +149,19 @@ def test_live():
 """,
             encoding="utf-8",
         )
-        TestsFlextInfraProductionUsage._declare_owner(tmp_path)
         u.Tests.initialize_git_repo(tmp_path)
-        for check in (False, True):
-            request = m.Infra.ModCommand(
-                repository_root=tmp_path,
-                rule_id="callback:production-usage",
-                check=check,
-            )
+        original = service.read_bytes()
+        preview = m.Infra.ModCommand(
+            repository_root=tmp_path,
+            rule_id="callback:production-usage",
+            check=True,
+        )
+        tm.fail(
+            infra.mod(preview, FlextInfraCliModProgress()),
+            has="mod: selected callback production-usage proposes",
+        )
+        tm.that(service.read_bytes(), eq=original)
+        for request in (preview.model_copy(update={"check": False}), preview):
             tm.ok(infra.mod(request, FlextInfraCliModProgress()))
             tm.that(facade.read_text(encoding="utf-8"), lacks="retired")
             result = service.read_text(encoding="utf-8")
@@ -173,31 +182,30 @@ def test_live():
                 tm.that(tests, lacks=name)
             for name in (
                 "from math import ceil",
-                "def _local(",
-                "self._local()",
+                "def local(",
+                "self.local()",
                 "def dynamic(",
                 "def indirect(",
                 "self._local_computation()",
+                "Service._named(self) + alias.aliased(self)",
                 "def protocol(",
+                "def legacy_only(",
                 "def run(",
             ):
                 tm.that(result, has=name)
             tm.that(tests, has="test_live")
             tm.that(
-                tests, has="def test_local_only():\n    assert Service()._local() == 1"
+                tests, has="def test_local_only():\n    assert Service().local() == 1"
             )
-            tm.that(tests, has="Service()._local()")
             tm.that(tests, has="Service().run()")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_keeps_cross_project_dispatch(tmp_path: Path) -> None:
         """Privatize the helper but preserve the service consumed by a sibling."""
         workspace = tmp_path / "workspace"
         workspace.mkdir()
         member = u.Tests.WorktreeFixture.governed_workspace_with_member(workspace)
-        for repository in (workspace, member):
-            TestsFlextInfraProductionUsage._declare_owner(repository)
         guest = tmp_path / "guest"
         external = guest / "src" / "consumer.py"
         external.parent.mkdir(parents=True)

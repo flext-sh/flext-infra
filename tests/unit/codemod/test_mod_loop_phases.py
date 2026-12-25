@@ -8,14 +8,23 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, infra
-from flext_infra.codemod import FlextInfraApplyRenames, FlextInfraCodemodBatchApply
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseAccessorRename
-from flext_infra.refactor import FlextInfraAccessorMigrationOrchestrator
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraAccessorMigrationOrchestrator,
+    FlextInfraApplyRenames,
+    FlextInfraCli,
+    FlextInfraCodemodBatchApply,
+    FlextInfraCodemodLoopPhaseAccessorRename,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _FIRST_RENAME = FlextInfraAccessorMigrationOrchestrator.automated_rules()[0]
 _SOURCE_NAME = _FIRST_RENAME.source_name
@@ -134,7 +143,7 @@ class TestsFlextInfraCodemodLoopPhases:
     """Behavior contract for test_mod_loop_phases."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_accessor_phase_renames_only_origin_owned_occurrences(
         tmp_path: Path,
     ) -> None:
@@ -156,8 +165,8 @@ class TestsFlextInfraCodemodLoopPhases:
         tm.that(foreign_source, has=f"def {_SOURCE_NAME}(")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("callback", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("callback", [False, True])
     def test_accessor_candidate_closes_declaration_and_consumer(
         tmp_path: Path,
         *,
@@ -183,8 +192,8 @@ class TestsFlextInfraCodemodLoopPhases:
         tm.that(foreign.read_bytes(), eq=foreign_before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("callback", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("callback", [False, True])
     def test_accessor_rejection_precedes_both_shared_mutations(
         tmp_path: Path,
         *,
@@ -213,8 +222,8 @@ class TestsFlextInfraCodemodLoopPhases:
             tm.that(path.read_bytes(), eq=content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("body", "refused_line"),
         [
             ("def {new}():\n    pass\n", 1),
@@ -347,7 +356,7 @@ class TestsFlextInfraCodemodLoopPhases:
         tm.that(consumer.read_text(encoding="utf-8"), lacks=_SOURCE_NAME)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_method_rename_ignores_an_unrelated_module_function(
         tmp_path: Path,
     ) -> None:
@@ -365,10 +374,8 @@ class TestsFlextInfraCodemodLoopPhases:
         tm.that(owner.read_text(encoding="utf-8"), lacks=_SOURCE_NAME)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "route", ["api", "loop", "cli"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("route", ["api", "loop", "cli"])
     def test_protected_accessor_publication_returns_failure(
         tmp_path: Path,
         route: str,
@@ -390,7 +397,7 @@ class TestsFlextInfraCodemodLoopPhases:
 
         if route == "cli":
             output = u.Tests.cli_in_process(
-                flext_infra.FlextInfraCli.infra_main,
+                FlextInfraCli.infra_main,
                 [
                     "refactor",
                     "accessor-migrate",
@@ -411,7 +418,7 @@ class TestsFlextInfraCodemodLoopPhases:
             tm.that(path.read_bytes(), eq=content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_batch_loop_runs_callback_phases_to_the_fixed_point(
         tmp_path: Path,
     ) -> None:

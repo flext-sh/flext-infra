@@ -12,7 +12,6 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, u
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
 
 class FlextInfraRefactorCensusObjects:
@@ -152,7 +151,7 @@ class FlextInfraRefactorCensusObjects:
                 .as_posix(),
             ),
         )
-        return item.name in FlextInfraUtilitiesRopeAnalysis.main_guard_entry_names(
+        return item.name in u.Infra.main_guard_entry_names(
             module,
         )
 

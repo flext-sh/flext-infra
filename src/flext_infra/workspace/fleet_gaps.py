@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import override
 
 from flext_infra import c, config, m, p, r, s, t, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
@@ -50,7 +49,7 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
 
         """
         root = self.repository_root
-        loaded = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        loaded = u.Infra.load_workspace_spec(root)
         if loaded.failure:
             return r[p.Infra.FleetGapsReport].from_failure(loaded)
         workspace = loaded.value
@@ -157,18 +156,14 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
             The resulting ``m.Infra.FleetRepoGaps``.
 
         """
-        present = repo_root.is_dir()
         stamp = self._skills_stamp_payload(repo_root)
         return m.Infra.FleetRepoGaps.model_validate({
             "name": (name),
             "root": (repo_root),
-            "present": (present),
-            "dirty_paths": (self._dirty_paths(repo_root) if present else ()),
-            "open_pull_requests": (
-                self._open_pull_requests(repo_root) if present else ()
-            ),
+            "dirty_paths": (self._dirty_paths(repo_root)),
+            "open_pull_requests": (self._open_pull_requests(repo_root)),
             "unmerged_branches": (
-                self._unmerged_branches(repo_root, declared=declared) if present else 0
+                self._unmerged_branches(repo_root, declared=declared)
             ),
             "lint_findings": (quality.get((repo_root.resolve(), c.Infra.LINT))),
             "pyrefly_findings": (quality.get((repo_root.resolve(), c.Infra.PYREFLY))),
@@ -272,7 +267,11 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
             m.Cli.RunRequest(check=False, cwd=repo_root, timeout=c.Infra.TIMEOUT_SHORT),
         ).unwrap()
         if listed.outcome.raw_return_code != 0:
-            raise RuntimeError(listed.stderr.strip())
+            msg = (
+                f"unmerged branches unavailable for {repo_root}: "
+                f"exit {listed.outcome.raw_return_code}: {listed.stderr.strip()}"
+            )
+            raise RuntimeError(msg)
         return sum(1 for line in listed.stdout.splitlines() if line.strip())
 
     @staticmethod

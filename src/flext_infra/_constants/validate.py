@@ -81,7 +81,13 @@ class FlextInfraConstantsSharedInfra:
         "value": "flext_infra.cli:FlextInfraCli.infra_main",
         "group": "flext_infra.profile",
     })
-    "The CLI the profiling launcher loads inside an admitted capture."
+    "The CLI every process runs; a requested capture loads it inside itself."
+    PROFILER_COMMAND: ClassVar[Mapping[str, str]] = MappingProxyType({
+        "name": "profiler",
+        "value": "flext_infra.cprofile:FlextInfraFlextInfraCprofile.infra_main",
+        "group": "flext_infra.profile",
+    })
+    "The profiler, loaded only when a run asks for a capture."
     CPROFILE_RECEIPT_ARGUMENT_COUNT: ClassVar[int] = 3
     "``argv`` length when an explicit run receipt accompanies the profile path."
     PYTHON_IMPORT_NAME_RE: ClassVar[t.RegexPattern] = re.compile(
@@ -200,6 +206,16 @@ class FlextInfraConstantsSharedInfra:
     DEFAULT_SRC_DIR: ClassVar[str] = "src"
 
     # --- Fresh-process import probe templates ---
+    FRESH_IMPORT_WARNING: ClassVar[str] = "fresh-import-budget: "
+    """Prefix of a probe finding that is reported without refusing the probe.
+
+    Until the facades fit the budget these only warn (operator decisions
+    2026-12-25): module weight and the ``FRESH_IMPORT_PENDING_*`` rows. A nested
+    part warns too, which those decisions do not cover. Every other finding
+    refuses its probe.
+    """
+    FRESH_IMPORT_BUDGET_SUBJECT: ClassVar[str] = " module budget"
+    """Ending of the subject of a probe that measures one import surface."""
     # The prelude imports only the standard library and the third-party
     # validators: no FLEXT package loads before every probed package's import
     # and eager-binding snapshot, so a check owner's own import can never bind
@@ -216,11 +232,17 @@ class FlextInfraConstantsSharedInfra:
         "_modules_before = set(sys.modules)\n"
         "module = importlib.import_module({package!r})\n"
         "_modules_loaded = set(sys.modules) - _modules_before\n"
-        "if len(_modules_loaded) > {max_modules!r}:\n"
-        "    raise ImportError(\n"
-        "        f'{{module.__name__}}: the import added {{len(_modules_loaded)}} '\n"
-        "        'modules, over the {max_modules!r} budget'\n"
-        "    )\n"
+        "_libraries = [name.partition('.')[0] for name in _modules_loaded]\n"
+        "for _library in sorted(set(_libraries)):\n"
+        "    if not _library.startswith({prefix!r}) and _library != {library!r}:\n"
+        "        continue\n"
+        "    _limit = {limits!r}.get(_library, {max_modules!r})\n"
+        "    if _libraries.count(_library) >= _limit:\n"
+        "        print(\n"
+        "            f'{warning}{{module.__name__}}: the import added '\n"
+        "            f'{{_libraries.count(_library)}} modules of {{_library}}; '\n"
+        "            f'its budget is fewer than {{_limit}}'\n"
+        "        )\n"
         "_eager = [n for n in getattr(module, '__all__', ()) if n in vars(module)]\n"
         # Only Core publishes the installer it uses to attach the lazy hooks.
         # Inspect the already loaded owner without resolving a single export.
@@ -233,12 +255,176 @@ class FlextInfraConstantsSharedInfra:
         "            and callable(vars(module)[n])\n"
         "            and vars(module)[n] is vars(_owner).get(n)\n"
         "        )]\n"
-        # The snapshot is graded only after the origin gate, so a module loaded
-        # from outside the checkout reports its foreign path first.
+        # A package with a module from outside the checkout is left to the origin gate,
+        # which reports its foreign path.
         "_pre_discovery[module.__name__] = _eager\n"
     )
+    # The budget probe loads nothing of its own before it counts, standard
+    # library included: a prelude would warm the very modules under measure.
+    FRESH_IMPORT_BUDGET_CODE: ClassVar[str] = (
+        "{host}"
+        "import sys\n"
+        "_before = frozenset(sys.modules)\n"
+        "{load}"
+        "_owners = [name.partition('.')[0] for name in sys.modules.keys() - _before]\n"
+        "_late = sorted({pending!r} & set(_owners))\n"
+        "if _late:\n"
+        "    print(f'{warning}{subject}: first access loaded {{_late}}')\n"
+        "_banned = sorted({forbidden!r} & set(_owners))\n"
+        "if _banned:\n"
+        "    raise ImportError(f'{subject}: first access loaded {{_banned}}')\n"
+        "_weights = {{\n"
+        "    name: _owners.count(name) for name in set(_owners)\n"
+        "    if name.startswith({prefix!r}) or name == {package!r}\n"
+        "}}\n"
+        "_limits = {{\n"
+        "    name: {limits!r}.get(name, {max_modules!r}) for name in _weights\n"
+        "}}\n"
+        "_over = sorted(\n"
+        "    (name for name in _weights if _weights[name] >= _limits[name]),\n"
+        "    key=lambda name: (-_weights[name], name),\n"
+        ")\n"
+        "if _over:\n"
+        "    _excess = ', '.join(\n"
+        "        f'{{name}} {{_weights[name]}} (fewer than {{_limits[name]}})'\n"
+        "        for name in _over\n"
+        "    )\n"
+        "    print(\n"
+        "        f'{warning}{subject}: first access added too many modules of one '\n"
+        "        f'library: {{_excess}}'\n"
+        "    )\n"
+    )
+    FRESH_IMPORT_LETTER_LOAD_CODE: ClassVar[str] = (
+        "import {package} as module\n"
+        "if {letter!r} not in getattr(module, '__all__', ()):\n"
+        "    raise SystemExit\n"
+        "_facade = getattr(module, {letter!r})\n"
+        "_home = str(getattr(_facade, '__module__', ''))\n"
+        "_names = {owners!r}\n"
+        "if (\n"
+        "    not isinstance(_facade, type)\n"
+        "    or _home.rpartition('.')[2] not in _names\n"
+        "    or vars(sys.modules[_home]).get({letter!r}) is not _facade\n"
+        "):\n"
+        "    _said = (\n"
+        "        f'{package}:{letter} resolves to {{_facade!r}}, not to the class '\n"
+        "        f'that {letter} names in its facade module {{_names}}'\n"
+        "    )\n"
+        # Only the class of one of its parts may still stand for a pending letter.
+        "    _held = {{f'_{{name}}' for name in _names}} & set(_home.split('.'))\n"
+        "    if not ({pending!r} and isinstance(_facade, type) and _held):\n"
+        "        raise ImportError(_said)\n"
+        "    print(f'{warning}{{_said}}')\n"
+        "_parts = sorted(\n"
+        "    name\n"
+        "    for name in sys.modules.keys() - _before\n"
+        "    if (_place := name.split('.'))[0].startswith({prefix!r})\n"
+        "    or _place[0] == {package!r}\n"
+        "    if _place[1:2] and _place[1] in {families!r}\n"
+        "    and (_place[3:] or any(step.startswith('_') for step in _place[2:]))\n"
+        "    and (\n"
+        "        not hasattr(sys.modules[name], '__path__')\n"
+        "        or any(\n"
+        "            isinstance(value, type) and value.__module__ == name\n"
+        "            for value in vars(sys.modules[name]).values()\n"
+        "        )\n"
+        "    )\n"
+        ")\n"
+        "if _parts:\n"
+        "    print(\n"
+        "        f'{warning}{package}:{letter}: first access loaded nested parts '\n"
+        "        f'{{_parts[:5]}}'\n"
+        "    )\n"
+    )
+    """Open one letter: the class its facade module binds, and no nested part.
+
+    The facade inherits its direct parts, so they load with it. What a part keeps
+    in a package below its family loads on first use.
+    """
+    FRESH_IMPORT_ENTRY_LOAD_CODE: ClassVar[str] = (
+        "from importlib import import_module\n"
+        "from operator import attrgetter\n"
+        "_module = import_module({module!r})\n"
+        "for _object in {objects!r}:\n"
+        "    attrgetter(_object)(_module)\n"
+    )
+    "Open an entry module as its host does: the module, then what it declares."
+    FRESH_IMPORT_ROUTER_MODULE: ClassVar[str] = "cli"
+    "Command router module, weighed even when a console entry serves help first."
+    FRESH_IMPORT_PYDANTIC: ClassVar[frozenset[str]] = frozenset({
+        "pydantic",
+        "pydantic_core",
+    })
+    FRESH_IMPORT_PYTEST: ClassVar[frozenset[str]] = frozenset({"pytest", "_pytest"})
+    "Test runner modules, never loaded by the source of a package (ADR-028 R6)."
+    FRESH_IMPORT_PYTEST_PACKAGE: ClassVar[str] = "flext_tests"
+    "The one package whose source may load the test runner."
+    FRESH_IMPORT_CEILING_MODULES: ClassVar[int] = 200
+    "Highest budget configuration may declare: fewer than 200 modules per library."
+    FRESH_IMPORT_LETTER_OWNERS: ClassVar[Mapping[str, tuple[str, ...]]] = (
+        MappingProxyType({
+            "c": ("constants",),
+            "t": ("typings",),
+            "p": ("protocols",),
+            "m": ("models",),
+            "u": ("utilities",),
+            "d": ("decorators",),
+            "e": ("exceptions",),
+            "h": ("handlers",),
+            "r": ("result",),
+            "s": ("service", "base"),
+            "x": ("mixins",),
+        })
+    )
+    "Facade modules that bind each letter; `_<name>` is the package of its parts."
+    FRESH_IMPORT_LETTER_FORBIDDEN: ClassVar[Mapping[str, frozenset[str]]] = (
+        MappingProxyType({"u": FRESH_IMPORT_PYDANTIC})
+    )
+    "Libraries a letter never loads, whatever its module count."
+    # Refusals that only warn until the codemod converts the library chain
+    # (operator, 2026-12-25). Each one fails again once its row is deleted.
+    FRESH_IMPORT_PENDING_LIBRARIES: ClassVar[Mapping[str, frozenset[str]]] = (
+        MappingProxyType({
+            "u": FRESH_IMPORT_PYDANTIC | FRESH_IMPORT_PYTEST,
+            "s": FRESH_IMPORT_PYTEST,
+        })
+    )
+    "Libraries a letter still loads."
+    FRESH_IMPORT_PENDING_ENTRY_LIBRARIES: ClassVar[frozenset[str]] = FRESH_IMPORT_PYTEST
+    "Libraries an entry point still loads."
+    FRESH_IMPORT_PENDING_FACADES: ClassVar[frozenset[str]] = frozenset({"d"})
+    "Letters whose facade module still names the class of a part."
+    FRESH_IMPORT_ENTRY_HOSTS: ClassVar[Mapping[str, str]] = MappingProxyType({
+        "pytest11": "import pytest\n"
+    })
+    "Entry-point groups whose host is already loaded when the entry is opened."
+    FRESH_IMPORT_RECEIVERS_CODE: ClassVar[str] = (
+        "module = importlib.import_module({package!r})\n"
+        "for name in getattr(module, '__all__', ()):\n"
+        "    getattr(module, name)\n"
+        "for name in {receivers!r}:\n"
+        "    importlib.import_module(name)\n"
+    )
+    "Import one package, its public names and the modules a change reaches."
+    # Synthetic concat keeps the placeholder out of one plain literal: the
+    # marker is template text substituted at render time, never an f-string.
+    FRESH_IMPORT_ORIGINS_PLACEHOLDER: ClassVar[str] = "{" + "origins!r}"
+    # Graded before the check owners load: they import Core's letters, which
+    # fails on the very package under test when it binds its exports early.
     FRESH_IMPORT_EAGER_VERDICT_CODE: ClassVar[str] = (
+        "_homes = dict({origins!r})\n"
         "for _package, _eager in _pre_discovery.items():\n"
+        "    _home = _homes.get(_package)\n"
+        "    _files = [\n"
+        "        getattr(_loaded, '__file__', None)\n"
+        "        for _name, _loaded in tuple(sys.modules.items())\n"
+        "        if _name == _package or _name.startswith(_package + '.')\n"
+        "    ]\n"
+        "    if _home and any(\n"
+        "        _file and not Path(_file).resolve().is_relative_to(_home)\n"
+        "        for _file in _files\n"
+        "    ):\n"
+        "        continue\n"
         "    if _eager:\n"
         "        raise ImportError(\n"
         "            f'{_package}: pre-discovery bound {_eager[:5]} '\n"
@@ -273,9 +459,6 @@ class FlextInfraConstantsSharedInfra:
         "        )\n"
         "FlextInfraValidateFreshImport.require_complete_models(module, {prefix!r})\n"
     )
-    # Synthetic concat keeps the placeholder out of one plain literal: the
-    # marker is template text substituted at render time, never an f-string.
-    FRESH_IMPORT_ORIGINS_PLACEHOLDER: ClassVar[str] = "{" + "origins!r}"
     # The origin gate runs inside the same probe namespace as the export
     # resolution, so its loop names must never rebind the probed ``module``.
     FRESH_IMPORT_ORIGIN_CODE: ClassVar[str] = (

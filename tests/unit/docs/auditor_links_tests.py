@@ -8,12 +8,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from tests import m, p, tm, u
+from tests import FlextInfraTestRunner, m, p, tm, u
 
 # Real link-auditing work dominates this module; measured up to 2.17 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -73,39 +72,37 @@ class TestsFlextInfraAuditorLinks:
             tm.that(len(issues), gte=0)
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        @FlextInfraTestRunner.nodes.mark.parametrize(
             "markdown",
             [
-                flext_infra.FlextInfraTestRunner.nodes.param(
-                    "[link](test.md)", id="valid-links"
-                ),
-                flext_infra.FlextInfraTestRunner.nodes.param(
+                FlextInfraTestRunner.nodes.param("[link](test.md)", id="valid-links"),
+                FlextInfraTestRunner.nodes.param(
                     "[link](https://example.com)", id="external-links"
                 ),
-                flext_infra.FlextInfraTestRunner.nodes.param(
+                FlextInfraTestRunner.nodes.param(
                     "[link](#section)", id="fragment-links"
                 ),
-                flext_infra.FlextInfraTestRunner.nodes.param(
+                FlextInfraTestRunner.nodes.param(
                     "```\n[link](nonexistent.md)\n```", id="code-block-links"
                 ),
-                flext_infra.FlextInfraTestRunner.nodes.param(
+                FlextInfraTestRunner.nodes.param(
                     "~~~\n[link](nonexistent.md)\n~~~", id="tilde-fence-links"
                 ),
-                flext_infra.FlextInfraTestRunner.nodes.param(
+                FlextInfraTestRunner.nodes.param(
                     "- item\n\n  ```md\n  [link](nonexistent.md)\n  ```\n",
                     id="nested-fence-links",
                 ),
-                flext_infra.FlextInfraTestRunner.nodes.param(
+                FlextInfraTestRunner.nodes.param(
                     "Use `[link](nonexistent.md)` here.", id="inline-code"
                 ),
-                flext_infra.FlextInfraTestRunner.nodes.param(
+                FlextInfraTestRunner.nodes.param(
                     "Use ``a ` [link](nonexistent.md)`` here.",
                     id="double-backtick-inline-code",
                 ),
-                flext_infra.FlextInfraTestRunner.nodes.param(
+                FlextInfraTestRunner.nodes.param(
                     "[a, b]", id="should-skip-target-text"
                 ),
-                flext_infra.FlextInfraTestRunner.nodes.param(
+                FlextInfraTestRunner.nodes.param(
                     "[some text]", id="plain-bracket-text"
                 ),
             ],
@@ -220,7 +217,7 @@ class TestsFlextInfraAuditorLinks:
     class TestAuditorGithubLinks:
         """Audit and repair links through real native repository facts."""
 
-        @flext_infra.FlextInfraTestRunner.nodes.fixture
+        @FlextInfraTestRunner.nodes.fixture
         @staticmethod
         def github_owner(
             tmp_path: Path,

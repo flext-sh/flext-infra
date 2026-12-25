@@ -9,11 +9,10 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 
-from flext_infra import c, p, t
+from flext_infra import c, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesPrivateImportAncestry,
     FlextInfraUtilitiesPrivateImportFacades,
-    FlextInfraUtilitiesQualifiedNames,
 )
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
@@ -51,15 +50,8 @@ class FlextInfraUtilitiesSemanticCutoverNestingModuleAliases:
         provider, origin = modules
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         module = provider.get_name()
-        distribution = FlextInfraUtilitiesPrivateImportFacades.private_owner(module)
-        cross_private = (
-            distribution is not None
-            and consumer.partition(".")[0] != distribution
-            and any(
-                part.startswith("_") and not part.startswith("__")
-                for part in module.split(".")
-            )
-        )
+        private = FlextInfraUtilitiesPrivateImportFacades.private_owner(module)
+        cross_private = private is not None and consumer.partition(".")[0] != private
         if provider is origin and not cross_private:
             return module, owner
         original_owner = origin.get_attributes().get(owner)
@@ -194,22 +186,23 @@ class FlextInfraUtilitiesSemanticCutoverNestingModuleAliases:
     @classmethod
     def _imported_module(
         cls,
-        node: t.Infra.SyntaxTree.ImportFrom,
+        module: str | None,
+        level: int,
         *,
         module_name: str,
         is_package_init: bool,
     ) -> str:
-        """Return the absolute module one ``from`` import reads.
+        """Return the absolute module one rope ``from`` import layout reads.
 
         Returns:
             The absolute dotted module name.
 
         """
-        suffix = FlextInfraUtilitiesQualifiedNames.dotted_name(node.module) or ""
-        if not node.relative:
+        suffix = module or ""
+        if not level:
             return suffix
         return cls._resolved_relative(
-            len(node.relative),
+            level,
             suffix,
             module_name=module_name,
             is_package_init=is_package_init,

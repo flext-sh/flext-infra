@@ -17,11 +17,18 @@ from functools import partial
 from pathlib import Path
 from shlex import quote
 
-import pytest
-
-from flext_infra import config, infra, workspace
-from tests import c, m, p, t, tm, u
-from flext_infra.workspace import FlextInfraWorkspaceEnvironmentProvenance
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceEnvironmentProvenance,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 _PROJECT_ROOT = tm.not_none(u.Infra.project_root(Path(__file__)))
 
@@ -130,6 +137,26 @@ def _declare_fleet_members(
 
 
 def _provision_consumer_template(
+    parent: Path,
+    *,
+    member_dependencies: Mapping[str, Sequence[str]] | None = None,
+) -> Path:
+    """Provision the consumer with a gate-admission queue of its own.
+
+    The routes it runs queue below ``$XDG_STATE_HOME``; on the host queue the
+    test deadline would also pay for the gates of other sessions.
+
+    Returns:
+        The provisioned consumer checkout.
+
+    """
+    with u.Tests.env_vars_context({"XDG_STATE_HOME": parent / "state"}):
+        return _provision_consumer_checkout(
+            parent, member_dependencies=member_dependencies
+        )
+
+
+def _provision_consumer_checkout(
     parent: Path,
     *,
     member_dependencies: Mapping[str, Sequence[str]] | None = None,
@@ -261,9 +288,9 @@ _FLEET_PROVISION = partial(
 )
 
 
-@pytest.fixture(scope="session")
+@FlextInfraTestRunner.nodes.fixture(scope="session")
 def fleet_session_runtime(
-    tmp_path_factory: pytest.TempPathFactory,
+    tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
     run_namespace: p.Tests.TestNamespace,
     scratch_root: Path,
 ) -> Iterator[p.Tests.SessionRuntime]:
@@ -286,7 +313,7 @@ def fleet_session_runtime(
         runtime.close()
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def installed_fleet_workspace(
     fleet_session_runtime: p.Tests.SessionRuntime,
 ) -> Iterator[Path]:
@@ -303,7 +330,7 @@ def installed_fleet_workspace(
         yield root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def native_fleet_signal_hook(installed_fleet_workspace: Path) -> Path:
     """Inject SIGTERM through the generated hook on the Linux acceptance platform.
 
@@ -316,7 +343,7 @@ def native_fleet_signal_hook(installed_fleet_workspace: Path) -> Path:
 
     """
     if sys.platform != "linux":
-        pytest.fail(
+        FlextInfraTestRunner.nodes.fail(
             "Linux procfs signal injection is inapplicable; this platform "
             "requires its own configured native Make signal proof",
         )
@@ -427,6 +454,43 @@ def _make_template_shape(profile: c.Infra.MakeProfile) -> u.Tests.MakeEnvironmen
     return u.Tests.MakeEnvironmentShape(extra_verbs=verbs)
 
 
+def _candidate_status_target() -> str:
+    """Compose the Make target that proves which flext-infra the consumer runs.
+
+    Returns:
+        The status hook bound to the commit this checkout's own lock names.
+
+    """
+    candidate_url = u.Tests.repository_ref(
+        config.Infra.codegen.infra_repository.distribution,
+    ).url
+    candidate = next(
+        source
+        for source in u.Tests.locked_git_sources(_PROJECT_ROOT)
+        if source[0] == candidate_url
+    )
+    probe = (
+        "import base64,hashlib,importlib.metadata as md,json,pathlib,sys,flext_infra; "
+        f"distribution=md.distribution({config.Infra.name!r}); "
+        "source=json.loads(distribution.read_text('direct_url.json')); "
+        f"assert source['url']=={candidate[0]!r},source; "
+        f"assert source['vcs_info']['commit_id']=={candidate[2]!r},source; "
+        "module=pathlib.Path(flext_infra.__file__).resolve(); "
+        "assert module.is_relative_to(pathlib.Path(sys.prefix).resolve()),module; "
+        "record=next(item for item in distribution.files "
+        "if distribution.locate_file(item).resolve()==module); "
+        "assert record.hash is not None,record; "
+        "digest=hashlib.new(record.hash.mode,module.read_bytes()); "
+        "assert base64.urlsafe_b64encode(digest.digest()).rstrip(b'=').decode()"
+        "==record.hash.value,record; "
+        f"print('candidate-source={candidate[0]}#{candidate[2]}'); "
+        "print('candidate-module='+str(module)); "
+        "print('candidate-module-record='+record.hash.value); "
+        "print('candidate-prefix='+str(pathlib.Path(sys.prefix).resolve()))"
+    )
+    return f"post-status:\n\t@$(PROJECT_INFRA_RUN) -I -c {quote(probe)}\n"
+
+
 def _provision_make_template(
     run_root: Path,
     profile: c.Infra.MakeProfile,
@@ -450,46 +514,18 @@ def _provision_make_template(
     root, _ = u.Tests.render_make_environment(
         parent, profile, bootstrap=True, shape=_make_template_shape(profile)
     )
-    candidate_url = u.Tests.repository_ref(
-        config.Infra.codegen.infra_repository.distribution,
-    ).url
-    candidate = next(
-        source
-        for source in u.Tests.locked_git_sources(_PROJECT_ROOT)
-        if source[0] == candidate_url
-    )
-    source_probe = (
-        "import base64,hashlib,importlib.metadata as md,json,pathlib,sys,flext_infra; "
-        f"distribution=md.distribution({config.Infra.name!r}); "
-        "source=json.loads(distribution.read_text('direct_url.json')); "
-        f"assert source['url']=={candidate[0]!r},source; "
-        f"assert source['vcs_info']['commit_id']=={candidate[2]!r},source; "
-        "module=pathlib.Path(flext_infra.__file__).resolve(); "
-        "assert module.is_relative_to(pathlib.Path(sys.prefix).resolve()),module; "
-        "record=next(item for item in distribution.files "
-        "if distribution.locate_file(item).resolve()==module); "
-        "assert record.hash is not None,record; "
-        "digest=hashlib.new(record.hash.mode,module.read_bytes()); "
-        "assert base64.urlsafe_b64encode(digest.digest()).rstrip(b'=').decode()"
-        "==record.hash.value,record; "
-        f"print('candidate-source={candidate[0]}#{candidate[2]}'); "
-        "print('candidate-module='+str(module)); "
-        "print('candidate-module-record='+record.hash.value); "
-        "print('candidate-prefix='+str(pathlib.Path(sys.prefix).resolve()))"
-    )
     hostile_venv = parent / c.Tests.MAKE_TEMPLATE_HOSTILE_VENV
     (hostile_venv / "bin").mkdir(parents=True)
     (hostile_venv / "sentinel").write_text("untouched\n", encoding="utf-8")
-    system_tools = u.Tests.system_path_without_mise(
-        parent, search_path=os.get_exec_path()
-    )
-    custom = root / c.Infra.CUSTOM_MAKE_FILENAME
-    custom.write_text(
-        custom.read_text(encoding="utf-8") + ".PHONY: post-upg post-status\n"
-        "post-upg:\n\t@printf '%s\\n' 'upg-hook-ran'\n"
-        f"post-status:\n\t@$(PROJECT_INFRA_RUN) -I -c {quote(source_probe)}\n",
-        encoding="utf-8",
-    )
+    caller_path = os.pathsep.join((
+        str(hostile_venv / "bin"),
+        str(u.Tests.system_path_without_mise(parent, search_path=os.get_exec_path())),
+    ))
+    with (root / c.Infra.CUSTOM_MAKE_FILENAME).open("a", encoding="utf-8") as custom:
+        custom.write(
+            ".PHONY: post-upg post-status\n"
+            "post-upg:\n\t@printf '%s\\n' 'upg-hook-ran'\n" + _candidate_status_target()
+        )
     upgrade = tm.ok(
         u.Tests.run_isolated_make(
             ["--no-print-directory", "upg"],
@@ -498,7 +534,7 @@ def _provision_make_template(
             env={
                 **git_environment,
                 **u.Tests.hostile_uv_environment(hostile_venv),
-                "PATH": os.pathsep.join((str(hostile_venv / "bin"), str(system_tools))),
+                "PATH": caller_path,
             },
         ),
     )
@@ -527,15 +563,13 @@ def _provision_make_template(
         profile,
     )
     make = config.Infra.codegen.make
-    ci_custom = checkout / c.Infra.CUSTOM_MAKE_FILENAME
-    ci_custom.write_text(
+    (checkout / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
         ".PHONY: post-setup\npost-setup:\n"
         '\t@test -x "$(MAKE_COMMAND)"\n'
         '\t@test "$(MAKE_COMMAND)" = "$(SELF_MAKE_EXECUTABLE)"\n'
         f'\t@test "$({make.ci.variable})" = "{make.ci.value}"\n'
         "\t@printf '%s\\n' 'ci-runtime-provisioned'\n"
-        ".PHONY: post-status\n"
-        f"post-status:\n\t@$(PROJECT_INFRA_RUN) -I -c {quote(source_probe)}\n",
+        ".PHONY: post-status\n" + _candidate_status_target(),
         encoding="utf-8",
     )
     cold_environment = {
@@ -609,7 +643,11 @@ def _ensure_provisioned(
 
     """
     parent.mkdir(parents=True, exist_ok=True)
-    with u.Cli.file_changes_lock(parent / f"{receipt}.lock"):
+    with (
+        u.Cli.file_changes_lock(parent / f"{receipt}.lock"),
+        # Its own gate-admission queue, as in ``_provision_consumer_template``.
+        u.Tests.env_vars_context({"XDG_STATE_HOME": parent / "state"}),
+    ):
         if (parent / receipt).is_file():
             return
         match key:
@@ -622,7 +660,7 @@ def _ensure_provisioned(
                 _provision_infra_checkout(run_root, key)
 
 
-@pytest.fixture(scope="session")
+@FlextInfraTestRunner.nodes.fixture(scope="session")
 def hermetic_git_environment(
     session_runtime: p.Tests.SessionRuntime,
 ) -> Mapping[str, str]:
@@ -655,10 +693,10 @@ def hermetic_git_environment(
     return u.Tests.hermetic_git_environment(mirrors)
 
 
-@pytest.fixture(scope="session", params=tuple(c.Infra.MakeProfile))
+@FlextInfraTestRunner.nodes.fixture(scope="session", params=tuple(c.Infra.MakeProfile))
 def generated_make_template(
-    request: pytest.FixtureRequest,
-    tmp_path_factory: pytest.TempPathFactory,
+    request: FlextInfraTestRunner.nodes.FixtureRequest,
+    tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
 ) -> tuple[c.Infra.MakeProfile, Path]:
     """Render the real Make contract once per profile and worker session.
 
@@ -675,7 +713,7 @@ def generated_make_template(
     return profile, root
 
 
-@pytest.fixture(scope="session")
+@FlextInfraTestRunner.nodes.fixture(scope="session")
 def resolved_make_templates(
     session_runtime: p.Tests.SessionRuntime,
     hermetic_git_environment: Mapping[str, str],
@@ -715,7 +753,7 @@ def resolved_make_templates(
 _RELEASE_LANE_SETUP_RECEIPT = "release-lane-setup.json"
 
 
-@pytest.fixture(scope="session")
+@FlextInfraTestRunner.nodes.fixture(scope="session")
 def release_lane_template(
     session_runtime: p.Tests.SessionRuntime,
     hermetic_git_environment: Mapping[str, str],
@@ -781,9 +819,11 @@ def release_lane_template(
                 ),
                 encoding="utf-8",
             )
+            # The version operation regenerates the manifest, so the lane starts
+            # from the generated fixed point and the stamp is its only change.
             setup = tm.ok(
                 u.Tests.run_isolated_make(
-                    ["--no-print-directory", "setup"],
+                    ["--no-print-directory", "setup", "gen", "WHAT=pyproject"],
                     cwd=lane,
                     env={
                         **hermetic_git_environment,
@@ -803,9 +843,9 @@ def release_lane_template(
     return parent / "lane" / profile.value / c.Tests.WORKSPACE_PROJECT_NAME
 
 
-@pytest.fixture(params=_INFRA_CHECKOUT_SCENARIOS)
+@FlextInfraTestRunner.nodes.fixture(params=_INFRA_CHECKOUT_SCENARIOS)
 def provisioned_infra_checkout(
-    request: pytest.FixtureRequest,
+    request: FlextInfraTestRunner.nodes.FixtureRequest,
     session_runtime: p.Tests.SessionRuntime,
 ) -> tuple[str, Path]:
     """Return one scenario's candidate checkout, set up from committed locks.
@@ -829,9 +869,9 @@ def provisioned_infra_checkout(
     return scenario, root
 
 
-@pytest.fixture(params=c.Tests.DETECTOR_MODULE_SCENARIOS[:1])
+@FlextInfraTestRunner.nodes.fixture(params=c.Tests.DETECTOR_MODULE_SCENARIOS[:1])
 def real_detector_project(
-    request: pytest.FixtureRequest,
+    request: FlextInfraTestRunner.nodes.FixtureRequest,
     session_runtime: p.Tests.SessionRuntime,
 ) -> Iterator[Path]:
     """Lease the worker consumer with case-local declarations and environment state.
@@ -874,7 +914,7 @@ def real_detector_project(
         yield root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def installed_artifact_consumer(
     session_runtime: p.Tests.SessionRuntime,
 ) -> Iterator[Path]:
@@ -891,7 +931,7 @@ def installed_artifact_consumer(
         yield root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def duplicate_project(
     session_runtime: p.Tests.SessionRuntime,
 ) -> Iterator[Path]:
@@ -905,7 +945,7 @@ def duplicate_project(
         yield root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def deferred_capability_project(
     session_runtime: p.Tests.SessionRuntime,
     fixture_tree: p.Tests.FixtureTree,

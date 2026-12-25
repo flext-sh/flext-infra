@@ -9,11 +9,11 @@ from __future__ import annotations
 import ast
 import importlib.util as _importlib_util
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from rope.base import exceptions
 
-from flext_infra import c, m, p, t
+from flext_infra import c, m, p
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntime,
@@ -22,6 +22,9 @@ from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisAstHelpers,
     FlextInfraUtilitiesRopeAnalysisExports,
 )
+
+if TYPE_CHECKING:
+    from flext_infra import t
 
 
 class FlextInfraUtilitiesRopeAnalysisImportState:
@@ -34,7 +37,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
     @staticmethod
     def package_name_for_module(
         module_name: str,
-        resource: t.Infra.RopeResource,
+        resource: p.Infra.RopeResource,
     ) -> str:
         """Return the dotted package prefix for one Rope module.
 
@@ -50,7 +53,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
     @staticmethod
     def _package_name_for_module(
         module_name: str,
-        resource: t.Infra.RopeResource,
+        resource: p.Infra.RopeResource,
     ) -> str:
         """Package name for module.
 
@@ -64,6 +67,30 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
         ):
             return module_name
         return module_name.rsplit(".", maxsplit=1)[0] if "." in module_name else ""
+
+    @classmethod
+    def import_provider(
+        cls, module: p.Infra.RopeSourceModule, layout: p.Infra.RopeSourceImportLayout
+    ) -> str:
+        """Name the module or package that one ``from`` import reads.
+
+        An initializer is named by its package, so its first dot is itself.
+
+        Returns:
+            The absolute provider, an empty name for a plain import, or the
+            relative spelling when it leaves the packages of the module.
+
+        """
+        name, resource = module.get_name(), module.get_resource()
+        package = (
+            "" if resource is None else cls.package_name_for_module(name, resource)
+        )
+        provider = layout.module_name or ""
+        if layout.level > len(package.split(".") if package else ()):
+            return f"{'.' * layout.level}{provider}"
+        return cls.resolve_import_module(
+            current_package=package, module_name=provider, level=layout.level
+        )
 
     @staticmethod
     def resolve_import_module(
@@ -107,8 +134,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
     @classmethod
     def resolve_module_semantic_state(
         cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
     ) -> p.Infra.ModuleSemanticState:
         """Return local classes plus declared and semantic imports in one pass.
 
@@ -146,9 +173,9 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
     @staticmethod
     def module_semantic_state_from_pymodule(
         *,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
-        pymodule: t.Infra.RopePyModule,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
+        pymodule: p.Infra.RopePyModule,
     ) -> p.Infra.ModuleSemanticState:
         """Build semantic state from one resolved Rope module.
 
@@ -185,8 +212,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
     @staticmethod
     def _module_class_infos(
         *,
-        pymodule: t.Infra.RopePyModule,
-        resource: t.Infra.RopeFile,
+        pymodule: p.Infra.RopePyModule,
+        resource: p.Infra.RopeFile,
     ) -> Sequence[p.Infra.ClassInfo]:
         """Return local class infos for one resolved Rope module.
 
@@ -259,8 +286,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
     @staticmethod
     def _unresolved_base_names(
         scope: p.Infra.RopeScope,
-        pymodule: t.Infra.RopePyModule,
-        tree: t.Infra.RopeAstNode,
+        pymodule: p.Infra.RopePyModule,
+        tree: p.Infra.RopeAstNode,
         class_name: str,
     ) -> tuple[str, ...]:
         """Return declared base names the lineage cannot trust.
@@ -292,7 +319,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
     @staticmethod
     def _base_unresolved(
         scope: p.Infra.RopeScope,
-        pymodule: t.Infra.RopePyModule,
+        pymodule: p.Infra.RopePyModule,
         base: ast.expr,
     ) -> bool:
         """Whether one declared base is unbound or a local non-class name.
@@ -362,8 +389,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
     @staticmethod
     def _module_import_maps(
         *,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         current_package: str,
     ) -> tuple[MutableMapping[str, str], MutableMapping[str, str]]:
         """Return declared and semantic import maps for one module.
@@ -379,7 +406,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
             resource,
         )
         raw_imports = getattr(module_imports, "imports", ())
-        import_stmts: tuple[t.Infra.RopeImportStatement, ...] = tuple(raw_imports)
+        import_stmts: tuple[p.Infra.RopeImportStatement, ...] = tuple(raw_imports)
         for import_stmt in import_stmts:
             FlextInfraUtilitiesRopeAnalysisImportState._merge_import_statement(
                 current_package=current_package,
@@ -394,7 +421,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
         *,
         current_package: str,
         declared_imports: MutableMapping[str, str],
-        import_stmt: t.Infra.RopeImportStatement,
+        import_stmt: p.Infra.RopeImportStatement,
         semantic_imports: MutableMapping[str, str],
     ) -> None:
         """Merge one Rope import statement into the import maps."""
@@ -464,8 +491,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def find_definition_offset(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         symbol: str,
     ) -> int | None:
         """Return offset of symbol's definition via semantic analysis.
@@ -487,7 +514,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
     @staticmethod
     def _definition_offset_from_pymodule(
         *,
-        pymodule: t.Infra.RopePyModule,
+        pymodule: p.Infra.RopePyModule,
         source: str,
         symbol: str,
     ) -> int | None:
@@ -519,8 +546,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def resolve_semantic_module_imports(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
     ) -> Mapping[str, str]:
         """Return {local_name: fully_qualified_name} for all imports in a module.
 
@@ -541,8 +568,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def resolve_declared_module_imports(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
     ) -> Mapping[str, str]:
         """Return {local_name: declared import path} without resolving re-exports.
 
@@ -563,8 +590,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def resolve_module_classes(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
     ) -> Sequence[str]:
         """Return names of all classes defined in a module.
 
@@ -585,8 +612,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
     @classmethod
     def declared_facade_owner(
         cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
     ) -> tuple[str, str] | None:
         """Resolve declared or missing local aliases through actual inheritance.
 
@@ -599,8 +626,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
     @classmethod
     def published_facade_owner(
         cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
     ) -> tuple[str, str] | None:
         """Return only an existing class alias suitable for publication.
 
@@ -620,8 +647,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
     @classmethod
     def _facade_owner(
         cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         *,
         infer_missing: bool,
     ) -> tuple[str, str] | None:
@@ -740,8 +767,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def inherited_facade_namespaces(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         *,
         class_name: str,
     ) -> Sequence[str]:
@@ -820,8 +847,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def resolve_class_info(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
     ) -> Sequence[p.Infra.ClassInfo]:
         """Return ClassInfo (name, line, bases) for all classes in a module.
 
@@ -839,8 +866,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def resolve_class_bases(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         class_name: str,
     ) -> Sequence[str]:
         """Return base class names for a given class in a module.
@@ -859,8 +886,8 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def resolve_class_methods(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         class_name: str,
         *,
         include_private: bool = False,
@@ -883,7 +910,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
         *,
         class_name: str,
         include_private: bool,
-        pymodule: t.Infra.RopeSemanticModule,
+        pymodule: p.Infra.RopeSemanticModule,
     ) -> Mapping[str, str]:
         """Read method roles from native functions in one resolved Rope module.
 

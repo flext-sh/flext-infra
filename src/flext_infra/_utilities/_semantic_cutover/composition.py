@@ -21,11 +21,9 @@ from flext_infra._utilities._rope._analysis import (
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
+    FlextInfraUtilitiesSemanticBaseAddition,
     FlextInfraUtilitiesSemanticCutoverEdits,
     FlextInfraUtilitiesSemanticCutoverOwnMro,
-)
-from flext_infra._utilities._semantic_cutover.base_addition import (
-    FlextInfraUtilitiesSemanticBaseAddition,
 )
 
 
@@ -50,13 +48,18 @@ class FlextInfraUtilitiesSemanticComposition(
             Complete edits retaining each original source as their before witness.
 
         """
-        authored = dict(cls._editable_sources(sources))
+        owned = Path(workspace.repository_root).resolve()
+        authored = {
+            path: source
+            for path, source in cls._editable_sources(sources)
+            if path.is_relative_to(owned)
+        }
         working = dict(sources)
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             Path(workspace.rope_project.root.real_path),
             planned_sources=working,
             source_project=workspace.rope_project,
-        ) as (project, _sources):
+        ) as project:
             working.update(cls._adopt_pure_facades(workspace, project, working))
             for path in authored:
                 working[path] = cls.rewrite_own_method_mro_calls(
@@ -64,11 +67,11 @@ class FlextInfraUtilitiesSemanticComposition(
                     source_project=project,
                     file_path=path,
                 )[0]
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             Path(workspace.rope_project.root.real_path),
             planned_sources=working,
             source_project=workspace.rope_project,
-        ) as (project, _sources):
+        ) as project:
             aliases: list[
                 tuple[p.Infra.RopeSourceClass, str, p.Infra.RopeSourceClass, str]
             ] = []

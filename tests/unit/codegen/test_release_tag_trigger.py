@@ -8,13 +8,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-import flext_infra
-from tests import c, m, t, tm, u
-from tests.unit.codegen.test_release_checkout_credentials import (
-    TestsFlextInfraReleaseCheckoutCredentials as Release,
-)
+from tests import FlextInfraTestRunner, c, m, t, tm, u
+from tests.unit.codegen import TestsFlextInfraReleaseCheckoutCredentials
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraReleaseTagTrigger:
@@ -38,7 +35,11 @@ class TestsFlextInfraReleaseTagTrigger:
                 "develop",
             ),
         ).model_copy(update=dict(update))
-        rendered = tm.ok(u.Cli.template_render(Release.release_template, spec))
+        rendered = tm.ok(
+            u.Cli.template_render(
+                TestsFlextInfraReleaseCheckoutCredentials.release_template, spec
+            )
+        )
         return u.Cli.JSON_MAPPING_ADAPTER.validate_python(
             tm.ok(u.Cli.yaml_parse(rendered)),
         )
@@ -51,7 +52,11 @@ class TestsFlextInfraReleaseTagTrigger:
             The resulting ``t.JsonMapping``.
 
         """
-        source = Release.render_release() if workflow is None else workflow
+        source = (
+            TestsFlextInfraReleaseCheckoutCredentials.render_release()
+            if workflow is None
+            else workflow
+        )
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(source["jobs"])
         return u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs[name])
 
@@ -72,7 +77,9 @@ class TestsFlextInfraReleaseTagTrigger:
     def test_triggers_cover_integration_branch_tags_and_dispatch() -> None:
         """The branch versions, the prefixed tag publishes, dispatch retries."""
         triggers = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
-            Release.render_release()[c.ParserBooleanToken.ON]
+            TestsFlextInfraReleaseCheckoutCredentials.render_release()[
+                c.ParserBooleanToken.ON
+            ]
         )
         tm.that(
             triggers["push"],

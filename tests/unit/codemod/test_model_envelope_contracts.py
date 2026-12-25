@@ -8,50 +8,31 @@ from __future__ import annotations
 
 import runpy
 import sys
-from importlib.metadata import version
 from inspect import getfile
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraCli
-from flext_infra.gates import FlextInfraGatesPyrefly
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraGatesPyrefly,
+    FlextInfraTestRunner,
+    c,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraModelEnvelopeContracts:
     """Prove analyzer admission, native transformation and retained model identity."""
 
     @staticmethod
-    def _supplier_root(
-        model_type: type, session_runtime: p.Tests.SessionRuntime
-    ) -> Path:
-        """Select the checkout declaring a supplier model.
-
-        A locked install carries no project root of its own, so the supplier is
-        the workspace member or locked Git source the fixtures provision.
-
-        Returns:
-            The project root whose sources declare the model's package.
-
-        """
-        package = model_type.__module__.partition(".")[0]
-        return next(
-            project
-            for project in u.Tests.python_dependency_projects(
-                tm.not_none(u.Infra.project_root(Path(__file__))),
-                session_runtime=session_runtime,
-            )
-            if (project / c.Infra.DEFAULT_SRC_DIR / package).is_dir()
-        )
-
-    @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_declaration_records_match_loaded_public_owners(
-        cls,
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
-        session_runtime: p.Tests.SessionRuntime,
     ) -> None:
         """Facade and inherited-base records name their actual native declarations."""
         workspace, _path = rope_contract_consumer
@@ -59,19 +40,20 @@ class TestsFlextInfraModelEnvelopeContracts:
             declared_files=None, additional_source_folders=None
         ) as project:
             for model_type, protocol_type in (
-                (m.Cli.AtomicFileState, p.Cli.AtomicFileState),
-                (m.ProjectMetadata.__mro__[1], p.ProjectMetadata.__mro__[1]),
+                (m.Infra.GitTextReport, p.Infra.GitTextReport),
+                (
+                    m.Infra.GitRemoteRequest.__mro__[1],
+                    p.Infra.GitRemoteRequest.__mro__[1],
+                ),
             ):
-                repository_root = cls._supplier_root(model_type, session_runtime)
-                package = model_type.__module__.partition(".")[0]
-                tm.that(
-                    u.Infra.protocol_model_package_names(repository_root, project),
-                    has=package,
+                repository_root = tm.not_none(
+                    u.Infra.project_root(Path(getfile(model_type)))
                 )
-                # The supplier's internal tiers share their dotted names with
-                # the consumer's own and never supply it.
                 records = tuple(
                     record
+                    for package in u.Infra.protocol_model_package_names(
+                        repository_root, project
+                    )
                     for record in u.Infra.protocol_model_declarations_from_source(
                         repository_root,
                         project,
@@ -84,24 +66,18 @@ class TestsFlextInfraModelEnvelopeContracts:
                     records[0][1],
                     eq=f"{protocol_type.__module__}.{protocol_type.__qualname__}",
                 )
-                module = Path(*protocol_type.__module__.split(".")).with_suffix(".py")
-                destination = records[0][2]
-                tm.that(destination.parts[-len(module.parts) :], eq=module.parts)
                 tm.that(
-                    destination.read_bytes(),
-                    eq=Path(getfile(protocol_type)).read_bytes(),
+                    records[0][2].resolve(), eq=Path(getfile(protocol_type)).resolve()
                 )
 
     @staticmethod
-    def _namespace_consumer(
-        tmp_path: Path, session_runtime: p.Tests.SessionRuntime
-    ) -> tuple[Path, Path, list[str]]:
-        """Build a checkout whose consumer crosses a nested namespace envelope.
-
-        Returns:
-            The checkout, its consumer source and the public envelope route.
-
-        """
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_public_nested_namespace_envelopes_retain_native_references(
+        tmp_path: Path,
+        capsys: t.Tests.CaptureFixture[str],
+        native_consumer: p.Tests.NativeConsumer,
+    ) -> None:
+        """Namespace and local constructors converge without admitting a namesake."""
         root, primary = u.Tests.create_lazy_init_workspace(tmp_path)
         declaration = u.Tests.project_spec(root.name).model_copy(
             update={"repository_namespace_packages": ("infra",)}
@@ -187,39 +163,10 @@ class TestsFlextInfraModelEnvelopeContracts:
             "    return Envelope(inputs=inputs)\n"
         )
         consumer.write_text(original, encoding=c.DEFAULT_ENCODING)
-        u.Tests.create_python_environment(
-            root,
-            dependency_projects=u.Tests.python_dependency_projects(
-                root, session_runtime=session_runtime
-            ),
-            session_runtime=session_runtime,
-            # The gate runs the checker of the checkout's own runtime.
-            requirements=(f"{c.Infra.PYREFLY}=={version(c.Infra.PYREFLY)}",),
-        ).unwrap()
+        tm.ok(u.Tests.provision_python_project_environment(root))
         u.Tests.provision_checkout(root)
         u.Tests.copy_tracked_mise_seeds(root)
         u.Cli.ensure_dir(root / ".reports").unwrap()
-        route = [
-            "refactor",
-            "mod",
-            "--repository-root",
-            str(root),
-            "--rule",
-            "pydantic-native-protocol-model-envelope",
-        ]
-        return root, consumer, route
-
-    @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_public_nested_namespace_preview_admits_only_diagnosed_envelopes(
-        cls,
-        tmp_path: Path,
-        capsys: t.Tests.CaptureFixture[str],
-        session_runtime: p.Tests.SessionRuntime,
-    ) -> None:
-        """The preview reports both proven envelopes and writes no source."""
-        root, consumer, route = cls._namespace_consumer(tmp_path, session_runtime)
-        original = consumer.read_text(encoding=c.DEFAULT_ENCODING)
         checked = FlextInfraGatesPyrefly(repository_root=root).check(
             root,
             m.Infra.GateContext(
@@ -231,25 +178,20 @@ class TestsFlextInfraModelEnvelopeContracts:
             gte=2,
             msg=checked.raw_output,
         )
+        route = [
+            "refactor",
+            "mod",
+            "--repository-root",
+            str(root),
+            "--rule",
+            "pydantic-native-protocol-model-envelope",
+        ]
         preview = FlextInfraCli.infra_main([*route, "--dry-run"])
         capture = capsys.readouterr()
         tm.that(preview, ne=0, msg=capture.out + capture.err)
         tm.that(capture.out + capture.err, has="pending semantic file")
         tm.that(capture.out + capture.err, has="admitted_calls=2")
         tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
-
-    @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_public_nested_namespace_envelopes_retain_native_references(
-        cls,
-        tmp_path: Path,
-        capsys: t.Tests.CaptureFixture[str],
-        native_consumer: p.Tests.NativeConsumer,
-        session_runtime: p.Tests.SessionRuntime,
-    ) -> None:
-        """Namespace and local constructors converge without admitting a namesake."""
-        root, consumer, route = cls._namespace_consumer(tmp_path, session_runtime)
-        primary = consumer.parent
         applied = FlextInfraCli.infra_main(route)
         capture = capsys.readouterr()
         tm.that(applied, eq=0, msg=capture.out + capture.err)
@@ -281,109 +223,132 @@ class TestsFlextInfraModelEnvelopeContracts:
         tm.that(fixed, eq=0, msg=capture.out + capture.err)
         tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=migrated)
 
-    @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "case",
         [
-            ("()", 0, None, "()", "p.Cli.AtomicFileState"),
-            ("(value,)", 1, None, "()", "p.Cli.AtomicFileState"),
-            ("(value, value)", 2, None, "()", "p.Cli.AtomicFileState"),
-            ("(value, 'wrong')", None, None, "()", "p.Cli.AtomicFileState"),
-            ("[value]", None, None, "()", "p.Cli.AtomicFileState"),
+            (
+                "()",
+                0,
+                "tuple[m.Infra.GitTextReport, ...]",
+                "()",
+                "p.Infra.GitTextReport",
+            ),
             (
                 "(value,)",
                 1,
-                "Sequence[m.Cli.AtomicFileState]",
+                "tuple[m.Infra.GitTextReport, ...]",
                 "()",
-                "p.Cli.AtomicFileState",
+                "p.Infra.GitTextReport",
+            ),
+            (
+                "(value, value)",
+                2,
+                "tuple[m.Infra.GitTextReport, ...]",
+                "()",
+                "p.Infra.GitTextReport",
+            ),
+            (
+                "(value, 'wrong')",
+                None,
+                "tuple[m.Infra.GitTextReport, ...]",
+                "()",
+                "p.Infra.GitTextReport",
+            ),
+            (
+                "[value]",
+                None,
+                "tuple[m.Infra.GitTextReport, ...]",
+                "()",
+                "p.Infra.GitTextReport",
+            ),
+            (
+                "(value,)",
+                1,
+                "Sequence[m.Infra.GitTextReport]",
+                "()",
+                "p.Infra.GitTextReport",
             ),
             (
                 "[value]",
                 1,
-                "Sequence[m.Cli.AtomicFileState]",
+                "Sequence[m.Infra.GitTextReport]",
                 "()",
-                "p.Cli.AtomicFileState",
+                "p.Infra.GitTextReport",
             ),
             (
                 "{'item': value}",
                 1,
-                "Mapping[str, m.Cli.AtomicFileState]",
+                "Mapping[str, m.Infra.GitTextReport]",
                 "{}",
-                "p.Cli.AtomicFileState",
+                "p.Infra.GitTextReport",
             ),
             (
                 "{'outer': {'item': value}}",
                 1,
-                "Mapping[str, Mapping[str, m.Cli.AtomicFileState]]",
+                "Mapping[str, Mapping[str, m.Infra.GitTextReport]]",
                 "{}",
-                "p.Cli.AtomicFileState",
+                "p.Infra.GitTextReport",
             ),
             (
                 "mapping",
                 1,
-                "Mapping[str, m.Cli.AtomicFileState]",
+                "Mapping[str, m.Infra.GitTextReport]",
                 "{}",
-                "p.Cli.AtomicFileState",
+                "p.Infra.GitTextReport",
             ),
             (
                 "value",
                 1,
-                "m.Cli.AtomicFileState | None",
+                "m.Infra.GitTextReport | None",
                 "None",
-                "p.Cli.AtomicFileState | m.Cli.AtomicFileState | None",
+                "p.Infra.GitTextReport | m.Infra.GitTextReport | None",
             ),
             (
                 "tuple(sorted((value, value), key=str))",
                 2,
-                "tuple[m.Cli.AtomicFileState, ...]",
+                "tuple[m.Infra.GitTextReport, ...]",
                 "()",
-                "p.Cli.AtomicFileState | m.Cli.AtomicFileState",
+                "p.Infra.GitTextReport | m.Infra.GitTextReport",
             ),
             (
                 "tuple(sorted((value, 'wrong'), key=str))",
                 None,
-                "tuple[m.Cli.AtomicFileState, ...]",
+                "tuple[m.Infra.GitTextReport, ...]",
                 "()",
-                "p.Cli.AtomicFileState | m.Cli.AtomicFileState",
+                "p.Infra.GitTextReport | m.Infra.GitTextReport",
             ),
             (
                 "mixed",
                 None,
-                "m.Cli.AtomicFileState | None",
+                "m.Infra.GitTextReport | None",
                 "None",
-                "p.Cli.AtomicFileState",
+                "p.Infra.GitTextReport",
             ),
             (
                 "missing",
                 None,
-                "m.Cli.AtomicFileState | None",
+                "m.Infra.GitTextReport | None",
                 "None",
-                "p.Cli.AtomicFileState",
+                "p.Infra.GitTextReport",
             ),
             (
                 "unexpected",
                 None,
-                "m.Cli.AtomicFileState | None",
+                "m.Infra.GitTextReport | None",
                 "None",
-                "p.Cli.AtomicFileState",
+                "p.Infra.GitTextReport",
             ),
         ],
     )
     def test_native_boundary_preserves_references_and_valid_constructors(
-        cls,
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
-        session_runtime: p.Tests.SessionRuntime,
-        case: tuple[str, int | None, str | None, str, str],
+        case: tuple[str, int | None, str, str, str],
     ) -> None:
         """Only the analyzer-proven envelope changes; valid construction survives."""
         workspace, path = rope_contract_consumer
-        envelope = "m.Infra.StageSourceOptions" if case[2] is None else "Envelope"
-        declaration = (
-            ""
-            if case[2] is None
-            else (f"class EnvelopeFields(m.StrictModel):\n    inputs: {case[2]}\n")
-        )
+        declaration = f"class EnvelopeFields(m.StrictModel):\n    inputs: {case[2]}\n"
         extra = ""
         if case[0] == "mixed":
             declaration += "    count: int = 0\n"
@@ -392,13 +357,12 @@ class TestsFlextInfraModelEnvelopeContracts:
             declaration += "    count: int\n"
         elif case[0] == "unexpected":
             extra = "        unexpected='wrong',\n"
-        if case[2] is not None:
-            declaration += "class Envelope(EnvelopeFields):\n    pass\n"
+        declaration += "class Envelope(EnvelopeFields):\n    pass\n"
         mapping = (
             ""
             if case[0] != "mapping"
             else (
-                "    mapping: t.MutableMappingKV[str, p.Cli.AtomicFileState] = "
+                "    mapping: t.MutableMappingKV[str, p.Infra.GitTextReport] = "
                 "{'item': value}\n"
             )
         )
@@ -432,24 +396,24 @@ class TestsFlextInfraModelEnvelopeContracts:
             + "\n"
             f"def boundary(value: {case[4]}):\n"
             f"{mapping}"
-            f"    return {envelope}(\n"
+            f"    return Envelope(\n"
             "        inputs=(\n"
             f"            {invocation}\n"
             "        ),\n"
             f"{extra}"
             "    )\n"
             "def valid():\n"
-            f"    return {envelope}(inputs={case[3]})\n"
+            f"    return Envelope(inputs={case[3]})\n"
             "def unrelated():\n"
-            f"    return {envelope}(inputs='wrong')\n"
+            f"    return Envelope(inputs='wrong')\n"
             "def leaves(value):\n"
-            "    if isinstance(value, m.Cli.AtomicFileState):\n"
+            "    if isinstance(value, m.Infra.GitTextReport):\n"
             "        return (value,)\n"
             "    if value is None:\n"
             "        return ()\n"
             "    values = value.values() if isinstance(value, Mapping) else value\n"
             "    return tuple(item for child in values for item in leaves(child))\n"
-            "child = m.Cli.AtomicFileState(path=Path(__file__).with_name('absent'))\n"
+            "child = m.Infra.GitTextReport(text='retained')\n"
             "materialized = boundary(child)\n"
             "try:\n"
             "    unrelated()\n"
@@ -465,7 +429,7 @@ class TestsFlextInfraModelEnvelopeContracts:
         )
         source = u.Infra.normalize_python_text(path, source).unwrap()
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
-        # The module-scoped session still holds the previous case's source.
+        # The shared session keeps its captured sources until it is refreshed.
         workspace.refresh()
         u.Cli.ensure_dir(workspace.repository_root / ".reports").unwrap()
         gate = FlextInfraGatesPyrefly(repository_root=workspace.repository_root)
@@ -488,7 +452,7 @@ class TestsFlextInfraModelEnvelopeContracts:
             declared_files=None, additional_source_folders=None
         ) as project:
             declarations = u.Infra.protocol_model_declarations_from_source(
-                cls._supplier_root(m.Cli.AtomicFileState, session_runtime),
+                tm.not_none(u.Infra.project_root(Path(getfile(m.Infra.GitTextReport)))),
                 project,
             )
             routes = {model: protocol for model, protocol, _destination in declarations}
@@ -515,7 +479,7 @@ class TestsFlextInfraModelEnvelopeContracts:
                 ),
             )
         if case[1] is None:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
+            with FlextInfraTestRunner.nodes.raises(m.ValidationError):
                 runpy.run_path(str(path))
             if changes:
                 path.write_text(
@@ -527,7 +491,7 @@ class TestsFlextInfraModelEnvelopeContracts:
                     ).unwrap(),
                     encoding=c.DEFAULT_ENCODING,
                 )
-                with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
+                with FlextInfraTestRunner.nodes.raises(m.ValidationError):
                     runpy.run_path(str(path))
             return
         path.write_text(
@@ -570,7 +534,7 @@ class TestsFlextInfraModelEnvelopeContracts:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_supplier_internal_tier_is_not_projected_into_consumer(
         tmp_path: Path,
         monkeypatch: t.Tests.MonkeyPatch,

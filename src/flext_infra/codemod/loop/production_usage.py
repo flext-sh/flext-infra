@@ -14,8 +14,15 @@ from pathlib import Path
 from time import perf_counter
 from typing import NamedTuple
 
-from flext_infra import _utilities, c, config, m, p, r, u
-from flext_infra._utilities import _rope
+from flext_infra import c, config, m, p, r, u
+from flext_infra._utilities import FlextInfraUtilitiesRefactorCensus
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeHelpers,
+    FlextInfraUtilitiesRopeImports,
+    FlextInfraUtilitiesRopeModulePatch,
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeRefactors,
+)
 
 
 class _ClassificationFacts(NamedTuple):
@@ -135,12 +142,12 @@ class _ProductionUsageAnalysis:
         self._contracts: set[str] = set()
         self._entrypoints: set[Path] = set()
         for member in rope_workspace.snapshot.members:
-            document = u.Infra.pyproject_payload(
+            config = u.Infra.pyproject_payload(
                 member / c.PYPROJECT_FILENAME,
                 source_project=rope_workspace.rope_project,
             )
-            self._register(member, document.get("project", {}))
-            for filename in (c.Infra.MAKEFILE_FILENAME, c.Infra.CUSTOM_MAKE_FILENAME):
+            self._register(member, config.get("project", {}))
+            for filename in ("Makefile", "custom.mk"):
                 build = member / filename
                 if rope_workspace.rope_project.source_query(build, "isfile"):
                     state = rope_workspace.rope_project.source_state(
@@ -155,7 +162,7 @@ class _ProductionUsageAnalysis:
                         )
             self._register(
                 member,
-                u.Cli.json_walk_path(document, ("tool", "hatch", "build", "hooks")),
+                u.Cli.json_walk_path(config, ("tool", "hatch", "build", "hooks")),
             )
         self._changes: dict[Path, list[p.Infra.SourceRewrite]] = defaultdict(list)
         self._cases: dict[tuple[Path, int], tuple[int, int, str]] = {}
@@ -218,9 +225,7 @@ class _ProductionUsageAnalysis:
             Referenced names and structural contracts.
 
         """
-        module = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
-            None, source
-        )
+        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
         index = module.get_source_binding_index()
         contracts = cls._contract_names(module.get_ast()).union(
             value for _, value in index.string_argument_candidates()
@@ -228,7 +233,7 @@ class _ProductionUsageAnalysis:
         return module.get_occurrence_names(), contracts
 
     def _consumer_reads(self, root: Path) -> dict[str, list[str]]:
-        """Collect possible production reads outside the writable workspace.
+        """Collect possible production reads outside the rewritable sources.
 
         Returns:
             Source modules grouped by referenced declaration.
@@ -245,22 +250,31 @@ class _ProductionUsageAnalysis:
         roots = set(u.Infra.import_project_roots(root, include_consumers=True))
         for consumer in self._consumer_roots:
             roots.update(u.Infra.import_project_roots(consumer.resolve()))
-        for consumer in sorted(roots - members):
-            for target in u.Infra.governed_scan_targets(consumer):
-                path = consumer / target
-                if path.suffix != ".py" or c.Infra.DIR_TESTS in Path(target).parts:
-                    continue
-                state = u.Cli.atomic_read_binary_file_state(
-                    path, required=True
-                ).unwrap()
-                if state.content is None:
-                    message = f"Missing consumer source: {path}"
-                    raise ValueError(message)
-                source = state.content.decode(c.DEFAULT_ENCODING)
-                occurrences, contracts = self._external_names(source)
-                self._registrations.update(names.intersection(contracts))
-                for name in names.intersection(occurrences):
-                    reads[name].append(source)
+        paths = [
+            consumer / target
+            for consumer in sorted(roots - members)
+            for target in u.Infra.governed_scan_targets(consumer)
+        ]
+        # The scan inventory names what a rule may rewrite. Tracked code that it
+        # leaves out, such as a legacy package, still calls this workspace.
+        paths.extend(
+            path
+            for member in sorted(members)
+            for target in u.Infra.git_tracked_scope_relative_paths(str(member)) or ()
+            if (path := member / target) not in self._sources and path.is_file()
+        )
+        for path in paths:
+            if path.suffix != ".py" or c.Infra.DIR_TESTS in path.parts:
+                continue
+            state = u.Cli.atomic_read_binary_file_state(path, required=True).unwrap()
+            if state.content is None:
+                message = f"Missing consumer source: {path}"
+                raise ValueError(message)
+            source = state.content.decode(c.DEFAULT_ENCODING)
+            occurrences, contracts = self._external_names(source)
+            self._registrations.update(names.intersection(contracts))
+            for name in names.intersection(occurrences):
+                reads[name].append(source)
         return reads
 
     def _external_reference(self, path: Path, name: str, offset: int) -> bool:
@@ -272,7 +286,7 @@ class _ProductionUsageAnalysis:
         """
         if name not in self._external:
             return False
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+        runtime = FlextInfraUtilitiesRopeRuntimeRefactors
         project = self._workspace.rope_project
         binding = runtime.runtime_callable("rope.base.evaluate", "eval_location")(
             self._module(path), offset
@@ -289,7 +303,7 @@ class _ProductionUsageAnalysis:
         for source in self._external[name]:
             if source not in self._consumers:
                 self._consumers[source] = (
-                    _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+                    FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
                         project, source
                     )
                 )
@@ -377,14 +391,14 @@ class _ProductionUsageAnalysis:
         self._suites[path] = [n for n in module.body if isinstance(n, ast.ClassDef)]
         for owner in (module, *self._suites[path]):
             for node in owner.body:
-                census = _utilities.FlextInfraUtilitiesRefactorCensus
+                census = FlextInfraUtilitiesRefactorCensus
                 name = census.retirable_test_target(node)
                 if (
                     name
                     and node.end_lineno
                     and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
                 ):
-                    helpers = _rope.FlextInfraUtilitiesRopeHelpers
+                    helpers = FlextInfraUtilitiesRopeHelpers
                     first, _ = helpers.statement_line_span(node)
                     self._decorators[path, node.lineno] = first
                     for line in range(node.lineno, node.end_lineno + 1):
@@ -661,7 +675,7 @@ class _ProductionUsageAnalysis:
 
         """
         key, path, name, offset, owner, local = facts
-        file = _rope.FlextInfraUtilitiesRopeImports.location_file_path(hit)
+        file = FlextInfraUtilitiesRopeImports.location_file_path(hit)
         if file == path and hit.offset == offset:
             local.append(hit)
         elif file is None:
@@ -780,12 +794,8 @@ class _ProductionUsageAnalysis:
                 for file, first, last in self._tests.get(key, ()):
                     self._retire(file, first, last)
                 removed += 1
-            elif (
-                key in self._locals
-                and key not in self._unknown
-                and self._rename(path, name, self._locals[key] + self._test_hits[key])
-            ):
-                renamed += 1
+            else:
+                renamed += self._privatize(key)
         for path, line in sorted(self._unknown):
             u.Cli.info(f"production-usage unresolved {path}:{line}")
         u.Cli.info(
@@ -794,8 +804,29 @@ class _ProductionUsageAnalysis:
             f"unresolved={len(self._unknown)} elapsed={perf_counter() - started:.2f}s"
         )
 
+    def _privatize(self, key: tuple[Path, int]) -> bool:
+        """Make a live method private when only its own class calls it.
+
+        Returns:
+            Whether the method was renamed.
+
+        """
+        if key not in self._locals or key in self._unknown:
+            return False
+        path, line = key
+        name = self._definitions[key][0]
+        if self._test_hits[key] and not name.startswith("_"):
+            # A test must not read a private member, and only its author can
+            # move it to the public behavior.
+            u.Cli.info(f"production-usage public only for tests {path}:{line}")
+            return False
+        return self._rename(path, name, self._locals[key])
+
     def _internal(self, path: Path, owner: p.Infra.RopeScope, offset: int) -> bool:
         """Resolve the enclosing class using the native lexical scope.
+
+        The private-member lint reads the receiver as written: it admits the
+        class through `self`, `cls` or its own name, not through a local alias.
 
         Returns:
             Whether the receiver belongs to the declaring class.
@@ -803,10 +834,15 @@ class _ProductionUsageAnalysis:
         """
         if owner.get_kind() != "Class":
             return False
-        scope = self._module(path).get_scope().get_inner_scope_for_offset(offset)
+        module = self._module(path)
+        scope = module.get_scope().get_inner_scope_for_offset(offset)
         while scope.get_kind() == "Function" and scope.parent is not None:
             scope = scope.parent
-        return scope is owner
+        if scope is not owner:
+            return False
+        primary = u.Infra.word_finder(module.source_code).get_primary_at(offset)
+        receiver = primary.rpartition(".")[0].strip()
+        return receiver in {"", "self", "cls", owner.pyobject.get_name()}
 
     def _references(
         self, path: Path, name: str, offset: int
@@ -828,7 +864,7 @@ class _ProductionUsageAnalysis:
             if candidate is None:
                 return ()
             resources.append(candidate)
-        native = _rope.FlextInfraUtilitiesRopeImports
+        native = FlextInfraUtilitiesRopeImports
         hits = native.find_occurrences(
             self._workspace.rope_project,
             resource,
@@ -861,7 +897,7 @@ class _ProductionUsageAnalysis:
         edits: dict[Path, list[p.Infra.SourceRewrite]] = defaultdict(list)
         resources: dict[Path, p.Infra.RopeResource] = {}
         for hit in hits:
-            file = _rope.FlextInfraUtilitiesRopeImports.location_file_path(hit)
+            file = FlextInfraUtilitiesRopeImports.location_file_path(hit)
             if file is None or hit.resource is None:
                 return False
             resources[file] = hit.resource
@@ -983,7 +1019,7 @@ class _ProductionUsageAnalysis:
             resource, self._sources[path], edits
         ).new_contents
         if removed or path in self._retired_imports:
-            desired = _rope.FlextInfraUtilitiesRopeModulePatch.prune_released_imports(
+            desired = FlextInfraUtilitiesRopeModulePatch.prune_released_imports(
                 self._module(path), desired, retired=self._retired_imports[path]
             )
         compile(desired, str(path), "exec", dont_inherit=True)
@@ -993,8 +1029,10 @@ class _ProductionUsageAnalysis:
             path=path,
             before=item.state,
             desired_content=desired.encode(c.DEFAULT_ENCODING),
-            desired_mode=item.state.mode
-            if item.state.content is not None
-            else config.Infra.codegen.modes.file_default,
+            desired_mode=(
+                item.state.mode
+                if item.state.content is not None
+                else config.Infra.codegen.modes.file_default
+            ),
             owner=self.name,
         )

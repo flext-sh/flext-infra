@@ -12,15 +12,20 @@ from pathlib import Path
 from sys import executable, getrecursionlimit
 from tempfile import TemporaryDirectory
 
-import flext_infra
-from flext_infra import FlextInfraGitService, config
-from flext_infra.workspace import (
-    FlextInfraWorkspaceDetector,
+from tests import (
+    FlextInfraGitService,
+    FlextInfraTestRunner,
     FlextInfraWorkspaceEnvironmentProvenance,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
 )
-from tests import c, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class _LockedProvenanceFixture:
@@ -51,7 +56,7 @@ class _LockedProvenanceFixture:
 
     @staticmethod
     def _lock_path(root: Path) -> Path:
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(root))
+        context = tm.ok(u.Infra.resolution_context(root))
         tm.ok(u.Cli.ensure_dir(context.lock_path.parent))
         return context.lock_path
 
@@ -266,7 +271,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
             tm.that(outcome.stdout, eq="")
         return outcome.stdout.strip()
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_toolchain_identity_excludes_editable_checkout_paths(
         self,
         tmp_path: Path,
@@ -285,8 +290,8 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
             identities.append(self._toolchain_identity(site_packages))
         tm.that(identities[0], eq=identities[1])
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("origin", "records", "reidentified"),
         (
             ("git", ("sample.py,sha256=AAAA,1\n",) * 2, True),
@@ -391,7 +396,29 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         if reidentified is not None:
             tm.that(identities[0] != identities[1], eq=reidentified)
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @staticmethod
+    def pytest_generate_tests(metafunc: t.Tests.Metafunc) -> None:
+        """Derive independent runtime probes from the real typed topology."""
+        if "live_repository" not in metafunc.fixturenames:
+            return
+        runtime = tm.ok(
+            u.Infra.git_repository_root(
+                m.Infra.GitRepoRequest(repo_root=Path(__file__).parent),
+            ),
+        ).repository_root
+        workspace = tm.ok(u.Infra.load_workspace_spec(runtime))
+        repositories = tuple(
+            repository
+            for repository in (workspace.repository, *workspace.subprojects)
+            if repository.package and repository.editable
+        )
+        metafunc.parametrize(
+            "live_repository",
+            repositories,
+            ids=tuple(repository.distribution for repository in repositories),
+        )
+
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def ci_mode() -> bool:
         """Read the hosted-runner contract used by the public consumer.
@@ -405,7 +432,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
             == c.ParserBooleanToken.TRUE
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def site_packages(
         tmp_path: Path,
@@ -448,7 +475,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         )
         return tm.fail(result)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_accepts_exact_live_editable(
         self,
         tmp_path: Path,
@@ -476,7 +503,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         else:
             tm.ok(result, eq=1)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_member_eligibility_reads_installed_editable_independently_of_ci(
         self,
         tmp_path: Path,
@@ -502,7 +529,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
                 )
             tm.that(tuple(item.path for item in selected), eq=(Path("sample-member"),))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_frozen_member_remains_a_library_when_its_checkout_is_present(
         self,
         tmp_path: Path,
@@ -535,7 +562,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         )
         tm.that(selected, empty=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rejects_stale_direct_url(
         self,
         tmp_path: Path,
@@ -559,7 +586,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
             tm.that(error, has=f"expected={member}")
             tm.that(error, has=f"actual={stale.as_uri()}")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rejects_stale_pth_source(
         self,
         tmp_path: Path,
@@ -583,7 +610,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
             tm.that(error, has=f"expected_root={member}")
             tm.that(error, has=f"actual={stale / 'src'}")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rejects_missing_distribution(
         self,
         tmp_path: Path,
@@ -597,8 +624,8 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         tm.that(error, has="distribution")
         tm.that(error, has="sample-member")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("root_name", "branch"),
         [("candidate one", "integration/alpha"), ("candidate-two", "release/beta")],
     )
@@ -613,10 +640,8 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         u.Tests.git_run(workspace / "sample-member", "checkout", "-b", branch)
         tm.ok(self._locked_verdict(workspace), eq=1)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "surface", ["direct_url", "pth"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("surface", ["direct_url", "pth"])
     def test_locked_rejects_stale_build_identity(
         self,
         tmp_path: Path,
@@ -638,8 +663,8 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         )
         tm.that(tm.fail(result), has=diagnostic)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "defect",
         ["editable", "missing_directory", "vcs", "remote", "relative"],
     )
@@ -685,7 +710,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
             ),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_locked_accepts_declared_noneditable_directory(
         self,
         tmp_path: Path,
@@ -714,7 +739,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         u.Tests.commit_git_changes(workspace, "declare noneditable local source")
         tm.ok(self._locked_verdict(workspace), eq=len(declared.members))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_locked_accepts_standalone_root_build(
         self,
         tmp_path: Path,
@@ -778,7 +803,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
                 eq=1,
             )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_locked_provenance_keeps_independent_git_changes(
         self,
         tmp_path: Path,
@@ -795,8 +820,8 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         tm.that(report.porcelain, has=unrelated.name)
         tm.that(unrelated.read_text(encoding="utf-8"), eq="independent change\n")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("defect", "diagnostic"),
         [
             ("lock_path", "locked workspace source differs"),
@@ -861,8 +886,8 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         with u.Tests.env_vars_context(env_vars={ci.variable: ci.value}):
             tm.that(tm.fail(self._locked_verdict(workspace)), has=diagnostic)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "defect",
         ["none", "revision", "remote", "vcs", "editable", "missing"],
     )
@@ -953,8 +978,8 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
 class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
     """Validate path-hook confinement through the public locked provenance API."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "route", ["absolute", "relative", "symlink"]
     )
     def test_locked_classifies_external_aliases_by_physical_destination(
@@ -989,8 +1014,8 @@ class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
                     has="CI artifact exposes an external source path",
                 )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "route", ["absolute", "relative", "parent_after_link"]
     )
     def test_locked_accepts_environment_owned_pth_aliases(
@@ -1014,10 +1039,8 @@ class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
         )
         tm.ok(self._locked_verdict(workspace, source_root=source), eq=1)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "repeat_target", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("repeat_target", [False, True])
     def test_locked_accepts_long_acyclic_pth_alias_graph(
         self, tmp_path: Path, *, repeat_target: bool
     ) -> None:
@@ -1037,8 +1060,8 @@ class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
             source = link
         tm.ok(self._locked_verdict(workspace, source_root=source), eq=1)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "route", ["cycle", "parent_after_link"]
     )
     def test_locked_rejects_pth_link_cycles_and_parent_escape(
@@ -1064,7 +1087,7 @@ class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
             has="CI artifact exposes an external source path",
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_locked_preserves_pth_non_path_lines(
         self, tmp_path: Path, fixture_tree: p.Tests.FixtureTree
     ) -> None:

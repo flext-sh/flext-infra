@@ -9,11 +9,9 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraTemplateFormatterFixedPoint:
@@ -67,7 +65,7 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_standalone_pyproject_does_not_declare_empty_workspace(
         tmp_path: Path,
     ) -> None:
@@ -80,7 +78,7 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
         tm.that(rendered, has="[project]")
         tm.that(rendered, lacks="[tool.uv.workspace]")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_renovate_render_has_one_terminal_newline(self) -> None:
         """Test renovate render has one terminal newline."""
         for has_devcontainer in (False, True):
@@ -95,7 +93,7 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
             )
             tm.ok(rendered.endswith("\n") and not rendered.endswith("\n\n"))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_renovate_groups_every_manager_into_one_pull_request(self) -> None:
         """Every manager rides exactly one named group; none is split."""
         repository = u.Tests.repository_ref("member", path=Path("member"))
@@ -138,7 +136,7 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
         tm.that(rendered, lacks=c.Infra.GENERATED_KEY)
         tm.that(str(document["description"]), has=c.Infra.GENERATED_KEY)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_renovate_projects_devcontainers_only_when_one_exists(self) -> None:
         """Test renovate projects devcontainers only when one exists."""
         without = tm.ok(
@@ -159,7 +157,7 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
         for rendered in (without, with_devcontainer):
             tm.that(rendered, has='"groupName": "python"')
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lazy_root_installs_its_own_literal_map_without_public_exports(
         self,
     ) -> None:
@@ -176,7 +174,7 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
         tm.that(rendered, lacks="public_exports")
         tm.that(rendered, lacks="MappingProxyType")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lazy_root_preserves_module_documentation(self) -> None:
         """A package propagates exports without declaring a namespace class."""
         context = self._empty_root_render()

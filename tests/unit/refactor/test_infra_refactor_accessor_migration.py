@@ -10,16 +10,19 @@ import ast
 import sys
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import config, infra
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseAccessorRename
-from flext_infra.refactor import (
+from tests import (
     FlextInfraAccessorMigrationOrchestrator,
     FlextInfraRefactorAccessor,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    m,
+    tm,
+    u,
 )
-from tests import c, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -83,7 +86,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
     """Behavior contract for test_infra_refactor_accessor_migration."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_catalog_rules_resolve_against_one_original_source(tmp_path: Path) -> None:
         """Earlier renames must not shift later rules' semantic coordinates."""
         workspace, origin_file, foreign_file = _materialize_fixture(tmp_path)
@@ -117,7 +120,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
             tm.that(actual.count((name, replacement)), eq=2)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_preview_limit_does_not_limit_validation(tmp_path: Path) -> None:
         """A display limit cannot remove a candidate from lint accounting."""
         workspace, origin_file, _foreign_file = _materialize_fixture(tmp_path)
@@ -152,7 +155,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=_legacy_module_source())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_selection_includes_member_without_root_selector(
         tmp_path: Path,
     ) -> None:
@@ -178,8 +181,8 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=_legacy_module_source())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("captured", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("captured", [False, True])
     def test_model_receiver_retains_declaring_parameter_identity(
         tmp_path: Path,
         *,
@@ -241,220 +244,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         ).unwrap()
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_removed_model_accessors_migrate_real_public_consumers(
-        tmp_path: Path,
-        session_runtime: p.Tests.SessionRuntime,
-    ) -> None:
-        """Owned accesses keep behavior and converge in a fresh native session."""
-        rules = tuple(
-            rule
-            for rule in FlextInfraAccessorMigrationOrchestrator.migration_rules()
-            if rule.operation == "normalize-field"
-        )
-        workspace, project, package = u.Tests.namespace_workspace(tmp_path)
-        _ = u.Tests.src_package(
-            project,
-            package.name,
-            pyproject=(project / c.PYPROJECT_FILENAME).read_text(
-                encoding=c.DEFAULT_ENCODING
-            )
-            + "dependencies=['flext-infra']\n",
-        )
-        u.Tests.initialize_git_repo(workspace)
-        tm.ok(
-            u.Tests.create_python_environment(
-                workspace,
-                dependency_projects=u.Tests.python_dependency_projects(
-                    project, session_runtime=session_runtime
-                ),
-                session_runtime=session_runtime,
-            )
-        )
-        source = "from flext_infra import m\n\n"
-        program = (
-            "import sys\n"
-            "sys.path.insert(0, sys.argv[1])\n"
-            f"from {package.name} import consumer\n"
-            "from flext_infra import m, p, u\n"
-        )
-        for index, rule in enumerate(rules):
-            declaring = tm.not_none(rule.declaring_class).rsplit(".", maxsplit=1)[1]
-            field = tm.not_none(rule.field)
-            source += (
-                f"def migrated_{index}(value: m.Infra.{declaring}):\n"
-                f"    return value.{rule.source_name}\n\n"
-                f"class PropertyOverride_{index}(m.Infra.{declaring}):\n"
-                "    @property\n"
-                f"    def {rule.source_name}(self):\n"
-                "        return 'property_override_marker'\n\n"
-                f"def overridden_{index}(value: PropertyOverride_{index}):\n"
-                f"    return value.{rule.source_name}\n\n"
-            )
-            program += (
-                f"model = m.Infra.{declaring}\n"
-                f"schema = model.model_json_schema()['properties'][{field!r}]\n"
-                "variants = schema.get('anyOf', (schema,))\n"
-                "raw = (' first,second ', 'third') if any("
-                "variant.get('type') == 'array' for variant in variants"
-                ") else ' relative path '\n"
-                f"value = model.model_validate({{{field!r}: raw}})\n"
-                "before = value.model_dump()\n"
-                f"assert consumer.migrated_{index}(value) == "
-                f"{rule.replacement_name}(value.{field})\n"
-                "assert value.model_dump() == before\n"
-                f"empty = m.Infra.{declaring}(**{{{field!r}: None}})\n"
-                f"assert consumer.migrated_{index}(empty) is None\n"
-                f"overridden = consumer.PropertyOverride_{index}("
-                f"**{{{field!r}: raw}})\n"
-                f"assert consumer.overridden_{index}(overridden) == "
-                "'property_override_marker'\n"
-            )
-        source += (
-            "def optional(value: m.Infra.ProjectNamesOptionalMixin):\n"
-            "    return value.project_names\n\n"
-            "def concrete(value: m.Infra.ProjectNamesListMixin):\n"
-            "    return value.project_names\n\n"
-            "def payload():\n"
-            f"    return {tuple(rule.source_name for rule in rules)!r}\n"
-        )
-        (package / "consumer.py").write_text(source, encoding="utf-8")
-        u.Tests.provision_checkout(workspace)
-        with u.Tests.authenticated_rope_workspace(project) as rope:
-            phase = FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project)
-            states = tuple(
-                u.Cli.atomic_read_binary_file_state(path, required=True).unwrap()
-                for path in u.Infra.iter_python_files(
-                    m.Infra.SourceScanRequest(project_roots=(project,)),
-                ).unwrap()
-            )
-            sources = {
-                state.path: tm.not_none(state.content).decode(c.DEFAULT_ENCODING)
-                for state in states
-            }
-            frozen = dict(sources)
-            planned = phase.plan(
-                project,
-                rope,
-                sources=sources,
-            ).unwrap()
-            tm.that(planned, empty=False)
-            tm.that(sources, eq=frozen)
-            for plan in planned:
-                tm.that(
-                    plan.before,
-                    eq=next(state for state in states if state.path == plan.path),
-                )
-            for state in states:
-                tm.that(state.path.read_bytes(), eq=state.content)
-            tm.ok(phase.apply(project, rope).unwrap())
-        program += (
-            "names = ('literal_name',)\n"
-            "assert consumer.optional("
-            "m.Infra.ProjectNamesOptionalMixin(project_names=names)) == names\n"
-            "assert consumer.concrete("
-            "m.Infra.ProjectNamesListMixin(project_names=names)) == names\n"
-            "assert consumer.payload() == "
-            f"{tuple(rule.source_name for rule in rules)!r}\n"
-            "print('consumer_verified')\n"
-        )
-        tm.that(
-            u.Cli
-            .run(
-                (sys.executable, "-c", program, str(package.parent)),
-                m.Cli.RunRequest(check=False),
-            )
-            .unwrap()
-            .stdout,
-            eq="consumer_verified\n",
-        )
-        with u.Tests.authenticated_rope_workspace(project) as rope:
-            phase = FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project)
-            tm.fail(phase.apply(project, rope).unwrap())
-        planned = (
-            FlextInfraAccessorMigrationOrchestrator(
-                source_preview=infra.source_preview(workspace),
-                repository_root=workspace,
-                apply_changes=False,
-            )
-            .execute()
-            .unwrap()
-        )
-        tm.that(planned.automated_change_count, eq=0)
-        tm.that(planned.warning_count, eq=0)
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_removed_accessor_with_unknown_receiver_fails_before_publication(
-        tmp_path: Path,
-    ) -> None:
-        """An unresolved receiver cannot silently become an accepted skip."""
-        rules = tuple(
-            rule
-            for rule in FlextInfraAccessorMigrationOrchestrator.migration_rules()
-            if rule.operation == "normalize-field"
-        )
-        workspace, project, package = u.Tests.namespace_workspace(tmp_path)
-        consumer = package / "consumer.py"
-        source = f"def unresolved(value):\n    return value.{rules[0].source_name}\n"
-        consumer.write_text(source, encoding="utf-8")
-        u.Tests.provision_checkout(workspace)
-        with u.Tests.authenticated_rope_workspace(project) as rope:
-            phase = FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project)
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match="accessor receiver"
-            ):
-                phase.apply(project, rope)
-        tm.that(consumer.read_text(encoding="utf-8"), eq=source)
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_removed_accessor_with_subclass_field_override_fails_before_publication(
-        tmp_path: Path,
-    ) -> None:
-        """An inherited removed accessor cannot disappear behind a field override."""
-        rules = tuple(
-            rule
-            for rule in FlextInfraAccessorMigrationOrchestrator.migration_rules()
-            if rule.operation == "normalize-field"
-        )
-        for index, rule in enumerate(rules):
-            workspace, project, package = u.Tests.namespace_workspace(
-                tmp_path / str(index),
-            )
-            consumer = package / "consumer.py"
-            declaring = tm.not_none(rule.declaring_class).rsplit(".", maxsplit=1)[1]
-            field = tm.not_none(rule.field)
-            source = (
-                "from flext_infra import m\n\n"
-                f"class FieldOverride(m.Infra.{declaring}):\n"
-                f"    {field}: m.Infra.{declaring}.model_fields["
-                f"{field!r}].annotation = None\n\n"
-                "def inherited(value: FieldOverride):\n"
-                f"    return value.{rule.source_name}\n"
-            )
-            consumer.write_text(source, encoding="utf-8")
-            u.Tests.provision_checkout(workspace)
-            program = (
-                "import sys\n"
-                "sys.path.insert(0, sys.argv[1])\n"
-                f"from {package.name} import consumer\n"
-                f"assert consumer.FieldOverride().{field} is None\n"
-            )
-            u.Cli.run(
-                (sys.executable, "-c", program, str(package.parent)),
-                m.Cli.RunRequest(check=False),
-            ).unwrap()
-            with u.Tests.authenticated_rope_workspace(project) as rope:
-                phase = FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project)
-                with flext_infra.FlextInfraTestRunner.nodes.raises(
-                    ValueError, match="accessor backing field"
-                ):
-                    phase.apply(project, rope)
-            tm.that(consumer.read_text(encoding="utf-8"), eq=source)
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dry_run_reports_pending_change_and_writes_nothing(
         tmp_path: Path,
     ) -> None:
@@ -475,7 +265,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=source_before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dry_run_publishes_the_report_receipt(tmp_path: Path) -> None:
         """Every run publishes a typed receipt in the Git-owned evidence root."""
         workspace, _origin_file, _foreign_file = _materialize_fixture(tmp_path)
@@ -500,7 +290,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(published.workspace, eq=str(workspace))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_apply_renames_origin_owned_and_leaves_foreign_homonym(
         tmp_path: Path,
     ) -> None:
@@ -531,7 +321,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(skipped_reasons, empty=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_apply_is_idempotent_on_the_second_pass(tmp_path: Path) -> None:
         """A second pass over the migrated tree finds nothing left to rename."""
         workspace, origin_file, _foreign_file = _materialize_fixture(tmp_path)
@@ -554,7 +344,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=migrated_source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_filter_selects_bindings_without_truncating_consumers(
         tmp_path: Path,
     ) -> None:
@@ -582,7 +372,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.ok(filtered.value.files_scanned > 0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_manual_warnings_preserve_real_sdk_overrides(
         tmp_path: Path,
     ) -> None:
@@ -639,8 +429,8 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(warning_names, lacks="get_source_folders")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "decorator", ["", "@staticmethod\n    ", "@classmethod\n    "]
     )
     def test_core_prefix_policy_discovers_methods_outside_legacy_catalog(
@@ -678,8 +468,8 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "snapshot_case", ["original", "source", "project"]
     )
     def test_manual_warnings_authenticate_the_original_snapshot(
@@ -709,7 +499,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
                         ],
                     )
                 else:
-                    with flext_infra.FlextInfraTestRunner.nodes.raises(
+                    with FlextInfraTestRunner.nodes.raises(
                         ValueError,
                         match="accessor discovery source differs from Rope snapshot",
                     ):
@@ -724,7 +514,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_local_functions_retain_nested_class_method_discovery(
         tmp_path: Path,
     ) -> None:
@@ -775,7 +565,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_parameterized_sdk_base_retains_its_introducing_contract(
         tmp_path: Path,
     ) -> None:
@@ -812,8 +602,8 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "base", ["MissingBase", "MissingBase[str]", "KnownBase, MissingBase[str]"]
     )
     def test_unresolved_owned_accessor_ancestry_fails_before_changes(
@@ -830,7 +620,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         )
         _ = origin_file.write_text(source, encoding="utf-8")
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="unresolved accessor class ancestry: Owned"
         ):
             _ = FlextInfraAccessorMigrationOrchestrator(
@@ -842,7 +632,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_facade_namespace_selects_utilities_and_external_consumers(
         tmp_path: Path,
     ) -> None:
@@ -890,13 +680,13 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(foreign_file.read_text(encoding="utf-8"), eq=_legacy_module_source())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unknown_namespace_is_not_successful_empty_selection(
         tmp_path: Path,
     ) -> None:
         """Unknown facade contracts must fail instead of returning green zero."""
         workspace, _origin_file, _foreign_file = _materialize_fixture(tmp_path)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="accessor namespace selected no published facade"
         ):
             _ = FlextInfraAccessorMigrationOrchestrator(

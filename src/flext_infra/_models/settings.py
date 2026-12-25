@@ -9,9 +9,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import ClassVar, Literal
 
-from flext_cli import c, m, t
+from flext_cli import m
 from flext_core import FlextSettingsConfig
 from pydantic_settings import BaseSettings
+
+from flext_infra import c, t
 
 
 class FlextInfraModelsSettings:

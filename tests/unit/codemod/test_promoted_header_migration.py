@@ -9,11 +9,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Final
 
-import flext_infra
-from tests import FlextInfraCli, c, p, tm, u
+from tests import FlextInfraCli, FlextInfraTestRunner, c, p, tm, u
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraPromotedHeaderMigration:
     """Drive the packaged text rule through ``refactor mod --rule-ids``.
 
@@ -28,16 +27,22 @@ class TestsFlextInfraPromotedHeaderMigration:
 
     @staticmethod
     def _run(root: Path, *arguments: str) -> int:
-        return FlextInfraCli.infra_main([
-            "refactor",
-            "mod",
-            "--repository-root",
-            str(root),
-            *arguments,
-        ])
+        # The scenario repeats one selection on purpose, inside its repeat window.
+        exempt = {
+            c.Infra.GATE_REPEAT_HOOK_STAGE_ENV: c.Infra.GATE_REPEAT_EXEMPT_HOOK_STAGE
+        }
+        with u.Tests.env_vars_context(exempt):
+            return FlextInfraCli.infra_main([
+                "refactor",
+                "mod",
+                "--repository-root",
+                str(root),
+                *arguments,
+            ])
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
     def test_rule_rewrites_every_retired_header_once(
         cls,
         mod_workspace: Path,
@@ -77,16 +82,7 @@ class TestsFlextInfraPromotedHeaderMigration:
             tm.that(u.Infra.promoted_command_headers(path.parent)[path], eq=command)
             migrated[path] = path.read_bytes()
 
-        # The repeat window refuses the same selection right after a success; its
-        # declared pre-push exemption lets the rerun reach the rule itself.
-        with u.Tests.env_vars_context(
-            env_vars={
-                c.Infra.GATE_REPEAT_HOOK_STAGE_ENV: (
-                    c.Infra.GATE_REPEAT_EXEMPT_HOOK_STAGE
-                )
-            }
-        ):
-            tm.that(cls._run(mod_workspace, "--rule-ids", cls.RULE), eq=0)
+        tm.that(cls._run(mod_workspace, "--rule-ids", cls.RULE), eq=0)
         tm.that(cls._run(mod_workspace, "--check", "--rule-ids", cls.RULE), eq=0)
         tm.that({path: path.read_bytes() for path in commands}, eq=migrated)
 
