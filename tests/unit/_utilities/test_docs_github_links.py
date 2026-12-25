@@ -143,14 +143,20 @@ class TestsFlextInfraUtilitiesDocsGithubLinks:
         tm.that({issue.issue_type for issue in issues}, eq={"wrong_github_branch"})
 
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        "ref", ["0123456789abcdef0123456789abcdef01234567", "0123456"]
+        "location",
+        [
+            "blob/0123456789abcdef0123456789abcdef01234567/README.md#L1",
+            "blob/0123456/README.md",
+            "tree/0123456/docs",
+            "tree/0123456/",
+        ],
     )
     @staticmethod
     def test_commit_pinned_url_is_kept_and_accepted(
-        docs_repository: Path, ref: str
+        docs_repository: Path, location: str
     ) -> None:
         """A commit ref is evidence: neither the fixer nor the audit touches it."""
-        pinned = f"https://github.com/example-owner/root-docs/blob/{ref}/README.md#L1"
+        pinned = f"https://github.com/example-owner/root-docs/{location}"
         tm.that(
             u.Infra.docs_rewrite_github_url(pinned, repository_root=docs_repository),
             none=True,
@@ -164,18 +170,42 @@ class TestsFlextInfraUtilitiesDocsGithubLinks:
         )
         tm.that(list(issues), empty=True)
 
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "pinned",
+        ["root-docs/blob/0123456/README.md#L1", "root-docs/tree/0123456/docs?plain=1"],
+    )
     @staticmethod
     def test_placeholder_rewrite_keeps_the_pinned_commit(
-        docs_repository: Path,
+        docs_repository: Path, pinned: str
     ) -> None:
         placeholder = next(iter(u.Infra.docs_stale_github_organizations()))
-        pinned = "root-docs/blob/0123456/README.md#L1"
         tm.that(
             u.Infra.docs_rewrite_github_url(
                 f"https://github.com/{placeholder}/{pinned}",
                 repository_root=docs_repository,
             ),
             eq=f"https://github.com/example-owner/{pinned}",
+        )
+
+    @staticmethod
+    def test_placeholder_of_an_ambiguous_repository_is_not_guessed(
+        docs_repository: Path,
+    ) -> None:
+        """Two declared owners of one repository name leave no owner to choose."""
+        with (docs_repository / ".gitmodules").open("a", encoding="utf-8") as modules:
+            modules.write(
+                '[submodule "twin"]\n'
+                "  path = components/twin\n"
+                "  url = https://github.com/third-owner/root-docs.git\n"
+                "  branch = docs/member-line\n"
+            )
+        placeholder = next(iter(u.Infra.docs_stale_github_organizations()))
+        tm.that(
+            u.Infra.docs_rewrite_github_url(
+                f"https://github.com/{placeholder}/root-docs/blob/0123456/README.md",
+                repository_root=docs_repository,
+            ),
+            none=True,
         )
 
     @staticmethod
