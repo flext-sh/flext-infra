@@ -810,9 +810,6 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
     _codegen_projects: tuple[p.Infra.ProjectInfo, ...] | None = m.PrivateAttr(
         default_factory=lambda: None,
     )
-    _candidate_scope: ExitStack | None = m.PrivateAttr(default=None)
-    _candidate_files: tuple[p.Infra.CodegenFilePlan, ...] = m.PrivateAttr(default=())
-    _candidate_source_folders: t.StrTuple | None = m.PrivateAttr(default=None)
     _project_layout_cache: MutableMapping[str, p.Infra.RopeProjectLayout | None] = (
         m.PrivateAttr(default_factory=dict)
     )
@@ -1410,7 +1407,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
 
     def close(self) -> None:
         """Close the shared Rope project and clear transient caches."""
-        self._close_candidate_views(None, None, None)
+        self.release_candidate()
         if self._rope_project is not None:
             if self._owns_rope_project:
                 self._rope_project.close()
@@ -1431,20 +1428,6 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         self._name_index = None
         self._import_dependents_index = None
 
-    def _close_candidate_views(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        """Restore nested candidate bindings before their source owner closes."""
-        scope = self._candidate_scope
-        self._candidate_scope = None
-        self._candidate_files = ()
-        self._candidate_source_folders = None
-        if scope is not None:
-            scope.__exit__(exc_type, exc, traceback)
-
     def __enter__(self) -> Self:
         """Open the Rope project on context-manager entry.
 
@@ -1462,7 +1445,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         _tb: TracebackType | None,
     ) -> None:
         """Close the Rope project on context-manager exit."""
-        self._close_candidate_views(_exc_type, _exc, _tb)
+        self.release_candidate(_exc_type, _exc, _tb)
         self.close()
 
     def objects(
