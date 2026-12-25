@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from rope.base.project import Project
 
-from tests import tm, u
+from tests import infra, m, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -125,6 +125,37 @@ class TestsFlextInfraFacadeLazyForm:
             tm.that("LIMIT" in published["u"].get_object().get_attributes(), eq=True)
         finally:
             project.close()
+
+    @staticmethod
+    def test_class_order_reads_the_bases_of_the_composed_view(tmp_path: Path) -> None:
+        """A heir of a lazy facade is ordered over the parts, never in a cycle."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        name = package.name
+        (package / "parts.py").write_text("class Part:\n    pass\n", encoding="utf-8")
+        composed = f"from {name}.parts import Part\n\n\nclass Facade(Part):\n    pass\n"
+        (package / "facade.py").write_text(
+            tm.ok(u.Infra.facade_lazy_source(composed)), encoding="utf-8"
+        )
+        heir = package / "heir.py"
+        heir.write_text(
+            f"from {name}.facade import Facade\nfrom {name}.parts import Part\n\n\n"
+            "class Heir(Facade):\n    pass\n",
+            encoding="utf-8",
+        )
+        sources = {f"{name}.heir": (heir, heir.read_text(encoding="utf-8"))}
+        references = tuple(
+            m.Infra.SourceClassReference(
+                target=f"{name}.heir",
+                attributes=(member,),
+                qualified_base=f"{name}.heir.{member}",
+            )
+            for member in ("Part", "Facade", "Heir")
+        )
+        with infra.rope_workspace(root) as workspace:
+            order = u.Infra.source_class_order(
+                workspace.rope_project, sources, references
+            )
+        tm.that(order, eq=tuple(item.qualified_base for item in reversed(references)))
 
     @staticmethod
     def test_facade_outside_the_importable_package_stays_composed(

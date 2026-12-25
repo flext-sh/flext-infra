@@ -617,7 +617,10 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         self,
         item: tuple[Path, Path, c.Infra.FacadeFamily],
     ) -> None:
-        """Render the generated family facade.
+        """Render the generated family facade in its composed form.
+
+        ADR-018 lets the generator write no lazy facade until the engine passes
+        its acceptance; a facade already in that form is read back as composed.
 
         A family facade reads declarations and declaring packages, never the
         planned initializers, so the run refreshes exports once, after every
@@ -630,10 +633,6 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             self._projection_sources({destination: composed})
         rendered = u.Infra.facade_component_source(
             self.rope_project, destination, directory, family=selected
-        ).flat_map(
-            lambda text: u.Infra.facade_published_source(
-                Path(self.rope_project.root.real_path), destination, text
-            )
         )
         if rendered.failure:
             u.Infra.codegen_raise_failure(destination, rendered)

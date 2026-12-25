@@ -828,8 +828,22 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
         bindings: MutableMapping[str, p.Infra.SourceClassReference | None],
         scope: str,
     ) -> None:
-        """Select a proven branch or conservatively merge unknown alternatives."""
-        selected = cls._runtime_guard(spec, node.test, bindings)
+        """Select a proven branch or conservatively merge unknown alternatives.
+
+        ``if not TYPE_CHECKING: ... else: ...`` holds two views of one lazy
+        facade. Only the ``else`` view names the bases, so it owns the lineage.
+        """
+        match node.test:
+            case ast.UnaryOp(op=ast.Not(), operand=guard):
+                runtime = cls._runtime_guard(spec, guard, bindings)
+                selected = (
+                    None
+                    if runtime is None
+                    else not runtime
+                    and not (node.orelse and cls.type_checking_test(guard))
+                )
+            case _:
+                selected = cls._runtime_guard(spec, node.test, bindings)
         if selected is None:
             cls._bind_conditional_branches(spec, node, bindings, scope)
             return

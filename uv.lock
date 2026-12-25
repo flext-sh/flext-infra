@@ -395,7 +395,7 @@ wheels = [
 [[package]]
 name = "flext-cli"
 version = "0.12.1"
-source = { git = "https://github.com/flext-sh/flext-cli.git?rev=0.12.0-dev#f7c6e87cb7a6b8344f934aa33a09d8f1c614717e" }
+source = { git = "https://github.com/flext-sh/flext-cli.git?rev=0.12.0-dev#a4ee92ccc8340b175443670237989138005bbc95" }
 dependencies = [
     { name = "click" },
     { name = "defusedxml" },
@@ -418,7 +418,7 @@ dependencies = [
 [[package]]
 name = "flext-core"
 version = "0.12.13"
-source = { git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev#43f3e36c522090104afa635396f95339786fe37d" }
+source = { git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev#d02b19c2de17bccdffa96dd42c0badc78db263b1" }
 dependencies = [
     { name = "annotated-types" },
     { name = "packaging" },
@@ -440,7 +440,6 @@ dependencies = [
     { name = "flext-core" },
     { name = "gitdb" },
     { name = "gitpython" },
-    { name = "jinja2" },
     { name = "libcst" },
     { name = "markdown" },
     { name = "packaging" },
@@ -526,7 +525,6 @@ requires-dist = [
     { name = "flext-core", git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev" },
     { name = "gitdb", specifier = ">=4.0.12" },
     { name = "gitpython", specifier = ">=3.2.1" },
-    { name = "jinja2", specifier = ">=3.1.6" },
     { name = "libcst", specifier = ">=1.9.0" },
     { name = "markdown", specifier = ">=3.11.1" },
     { name = "packaging", specifier = ">=26.3" },
@@ -609,7 +607,7 @@ dev = [
 [[package]]
 name = "flext-tests"
 version = "0.12.0"
-source = { git = "https://github.com/flext-sh/flext-tests.git?rev=0.12.0-dev#961a496296511fe98cef5f43906b41d6646aaddc" }
+source = { git = "https://github.com/flext-sh/flext-tests.git?rev=0.12.0-dev#da47083296dee0500514c06a4c83e75d304e040e" }
 dependencies = [
     { name = "docker" },
     { name = "flext-cli" },

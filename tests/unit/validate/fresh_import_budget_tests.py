@@ -8,24 +8,47 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.validate import FlextInfraValidateFreshImport
-from tests import c, config, m, p, tm, u
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraValidateFreshImport,
+    c,
+    config,
+    m,
+    p,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _BUDGET = config.Infra.codegen.fresh_import_max_modules
 _HEAVIEST = "heaviest: [('heavylib', "
 
 
-def _write_facades(package: Path, *, opened: str = "", effect: str = "pass") -> None:
+_LAZY_FACADE = (
+    "from typing import TYPE_CHECKING\n\n"
+    "if not TYPE_CHECKING:\n"
+    "    class Facade:\n        pass\n"
+    "else:\n"
+    "    class Facade:\n        pass\n"
+)
+_COMPOSED_FACADE = "class Facade:\n    pass\n"
+
+
+def _write_facades(
+    package: Path,
+    *,
+    opened: str = "",
+    effect: str = "pass",
+    facade: str = _LAZY_FACADE,
+) -> None:
     """Write a lazy package of facade letters where opening one has an effect."""
     owners = {
         letter: names[0] for letter, names in c.Infra.FRESH_IMPORT_LETTER_OWNERS.items()
     }
     for letter, owner in owners.items():
         (package / f"{owner}.py").write_text(
-            f"class Facade:\n    pass\n\n\n{letter} = Facade\n",
+            f"{facade}\n\n{letter} = Facade\n",
             encoding=c.DEFAULT_ENCODING,
         )
     (package / c.Infra.INIT_PY).write_text(
@@ -86,7 +109,7 @@ class TestsFlextInfraFreshImportBudget:
     """Verify what each letter and entry may load on first use."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("letter", "loaded", "reason"),
         [
             ("u", ("heavylib", _BUDGET), _HEAVIEST),
@@ -119,7 +142,7 @@ class TestsFlextInfraFreshImportBudget:
             tm.that(report.violations[0], has=reason)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("declared", "library", "reason"),
         [
             (("scripts", "{package}.console:main"), "heavylib", _HEAVIEST),
@@ -171,12 +194,16 @@ class TestsFlextInfraFreshImportBudget:
         own = int(over.partition("access added ")[2].partition(" ")[0]) - _BUDGET
 
         for modules, accepted in ((_BUDGET - own, False), (_BUDGET - own - 1, True)):
-            heavy.write_text(_weight("heavylib", modules), encoding=c.DEFAULT_ENCODING)
+            # A different size: bytecode is reused for the same size and second.
+            heavy.write_text(
+                _weight("heavylib", modules) + "\n" * modules,
+                encoding=c.DEFAULT_ENCODING,
+            )
             report = _report(repository_root, suite_runtime_root)
             tm.that(report.passed, eq=accepted, msg=str(report.violations))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("effect", "accepted"),
         [
             ("return type('Deferred', (), {})()", False),
@@ -211,7 +238,7 @@ class TestsFlextInfraFreshImportBudget:
             tm.that(report.violations[0], has="not to the class that u names")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("part", "letter"),
         [
             ("_utilities/early.py", "u"),
@@ -243,6 +270,31 @@ class TestsFlextInfraFreshImportBudget:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("effect", "reason"),
+        [
+            ("from . import heavy", ""),
+            ("from .models import m; return m", "not to the class that u names"),
+        ],
+        ids=["weight", "identity"],
+    )
+    def test_a_composed_facade_is_graded_by_identity_alone(
+        tmp_path: Path, suite_runtime_root: Path, effect: str, reason: str
+    ) -> None:
+        """A composed facade is its parts; its letter still names its class."""
+        repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        _write_facades(package, opened="u", effect=effect, facade=_COMPOSED_FACADE)
+        (package / "heavy.py").write_text(
+            _weight("heavylib", _BUDGET), encoding=c.DEFAULT_ENCODING
+        )
+
+        report = _report(repository_root, suite_runtime_root)
+
+        tm.that(report.passed, eq=not reason, msg=str(report.violations))
+        if reason:
+            tm.that(report.violations[0], has=reason)
+
+    @staticmethod
     def test_a_letter_the_package_omits_is_not_graded(
         tmp_path: Path, suite_runtime_root: Path
     ) -> None:
@@ -260,7 +312,7 @@ class TestsFlextInfraFreshImportBudget:
     def test_the_budget_never_rises_above_the_decided_ceiling() -> None:
         """A raised budget is refused where it is declared."""
         declared = config.Infra.codegen
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="fresh_import_max_modules"
         ):
             type(declared).model_validate({

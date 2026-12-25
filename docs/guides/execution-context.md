@@ -3435,7 +3435,11 @@ taken at that point, before the third-party validators load. The same budget hol
 for the first access to each facade letter and for each entry module, each in its own
 process. A letter must be the class its facade module binds to that name, and opening
 it loads none of its parts. Only `m` may load Pydantic uncounted, `u` never loads it,
-and only `flext_tests` and a pytest plugin load pytest. Only then do the
+and only `flext_tests` and a pytest plugin load pytest. The letter and entry budgets
+bind a facade written in the lazy form; the source decides, so a facade converted to
+that form is graded in the same run. ADR-018 lets the generator write no lazy facade
+until the engine passes its acceptance: a composed facade is its parts, and only the
+identity of its letter is graded. Only then do the
 check owners load — their `from flext_core import c, p, r, t, u` resolves Core's
 letters, which binds names on `flext_core` — followed by the origin gate and the
 export resolution. A package whose own import binds a declared export still fails;

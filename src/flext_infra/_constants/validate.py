@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
 from enum import IntEnum, StrEnum, unique
 from pathlib import Path
 from types import MappingProxyType

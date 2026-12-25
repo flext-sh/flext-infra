@@ -185,6 +185,11 @@ class FlextInfraValidateFreshImport(s[bool]):
         loads it. Opening a facade letter loads none of its parts: each part
         loads on the first use of a name it owns.
 
+        The weight binds a facade written in the lazy form (ADR-028 R6). A
+        composed facade is its parts, so only the identity of its letter is
+        graded, and the entries of a package without a lazy facade keep their
+        own load probe. The source decides; there is no switch to maintain.
+
         Only a repository layout carries these budgets. ``packages=`` names
         installed packages, which have no manifest to read entries from; their
         whole import is measured by the publication probe.
@@ -204,15 +209,27 @@ class FlextInfraValidateFreshImport(s[bool]):
         families = tuple(
             f"_{owner}" for owners in letter_owners.values() for owner in owners
         )
+        lazy = frozenset(
+            letter
+            for letter, owners in letter_owners.items()
+            if FlextInfraValidateFreshImport._opens_lazily(layout.package_dir, owners)
+        )
+        budget = config.Infra.codegen.fresh_import_max_modules
         surfaces = [
             (
                 f"{package}:{letter}",
                 "",
                 c.Infra.FRESH_IMPORT_LETTER_LOAD_CODE.format(
-                    package=package, letter=letter, owners=owners, families=families
+                    package=package,
+                    letter=letter,
+                    owners=owners,
+                    families=families if letter in lazy else (),
                 ),
                 c.Infra.FRESH_IMPORT_LETTER_UNCOUNTED.get(letter, nothing),
-                runner | c.Infra.FRESH_IMPORT_LETTER_FORBIDDEN.get(letter, nothing),
+                runner | c.Infra.FRESH_IMPORT_LETTER_FORBIDDEN.get(letter, nothing)
+                if letter in lazy
+                else nothing,
+                budget if letter in lazy else sys.maxsize,
             )
             for letter, owners in letter_owners.items()
         ]
@@ -236,8 +253,10 @@ class FlextInfraValidateFreshImport(s[bool]):
                 ),
                 nothing,
                 nothing if host else runner,
+                budget,
             )
             for (module, host), objects in sorted(opened.items())
+            if lazy
         )
         return tuple(
             m.Infra.FreshImportProbe(
@@ -248,10 +267,21 @@ class FlextInfraValidateFreshImport(s[bool]):
                     uncounted=uncounted,
                     forbidden=forbidden,
                     subject=subject,
-                    max_modules=config.Infra.codegen.fresh_import_max_modules,
+                    max_modules=max_modules,
                 ),
             )
-            for subject, host, load, uncounted, forbidden in surfaces
+            for subject, host, load, uncounted, forbidden, max_modules in surfaces
+        )
+
+    @staticmethod
+    def _opens_lazily(package_dir: Path, owners: Sequence[str]) -> bool:
+        """Return whether a facade module of the letter holds the lazy form."""
+        facades = (package_dir / f"{owner}{c.Infra.EXT_PYTHON}" for owner in owners)
+        return any(
+            u.Infra.facade_composed_source(source) != source
+            for facade in facades
+            if facade.is_file()
+            for source in (facade.read_text(encoding=c.DEFAULT_ENCODING),)
         )
 
     @staticmethod

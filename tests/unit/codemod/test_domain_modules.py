@@ -20,9 +20,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.codemod.domain_modules_support import (
-    TestsFlextInfraDomainModulesSupport,
-)
+from tests.unit.codemod import TestsFlextInfraDomainModulesSupport
 
 
 class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
