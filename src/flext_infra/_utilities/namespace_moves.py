@@ -12,7 +12,7 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, m, t
+from flext_infra import c, m, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesProtectedEdit,
@@ -764,7 +764,7 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
 
     @staticmethod
     def _resolve_declaration_modules(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         source_file: Path,
         target_file: Path,
         alias_names: t.Infra.StrSet,

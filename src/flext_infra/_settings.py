@@ -12,9 +12,9 @@ from __future__ import annotations
 import os as _os
 from typing import TYPE_CHECKING, ClassVar
 
+from flext_cli import m
 from flext_core import FlextSettings, FlextSettingsConfig
 
-from flext_infra import m
 from flext_infra._models import FlextInfraModelsSettings
 
 if TYPE_CHECKING:

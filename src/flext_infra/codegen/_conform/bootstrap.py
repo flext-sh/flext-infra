@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import MutableMapping
 from pathlib import Path
 from typing import Annotated, assert_never
-from warnings import deprecated
 
 from flext_infra import FlextInfraPromoted, c, m, p, s, u
 
@@ -28,22 +27,6 @@ class FlextInfraCodegenConformBootstrap(s[p.Infra.CodegenResult]):
             description="Mutable request-local data owned by one conform invocation.",
         ),
     ] = m.Field(default_factory=m.Infra.CodegenConformState, validate_default=True)
-
-    @staticmethod
-    @deprecated(
-        "compat: FlextInfraCodegenConform.link_mode -> u.Infra.link_mode; "
-        "fix: call u.Infra.link_mode(repository, toolchain)"
-    )
-    def link_mode(
-        repository: p.Infra.RepositoryRef, toolchain: p.Infra.ToolchainSpec
-    ) -> str:
-        """Pass through to the utility that owns the link mode.
-
-        Returns:
-            The declared link mode.
-
-        """
-        return u.Infra.link_mode(repository, toolchain)
 
     @staticmethod
     def _discover_script_verbs(

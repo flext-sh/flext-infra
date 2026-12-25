@@ -33,7 +33,7 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         cls,
         project: p.Infra.RopeProject,
         *,
-        resources: Sequence[t.Infra.RopeFile] | None = None,
+        resources: Sequence[p.Infra.RopeFile] | None = None,
     ) -> tuple[Mapping[str, frozenset[str]], Mapping[Path, str]]:
         """Read runtime imports from an immutable proposed-source Rope graph.
 
@@ -121,7 +121,7 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
     @staticmethod
     def _module_import_facts(
         project: p.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        resource: p.Infra.RopeFile,
         name: str,
     ) -> p.Infra.ImportGraphModuleFacts:
         """Parse one module's runtime imports and lazy export providers.

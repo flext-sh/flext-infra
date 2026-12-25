@@ -55,7 +55,9 @@ class TestsFlextInfraSemanticPhaseContract:
             consumer,
         )
         if specification is None or specification.loader is None:
-            pytest.fail("real declaration consumer has no import loader")
+            FlextInfraTestRunner.nodes.fail(
+                "real declaration consumer has no import loader"
+            )
         module = importlib.util.module_from_spec(specification)
         sys.modules[specification.name] = module
         try:

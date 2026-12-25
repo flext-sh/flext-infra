@@ -17,9 +17,9 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from importlib.resources import files
 from pathlib import Path
 
-import flext_infra
 from tests import FlextInfraTestRunner, c, tm
 
 
@@ -45,7 +45,7 @@ class TestsFlextInfraMakeParseIsSideEffectFree:
             The repository root that owns this checkout.
 
         """
-        return Path(__file__).resolve().parents[2]
+        return Path(str(files("flext_infra"))).parents[1]
 
     def _make_surfaces(self) -> tuple[Path, ...]:
         """Return every Make surface plus the templates that generate them.
@@ -56,7 +56,7 @@ class TestsFlextInfraMakeParseIsSideEffectFree:
         """
         root = self._repository_root()
         names = (c.Infra.MAKEFILE_FILENAME, c.Infra.CUSTOM_MAKE_FILENAME)
-        templates = Path(flext_infra.__file__).resolve().parent / "templates"
+        templates = Path(str(files("flext_infra"))) / "templates"
         return (
             *(path for name in names if (path := root / name).is_file()),
             *sorted(templates.rglob("*.mk.j2")),
