@@ -208,3 +208,77 @@ class TestsFlextInfraRefactorImportHeavyDeferral(
         )
         tm.ok(cls._deferred(normalized, cls.HEAVY.strip()))
         tm.that(normalized.count("if TYPE_CHECKING:"), eq=1)
+
+    SIGNATURE = "def run(value: Thing) -> None:\n    return None\n"
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "tail",
+        [
+            "from pydantic import validate_call\n\nchecked = validate_call(run)\n",
+            "from pydantic import TypeAdapter\n\nadapter = TypeAdapter(run)\n",
+            "import inspect\n\nSIGNATURE = inspect.signature(run, eval_str=True)\n",
+            "from demo_pkg._utilities.other import register\n\nregister(run)\n",
+            (
+                "class Handler:\n"
+                "    def run(self, value: Thing) -> None:\n        return None\n\n"
+                "    def bind(self) -> object:\n        return self.run\n"
+            ),
+        ],
+        ids=["validate-call", "type-adapter", "signature", "register", "method"],
+    )
+    def test_function_handed_on_as_a_value_keeps_its_place(
+        cls, tmp_path: Path, tail: str
+    ) -> None:
+        """A function handed to another reader may evaluate its annotations."""
+        project, module = cls._workspace(tmp_path)
+        (module.parent / "other.py").write_text(
+            "def register(handler: object) -> object:\n    return handler\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        normalized = cls._placed(
+            project, module, f"{cls.FUTURE}{cls.HEAVY}\n\n{cls.SIGNATURE}\n\n{tail}"
+        )
+        tm.fail(cls._deferred(normalized, cls.HEAVY.strip()))
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "reader",
+        [
+            "from .worker import Thing\n\nVALUE = Thing\n",
+            "from demo_pkg._utilities.worker import *\n",
+            "from demo_pkg._utilities import worker\n\nVALUE = worker.Thing\n",
+            "import demo_pkg._utilities.worker as w\n\nVALUE = w.Thing\n",
+        ],
+        ids=["relative", "star", "module-name", "module-alias"],
+    )
+    def test_any_read_through_the_module_keeps_its_place(
+        cls, tmp_path: Path, reader: str
+    ) -> None:
+        """Any import that can reach the name through this module keeps it."""
+        project, module = cls._workspace(tmp_path)
+        (module.parent / "reader.py").write_text(reader, encoding=c.DEFAULT_ENCODING)
+        normalized = cls._placed(
+            project, module, f"{cls.FUTURE}{cls.HEAVY}\n\n{cls.SIGNATURE}"
+        )
+        tm.fail(cls._deferred(normalized, cls.HEAVY.strip()))
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_reader_added_later_in_the_same_process_is_seen(
+        cls, tmp_path: Path
+    ) -> None:
+        """A reader written after an earlier pass still keeps the import."""
+        project, module = cls._workspace(tmp_path)
+        other = module.parent / "other.py"
+        cls._placed(project, other, f"{cls.FUTURE}VALUE = 1\n")
+        (module.parent / "reader.py").write_text(
+            "from demo_pkg._utilities.worker import Thing\n\nVALUE = Thing\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        normalized = cls._placed(
+            project, module, f"{cls.FUTURE}{cls.HEAVY}\n\n{cls.SIGNATURE}"
+        )
+        tm.fail(cls._deferred(normalized, cls.HEAVY.strip()))

@@ -18,6 +18,7 @@ from flext_infra import c, p, r
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesDiscovery,
+    FlextInfraUtilitiesProjectDiscovery,
 )
 from flext_infra._utilities._import_law import (
     FlextInfraUtilitiesImportLawAst,
@@ -52,7 +53,7 @@ class FlextInfraUtilitiesImportLawPlacement(
     # Who imports which name from which module, per project root: a binding
     # another module reads through this one keeps its runtime import.
     _read_through_index: ClassVar[
-        MutableMapping[Path, Mapping[str, frozenset[str]]]
+        Mapping[tuple[Path, frozenset[tuple[Path, int]]], Mapping[str, frozenset[str]]]
     ] = {}
     # The first-party set is a fact of the bound source view, so one epoch's
     # answer serves every module of a project; a view transition retires it.
@@ -601,22 +602,27 @@ class FlextInfraUtilitiesImportLawPlacement(
             or cls._import_law_runtime_uses(state, bound)
             or bound in FlextInfraUtilitiesRopeAst.ast_type_alias_reads(tree)
             or cls._import_law_annotations_evaluated(tree, bound)
-            or bound in cls._import_law_read_through(state).get(state.scope.module, ())
+            or not {bound, "*"}.isdisjoint(
+                cls._import_law_read_through(state).get(state.scope.module, ())
+            )
         )
 
-    @staticmethod
-    def _import_law_annotations_evaluated(tree: ast.Module, bound: str) -> bool:
-        """Return whether a reader evaluates annotations that name ``bound``.
+    @classmethod
+    def _import_law_annotations_evaluated(cls, tree: ast.Module, bound: str) -> bool:
+        """Return whether a reader can evaluate annotations that name ``bound``.
 
         A module that calls ``get_type_hints`` or ``get_annotations`` reads its
-        annotations; a decorated function, such as one under ``validate_call``,
-        may read its own; a class's type-parameter bounds and defaults are
-        read by the generic machinery that builds it.
+        annotations. A function whose annotations name ``bound`` is evaluated
+        when it is decorated or handed on as a value (``validate_call(run)``,
+        ``TypeAdapter(run)``, ``register(run)``, ``cls.run``), and so is a
+        method of a class handed on as a value. A class's type-parameter
+        bounds and defaults are read by the generic machinery that builds it.
 
         Returns:
             Whether an annotation naming ``bound`` can be evaluated at runtime.
 
         """
+        holders: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.ClassDef) and any(
                 isinstance(name, ast.Name) and name.id == bound
@@ -630,67 +636,131 @@ class FlextInfraUtilitiesImportLawPlacement(
                 in c.Infra.IMPORT_LAW_ANNOTATION_READERS
             ):
                 return True
-            if (
-                isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-                and node.decorator_list
-            ):
-                annotations = [
-                    argument.annotation
-                    for argument in (
-                        *node.args.posonlyargs,
-                        *node.args.args,
-                        *node.args.kwonlyargs,
-                        *((node.args.vararg,) if node.args.vararg else ()),
-                        *((node.args.kwarg,) if node.args.kwarg else ()),
-                    )
-                    if argument.annotation is not None
-                ]
-                if node.returns is not None:
-                    annotations.append(node.returns)
-                if any(
-                    isinstance(name, ast.Name) and name.id == bound
-                    for annotation in annotations
-                    for name in ast.walk(annotation)
-                ):
+            if isinstance(
+                node, ast.FunctionDef | ast.AsyncFunctionDef
+            ) and cls._import_law_signature_names(node, bound):
+                if node.decorator_list:
                     return True
-        return False
+                holders.add(node.name)
+        if not holders:
+            return False
+        holders.update(
+            node.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ClassDef)
+            and any(
+                isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef)
+                and member.name in holders
+                for member in node.body
+            )
+        )
+        called = {
+            id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)
+        }
+        return any(
+            isinstance(node, ast.Name | ast.Attribute)
+            and isinstance(node.ctx, ast.Load)
+            and id(node) not in called
+            and (node.id if isinstance(node, ast.Name) else node.attr) in holders
+            for node in ast.walk(tree)
+        )
+
+    @staticmethod
+    def _import_law_signature_names(
+        node: ast.FunctionDef | ast.AsyncFunctionDef, bound: str
+    ) -> bool:
+        """Return whether one function's signature annotations name ``bound``.
+
+        Returns:
+            Whether a parameter or return annotation reads ``bound``.
+
+        """
+        arguments = node.args
+        annotations = [
+            argument.annotation
+            for argument in (
+                *arguments.posonlyargs,
+                *arguments.args,
+                *arguments.kwonlyargs,
+                *((arguments.vararg,) if arguments.vararg else ()),
+                *((arguments.kwarg,) if arguments.kwarg else ()),
+            )
+            if argument.annotation is not None
+        ]
+        if node.returns is not None:
+            annotations.append(node.returns)
+        return any(
+            isinstance(name, ast.Name) and name.id == bound
+            for annotation in annotations
+            for name in ast.walk(annotation)
+        )
 
     @classmethod
     def _import_law_read_through(
         cls, state: p.Infra.ImportLawPass
     ) -> Mapping[str, frozenset[str]]:
-        """Index the names each project module imports from another one.
+        """Index what each project module has read from it by another module.
+
+        ``*`` marks a module read whole: a star import, a module bound as a
+        name (``from pkg import mod``, ``import pkg.mod as m``), or any import
+        whose names cannot be listed. The index follows the source view the
+        pass reads, planned sources included, so it never outlives a change.
 
         Returns:
-            For each module, the names other modules import from it.
+            For each module, the names other modules read from it.
 
         """
         root = state.scope.project_root
-        if (known := cls._read_through_index.get(root)) is not None:
-            return known
         project = state.source_project
-        texts: Sequence[str] = (
-            tuple(state.sources.values())
+        sources: Mapping[Path, str] = (
+            state.sources
             if state.sources is not None
-            else tuple(
-                resource.read()
+            else {
+                Path(resource.real_path): resource.read()
                 for resource in (
                     ()
                     if project is None
                     else FlextInfraUtilitiesRopeCore.python_resources(project)
                 )
-            )
+            }
         )
+        view = (root, frozenset((path, hash(text)) for path, text in sources.items()))
+        if (known := cls._read_through_index.get(view)) is not None:
+            return known
         index: MutableMapping[str, set[str]] = {}
-        for text in texts:
+        for path, text in sources.items():
+            module = FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+                path, project_root=root, source_project=project
+            )
+            package = (
+                module if path.name == c.Infra.INIT_PY else module.rpartition(".")[0]
+            )
             for node in ast.walk(ast.parse(text)):
-                if isinstance(node, ast.ImportFrom) and node.module and not node.level:
-                    index.setdefault(node.module, set()).update(
-                        alias.name for alias in node.names
-                    )
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        index.setdefault(alias.name, set()).add("*")
+                elif isinstance(node, ast.ImportFrom):
+                    base = cls._import_law_resolved_base(node, package)
+                    for alias in node.names:
+                        index.setdefault(base, set()).add(alias.name)
+                        index.setdefault(f"{base}.{alias.name}", set()).add("*")
         frozen = {module: frozenset(names) for module, names in index.items()}
-        cls._read_through_index[root] = frozen
+        cls._read_through_index = {view: frozen}
         return frozen
+
+    @staticmethod
+    def _import_law_resolved_base(node: ast.ImportFrom, package: str) -> str:
+        """Return the absolute module one ``from`` import reads.
+
+        Returns:
+            The dotted module name, relative levels resolved against ``package``.
+
+        """
+        if not node.level:
+            return node.module or ""
+        parts = package.split(".")
+        anchor = ".".join(parts[: len(parts) - node.level + 1])
+        return f"{anchor}.{node.module}" if node.module else anchor
 
     @staticmethod
     def _import_law_surface_forbidden(scope: p.Infra.ImportLawScope) -> frozenset[str]:

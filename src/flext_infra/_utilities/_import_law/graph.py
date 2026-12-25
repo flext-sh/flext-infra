@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import ClassVar
+from weakref import WeakKeyDictionary
 
 from flext_cli import u
 
@@ -22,6 +23,7 @@ from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawPolic
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeImports,
+    FlextInfraUtilitiesRopeRuntime,
     FlextInfraUtilitiesRopeRuntimeTypes,
     FlextInfraUtilitiesRopeSourceBasesAliases,
 )
@@ -36,8 +38,14 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
     _module_facts: ClassVar[
         MutableMapping[tuple[str, Path, str], p.Infra.ImportGraphModuleFacts]
     ] = {}
-    # Whether opening a module loads a forbidden library, per project root.
-    _reach: ClassVar[MutableMapping[tuple[str, str, frozenset[str]], bool]] = {}
+    # Whether opening a module loads a forbidden library, per project and per
+    # source epoch: a view transition retires every answer.
+    _reach: ClassVar[
+        WeakKeyDictionary[
+            p.Infra.RopeProject,
+            tuple[int, MutableMapping[tuple[str, frozenset[str]], bool]],
+        ]
+    ] = WeakKeyDictionary()
 
     @classmethod
     def snapshot_import_graph(
@@ -264,10 +272,17 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
             Whether a forbidden library is reachable at first access.
 
         """
-        key = (project.root.real_path, module, forbidden)
-        if (known := cls._reach.get(key)) is not None:
+        epoch = FlextInfraUtilitiesRopeRuntime.project_core(
+            project
+        ).module_cache.data_epoch
+        memo = cls._reach.get(project)
+        if memo is None or memo[0] != epoch:
+            memo = (epoch, {})
+            cls._reach[project] = memo
+        key = (module, forbidden)
+        if (known := memo[1].get(key)) is not None:
             return known
-        cls._reach[key] = reached = cls._import_law_walk(project, module, forbidden)
+        memo[1][key] = reached = cls._import_law_walk(project, module, forbidden)
         return reached
 
     @classmethod
