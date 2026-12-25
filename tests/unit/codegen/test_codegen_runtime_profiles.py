@@ -12,17 +12,7 @@ from pathlib import Path
 
 from packaging.requirements import Requirement
 
-from tests import (
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
-    c,
-    config,
-    infra,
-    m,
-    p,
-    tm,
-    u,
-)
+from tests import FlextInfraTestRunner, c, config, infra, m, p, tm, u
 
 
 class TestsFlextInfraCodegenRuntimeProfiles:
@@ -66,7 +56,7 @@ class TestsFlextInfraCodegenRuntimeProfiles:
                 issue_prefix="sample",
             ),
         )
-        observed = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(member))
+        observed = tm.ok(u.Infra.load_workspace_spec(member))
         project = u.Tests.project_spec(observed.repository.name).model_copy(
             update={"upstream": upstream},
         )
@@ -141,7 +131,7 @@ class TestsFlextInfraCodegenRuntimeProfiles:
             The observed workspace and the protected path-to-bytes mapping.
 
         """
-        before = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(request_root))
+        before = tm.ok(u.Infra.load_workspace_spec(request_root))
         protected = {
             path: path.read_bytes()
             for path in (

@@ -9,15 +9,7 @@ from __future__ import annotations
 from json import dumps
 from pathlib import Path
 
-from tests import (
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
-    FlextInfraWorkspaceLockCompleteness,
-    c,
-    m,
-    tm,
-    u,
-)
+from tests import FlextInfraTestRunner, FlextInfraWorkspaceLockCompleteness, c, m, tm, u
 
 
 class TestsFlextInfraWorkspaceLockCompleteness:
@@ -31,7 +23,7 @@ class TestsFlextInfraWorkspaceLockCompleteness:
             The resolved lock path.
 
         """
-        return tm.ok(FlextInfraWorkspaceDetector.resolution_context(root)).lock_path
+        return tm.ok(u.Infra.resolution_context(root)).lock_path
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
