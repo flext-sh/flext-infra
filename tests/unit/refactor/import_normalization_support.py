@@ -145,3 +145,6 @@ class TestsFlextInfraRefactorImportNormalizationSupport:
                 encoding=c.DEFAULT_ENCODING,
             )
         return project, package
+
+
+__all__: list[str] = ["TestsFlextInfraRefactorImportNormalizationSupport"]

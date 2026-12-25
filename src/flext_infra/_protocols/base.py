@@ -12,7 +12,9 @@ from pathlib import Path
 from types import FunctionType
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from flext_cli import FlextCliProtocols, t
+from flext_cli import FlextCliProtocols
+
+from flext_infra import t
 
 if TYPE_CHECKING:
     from flext_cli import p

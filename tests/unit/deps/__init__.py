@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
+    from tests.unit.deps.extra_paths_support import TestsFlextInfraExtraPathsSupport
     from tests.unit.deps.test_diagnostic_path_exceptions import (
         TestsFlextInfraDepsDiagnosticPathExceptions,
     )
@@ -19,7 +20,11 @@ if TYPE_CHECKING:
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "TestsFlextInfraDepsDiagnosticPathExceptions": ".test_diagnostic_path_exceptions",
+    "TestsFlextInfraExtraPathsSupport": ".extra_paths_support",
 }
-__all__ = ("TestsFlextInfraDepsDiagnosticPathExceptions",)
+__all__ = (
+    "TestsFlextInfraDepsDiagnosticPathExceptions",
+    "TestsFlextInfraExtraPathsSupport",
+)
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

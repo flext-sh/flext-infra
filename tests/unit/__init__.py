@@ -12,6 +12,9 @@ from typing import TYPE_CHECKING
 from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
+    from tests.unit.pyproject_conform_topology_support import (
+        TestsFlextInfraPyprojectConformTopologySupport,
+    )
     from tests.unit.test_derivation_cache import TestsFlextInfraDerivationCache
     from tests.unit.test_infra_settings_config import TestsFlextInfraSettingsConfig
     from tests.unit.test_pytest_markdown_models import (
@@ -22,11 +25,15 @@ if TYPE_CHECKING:
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "TestsFlextInfraDerivationCache": ".test_derivation_cache",
     "TestsFlextInfraModelsPytestMarkdown": ".test_pytest_markdown_models",
+    "TestsFlextInfraPyprojectConformTopologySupport": (
+        ".pyproject_conform_topology_support"
+    ),
     "TestsFlextInfraSettingsConfig": ".test_infra_settings_config",
 }
 __all__ = (
     "TestsFlextInfraDerivationCache",
     "TestsFlextInfraModelsPytestMarkdown",
+    "TestsFlextInfraPyprojectConformTopologySupport",
     "TestsFlextInfraSettingsConfig",
 )
 
