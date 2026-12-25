@@ -1,8 +1,8 @@
 """Settings keep their declared environment contract.
 
-The configuration dictionary is declared through the FLEXT typings owner
-(``t.SettingsConfigDict``) instead of a direct ``pydantic_settings`` import;
-this suite proves the runtime behavior those settings still promise.
+The configuration dictionary is declared through ``FlextSettingsConfig``
+instead of a direct ``pydantic_settings`` import; this suite proves the
+runtime behavior those settings still promise.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -26,7 +26,7 @@ class TestsFlextInfraSettingsConfig:
 
     @staticmethod
     def test_namespaced_settings_reject_an_undeclared_field() -> None:
-        """``extra=forbid`` survives the move of ConfigDict to its typings owner."""
+        """``extra=forbid`` survives the move of ConfigDict to its settings owner."""
         with FlextInfraTestRunner.nodes.raises(ValueError):
             FlextInfraSettings(Infra={"not_a_field": True})
 
