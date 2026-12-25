@@ -198,7 +198,8 @@ class TestsFlextInfraGateAdmission:
                 status = tm.ok(process.wait(timeout=_WAIT_SECONDS))
                 if not path.exists():
                     FlextInfraTestRunner.nodes.fail(
-                        f"{path} never appeared (exit {status}): {process.stderr}"
+                        f"{path} never appeared (exit {status}): "
+                        f"{process.stdout}{process.stderr}"
                     )
             tm.that(time.monotonic() < deadline, eq=True, msg=f"never appeared: {path}")
             time.sleep(0.05)
@@ -455,7 +456,8 @@ class TestsFlextInfraGateAdmission:
         if hot:
             TestsFlextInfraGateAdmissionHolder.declare_pressure(tmp_path, 100.0)
         # Start interpreters together. FIFO follows ticket order, not spawn order.
-        gates = {name: cls._gate(environment, name) for name in ("a", "b", "c")}
+        report = TestsFlextInfraGateAdmissionHolder.Mode.REPORT
+        gates = {name: cls._gate(environment, name, report) for name in ("a", "b", "c")}
         try:
             deadline = time.monotonic() + _WAIT_SECONDS
             while len(cls._tickets(tmp_path)) < len(gates):
@@ -469,6 +471,12 @@ class TestsFlextInfraGateAdmission:
             for name in (second, third):
                 cls._await_waiting(tmp_path, gates[name])
                 tm.that((tmp_path / f"{name}.started").exists(), eq=False)
+            # A ticket exists before its owner reads the queue for the first time.
+            waited = tm.ok(
+                gates[second].stdout_read_until(
+                    f"{first} pid".encode(), timeout=_WAIT_SECONDS
+                )
+            )
             (tmp_path / f"{first}.release").touch()
             cls._await(tmp_path / f"{second}.started", gates[second])
             tm.that((tmp_path / f"{third}.started").exists(), eq=False)
@@ -481,8 +489,7 @@ class TestsFlextInfraGateAdmission:
             end = (tmp_path / f"{earlier}.ended").read_text(encoding="utf-8")
             start = (tmp_path / f"{later}.started").read_text(encoding="utf-8")
             tm.that(float(start) >= float(end), eq=True)
-        tm.that("position 1" in gates[second].stderr, eq=True)
-        tm.that(f"{first} pid" in gates[second].stderr, eq=True)
+        tm.that(b"position 1" in waited, eq=True)
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -767,23 +774,23 @@ class TestsFlextInfraGateAdmission:
         cls._succeed(tmp_path, environment)
 
     @classmethod
+    @pytest.mark.parametrize("runner", ["ci", "pre-push"])
     def test_ci_runner_and_pre_push_hook_are_not_repeat_limited(
-        cls, tmp_path: Path
+        cls, tmp_path: Path, runner: str
     ) -> None:
         """The CI token and prek's pre-push stage run inside an open window."""
         environment = cls._environment(tmp_path, None)
         cls._succeed(tmp_path, environment)
         ci = FlextInfraConfig.fetch_global().Infra.codegen.make.ci
-        cls._succeed(tmp_path, {**environment, ci.variable: ci.value})
-        cls._succeed(
-            tmp_path,
-            {
-                **environment,
+        exemption = {
+            "ci": {ci.variable: ci.value},
+            "pre-push": {
                 c.Infra.GATE_REPEAT_HOOK_STAGE_ENV: (
                     c.Infra.GATE_REPEAT_EXEMPT_HOOK_STAGE
-                ),
+                )
             },
-        )
+        }[runner]
+        cls._succeed(tmp_path, {**environment, **exemption})
 
     class TestsFlextInfraGateAdmissionConvergence:
         """Prove full-gate exclusivity, converging-check queueing and gate naming."""
