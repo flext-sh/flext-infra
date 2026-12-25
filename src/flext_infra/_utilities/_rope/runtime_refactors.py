@@ -1454,20 +1454,23 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                     new_name,
                     options=m.Infra.RopeRenameOptions(
                         resources=tuple(
-                            candidate
-                            for candidate in project.get_python_files()
-                            if Path(candidate.real_path) in sources
-                            and project.source_owned(Path(candidate.real_path))
+                            project.get_resource(
+                                path.relative_to(
+                                    Path(project.root.real_path)
+                                ).as_posix()
+                            )
+                            for path, source in sources.items()
+                            if path.suffix == c.Infra.EXT_PYTHON
+                            and path.is_relative_to(Path(project.root.real_path))
+                            and project.source_owned(path)
                             and (
-                                candidate.real_path == resource.real_path
+                                path == resource_path
                                 or (
                                     offset is None
                                     and resource.is_folder()
-                                    and Path(candidate.real_path).is_relative_to(
-                                        Path(resource.real_path)
-                                    )
+                                    and path.is_relative_to(resource_path)
                                 )
-                                or retired in sources[Path(candidate.real_path)]
+                                or retired in source
                             )
                         ),
                         in_hierarchy=True,

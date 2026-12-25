@@ -1263,6 +1263,9 @@ class FlextInfraUtilitiesModelsProtocolContracts:
                 for other in census.contracts
             )
         )
+        # One placement needs no order, and the cohorts load the graph engine.
+        if len(placements) <= 1:
+            return placements
         indexed = {
             row.source_module + "." + row.source_class: row for row in placements
         }

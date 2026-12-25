@@ -2342,12 +2342,6 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 cls._same_facade_target(base, provider) for _expression, base in bases
             ):
                 continue
-            kind = FlextInfraUtilitiesFacadeMembers.class_kind(
-                provider,
-                resolver_factory=resolver_factory,
-                source_project=project,
-                cache=kinds,
-            )
             if family is c.Infra.FacadeFamily.M and any(
                 isinstance(ancestor, p.Infra.RopeBuiltinClass)
                 and isinstance(ancestor.builtin, type)
@@ -2361,15 +2355,22 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
             # A utility provider is judged by its own storage role below:
             # utility facades publish no nominal aliases, so a nominal verdict
             # here would drop its behavior from the facade entirely.
-            if (
-                kind is not c.Infra.FacadeMemberKind.TYPE
-                and family is not c.Infra.FacadeFamily.C
-                and family is not c.Infra.FacadeFamily.U
-                and (
-                    family is not c.Infra.FacadeFamily.P
-                    or kind is not c.Infra.FacadeMemberKind.PROTOCOL
-                )
-            ):
+            if family not in {
+                c.Infra.FacadeFamily.C,
+                c.Infra.FacadeFamily.U,
+            } and FlextInfraUtilitiesFacadeMembers.class_kind(
+                provider,
+                resolver_factory=resolver_factory,
+                source_project=project,
+                cache=kinds,
+            ) not in {
+                c.Infra.FacadeMemberKind.TYPE,
+                *(
+                    (c.Infra.FacadeMemberKind.PROTOCOL,)
+                    if family is c.Infra.FacadeFamily.P
+                    else ()
+                ),
+            }:
                 nominal.append(provider)
                 continue
             # A provider a namespace alias already publishes is never also
