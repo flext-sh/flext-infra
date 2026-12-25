@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from flext_infra import FlextInfraTestRunner, config
@@ -16,6 +17,20 @@ from tests import p, tm
 
 class TestsFlextInfraTestmonDbInspector:
     """Prove WAL checkpoint, integrity, and change decisions."""
+
+    @staticmethod
+    def _healthy_database(db: Path) -> None:
+        """Write one healthy database without waiting for the disk.
+
+        The file is discarded with the test, so durability buys nothing, while
+        a synchronous write waits for every other writer of a busy disk.
+        """
+        db.parent.mkdir()
+        with closing(sqlite3.connect(db)) as connection:
+            connection.execute("PRAGMA synchronous = OFF")
+            connection.execute("CREATE TABLE meta (k TEXT, v TEXT)")
+            connection.execute("INSERT INTO meta VALUES ('schema', '1')")
+            connection.commit()
 
     @staticmethod
     def test_missing_db_fails_loud(tmp_path: Path) -> None:
@@ -80,12 +95,7 @@ class TestsFlextInfraTestmonDbInspector:
             / "cache"
             / config.Infra.codegen.make.testmon_cache.database_filename
         )
-        db.parent.mkdir()
-        connection = sqlite3.connect(db)
-        connection.execute("CREATE TABLE meta (k TEXT, v TEXT)")
-        connection.execute("INSERT INTO meta VALUES ('schema', '1')")
-        connection.commit()
-        connection.close()
+        TestsFlextInfraTestmonDbInspector._healthy_database(db)
         state: p.Infra.TestmonCacheState = tm.ok(
             FlextInfraTestmonDbInspector(
                 repository_root=repository_root,
@@ -106,11 +116,7 @@ class TestsFlextInfraTestmonDbInspector:
             / "cache"
             / config.Infra.codegen.make.testmon_cache.database_filename
         )
-        db.parent.mkdir()
-        connection = sqlite3.connect(db)
-        connection.execute("CREATE TABLE meta (k TEXT)")
-        connection.commit()
-        connection.close()
+        TestsFlextInfraTestmonDbInspector._healthy_database(db)
         digest = FlextInfraTestmonDbInspector.digest_file(db)
         state: p.Infra.TestmonCacheState = tm.ok(
             FlextInfraTestmonDbInspector(

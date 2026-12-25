@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from tests.unit.codemod.test_codemod_import_cycle_source_scan import (
         TestsFlextInfraCodemodImportCycleSourceScan,
     )
+    from tests.unit.codemod.test_domain_modules import TestsFlextInfraDomainModules
     from tests.unit.codemod.test_import_forms import TestsFlextInfraCodemodImportForms
     from tests.unit.codemod.test_mod_selection_preflight import (
         TestsFlextInfraModSelectionPreflight,
@@ -41,6 +42,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "TestsFlextInfraCodemodImportForms": ".test_import_forms",
     "TestsFlextInfraCodemodServiceIsolation": ".test_service_isolation",
     "TestsFlextInfraDeclarationRelocationSupport": ".declaration_relocation_support",
+    "TestsFlextInfraDomainModules": ".test_domain_modules",
     "TestsFlextInfraModSelectionPreflight": ".test_mod_selection_preflight",
     "TestsFlextInfraPromotedHeaderMigration": ".test_promoted_header_migration",
 }
@@ -50,6 +52,7 @@ __all__ = (
     "TestsFlextInfraCodemodImportForms",
     "TestsFlextInfraCodemodServiceIsolation",
     "TestsFlextInfraDeclarationRelocationSupport",
+    "TestsFlextInfraDomainModules",
     "TestsFlextInfraModSelectionPreflight",
     "TestsFlextInfraPromotedHeaderMigration",
 )

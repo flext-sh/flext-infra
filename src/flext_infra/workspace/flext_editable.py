@@ -203,7 +203,7 @@ class FlextInfraWorkspaceFlextEditable:
                 "install",
                 "--no-config",
                 "--link-mode",
-                u.Infra.uv_link_mode(
+                u.Infra.link_mode(
                     workspace.value.repository, inputs.value.spec.toolchain
                 ),
                 "--reinstall",

@@ -16,6 +16,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import io
 import re
 import textwrap
@@ -1410,7 +1411,8 @@ class FlextInfraUtilitiesLintRecipes(
         implicit concatenation, inside its enclosing brackets or inside new
         parentheses; a long full-line comment is reflowed at the same indent,
         and a trailing comment on an otherwise fitting code line moves to its
-        own line at the same indent. Directives that bind to their line
+        own line at the same indent. An annotated name is parenthesized, so
+        the formatter can put it on its own line. Directives that bind to their line
         (``type:``, ``noqa``, ``fmt:``, ``ruff:``, ``pylint:``, ``isort:``)
         keep their position. The parser folds implicit
         concatenation and drops comments, so the repaired module's AST must
@@ -1430,9 +1432,8 @@ class FlextInfraUtilitiesLintRecipes(
                 a structured comment block.
 
         """
-        before = FlextInfraUtilitiesRopeAnalysis.Tree.dump(
-            FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
-        )
+        tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
+        before = FlextInfraUtilitiesRopeAnalysis.Tree.dump(tree)
         blocks = cls.script_metadata_blocks(source)
         structured = {
             number
@@ -1457,6 +1458,7 @@ class FlextInfraUtilitiesLintRecipes(
                     limit,
                 )
                 or cls._line_wrap_literal(line, number, tokens, limit)
+                or cls.line_wrap_annotation(line, number, tree)
             )
             if replacement is not None:
                 lines[number - 1] = replacement
@@ -1475,6 +1477,42 @@ class FlextInfraUtilitiesLintRecipes(
             msg = "line wrap changed a structured comment block"
             raise ValueError(msg)
         return repaired
+
+    @staticmethod
+    def line_wrap_annotation(line: str, number: int, tree: ast.Module) -> str | None:
+        """Parenthesize an annotation the formatter has no point to split.
+
+        Returns:
+            The annotation, the value of a named mapping key, or the first
+            operand the formatter left alone on the line, inside parentheses;
+            ``None`` when the line holds anything else.
+
+        """
+        match = re.fullmatch(r"([ \t]*)(\w+): ([\w.\[\], |]+?)(,?)(\r?\n?)", line)
+        if match is None:
+            return None
+        indent, name, annotation, comma, ending = match.groups()
+        first, last = (len(line[:end].encode()) for end in match.span(3))
+        expressions = (
+            expression
+            for node in ast.walk(tree)
+            for expression in (
+                node.values
+                if isinstance(node, ast.Dict)
+                else (node.annotation,)
+                if isinstance(node, (ast.arg, ast.AnnAssign))
+                else ()
+            )
+            if expression is not None
+        )
+        if (number, first, number, last) not in {
+            (item.lineno, item.col_offset, item.end_lineno, item.end_col_offset)
+            for expression in expressions
+            for item in ast.walk(expression)
+            if isinstance(item, ast.expr)
+        }:
+            return None
+        return f"{indent}{name}: (\n{indent}    {annotation}\n{indent}){comma}{ending}"
 
     @staticmethod
     def _line_wrap_trailing_comment(

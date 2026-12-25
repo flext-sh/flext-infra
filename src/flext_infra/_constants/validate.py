@@ -7,8 +7,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from enum import IntEnum, StrEnum, unique
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, ClassVar
 
 from flext_core import c
@@ -80,6 +82,12 @@ class FlextInfraConstantsSharedInfra:
     "Names treated as class-variable constant annotations."
     SKILLS_DIR: ClassVar[Path] = Path(".agents/skills")
     BASELINE_DEFAULT: ClassVar[str] = ".agents/skills/{skill}/baseline.json"
+    PROFILED_COMMAND: ClassVar[Mapping[str, str]] = MappingProxyType({
+        "name": "command",
+        "value": "flext_infra.cli:FlextInfraCli.infra_main",
+        "group": "flext_infra.profile",
+    })
+    "The CLI the profiling launcher loads inside an admitted capture."
     CPROFILE_RECEIPT_ARGUMENT_COUNT: ClassVar[int] = 3
     "``argv`` length when an explicit run receipt accompanies the profile path."
     PYTHON_IMPORT_NAME_RE: ClassVar[t.RegexPattern] = re.compile(

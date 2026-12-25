@@ -120,7 +120,7 @@ class TestsFlextInfraSnapshotSourceOwnership:
             phase = FlextInfraCodemodLoopPhaseAccessorRename(workspace.rope_project)
             edits = {
                 edit.file_path: edit
-                for edit in phase.plan_edits(root, workspace, sources)
+                for edit in tm.ok(phase.plan_edits(root, workspace, sources))
             }
             tm.that(set(edits), eq={provider, consumer})
             for path, source in sources.items():

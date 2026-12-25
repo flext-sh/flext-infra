@@ -86,5 +86,25 @@ class TestsFlextInfraRefactorImportNormalizationOrder(
 
         tm.ok(normalized, eq=sources["formatter-sorted"])
 
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_sibling_source_package_ranks_as_first_party(
+        cls, fixture_tree: p.Tests.FixtureTree, tmp_path: Path
+    ) -> None:
+        """A second package under ``src`` sorts behind the third parties."""
+        project, package = cls._project(tmp_path)
+        source = cls._scenario_sources(fixture_tree, tmp_path)["sibling-package"]
+
+        def normalized() -> p.Result[str]:
+            return u.Infra.normalize_import_source(
+                project_root=project,
+                file_path=package / "services" / "worker.py",
+                source=source,
+            )
+
+        tm.that(tm.ok(normalized()), ne=source)
+        cls._lazy_init(package.parent / "alpha_pkg", {})
+        tm.ok(normalized(), eq=source)
+
 
 __all__: list[str] = ["TestsFlextInfraRefactorImportNormalizationOrder"]

@@ -7,9 +7,11 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from flext_infra import FlextInfraTestRunner
-from tests.unit.codegen._utility_facade_projection import UtilityFacadeBehavior
-from tests.unit.codegen._utility_facade_projection import UtilityFacadePlanning
-from tests.unit.codegen._utility_facade_projection import UtilityFacadePublication
+from tests.unit.codegen._utility_facade_projection import (
+    UtilityFacadeBehavior,
+    UtilityFacadePlanning,
+    UtilityFacadePublication,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

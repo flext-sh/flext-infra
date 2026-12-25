@@ -364,7 +364,7 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             ...
 
         @property
-        def engine(self) -> FlextInfraProtocolsRopeRuntime.RopeProject:
+        def engine(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
             """The one source engine project; planned effects enter its overlay."""
             ...
 

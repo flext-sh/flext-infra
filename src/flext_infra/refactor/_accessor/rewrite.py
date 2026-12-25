@@ -9,7 +9,16 @@ from __future__ import annotations
 import io
 from collections.abc import MutableMapping, MutableSequence, Sequence
 from operator import itemgetter
-from tokenize import NAME, generate_tokens
+from tokenize import (
+    COMMENT,
+    DEDENT,
+    INDENT,
+    NAME,
+    NEWLINE,
+    NL,
+    TokenInfo,
+    generate_tokens,
+)
 from typing import TYPE_CHECKING, ClassVar
 
 from flext_infra import m, p, u
@@ -95,7 +104,12 @@ class FlextInfraRefactorAccessorRewrite(
         rewrite_ranges: MutableSequence[tuple[int, int, str]] = []
         rules_by_name = {rule.source_name: rule for rule in rules}
         skipped_by_definition: MutableMapping[tuple[str, str], int] = {}
-        for token in generate_tokens(io.StringIO(source).readline):
+        tokens = tuple(
+            token
+            for token in generate_tokens(io.StringIO(source).readline)
+            if token.type not in {COMMENT, NL}
+        )
+        for index, token in enumerate(tokens):
             if token.type != NAME or token.string not in rules_by_name:
                 continue
             rule = rules_by_name[token.string]
@@ -114,16 +128,19 @@ class FlextInfraRefactorAccessorRewrite(
                 )
                 continue
             rewrite_ranges.append((start, end, rule.replacement_name))
-            token_changes.append(
-                m.Infra.AccessorMigrationChange(
-                    file=str(file_path),
-                    line=line,
-                    original_name=rule.source_name,
-                    replacement_name=rule.replacement_name,
-                    automated=True,
-                    reason=rule.reason,
-                ),
+            change = m.Infra.AccessorMigrationChange(
+                file=str(file_path),
+                line=line,
+                original_name=rule.source_name,
+                replacement_name=rule.replacement_name,
+                automated=True,
+                reason=rule.reason,
             )
+            if cls._binds_or_reads_scope(tokens, index):
+                resolver.reserve_name(
+                    change, start, declares=tokens[index - 1].string == "def"
+                )
+            token_changes.append(change)
         for (source_name, definition), first_line in sorted(
             skipped_by_definition.items(),
             key=itemgetter(1),
@@ -152,6 +169,26 @@ class FlextInfraRefactorAccessorRewrite(
         ):
             updated_source = updated_source[:start] + replacement + updated_source[end:]
         return updated_source, tuple(token_changes)
+
+    @staticmethod
+    def _binds_or_reads_scope(tokens: Sequence[TokenInfo], index: int) -> bool:
+        """Tell whether a name belongs to a scope.
+
+        An attribute belongs to its receiver, and ``import old as new`` binds
+        only the alias.
+
+        Returns:
+            Whether renaming the token changes a name of the scopes around it.
+
+        """
+        if tokens[index - 1].string == ".":
+            return False
+        if tokens[index + 1].string != "as":
+            return True
+        first = index
+        while first and tokens[first - 1].type not in {NEWLINE, INDENT, DEDENT}:
+            first -= 1
+        return tokens[first].string not in {"from", "import"}
 
     @staticmethod
     def _offset_from_position(source: str, line: int, column: int) -> int:

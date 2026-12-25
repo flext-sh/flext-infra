@@ -173,14 +173,20 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
         """
         bound = cls._bound_modules(tree)
         for node in ast.walk(tree):
-            if not isinstance(node, ast.expr | ast.stmt):
+            if not isinstance(node, ast.expr | ast.stmt | ast.keyword):
                 continue
             if loader := cls._module_loader(node, bound):
                 yield node.lineno, f"`{loader}` loads a module by itself"
+            # A local variable of the same name replaces nothing.
             match node:
                 case ast.ImportFrom(names=aliases):
                     declared = tuple(alias.name for alias in aliases)
-                case ast.ClassDef(name=name) | ast.FunctionDef(name=name):
+                case (
+                    ast.ClassDef(name=str(name))
+                    | ast.FunctionDef(name=str(name))
+                    | ast.Attribute(attr=str(name))
+                    | ast.keyword(arg=str(name))
+                ):
                     declared = (name,)
                 case _:
                     continue
@@ -417,7 +423,14 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
         layered = order[rank] != c.Infra.IMPORT_LAW_OTHER_LAYER and (
             name not in c.Infra.ALIAS_NAMES or name in order
         )
-        if runtime and layered and rank > cls.module_import_layer(module):
+        reader = cls.module_import_layer(module)
+        # Layer zero loads before the facades exist, so it reads a family from
+        # the family's own package (ADR-005).
+        if "." in package and family and order[reader] in (
+            c.Infra.IMPORT_LAW_ROOT_SINGLETONS
+        ):
+            return ""
+        if runtime and layered and rank > reader:
             return f"`{name}` belongs to a later layer and is read at runtime"
         return ""
 

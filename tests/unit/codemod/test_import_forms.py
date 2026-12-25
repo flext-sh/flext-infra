@@ -93,6 +93,9 @@ class TestsFlextInfraCodemodImportForms:
             ),
             ("reader.py", "class FlextLazyMember: ...\n", "is a stand-in"),
             ("reader.py", "def defer_lazy_bases() -> None: ...\n", "is a stand-in"),
+            ("reader.py", "print(public_exports=())\n", "is a stand-in"),
+            ("reader.py", "print(int.deferred_members)\n", "is a stand-in"),
+            ("_config.py", "from PACKAGE import Service\n", "belongs to a later layer"),
             (
                 "reader.py",
                 "from PACKAGE import Owner as standin\n",
@@ -127,6 +130,8 @@ class TestsFlextInfraCodemodImportForms:
             ("utilities.py", "from PACKAGE._utilities import Part\n"),
             ("_utilities/_deep/reader.py", "from PACKAGE._utilities import Part\n"),
             ("_config.py", "from PACKAGE._utilities import Part\n"),
+            ("__main__.py", "from PACKAGE import Service\n"),
+            ("reader.py", "public_exports = ()\nprint(public_exports)\n"),
             (
                 "reader.py",
                 "from importlib.metadata import version\n\nNOTE = 'import_module'\n",

@@ -127,10 +127,10 @@ Infra:
     # One probe imports a whole package; a project whose import is slower
     # declares its own deadline under the same key.
     fresh_import_timeout_seconds: 60
-    # A package import loads its own modules only; the budget bounds the
-    # modules one probe import may add, so an eager part or a heavy library
-    # pulled at import time fails the gate instead of hiding.
-    fresh_import_max_modules: 400
+    # Fewer new modules than this for the package import, for the first access
+    # to each facade letter and for each entry point (ADR-028 R6). An excess is
+    # repaired at its import, never by raising the budget.
+    fresh_import_max_modules: 200
     # Protected-edit lint snapshots request this many threads (paths, then
     # gates per level); the execution_budget caps the request, and the nested
     # level gets only what the outer level leaves of max_parallel. Pyrefly
@@ -231,6 +231,8 @@ Infra:
       # override's direct reference (extras and marker kept), because
       # override-dependencies bind only this project's own resolution, never
       # the metadata an installer of this distribution resolves.
+      # Rope follows its integration branch, never a fixed commit: each
+      # `make upg` locks the newest revision, and the lock records which one.
       uv_override_dependencies:
       - rope @ git+https://github.com/marlon-costa-dc/rope.git@dc-use
       # Moving selectors consumed by generated .mise.toml and CI. Only
@@ -603,6 +605,8 @@ Infra:
         # Operator 2026-11-19 (flext-lgbai): every real checkout keeps the
         # wait; only the test fabric renders fixture projects with false.
         host_load_gate: true
+        # ADR-032: only this route accepts a light explicit test selection.
+        light_test_verb: tests
         # Operator order 2026-12-13: one process per run; uv and Mise run
         # serially too (Makefile.j2 host admission section).
         max_processes: 1
@@ -2463,6 +2467,7 @@ Infra:
             owner: codegen
             policy: merge
             mode: 384 # 0600: operator overrides may contain credentials.
+            tracking: runtime-local # Authored by the operator, never generated.
         .vscode/settings.json:
           profiles: [ workspace, standalone ]
           ownership:

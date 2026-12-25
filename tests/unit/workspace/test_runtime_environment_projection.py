@@ -105,7 +105,9 @@ class TestsFlextInfraRuntimeEnvironmentProjection:
                 project, codegen=config.Infra.codegen
             )
         )
-        document = u.Tests.json_payload(rendered)
+        document = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         editor_interpreter = u.type_adapter(str).validate_python(
             document["python.defaultInterpreterPath"]
         )

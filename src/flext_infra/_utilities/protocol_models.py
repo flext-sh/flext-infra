@@ -17,7 +17,7 @@ import re
 import textwrap
 import tomllib
 import typing as _typing
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence, Set as AbstractSet
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -376,7 +376,7 @@ class FlextInfraUtilitiesModelsProtocol(
                 Path, tuple[tuple[str, str], ...]
             ] = {}
             # Generated protocol modules whose models are all gone.
-            self.retired_projections: frozenset[Path] = frozenset()
+            self.retired_holders: dict[Path, frozenset[str]] = {}
             # Warnings this projection emitted; a cache hit replays them.
             self.diagnostics: list[str] = []
             self.source_protocol_rewrites: dict[
@@ -431,6 +431,16 @@ class FlextInfraUtilitiesModelsProtocol(
             # Keep each compared scope alive so its id cannot be reused by a
             # different scope while a memo entry is still addressable.
             self.source_denotation_scopes: list[p.Infra.RopeScope] = []
+
+        @property
+        def retired_projections(self) -> frozenset[Path]:
+            """Name the repository-relative modules this run retires.
+
+            Returns:
+                The generated modules no model owns anymore.
+
+            """
+            return frozenset(self.retired_holders)
 
         @property
         def workspace(self) -> p.Infra.RopeWorkspaceDsl:
@@ -832,6 +842,9 @@ class FlextInfraUtilitiesModelsProtocol(
             Returns:
                 Same-path protocol mirror sources derived from local model files.
 
+            Raises:
+                ValueError: A retired holder keeps a use this run does not rewire.
+
             """
             result_type = r[Mapping[Path, str]]
             inventory = self.source_model_inventory(index_inherited_only=False)
@@ -840,9 +853,8 @@ class FlextInfraUtilitiesModelsProtocol(
             package_dir, package_name, grouped = inventory
             # Every module a model declaration still maps to stays owned, even
             # when no public Protocol owner is elected for it in this run.
-            retired = self._source_retired_projections(package_dir, grouped)
-            self.retired_projections = frozenset(
-                relative for relative, source in retired.items() if source is None
+            retired = self._source_retired_projections(
+                (package_dir, package_name), grouped
             )
             grouped = self._source_owned_model_protocols(grouped)
             declared = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
@@ -860,70 +872,237 @@ class FlextInfraUtilitiesModelsProtocol(
                 rendered = self._source_rendered_model_sources(
                     package_dir, package_name, grouped
                 )
-            return result_type.ok({
+            candidate = {
                 **{
                     relative: source
                     for relative, source in retired.items()
                     if source is not None
                 },
                 **rendered,
-            })
+            }
+            consumers = FlextInfraUtilitiesModelsProtocolRetirement.holder_consumers(
+                self.project,
+                {
+                    self.repository_root / relative: names
+                    for relative, names in self.retired_holders.items()
+                },
+                {
+                    (self.repository_root / relative).resolve(): source
+                    for relative, source in candidate.items()
+                },
+            )
+            if consumers:
+                message = f"retired protocol holder is still used: {consumers}"
+                raise ValueError(message)
+            return result_type.ok(candidate)
 
         def _source_retired_projections(
             self,
-            package_dir: Path,
+            package: tuple[Path, str],
             grouped: Mapping[
                 Path, list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]]
             ],
         ) -> dict[Path, str | None]:
             """Retire the projections of protocol modules no model owns anymore.
 
-            A generated module whose every contract is a projection retires
-            whole; an authored module keeps its authored contracts and loses
-            only the projected ones. Modules a model still owns are reconciled
-            by their own render.
+            A generated module left without contracts and bases retires whole,
+            whether this run removes the last one or an earlier run already did.
+            An authored module keeps its authored contracts and loses only the
+            projected ones, and no holder keeps a retired module as a base.
+            Modules a model still owns are reconciled by their own render, and so
+            is the facade of a model domain, whose parts may all have moved.
 
             Returns:
                 Relative paths mapped to the pruned source, or ``None`` to retire.
 
             """
+            package_dir = package[0]
             protocols = package_dir / "_protocols"
             retired: dict[Path, str | None] = {}
             if not self.project.source_query(protocols, "isdir"):
                 return retired
             owned = {destination.resolve() for destination in grouped}
             normalize = FlextInfraUtilitiesProtectedEditLinting.normalize_python_text
+            originals: dict[Path, str] = {}
+            pending: dict[Path, str] = {}
             # Nested mirror packages (``_protocols/_config``) are walked too: an
             # authored port never carries the projection docstring, so only
             # projected contracts retire wherever they live.
             for directory, _children, files in self.project.source_walk(protocols):
                 for name in files:
                     path = directory / name
-                    if (
-                        not name.endswith(c.Infra.EXT_PYTHON)
-                        or name.startswith("_")
-                        or path.resolve() in owned
-                    ):
+                    if not name.endswith(c.Infra.EXT_PYTHON) or name.startswith("_"):
                         continue
                     source = self.project.source_text(path)
-                    pruned = self._source_retire_stale_contracts(source, frozenset())
-                    if pruned == source:
-                        continue
-                    relative = path.relative_to(self.repository_root)
-                    contracts = [
-                        node
-                        for holder in ast.parse(pruned).body
-                        if isinstance(holder, ast.ClassDef)
-                        for node in holder.body
-                        if isinstance(node, ast.ClassDef)
-                    ]
-                    generated = source.startswith(c.Infra.AUTOGEN_MARKER)
-                    retired[relative] = (
-                        None
-                        if generated and not contracts
-                        else normalize(path, pruned).unwrap()
+                    originals[path] = source
+                    pending[path] = (
+                        source
+                        if path.resolve() in owned
+                        else self._source_retire_stale_contracts(source, frozenset())
                     )
+            aliases = {
+                path: self._source_declared_model_aliases(
+                    package_dir / "_models" / path.relative_to(protocols)
+                )
+                for path in pending
+            }
+            settled, holders = self._source_settle_retirements(pending, owned, aliases)
+            if holders and not holders.keys().isdisjoint(
+                domains := self._source_domain_mirrors(package)
+            ):
+                settled, holders = self._source_settle_retirements(
+                    pending, owned | domains, aliases
+                )
+            self.retired_holders = {
+                path.relative_to(self.repository_root): names
+                for path, names in holders.items()
+            }
+            retired.update(dict.fromkeys(self.retired_holders))
+            for path, source in settled.items():
+                if source != originals[path]:
+                    retired[path.relative_to(self.repository_root)] = normalize(
+                        path, source
+                    ).unwrap()
             return retired
+
+        def _source_domain_mirrors(self, package: tuple[Path, str]) -> frozenset[Path]:
+            """Name the facades this run renders for the private model domains.
+
+            Returns:
+                The protocol module of every domain with a public composition.
+
+            """
+            publics = self._source_domain_publics(package[1])[1]
+            return frozenset(
+                composed[1][1]
+                for domain, _children, _files in self.project.source_walk(
+                    package[0] / "_models"
+                )
+                if (
+                    composed := self._source_domain_composition(
+                        domain, package, publics, None
+                    )
+                )
+                is not None
+            )
+
+        def _source_domain_publics(
+            self, package_name: str
+        ) -> tuple[tuple[str, str], tuple[str, set[str], p.Infra.RopePyObject]]:
+            """Read what identifies the public composition of a model domain.
+
+            Returns:
+                The facade prefixes, and the model prefix with the public
+                ancestry and the native model base.
+
+            """
+            prefixes, ancestry = self._source_domain_public_ancestry(package_name)
+            model_base = self.qualified_name(
+                self.project, "BaseModel", module_name="pydantic"
+            ).get_object()
+            return prefixes, (prefixes[0], ancestry, model_base)
+
+        def _source_declared_model_aliases(self, models: Path) -> frozenset[str]:
+            """Name the aliases one model module still declares.
+
+            Returns:
+                The alias names, or nothing when the module no longer exists.
+
+            """
+            if not self.project.source_query(models, "isfile"):
+                return frozenset()
+            return frozenset(
+                alias.name.id
+                for node in ast.walk(ast.parse(self.project.source_text(models)))
+                if isinstance(node, (ast.Module, ast.ClassDef))
+                for statement in node.body
+                if (alias := self._source_model_alias(statement)) is not None
+            )
+
+        @classmethod
+        def _source_settle_retirements(
+            cls,
+            pending: Mapping[Path, str],
+            owned: AbstractSet[Path],
+            aliases: Mapping[Path, AbstractSet[str]],
+        ) -> tuple[dict[Path, str], dict[Path, frozenset[str]]]:
+            """Retire the emptied modules until no survivor composes one.
+
+            A module whose last base retires has nothing left to compose, so it
+            retires in the same run.
+
+            Returns:
+                The surviving sources and the holders of each retired module.
+
+            """
+            surviving = dict(pending)
+            holders: dict[Path, frozenset[str]] = {}
+            while leaving := {
+                path: names
+                for path, source in surviving.items()
+                if path.resolve() not in owned
+                and source.startswith(c.Infra.AUTOGEN_MARKER)
+                and (names := cls._source_empty_holders(source, aliases[path]))
+            }:
+                holders.update(leaving)
+                gone = frozenset().union(*leaving.values())
+                surviving = {
+                    path: cls._source_drop_retired_bases(source, gone)
+                    for path, source in surviving.items()
+                    if path not in leaving
+                }
+            return surviving, holders
+
+        @staticmethod
+        def _source_empty_holders(
+            source: str, aliases: AbstractSet[str]
+        ) -> frozenset[str]:
+            """Name the holders of a module without contracts, aliases and bases.
+
+            ``aliases`` names those the model module still declares; any other
+            alias projects a declaration that is gone.
+
+            Returns:
+                The holder names, or nothing when the module still has content.
+
+            """
+            holders = [
+                node
+                for node in ast.parse(source).body
+                if isinstance(node, ast.ClassDef)
+            ]
+            if any(
+                holder.bases
+                or any(
+                    isinstance(node, ast.ClassDef)
+                    or (isinstance(node, ast.TypeAlias) and node.name.id in aliases)
+                    for node in holder.body
+                )
+                for holder in holders
+            ):
+                return frozenset()
+            return frozenset(holder.name for holder in holders)
+
+        @classmethod
+        def _source_drop_retired_bases(
+            cls, source: str, retired_holders: AbstractSet[str]
+        ) -> str:
+            """Drop the bases of each holder that name a retired projection.
+
+            Returns:
+                ``source`` whose holders compose only the surviving modules.
+
+            """
+            for holder in ast.walk(ast.parse(source)):
+                if not isinstance(holder, ast.ClassDef):
+                    continue
+                bases = [ast.unparse(base) for base in holder.bases]
+                surviving = [base for base in bases if base not in retired_holders]
+                if surviving != bases:
+                    source = cls._source_compose_protocol_holder(
+                        source, holder.name, {}, bases=surviving
+                    )
+            return source
 
         @staticmethod
         def _source_retire_stale_contracts(source: str, kept: frozenset[str]) -> str:
@@ -1152,12 +1331,7 @@ class FlextInfraUtilitiesModelsProtocol(
 
             """
             models_root = package_dir / "_models"
-            prefixes, public_ancestry = self._source_domain_public_ancestry(
-                package_name
-            )
-            model_base = self.qualified_name(
-                self.project, "BaseModel", module_name="pydantic"
-            ).get_object()
+            prefixes, publics = self._source_domain_publics(package_name)
             template = (
                 FlextInfraUtilitiesGitignore.codegen_templates_root(
                     config.Infra.codegen
@@ -1172,7 +1346,7 @@ class FlextInfraUtilitiesModelsProtocol(
                     model_domain,
                     (package_dir, package_name),
                     rendered,
-                    (prefixes, (prefixes[0], public_ancestry, model_base), template),
+                    (prefixes, publics, template),
                     selected_owner,
                 )
                 if entry is not None:
@@ -1877,6 +2051,18 @@ class FlextInfraUtilitiesModelsProtocol(
                     raise ValueError(msg)
                 start = sum(map(len, lines[: first.lineno - 1])) + first.col_offset
                 end = sum(map(len, lines[: last.end_lineno - 1])) + last.end_col_offset
+                if not composed and holder.keywords:
+                    keyword = holder.keywords[0]
+                    end = (
+                        sum(map(len, lines[: keyword.lineno - 1])) + keyword.col_offset
+                    )
+                elif not composed:
+                    # A comma or a comment may stand before the parenthesis.
+                    closing = re.compile(r"(?:[\s,\\]|#[^\n]*+)*+\)").match(source, end)
+                    if closing is None:
+                        msg = f"protocol bases have no closing parenthesis: {owner}"
+                        raise ValueError(msg)
+                    start, end = name_end, closing.end()
                 source = source[:start] + ", ".join(composed) + source[end:]
             elif composed:
                 source = (
@@ -1905,6 +2091,9 @@ class FlextInfraUtilitiesModelsProtocol(
             source = self.project.source_text(destination)
             if is_source_bootstrap_owned(source):
                 source = c.Infra.AUTOGEN_HEADER + "\n" + source.partition("\n")[2]
+            source = self._source_drop_retired_bases(
+                source, self._source_superseded_holders(rendered)
+            )
             module = self.project.get_module(f"{self.package_name}.protocols")
             source, facade, namespace = self._source_aggregate_namespace(
                 source,
@@ -2034,6 +2223,37 @@ class FlextInfraUtilitiesModelsProtocol(
             )
             return source, facade, namespace
 
+        def _source_superseded_holders(
+            self, rendered: Mapping[Path, str]
+        ) -> frozenset[str]:
+            """Name the holders of the previous projection this run drops.
+
+            Returns:
+                The holders of the retired modules, and those a rendered module
+                declares on disk but not in its new content.
+
+            """
+
+            def declared(source: str) -> set[str]:
+                return {
+                    node.name
+                    for node in ast.parse(source).body
+                    if isinstance(node, ast.ClassDef)
+                }
+
+            previous = {
+                self.repository_root / relative: content
+                for relative, content in rendered.items()
+            }
+            return frozenset().union(
+                *self.retired_holders.values(),
+                *(
+                    declared(self.project.source_text(path)) - declared(content)
+                    for path, content in previous.items()
+                    if self.project.source_query(path, "isfile")
+                ),
+            )
+
         def _source_aggregate_candidates(
             self,
             namespace: ast.ClassDef,
@@ -2106,8 +2326,8 @@ class FlextInfraUtilitiesModelsProtocol(
                 The candidate bases no other candidate's native ancestry carries.
 
             Raises:
-                ValueError: If a base this run renders resolves to no source
-                    class.
+                ValueError: If a base this run does not retire resolves to no
+                    source class.
 
             """
             facade, namespace = classes
@@ -2141,17 +2361,13 @@ class FlextInfraUtilitiesModelsProtocol(
                     if binding is None or not self.py_class(
                         holder := binding.get_object()
                     ):
-                        if name in modules:
-                            msg = (
-                                f"{destination.relative_to(self.repository_root)}:"
-                                f"{namespace.name} base {name} resolves to no "
-                                "source class; its declaring module does not "
-                                "publish it"
-                            )
-                            raise ValueError(msg)
-                        # A base of the previous projection whose declaring
-                        # module is not in this run retired at its source.
-                        continue
+                        msg = (
+                            f"{destination.relative_to(self.repository_root)}:"
+                            f"{namespace.name} base {name} resolves to no "
+                            "source class; its declaring module does not "
+                            "publish it"
+                        )
+                        raise ValueError(msg)
                     holders[name] = holder
                 identity = FlextInfraUtilitiesRopeRuntime.native_object_identity
                 inherited = {
@@ -4262,6 +4478,9 @@ class FlextInfraUtilitiesModelsProtocol(
                     )
                 )
             contracts = self._source_bases_first(contracts)
+            aliases = self._source_rendered_aliases(
+                destination, owner, classes, frozenset(names)
+            )
             imports = (
                 "from __future__ import annotations",
                 "from collections.abc import Mapping, Sequence",
@@ -4271,9 +4490,10 @@ class FlextInfraUtilitiesModelsProtocol(
                 ),
                 *self._source_runtime_base_imports(evaluated_bases),
                 *sorted(base_imports),
-                *self._source_promote_base_reads(
+                *self._source_promote_runtime_reads(
                     self.source_annotation_imports(classes, package_name, destination),
                     contracts,
+                    aliases,
                 ),
             )
             context = m.Infra.ModelProtocolRenderContext(
@@ -4288,9 +4508,7 @@ class FlextInfraUtilitiesModelsProtocol(
                 sibling_import_lines=(),
                 owner=owner,
                 contracts=tuple(contracts),
-                aliases=self._source_rendered_aliases(
-                    destination, owner, classes, frozenset(names)
-                ),
+                aliases=aliases,
             )
             template = (
                 FlextInfraUtilitiesGitignore.codegen_templates_root(
@@ -4299,6 +4517,30 @@ class FlextInfraUtilitiesModelsProtocol(
                 / c.Infra.TEMPLATE_MODEL_PROTOCOL
             )
             return u.Cli.template_render(template, context).unwrap()
+
+        def _source_alias_values(
+            self,
+            destination: Path,
+            classes: list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]],
+        ) -> tuple[tuple[str, ast.expr], ...]:
+            """Project the value of every model alias one mirror module declares.
+
+            Returns:
+                Each alias name with its structural value, in source order.
+
+            """
+            return tuple(
+                (
+                    statement.name.id,
+                    self._source_structural_projection(
+                        statement.value, alias_tree, model, classes, lexical=None
+                    )[0],
+                )
+                for alias_destination, statement, alias_tree, model in (
+                    self.source_model_aliases.values()
+                )
+                if alias_destination == destination
+            )
 
         def _source_rendered_aliases(
             self,
@@ -4322,22 +4564,8 @@ class FlextInfraUtilitiesModelsProtocol(
 
             """
             aliases: list[str] = []
-            for (
-                alias_destination,
-                statement,
-                alias_tree,
-                model,
-            ) in self.source_model_aliases.values():
-                if alias_destination != destination or not isinstance(
-                    statement.name, ast.Name
-                ):
-                    continue
-                name = statement.name.id
-                value = ast.unparse(
-                    self._source_structural_projection(
-                        statement.value, alias_tree, model, classes, lexical=None
-                    )[0]
-                )
+            for name, projected in self._source_alias_values(destination, classes):
+                value = ast.unparse(projected)
                 if name in contracts:
                     if value == f"{owner}.{name}":
                         continue
@@ -4349,23 +4577,28 @@ class FlextInfraUtilitiesModelsProtocol(
                 aliases.append(f"type {name} = {value}")
             return tuple(aliases)
 
-        @staticmethod
-        def _source_promote_base_reads(
+        @classmethod
+        def _source_promote_runtime_reads(
+            cls,
             imports: Sequence[str],
             contracts: Sequence[
                 m.Infra.ModelProtocolRenderContext.ModelProtocolContract
             ],
+            aliases: Sequence[str],
         ) -> list[str]:
-            """Import at runtime every name a contract base reads.
+            """Import at runtime every name a contract base or an alias reads.
 
-            Class bases, type arguments included, evaluate at class creation;
-            an import deferred under ``TYPE_CHECKING`` would leave them unbound.
+            Class bases, type arguments included, evaluate at class creation and
+            an alias when its ``__value__`` is read; an import deferred under
+            ``TYPE_CHECKING`` would leave either of them unbound.
 
             Returns:
-                The imports with base-read names moved out of ``TYPE_CHECKING``.
+                The imports with those names moved out of ``TYPE_CHECKING``.
 
             """
-            reads = {
+            reads = FlextInfraUtilitiesRopeAnalysis.ast_type_alias_reads(
+                ast.parse("\n".join(aliases))
+            ) | {
                 name.id
                 for contract in contracts
                 for base in contract.bases
@@ -4608,8 +4841,8 @@ class FlextInfraUtilitiesModelsProtocol(
             contract, never written by it, so its annotation binds nothing here.
 
             Returns:
-                Field annotations, type parameters, method signature annotations
-                and method decorators.
+                Field annotations, type parameters, alias values, method
+                signature annotations and method decorators.
 
             """
             annotations: list[ast.AST] = [
@@ -4641,6 +4874,11 @@ class FlextInfraUtilitiesModelsProtocol(
                 for node, _path, _tree in classes
                 for parameter in node.type_params
             )
+            if destination is not None:
+                annotations.extend(
+                    value
+                    for _name, value in self._source_alias_values(destination, classes)
+                )
             for node, _path, _tree in classes:
                 for method in self.source_methods(node, classes):
                     annotations.extend(
@@ -6754,7 +6992,7 @@ class FlextInfraUtilitiesModelsProtocol(
                 relative = destination.relative_to(self.package / "_protocols")
                 return (
                     route.rpartition(".")[2],
-                    self._source_generated_holder(destination),
+                    self._source_destination_holder(destination),
                     ".".join((
                         self.source_package_name,
                         "_protocols",
@@ -6892,6 +7130,11 @@ class FlextInfraUtilitiesModelsProtocol(
                 spelling, or None when no family class declares the chain.
 
             """
+            if ".".join((letter, *attributes)) in self.source_model_aliases:
+                # The binding is an alias a previous run of this projection
+                # wrote: the route belongs to the holder the projection plans,
+                # or the alias would come to name itself.
+                return None
             facade = self.project.get_module(
                 f"{self.source_package_name}."
                 f"{FlextInfraUtilitiesCodegenNamespace.facade_families()[letter].module}"
@@ -7134,6 +7377,8 @@ class FlextInfraUtilitiesModelsProtocol(
             """Return names bound by one source statement without descending scopes."""
             if isinstance(statement, c.Infra.AST_DEFINITION_TYPES):
                 return frozenset({statement.name})
+            if isinstance(statement, ast.TypeAlias):
+                return frozenset({statement.name.id})
             if isinstance(statement, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
                 targets = (
                     statement.targets
@@ -7222,6 +7467,7 @@ class FlextInfraUtilitiesModelsProtocol(
                 self._source_append_missing_contract(
                     generated_source, node.name, additions
                 )
+            additions.extend(self._source_missing_aliases(generated_source, holder))
             for start, end, replacement in sorted(annotation_updates, reverse=True):
                 source = source[:start] + replacement + source[end:]
             runtime_imports = self._source_generated_runtime_imports(
@@ -7242,6 +7488,33 @@ class FlextInfraUtilitiesModelsProtocol(
                 package_name,
                 destination,
                 runtime_imports=runtime_imports,
+            )
+
+        @classmethod
+        def _source_missing_aliases(
+            cls, generated_source: str, holder: ast.ClassDef
+        ) -> tuple[str, ...]:
+            """Name the generated model aliases the authored holder does not bind.
+
+            The projection routes every reader of an indexed alias through this
+            holder, so an alias left out would publish a name nothing declares.
+
+            Returns:
+                The indented ``type`` statements, in generated order.
+
+            """
+            bound = {
+                name
+                for statement in holder.body
+                for name in cls._source_bound_names(statement)
+            }
+            return tuple(
+                f"    {ast.unparse(statement)}"
+                for owner in ast.parse(generated_source).body
+                if isinstance(owner, ast.ClassDef)
+                for statement in owner.body
+                if isinstance(statement, ast.TypeAlias)
+                and statement.name.id not in bound
             )
 
         def _source_append_missing_contract(
@@ -7553,18 +7826,23 @@ class FlextInfraUtilitiesModelsProtocol(
         def _source_generated_runtime_imports(
             self, generated_source: str, package_name: str
         ) -> tuple[str, ...]:
-            """Name the runtime imports the generated contract bases need.
+            """Name the runtime imports the generated bases and aliases need.
 
             Every name a base expression reads, its type arguments included,
             is evaluated at class creation and needs its provider at runtime.
             A cross-module mirror base evaluates at class creation, so the
             generated module's runtime import of its holder travels with it.
+            An alias value evaluates on demand and needs its providers too.
 
             Returns:
-                The runtime base imports and the generated family imports.
+                The runtime base imports, the generated family imports and the
+                import of each name an alias reads.
 
             """
             generated_tree = ast.parse(generated_source)
+            alias_reads = FlextInfraUtilitiesRopeAnalysis.ast_type_alias_reads(
+                generated_tree
+            )
             base_roots = {
                 name.id
                 for declaration in ast.walk(generated_tree)
@@ -7586,6 +7864,13 @@ class FlextInfraUtilitiesModelsProtocol(
                     if isinstance(statement, ast.ImportFrom)
                     and any(alias.name in base_roots for alias in statement.names)
                     and (statement.module or "").startswith(f"{package_name}._")
+                ),
+                *(
+                    f"from {statement.module} import {ast.unparse(alias)}"
+                    for statement in ast.walk(generated_tree)
+                    if isinstance(statement, ast.ImportFrom)
+                    for alias in statement.names
+                    if (alias.asname or alias.name) in alias_reads
                 ),
             )
 

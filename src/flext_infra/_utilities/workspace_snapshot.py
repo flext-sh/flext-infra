@@ -46,7 +46,8 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
     (
         "Typed FLEXT failures a mod phase boundary converts into its failed"
         " result; born for one module, their context carries"
-        " ``c.Infra.MOD_FAILURE_MODULE_KEY``. Every other exception escapes."
+        " ``c.Infra.MOD_FAILURE_MODULE_KEY``, or ``c.Infra.MOD_FAILURE_CAUSES_KEY``"
+        " when several refuse together. Every other exception escapes."
     )
 
     @staticmethod

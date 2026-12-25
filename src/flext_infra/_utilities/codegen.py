@@ -96,18 +96,6 @@ class FlextInfraUtilitiesCodegen(
         )
 
     @staticmethod
-    def uv_link_mode(
-        repository: p.Infra.RepositoryRef, toolchain: p.Infra.ToolchainSpec
-    ) -> str:
-        """Resolve the uv link mode, a repository override before the toolchain's.
-
-        Returns:
-            The elected uv link mode.
-
-        """
-        return repository.uv_link_mode or toolchain.uv_link_mode
-
-    @staticmethod
     def codegen_raise_failure(scope: Path, failure: p.FailureLike) -> NoReturn:
         """Stop codegen planning at its first failure instead of retaining it.
 

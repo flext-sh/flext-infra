@@ -34,6 +34,7 @@ if TYPE_CHECKING:
         FlextInfraProtocolsCensus,
         FlextInfraProtocolsRopeRuntime,
         FlextInfraProtocolsTransformers,
+        FlextInfraProtocolsWorkspaceSnapshot,
     )
 
 
@@ -126,7 +127,7 @@ class FlextInfraProtocolsRefactor:
     class RopeRenameOptions(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        resources: Sequence[FlextInfraProtocolsRopeRuntime.RopeResource]
+        resources: Sequence[FlextInfraProtocolsWorkspaceSnapshot.RopeResource]
         in_hierarchy: bool
         docs: bool
 
@@ -134,7 +135,7 @@ class FlextInfraProtocolsRefactor:
     class RopeSearchOptions(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        resources: Sequence[FlextInfraProtocolsRopeRuntime.RopeResource] | None
+        resources: Sequence[FlextInfraProtocolsWorkspaceSnapshot.RopeResource] | None
         in_hierarchy: bool
         unsure: bool
 
@@ -161,7 +162,7 @@ class FlextInfraProtocolsRefactor:
     class RopeMoveOptions(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        resources: Sequence[FlextInfraProtocolsRopeRuntime.RopeResource]
+        resources: Sequence[FlextInfraProtocolsWorkspaceSnapshot.RopeResource]
         destination_offset: int | None
         match_filter: (
             Callable[[FlextInfraProtocolsRopeRuntime.RopeOccurrence], bool] | None
@@ -765,7 +766,9 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
-        def source_project(self) -> FlextInfraProtocolsRopeRuntime.RopeProject | None:
+        def source_project(
+            self,
+        ) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject | None:
             """Native source view owning this pass."""
             ...
 

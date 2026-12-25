@@ -7,7 +7,8 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable
+from collections.abc import Sequence
+from importlib.metadata import EntryPoint
 from pathlib import Path
 
 from flext_infra import c, config, settings, u
@@ -19,8 +20,10 @@ class FlextInfraCprofileEntry:
     """Thin transport for the canonical cProfile report service."""
 
     @staticmethod
-    def capture(dispatch: Callable[[], int]) -> int:
-        """Run one command, under the profiler when the settings ask for it.
+    def infra_main(args: Sequence[str] | None = None) -> int:
+        """Admit optional capture, then load and run the CLI.
+
+        Loading the CLI inside the capture measures its import as well.
 
         Returns:
             The native CLI status.
@@ -29,6 +32,10 @@ class FlextInfraCprofileEntry:
             ValueError: If profiling has no destination.
 
         """
+
+        def dispatch() -> int:
+            return int(EntryPoint(**c.Infra.PROFILED_COMMAND).load()(args))
+
         if not settings.Infra.profile:
             return dispatch()
         output = settings.Infra.profile_output

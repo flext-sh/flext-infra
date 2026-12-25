@@ -169,6 +169,12 @@ class FlextInfraProtocolsBase:
             request: FlextInfraProtocolsConfigArtifact.CodegenConformRequest,
         ) -> p.Result[FlextInfraProtocolsCodegenPipeline.CodegenResult]: ...
 
+        def mod(
+            self,
+            request: FlextInfraProtocolsRefactor.ModCommand,
+            progress: FlextInfraProtocolsBase.ModProgress,
+        ) -> p.Result[t.Cli.ResultValue]: ...
+
     @runtime_checkable
     class FunctionDescriptor(Protocol):
         """Native descriptor capability used to authenticate its defining function."""

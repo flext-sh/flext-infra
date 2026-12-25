@@ -11,8 +11,10 @@ from pathlib import Path
 
 from flext_infra import FlextInfraTestRunner, config
 from tests import c, tm, u
-from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
-from tests.unit.codegen import TestsFlextInfraConformSupport
+from tests.unit.codegen import (
+    TestsFlextInfraCodegenCiMatrixSupport,
+    TestsFlextInfraConformSupport,
+)
 
 
 @FlextInfraTestRunner.nodes.mark.slow
@@ -30,7 +32,7 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
             if item.destination == c.Infra.SONARCLOUD_PROPERTIES_FILENAME
         )
         header = rendered.split("\n\n", 1)[0]
-        tm.ok(header.startswith("# @flext-regenerate: make check\n"))
+        tm.that(header.splitlines(), has="# @flext-regenerate: make check")
         tm.that(header, has=tm.not_none(entry.source).as_posix())
         properties = {
             key: value

@@ -10,7 +10,7 @@ from flext_infra import t
 from flext_infra._protocols import FlextInfraProtocolsBase, FlextInfraProtocolsMixins
 
 if TYPE_CHECKING:
-    from collections.abc import MutableMapping
+    from collections.abc import Callable, MutableMapping
 
     from flext_infra import c
     from flext_infra._protocols import (
@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from flext_infra._protocols import (
         FlextInfraProtocolsCheck,
         FlextInfraProtocolsRopeRuntime,
+        FlextInfraProtocolsScan,
         FlextInfraProtocolsWorkspaceSnapshot,
     )
 
@@ -55,6 +56,16 @@ class FlextInfraProtocolsRope:
             self, sources: Mapping[Path, str]
         ) -> Sequence[FlextInfraProtocolsCheck.Issue]:
             """Run the native checker without publishing the candidate."""
+            ...
+
+    @runtime_checkable
+    class AmbiguousLiteralRecorder(Protocol):
+        """Receiver of the literals a plan kept for manual treatment."""
+
+        def __call__(
+            self, literals: Sequence[FlextInfraProtocolsScan.AmbiguousLiteral], /
+        ) -> None:
+            """Replace the record with one complete phase over the sources."""
             ...
 
     @runtime_checkable
@@ -281,6 +292,9 @@ class FlextInfraProtocolsRope:
             FlextInfraProtocolsBase.NativeSemanticRenamePlanner
         ) | None
         model_envelope_checker: FlextInfraProtocolsRope.ModelEnvelopeChecker | None
+        ambiguous_literal_recorder: (
+            FlextInfraProtocolsRope.AmbiguousLiteralRecorder
+        ) | None
 
         def facade_projection(
             self,
@@ -292,6 +306,15 @@ class FlextInfraProtocolsRope:
         ) -> FlextInfraProtocolsCodegenPipeline.CodegenRepositoryPlanOutcome:
             """Plan the generated family facades in this session."""
             ...
+
+        def domain_module_projection(
+            self,
+            *,
+            declared_files: tuple[
+                FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...
+            ],
+            initializer: FlextInfraProtocolsBase.SourceInitializerPlanner,
+        ) -> FlextInfraProtocolsCodegenPipeline.CodegenRepositoryPlanOutcome: ...
 
         def domain_owner_projection(
             self,
@@ -480,7 +503,18 @@ class FlextInfraProtocolsRope:
             ...
 
         @property
-        def match_filter(self) -> t.Infra.RopeMatchFilter | None:
+        def match_filter(
+            self,
+        ) -> (
+            Callable[
+                [
+                    FlextInfraProtocolsRopeRuntime.RopePyModule,
+                    FlextInfraProtocolsRopeRuntime.RopeContractMatch,
+                ],
+                bool,
+            ]
+            | None
+        ):
             """Domain proof admitting each native source occurrence."""
             ...
 
@@ -766,7 +800,7 @@ class FlextInfraProtocolsRope:
         """Structural data contract projected from the owning model."""
 
         @property
-        def project(self) -> FlextInfraProtocolsRopeRuntime.RopeProject:
+        def project(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
             """Open Rope project scoped to the analysis roots."""
             ...
 
@@ -858,7 +892,7 @@ class FlextInfraProtocolsRope:
         """Structural data contract projected from the owning model."""
 
         @property
-        def project(self) -> FlextInfraProtocolsRopeRuntime.RopeProject:
+        def project(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
             """Rope snapshot project resolving every consumer."""
             ...
 
@@ -924,7 +958,7 @@ class FlextInfraProtocolsRope:
         """Structural data contract projected from the owning model."""
 
         @property
-        def resource(self) -> FlextInfraProtocolsRopeRuntime.RopeResource:
+        def resource(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeResource:
             """Rope resource of the scanned module."""
             ...
 
@@ -1023,7 +1057,12 @@ class FlextInfraProtocolsRope:
             ...
 
         @property
-        def claims(self) -> t.Infra.FacadeComponentClaims:
+        def claims(
+            self,
+        ) -> Mapping[
+            tuple[FlextInfraProtocolsRopeRuntime.RopeClassObject, str],
+            Sequence[tuple[str, str, FlextInfraProtocolsRopeRuntime.RopeClassObject]],
+        ]:
             """Component methods with their composing facade targets."""
             ...
 
@@ -1060,8 +1099,8 @@ class FlextInfraProtocolsRope:
     class RopeInventoryRecordInput(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        rope_project: FlextInfraProtocolsRopeRuntime.RopeProject
-        resource: FlextInfraProtocolsRopeRuntime.RopeResource
+        rope_project: FlextInfraProtocolsWorkspaceSnapshot.RopeProject
+        resource: FlextInfraProtocolsWorkspaceSnapshot.RopeResource
         source: str
         parameter_lines: Mapping[tuple[int, str], int]
         constant_bindings: frozenset[tuple[int, str]]

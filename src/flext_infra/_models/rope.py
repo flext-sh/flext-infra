@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal
 
@@ -61,7 +61,9 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             default=(),
             description="Native imports, optionally keyed by reusable lexical bindings",
         )
-        match_filter: t.Infra.RopeMatchFilter | None = m.Field(
+        match_filter: (
+            Callable[[p.Infra.RopePyModule, p.Infra.RopeContractMatch], bool] | None
+        ) = m.Field(
             default=None,
             description="Domain proof admitting each native source occurrence",
         )

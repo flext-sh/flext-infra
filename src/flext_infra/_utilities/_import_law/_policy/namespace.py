@@ -57,7 +57,13 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                     names = [
                         target.id for target in targets if isinstance(target, ast.Name)
                     ]
-                case ast.AnnAssign(target=ast.Name(id=name)):
+                case ast.AnnAssign(value=None):
+                    # A bare annotation declares a type and binds no name.
+                    pass
+                case (
+                    ast.AnnAssign(target=ast.Name(id=name))
+                    | ast.TypeAlias(name=ast.Name(id=name))
+                ):
                     names = [name]
                 case _:
                     pass
@@ -220,13 +226,16 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         ``u``); a module naming no layer sits in the ``other`` slot. Only
         private segments continue the search: the first public segment that
         names no layer ends it, so ``tests.unit._utilities`` is a test module,
-        not the ``u`` layer.
+        not the ``u`` layer. A process entry module runs last, so it ranks
+        with the last layer.
 
         Returns:
             The index of the module's layer in the declared order.
 
         """
         order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
+        if module.endswith(".__main__"):
+            return len(order) - 1
         families = {
             **cls._layer_alias_modules(),
             **{

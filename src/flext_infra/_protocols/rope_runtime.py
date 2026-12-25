@@ -7,7 +7,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping, Sequence, Set as AbstractSet
+from collections.abc import (
+    Callable,
+    Iterator,
+    Mapping,
+    Sequence,
+    Set as AbstractSet,
+    Sized,
+)
 from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, runtime_checkable
 
 from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
@@ -398,6 +405,13 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             self, offset: int
         ) -> FlextInfraProtocolsRopeRuntime.RopePyName | None: ...
 
+        def get_primary_and_pyname_at(
+            self, offset: int
+        ) -> tuple[
+            FlextInfraProtocolsRopeRuntime.RopePyName | None,
+            FlextInfraProtocolsRopeRuntime.RopePyName | None,
+        ]: ...
+
     @runtime_checkable
     class RopeSourceFragment(Protocol):
         """Native cached source region, without exposing syntax nodes."""
@@ -565,6 +579,8 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             self, package: str
         ) -> tuple[frozenset[str], frozenset[str]]: ...
 
+        def quoted_annotation_references(self, name: str) -> Sized: ...
+
         def import_layouts(
             self, *, scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None
         ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceImportLayout, ...]: ...
@@ -596,6 +612,12 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         def direct_definition_names(self) -> frozenset[str]: ...
 
         def accessed_names(self) -> frozenset[str]: ...
+
+        def name_references(
+            self,
+            name: str,
+            scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None,
+        ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopeSourceFragment]: ...
 
         def import_bindings(
             self, scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None

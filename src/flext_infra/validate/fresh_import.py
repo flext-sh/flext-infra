@@ -439,9 +439,14 @@ class FlextInfraValidateFreshImport(s[bool]):
             The Core import and the unchanged validation definitions.
 
         """
+        origin = next(
+            owner
+            for owner in FlextInfraWorkspaceEnvironment.__mro__
+            if "module_source" in vars(owner)
+        )
         return (
             "from flext_core import c, p, r, t, u\n"
-            + getsource(FlextInfraWorkspaceEnvironment)
+            + getsource(origin)
             + "\nclass FlextInfraValidateFreshImport:\n"
             + "\n".join(
                 indent(dedent(getsource(method)), "    ")

@@ -1215,6 +1215,6 @@ INSTALLER
 
 
 __all__: list[str] = [
-    "TestsFlextInfraMisePinBootstrap",
     "TestsFlextInfraMiseAcquisitionPublication",
+    "TestsFlextInfraMisePinBootstrap",
 ]

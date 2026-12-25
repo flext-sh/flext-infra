@@ -12,7 +12,7 @@ from flext_infra import FlextInfraTestRunner
 from tests import tm, u
 
 
-@FlextInfraTestRunner.nodes.mark.usefixtures("semantic_cutover_runtime")
+@FlextInfraTestRunner.nodes.mark.usefixtures("rope_runtime")
 class TestsProtocolModelLayoutAdmission:
     """The primary package follows the namespace and tier admission rule."""
 

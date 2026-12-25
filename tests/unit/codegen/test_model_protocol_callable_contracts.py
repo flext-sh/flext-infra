@@ -337,7 +337,7 @@ class TestsModelProtocolCallableContracts:
             tm.ok(u.Cli.atomic_write_text_file(root / relative, source))
         generated = planned[(package / "_protocols" / "payload.py").relative_to(root)]
         tm.ok("from flext_core import FlextProtocols" in generated)
-        tm.ok("class Entity(FlextProtocols.ModelCopy, Protocol):" in generated)
+        tm.ok("class Entity(FlextProtocols.BaseModel, Protocol):" in generated)
         tm.fail("from flext_core import p\n" in generated)
         native_consumer(
             "import asyncio\n"
@@ -351,7 +351,7 @@ class TestsModelProtocolCallableContracts:
             "value = m.Entity(owner='O', table='T')\n"
             "tm.ok(is_protocol(p.Entity))\n"
             "tm.ok(isinstance(value, p.Entity))\n"
-            "tm.ok(issubclass(p.Entity, FlextProtocols.ModelCopy))\n"
+            "tm.ok(issubclass(p.Entity, FlextProtocols.BaseModel))\n"
             "tm.that(value.nome(), eq='O.T')\n"
             "for name in ('nome', 'format', 'ordinal', 'label', 'text'):\n"
             "    tm.that(signature(getattr(p.Entity, name)), eq=signature(geta"
@@ -411,7 +411,7 @@ class TestsModelProtocolCallableContracts:
 
         generated = planned[(package / "_protocols" / "payload.py").relative_to(root)]
         tm.ok("from flext_cli import FlextCliProtocols" in generated)
-        tm.ok("class Request(FlextCliProtocols.ModelCopy, Protocol):" in generated)
+        tm.ok("class Request(FlextCliProtocols.BaseModel, Protocol):" in generated)
         tm.fail("from flext_core import p\n" in generated)
         destination = package / "_protocols" / "payload.py"
         tm.ok(u.Cli.ensure_dir(destination.parent))

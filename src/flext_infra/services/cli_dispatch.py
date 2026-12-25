@@ -13,9 +13,11 @@ from typing import TYPE_CHECKING, ClassVar
 from flext_cli import FlextCli
 
 from flext_infra import c, r, u
-from flext_infra.services import FlextInfraRunService
-from flext_infra.services import FlextInfraRunPlatform
-from flext_infra.services import FlextInfraCliRouteService
+from flext_infra.services import (
+    FlextInfraCliRouteService,
+    FlextInfraRunPlatform,
+    FlextInfraRunService,
+)
 
 if TYPE_CHECKING:
     from flext_infra import p

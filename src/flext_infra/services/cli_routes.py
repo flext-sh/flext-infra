@@ -9,10 +9,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from flext_infra import c
-from flext_infra.services import FlextInfraValidationRoutes
-from flext_infra.services import FlextInfraRefactorRoutes
-from flext_infra.services import FlextInfraCodegenRoutes
-from flext_infra.services import FlextInfraWorkspaceRoutes
+from flext_infra.services import (
+    FlextInfraCodegenRoutes,
+    FlextInfraRefactorRoutes,
+    FlextInfraValidationRoutes,
+    FlextInfraWorkspaceRoutes,
+)
 
 if TYPE_CHECKING:
     from flext_infra import p
