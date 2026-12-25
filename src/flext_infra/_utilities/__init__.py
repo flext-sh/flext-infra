@@ -186,6 +186,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities.workspace_snapshot import (
         FlextInfraUtilitiesWorkspaceSnapshot,
     )
+    from flext_infra._utilities.workspace_topology import (
+        FlextInfraUtilitiesWorkspaceTopology,
+    )
     from flext_infra._utilities.worktree_lifecycle import FlextInfraWorktreeLifecycle
     from flext_infra._utilities.worktree_provisioning import (
         FlextInfraWorktreeProvisioning,
@@ -287,6 +290,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesWorkspaceInventory": ".workspace_inventory",
     "FlextInfraUtilitiesWorkspaceManifest": ".workspace_manifest",
     "FlextInfraUtilitiesWorkspaceSnapshot": ".workspace_snapshot",
+    "FlextInfraUtilitiesWorkspaceTopology": ".workspace_topology",
     "FlextInfraWorktreeLifecycle": ".worktree_lifecycle",
     "FlextInfraWorktreeProvisioning": ".worktree_provisioning",
 }
@@ -381,6 +385,7 @@ __all__ = (
     "FlextInfraUtilitiesWorkspaceInventory",
     "FlextInfraUtilitiesWorkspaceManifest",
     "FlextInfraUtilitiesWorkspaceSnapshot",
+    "FlextInfraUtilitiesWorkspaceTopology",
     "FlextInfraWorktreeLifecycle",
     "FlextInfraWorktreeProvisioning",
 )

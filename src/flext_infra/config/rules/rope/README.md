@@ -201,3 +201,20 @@ rejected. Typing unification explicitly requires runtime availability, including
 imports do not prove it. A new import of the source file's owning package is also
 rejected without an existing runtime binding, preserving package initialization order.
 Consumers that explicitly require only type-checking bindings retain that behavior.
+
+## Patterns that never match
+
+Measured on 2026-12-25 over real members. The first two return zero without an error, so
+a wrong row looks like a clean tree. Until the catalog refuses them, prove each new
+pattern against a known site before you trust its zero.
+
+| Pattern or argument                               | Observed                                                     | Write instead                                                                 |
+| ------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `${a}.${b}`                                       | Zero matches, also when the argument lists the names         | `${a}.member`, or `${a}` alone with `name=` of the member                     |
+| `${library}.mark` with `name=pytest`              | Zero matches: a module has no name identity                  | `${marker}` with `name=pytest.mark`; it reads every expression, so it is slow |
+| `${fixture}.method(...)` with `instance=`         | Finds a parameter only when it is annotated                  | Keep Ruff `unannotated-parameter` active over the same files                  |
+| `assert` with captures of other names             | The plan stops: the lowering reads `predicate` and `message` | `assert ${predicate}` and `assert ${predicate}, ${message}`                   |
+| `assert` with a comment or statement on its line  | The plan stops, and the other modules are not repaired       | Nothing yet: [plan, task 3][test-law-plan]                                    |
+| An empty `goal` over the only statement of a body | The plan stops with a syntax error                           | Nothing yet: [plan, task 6][test-law-plan]                                    |
+
+[test-law-plan]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/plans/2026-12-25-test-law-codemod.md
