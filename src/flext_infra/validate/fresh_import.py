@@ -64,17 +64,10 @@ class FlextInfraValidateFreshImport(s[bool]):
             return r[p.Infra.ValidationReport].from_failure(layouts_result)
         layouts = layouts_result.value
         origins = self._origins(layouts)
-        policy = u.Infra.load_codegen_inputs(self.repository_root)
-        if policy.failure:
-            return r[p.Infra.ValidationReport].from_failure(policy)
-        limits: MutableMapping[str, dict[str, int]] = defaultdict(dict)
-        for allowed in policy.value.spec.fresh_import_budget_exceptions:
-            limits[allowed.surface][allowed.library] = allowed.max_modules
-            u.Cli.info(
-                f"fresh-import: {allowed.surface} may load fewer than "
-                f"{allowed.max_modules} modules of {allowed.library}: "
-                f"{allowed.authorization}"
-            )
+        declared = self._budget_exceptions(repository_roots)
+        if declared.failure:
+            return r[p.Infra.ValidationReport].from_failure(declared)
+        limits = declared.value
         probes: MutableSequence[p.Infra.FreshImportProbe] = []
         for layout in layouts:
             built = self._layout_probes(layout, origins, publications, limits)
@@ -94,6 +87,29 @@ class FlextInfraValidateFreshImport(s[bool]):
                 ),
             )
         return self._execute_probes(probes, layouts, limits)
+
+    def _budget_exceptions(
+        self, repository_roots: Sequence[Path]
+    ) -> p.Result[Mapping[str, Mapping[str, int]]]:
+        """Collect the authorized limits that every validated repository declares.
+
+        Returns:
+            The limit of each library, by the surface that may load it.
+
+        """
+        limits: MutableMapping[str, dict[str, int]] = defaultdict(dict)
+        for root in dict.fromkeys((self.repository_root, *repository_roots)):
+            policy = u.Infra.load_codegen_inputs(root)
+            if policy.failure:
+                return r[Mapping[str, Mapping[str, int]]].from_failure(policy)
+            for allowed in policy.value.spec.fresh_import_budget_exceptions:
+                limits[allowed.surface][allowed.library] = allowed.max_modules
+                u.Cli.info(
+                    f"fresh-import: {allowed.surface} may load fewer than "
+                    f"{allowed.max_modules} modules of {allowed.library}: "
+                    f"{allowed.authorization}"
+                )
+        return r[Mapping[str, Mapping[str, int]]].ok(limits)
 
     @staticmethod
     def _project_layouts(
@@ -544,6 +560,7 @@ class FlextInfraValidateFreshImport(s[bool]):
         imports = "".join(
             c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
                 package=package,
+                library=package.partition(".")[0],
                 max_modules=config.Infra.codegen.fresh_import_max_modules,
                 limits=limits.get(package, {}),
                 warning=c.Infra.FRESH_IMPORT_WARNING,

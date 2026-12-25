@@ -259,12 +259,13 @@ class TestsFlextInfraFreshImportBudget:
             ("_models/_early/part.py", "u"),
             ("_result/_early/part.py", "r"),
             ("_utilities/_early/__init__.py", "s"),
+            ("_utilities/early/part.py", "u"),
         ],
     )
     def test_opening_a_letter_reports_a_nested_part(
         tmp_path: Path, suite_runtime_root: Path, part: str, letter: str
     ) -> None:
-        """A private package below a family stays closed until its first use."""
+        """A package below a family stays closed until its first use."""
         repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         module = part.partition(".")[0].removesuffix("/__init__").replace("/", ".")
         _write_facades(package, opened=letter, effect=f"import {package.name}.{module}")
@@ -310,6 +311,60 @@ class TestsFlextInfraFreshImportBudget:
             _expect(report, "")
             return
         _expect(report, _HEAVIEST, f"flext_heavy {modules} (fewer than {limit})")
+
+    @staticmethod
+    def test_a_member_declares_the_exception_for_its_own_surface(
+        tmp_path: Path, suite_runtime_root: Path
+    ) -> None:
+        """The policy of each validated repository covers what that one opens."""
+        root, _ = u.Tests.create_lazy_init_workspace(tmp_path)
+        member, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-member", package_name="flext_member"
+        )
+        _write_facades(package, opened="u", effect="from . import heavy")
+        (package / "heavy.py").write_text(
+            _weight("flext_heavy", _BUDGET), encoding=c.DEFAULT_ENCODING
+        )
+        _allow(member, f"{package.name}:u")
+
+        report = tm.ok(
+            FlextInfraValidateFreshImport(
+                repository_root=root, runtime_root=suite_runtime_root
+            ).build_report(repository_roots=(root, member))
+        )
+
+        _expect(report, "")
+
+    @staticmethod
+    def test_a_subpackage_counts_the_modules_of_its_own_library(
+        tmp_path: Path, suite_runtime_root: Path
+    ) -> None:
+        """A library without the FLEXT prefix is measured below its root too."""
+        repository_root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, package_name="plain_library"
+        )
+        part = package / "part"
+        part.mkdir()
+        for index in range(_BUDGET):
+            (part / f"piece{index}.py").touch()
+        (part / c.Infra.INIT_PY).write_text(
+            "from importlib import import_module\n"
+            f"for index in range({_BUDGET}):\n"
+            "    import_module(f'{__name__}.piece{index}')\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        report = tm.ok(
+            FlextInfraValidateFreshImport(
+                repository_root=repository_root, runtime_root=suite_runtime_root
+            ).build_report(
+                packages=(f"{package.name}.part",),
+                repository_roots=(repository_root,),
+            )
+        )
+
+        tm.that(report.passed, eq=True, msg=str(report.violations))
+        tm.that(report.summary, has=f"modules of {package.name}")
 
     @staticmethod
     def test_an_exception_for_an_unknown_surface_is_refused(

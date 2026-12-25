@@ -131,10 +131,11 @@ Infra:
     # for the first access to each facade letter and for each entry point
     # (ADR-028 R6). An excess, a forbidden library or a letter that is not its
     # facade class is a warning until the facades fit (operator decisions
-    # 2026-12-25), repaired at its import, never by raising the budget.
+    # 2026-12-25), repaired at its import, never by raising the budget. A part
+    # opened below a family warns too, outside those decisions.
     fresh_import_max_modules: 200
     # The few surfaces the operator allowed above it. A project declares its own
-    # in its committed config/codegen.yaml, each with surface, library,
+    # in its committed config/codegen.yaml, a workspace member included, each with surface, library,
     # max_modules and authorization: the operator's decision, dated and quoted.
     fresh_import_budget_exceptions: []
     # Protected-edit lint snapshots request this many threads (paths, then

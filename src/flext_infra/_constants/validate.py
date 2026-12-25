@@ -210,9 +210,10 @@ class FlextInfraConstantsSharedInfra:
     """Prefix of a probe finding that is reported without refusing the probe.
 
     Until the facades fit the budget these only warn (operator decision
-    2026-12-25): module weight, nested parts, Pydantic or pytest where a surface
-    must not load it, and a letter that is not the class of its facade. Every
-    other finding refuses its probe.
+    2026-12-25): module weight, Pydantic or pytest where a surface must not load
+    it, and a letter that is not the class of its facade. A nested part warns
+    too, which that decision does not cover. Every other finding refuses its
+    probe.
     """
     FRESH_IMPORT_BUDGET_SUBJECT: ClassVar[str] = " module budget"
     """Ending of the subject of a probe that measures one import surface."""
@@ -234,7 +235,7 @@ class FlextInfraConstantsSharedInfra:
         "_modules_loaded = set(sys.modules) - _modules_before\n"
         "_libraries = [name.partition('.')[0] for name in _modules_loaded]\n"
         "for _library in sorted(set(_libraries)):\n"
-        "    if not _library.startswith({prefix!r}) and _library != {package!r}:\n"
+        "    if not _library.startswith({prefix!r}) and _library != {library!r}:\n"
         "        continue\n"
         "    _limit = {limits!r}.get(_library, {max_modules!r})\n"
         "    if _libraries.count(_library) >= _limit:\n"
@@ -314,7 +315,7 @@ class FlextInfraConstantsSharedInfra:
         "    if (_place := name.split('.'))[0].startswith({prefix!r})\n"
         "    or _place[0] == {package!r}\n"
         "    if _place[1:2] and _place[1] in {families!r}\n"
-        "    and any(step.startswith('_') for step in _place[2:])\n"
+        "    and (_place[3:] or any(step.startswith('_') for step in _place[2:]))\n"
         "    and (\n"
         "        not hasattr(sys.modules[name], '__path__')\n"
         "        or any(\n"
@@ -332,7 +333,7 @@ class FlextInfraConstantsSharedInfra:
     """Open one letter: the class its facade module binds, and no nested part.
 
     The facade inherits its direct parts, so they load with it. What a part keeps
-    in a private package below its family loads on first use.
+    in a package below its family loads on first use.
     """
     FRESH_IMPORT_ENTRY_LOAD_CODE: ClassVar[str] = (
         "from importlib import import_module\n"
