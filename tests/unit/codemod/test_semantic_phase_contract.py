@@ -689,9 +689,9 @@ class TestsFlextInfraSemanticPhaseContract:
                 "def load():\n    global t\n    from flext_core import t\n"
                 "    return t.scalar_mapping_adapter()\n\n\n"
                 "value = load()\nowner = t.__name__\n",
-                "import flext_core\n"
+                "from flext_core import u\n"
                 "def load():\n    global t\n    from flext_core import t\n"
-                "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
+                "    return u.scalar_mapping_adapter()\n\n\n"
                 "value = load()\nowner = t.__name__\n",
                 id="global-import-kept-for-its-other-reader",
             ),
