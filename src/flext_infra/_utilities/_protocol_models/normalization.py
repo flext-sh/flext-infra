@@ -532,9 +532,7 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
             cls._replacement(
                 source,
                 block,
-                f"if TYPE_CHECKING:\n    {provider}"
-                if block is guard and read
-                else "",
+                f"if TYPE_CHECKING:\n    {provider}" if block is guard and read else "",
             )
             for block in letter_guards
             if block is not guard or kept is None
