@@ -155,6 +155,10 @@ flowchart LR
 | Four flext-infra modules match the first rows today, listed in the shared record       | Correct each one, or decide its case, before AC-002                                                             |
 | A surface may need more than the shared budget                                         | `fresh_import_budget_exceptions` raises it for one library on one surface, with the dated words of the operator |
 
+Measured on 2026-12-25: `flext_infra` holds 387 of its own modules after `u.Infra`, so
+AC-004 does not pass. The pending work is item C of the
+[handoff of 2026-12-25](https://github.com/datacosmos-br/ai-hub/blob/dev/docs/handoffs/2026-12-25-flext-speed-facades-handoff.md).
+
 ## Open questions
 
 1. Is `Path.home()` legitimate in a consumer that means the live user, such as a check
