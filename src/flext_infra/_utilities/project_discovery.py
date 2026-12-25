@@ -781,9 +781,12 @@ class FlextInfraUtilitiesProjectDiscovery(
         )
         source_containers = frozenset(
             parent
-            for path in source_paths
-            if path.suffix in c.Infra.PYTHON_SOURCE_SUFFIXES
-            for parent in path.parents
+            for folder in {
+                path.parent
+                for path in source_paths
+                if path.suffix in c.Infra.PYTHON_SOURCE_SUFFIXES
+            }
+            for parent in (folder, *folder.parents)
             if parent.is_relative_to(directory)
         )
         walk = (
