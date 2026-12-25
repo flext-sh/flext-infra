@@ -164,7 +164,7 @@ class TestsFlextInfraPytestTimeoutConfig:
         """The slow marker increases the item budget without excluding the item."""
         policy = config.Infra.tooling.tools.pytest
         payload = policy.model_dump(by_alias=True, exclude_computed_fields=True)
-        payload["ci-excluded-markers"] = [policy.slow_marker]
+        payload["ci-excluded-markers"] = (policy.slow_marker,)
         with FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="must not be excluded from CI"
         ):
@@ -188,7 +188,7 @@ class TestsFlextInfraPytestTimeoutConfig:
         """Test pytest ini override is forbidden."""
         policy = config.Infra.tooling.tools.pytest
         payload = policy.model_dump(by_alias=True, exclude_computed_fields=True)
-        payload["diagnostic-args"] = [override]
+        payload["diagnostic-args"] = (override,)
 
         with FlextInfraTestRunner.nodes.raises(
             c.ValidationError,
@@ -257,7 +257,7 @@ class TestsFlextInfraPytestTimeoutConfig:
         """Test progress policy cannot hide item names."""
         policy = config.Infra.tooling.tools.pytest
         payload = policy.model_dump(by_alias=True, exclude_computed_fields=True)
-        payload["progress-args"] = ["-q"]
+        payload["progress-args"] = ("-q",)
 
         with FlextInfraTestRunner.nodes.raises(
             c.ValidationError,
@@ -290,7 +290,7 @@ class TestsFlextInfraPytestTimeoutConfig:
         """Test reporting policy cannot override runner owned argv."""
         policy = config.Infra.tooling.tools.pytest
         payload = policy.model_dump(by_alias=True, exclude_computed_fields=True)
-        payload["report-args"] = [argument]
+        payload["report-args"] = (argument,)
 
         with FlextInfraTestRunner.nodes.raises(
             c.ValidationError,

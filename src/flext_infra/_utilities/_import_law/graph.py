@@ -10,7 +10,8 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
+from functools import partial
 from pathlib import Path
 from typing import ClassVar
 from weakref import WeakKeyDictionary
@@ -72,20 +73,47 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                 context names that module.
 
         """
-        raw: MutableMapping[str, set[str]] = {}
-        modules: MutableMapping[Path, str] = {}
-        aliases: MutableMapping[str, str] = {}
         cls.codemod_progress("import graph start")
+        edges, modules = cls.requested_import_graph(project, resources=resources)
+        graph: MutableMapping[str, frozenset[str]] = {}
         due = 0.0
+        for path, name in modules.items():
+            due = cls.codemod_progress(
+                f"import graph modules={len(graph)} file={path}",
+                due,
+            )
+            graph[name] = edges[name]
+        cls.codemod_progress(f"import graph finish modules={len(modules)}")
+        return graph, modules
+
+    @classmethod
+    def requested_import_graph(
+        cls,
+        project: p.Infra.RopeProject,
+        *,
+        resources: Sequence[t.Infra.RopeFile] | None = None,
+    ) -> tuple[Mapping[str, frozenset[str]], Mapping[Path, str]]:
+        """Name every module and read the imports of the requested ones only.
+
+        The mapping holds the edges ``snapshot_import_graph`` reads; following
+        them from one module reads that module's dependencies and no others.
+
+        Returns:
+            The runtime import graph, read per requested module, and the module
+            name of each file.
+
+        Raises:
+            e.OperationError: If rope could not name one importable module; its
+                context names that module.
+
+        """
+        inventory: MutableMapping[str, list[t.Infra.RopeFile]] = {}
+        modules: MutableMapping[Path, str] = {}
         for resource in (
             FlextInfraUtilitiesRopeCore.python_resources(project)
             if resources is None
             else resources
         ):
-            due = cls.codemod_progress(
-                f"import graph modules={len(modules)} file={resource.path}",
-                due,
-            )
             path = Path(resource.real_path).resolve()
             root = Path(project.root.real_path)
             pymodule = (
@@ -113,29 +141,97 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                     msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
                 )
             modules[path] = name
-            facts = cls._module_import_facts(project, resource, name)
-            raw[name] = set(facts.imports)
-            aliases.update({
-                f"{name}.{export}": provider
-                for export, provider in facts.aliases.items()
-            })
-        known = frozenset(raw)
-        cls.codemod_progress(f"import graph finish modules={len(modules)}")
-        graph = {
-            name: frozenset(
-                target
-                for imported in targets
-                if (
-                    target := cls._import_law_known_prefix(
-                        aliases.get(imported, imported), known
+            inventory.setdefault(name, []).append(resource)
+        return (
+            cls._RequestedImports(
+                inventory,
+                partial(cls._module_import_facts, project),
+                cls._import_law_known_prefix,
+            ),
+            modules,
+        )
+
+    class _RequestedImports(Mapping[str, frozenset[str]]):
+        """Resolve each module's runtime edges once, when they are requested."""
+
+        def __init__(
+            self,
+            inventory: Mapping[str, Sequence[t.Infra.RopeFile]],
+            read: Callable[[t.Infra.RopeFile, str], p.Infra.ImportGraphModuleFacts],
+            known_prefix: Callable[[str, frozenset[str]], str | None],
+        ) -> None:
+            """Bind the named files and the owners that read and resolve them."""
+            self._inventory = inventory
+            self._read = read
+            self._known_prefix = known_prefix
+            self._known = frozenset(inventory)
+            self._facts: MutableMapping[
+                str, tuple[p.Infra.ImportGraphModuleFacts, ...]
+            ] = {}
+            self._edges: MutableMapping[str, frozenset[str]] = {}
+
+        def __getitem__(self, name: str) -> frozenset[str]:
+            """Return the project modules one module imports at runtime."""
+            if name not in self._edges:
+                self._edges[name] = frozenset(
+                    target
+                    for imported in self._module_facts(name)[-1].imports
+                    if (
+                        target := self._known_prefix(
+                            self._provider(imported), self._known
+                        )
                     )
+                    is not None
+                    and target != name
                 )
-                is not None
-                and target != name
-            )
-            for name, targets in raw.items()
-        }
-        return graph, modules
+            return self._edges[name]
+
+        def __iter__(self) -> Iterator[str]:
+            """Iterate the module names without reading a source.
+
+            Returns:
+                The names in inventory order.
+
+            """
+            return iter(self._inventory)
+
+        def __len__(self) -> int:
+            """Count the named modules.
+
+            Returns:
+                The number of modules.
+
+            """
+            return len(self._inventory)
+
+        def _module_facts(
+            self, name: str
+        ) -> tuple[p.Infra.ImportGraphModuleFacts, ...]:
+            """Read every file that declares one module name, in inventory order.
+
+            Returns:
+                The facts of each file; the last one owns the module's imports.
+
+            """
+            if name not in self._facts:
+                self._facts[name] = tuple(
+                    self._read(resource, name) for resource in self._inventory[name]
+                )
+            return self._facts[name]
+
+        def _provider(self, imported: str) -> str:
+            """Follow one imported path through its owner's lazy exports.
+
+            Returns:
+                The provider module of a lazy export, or the path itself.
+
+            """
+            owner, _, export = imported.rpartition(".")
+            if owner in self._known:
+                for facts in reversed(self._module_facts(owner)):
+                    if export in facts.aliases:
+                        return facts.aliases[export]
+            return imported
 
     @classmethod
     def _module_import_facts(

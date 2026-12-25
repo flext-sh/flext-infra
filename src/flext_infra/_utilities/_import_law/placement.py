@@ -377,7 +377,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         for guard in state.tree.body:
             if not (
                 isinstance(guard, ast.If)
-                and cls._import_law_is_type_checking_test(guard.test)
+                and cls.import_law_is_type_checking_test(guard.test)
             ):
                 continue
             guard_plan = cls._import_law_promote_guard_body(state, lines, guard)
@@ -857,7 +857,7 @@ class FlextInfraUtilitiesImportLawPlacement(
             for path in sources
         }
         routes = {
-            module: cls._lazy_export_routes(module, path, sources[path])
+            module: cls.lazy_export_routes(module, path, sources[path])
             for path, module in modules.items()
             if path.name == c.Infra.INIT_PY
         }
@@ -1136,7 +1136,7 @@ class FlextInfraUtilitiesImportLawPlacement(
                 node
                 for node in state.tree.body
                 if isinstance(node, ast.If)
-                and cls._import_law_is_type_checking_test(node.test)
+                and cls.import_law_is_type_checking_test(node.test)
             ),
             None,
         )
@@ -1179,7 +1179,7 @@ class FlextInfraUtilitiesImportLawPlacement(
             if docstring or isinstance(node, c.Infra.AST_IMPORT_TYPES):
                 end = cls._import_law_end_line(node)
                 continue
-            if isinstance(node, ast.If) and cls._import_law_is_type_checking_test(
+            if isinstance(node, ast.If) and cls.import_law_is_type_checking_test(
                 node.test
             ):
                 continue

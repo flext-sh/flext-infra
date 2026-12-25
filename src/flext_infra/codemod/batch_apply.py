@@ -219,7 +219,20 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         )
         if census.total_violations:
             return r[t.Cli.ResultValue].fail(
-                f"mod: constants census retains {census.total_violations} violation(s)"
+                "\n".join((
+                    (
+                        f"mod: constants census retains {census.total_violations}"
+                        " violation(s)"
+                    ),
+                    *(
+                        (
+                            f"{found.file_path}:{found.line}: {found.kind}: "
+                            f"{found.description}"
+                        )
+                        for project in census.projects
+                        for found in project.violations
+                    ),
+                ))
             )
         return result
 

@@ -15,7 +15,6 @@ from pathlib import Path
 
 from flext_infra import c, m, p, r, t, u
 from flext_infra.codegen._layout import FlextInfraCodegenLayoutPlan
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraCodegenLayoutGitignore:
@@ -32,11 +31,11 @@ class FlextInfraCodegenLayoutGitignore:
             The resulting ``p.Result[t.Infra.LayoutStatus]``.
 
         """
-        project_dir = FlextInfraWorkspaceDetector.resolve_repository_root(
+        project_dir = u.Infra.resolve_repository_root(
             project_dir,
         ).unwrap()
         inputs = u.Infra.load_codegen_inputs(project_dir).unwrap()
-        workspace = FlextInfraWorkspaceDetector.load_workspace_spec(
+        workspace = u.Infra.load_workspace_spec(
             project_dir,
             inputs=inputs,
         ).unwrap()
@@ -128,7 +127,7 @@ class FlextInfraCodegenLayoutGitignore:
             The resulting ``p.Result[c.Infra.MakeProfile | None]``.
 
         """
-        target = FlextInfraWorkspaceDetector.conform_target(
+        target = u.Infra.conform_target(
             project_dir,
             workspace,
             inputs=inputs,
