@@ -632,7 +632,8 @@ class FlextInfraUtilitiesImportLawPlacement(
         the same (``read_elsewhere``); importing it only to call it does not.
         A class's type-parameter bounds and defaults are read by the generic
         machinery that builds it. Not covered: an instance handed on as a
-        value (``register(Box())``) does not keep the import.
+        value (``register(Box())``) does not keep the import, so a reader that
+        evaluates that method's annotations fails at runtime.
 
         Returns:
             Whether an annotation naming ``bound`` can be evaluated at runtime.
@@ -647,15 +648,34 @@ class FlextInfraUtilitiesImportLawPlacement(
             return False
         if not holders.isdisjoint(read_elsewhere):
             return True
-        called = {
-            id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)
-        }
-        return any(
-            isinstance(node, ast.Name | ast.Attribute)
+        return not holders.isdisjoint(cls._import_law_value_reads(tree))
+
+    @staticmethod
+    def _import_law_value_reads(tree: ast.Module) -> frozenset[str]:
+        """Name what one module reads as a value, attributes included.
+
+        A call target is not a value: calling a function evaluates none of its
+        annotations. Neither is a class base: subclassing evaluates none of the
+        base's method annotations.
+
+        Returns:
+            The names and attribute names read as values.
+
+        """
+        nodes = tuple(ast.walk(tree))
+        excluded = {id(node.func) for node in nodes if isinstance(node, ast.Call)}
+        excluded.update(
+            id(base)
+            for node in nodes
+            if isinstance(node, ast.ClassDef)
+            for base in node.bases
+        )
+        return frozenset(
+            node.id if isinstance(node, ast.Name) else node.attr
+            for node in nodes
+            if isinstance(node, ast.Name | ast.Attribute)
             and isinstance(node.ctx, ast.Load)
-            and id(node) not in called
-            and (node.id if isinstance(node, ast.Name) else node.attr) in holders
-            for node in ast.walk(tree)
+            and id(node) not in excluded
         )
 
     @staticmethod
@@ -775,25 +795,25 @@ class FlextInfraUtilitiesImportLawPlacement(
         view = (root, frozenset((path, hash(text)) for path, text in sources.items()))
         if (known := cls._read_through_index.get(view)) is not None:
             return known
-        index: MutableMapping[str, set[str]] = {}
-        for path, text in sources.items():
-            module = FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+        modules = {
+            path: FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
                 path, project_root=root, source_project=project
             )
+            for path in sources
+        }
+        routes = {
+            module: cls._lazy_export_routes(module, path, sources[path])
+            for path, module in modules.items()
+            if path.name == c.Infra.INIT_PY
+        }
+        index: MutableMapping[str, set[str]] = {}
+        for path, text in sources.items():
+            module = modules[path]
             package = (
                 module if path.name == c.Infra.INIT_PY else module.rpartition(".")[0]
             )
             tree = ast.parse(text)
-            called = {
-                id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)
-            }
-            values = {
-                node.id
-                for node in ast.walk(tree)
-                if isinstance(node, ast.Name)
-                and isinstance(node.ctx, ast.Load)
-                and id(node) not in called
-            }
+            values = cls._import_law_value_reads(tree)
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
@@ -801,7 +821,10 @@ class FlextInfraUtilitiesImportLawPlacement(
                 elif isinstance(node, ast.ImportFrom):
                     base = cls._import_law_resolved_base(node, package)
                     for alias in node.names:
-                        names = index.setdefault(base, set())
+                        # A package publishing the name lazily reads it from
+                        # the module that defines it.
+                        owner = routes.get(base, {}).get(alias.name, base)
+                        names = index.setdefault(owner, set())
                         names.add(alias.name)
                         if (alias.asname or alias.name) in values:
                             names.add(f"{cls._READ_AS_VALUE}{alias.name}")

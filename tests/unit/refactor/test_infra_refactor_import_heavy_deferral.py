@@ -311,3 +311,45 @@ class TestsFlextInfraRefactorImportHeavyDeferral(
             project, module, f"{cls.FUTURE}{cls.HEAVY}\n\n{cls.SIGNATURE}"
         )
         tm.ok(cls._deferred(normalized, cls.HEAVY.strip()))
+
+    BOX = "class Box:\n    def run(self, value: Thing) -> None:\n        return None\n"
+
+    ADAPT = (
+        "from pydantic import TypeAdapter\n\n"
+        "from demo_pkg._utilities import {name}\n\n"
+        "ADAPTER = TypeAdapter({read})\n"
+    )
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("reader", "outcome"),
+        [
+            (ADAPT.format(name="run", read="run"), "kept"),
+            (ADAPT.format(name="Box", read="Box.run"), "kept"),
+            (
+                (
+                    "from demo_pkg._utilities import Box\n\n\n"
+                    "class Child(Box):\n    pass\n"
+                ),
+                "moved",
+            ),
+            ("from demo_pkg._utilities import run\n\nrun(1)\n", "moved"),
+        ],
+        ids=["function-value", "method-value", "subclass", "call"],
+    )
+    def test_reader_through_the_lazy_package_is_resolved(
+        cls, tmp_path: Path, reader: str, outcome: str
+    ) -> None:
+        """A name read through the package's lazy ``__init__`` is the module's."""
+        project, module = cls._workspace(tmp_path)
+        cls._lazy_init(
+            module.parent, {"DemoHelper": ".helper", "run": ".worker", "Box": ".worker"}
+        )
+        (module.parent.parent / "services" / "reader.py").write_text(
+            reader, encoding=c.DEFAULT_ENCODING
+        )
+        normalized = cls._placed(
+            project, module, f"{cls.FUTURE}{cls.HEAVY}\n\n{cls.SIGNATURE}\n\n{cls.BOX}"
+        )
+        tm.that(cls._deferred(normalized, cls.HEAVY.strip()), eq=outcome == "moved")
