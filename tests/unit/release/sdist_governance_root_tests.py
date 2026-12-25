@@ -10,22 +10,21 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import flext_infra
-from tests import c, tm
+from tests import FlextInfraTestRunner, c, tm
 
 
 class TestsFlextInfraReleaseSdistGovernanceRoot:
     """Behavior contract for the public sdist root-file boundary."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_governance_agent_manifest_is_admitted_at_the_sdist_root() -> None:
         """The deployed-agents governance manifest is public root content."""
         # ``has`` takes one item; a set argument is matched as one element.
         tm.that(c.Infra.RELEASE_SDIST_ROOT_FILES, has="agents.md")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_boundary_still_refuses_operational_roots() -> None:
         """The root-file set admits no directories, only named files."""
         tm.that(

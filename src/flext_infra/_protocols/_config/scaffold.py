@@ -185,36 +185,6 @@ class FlextInfraProtocolsConfigScaffold:
             ...
 
     @runtime_checkable
-    class ScaffoldDependencyProfileSpec(
-        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def upstream(self) -> t.NonEmptyStr:
-            """Supported upstream facade package."""
-            ...
-
-        @property
-        def project(self) -> t.NonEmptyStr | None:
-            """Structural member projected from the owning model.
-
-            Distribution receiving additional requirements; unset selects the shared
-            upstream profile.
-            """
-            ...
-
-        @property
-        def runtime(self) -> tuple[t.NonEmptyStr, ...]:
-            """Runtime requirements."""
-            ...
-
-        @property
-        def codegen(self) -> tuple[t.NonEmptyStr, ...]:
-            """Code-generation requirements."""
-            ...
-
-    @runtime_checkable
     class ScaffoldSpec(FlextInfraProtocolsConfigContract.ConfigContract, Protocol):
         """Structural data contract projected from the owning model."""
 

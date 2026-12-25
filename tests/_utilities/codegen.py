@@ -10,11 +10,23 @@ import os
 import sys
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
+from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
 
-from flext_infra import codegen, r, u, workspace
-from tests import c, config, m, p, t, tm
+from flext_infra import r, u
+from tests import (
+    FlextInfra,
+    FlextInfraCodegenLazyInit,
+    FlextInfraRopeWorkspace,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+)
 from tests._utilities import (
     TestsFlextInfraUtilitiesConform,
     TestsFlextInfraUtilitiesGit,
@@ -140,9 +152,7 @@ class TestsFlextInfraUtilitiesCodegen(
         """
         inputs = tm.ok(u.Infra.load_codegen_inputs(root))
         declared = tm.ok(
-            workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
-                root, inputs=inputs
-            ),
+            FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs),
         )
         metadata = tm.ok(u.Infra.read_project_metadata_result(root))
         project = declared.project
@@ -222,11 +232,39 @@ class TestsFlextInfraUtilitiesCodegen(
         """
         with (
             u.Infra.facade_source_project(repository_root) as (project, _),
-            workspace.FlextInfraRopeWorkspace.open_workspace(
+            FlextInfraRopeWorkspace.open_workspace(
                 repository_root, source_project=project
             ) as rope_workspace,
         ):
             yield rope_workspace
+
+    @staticmethod
+    def checked_rope_workspaces(
+        repository_root: Path,
+    ) -> Callable[[Path, Path | None], p.Infra.RopeWorkspaceDsl]:
+        """Return a workspace factory whose envelope gate can run.
+
+        A fixture environment carries no checker, so the gate runs on the
+        suite's own runtime and keeps its reports in ``repository_root``.
+
+        Returns:
+            The factory a gated semantic apply receives.
+
+        """
+
+        def open_checked(
+            view: Path, structural_root: Path | None = None
+        ) -> p.Infra.RopeWorkspaceDsl:
+            workspace = FlextInfra().rope_workspace(view, structural_root)
+            workspace.model_envelope_checker = partial(
+                FlextInfra.model_envelope_diagnostics,
+                view,
+                runtime_root=Path(sys.prefix).parent,
+                storage_root=repository_root,
+            )
+            return workspace
+
+        return open_checked
 
     @staticmethod
     def create_lazy_init_workspace(
@@ -389,7 +427,7 @@ class TestsFlextInfraUtilitiesCodegen(
             The resulting ``int``.
 
         """
-        service = codegen.FlextInfraCodegenLazyInit(repository_root=repository_root)
+        service = FlextInfraCodegenLazyInit(repository_root=repository_root)
         planned = service.plan_files()
         changed = tuple(
             plan
@@ -447,7 +485,7 @@ class TestsFlextInfraUtilitiesCodegen(
 
     @staticmethod
     def materialize_lazy_init(
-        service: codegen.FlextInfraCodegenLazyInit,
+        service: FlextInfraCodegenLazyInit,
     ) -> p.Result[bool]:
         """Publish one service plan through canonical guarded file primitives.
 
@@ -522,21 +560,19 @@ class TestsFlextInfraUtilitiesCodegen(
         repository_root: Path,
         *,
         facts: dict[str, tuple[m.Infra.CodegenFilePlan, ...]] | None = None,
-    ) -> codegen.FlextInfraCodegenLazyInit:
+    ) -> FlextInfraCodegenLazyInit:
         """Provide the typed test helper `create_lazy_init_service`.
 
         Returns:
             The resulting ``FlextInfraCodegenLazyInit``.
 
         """
-        return codegen.FlextInfraCodegenLazyInit(
-            repository_root=repository_root, facts=facts
-        )
+        return FlextInfraCodegenLazyInit(repository_root=repository_root, facts=facts)
 
     @staticmethod
     def lazy_init_scenario(
         tmp_path: Path,
-    ) -> tuple[Path, Path, Path, codegen.FlextInfraCodegenLazyInit]:
+    ) -> tuple[Path, Path, Path, FlextInfraCodegenLazyInit]:
         """Create the workspace, write its namespace module, build the service.
 
         Returns:
@@ -592,7 +628,7 @@ class TestsFlextInfraUtilitiesCodegen(
                 planned = {
                     plan.path
                     for plan in tm.ok(
-                        codegen.FlextInfraCodegenLazyInit(
+                        FlextInfraCodegenLazyInit(
                             repository_root=repository_root
                         ).plan_files(source_project=source_project)
                     )

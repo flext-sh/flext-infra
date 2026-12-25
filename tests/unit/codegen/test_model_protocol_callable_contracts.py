@@ -11,11 +11,9 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import ModuleType
 
-import flext_infra
-from flext_infra import config
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsModelProtocolCallableContracts:
@@ -54,8 +52,8 @@ class TestsModelProtocolCallableContracts:
         return root, package
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "base", "expectation"),
         [
             (
@@ -136,7 +134,7 @@ class TestsModelProtocolCallableContracts:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_decorated_model_behavior_is_not_projected_as_a_protocol_member(
         tmp_path: Path,
     ) -> None:
@@ -171,8 +169,8 @@ class TestsModelProtocolCallableContracts:
 
         generated = projected[(package / "_protocols" / "payload.py").relative_to(root)]
         tm.ok("@runtime_checkable" in generated)
-        tm.ok("@property\n        def normal_name(self) -> str: ..." in generated)
-        tm.ok("@property\n        def annotated_name(self) -> str: ..." in generated)
+        tm.ok("@property\n        def normal_name(self) -> str:\n" in generated)
+        tm.ok("@property\n        def annotated_name(self) -> str:\n" in generated)
         for name in ("normalize_name", "require_name"):
             tm.fail(name in generated)
         tm.fail("require_release_commands" in generated)
@@ -180,7 +178,7 @@ class TestsModelProtocolCallableContracts:
         ast.parse(generated, filename="generated-payload.py")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_cached_property_member_keeps_its_source_descriptor(
         tmp_path: Path,
     ) -> None:
@@ -204,12 +202,12 @@ class TestsModelProtocolCallableContracts:
 
         generated = projected[(package / "_protocols" / "payload.py").relative_to(root)]
         tm.ok("from functools import cached_property" in generated)
-        tm.ok("@cached_property\n        def artifact(self) -> str: ..." in generated)
+        tm.ok("@cached_property\n        def artifact(self) -> str:\n" in generated)
         tm.fail("@property\n        def artifact(self)" in generated)
         ast.parse(generated, filename="generated-payload.py")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_quoted_root_model_reference_projects_sibling_protocol(
         tmp_path: Path,
     ) -> None:
@@ -238,7 +236,7 @@ class TestsModelProtocolCallableContracts:
         ast.parse(generated, filename="generated-payload.py")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_sole_upstream_letter_must_expose_every_reference(
         tmp_path: Path,
     ) -> None:
@@ -277,16 +275,16 @@ class TestsModelProtocolCallableContracts:
 
         with (
             u.Infra.facade_source_project(root) as binding,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match="no unique upstream package exposing"
+            FlextInfraTestRunner.nodes.raises(
+                ValueError, match=r"no family class: p\.AbsentUpstreamContract"
             ),
         ):
             u.Infra.protocol_model_sources_from_source(root, binding[0])
         tm.that({path: path.read_bytes() for path in before}, eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("frozen", "typed_config"), [(False, True), (True, True), (True, False)]
     )
     def test_authored_methods_and_copy_port_preserve_native_behavior(
@@ -296,7 +294,7 @@ class TestsModelProtocolCallableContracts:
         frozen: bool,
         typed_config: bool,
     ) -> None:
-        """Fields, decorators, async methods and RootModel copy remain truthful."""
+        """Instance members and RootModel copy remain truthful; helpers stay out."""
         config_type = ": ClassVar[ConfigDict]" if typed_config else ""
         root, package = TestsModelProtocolCallableContracts._model_workspace(
             tmp_path,
@@ -354,9 +352,12 @@ class TestsModelProtocolCallableContracts:
             "tm.ok(isinstance(value, p.Entity))\n"
             "tm.ok(issubclass(p.Entity, FlextProtocols.BaseModel))\n"
             "tm.that(value.nome(), eq='O.T')\n"
-            "for name in ('nome', 'format', 'ordinal', 'label', 'text'):\n"
+            "for name in ('nome', 'format', 'text'):\n"
             "    tm.that(signature(getattr(p.Entity, name)), eq=signature(geta"
             "ttr(m.Entity, name)))\n"
+            "for name in ('ordinal', 'label'):\n"
+            "    tm.fail(hasattr(p.Entity, name))\n"
+            "tm.that((m.Entity.ordinal(1), m.Entity.label('a')), eq=(2, 'A'))\n"
             "tm.ok(iscoroutinefunction(p.Entity.text))\n"
             "tm.that(asyncio.run(value.text('actual')), eq='actual')\n"
             "tm.ok(get_type_hints(p.Entity.model_copy)['return'] is Self)\n"
@@ -367,13 +368,13 @@ class TestsModelProtocolCallableContracts:
             "names = m.Names(('first', 'second'))\n"
             "tm.ok(isinstance(names, p.Names))\n"
             "tm.that(names.model_copy().join('|'), eq='first|second')\n"
-            "tm.ok(isinstance(vars(p.Entity).get('owner'), property))\n"
+            f"tm.that(isinstance(vars(p.Entity).get('owner'), property), eq={frozen})\n"
             "tm.ok(isinstance(vars(p.Entity)['dotted'], property))\n",
             cwd=root,
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_infra_source_protocol_uses_cli_base_without_core_facade_name(
         tmp_path: Path,
     ) -> None:
@@ -424,7 +425,7 @@ class TestsModelProtocolCallableContracts:
         tm.that("Request" in vars(holder), eq=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_authored_protocol_keeps_runtime_base_import_outside_type_checking(
         tmp_path: Path,
     ) -> None:
@@ -442,7 +443,10 @@ class TestsModelProtocolCallableContracts:
             ),
             package / "protocols.py": (
                 "from flext_cli import FlextCliProtocols\n"
-                "class FlextInfraProtocols(FlextCliProtocols): pass\n"
+                f"from {package.name}._protocols.payload "
+                "import FlextInfraProtocolsPayload\n"
+                "class FlextInfraProtocols(FlextCliProtocols):\n"
+                "    class Infra(FlextInfraProtocolsPayload): pass\n"
                 "p = FlextInfraProtocols\n"
             ),
             package / "_models/payload.py": (
@@ -481,15 +485,10 @@ class TestsModelProtocolCallableContracts:
         tm.that("Request" in vars(holder), eq=True)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "failure", "message"),
         [
-            (
-                "        @staticmethod\n        def method(self) -> int: return 1\n",
-                TypeError,
-                "parameter has no annotation",
-            ),
             (
                 "        def method(self, value) -> int: return value\n",
                 TypeError,
@@ -525,13 +524,13 @@ class TestsModelProtocolCallableContracts:
         before = {path: path.read_bytes() for path in package.rglob("*.py")}
         with (
             u.Infra.facade_source_project(root) as binding,
-            flext_infra.FlextInfraTestRunner.nodes.raises(failure, match=message),
+            FlextInfraTestRunner.nodes.raises(failure, match=message),
         ):
             u.Infra.protocol_model_sources_from_source(root, binding[0])
         tm.that({path: path.read_bytes() for path in before}, eq=before)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_local_copy_override_retains_its_actual_signature(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -570,7 +569,7 @@ class TestsModelProtocolCallableContracts:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_model_contracts_have_authenticated_sibling_owners(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -611,11 +610,11 @@ class TestsModelProtocolCallableContracts:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_schema_preserves_mutable_structural_field_capabilities(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
-        """Native schemas preserve mutable field and container capabilities."""
+        """Model-typed fields are read structurally and stay mutable on the model."""
         root, package = cls._model_workspace(
             tmp_path,
             "from __future__ import annotations\n"
@@ -640,10 +639,12 @@ class TestsModelProtocolCallableContracts:
         # The reference and the declaration agree on the sibling contract.
         tm.ok("\n    class EnvelopePage(" in generated)
         tm.fail("\n        class Page(" in generated)
-        tm.ok("child: p.EnvelopePage" in generated)
-        tm.ok("pages: dict[str, p.EnvelopePage]" in generated)
-        tm.fail("def child(" in generated)
-        tm.fail("def pages(" in generated)
+        # A writable attribute is invariant, so a model-typed field is a reader.
+        tm.ok("def child(self) -> ProtocolsPayload.EnvelopePage:" in generated)
+        tm.ok(
+            "def pages(self) -> Mapping[str, ProtocolsPayload.EnvelopePage]:"
+            in generated
+        )
         native_consumer(
             f"sys.path.insert(0, {str(package.parent)!r})\n"
             f"from {package.name}.models import m\n"
@@ -665,7 +666,7 @@ class TestsModelProtocolCallableContracts:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_qualified_owner_collision_is_explicit(cls, tmp_path: Path) -> None:
         """Two distinct declarations cannot acquire the same projected identity."""
         root, package = cls._model_workspace(
@@ -681,7 +682,7 @@ class TestsModelProtocolCallableContracts:
         before = {path: path.read_bytes() for path in package.rglob("*.py")}
         with (
             u.Infra.facade_source_project(root) as binding,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 ValueError, match="competing generated Protocol route"
             ),
         ):
@@ -689,8 +690,8 @@ class TestsModelProtocolCallableContracts:
         tm.that({path: path.read_bytes() for path in before}, eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("language", "model_text"),
         [
             ("en", "Source-derived structural"),

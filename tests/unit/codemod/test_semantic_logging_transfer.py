@@ -6,28 +6,38 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
 
-import flext_infra
-from flext_infra import infra
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, m, r, t, tm, u
+from tests import (
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    r,
+    t,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
+
+    from tests import p
 
 
 class TestsFlextInfraSemanticLoggingTransfer:
     """Native receivers, old owners and generated exports cut over together."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "case",
         [
             "complete",
@@ -56,6 +66,7 @@ class TestsFlextInfraSemanticLoggingTransfer:
                 tmp_path, case
             )
         )
+        tm.ok(u.Tests.provision_python_project_environment(root))
         legacy = package / "services" / "logging_integration.py"
         original = {
             path: path.read_bytes()
@@ -68,11 +79,17 @@ class TestsFlextInfraSemanticLoggingTransfer:
             )
         }
         if case == "source-drift":
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match=r"source|directory|identity"
-            ):
-                TestsFlextInfraSemanticLoggingTransfer._plan_logging_source_drift(
-                    root, legacy, original[legacy]
+            original[legacy] += b"# concurrent edit\n"
+            with infra.rope_workspace(root) as workspace:
+                tm.fail(
+                    FlextInfraCodemodSemanticApply.apply(
+                        root,
+                        workspace,
+                        workspace_factory=TestsFlextInfraSemanticLoggingTransfer._drifting_workspaces(
+                            root, legacy, original[legacy]
+                        ),
+                    ),
+                    has=legacy.name,
                 )
         elif case != "complete":
             messages = {
@@ -86,21 +103,25 @@ class TestsFlextInfraSemanticLoggingTransfer:
                 "opaque": "unproven transferred receiver",
                 "call-carrier": "marker/dynamic",
                 "subscript-carrier": "marker/dynamic",
-                "shared-export-line": "shares a source line",
-                "chained-exports": "literal __all__",
-                "mixed-exports": "literal __all__|dynamic exports",
+                "shared-export-line": "unsupported module statements",
+                "chained-exports": "requires a single owned assignment target",
+                "mixed-exports": "invalid __all__",
             }
-            with (
-                infra.rope_workspace(root) as workspace,
-                flext_infra.FlextInfraTestRunner.nodes.raises(
-                    ValueError, match=messages[case]
-                ),
-            ):
-                FlextInfraCodemodSemanticApply.apply(
+            with infra.rope_workspace(root) as workspace:
+                apply = partial(
+                    FlextInfraCodemodSemanticApply.apply,
                     root,
                     workspace,
                     workspace_factory=infra.rope_workspace,
                 )
+                if case in {"shared-export-line", "chained-exports"}:
+                    # Class nesting plans first and refuses the module statement.
+                    tm.fail(apply(), has=messages[case])
+                else:
+                    with FlextInfraTestRunner.nodes.raises(
+                        ValueError, match=messages[case]
+                    ):
+                        apply()
         else:
             TestsFlextInfraSemanticLoggingTransfer._publish_logging_transfer(
                 root, package
@@ -133,11 +154,16 @@ class TestsFlextInfraSemanticLoggingTransfer:
         )
         facade = package / c.Infra.UTILITIES_PY
         facade.write_text(
+            '"""Utility facade.\n\n'
+            "Copyright (c) 2026 FLEXT Team. All rights reserved.\n"
+            'SPDX-License-Identifier: MIT\n"""\n\n'
+            "from __future__ import annotations\n\n\n"
             f"class {owner}Utilities:\n"
+            '    """Compose the utility domains."""\n\n'
             f"    class {domain}:\n"
-            "        pass\n"
-            f"u = {owner}Utilities\n"
-            f"__all__ = ['{owner}Utilities', 'u']\n",
+            '        """Own the project domain."""\n\n\n'
+            f"u = {owner}Utilities\n\n"
+            f'__all__ = ["{owner}Utilities", "u"]\n',
             encoding=c.DEFAULT_ENCODING,
         )
         u.Tests.commit_git_changes(root, "Declare logging transfer sources")
@@ -178,7 +204,7 @@ class TestsFlextInfraSemanticLoggingTransfer:
             )
             legacy.write_text(
                 legacy.read_text(encoding=c.DEFAULT_ENCODING).replace(
-                    f"__all__ = [{legacy_name!r}]\n", unsafe_exports
+                    f'__all__ = ["{legacy_name}"]\n', unsafe_exports
                 ),
                 encoding=c.DEFAULT_ENCODING,
             )
@@ -196,51 +222,69 @@ class TestsFlextInfraSemanticLoggingTransfer:
         consumer = package / "logging_consumer.py"
         for directory in (legacy.parent, provider.parent):
             directory.mkdir(parents=True, exist_ok=True)
+        header = (
+            "\n\nCopyright (c) 2026 FLEXT Team. All rights reserved.\n"
+            'SPDX-License-Identifier: MIT\n"""\n\n'
+            "from __future__ import annotations\n\n"
+        )
         legacy.write_text(
-            "from __future__ import annotations\n"
+            f'"""Legacy logging owner.{header}\n'
             f"class {legacy_name}:\n"
+            '    """Own the logging stage before its transfer."""\n\n'
             "    class ContextStage:\n"
+            '        """Return each event unchanged."""\n\n'
             "        def __call__(self, event: str) -> str:\n"
-            "            return event\n"
-            f"__all__ = [{legacy_name!r}]\n",
+            '            """Return the event."""\n'
+            "            return event\n\n\n"
+            f'__all__ = ["{legacy_name}"]\n',
             encoding=c.DEFAULT_ENCODING,
         )
         api.write_text(
-            "from __future__ import annotations\n"
-            f"from {namespace} import t\n"
-            f"from {namespace}.services.logging_integration import {legacy_name}\n"
+            f'"""Public API.{header}'
+            f"from {namespace}.services.logging_integration import {legacy_name}\n\n\n"
             f"class {owner}({legacy_name}):\n"
+            '    """Compose the legacy logging owner."""\n\n'
             "    @staticmethod\n"
             "    def compose_logging(value: str, *, enabled: bool = True) "
             "-> tuple[str, bool]:\n"
-            "        return value, enabled\n"
-            "    def unrelated(self) -> str:\n"
-            "        return 'other-domain'\n"
-            f"__all__ = [{owner!r}]\n",
+            '        """Return the configured pair."""\n'
+            "        return value, enabled\n\n"
+            "    @staticmethod\n"
+            "    def unrelated() -> str:\n"
+            '        """Return the value of another domain."""\n'
+            '        return "other-domain"\n\n\n'
+            f'__all__ = ["{owner}"]\n',
             encoding=c.DEFAULT_ENCODING,
         )
         default = "False" if case == "signature" else "True"
         provider.write_text(
-            "from __future__ import annotations\n"
-            f"from {namespace} import p, t\n"
+            f'"""Logging utilities.{header}'
+            "from typing import TYPE_CHECKING\n\n"
+            "if TYPE_CHECKING:\n"
+            "    from flext_core import p\n\n\n"
             f"class {utility_name}:\n"
+            '    """Own the logging stage after its transfer."""\n\n'
             "    class ContextStage:\n"
+            '        """Return each event unchanged for one context."""\n\n'
             "        def __init__(self, *, context: p.AttributeProbe) -> None:\n"
-            "            self._context = context\n"
+            '            """Keep the context."""\n'
+            "            self._context = context\n\n"
             "        def __call__(self, event: str) -> str:\n"
-            "            return event\n"
+            '            """Return the event."""\n'
+            "            return event\n\n"
             "    @staticmethod\n"
             f"    def compose_logging(value: str, *, enabled: bool = {default}) "
             "-> tuple[str, bool]:\n"
-            "        return value, enabled\n"
-            f"__all__ = [{utility_name!r}]\n",
+            '        """Return the configured pair."""\n'
+            "        return value, enabled\n\n\n"
+            f'__all__ = ["{utility_name}"]\n',
             encoding=c.DEFAULT_ENCODING,
         )
         suffix = {
             "complete": "",
-            "marker": "marker = hasattr(API, 'compose_logging')\n",
-            "dynamic": "selected = 'ContextStage'\nmarker = getattr(API, selected)\n",
-            "member-alias": "marker = API.ContextStage\n",
+            "marker": "marker = hasattr(Api, 'compose_logging')\n",
+            "dynamic": "selected = 'ContextStage'\nmarker = getattr(Api, selected)\n",
+            "member-alias": "marker = Api.ContextStage\n",
             "signature": "",
             "external": "",
             "unused-import": (
@@ -255,28 +299,33 @@ class TestsFlextInfraSemanticLoggingTransfer:
                 "def unknown_owner(candidate):\n    return candidate.ContextStage()\n"
             ),
             "source-drift": "",
-            "call-carrier": "marker = getattr(API(), 'ContextStage')\n",
-            "subscript-carrier": "marker = getattr((API,)[0], 'compose_logging')\n",
+            "call-carrier": "marker = getattr(Api(), 'ContextStage')\n",
+            "subscript-carrier": "marker = getattr((Api,)[0], 'compose_logging')\n",
             "shared-export-line": "",
             "chained-exports": "",
             "mixed-exports": "",
         }[case]
         consumer.write_text(
-            "from __future__ import annotations\n"
-            f"from {namespace}.api import {owner} as API\n"
-            f"from {namespace} import t, u\n"
+            f'"""Logging consumer.{header}'
+            f"from {namespace} import u\n"
+            f"from {namespace}.api import {owner} as Api\n\n\n"
             "class Unrelated:\n"
+            '    """Own a homonym of the transferred method."""\n\n'
             "    @staticmethod\n"
             "    def compose_logging(value: str) -> str:\n"
-            "        return value\n"
-            "instance = API()\n"
-            f"direct = u.{domain}.ContextStage(context=API())\n"
-            "configure = API.compose_logging\n"
+            '        """Return the value."""\n'
+            "        return value\n\n\n"
+            "instance = Api()\n"
+            f"direct = u.{domain}.ContextStage(context=Api())\n"
+            "configure = Api.compose_logging\n"
             "evidence: tuple[str, tuple[str, bool]] = (\n"
-            "    instance.ContextStage()('event'), configure('configured')\n"
-            ")\n"
-            "shadow = Unrelated.compose_logging('unrelated')\n"
-            "HELP = 'compose_logging and ContextStage are documentation'\n" + suffix,
+            '    instance.ContextStage()("event"),\n'
+            '    configure("configured"),\n'
+            ")\n\n\n"
+            "def shadow() -> str:\n"
+            '    """Return the homonym result."""\n'
+            '    return Unrelated.compose_logging("unrelated")\n\n\n'
+            'HELP = "compose_logging and ContextStage are documentation"\n' + suffix,
             encoding=c.DEFAULT_ENCODING,
         )
 
@@ -329,29 +378,24 @@ class TestsFlextInfraSemanticLoggingTransfer:
         tm.ok(u.Cli.yaml_dump(recipe, rules.model_dump(mode="json")))
 
     @staticmethod
-    def _plan_logging_source_drift(
-        root: Path,
-        legacy: Path,
-        original: bytes,
-    ) -> None:
-        """Replace an authenticated source inode without changing its bytes."""
-        with (
-            u.Infra.facade_source_project(root) as (project, _sources),
-            FlextInfraRopeWorkspace.open_workspace(
-                root, source_project=project
-            ) as workspace,
-        ):
-            inventory = FlextInfraCodemodSemanticApply.source_inventory(
-                root, source_project=project
-            )
-            tm.ok(
-                FlextInfraCodemodSemanticApply.plan_semantic_edits(
-                    root, workspace, inventory
-                )
-            )
-            replacement = legacy.with_suffix(".replacement")
-            replacement.write_bytes(original)
-            replacement.replace(legacy)
+    def _drifting_workspaces(
+        root: Path, legacy: Path, drifted: bytes
+    ) -> Callable[[Path, Path | None], p.Infra.RopeWorkspaceDsl]:
+        """Return a validator factory that rewrites a planned source meanwhile.
+
+        Returns:
+            The factory whose first staged validation races the live source.
+
+        """
+        checked = u.Tests.checked_rope_workspaces(root)
+
+        def open_drifting(
+            view: Path, structural_root: Path | None = None
+        ) -> p.Infra.RopeWorkspaceDsl:
+            legacy.write_bytes(drifted)
+            return checked(view, structural_root)
+
+        return open_drifting
 
     @staticmethod
     def _publish_logging_transfer(
@@ -367,7 +411,6 @@ class TestsFlextInfraSemanticLoggingTransfer:
         layout = tm.not_none(u.Infra.layout(root))
         namespace, owner = layout.package_name, layout.class_stem
         legacy_name = f"{owner}Logging"
-        tm.ok(u.Tests.provision_python_project_environment(root))
         with infra.rope_workspace(root) as workspace:
             inventory = FlextInfraCodemodSemanticApply.source_inventory(
                 root, source_project=workspace.rope_project
@@ -379,23 +422,22 @@ class TestsFlextInfraSemanticLoggingTransfer:
                     sources=inventory,
                 )
             )
-            carrier = next(edit for edit in transferred if edit.file_path == provider)
-            tm.that(carrier.original_source, eq=carrier.updated_source)
+            tm.that({edit.file_path for edit in transferred}, lacks=provider)
             composed = tm.ok(
                 FlextInfraCodemodSemanticApply.plan_semantic_edits(
                     root, workspace, inventory
                 )
             )
-            tm.ok(provider in {edit.file_path for edit in composed})
+            tm.that({edit.file_path for edit in composed}, has=[api, consumer])
             tm.that(
-                api in {edit.file_path for edit in composed if edit.retire_file},
-                eq=False,
+                {edit.file_path for edit in composed if edit.retire_file},
+                eq={legacy},
             )
             tm.ok(
                 FlextInfraCodemodSemanticApply.apply(
                     root,
                     workspace,
-                    workspace_factory=infra.rope_workspace,
+                    workspace_factory=u.Tests.checked_rope_workspaces(root),
                 )
             )
         tm.fail(legacy.exists())
@@ -418,7 +460,7 @@ class TestsFlextInfraSemanticLoggingTransfer:
                 FlextInfraCodemodSemanticApply.apply(
                     root,
                     workspace,
-                    workspace_factory=infra.rope_workspace,
+                    workspace_factory=u.Tests.checked_rope_workspaces(root),
                 )
             )
         tm.fail(changed_again)
@@ -433,8 +475,10 @@ class TestsFlextInfraSemanticLoggingTransfer:
         probe = root / "verify_logging_cutover.py"
         probe.write_text(
             f"from {namespace}.api import {owner} as API\n"
-            f"from {namespace}.logging_consumer import evidence, shadow\n"
-            "if evidence != ('event', ('configured', True)) or shadow != 'unrelated':\n"
+            f"from {namespace}.logging_consumer import Unrelated\n"
+            "if Unrelated.evidence != ('event', ('configured', True)):\n"
+            "    raise RuntimeError('logging consumer changed behavior')\n"
+            "if Unrelated.shadow() != 'unrelated':\n"
             "    raise RuntimeError('logging consumer changed behavior')\n"
             "if API().unrelated() != 'other-domain':\n"
             "    raise RuntimeError('an unrelated domain changed')\n"

@@ -8,10 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, tm, u
 
 
 class TestsFlextInfraCiIntegrationBranchTriggers:
@@ -30,7 +27,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
     def _branch_count(triggers: str, branch: str) -> int:
         return triggers.splitlines().count(f"      - {branch}")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_triggers_include_custom_workspace_integration_branch(self) -> None:
         """Test ci triggers include custom workspace integration branch."""
         custom_branch = "feature/v0-4-0-multitenant-weaviate"
@@ -46,7 +43,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         for baseline in self.baseline_branches:
             tm.that(self._branch_count(triggers, baseline), eq=1)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_triggers_deduplicate_integration_branch_against_baselines(self) -> None:
         """Test ci triggers deduplicate integration branch against baselines."""
         spec = u.Tests.Ci.workflow_spec(
@@ -60,7 +57,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         for branch in self.baseline_branches:
             tm.that(self._branch_count(triggers, branch), eq=1)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_runs_on_pull_request_only_never_on_push(self) -> None:
         """The integration push runs no CI; the PR carries the integration branches."""
         spec = u.Tests.Ci.workflow_spec(
@@ -78,7 +75,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         tm.that(branches, has=["develop", *self.baseline_branches])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_title_edits_revalidate_only_the_release_plan_workflow() -> None:
         """A PR title edit re-runs the release guard and never cancels CI."""
         ci_spec = u.Tests.Ci.workflow_spec(
@@ -122,8 +119,8 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "template_source",
         [
             entry.source
@@ -159,7 +156,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workflow_projection_uses_only_manifest_workflows() -> None:
         """Scoped recovery retains every non-workflow destination."""
         codegen = config.Infra.codegen
@@ -184,10 +181,8 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         tm.fail(contract.custom)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "profile", tuple(c.Infra.MakeProfile)
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("profile", tuple(c.Infra.MakeProfile))
     def test_ci_and_hook_share_the_check_and_test_workflow(
         profile: c.Infra.MakeProfile,
     ) -> None:
@@ -229,12 +224,18 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist=spec.dist,
                     make=codegen.make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
         # The hook passes no context token: the verb reads PREK_HOOK_STAGE.
         # MAKEFLAGS is preserved: it carries the capped -j the caller set
         # (a host runner runs the verb inside a CPU/memory-capped scope).
+        # The invoking checkout is read before the Git variables are unset.
+        hook_prelude = (
+            "unset $(git rev-parse --local-env-vars); "
+            'FLEXT_INVOKING_CHECKOUT="$invoking"'
+        )
         commit_steps = tuple(
             step for step in codegen.make.workflow if "pre_commit" in step.contexts
         )
@@ -249,10 +250,6 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
             hook.index(f"flext-pre-commit-{step.identity}") for step in commit_steps
         ]
         tm.that(positions, eq=sorted(positions))
-        hook_prelude = (
-            "unset $(git rev-parse --local-env-vars); "
-            'FLEXT_INVOKING_CHECKOUT="$invoking"'
-        )
         for step in commit_steps:
             tm.that(hook, has=f"{hook_prelude} {step.make_command}")
         tm.that(hook, lacks=['"$FLEXT"', ".venv/bin"])
@@ -262,10 +259,8 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
                 tm.that(line, lacks=["make pre-commit", "make fmt", "make fix"])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "profile", tuple(c.Infra.MakeProfile)
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("profile", tuple(c.Infra.MakeProfile))
     def test_ci_preserves_original_execution_receipts_on_every_outcome(
         profile: c.Infra.MakeProfile,
     ) -> None:
@@ -327,7 +322,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         tm.that(rendered, lacks=["continue-on-error"])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_tool_cache_is_keyed_by_lock_state_and_saved_on_miss() -> None:
         """One immutable entry per lock state, written only when the key missed.
 
@@ -387,8 +382,8 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "missing",
         sorted({
             step.verb
@@ -404,25 +399,23 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
             step.model_dump() for step in owner.workflow if step.verb != missing
         ]
         # The topology validator or the CI approval law owns each rejection.
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="workflow|CI requires"
         ):
             m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_typed_approval_cannot_disable_pre_commit() -> None:
         """Projection enablement is mandatory rather than a per-project option."""
         owner = config.Infra.codegen.make
         payload = owner.model_dump(exclude_computed_fields=True)
         payload["pre_commit"] = False
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="pre_commit"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="pre_commit"):
             m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_maintenance_checkout_retains_published_refs() -> None:
         """Native generation needs published refs without changing the admitted SHA."""
         spec = u.Tests.Ci.workflow_spec(

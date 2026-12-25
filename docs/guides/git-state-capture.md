@@ -1,6 +1,6 @@
 # Durable Git state capture
 
-<!-- Revision 2026-12-13.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-24.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -145,12 +145,30 @@ protocol branch
 declared integration branch and continues that branch when it already exists
 locally or on the remote.
 
+The lane and the release publication call GitHub only through REST (`gh api`), so they
+also work on a host where GitHub refuses GraphQL. The lane reads its open pull request
+before it creates a branch, a commit or a push. A missing, unauthenticated or refused
+`gh` therefore stops the verb with the native cause and leaves the checkout on its
+integration branch. That read proves authentication and reachability, not permission to
+write. When GitHub refuses the pull request itself, the verb fails with the native cause
+after the push. Grant the token write access to pull requests, return to the integration
+branch and run the verb again: it continues the same lane. `make release-publish`
+likewise creates its draft only after the release tag on `origin` and the asset upload
+host `uploads.github.com` have answered.
+
 Continuing the lane merges the base in with `git merge --no-ff`. A full generated
-projection is declared `-merge linguist-generated` in `.gitattributes`, so Git
-never combines two renderings of it and the lane's earlier rendering always
-conflicts with the base's (Git reports "Cannot merge binary files"). When every
-conflicted path carries both attributes, the merge concludes with the base's
-rendering and the producing step regenerates it from the merged sources.
+projection declares itself with the `@flext-generated: full` header, which opens its
+comment or JSON value; prose or a code fence that quotes the header declares nothing.
+A generated `__init__.py` declares itself with its `AUTO-GENERATED FILE` first line. A
+format without comments is listed in `.gitattributes` as `-merge linguist-generated`.
+When the base's version of every conflicted path is a regular file, executable or not,
+with one of these declarations, the merge concludes with the base's rendering.
+
+The producing step then regenerates what it owns. Propagation regenerates every
+projection from the merged sources. The release producer writes only the version stamp,
+the documentation bundle, `pyproject.toml` and the relock; every other projection stays
+as the base has it. Only the producer commits to a lane, so a change to a generation
+source goes to the integration branch, never to `release/next`.
 
 The release producer can also replay its root version stamp on `uv.lock`.
 Before changing any conflicted path, the publisher requires three regular

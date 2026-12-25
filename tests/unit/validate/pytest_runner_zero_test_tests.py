@@ -15,10 +15,7 @@ from threading import Event, Thread
 
 from typing_extensions import TypeForm
 
-import flext_infra
-from flext_infra import config
-from flext_infra.validate import FlextInfraPytestRunner
-from tests import c, m, tm, u
+from tests import FlextInfraPytestRunner, FlextInfraTestRunner, c, config, m, tm, u
 
 
 class TestsFlextInfraPytestRunnerZeroTest:
@@ -141,7 +138,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
             "termination_grace_seconds": policy.termination_grace_seconds,
         })
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_plural_module_form_still_owns_its_tests(
         self,
         tmp_path: Path,
@@ -163,7 +160,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         )
         outcome = tm.ok(self._runner(project_root, tmp_path).execute())
 
-        tm.that(outcome, eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value)
+        tm.that(outcome, eq=FlextInfraTestRunner.nodes.ExitCode.OK.value)
         summary = self._latest_summary(project_root / cache.reports_directory)
         plan = m.Infra.PytestSelectionPlan.model_validate_json(
             self._read(summary.parent / "selection-plan.json"),
@@ -171,7 +168,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         tm.fail(plan.owns_no_tests)
         tm.that(
             tm.ok(self._runner(project_root, tmp_path).execute()),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.OK.value,
         )
         summary = self._latest_summary(project_root / cache.reports_directory)
         accounting = m.Infra.TestmonRunAccounting.model_validate_json(
@@ -184,7 +181,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         tm.fail(accounting.owns_no_tests)
         tm.that(self._read(summary), has=["outcome=cache_hit\n", "exit=0\n"])
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_held_latest_pointer_lease_preserves_context_and_deadline(
         self,
         tmp_path: Path,
@@ -203,7 +200,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         lock = latest.with_name(f"{latest.name}.lock")
         with self._held_elsewhere(lock):
             before = lock.stat()
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 TimeoutError, match=re.escape(str(lock))
             ):
                 runner.execute()
@@ -228,7 +225,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
             )
         tm.fail(tm.not_none(runner.testmon_db).exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_empty_slow_scope_remains_red_with_accounting(
         self,
         tmp_path: Path,
@@ -243,14 +240,14 @@ class TestsFlextInfraPytestRunnerZeroTest:
         )
         tm.that(
             tm.ok(self._runner(project, tmp_path).execute()),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.OK.value,
         )
 
         outcome = tm.ok(self._runner(project, tmp_path, slow_phase=True).execute())
 
         tm.that(
             outcome,
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.NO_TESTS_COLLECTED.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.NO_TESTS_COLLECTED.value,
         )
         summary = self._latest_summary(project / cache.reports_directory)
         plan = m.Infra.PytestSelectionPlan.model_validate_json(
@@ -267,7 +264,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         tm.that(suite.raw_return_code, eq=outcome)
         tm.that(self._read(summary), has=["outcome=failed\n", f"exit={outcome}\n"])
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_incremental_run_publishes_receipt_for_zero_test_project(
         self,
         tmp_path: Path,
@@ -280,7 +277,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
 
         tm.that(
             outcome,
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.NO_TESTS_COLLECTED.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.NO_TESTS_COLLECTED.value,
         )
         cache = config.Infra.codegen.make.testmon_cache
         reports_root = project / cache.reports_directory
@@ -299,7 +296,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         )
         tm.ok(plan.owns_no_tests)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_full_run_keeps_native_status_for_zero_test_project(
         self,
         tmp_path: Path,
@@ -317,7 +314,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
 
         tm.that(
             outcome,
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.NO_TESTS_COLLECTED.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.NO_TESTS_COLLECTED.value,
         )
         cache = config.Infra.codegen.make.testmon_cache
         reports_root = project / cache.reports_directory
@@ -334,7 +331,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         )
         tm.that(
             suite.raw_return_code,
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.NO_TESTS_COLLECTED.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.NO_TESTS_COLLECTED.value,
         )
         for promoted in ("selection-plan.json", "run-accounting.json"):
             tm.fail((report_dir / promoted).exists())
@@ -342,7 +339,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         tm.that(summary, has=["phase=suite", f"exit={outcome}"])
         tm.that(summary, lacks="outcome=passed")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_slow_only_declared_file_executes_its_slow_items(
         self,
         tmp_path: Path,
@@ -366,7 +363,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
             self._runner(project, tmp_path, target_file=relative).execute(),
         )
 
-        tm.that(outcome, eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value)
+        tm.that(outcome, eq=FlextInfraTestRunner.nodes.ExitCode.OK.value)
         summary = self._latest_summary(project / cache.reports_directory)
         tm.that(self._read(summary), has=["outcome=executed\n", "executed=1\n"])
         plan = m.Infra.PytestSelectionPlan.model_validate_json(
@@ -375,7 +372,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         tm.fail(plan.owns_no_tests)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_conftest_import_failure_preserves_native_startup_status(
         cached_runner_project: Path,
     ) -> None:
@@ -395,9 +392,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
 
         status = tm.ok(runner.execute_full())
 
-        tm.that(
-            status, eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.USAGE_ERROR.value
-        )
+        tm.that(status, eq=FlextInfraTestRunner.nodes.ExitCode.USAGE_ERROR.value)
         (context_path,) = (cached_runner_project / runner.reports).glob(
             "*/run-context.json",
         )
@@ -450,7 +445,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         ):
             tm.fail((report_dir / absent_artifact).exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_target_file_collection_failure_stays_red(
         self,
         tmp_path: Path,
@@ -471,9 +466,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
 
         status = tm.ok(runner.execute())
 
-        tm.that(
-            status, eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value
-        )
+        tm.that(status, eq=FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value)
         summary = self._latest_summary(project / runner.reports)
         report_dir = summary.parent
         outcome = m.Cli.ProcessOutcome.model_validate_json(
@@ -508,7 +501,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         tm.fail((report_dir / "junit.xml").exists())
         tm.fail((report_dir / "run-accounting.json").exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_target_file_failure_stays_red(self, tmp_path: Path) -> None:
         """A declared file whose test fails still fails the phase."""
         project = self._zero_test_project(tmp_path)
@@ -525,7 +518,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
 
         tm.that(outcome, ne=0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_target_file_rerun_over_a_warm_cache_executes_again(
         self,
         tmp_path: Path,
@@ -547,9 +540,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
             outcome = tm.ok(
                 self._runner(project, tmp_path, target_file=relative).execute(),
             )
-            tm.that(
-                outcome, eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value
-            )
+            tm.that(outcome, eq=FlextInfraTestRunner.nodes.ExitCode.OK.value)
             summary = self._latest_summary(project / cache.reports_directory)
             accounting = m.Infra.TestmonRunAccounting.model_validate_json(
                 self._read(summary.parent / "run-accounting.json"),

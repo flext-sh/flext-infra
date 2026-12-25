@@ -290,34 +290,6 @@ class FlextInfraUtilitiesRopeStructure:
             if (terminal := item.split("[", maxsplit=1)[0].strip().rsplit(".", 1)[-1])
         }
 
-    @staticmethod
-    def binding_symbols_match(
-        expected: p.Infra.RopePyName | None,
-        actual: p.Infra.RopePyName | None,
-    ) -> bool:
-        """Compare the resolved expectation against the actual occurrence.
-
-        Returns:
-            Whether both sides resolve to the same symbol or facade alias.
-
-        """
-        if expected is None or actual is None:
-            return False
-        if (
-            isinstance(expected, p.Infra.RopeAssignedName)
-            and len(expected.assignments) > 1
-        ):
-            return False
-        if FlextInfraUtilitiesRopeRuntimeModules.same_name(expected, actual):
-            return True
-        # A facade alias is an assignment of the identical class, not a
-        # duplicate declaration. Scalar/unknown object inference is never proof.
-        owner = expected.get_object()
-        return (
-            FlextInfraUtilitiesRopeRuntime.abstract_class(owner)
-            and owner is actual.get_object()
-        )
-
     @classmethod
     def _binding_expression(cls, text: str) -> str | None:
         """Admit the dotted-name grammar before native lexical evaluation.
@@ -843,10 +815,29 @@ class FlextInfraUtilitiesRopeStructure:
                 assignment_lines,
             ):
                 continue
-            key = row.start_offset, occurrence.offset
+            # One import statement binds a name once, however often it spells it:
+            # ``from m import x, x as y`` repeats ``x`` only as a source name.
+            imported = row.category in {
+                c.Infra.StatementCategory.IMPORT,
+                c.Infra.StatementCategory.FROM_IMPORT,
+            }
+            key = row.start_offset, row.start_offset if imported else occurrence.offset
             if key not in seen:
                 seen.add(key)
                 declarations.append((row, occurrence.offset))
+        if (
+            expression.isidentifier()
+            and scope.get_kind() == c.Infra.RopeScopeKind.FUNCTION
+            and (local := scope.get_names().get(expression)) is not None
+            and local is not module.get_scope().get_names().get(expression)
+        ):
+            # A name the function binds itself never reads the module binding;
+            # ``global`` shares the module's own name and keeps both.
+            return [
+                declaration
+                for declaration in declarations
+                if declaration[0].enclosing_kind != c.Infra.RopeScopeKind.MODULE
+            ]
         return declarations
 
     @classmethod

@@ -280,26 +280,6 @@ class FlextInfraModelsCore:
             ),
         )
 
-    class PytestInvocation(m.Value):
-        """How one suite invocation runs: manifest coupling and mode."""
-
-        manifest_path: Path | None = m.Field(
-            default=None,
-            description="Collection manifest enforcing a nonempty selection",
-        )
-        serialize: bool = m.Field(
-            default=False,
-            description="Run serially without xdist workers",
-        )
-        whole_target: bool = m.Field(
-            default=False,
-            description="Selection covers the complete test target",
-        )
-        execution_mode: c.Infra.PytestExecutionMode = m.Field(
-            default=c.Infra.PytestExecutionMode.INCREMENTAL,
-            description="Canonical execution mode for this invocation",
-        )
-
     class PytestRunContext(m.Value):
         """Immutable execution identity shared by a phase's native receipts.
 
@@ -686,19 +666,6 @@ class FlextInfraModelsCore:
             MutableSequence[str],
             m.Field(description="Written report file paths"),
         ] = m.Field(default_factory=list)
-
-    class NamespaceValidateCommand(m.ContractModel):
-        """CLI payload for ``flext-infra validate namespace``.
-
-        Read-only rule-catalog scan of one repository root's namespace scope.
-        """
-
-        repository_root: Annotated[
-            Path,
-            m.Field(
-                description="Repository root whose namespace contract is validated",
-            ),
-        ]
 
 
 __all__: list[str] = ["FlextInfraModelsCore"]

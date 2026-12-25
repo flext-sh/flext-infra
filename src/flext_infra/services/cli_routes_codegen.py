@@ -249,7 +249,7 @@ class FlextInfraCodegenRoutes:
             ),
             (
                 "cooldown-admission",
-                "Lower upg-owned bounds into the uv cooldown; report every refusal",
+                "Bind declared overrides, lower upg bounds into the uv cooldown",
                 m.Infra.WorkspaceRequest,
                 FlextInfraCodegenRoutes.execute_cooldown_admission,
                 "every declared requirement is inside the cooldown",

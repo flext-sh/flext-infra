@@ -16,8 +16,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-import flext_infra
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
 
 class TestsProtocolRetiredModelProjection:
@@ -164,7 +163,7 @@ class TestsProtocolRetiredModelProjection:
         tm.that(u.Tests.run_lazy_init(root), eq=0)
         return len(changed) + len(retired)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_deleted_model_leaves_no_projection_and_converges(
         self, tmp_path: Path
     ) -> None:
@@ -197,7 +196,7 @@ class TestsProtocolRetiredModelProjection:
             )
         tm.that(self._generate(root, check_only=True), eq=0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_model_moved_to_another_module_retires_its_old_mirror(
         self, tmp_path: Path
     ) -> None:
@@ -256,7 +255,7 @@ class TestsProtocolRetiredModelProjection:
         )
         tm.that(self._generate(root, check_only=True), eq=0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_mirror_already_without_contracts_retires(self, tmp_path: Path) -> None:
         """An empty mirror left by an earlier run retires; its heirs drop it."""
         root, package = u.Tests.create_lazy_init_workspace(
@@ -382,7 +381,7 @@ class TestsProtocolRetiredModelProjection:
             )
         tm.that(self._generate(root, check_only=True), eq=0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_renamed_part_keeps_its_domain_facade(self, tmp_path: Path) -> None:
         """A domain facade outlives the rename of the only part it composes."""
         root, package = u.Tests.create_lazy_init_workspace(
@@ -423,8 +422,8 @@ class TestsProtocolRetiredModelProjection:
         tm.fail((package / "_protocols" / "_git" / "part.py").exists())
         tm.that(self._generate(root, check_only=True), eq=0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("module", "source", "site"),
         [
             (
@@ -489,7 +488,7 @@ class TestsProtocolRetiredModelProjection:
 
         with (
             u.Infra.facade_source_project(root) as binding,
-            flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=site),
+            FlextInfraTestRunner.nodes.raises(ValueError, match=site),
         ):
             u.Infra.protocol_model_projection_from_source(root, binding[0])
 

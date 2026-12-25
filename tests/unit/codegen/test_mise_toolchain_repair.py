@@ -9,17 +9,15 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, settings
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, settings, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraMiseToolchainRepair:
     """Exercise process-start settings through the actual public CLI."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def legacy_mise_workspace(
         tmp_path: Path,
@@ -72,7 +70,7 @@ class TestsFlextInfraMiseToolchainRepair:
         return tmp_path, reader, legacy_version, options
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_platform_repair_migrates_a_native_legacy_lock(
         legacy_mise_workspace: tuple[Path, Path, int, m.Cli.ProcessOptions],
     ) -> None:
@@ -152,7 +150,7 @@ class TestsFlextInfraMiseToolchainRepair:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dry_run_verifies_without_replacing_the_native_installation() -> None:
         """The shared execution mode retains the selected binary's identity."""
         root = tm.ok(
@@ -218,8 +216,8 @@ class TestsFlextInfraMiseToolchainRepair:
         tm.that(after, eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("selected", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("selected", [False, True])
     def test_invalid_selection_fails_before_installation(
         tmp_path: Path,
         *,
