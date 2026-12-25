@@ -9,7 +9,7 @@ from __future__ import annotations
 import ast
 import sys
 import textwrap
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 from typing import ClassVar
 from weakref import WeakKeyDictionary
@@ -835,26 +835,40 @@ class FlextInfraUtilitiesImportLawPlacement(
             package = (
                 module if path.name == c.Infra.INIT_PY else module.rpartition(".")[0]
             )
-            tree = ast.parse(text)
-            values = cls._import_law_value_reads(tree)
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Import):
-                    for alias in node.names:
-                        index.setdefault(alias.name, set()).add("*")
-                elif isinstance(node, ast.ImportFrom):
-                    base = cls._import_law_resolved_base(node, package)
-                    for alias in node.names:
-                        # A package publishing the name lazily reads it from
-                        # the module that defines it.
-                        owner = routes.get(base, {}).get(alias.name, base)
-                        names = index.setdefault(owner, set())
-                        names.add(alias.name)
-                        if (alias.asname or alias.name) in values:
-                            names.add(f"{cls._READ_AS_VALUE}{alias.name}")
-                        index.setdefault(f"{base}.{alias.name}", set()).add("*")
+            for owner, name in cls._import_law_source_reads(text, package, routes):
+                index.setdefault(owner, set()).add(name)
         frozen = {module: frozenset(names) for module, names in index.items()}
         cls._read_through_index = {view: frozen}
         return frozen
+
+    @classmethod
+    def _import_law_source_reads(
+        cls,
+        text: str,
+        package: str,
+        routes: Mapping[str, Mapping[str, str]],
+    ) -> Iterator[tuple[str, str]]:
+        """List what the imports of one source read, module by module.
+
+        Yields:
+            The module read and the name read from it, or ``*`` for all of it.
+
+        """
+        tree = ast.parse(text)
+        values = cls._import_law_value_reads(tree)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                yield from ((alias.name, "*") for alias in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                base = cls._import_law_resolved_base(node, package)
+                for alias in node.names:
+                    # A package publishing the name lazily reads it from the
+                    # module that defines it.
+                    owner = routes.get(base, {}).get(alias.name, base)
+                    yield owner, alias.name
+                    if (alias.asname or alias.name) in values:
+                        yield owner, f"{cls._READ_AS_VALUE}{alias.name}"
+                    yield f"{base}.{alias.name}", "*"
 
     @staticmethod
     def _import_law_resolved_base(node: ast.ImportFrom, package: str) -> str:
