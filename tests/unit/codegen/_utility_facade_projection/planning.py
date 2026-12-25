@@ -1155,3 +1155,6 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             ),
         ):
             u.Infra.render_type_facade(package, facade, sources, project=project)
+
+
+__all__: list[str] = ["UtilityFacadePlanning"]

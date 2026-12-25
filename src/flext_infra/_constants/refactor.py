@@ -203,6 +203,8 @@ class FlextInfraConstantsRefactor:
     # Issue code of a module the project's runtime import graph places in a
     # cycle (ENFORCE-006); the graph, not a syntax rule, decides it.
     CODEMOD_IMPORT_CYCLE_CODE: ClassVar[str] = "ban-cyclic-import"
+    # Issue code of an import outside the one canonical lazy form.
+    CODEMOD_IMPORT_FORM_CODE: ClassVar[str] = "ban-noncanonical-import"
     # Issue code of a service or test importing outside the isolation law.
     CODEMOD_SERVICE_ISOLATION_CODE: ClassVar[str] = "ban-service-coupling"
     # Issue code of a pending entry that no longer violates the isolation law.

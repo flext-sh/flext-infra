@@ -9,8 +9,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import ClassVar
 
-import pytest
-
 from tests import FlextInfraTestRunner, c, t, tm, u
 
 
@@ -100,7 +98,9 @@ class TestsFlextInfraDepsModernizerHelpers:
             tm.that(left, none=False)
             tm.that(right, none=False)
             if left is None or right is None:
-                pytest.fail("deduplicated dependency names must be present")
+                FlextInfraTestRunner.nodes.fail(
+                    "deduplicated dependency names must be present"
+                )
             tm.ok(left < right)
 
     @staticmethod

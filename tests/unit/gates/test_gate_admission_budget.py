@@ -22,8 +22,6 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import pytest
-
 from tests import FlextInfraConfig, FlextInfraTestRunner, c, m, p, tm, u
 from tests.fixtures import TestsFlextInfraGateAdmissionHolder
 
@@ -873,7 +871,7 @@ class TestsFlextInfraGateAdmissionBudget:
         tm.that((queue / c.Infra.GATE_ADMISSION_QUEUE_LOCK).exists(), eq=True)
 
 
-@pytest.mark.usefixtures("queue")
+@FlextInfraTestRunner.nodes.mark.usefixtures("queue")
 class TestsFlextInfraGateAdmissionClasses:
     """Prove the interactive class of ADR-032 amendment 2026-12-11 item 3."""
 
@@ -977,7 +975,9 @@ class TestsFlextInfraGateAdmissionClasses:
                 raise RuntimeError(msg)
 
         with _scoped_environment({**_hook_marker("interactive"), variable: ancestor}):
-            with pytest.raises(RuntimeError, match="selected test failed"):
+            with FlextInfraTestRunner.nodes.raises(
+                RuntimeError, match="selected test failed"
+            ):
                 fail_selected()
             tm.that(os.environ[variable], eq=ancestor)
 
@@ -1131,7 +1131,7 @@ class TestsFlextInfraGateAdmissionClasses:
             })
 
 
-@pytest.mark.usefixtures("queue")
+@FlextInfraTestRunner.nodes.mark.usefixtures("queue")
 class TestsFlextInfraGateAdmissionPressureAbsence:
     """Prove ADR-032 amendment 2026-12-12: who consults the pressure snapshot."""
 
@@ -1162,7 +1162,10 @@ class TestsFlextInfraGateAdmissionPressureAbsence:
 
     @classmethod
     def test_a_managed_host_warns_once_without_a_traceback(
-        cls, queue: Path, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+        cls,
+        queue: Path,
+        tmp_path: Path,
+        capfd: FlextInfraTestRunner.nodes.CaptureFixture[str],
     ) -> None:
         """An unexpected absence is one diagnostic WARNING, never an exception."""
         snapshot = cls._declared_snapshot(tmp_path)
@@ -1178,7 +1181,10 @@ class TestsFlextInfraGateAdmissionPressureAbsence:
 
     @classmethod
     def test_a_ci_runner_does_not_consult_the_snapshot(
-        cls, queue: Path, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+        cls,
+        queue: Path,
+        tmp_path: Path,
+        capfd: FlextInfraTestRunner.nodes.CaptureFixture[str],
     ) -> None:
         """Absent by design on a CI runner: no warning, and no read of the file."""
         snapshot = cls._declared_snapshot(tmp_path)
