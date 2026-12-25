@@ -305,65 +305,13 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             and cls._canonical_family_matches(policy, node.annotation.id)
         ]
         resolved = [
-            cls._hook_resolution(node)
+            FlextInfraUtilitiesPrivateImportFacades.lazy_singleton_entry(node)
             for node in tree.body
             if isinstance(node, ast.FunctionDef) and node.name == hook
         ]
         if len(annotated) != 1 or resolved != annotated:
             return frozenset()
         return frozenset({annotated[0][0], hook})
-
-    @staticmethod
-    def _hook_resolution(hook: ast.FunctionDef) -> tuple[str, str] | None:
-        """Read the one name a module hook resolves and the class it fetches.
-
-        Returns:
-            The (singleton, class) pair, or ``None`` when the hook does more.
-
-        """
-        body = hook.body[1:] if ast.get_docstring(hook) is not None else hook.body
-        match hook.args, body:
-            case (
-                ast.arguments(
-                    posonlyargs=[],
-                    args=[ast.arg(arg=parameter)],
-                    vararg=None,
-                    kwonlyargs=[],
-                    kwarg=None,
-                    defaults=[],
-                ),
-                [
-                    ast.If(
-                        test=ast.Compare(
-                            left=ast.Name(id=compared),
-                            ops=[ast.Eq()],
-                            comparators=[ast.Constant(value=str(singleton))],
-                        ),
-                        body=[
-                            ast.Return(
-                                value=ast.Call(
-                                    func=ast.Attribute(
-                                        value=ast.Name(id=owner), attr="fetch_global"
-                                    ),
-                                    args=[],
-                                    keywords=[],
-                                )
-                            )
-                        ],
-                        orelse=[],
-                    ),
-                    ast.Raise(
-                        exc=ast.Call(
-                            func=ast.Name(id="AttributeError"),
-                            args=[ast.Name(id=missing)],
-                            keywords=[],
-                        )
-                    ),
-                ],
-            ) if compared == missing == parameter and not hook.decorator_list:
-                return singleton, owner
-            case _:
-                return None
 
     @staticmethod
     def _module_singleton(
