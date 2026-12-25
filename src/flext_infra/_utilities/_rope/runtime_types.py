@@ -9,7 +9,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TypeGuard, TypeIs
 
-from flext_infra import c, p, t
+from rope.base.sourcebindings import SourceBindingIndex
+
+from flext_infra import c, p
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
 
@@ -43,16 +45,14 @@ class FlextInfraUtilitiesRopeRuntimeScopes(FlextInfraUtilitiesRopeRuntimeBase):
     @classmethod
     def source_binding_index(
         cls, value: p.AttributeProbe
-    ) -> TypeGuard[t.Infra.RopeNativeBindingIndex]:
+    ) -> TypeGuard[SourceBindingIndex]:
         """Check the installed Rope class before using its native index queries.
 
         Returns:
             Whether the value is Rope's source binding index.
 
         """
-        return isinstance(
-            value, cls.runtime_type("rope.base.sourcebindings", "SourceBindingIndex")
-        )
+        return isinstance(value, SourceBindingIndex)
 
 
 class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
