@@ -32,7 +32,6 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
-    FlextInfraUtilitiesRopeStructure,
 )
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisExports,
@@ -1236,18 +1235,6 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         cls._test_prefix_quote_edits(
             project, scope, (declaration.name, expected, replacement), rewrites
         )
-        exports = cls._test_export_rename_edits(
-            project,
-            resource,
-            offset,
-            replacement,
-            # An export literal spells the name: a file without that text
-            # can hold neither the literal nor a reference the rename
-            # would rewrite, so it stays out of the native rename scope.
-            {path: text for path, text in scope.items() if declaration.name in text},
-        )
-        for consumer, edits in exports.items():
-            rewrites.setdefault(consumer, []).extend(edits)
         renamed = dict(scope)
         cls._apply_test_prefix_rewrites(project, renamed, rewrites)
         return renamed
@@ -1409,87 +1396,6 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             )
             for member in declaration.body
         )
-
-    @classmethod
-    def _test_export_rename_edits(
-        cls,
-        project: p.Infra.RopeProject,
-        resource: p.Infra.RopeResource,
-        offset: int,
-        replacement: str,
-        sources: Mapping[Path, str],
-    ) -> Mapping[Path, tuple[p.Infra.SourceRewrite, ...]]:
-        """Retain native string renames only inside declared export literals.
-
-        ``sources`` is the rename scope: the caller passes only files that
-        spell the renamed name, since an export literal spells it.
-
-        Returns:
-            Source rewrites keyed by path for the declared export literals.
-
-        Raises:
-            TypeError: When a declared export literal has an unsupported shape.
-            ValueError: When a rename cannot be proven natively.
-
-        """
-        root = Path(project.root.real_path)
-        changes = FlextInfraUtilitiesRopeRuntimeRefactors.rename_changes(
-            project,
-            resource,
-            offset,
-            replacement,
-            options=m.Infra.RopeRenameOptions(
-                resources=tuple(
-                    project.get_resource(path.relative_to(root).as_posix())
-                    for path in sources
-                ),
-                in_hierarchy=True,
-                docs=True,
-            ),
-        )
-        planned: MutableMapping[Path, tuple[p.Infra.SourceRewrite, ...]] = {}
-        for change in changes.changes:
-            if not isinstance(change, p.Infra.RopeChangeContents):
-                msg = "native export rename produced a non-content effect"
-                raise TypeError(msg)
-            path = Path(change.resource.real_path).resolve()
-            if path not in sources:
-                msg = f"native export rename escaped source inventory: {path}"
-                raise ValueError(msg)
-            source = sources[path]
-            exports = tuple(
-                item
-                for item in FlextInfraUtilitiesRopeStructure.logical_statements(source)
-                if cls._native_member_name(item) == "__all__"
-            )
-            regions = tuple(
-                (begin, end)
-                for begin, end, _kind in (
-                    FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(source)
-                )
-                if any(
-                    item.start_offset <= begin < end <= item.end_offset + 1
-                    for item in exports
-                )
-                and not source[begin:end].startswith("#")
-                and FlextInfraUtilitiesRopeRuntimeRefactors.literal_string(
-                    source[begin:end]
-                )
-                is not None
-            )
-            edits = tuple(
-                m.Infra.SourceRewrite(
-                    start=begin, end=end, text=change.new_contents[first:last]
-                )
-                for kind, begin, end, first, last in (
-                    cls._refined_opcodes(source, change.new_contents)
-                )
-                if kind != "equal"
-                and any(start <= begin <= end <= stop for start, stop in regions)
-            )
-            if edits:
-                planned[path] = edits
-        return planned
 
     @staticmethod
     def _report_nesting_step(step: str, edits: int, started: float) -> float:
