@@ -3,8 +3,7 @@
 The collector is stateless: every pass is a pure function of its
 ``SourceBindingCollectorSpec`` and the per-call binding maps. The spec
 carries the injected shared inventories by reference, so no run ever owns
-mutable state. Every tree it reads is the tree rope's index already parsed;
-the node vocabulary comes from rope's own ``ast`` surface.
+mutable state. Every tree it reads is the tree rope's index already parsed.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT.
@@ -12,11 +11,11 @@ SPDX-License-Identifier: MIT.
 
 from __future__ import annotations
 
+import ast
 import builtins
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
-from rope.base import ast
 from rope.base.pynames import ImportedModule
 from rope.base.pyobjectsdef import PyModule, PyPackage
 
@@ -1182,14 +1181,6 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             and isinstance(test.value, ast.Name)
             and test.value.id in {"typing", "typing_extensions"}
         )
-
-    @staticmethod
-    def _subscript_root_name(target: ast.Subscript) -> str:
-        """Return the root name of a subscript target's value expression."""
-        value = target.value
-        if isinstance(value, ast.Attribute):
-            value = value.value
-        return value.id if isinstance(value, ast.Name) else ""
 
     @classmethod
     def _base_reference(

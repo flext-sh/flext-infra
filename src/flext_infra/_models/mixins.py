@@ -10,9 +10,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, ClassVar
 
-from flext_cli import m, t
+from flext_cli import m
 
-from flext_infra import c
+from flext_infra import c, t
 
 
 class FlextInfraModelsMixins:
@@ -164,11 +164,6 @@ class FlextInfraModelsMixins:
 
     # ═══════════════════ FIELD CONTRACT MIXINS ═══════════════════
 
-    class FilePathMixin(m.BaseModel):
-        """Shared required file path field."""
-
-        file: Annotated[t.NonEmptyStr, m.Field(description="File path")]
-
     class AbsoluteFilePathTextMixin(m.BaseModel):
         """Shared absolute file-path text field."""
 
@@ -194,20 +189,7 @@ class FlextInfraModelsMixins:
 
         class_path: Annotated[str, m.Field(description="Nested class path")] = ""
 
-    class FileLineViolationMixin(FilePathMixin, PositiveLineMixin):
-        """Shared file plus positive line fields for violations."""
-
-    class CurrentImportMixin(m.BaseModel):
-        """Shared current import statement field."""
-
-        current_import: Annotated[str, m.Field(description="Current import statement")]
-
     # ═══════════════════ VIOLATION/DETAIL MIXINS ═══════════════════
-
-    class ErrorDetailMixin(m.BaseModel):
-        """Shared error detail field."""
-
-        detail: Annotated[str, m.Field(description="Error detail")] = ""
 
     # ═══════════════════ PROJECT NAME / PATH VARIANTS ═══════════════════
 

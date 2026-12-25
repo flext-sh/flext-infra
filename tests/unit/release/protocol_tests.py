@@ -16,8 +16,16 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import flext_infra
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceSetupIntegration,
+    c,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -45,6 +53,16 @@ def _release_lane_workspace(
     else:
         workspace = tmp_path / template.name
         u.Tests.reflink_copy_tree(template, workspace)
+        # direnv authorizes one path, so the setup of the template does not
+        # cover its copy.
+        with u.Tests.env_vars_context(
+            env_vars={"MISE_TRUSTED_CONFIG_PATHS": str(workspace)}
+        ):
+            tm.ok(
+                FlextInfraWorkspaceSetupIntegration.authorize_environments(
+                    m.Infra.WorkspaceRequest(repository_root=workspace)
+                )
+            )
     u.Tests.commit_git_changes(workspace, "chore: seed release resolution inputs")
     local_origin = tmp_path / "remote"
     bare_origin = u.Tests.configure_local_origin(workspace, local_origin)
@@ -141,7 +159,7 @@ def _apply_release_version(workspace: Path, integration: str) -> None:
 
 # These scenarios drive real release phases over Git repositories; their
 # integration harness shares the declared slow policy.
-@flext_infra.FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraReleaseProtocol:
     """Behavior contract for the release protocol."""
 
@@ -149,7 +167,7 @@ class TestsFlextInfraReleaseProtocol:
         """A GitHub default merge message states its title in the body."""
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_default_merge_subject_takes_the_title_from_its_body(
             tmp_path: Path,
         ) -> None:
@@ -187,8 +205,8 @@ class TestsFlextInfraReleaseProtocol:
         """Explicit maintenance decisions do not reinterpret historical subjects."""
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-        @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.parametrize(
             ("scenario", "outcome"),
             [
                 (("7.4.6", "v7.4.6", "feat: existing capability"), ("7.4.7", True)),
@@ -249,10 +267,8 @@ class TestsFlextInfraReleaseProtocol:
             tm.ok(u.Infra.current_workspace_version(workspace), eq=current)
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-        @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-            "tag", ["", "v7.4.6", "v7.4.5"]
-        )
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.parametrize("tag", ["", "v7.4.6", "v7.4.5"])
         def test_finalization_without_line_is_rejected_in_every_branch(
             tmp_path: Path,
             capsys: t.Tests.CaptureFixture[str],
@@ -280,7 +296,7 @@ class TestsFlextInfraReleaseProtocol:
             )
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_generic_mode_uses_selected_consumer_bump_map(tmp_path: Path) -> None:
             """The generic planner uses its selected consumer's map."""
             workspace = u.Tests.create_release_workspace(tmp_path, version="7.4.6")
@@ -351,7 +367,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(u.Tests.run_release_main(workspace, "--phase", "plan"), eq=0)
         return self._plan(workspace)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_first_release_finalizes_the_declared_prerelease(
         self,
         tmp_path: Path,
@@ -370,8 +386,8 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.previous_tag, eq=None)
         tm.ok(plan.releasable)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("current", "tag", "subject", "outcome"),
         [
             ("3.7.2", "", "", ("3.7.2", True)),
@@ -406,8 +422,8 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.next, eq=outcome[0])
         tm.that(plan.releasable, eq=outcome[1])
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("scenario", "diagnostic_fragment"),
         [
             (("3.7.2", "v3.7.2", "feat: introduce capability"), "bump=minor"),
@@ -455,7 +471,7 @@ class TestsFlextInfraReleaseProtocol:
         )
         tm.that(tm.ok(u.Infra.current_workspace_version(workspace)), eq=current)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_final_tag_outorders_rc_for_patch_planning(self, tmp_path: Path) -> None:
         """Merged stable and RC tags use semantic ordering, not Git refname order."""
         workspace = self._released_workspace(tmp_path)
@@ -465,11 +481,11 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.previous_tag, eq="v0.1.0")
         tm.that(plan.next, eq="0.1.1")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "subject", ["fix: member repair", "feat: member feature"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("finalize", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("finalize", [False, True])
     def test_attached_member_inherits_workspace_maintenance_policy(
         self,
         tmp_path: Path,
@@ -525,7 +541,7 @@ class TestsFlextInfraReleaseProtocol:
         else:
             tm.that(result, ne=0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_first_release_ships_a_final_version_unchanged(
         self,
         tmp_path: Path,
@@ -541,7 +557,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.next, eq=c.Tests.RELEASE_VERSION_BASE)
         tm.ok(plan.releasable)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_prerelease_finalizes_without_consulting_titles(
         self,
         tmp_path: Path,
@@ -563,7 +579,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.previous_tag, eq="v0.1.0rc0")
         tm.ok(plan.releasable)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_plan_ignores_higher_tag_outside_integration_history(
         self,
         tmp_path: Path,
@@ -587,7 +603,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.next, eq="0.1.1")
         tm.ok(plan.releasable)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_final_version_is_ahead_of_its_own_prerelease_tag(
         self,
         tmp_path: Path,
@@ -613,7 +629,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.previous_tag, eq="v0.1.0rc2")
         tm.ok(plan.releasable)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_version_ahead_of_the_last_tag_is_the_next_release(
         self,
         tmp_path: Path,
@@ -646,7 +662,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.bump, eq=c.Infra.VersionBump.NONE)
         tm.ok(plan.releasable)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pull_request_titles_decide_the_bump(self, tmp_path: Path) -> None:
         """The most significant Conventional title since the last tag wins.
 
@@ -693,7 +709,7 @@ class TestsFlextInfraReleaseProtocol:
             ),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_breaking_marker_earns_a_major_bump(self, tmp_path: Path) -> None:
         """``!`` in a pull-request title is a breaking change."""
         workspace = self._released_workspace(tmp_path)
@@ -701,7 +717,7 @@ class TestsFlextInfraReleaseProtocol:
 
         tm.that(self._planned_release(workspace).next, eq="1.0.0")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_non_releasing_titles_release_nothing(self, tmp_path: Path) -> None:
         """Docs and chores keep the version; the plan is not releasable."""
         workspace = self._released_workspace(tmp_path)
@@ -711,7 +727,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.next, eq=plan.current)
         tm.fail(plan.releasable)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_default_github_merge_subject_fails_loud(self, tmp_path: Path) -> None:
         """A merged pull request without its title carries no release truth."""
         workspace = self._released_workspace(tmp_path)
@@ -719,7 +735,7 @@ class TestsFlextInfraReleaseProtocol:
 
         tm.that(u.Tests.run_release_main(workspace, "--phase", "plan"), ne=0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_manual_version_edit_is_rejected(self, tmp_path: Path) -> None:
         """A hand-edited pyproject version fails the plan, naming the commit."""
         workspace = self._released_workspace(tmp_path)
@@ -733,7 +749,7 @@ class TestsFlextInfraReleaseProtocol:
 
         tm.that(u.Tests.run_release_main(workspace, "--phase", "plan"), ne=0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_protocol_release_commit_is_accepted(self, tmp_path: Path) -> None:
         """Only the release commit may carry the version it names."""
         workspace = self._released_workspace(tmp_path)
@@ -749,7 +765,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.next, eq="0.1.1")
         tm.fail(plan.releasable)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_repository_declared_integration_branch_governs_the_plan(
         self,
         tmp_path: Path,
@@ -823,7 +839,7 @@ class TestsFlextInfraReleaseProtocol:
 
         tm.that(plan.next, eq="0.1.1")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_merged_release_commit_awaits_its_tag_from_any_head(
         self,
         tmp_path: Path,
@@ -875,7 +891,7 @@ class TestsFlextInfraReleaseProtocol:
         )
         return workspace
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_untagged_release_commit_at_head_awaits_its_tag(
         self,
         tmp_path: Path,
@@ -890,8 +906,8 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.merges, eq=())
         tm.fail(plan.releasable)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("merge_title", "expected"),
         [
             ("", ("fix(core): awaiting release",)),
@@ -928,7 +944,33 @@ class TestsFlextInfraReleaseProtocol:
         """Release-lane phases: open the pull request and resume it idempotently."""
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        def test_release_rejects_unexpected_lock_and_gitlink_changes(
+            tmp_path: Path,
+        ) -> None:
+            """The candidate may carry only the expected root lock change."""
+            root = u.Tests.create_release_workspace(tmp_path)
+            lock = root / c.Infra.UV_LOCK_FILENAME
+            lock.write_bytes(b"expected root lock\n")
+            expected = lock.read_bytes()
+            u.Tests.commit_git_changes(root, "Record release fixture lock")
+            base = u.Tests.git_capture(root, "rev-parse", "HEAD").strip()
+            verify = u.Infra.verify_release_locks
+            tm.ok(verify(root, expected, base))
+
+            mise = root / c.Infra.MISE_LOCK_FILENAME
+            mise.write_text("unapproved lock change\n", encoding="utf-8")
+            tm.fail(verify(root, expected, base))
+            mise.unlink()
+
+            u.Tests.git_capture(
+                root, "update-index", "--add", "--cacheinfo", f"160000,{base},member"
+            )
+            tm.fail(verify(root, expected, base))
+            u.Tests.git_capture(root, "commit", "-m", "Record the unauthorized gitlink")
+            tm.fail(u.Infra.verify_release_committed_paths(root, base), has="gitlinks")
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_apply_opens_the_release_pull_request(
             tmp_path: Path,
             hermetic_git_environment: Mapping[str, str],
@@ -1057,14 +1099,14 @@ class TestsFlextInfraReleaseProtocol:
                 tm.that(
                     recorded,
                     has=(
-                        f"pr create --base {integration} "
-                        f"--head {c.Infra.RELEASE_BRANCH}"
+                        "api --method POST repos/{owner}/{repo}/pulls "
+                        f"-f base={integration} -f head={c.Infra.RELEASE_BRANCH}"
                     ),
                 )
-                tm.that(recorded, has="--title chore(release): v0.1.0")
+                tm.that(recorded, has="-f title=chore(release): v0.1.0")
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_rerun_continues_the_lane_without_a_second_commit(
             tmp_path: Path,
             hermetic_git_environment: Mapping[str, str],
@@ -1110,7 +1152,7 @@ class TestsFlextInfraReleaseProtocol:
         """Version and tag admission against real Git state."""
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_release_version_refuses_a_dirty_checkout(
             tmp_path: Path,
             capsys: t.Tests.CaptureFixture[str],
@@ -1141,7 +1183,7 @@ class TestsFlextInfraReleaseProtocol:
                 tm.that(gh_log.exists(), eq=False)
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_pull_request_title_is_validated_when_given(tmp_path: Path) -> None:
             """A CI check passes a title; only a Conventional title is accepted."""
             workspace = u.Tests.create_release_workspace(tmp_path)
@@ -1163,7 +1205,7 @@ class TestsFlextInfraReleaseProtocol:
             tm.that(rejected, ne=0)
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_dry_run_changes_nothing(tmp_path: Path) -> None:
             """Without apply the plan is reported and the checkout is untouched."""
             workspace = _release_lane_workspace(tmp_path)
@@ -1175,7 +1217,7 @@ class TestsFlextInfraReleaseProtocol:
             tm.fail((workspace / "docs").exists())
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_dirty_checkout_is_refused(tmp_path: Path) -> None:
             """A release commit never absorbs unrelated working-tree changes."""
             workspace = _release_lane_workspace(tmp_path)
@@ -1186,7 +1228,7 @@ class TestsFlextInfraReleaseProtocol:
             )
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_non_integration_branch_is_refused(tmp_path: Path) -> None:
             """The release pull request is cut from the integration branch only."""
             workspace = u.Tests.create_release_workspace(
@@ -1199,7 +1241,7 @@ class TestsFlextInfraReleaseProtocol:
             )
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_nothing_to_release_is_a_clean_no_op(tmp_path: Path) -> None:
             """A tagged repository with no releasing titles opens no pull request."""
             workspace = TestsFlextInfraReleaseProtocol._released_workspace(tmp_path)
@@ -1219,7 +1261,7 @@ class TestsFlextInfraReleaseProtocol:
             )
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_merged_release_commit_is_tagged_and_pushed(
             tmp_path: Path,
             hermetic_git_environment: Mapping[str, str],
@@ -1282,7 +1324,7 @@ class TestsFlextInfraReleaseProtocol:
                     )
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_head_without_release_commit_is_refused(tmp_path: Path) -> None:
             """Only the protocol's release commit may be tagged."""
             workspace = TestsFlextInfraReleaseProtocol._released_workspace(tmp_path)

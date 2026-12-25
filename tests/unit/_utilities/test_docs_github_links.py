@@ -8,16 +8,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import tm, u
+from tests import FlextInfraTestRunner, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraUtilitiesDocsGithubLinks:
     """Exercise Git identity, branch rewriting, and local existence evidence."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def docs_repository(
         tmp_path: Path,
@@ -74,7 +73,7 @@ class TestsFlextInfraUtilitiesDocsGithubLinks:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_canonical_link_round_trip_and_missing_path(docs_repository: Path) -> None:
         repo = tm.not_none(
             u.Infra.docs_github_repo_lookup(
@@ -142,6 +141,72 @@ class TestsFlextInfraUtilitiesDocsGithubLinks:
             repository_root=docs_repository,
         )
         tm.that({issue.issue_type for issue in issues}, eq={"wrong_github_branch"})
+
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "location",
+        [
+            "blob/0123456789abcdef0123456789abcdef01234567/README.md#L1",
+            "blob/0123456/README.md",
+            "tree/0123456/docs",
+            "tree/0123456/",
+        ],
+    )
+    @staticmethod
+    def test_commit_pinned_url_is_kept_and_accepted(
+        docs_repository: Path, location: str
+    ) -> None:
+        """A commit ref is evidence: neither the fixer nor the audit touches it."""
+        pinned = f"https://github.com/example-owner/root-docs/{location}"
+        tm.that(
+            u.Infra.docs_rewrite_github_url(pinned, repository_root=docs_repository),
+            none=True,
+        )
+        issues = u.Infra.docs_github_link_issues(
+            file="consumer.md",
+            line_number=5,
+            raw=pinned,
+            target=pinned,
+            repository_root=docs_repository,
+        )
+        tm.that(list(issues), empty=True)
+
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "pinned",
+        ["root-docs/blob/0123456/README.md#L1", "root-docs/tree/0123456/docs?plain=1"],
+    )
+    @staticmethod
+    def test_placeholder_rewrite_keeps_the_pinned_commit(
+        docs_repository: Path, pinned: str
+    ) -> None:
+        placeholder = next(iter(u.Infra.docs_stale_github_organizations()))
+        tm.that(
+            u.Infra.docs_rewrite_github_url(
+                f"https://github.com/{placeholder}/{pinned}",
+                repository_root=docs_repository,
+            ),
+            eq=f"https://github.com/example-owner/{pinned}",
+        )
+
+    @staticmethod
+    def test_placeholder_of_an_ambiguous_repository_is_not_guessed(
+        docs_repository: Path,
+    ) -> None:
+        """Two declared owners of one repository name leave no owner to choose."""
+        with (docs_repository / ".gitmodules").open("a", encoding="utf-8") as modules:
+            modules.write(
+                '[submodule "twin"]\n'
+                "  path = components/twin\n"
+                "  url = https://github.com/third-owner/root-docs.git\n"
+                "  branch = docs/member-line\n"
+            )
+        placeholder = next(iter(u.Infra.docs_stale_github_organizations()))
+        tm.that(
+            u.Infra.docs_rewrite_github_url(
+                f"https://github.com/{placeholder}/root-docs/blob/0123456/README.md",
+                repository_root=docs_repository,
+            ),
+            none=True,
+        )
 
     @staticmethod
     def test_placeholder_rewrite_uses_real_origin_and_keeps_fragment(

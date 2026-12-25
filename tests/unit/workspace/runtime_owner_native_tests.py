@@ -8,19 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 
 class TestsFlextInfraRuntimeOwnerNative:
     """Authenticate the reader before native membership elects its owner."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "association",
         ["independent", "member", "excluded", "own-workspace", "monorepo", "submodule"],
     )
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_membership_uses_the_requested_projects_toolchain(
         tmp_path: Path,
         association: str,
@@ -69,7 +68,7 @@ class TestsFlextInfraRuntimeOwnerNative:
         tm.that((root / c.Infra.MISE_TOML_FILENAME).is_file(), eq=not independent)
         tm.that((child / c.Infra.MISE_TOML_FILENAME).is_file(), eq=independent)
 
-        observed = tm.ok(FlextInfraWorkspaceDetector.resolution_context(child))
+        observed = tm.ok(u.Infra.resolution_context(child))
 
         owner = (
             root if association in {"member", "monorepo", "submodule"} else child

@@ -20,11 +20,11 @@ from flext_infra._protocols import FlextInfraProtocolsMixins
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from datetime import datetime
 
     from flext_cli import p
 
     from flext_infra import t
-    from flext_infra._protocols import FlextInfraProtocolsValidate
     from flext_infra._protocols._git import FlextInfraProtocolsGitIdentity
 
 
@@ -135,27 +135,6 @@ class FlextInfraProtocolsCheck:
             owner: t.Infra.NativeType,
             /,
         ) -> ValueT: ...
-
-    @runtime_checkable
-    class NativeModuleSpec(Protocol):
-        """Physical source fields supplied by the native import finder."""
-
-        @property
-        def origin(self) -> str | None: ...
-
-        @property
-        def loader(self) -> p.AttributeProbe | None: ...
-
-        @property
-        def submodule_search_locations(self) -> Sequence[str] | None: ...
-
-    @runtime_checkable
-    class PytestRunContextReceiver(Protocol):
-        """Receive the runner's immutable Pydantic receipt through explicit DI."""
-
-        def __call__(
-            self, context: (FlextInfraProtocolsValidate.PytestRunContext)
-        ) -> None: ...
 
     @runtime_checkable
     class RunCommand(FlextInfraProtocolsMixins.WriteMixin, Protocol):
@@ -606,6 +585,83 @@ class FlextInfraProtocolsCheck:
         @property
         def properties(self) -> FlextInfraProtocolsCheck.CheckReportSummary | None:
             """Typed invocation targets and executions; absent is unknown."""
+            ...
+
+    @runtime_checkable
+    class QualityGateMetric(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def gate(self) -> t.NonEmptyStr:
+            """Gate name."""
+            ...
+
+        @property
+        def passed(self) -> bool:
+            """Whether every run passed."""
+            ...
+
+        @property
+        def findings(self) -> t.NonNegativeInt:
+            """Summed native findings."""
+            ...
+
+        @property
+        def duration_ms(self) -> t.NonNegativeInt:
+            """Summed execution milliseconds."""
+            ...
+
+    @runtime_checkable
+    class QualityLedgerEntry(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def recorded_at(self) -> datetime:
+            """When the invocation finished."""
+            ...
+
+        @property
+        def root(self) -> t.NonEmptyStr:
+            """Absolute project root."""
+            ...
+
+        @property
+        def phase(self) -> c.Infra.CheckPhase:
+            """Checker phase."""
+            ...
+
+        @property
+        def projects(self) -> t.NonNegativeInt:
+            """Projects reached."""
+            ...
+
+        @property
+        def gates(self) -> tuple[FlextInfraProtocolsCheck.QualityGateMetric, ...]:
+            """Per-gate aggregate, ordered by gate name."""
+            ...
+
+    @runtime_checkable
+    class QualityGateTrend(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def gate(self) -> t.NonEmptyStr:
+            """Gate name."""
+            ...
+
+        @property
+        def latest(self) -> FlextInfraProtocolsCheck.QualityGateMetric:
+            """Most recent recorded metric."""
+            ...
+
+        @property
+        def previous(self) -> FlextInfraProtocolsCheck.QualityGateMetric | None:
+            """Metric recorded before the latest, if any."""
+            ...
+
+        @property
+        def finding_delta(self) -> int:
+            """Latest minus previous findings, the previous as zero when absent."""
             ...
 
 

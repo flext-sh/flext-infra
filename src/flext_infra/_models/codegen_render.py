@@ -127,7 +127,11 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
         release_tag_prefix: Annotated[
             t.NonEmptyStr,
             m.Field(description="Prefix of the version tags that publish a release"),
-        ] = c.Infra.TAG_FORMAT.format(version="")
+        ] = c.Infra.TAG_PREFIX
+        release_commit_subject_prefix: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Subject prefix that marks a release commit"),
+        ] = c.Infra.RELEASE_COMMIT_SUBJECT_PREFIX
         dist: Annotated[t.NonEmptyStr, m.Field(description="Distribution name")]
         gate_original_receipt_filename: Annotated[
             t.NonEmptyStr,
@@ -306,6 +310,13 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 description="Enable the declared native CI maintenance jobs",
             ),
         ] = False
+        docs_only_globs: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                min_length=1,
+                description="Git glob pathspecs naming documentation-only paths",
+            ),
+        ]
         docs_site_publish: Annotated[
             bool,
             m.Field(
@@ -356,6 +367,10 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
         make: Annotated[
             FlextInfraModelsConfigMake.MakeSpec,
             m.Field(description="Canonical workflow command contract"),
+        ]
+        docs_only_globs: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(description="Globs naming documentation-only paths"),
         ]
 
     class GitHookRenderSpec(FlextInfraModelsConfigContract.ConfigContract):

@@ -11,7 +11,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
-from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
 
 if TYPE_CHECKING:
@@ -52,7 +51,7 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def stage(self) -> FlextInfraConstantsConfig.GateStage:
+        def stage(self) -> c.Infra.GateStage:
             """Structural member projected from the owning model.
 
             Earliest approval stage the check's cost admits; a repository-owned
@@ -151,7 +150,7 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def profiles(self) -> tuple[FlextInfraConstantsConfig.MakeProfile, ...]:
+        def profiles(self) -> tuple[c.Infra.MakeProfile, ...]:
             """Structural member projected from the owning model.
 
             Make profiles whose generated Makefile declares the verb; a verb exists
@@ -265,6 +264,15 @@ class FlextInfraProtocolsConfigMake:
             Regexes (pre-commit native files) admitting this row in the pre_commit
             context (ADR-038 decision 7 amended 2026-12-05); empty means every
             commit.
+            """
+            ...
+
+        @property
+        def skip_docs_only(self) -> bool:
+            """Structural member projected from the owning model.
+
+            Skip this row in the pre_commit context when the commit changes only
+            docs_only_globs paths (ADR-032 amendment 2026-12-12).
             """
             ...
 
@@ -388,15 +396,18 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def gate_acceptance_policy(
-            self,
-        ) -> FlextInfraConstantsConfig.GateAcceptancePolicy:
+        def gate_acceptance_policy(self) -> c.Infra.GateAcceptancePolicy:
             """Policy recorded by original gate execution receipts."""
             ...
 
         @property
         def gate_receipts_directory(self) -> t.Infra.DocumentPath:
             """Repository-relative immutable execution receipts."""
+            ...
+
+        @property
+        def quality_ledger_path(self) -> t.Infra.DocumentPath:
+            """Repository-relative quality metrics trend ledger."""
             ...
 
         @property
@@ -529,6 +540,11 @@ class FlextInfraProtocolsConfigMake:
             ADR-0044 pressure snapshot path under $XDG_STATE_HOME (default
             ~/.local/state).
             """
+            ...
+
+        @property
+        def light_test_verb(self) -> str:
+            """Test verb whose explicit selections run without a ticket."""
             ...
 
         @property
@@ -723,9 +739,7 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def check_gate_stages(
-            self,
-        ) -> Mapping[str, FlextInfraConstantsConfig.GateStage]:
+        def check_gate_stages(self) -> Mapping[str, c.Infra.GateStage]:
             """Earliest approval stage of every active gate."""
             ...
 

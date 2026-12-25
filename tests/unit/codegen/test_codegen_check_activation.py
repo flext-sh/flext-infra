@@ -8,15 +8,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, tm, u
 
 # Each scenario's candidate checkout is set up from its committed locks before
 # any item starts. Make tests-harness owns the native installer and conform boundary.
 pytestmark = [
-    flext_infra.FlextInfraTestRunner.nodes.mark.slow,
-    flext_infra.FlextInfraTestRunner.nodes.mark.remote,
+    FlextInfraTestRunner.nodes.mark.slow,
+    FlextInfraTestRunner.nodes.mark.remote,
 ]
 
 
@@ -24,16 +22,18 @@ class TestsFlextInfraCodegenCheckActivation:
     """Exercise the generated dispatcher with its real producer and activation."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_without_environment_fails_before_effects(tmp_path: Path) -> None:
-        """A checkout that setup never provisioned stops before any hook."""
+        """CI never provisions inside a verb: check stops before any hook."""
         root = u.Tests.infra_source_checkout(tmp_path)
         envrc = root / c.Infra.ENVRC_FILENAME
         broken_activation = envrc.read_text(encoding="utf-8") + "\nreturn 73\n"
         envrc.write_text(broken_activation, encoding="utf-8")
 
         process = tm.ok(
-            u.Tests.run_isolated_make(["--no-print-directory", "check"], cwd=root),
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "check", "CI=Y"], cwd=root
+            ),
         )
 
         tm.fail(u.Cli.process_succeeded(process.outcome))
@@ -43,7 +43,7 @@ class TestsFlextInfraCodegenCheckActivation:
         tm.that(envrc.read_text(encoding="utf-8"), eq=broken_activation)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_activates_once_and_orders_hooks(
         provisioned_infra_checkout: tuple[str, Path],
     ) -> None:
@@ -127,8 +127,8 @@ class TestsFlextInfraCodegenCheckActivation:
         tm.that(receipt.read_text().splitlines(), eq=expected)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "provisioned_infra_checkout", ["check-full-native"], indirect=True
     )
     def test_full_check_keeps_complete_phase_and_native_failure(
@@ -145,8 +145,7 @@ class TestsFlextInfraCodegenCheckActivation:
         )
         invalid.write_text("import os\n", encoding=c.DEFAULT_ENCODING)
         (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
-            (root / c.Infra.CUSTOM_MAKE_FILENAME).read_text(encoding=c.DEFAULT_ENCODING)
-            + "\n.PHONY: pre-check _custom-check post-check\n"
+            ".PHONY: pre-check _custom-check post-check\n"
             "pre-check:\n"
             "\t@printf 'pre:%s\\n' \"$$CHECK_PHASE\" >> check-full.log\n"
             "_custom-check:\n"
@@ -218,8 +217,8 @@ class TestsFlextInfraCodegenCheckActivation:
         tm.ok(tm.not_none(executions[0].raw_receipt).is_file())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "provisioned_infra_checkout", ["ci-stale-projection"], indirect=True
     )
     def test_ci_check_fails_on_stale_projection_without_writing(

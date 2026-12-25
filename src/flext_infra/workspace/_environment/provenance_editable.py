@@ -77,36 +77,6 @@ class FlextInfraWorkspaceEnvironmentProvenanceEditable(
         """
         return Path(url2pathname(unquote(urlparse(payload.url).path))).resolve()
 
-    @classmethod
-    def _validate_direct_url(
-        cls,
-        distribution: str,
-        raw_payload: str | None,
-        expected_root: Path,
-    ) -> p.Result[int]:
-        """Validate one PEP 610 payload against the declared member root.
-
-        Returns:
-            The resulting ``p.Result[int]``.
-
-        """
-        if raw_payload is None:
-            return r[int].fail(
-                "editable provenance missing direct_url.json: "
-                f"distribution={distribution} expected={expected_root}",
-            )
-        try:
-            payload = m.Infra.DirectUrlReceipt.model_validate_json(
-                raw_payload,
-                strict=True,
-            )
-        except ValueError as exc:
-            return r[int].fail_op(
-                f"editable provenance direct_url validation ({distribution})",
-                exc,
-            )
-        return cls._editable_url_verdict(distribution, payload, expected_root)
-
     @staticmethod
     def _editable_url_verdict(
         distribution: str,

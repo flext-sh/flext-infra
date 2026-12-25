@@ -55,58 +55,6 @@ class FlextInfraProtocolsDocsGeneration:
             ...
 
     @runtime_checkable
-    class DocsDependencyReference(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def name(self) -> t.NonEmptyStr:
-            """Normalized distribution name."""
-            ...
-
-        @property
-        def documentation_url(self) -> t.NonEmptyStr:
-            """Official publisher-declared or verified documentation URL."""
-            ...
-
-        @property
-        def installed_version(self) -> str | None:
-            """Observed installed distribution version."""
-            ...
-
-        @property
-        def locked_versions(self) -> tuple[str, ...]:
-            """Distinct versions declared by governed locks."""
-            ...
-
-        @property
-        def source(self) -> t.NonEmptyStr:
-            """Metadata or configured source establishing URL ownership."""
-            ...
-
-    @runtime_checkable
-    class DocsLlmsContext(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def title(self) -> t.NonEmptyStr:
-            """Owning workspace title."""
-            ...
-
-        @property
-        def projects(
-            self,
-        ) -> tuple[FlextInfraProtocolsDocsGeneration.DocsCatalogEntry, ...]:
-            """Generated first-party project references."""
-            ...
-
-        @property
-        def dependencies(
-            self,
-        ) -> tuple[FlextInfraProtocolsDocsGeneration.DocsDependencyReference, ...]:
-            """Official external documentation references."""
-            ...
-
-    @runtime_checkable
     class DocsRootInputs(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 

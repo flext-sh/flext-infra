@@ -8,22 +8,49 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceEnvironmentProvenance,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
-import flext_infra
-from flext_infra import config
-from flext_infra.workspace import FlextInfraWorkspaceEnvironmentProvenance
-from tests import c, m, p, tm, u
-
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
     """Prove generated and decorated callables authenticate their native origin."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    def pytest_generate_tests(metafunc: t.Tests.Metafunc) -> None:
+        """Derive independent runtime probes from the real typed topology."""
+        if "live_repository" not in metafunc.fixturenames:
+            return
+        runtime = tm.ok(
+            u.Infra.git_repository_root(
+                m.Infra.GitRepoRequest(repo_root=Path(__file__).parent),
+            ),
+        ).repository_root
+        workspace = tm.ok(u.Infra.load_workspace_spec(runtime))
+        repositories = tuple(
+            repository
+            for repository in (workspace.repository, *workspace.subprojects)
+            if repository.package and repository.editable
+        )
+        metafunc.parametrize(
+            "live_repository",
+            repositories,
+            ids=tuple(repository.distribution for repository in repositories),
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "defect",
         ["none", "filename", "annotation", "parameters"],
     )
@@ -75,8 +102,8 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
         native_consumer(consumer, str(tmp_path), defect)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "defect",
         ["none", "wrapped", "cached_wrapped", "partial_arguments"],
     )
@@ -127,7 +154,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
         native_consumer(consumer, str(tmp_path), defect)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_package_election_does_not_reuse_a_retired_loaded_origin(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -162,24 +189,26 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
         native_consumer(consumer, str(tmp_path))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_actual_cli_preserves_toml_occurrence_comments() -> None:
         """Exercise the real TOML supplier used by dependency overlay generation."""
         document = u.Cli.toml_parse_text(
             '[metadata]\nvalues = [\n"first", # occurrence\n"second",\n]\n',
         )
         if document is None:
-            pytest.fail("The public CLI parser rejected valid TOML")
+            FlextInfraTestRunner.nodes.fail("The public CLI parser rejected valid TOML")
         table = u.Cli.toml_table_child(document, "metadata")
         if table is None:
-            pytest.fail("The public CLI parser lost the declared TOML table")
+            FlextInfraTestRunner.nodes.fail(
+                "The public CLI parser lost the declared TOML table"
+            )
         tm.that(
             u.Cli.toml_array_item_comments(table, "values"),
             eq=("# occurrence", ""),
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_real_checkout_runtime_has_declared_provenance() -> None:
         """Authenticate actual PEP 610 and RECORD metadata for the full workspace."""
         tm.ok(
@@ -187,7 +216,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_real_checkout_runtime_uses_declared_source(
         live_repository: p.Infra.RepositoryRef,
     ) -> None:
@@ -218,7 +247,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_installed_bindings_do_not_admit_executable_declarations(
         installed_artifact_consumer: Path,
     ) -> None:

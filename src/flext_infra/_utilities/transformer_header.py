@@ -7,14 +7,11 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-import operator
 from collections.abc import MutableSequence
-from pathlib import Path
 
 from flext_infra import c
 from flext_infra._utilities import FlextInfraUtilitiesTransformerHeaderParser
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
-from flext_infra.protocols_bootstrap import annotation_reference_only
 
 
 class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderParser):
@@ -344,245 +341,6 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         )
 
     @classmethod
-    def bind_sibling_letters(cls, source: str, package: str | None = None) -> str:
-        """Bind each used but unbound facade letter from its siblings' provider.
-
-        A rewrite that introduces a family letter (``p.X`` beside an existing
-        ``m.X``) reads it from the module-level provider that binds most of the
-        module's other letters. A module that binds no letter at all reads the
-        missing one from ``package``, its own root, which is the only provider
-        the source proves; without either, the lint delta gate judges it.
-
-        Returns:
-            Source with every resolvable missing letter imported at runtime.
-
-        """
-        letters = {family.value for family in c.Infra.FacadeFamily}
-        tree = ast.parse(source)
-        counts: dict[str, int] = {}
-        for node in tree.body:
-            if (
-                isinstance(node, ast.ImportFrom)
-                and node.module is not None
-                and node.level == 0
-            ):
-                bound = sum(
-                    alias.name in letters and alias.asname is None
-                    for alias in node.names
-                )
-                if bound:
-                    counts[node.module] = counts.get(node.module, 0) + bound
-        ranked = sorted(counts.items(), key=operator.itemgetter(1), reverse=True)
-        provider = cls._mirror_provider(tree.body, ranked) or package
-        if provider is None:
-            return source
-        loaded = cls._loaded_names(tree)
-        imported = FlextInfraUtilitiesTransformerHeader._header_import_aliases(tree)
-        for letter in sorted(letters):
-            if (
-                (letter in loaded or cls._header_dotted_reference(source, letter))
-                and letter not in imported
-                and not cls.alias_locally_bound(source, letter)
-            ):
-                source = cls.ensure_alias_import(
-                    source, provider, letter, runtime_required=True
-                )
-                imported |= {letter}
-        return source
-
-    @classmethod
-    def bind_module_members(
-        cls,
-        source: str,
-        *,
-        checkout_root: Path,
-        root_package: str | None = None,
-    ) -> str:
-        """Bind each used but unbound member of an imported FLEXT subpackage.
-
-        A module-member rewrite turns ``docs.X`` into ``X``; the source still
-        imports the subpackage (``from flext_infra import docs``), and the
-        subpackage's initializer is the declaration of every name it
-        publishes. Each loaded, unbound, published name is imported from that
-        subpackage. Only subpackages of the checkout are followed, and the
-        root package's own initializer binds every single-letter name it
-        publishes (``from tests import r``).
-
-        Returns:
-            Source with every resolvable unqualified member imported.
-
-        """
-        tree = ast.parse(source)
-        imported = cls._header_import_aliases(tree)
-        loaded = cls._loaded_names(tree)
-        additions: list[str] = []
-        for node in tree.body:
-            if (
-                not isinstance(node, ast.ImportFrom)
-                or node.module is None
-                or node.level != 0
-            ):
-                continue
-            directory = cls._package_directory(checkout_root, node.module)
-            if directory is None:
-                continue
-            for alias in node.names:
-                initializer = directory.joinpath(alias.name, c.Infra.INIT_PY)
-                if not initializer.is_file():
-                    continue
-                published = cls._initializer_names(initializer.read_text())
-                additions.extend(
-                    f"from {node.module}.{alias.name} import {name}\n"
-                    for name in sorted(published - imported)
-                    if name in loaded and not cls.alias_locally_bound(source, name)
-                )
-        if root_package is not None:
-            root_initializer = cls._root_initializer(checkout_root, root_package)
-            if root_initializer is not None:
-                published_root = cls._initializer_names(root_initializer.read_text())
-                additions.extend(
-                    f"from {root_package} import {name}\n"
-                    for name in sorted(published_root - imported)
-                    if len(name) == 1
-                    and name in loaded
-                    and not cls.alias_locally_bound(source, name)
-                )
-        if not additions:
-            return source
-        header_end = max(
-            (
-                statement.end_lineno
-                for statement in tree.body
-                if isinstance(statement, c.Infra.AST_IMPORT_TYPES)
-                and statement.end_lineno is not None
-            ),
-            default=0,
-        )
-        if header_end == 0:
-            return source
-        lines = source.splitlines(keepends=True)
-        unique = dict.fromkeys(additions)
-        return "".join((*lines[:header_end], *unique, *lines[header_end:]))
-
-    @staticmethod
-    def _root_initializer(checkout_root: Path, root_package: str) -> Path | None:
-        """Return the root package's initializer in the checkout.
-
-        Returns:
-            The initializer path, or None when the checkout lacks it.
-
-        """
-        for candidate_root in (checkout_root / "src", checkout_root):
-            initializer = candidate_root / root_package / c.Infra.INIT_PY
-            if initializer.is_file():
-                return initializer
-        return None
-
-    @staticmethod
-    def _package_directory(checkout_root: Path, module: str) -> Path | None:
-        """Return the checkout directory of one importable package.
-
-        Returns:
-            The package directory, or None when the checkout lacks it.
-
-        """
-        top, *rest = module.split(".")
-        for candidate_root in (checkout_root / "src", checkout_root):
-            candidate = candidate_root.joinpath(top, *rest)
-            if (candidate / c.Infra.INIT_PY).is_file():
-                return candidate
-        return None
-
-    @staticmethod
-    def _initializer_names(source: str) -> frozenset[str]:
-        """Return the names a generated initializer publishes in its lazy map.
-
-        Returns:
-            The literal ``_LAZY_IMPORTS`` keys, empty when absent.
-
-        """
-        tree = ast.parse(source)
-        for node in tree.body:
-            mapping: ast.Dict | None = None
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict):
-                if any(
-                    isinstance(target, ast.Name) and target.id == "_LAZY_IMPORTS"
-                    for target in node.targets
-                ):
-                    mapping = node.value
-            elif (
-                isinstance(node, ast.AnnAssign)
-                and isinstance(node.target, ast.Name)
-                and node.target.id == "_LAZY_IMPORTS"
-                and isinstance(node.value, ast.Dict)
-            ):
-                mapping = node.value
-            if mapping is None:
-                continue
-            return frozenset(
-                key.value
-                for key in mapping.keys
-                if isinstance(key, ast.Constant) and isinstance(key.value, str)
-            )
-        return frozenset()
-
-    @staticmethod
-    def _mirror_provider(
-        body: list[ast.stmt],
-        ranked: list[tuple[str, int]],
-    ) -> str | None:
-        """Select the provider an introduced mirror letter binds from.
-
-        An introduced mirror follows the model provider when available.
-        An ambiguous ranked-count tie does not select a provider.
-
-        Returns:
-            The resulting ``str | None``.
-
-        """
-
-        def provider_of(letter: str) -> str | None:
-            """Return the module-level provider binding ``letter``, if any.
-
-            Returns:
-                The resulting ``str | None``.
-
-            """
-            return next(
-                (
-                    node.module
-                    for node in body
-                    if isinstance(node, ast.ImportFrom)
-                    and node.module is not None
-                    and node.level == 0
-                    and any(
-                        alias.name == letter and alias.asname is None
-                        for alias in node.names
-                    )
-                ),
-                None,
-            )
-
-        model_provider = provider_of(c.Infra.FacadeFamily.M.value)
-        if model_provider is not None:
-            return model_provider
-        if not ranked:
-            return None
-        if len(ranked) > 1 and ranked[0][1] == ranked[1][1]:
-            return None
-        return ranked[0][0]
-
-    @classmethod
-    def alias_used(cls, source: str, alias: str) -> bool:
-        """Return whether a loaded name or quoted dotted reference uses ``alias``.
-
-        Returns:
-            Whether a loaded name or quoted dotted reference uses ``alias``.
-
-        """
-        return cls._alias_used(ast.parse(source), source, alias)
-
-    @classmethod
     def _alias_used(cls, tree: ast.Module, source: str, alias: str) -> bool:
         """Elect one alias use from an already parsed module.
 
@@ -620,23 +378,6 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             c.Infra.compile(rf"\b{c.Infra.escape(alias)}\.(?![0-9])").search(source)
             is not None
         )
-
-    @classmethod
-    def has_alias_import(cls, source: str, alias: str) -> bool:
-        """Return whether ``alias`` is already bound by a ``from`` import.
-
-        Module-level bindings count, including ``if TYPE_CHECKING:``. The
-        header scan stops at the first non-header statement, so an alias
-        imported in that block read as absent and a duplicate was injected
-        next to it. This proves a lexical declaration only; callers requiring
-        runtime availability use ``has_runtime_alias_import``. Source that does
-        not parse raises its ``SyntaxError``.
-
-        Returns:
-            Whether ``alias`` is already bound by a ``from`` import.
-
-        """
-        return alias in cls.import_alias_names(source)
 
     @classmethod
     def import_alias_names(cls, source: str) -> frozenset[str]:
@@ -727,9 +468,63 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The resulting ``bool``.
 
         """
-        return annotation_reference_only(
+        return cls.annotation_reference_only(
             tree, alias, cls._runtime_model_annotation_ids(tree)
         )
+
+    @classmethod
+    def annotation_reference_only(
+        cls,
+        tree: ast.Module,
+        alias: str,
+        runtime_annotation_ids: frozenset[int] = frozenset(),
+    ) -> bool:
+        """Prove every loaded alias belongs to a deferred type expression.
+
+        Returns:
+            Whether every reference is deferred, excluding runtime model fields.
+
+        """
+        if not any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "__future__"
+            and any(entry.name == "annotations" for entry in node.names)
+            for node in tree.body
+        ):
+            return False
+        nodes = tuple(ast.walk(tree))
+        deferred_ids = {
+            id(child)
+            for node in nodes
+            for annotation in cls._type_reference_nodes(node)
+            if annotation is not None and id(annotation) not in runtime_annotation_ids
+            for child in ast.walk(annotation)
+        }
+        uses = [
+            node for node in nodes if isinstance(node, ast.Name) and node.id == alias
+        ]
+        return bool(uses) and all(id(node) in deferred_ids for node in uses)
+
+    @staticmethod
+    def _type_reference_nodes(node: ast.AST) -> tuple[ast.expr | None, ...]:
+        """Identify existing native type-expression subtrees.
+
+        Returns:
+            Annotation, generic-bound and generic-default nodes.
+
+        """
+        annotations: tuple[ast.expr | None, ...] = ()
+        if isinstance(node, ast.AnnAssign | ast.arg):
+            annotations = (node.annotation,)
+        elif isinstance(node, c.Infra.AST_FUNCTION_TYPES):
+            annotations = (node.returns,)
+        elif isinstance(node, ast.TypeAlias):
+            annotations = (node.value,)
+        elif isinstance(node, ast.TypeVar):
+            annotations = (node.bound, node.default_value)
+        elif isinstance(node, ast.ParamSpec | ast.TypeVarTuple):
+            annotations = (node.default_value,)
+        return annotations
 
     @staticmethod
     def alias_locally_bound(source: str, alias: str) -> bool:

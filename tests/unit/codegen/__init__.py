@@ -15,12 +15,16 @@ if TYPE_CHECKING:
     from tests.unit.codegen.ci_matrix_support import (
         TestsFlextInfraCodegenCiMatrixSupport,
     )
+    from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
     from tests.unit.codegen.layout_support import TestsFlextInfraCodegenLayoutSupport
     from tests.unit.codegen.lazy_init_no_standins_tests import (
         TestsFlextInfraLazyInitNoStandins,
     )
     from tests.unit.codegen.lazy_init_test_namespace_tests import (
         TestsFlextInfraLazyInitTestNamespace,
+    )
+    from tests.unit.codegen.pyproject_conform_support import (
+        TestsFlextInfraPyprojectConformSupport,
     )
     from tests.unit.codegen.test_codegen_ci_matrix import TestsFlextInfraCodegenCiMatrix
     from tests.unit.codegen.test_codegen_ci_matrix_analysis import (
@@ -35,11 +39,19 @@ if TYPE_CHECKING:
     from tests.unit.codegen.test_facade_foreign_publication import (
         TestsFlextInfraFacadeForeignPublication,
     )
-    from tests.unit.codegen.test_facade_forwarders import (
-        TestsFlextInfraFacadeForwarders,
+    from tests.unit.codegen.test_facade_operations import (
+        TestsFlextInfraFacadeOperationForms,
+        TestsFlextInfraFacadeOperations,
     )
     from tests.unit.codegen.test_facade_published_object import (
         TestsFlextInfraFacadePublishedObject,
+    )
+    from tests.unit.codegen.test_make_bootstrap_publication import (
+        TestsMakeBootstrapPublication,
+    )
+    from tests.unit.codegen.test_mise_pin_bootstrap import (
+        TestsFlextInfraMiseAcquisitionPublication,
+        TestsFlextInfraMisePinBootstrap,
     )
     from tests.unit.codegen.test_protocol_projection_cache import (
         TestsProtocolProjectionCache,
@@ -47,7 +59,9 @@ if TYPE_CHECKING:
     from tests.unit.codegen.test_protocol_retired_model_projection import (
         TestsProtocolRetiredModelProjection,
     )
-    from tests.unit.codegen.test_sibling_domains import TestsFlextInfraSiblingDomains
+    from tests.unit.codegen.test_release_checkout_credentials import (
+        TestsFlextInfraReleaseCheckoutCredentials,
+    )
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
@@ -57,12 +71,18 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "TestsFlextInfraCodegenCiMatrixSupport": ".ci_matrix_support",
     "TestsFlextInfraCodegenLayoutSupport": ".layout_support",
     "TestsFlextInfraCodegenLockOwnership": ".test_codegen_lock_ownership",
+    "TestsFlextInfraConformSupport": ".conform_support",
     "TestsFlextInfraFacadeForeignPublication": ".test_facade_foreign_publication",
-    "TestsFlextInfraFacadeForwarders": ".test_facade_forwarders",
+    "TestsFlextInfraFacadeOperationForms": ".test_facade_operations",
+    "TestsFlextInfraFacadeOperations": ".test_facade_operations",
     "TestsFlextInfraFacadePublishedObject": ".test_facade_published_object",
     "TestsFlextInfraLazyInitNoStandins": ".lazy_init_no_standins_tests",
     "TestsFlextInfraLazyInitTestNamespace": ".lazy_init_test_namespace_tests",
-    "TestsFlextInfraSiblingDomains": ".test_sibling_domains",
+    "TestsFlextInfraMiseAcquisitionPublication": ".test_mise_pin_bootstrap",
+    "TestsFlextInfraMisePinBootstrap": ".test_mise_pin_bootstrap",
+    "TestsFlextInfraPyprojectConformSupport": ".pyproject_conform_support",
+    "TestsFlextInfraReleaseCheckoutCredentials": ".test_release_checkout_credentials",
+    "TestsMakeBootstrapPublication": ".test_make_bootstrap_publication",
     "TestsProtocolProjectionCache": ".test_protocol_projection_cache",
     "TestsProtocolRetiredModelProjection": ".test_protocol_retired_model_projection",
 }
@@ -73,12 +93,18 @@ __all__ = (
     "TestsFlextInfraCodegenCiMatrixSupport",
     "TestsFlextInfraCodegenLayoutSupport",
     "TestsFlextInfraCodegenLockOwnership",
+    "TestsFlextInfraConformSupport",
     "TestsFlextInfraFacadeForeignPublication",
-    "TestsFlextInfraFacadeForwarders",
+    "TestsFlextInfraFacadeOperationForms",
+    "TestsFlextInfraFacadeOperations",
     "TestsFlextInfraFacadePublishedObject",
     "TestsFlextInfraLazyInitNoStandins",
     "TestsFlextInfraLazyInitTestNamespace",
-    "TestsFlextInfraSiblingDomains",
+    "TestsFlextInfraMiseAcquisitionPublication",
+    "TestsFlextInfraMisePinBootstrap",
+    "TestsFlextInfraPyprojectConformSupport",
+    "TestsFlextInfraReleaseCheckoutCredentials",
+    "TestsMakeBootstrapPublication",
     "TestsProtocolProjectionCache",
     "TestsProtocolRetiredModelProjection",
 )

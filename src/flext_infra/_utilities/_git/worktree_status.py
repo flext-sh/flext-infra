@@ -97,36 +97,6 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
             1 for line in status.splitlines() if line and not line.startswith("# ")
         )
 
-    @staticmethod
-    def _observe_counts(
-        repo: Repo,
-        integration_branch: str,
-        observed: dict[str, int],
-    ) -> None:
-        """Record the dirty entry count and commits ahead in ``observed``."""
-        timeout = settings.Infra.git_command_timeout_seconds
-        status = repo.git.status(
-            "--porcelain=v2",
-            "--branch",
-            "--ahead-behind",
-            kill_after_timeout=timeout,
-        )
-        observed["dirty"] = 0
-        for line in status.splitlines():
-            if line.startswith("# branch.ab +"):
-                observed["ahead"] = int(line.split()[2])
-            elif line and not line.startswith("# "):
-                observed["dirty"] += 1
-        if "ahead" not in observed:
-            observed["ahead"] = int(
-                repo.git.rev_list(
-                    "--count",
-                    f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
-                    "--",
-                    kill_after_timeout=timeout,
-                )
-            )
-
     @classmethod
     def _lifecycle_porcelain(cls, repo: Repo, repo_path: Path, porcelain: str) -> str:
         registered = {
