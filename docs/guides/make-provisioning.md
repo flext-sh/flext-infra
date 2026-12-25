@@ -104,7 +104,11 @@ provision lock serializes `setup` and `upg` for the same physical workspace.
 Independent workspaces share a lock only while writing the Mise installation
 or trust store. Nested Make inherits the workspace lock identity.
 Use `mise install --dry-run-code` to avoid installation when every tool is
-present. Each distinct manifest resolves once with `mise lock --upgrade --bump`.
+present. During installation, Mise rebuilds shims by reading tracked configs.
+Only the install writer uses the workspace's own Mise state directory beside
+its provision lock. This confines tracking to the workspace while explicit
+trust commands keep the caller's state and installed tools remain shared.
+Each distinct manifest resolves once with `mise lock --upgrade --bump`.
 After source changes run `make gen` to regenerate managed files and lazy
 exports, then `make lints` to validate the result.
 Updating dependencies remains a separate authorized operation.

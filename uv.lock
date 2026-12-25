@@ -395,7 +395,7 @@ wheels = [
 [[package]]
 name = "flext-cli"
 version = "0.12.1"
-source = { git = "https://github.com/flext-sh/flext-cli.git?rev=0.12.0-dev#b1b4bc56f9e0740a615da947ccb4533651e5750d" }
+source = { git = "https://github.com/flext-sh/flext-cli.git?rev=0.12.0-dev#5e40036f2876e2c14743345b4a0def2176ea914a" }
 dependencies = [
     { name = "click" },
     { name = "defusedxml" },
@@ -406,7 +406,7 @@ dependencies = [
     { name = "markdown-it-py" },
     { name = "networkx" },
     { name = "openpyxl" },
-    { name = "pydantic-settings" },
+    { name = "pydantic" },
     { name = "python-docx" },
     { name = "python-pptx" },
     { name = "ruamel-yaml" },
@@ -417,8 +417,8 @@ dependencies = [
 
 [[package]]
 name = "flext-core"
-version = "0.12.11"
-source = { git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev#f5664467a42a8c79eab7b5c810ca0bf4040da1d4" }
+version = "0.12.12"
+source = { git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev#2811183bc4974cff063fb72ff555d5d5cec287e5" }
 dependencies = [
     { name = "annotated-types" },
     { name = "packaging" },

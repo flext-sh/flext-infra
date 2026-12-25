@@ -3504,10 +3504,13 @@ prefix for these verbs.
   local check adds for its gen, fix and fmt phases; operator order 2026-12-05).
   Check arms the largest declared budget of the gates it runs; tests keep the
   deadline of the pytest runner.
-- While the 1-minute load per host CPU read from `load_source` is above
-  `load_per_cpu_ceiling`, or the host-pressure level of the published snapshot is
-  not normal, the host is hot and no batch waiter is admitted, even with no
-  holder. The snapshot path resolves from `make.admission.pressure_file` under
+- When the 1-minute load per host CPU exceeds `load_per_cpu_ceiling`, an idle
+  queue can admit one eligible batch waiter if the host publishes a current
+  normal pressure reading. The queue checks all classes for holders under its
+  lock. FIFO order, class capacity and workspace conflicts still apply.
+  A missing, expired or future reading cannot authorize progress over the
+  ceiling. High or critical pressure always holds batch work.
+  The snapshot path resolves from `make.admission.pressure_file` under
   `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
   Makefile exports it only when the file exists. An expired or missing snapshot never
   makes the host hot: it logs one WARNING per snapshot (path and mtime, recorded in
