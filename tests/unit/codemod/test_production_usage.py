@@ -12,30 +12,10 @@ from tests import FlextInfraCliModProgress, FlextInfraTestRunner, infra, m, tm, 
 
 
 class TestsFlextInfraProductionUsage:
-    """Prove application, negative cases and a second clean pass."""
+    """Prove application, negative cases and a second clean pass.
 
-    @staticmethod
-    def _declare_production_usage(root: Path) -> None:
-        """Declare the callback in the workspace overlay, as this repository does."""
-        tm.ok(
-            u.Cli.yaml_dump(
-                root / "config" / "infra.yaml",
-                {
-                    "Infra": {
-                        "refactor_csv_campaigns": {
-                            "owners": [
-                                {
-                                    "id": "callback:production-usage",
-                                    "kind": "callback",
-                                    "callback": "production-usage",
-                                    "max_passes": 64,
-                                }
-                            ]
-                        }
-                    }
-                },
-            )
-        )
+    No fixture declares the callback: every project receives it packaged.
+    """
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -149,7 +129,6 @@ def test_live():
 """,
             encoding="utf-8",
         )
-        TestsFlextInfraProductionUsage._declare_production_usage(tmp_path)
         u.Tests.initialize_git_repo(tmp_path)
         original = service.read_bytes()
         preview = m.Infra.ModCommand(
@@ -275,8 +254,6 @@ assert Different().homonym() == 9
             encoding="utf-8",
         )
         u.Tests.git_bootstrap(member, ("add", "tests"))
-        for root in (workspace, member):
-            TestsFlextInfraProductionUsage._declare_production_usage(root)
         for repository in (member, workspace):
             u.Tests.git_bootstrap(repository, ("add", "src"))
         for check in (False, True):

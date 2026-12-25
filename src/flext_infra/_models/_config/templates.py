@@ -560,10 +560,17 @@ class FlextInfraModelsConfigTemplates:
                     unavailable_capability = (
                         required.requires_release_protocol
                         and not declaration.requires_release_protocol
+                    ) or (
+                        required.requires_package and not declaration.requires_package
+                    )
+                    # A seed exists only in the run that scaffolds it: another
+                    # seed may require it, a managed artifact may not.
+                    unmanaged = (
+                        required.ownership is None and declaration.ownership is not None
                     )
                     if (
                         not set(declaration.profiles) <= set(required.profiles)
-                        or required.ownership is None
+                        or unmanaged
                         or unavailable_capability
                     ):
                         msg = (
