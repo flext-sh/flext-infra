@@ -46,7 +46,7 @@ from flext_infra._utilities import (
 from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopeState
 from flext_infra._utilities._git import FlextInfraUtilitiesGitignore
 from flext_infra._utilities._protocol_models import (
-    FlextInfraUtilitiesModelsProtocolBootstrapSources,
+    FlextInfraUtilitiesModelsProtocolNormalization,
     FlextInfraUtilitiesModelsProtocolProjectionCache,
 )
 from flext_infra._utilities._rope import (
@@ -62,10 +62,6 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticDeclarationRelocation,
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
-from flext_infra.protocols_bootstrap import (
-    is_source_bootstrap_owned,
-    normalize_protocol_source,
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +74,6 @@ class _SourceFieldProjection:
 
 
 class FlextInfraUtilitiesModelsProtocolSources(
-    FlextInfraUtilitiesModelsProtocolBootstrapSources,
     FlextInfraUtilitiesModelsProtocolProjectionCache,
 ):
     """Own the existing projector while its native semantic cutover is completed."""
@@ -1178,7 +1173,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 normalized = (
                     FlextInfraUtilitiesProtectedEditLinting.normalize_python_text(
                         destination,
-                        normalize_protocol_source(
+                        FlextInfraUtilitiesModelsProtocolNormalization.normalize(
                             content,
                             package_name=package_name,
                             filename=str(destination),
@@ -1919,7 +1914,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
             )
             return FlextInfraUtilitiesProtectedEditLinting.normalize_python_text(
                 protocol_sibling,
-                normalize_protocol_source(
+                FlextInfraUtilitiesModelsProtocolNormalization.normalize(
                     source,
                     package_name=package_name,
                     filename=str(protocol_sibling),
@@ -2091,8 +2086,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
             if not self.project.source_query(destination, "isfile"):
                 return None
             source = self.project.source_text(destination)
-            if is_source_bootstrap_owned(source):
-                source = c.Infra.AUTOGEN_HEADER + "\n" + source.partition("\n")[2]
             source = self._source_drop_retired_bases(
                 source, self._source_superseded_holders(rendered)
             )
@@ -2915,13 +2908,13 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 ):
                     continue
                 for protocol, stale in self._source_holder_member_protocols(
-                    (holder, holder_node, source_path), member_name, protocol_base
+                    (holder, holder_node), member_name, protocol_base
                 ):
                     yield source_path, holder_node.name, protocol, stale
 
         def _source_holder_member_protocols(
             self,
-            holder: tuple[p.Infra.RopeSourceClass, ast.ClassDef, Path],
+            holder: tuple[p.Infra.RopeSourceClass, ast.ClassDef],
             member_name: str,
             protocol_base: p.Infra.RopePyObject,
         ) -> Iterator[tuple[p.Infra.RopeSourceClass, bool]]:
@@ -2931,20 +2924,17 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 Each native Protocol class and whether it is a stale projection.
 
             """
-            native, holder_node, source_path = holder
+            native, holder_node = holder
             for candidate in holder_node.body:
                 if not isinstance(candidate, ast.ClassDef) or candidate.name != (
                     member_name
                 ):
                     continue
-                # Generated holders are stale projections, never
-                # competing owners: they retire with no member check.
-                stale = is_source_bootstrap_owned(
-                    self.project.source_text(source_path),
-                    candidate,
-                    contract_docstrings=(
-                        c.Infra.DocumentationText.MODEL_PROTOCOL_CONTRACT.value
-                    ),
+                # A projected contract names its projection, so it is a stale
+                # projection, never a competing owner: it retires unchecked.
+                stale = (
+                    ast.get_docstring(candidate)
+                    in c.Infra.DocumentationText.MODEL_PROTOCOL_CONTRACT.value
                 )
                 candidate_binding = self.resolve_symbol(native.get_scope(), member_name)
                 if candidate_binding is None:
@@ -6040,7 +6030,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
             (the class enclosing the model), instead of the model's own body.
 
             The semantic projector already treats ``Annotated`` as its value
-            type. Mirror that contract in the source bootstrap so Pydantic
+            type. Mirror that contract in the projection so Pydantic
             ``Field`` metadata remains owned by ``m`` and is never evaluated
             while importing a Protocol mirror. A model reference becomes its
             protocol route; only then is the value covariant, so a mutable
@@ -8025,7 +8015,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
             source = FlextInfraUtilitiesTransformerHeader.ensure_future_annotations(
                 source
             )
-            source = normalize_protocol_source(
+            source = FlextInfraUtilitiesModelsProtocolNormalization.normalize(
                 source, package_name=package_name, filename=str(destination)
             )
             source = self._source_bind_runtime_imports(source, runtime_imports)
@@ -8068,7 +8058,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 source = FlextInfraUtilitiesTransformerHeader.ensure_alias_import(
                     source, provider, "p"
                 )
-            normalized = normalize_protocol_source(
+            normalized = FlextInfraUtilitiesModelsProtocolNormalization.normalize(
                 source, package_name=package_name, filename=str(destination)
             )
             return self._source_wrap_overflowing_spellings(

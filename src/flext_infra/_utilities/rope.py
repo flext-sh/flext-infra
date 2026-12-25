@@ -1994,6 +1994,19 @@ class _FlextInfraUtilitiesRopeRuntimeBase:
     """Calls to ``FlextInfraUtilitiesRopeRuntimeBase``."""
 
     @staticmethod
+    def changed_source(source: str, rewrites: Sequence[p.Infra.SourceRewrite]) -> str:
+        """Apply checked, disjoint edits through Rope's change collector.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
+
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.changed_source(source, rewrites)
+
+    @staticmethod
     def exception_type(module_name: str, attribute: str) -> type[BaseException]:
         """Load one Rope exception class by module and name.
 

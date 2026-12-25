@@ -25,7 +25,6 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeSourceBasesAliases,
     FlextInfraUtilitiesRopeSourceBasesInventory,
 )
-from flext_infra.protocols_bootstrap import merge_class_lineages
 
 
 class FlextInfraUtilitiesRopeSourceBasesRuntime:
@@ -100,7 +99,38 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             The consistent ordered ancestors.
 
         """
-        return merge_class_lineages(lineages, message=message)
+        sequences = [list(lineage) for lineage in lineages]
+        result: list[TIdentity] = []
+        while any(sequences):
+            candidate = next(
+                (
+                    sequence[0]
+                    for sequence in sequences
+                    if sequence
+                    and all(sequence[0] not in other[1:] for other in sequences)
+                ),
+                None,
+            )
+            if candidate is None:
+                failure = ValueError(message)
+                heads = tuple(
+                    dict.fromkeys(sequence[0] for sequence in sequences if sequence)
+                )
+                conflicts = tuple(
+                    (head, sequence[0])
+                    for head in heads
+                    for sequence in sequences
+                    if sequence and head in sequence[1:]
+                )
+                failure.add_note(
+                    f"blocked_c3_heads={heads}; precedence_conflicts={conflicts}"
+                )
+                raise failure
+            result.append(candidate)
+            for sequence in sequences:
+                if sequence and sequence[0] == candidate:
+                    sequence.pop(0)
+        return tuple(result)
 
     _external_inventories: ClassVar[
         WeakKeyDictionary[

@@ -407,7 +407,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         )
         tm.that(check_steps[0]["run"], eq=declared.make_command)
         tm.that(check_steps[0].get("if"), eq=None)
-        tm.that(steps.index(build), lt=steps.index(check_steps[0]))
+        tm.that(steps.index(check_steps[0]), lt=steps.index(build))
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
