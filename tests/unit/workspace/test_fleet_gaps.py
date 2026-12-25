@@ -222,7 +222,6 @@ class TestsFlextInfraWorkspaceFleetGaps:
         )
         member_row = next(row for row in report.repos if row.name == self.MEMBER)
         consumer_row = next(row for row in report.repos if row.name == "consumer-x")
-        tm.ok(member_row.present)
         tm.that(tuple(member_row.dirty_paths), eq=("stray.txt",))
         tm.that(member_row.unmerged_branches, eq=1)
         tm.that(member_row.lint_findings, eq=None)
@@ -235,7 +234,6 @@ class TestsFlextInfraWorkspaceFleetGaps:
         )
         tm.ok(member_row.beads_config_present)
         tm.that(member_row.open_pull_requests, eq=())
-        tm.ok(consumer_row.present)
         tm.that(tuple(consumer_row.dirty_paths), eq=())
         tm.that(consumer_row.unmerged_branches, eq=0)
         tm.that(consumer_row.lint_findings, eq=None)
@@ -245,6 +243,26 @@ class TestsFlextInfraWorkspaceFleetGaps:
         tm.fail(consumer_row.beads_config_present)
         gh_log = tmp_path / "bin" / f"{c.Infra.GH}.log"
         tm.that(gh_log.read_text(encoding="utf-8"), has="pr list")
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_uninitialized_member_fails_naming_it(
+        self,
+        tmp_path: Path,
+        capfd: t.Tests.CaptureFixture[str],
+    ) -> None:
+        """An empty submodule folder fails the report, as an absent consumer does."""
+        root = tmp_path / "workspace"
+        member = u.Tests.WorktreeFixture.governed_workspace_with_member(
+            root,
+            member=self.MEMBER,
+        )
+        u.Tests.git_bootstrap(root, ("submodule", "deinit", "--force", self.MEMBER))
+        tm.that(tuple(member.iterdir()), eq=())
+        with self._gh_on_path(tmp_path, 'printf "[]"\n'):
+            tm.that(self._fleet_gaps(root), ne=0)
+        captured = capfd.readouterr()
+        tm.that(captured.out + captured.err, has=self.MEMBER)
+        tm.fail(self._receipt_path(root).exists())
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_absent_consumer_checkout_fails_without_a_receipt(
