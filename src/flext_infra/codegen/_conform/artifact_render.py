@@ -13,7 +13,10 @@ from pathlib import Path
 from flext_infra import c, config, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformContextRender
 from flext_infra.deps import FlextInfraExtraPathsManager, FlextInfraPyprojectModernizer
-from flext_infra.deps.phases import FlextInfraEnsurePyreflyConfigPhase
+from flext_infra.deps.phases import (
+    FlextInfraEnsurePyreflyConfigPhase,
+    FlextInfraEnsureRuffConfigPhase,
+)
 
 
 class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRender):
@@ -205,9 +208,13 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 source_project=source_project,
             ),
         )
-        isort = u.Cli.toml_mapping_ensure_path(
-            payload, (c.Infra.TOOL, c.Infra.RUFF, c.Infra.LINT_SECTION, c.Infra.ISORT)
+        lint = u.Cli.toml_mapping_ensure_path(
+            payload, (c.Infra.TOOL, c.Infra.RUFF, c.Infra.LINT_SECTION)
         )
+        isort = u.Cli.toml_mapping_ensure_table(lint, c.Infra.ISORT)
+        per_file_ignores = FlextInfraEnsureRuffConfigPhase(
+            tool_config, codegen=render_inputs.codegen
+        ).per_file_ignores(root, source_project=source_project)
         project = render_inputs.target.project
         production: list[t.JsonValue] = list(
             u.Infra.deptry_first_party_namespaces(
@@ -223,9 +230,11 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         if (
             first_party == isort.get(c.Infra.KNOWN_FIRST_PARTY_HYPHEN)
             and production == deptry.get(c.Infra.KNOWN_FIRST_PARTY_UNDERSCORE)
+            and per_file_ignores == lint.get(c.Infra.PER_FILE_IGNORES)
             and not analyzer_changes
         ):
             return tooling
+        lint[c.Infra.PER_FILE_IGNORES] = per_file_ignores
         isort[c.Infra.KNOWN_FIRST_PARTY_HYPHEN] = first_party
         deptry[c.Infra.KNOWN_FIRST_PARTY_UNDERSCORE] = production
         return (FlextInfraPyprojectModernizer.tooling_context_from_payload)(
