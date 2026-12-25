@@ -8,7 +8,8 @@ through the public ``u.Infra`` owner, records ``<name>.started``, waits for
 refused inside the window, and recorded when it succeeds. ``--repository``
 names the lane its ticket belongs to (default ``<root>``), so a case that runs
 several holders at once keeps one live ticket per lane. ``--after <path>`` makes
-the loaded process join the queue only once that path exists.
+the loaded process join the queue only once that path exists. Mode ``report``
+holds with its messages on standard output, readable while it waits.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -36,7 +37,7 @@ class TestsFlextInfraGateAdmissionHolder:
 
     @unique
     class Mode(StrEnum):
-        """What the holder does once it is released."""
+        """How the holder holds its slot and what it does once released."""
 
         HOLD = "hold"
         KEEP = "keep"
@@ -44,6 +45,7 @@ class TestsFlextInfraGateAdmissionHolder:
         NESTED = "nested"
         HANG = "hang"
         COUNT = "count"
+        REPORT = "report"
 
     FAILURE_STATUS = 7
     HANG_SECONDS = 600
@@ -179,6 +181,8 @@ class TestsFlextInfraGateAdmissionHolder:
         """
         name, root_text, mode_text, budget_text, *options = arguments
         root, mode = Path(root_text), cls.Mode(mode_text)
+        if mode is cls.Mode.REPORT:
+            os.dup2(sys.stdout.fileno(), sys.stderr.fileno())
         repeat, repository = cls._options(options, root)
         budget = m.Infra.RouteBudgetSpec(
             budget_seconds=int(budget_text),
