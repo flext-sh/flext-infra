@@ -507,6 +507,77 @@ class FlextInfraApplyRenames:
             )
         )
 
+    @staticmethod
+    def _prove_sources_unchanged(
+        snapshot: p.Infra.WorkspaceSnapshot,
+        campaign: tuple[Path, p.Cli.AtomicFileState],
+        catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
+        changed: Sequence[Path],
+    ) -> p.Result[bool]:
+        """Prove that every input of the plan still holds its captured bytes.
+
+        Returns:
+            Success, or the first input that changed since the scan.
+
+        """
+        verified = u.Cli.atomic_verify_binary_file_states(catalogue_inputs)
+        if verified.failure:
+            return verified
+        csv_path, driver = campaign
+        current = u.Cli.atomic_read_binary_file_state(csv_path, required=True)
+        if current.failure:
+            return r[bool].from_failure(current)
+        if current.value != driver:
+            return r[bool].fail(
+                f"rename campaign driver changed during publish: {csv_path}",
+            )
+        return u.Infra.workspace_snapshot_verify(
+            snapshot, [path for path in changed if path in snapshot.sources]
+        )
+
+    @staticmethod
+    def _declared_plans(
+        changes: Sequence[p.Cli.FileChange], publication_root: Path
+    ) -> tuple[p.Infra.CodegenFilePlan, ...]:
+        """Declare the files that the candidate changes write.
+
+        Returns:
+            One plan for each change that is no deletion.
+
+        """
+        return tuple(
+            m.Infra.CodegenFilePlan(
+                project=u.Infra.project_root(change.path) or publication_root,
+                path=change.path,
+                before=change.before,
+                desired_content=change.desired_content,
+                desired_mode=change.desired_mode,
+                owner="semantic",
+            )
+            for change in changes
+            if change.desired_content is not None
+        )
+
+    @staticmethod
+    def _facade_roots(
+        roots: Sequence[Path], plans: Sequence[p.Infra.SemanticFilePlan]
+    ) -> tuple[Path, ...]:
+        """Select the projects whose facades follow the planned files.
+
+        Returns:
+            The FLEXT projects in which a plan writes a file.
+
+        """
+        return tuple(
+            root
+            for root in roots
+            if u.Infra.layout(root) is not None
+            and any(
+                plan.desired_content is not None and plan.path.is_relative_to(root)
+                for plan in plans
+            )
+        )
+
     @classmethod
     def _publish(
         cls,
@@ -527,7 +598,7 @@ class FlextInfraApplyRenames:
             The changed paths and the residual pending-edit count.
 
         """
-        (csv_path, driver), pairs = state
+        campaign, pairs = state
         plans, pending = planned
         roots = snapshot.members
         publication_root = Path(commonpath(roots))
@@ -536,34 +607,15 @@ class FlextInfraApplyRenames:
 
         def verify(changes: tuple[p.Cli.FileChange, ...]) -> p.Result[bool]:
             nonlocal pending, receivers
-            verified = u.Cli.atomic_verify_binary_file_states(catalogue_inputs)
-            if verified.failure:
-                return verified
-            current = u.Cli.atomic_read_binary_file_state(csv_path, required=True)
-            if current.failure:
-                return r[bool].from_failure(current)
-            if current.value != driver:
-                return r[bool].fail(
-                    f"rename campaign driver changed during publish: {csv_path}",
-                )
-            proved = u.Infra.workspace_snapshot_verify(
+            proved = cls._prove_sources_unchanged(
                 snapshot,
-                [change.path for change in changes if change.path in snapshot.sources],
+                campaign,
+                catalogue_inputs,
+                [change.path for change in changes],
             )
             if proved.failure:
                 return proved
-            declared = tuple(
-                m.Infra.CodegenFilePlan(
-                    project=u.Infra.project_root(change.path) or publication_root,
-                    path=change.path,
-                    before=change.before,
-                    desired_content=change.desired_content,
-                    desired_mode=change.desired_mode,
-                    owner="semantic",
-                )
-                for change in changes
-                if change.desired_content is not None
-            )
+            declared = cls._declared_plans(changes, publication_root)
             with u.Infra.workspace_overlay_project(
                 publication_root, roots, declared_files=declared
             ) as overlay:
@@ -587,16 +639,7 @@ class FlextInfraApplyRenames:
                 )
             return r[bool].ok(value=True)
 
-        projected = tuple(
-            path
-            for path in roots
-            if params.bindings
-            and u.Infra.layout(path) is not None
-            and any(
-                plan.desired_content is not None and plan.path.is_relative_to(path)
-                for plan in plans
-            )
-        )
+        projected = cls._facade_roots(roots, plans) if params.bindings else ()
         publisher = FlextInfraTransformersSemanticPublication
         concrete = publisher.plan_semantic_file_plans([
             plan for plan in plans if not cls._generated_facade(plan)
@@ -607,7 +650,7 @@ class FlextInfraApplyRenames:
             cls._with_facades(concrete.value, plans, projected),
             repository_root=publication_root,
             options=m.Infra.SemanticPublicationOptions(
-                inputs=(driver, *catalogue_inputs),
+                inputs=(campaign[1], *catalogue_inputs),
                 plan_validator=verify,
                 validator=(
                     (
