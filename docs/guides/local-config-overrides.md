@@ -149,11 +149,15 @@ The approved native cutover retires copied Python setup helpers and their depend
 edges; it must not retain a generated admission resource as a cold-start prerequisite.
 Undeclared extra destinations and missing required outputs remain publication failures.
 
-A seed declares every seed that it composes. The `models.py` and `protocols.py`
-seeds compose a ping part, so each one requires its own `ping.py`; generation then
-completes an existing repository that has no facade yet. A seed exists only in the
-run that creates it, so another seed may require it and a generated or merged
-artifact may not. An artifact that needs no package may not require one that does.
+Adopting an existing package plans only its absent family files. The other package
+seeds arrive together, when the package has no `__init__.py`. A family facade
+therefore requires each part that it composes and that the family stems do not supply.
+The stems supply the base, config and settings parts. The `models.py` and
+`protocols.py` seeds also compose a ping part, so each one requires its own `ping.py`.
+A run plans a seed only when its file does not exist, and never replaces an authored
+file. Another seed may therefore require it. A generated or merged artifact may not,
+because every run plans that artifact. An artifact that needs no package may not
+require one that does.
 
 New-project generation consumes the destination's own project, integration, kind
 and dependency-provenance declarations. Its Git checkout is prepared separately;
