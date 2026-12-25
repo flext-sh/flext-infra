@@ -268,30 +268,55 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_a_renamed_part_reaches_its_generated_facade(cls, tmp_path: Path) -> None:
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("old", "new", "bound", "operation"),
+        [
+            (
+                "FlextSampleUtilitiesDocxWriter",
+                "FlextSampleUtilitiesDocxWriterText",
+                ("_docx.writer",),
+                "docx_write",
+            ),
+            (
+                "docx_write",
+                "docx_emit",
+                (
+                    "_docx.writer.FlextSampleUtilitiesDocxWriter",
+                    "docx._FlextSampleUtilitiesDocxWriter",
+                ),
+                "docx_emit",
+            ),
+        ],
+        ids=["class", "operation"],
+    )
+    def test_a_renamed_part_reaches_its_generated_facade(
+        cls,
+        tmp_path: Path,
+        old: str,
+        new: str,
+        bound: tuple[str, ...],
+        operation: str,
+    ) -> None:
         """The generator rewrites the facade inside the rename transaction."""
         root, package = cls._project(tmp_path)
         tm.ok(u.Infra.publish_codegen_plans(root, cls._plan(root)))
-        writer = "FlextSampleUtilitiesDocxWriter"
         driver = root / "renames.csv"
-        driver.write_text(
-            f"old,new\n{writer},{writer}Text\n", encoding=c.DEFAULT_ENCODING
-        )
+        driver.write_text(f"old,new\n{old},{new}\n", encoding=c.DEFAULT_ENCODING)
         request = m.Infra.ApplyRenamesInput(
             csv=str(driver),
             roots=(str(root),),
-            bindings={"": ("flext_sample._utilities._docx.writer",)},
+            bindings={"": tuple(f"flext_sample._utilities.{name}" for name in bound)},
             rename_definitions=True,
             apply=True,
         )
         tm.ok(FlextInfraApplyRenames.run(request))
         tm.that(
             (package / "_utilities" / "docx.py").read_text(encoding=c.DEFAULT_ENCODING),
-            has=f"import {writer}Text\n",
+            has=new,
         )
         tm.that(
             u.Tests.run_lazy_init_probe(
-                "from flext_sample import u\nprint(u.docx_write())\n",
+                f"from flext_sample import u\nprint(u.{operation}())\n",
                 python_paths=(str(package.parent),),
             ),
             eq=["write"],

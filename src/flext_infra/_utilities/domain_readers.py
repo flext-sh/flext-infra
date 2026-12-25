@@ -6,9 +6,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence, Set as AbstractSet
 from pathlib import Path
-from typing import NamedTuple
+from typing import ClassVar, NamedTuple
 
 from rope.base import ast
 
@@ -39,6 +40,14 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
     facade cannot replace the part is refused with its reason, never skipped.
     """
 
+    # A private member that some code reads from an object it was handed. A class
+    # by its name, or a receiver, is resolved where it stands.
+    _HANDED_READ: ClassVar[re.Pattern[str]] = re.compile(
+        r"""(?<![\w.])(?!(?:cls|self|[A-Z]\w*)\.)\w+\.(_[A-Za-z]\w*)"""
+        r"""|[.)\]]\w*\.(_[A-Za-z]\w*)"""
+        r"""|attr\((?:[^()"']|\([^()]*\))+,\s*["'](_[A-Za-z]\w*)["']"""
+    )
+
     class DomainLineages(NamedTuple):
         """How Python resolves the members of every class of one source view.
 
@@ -48,6 +57,7 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         ``relays`` holds the names a class reads through ``super()``, an empty
         one when it may read any.
         ``reads`` lists what each project class reads through its own receiver.
+        ``handed`` holds the private names that code reads from any other object.
         """
 
         orders: Mapping[
@@ -56,6 +66,7 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         members: Mapping[tuple[Path | None, str], frozenset[str]]
         relays: Mapping[tuple[Path | None, str], frozenset[str]]
         reads: Mapping[tuple[Path | None, str], frozenset[str]]
+        handed: AbstractSet[str]
 
         def first(
             self, order: Iterable[tuple[Path | None, str]], member: str
@@ -123,9 +134,13 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         ] = {}
         ancestors: dict[tuple[Path | None, str], p.Infra.RopePyObject] = {}
         reads: dict[tuple[Path | None, str], frozenset[str]] = {}
+        handed: set[str] = set()
         for resource in project.get_python_files():
             path = Path(resource.real_path)
-            if "class " not in project.source_text(path):
+            text = project.source_text(path)
+            for names in cls._HANDED_READ.findall(text):
+                handed.update(filter(None, names))
+            if "class " not in text:
                 continue
             for scope in cls._class_scopes(
                 cls._reader_module(project, path).get_scope()
@@ -149,6 +164,7 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
             {name: cls._lineage_members(owner) for name, owner in ancestors.items()},
             {name: cls._lineage_relays(owner) for name, owner in ancestors.items()},
             reads,
+            handed,
         )
 
     @staticmethod
@@ -176,8 +192,10 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         """Find the overrides that the generated calls of a base never reach.
 
         A called part reads members from its own order. An heir of the subfacade
-        that overrides one of them changes nothing, whenever it was written. A
-        class beside the subfacade only shares the name, and overrides nothing.
+        that overrides one of them changes nothing, whenever it was written. So
+        does another heir of the part, or what stands before the part in its order,
+        where the calls answer first. Any other class beside the subfacade only
+        shares the name, and overrides nothing.
 
         Yields:
             The module and line of each heir, with the part and the member.
@@ -197,9 +215,29 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
                 continue
             for base in filter(calls.__contains__, order):
                 part = calls[base]
+                answers = any(
+                    lineages.first(order, name) == base
+                    for name in lineages.members[base]
+                    if not name.startswith("_")
+                )
                 for member in cls._part_reads(lineages, part):
                     found = lineages.first(order, member)
-                    if found is None or base not in lineages.orders[found][1][1:]:
+                    if found is None or found not in lineages.orders:
+                        continue
+                    beside = (
+                        lineages.orders[heir][1]
+                        for heir in order
+                        if answers and heir in lineages.orders
+                    )
+                    if base not in lineages.orders[found][1][1:] and (
+                        found == lineages.first(lineages.orders[part][1], member)
+                        or not any(
+                            part in mro[1:]
+                            and base not in mro
+                            and lineages.first(mro, member) == found
+                            for mro in beside
+                        )
+                    ):
                         continue
                     reason = f"{part[1]} never sees the {member!r} of {found[1]}"
                     yield path, line, f"{name}: {reason}"
@@ -361,7 +399,8 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         """Find the reads that one changed order answers from another class.
 
         A subfacade calls the public operations of its parts. What a part keeps
-        to itself is missed only by a class that reads it.
+        to itself is missed only by a class that reads it, or by the code to which
+        a class hands itself over.
 
         Yields:
             The member, with the class that would answer it and the former one.
@@ -383,7 +422,7 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
                 unread = (
                     new == settled
                     and member.startswith("_")
-                    and not opaque
+                    and not (opaque and member in lineages.handed)
                     and member not in read
                 )
                 if (

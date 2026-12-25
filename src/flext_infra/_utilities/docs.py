@@ -1,3 +1,4 @@
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Extracted facade class for docs.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.

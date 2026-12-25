@@ -28,6 +28,11 @@ class FlextInfraUtilitiesFacadeInheritedBases:
     # What a body reads when it uses its receiver without naming a member.
     _WHOLE_RECEIVER: ClassVar[str] = "the class itself"
     _MEMBER_ACCESS: ClassVar[re.Pattern[str]] = re.compile(r"\s*\.\s*(\w+)")
+    _NAMED_ACCESS: ClassVar[re.Pattern[str]] = re.compile(
+        r"\b(?:has|get)attr\(\s*\w+\s*,\s*([\"'])(\w+)\1\s*[,)]"
+    )
+    _OF_CLASS: ClassVar[re.Pattern[str]] = re.compile(r"^(?:mro|__\w+__)$")
+    _DISCARDED: ClassVar[re.Pattern[str]] = re.compile(r"[ \t]*_ = \w+[ \t]*(?:#.*)?")
 
     @classmethod
     def facade_inherited_base_sources(
@@ -151,7 +156,8 @@ class FlextInfraUtilitiesFacadeInheritedBases:
 
         Returns:
             The members read from the receiver, whatever its parameter is called,
-            and ``_WHOLE_RECEIVER`` when the body uses the receiver itself.
+            and ``_WHOLE_RECEIVER`` when the body uses the receiver itself. A
+            receiver that the body only discards reads nothing.
 
         """
         types = FlextInfraUtilitiesRopeRuntimeTypes
@@ -160,26 +166,51 @@ class FlextInfraUtilitiesFacadeInheritedBases:
             functions = cls._functions(owner)
         elif types.py_function(owner):
             functions = (owner,)
-        module = owner.get_module()
+        module = types.require_source_module(owner.get_module())
         index = module.get_source_binding_index()
+
+        def discarded(name: str, scope: p.Infra.RopeScope) -> bool:
+            return all(
+                cls._DISCARDED.fullmatch(
+                    module.lines.get_line(module.lines.get_line_number(place.start))
+                )
+                for place in index.name_references(name, scope)
+            )
+
         return frozenset(
-            cls._member_after(module.source_code, reference.end)
+            cls._member_read(module, reference)
             for function in functions
             if function.get_kind() in {"classmethod", "method"}
             for _role, receiver in function.get_parameter_layout()[:1]
             for reference in index.name_references(receiver, function.get_scope())
+            if not (
+                cls._DISCARDED.fullmatch(
+                    module.lines.get_line(module.lines.get_line_number(reference.start))
+                )
+                and discarded("_", function.get_scope())
+            )
         )
 
     @classmethod
-    def _member_after(cls, source: str, place: int) -> str:
-        """Read the member that follows one name, on its line or on a later one.
+    def _member_read(
+        cls, module: p.Infra.RopeSourceModule, receiver: p.Infra.RopeSourceFragment
+    ) -> str:
+        """Read the member that follows a receiver, on its line or on a later one.
+
+        ``hasattr`` and ``getattr`` with a literal name read that member alone. What
+        Python keeps for each class, such as ``__name__``, tells the class itself.
 
         Returns:
             The member name, or ``_WHOLE_RECEIVER`` when no member follows.
 
         """
-        found = cls._MEMBER_ACCESS.match(source, place)
-        return found[1] if found else cls._WHOLE_RECEIVER
+        source = module.source_code
+        read = cls._MEMBER_ACCESS.match(source, receiver.end)
+        if read is None:
+            opened = len(source[: receiver.start].rstrip()) - len("getattr(")
+            read = cls._NAMED_ACCESS.match(source, max(opened, 0))
+        name = read[read.re.groups] if read else ""
+        return cls._OF_CLASS.sub("", name) or cls._WHOLE_RECEIVER
 
     @staticmethod
     def _declaring_scope(function: p.Infra.RopeSourceFunction) -> p.Infra.RopeScope:

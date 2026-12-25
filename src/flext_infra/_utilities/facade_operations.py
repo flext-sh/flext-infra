@@ -14,22 +14,24 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping, Sequence, Set as AbstractSet
+from collections.abc import Iterable, Iterator, Mapping, Sequence, Set as AbstractSet
 from inspect import cleandoc
 from pathlib import Path
 from textwrap import indent
 from typing import ClassVar, Literal
 
-from flext_infra import c, p, r
+from flext_infra import c, m, p, r
 from flext_infra._utilities import (
     FlextInfraUtilitiesFacadeComponents,
     FlextInfraUtilitiesProtectedEditLinting,
+    FlextInfraUtilitiesPythonModel,
 )
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeImports,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeStructure,
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
@@ -47,6 +49,20 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         "overload",
         "override",
         "staticmethod",
+    })
+    # A private name asked of an object by its name, unless of a receiver.
+    _QUOTED: ClassVar[re.Pattern[str]] = re.compile(
+        r"""attr\(\s*(?!(?:cls|self)\s*,)(?:[^()"']|\([^()]*\))+,"""
+        r"""\s*(["'])(_[A-Za-z]\w*)\1"""
+    )
+    _COMMENT: ClassVar[re.Pattern[str]] = re.compile(
+        r"""[ \t]*#[^\n]*|("{3}.*?(?<!\\)"{3}|'{3}.*?(?<!\\)'{3}"""
+        r"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')""",
+        re.DOTALL,
+    )
+    _IMPORTS: ClassVar[AbstractSet[c.Infra.StatementCategory]] = frozenset({
+        c.Infra.StatementCategory.IMPORT,
+        c.Infra.StatementCategory.FROM_IMPORT,
     })
 
     @classmethod
@@ -94,7 +110,9 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             return r[str].fail(f"{facade}: {called.error}")
         authored = {item.get_name() for item in cls._functions(owner)}
         if authored and not (adopts or called.value or cls._composes(owner, domain)):
-            return cls._opening_nothing(module, module.source_code, package)
+            return cls._opening_nothing(
+                module, cls._headed(module.source_code, owner_name, package), package
+            )
         parts = tuple(
             part
             for part in cls._published(
@@ -111,15 +129,27 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             frozenset(owner.get_scope().get_defined_names()),
             frozenset(owner.get_attributes()),
         )
-        if elected.failure:
-            return r[str].from_failure(elected)
         rendered = {
             name: cls._member(name, part, function, package)
-            for name, (part, function) in sorted(elected.value.items())
+            for name, (part, function) in sorted(elected[0].items())
         }
-        gaps = [str(item.error) for item in rendered.values() if item.failure]
-        gaps.extend(cls._unanswered(project, owner, domain, rendered.keys() | authored))
-        gaps.extend(cls._withdrawn(called.value, declared, rendered.keys() | authored))
+        gaps = [
+            *elected[1].values(),
+            *(str(item.error) for item in rendered.values() if item.failure),
+        ]
+        gaps.extend(
+            cls._unanswered(
+                project,
+                owner,
+                domain,
+                rendered.keys() | authored | elected[1].keys(),
+            )
+        )
+        gaps.extend(
+            cls._withdrawn(
+                called.value, declared, rendered.keys() | authored | elected[1].keys()
+            )
+        )
         imports, clashes = cls._merged_imports(
             module, {name: item for name, item in rendered.items() if item.success}
         )
@@ -128,7 +158,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             return r[str].fail("\n".join(gaps))
         members: dict[str, list[str]] = {}
         for name, item in rendered.items():
-            declaring = cls._declaring_scope(elected.value[name][1]).pyobject.get_name()
+            declaring = cls._declaring_scope(elected[0][name][1]).pyobject.get_name()
             members.setdefault(declaring, []).append(item.value[0])
         source = cls._with_groups(
             cls._without_domain(module, owner, called.value, domain),
@@ -139,7 +169,11 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             Path(project.root.real_path),
             facade,
             cls._with_imports(project, facade, source, imports),
-        ).flat_map(lambda text: cls._opening_nothing(module, text, package))
+        ).flat_map(
+            lambda text: cls._opening_nothing(
+                module, cls._headed(text, owner_name, package), package
+            )
+        )
 
     @classmethod
     def _published(
@@ -153,7 +187,8 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
 
         Returns:
             Each part it inherits, calls, or received in this very run, with their
-            ancestors; the whole domain for a subfacade that offers nothing yet.
+            ancestors, and the facade of each nested domain that they fill. The whole
+            domain for a subfacade that offers nothing yet.
 
         """
         domain, package, adopts = scope
@@ -178,7 +213,210 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             for klass in roots
             for ancestor in (klass, *cls._native_ancestors(klass))
         }
-        return tuple(part for _path, part in declared if id(part) in reached)
+        return tuple(
+            part
+            for path, part in declared
+            if id(part) in reached or cls._composes_nested(path, part, reached)
+        )
+
+    @classmethod
+    def _composes_nested(
+        cls, path: Path, part: p.Infra.RopeSourceClass, reached: AbstractSet[int]
+    ) -> bool:
+        """Whether a part is the facade of a nested domain that is all published.
+
+        It stands for the parts it composes, and adds no name of its own.
+
+        Returns:
+            True when it declares nothing and every class it inherits is published.
+
+        """
+        nested = path.with_name(f"_{path.stem}")
+        ancestors = tuple(
+            ancestor
+            for ancestor in cls._native_ancestors(part)
+            if FlextInfraUtilitiesRopeRuntimeTypes.py_class(ancestor)
+        )
+        return (
+            not part.get_scope().get_defined_names()
+            and {id(ancestor) for ancestor in ancestors} <= reached
+            and any(
+                resource is not None and Path(resource.real_path).is_relative_to(nested)
+                for ancestor in ancestors
+                for resource in (ancestor.get_module().get_resource(),)
+            )
+        )
+
+    @classmethod
+    def _headed(cls, source: str, owner_name: str, package: str) -> str:
+        """Mark a subfacade that holds nothing but generated calls.
+
+        The marker tells every codemod and gate that no author owns the file. One
+        operation, member or class that an author adds takes it off again.
+
+        Returns:
+            The source, with the generated header or without it.
+
+        """
+        body = (
+            source.partition("\n")[2]
+            if source.startswith(c.Infra.AUTOGEN_MARKER)
+            else source
+        )
+        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, body)
+        generated = cls._written_by_generator(module, owner_name, package)
+        return f"{c.Infra.AUTOGEN_HEADER}\n{body}" if generated else body
+
+    @classmethod
+    def _written_by_generator(
+        cls, module: p.Infra.RopeSourceModule, owner_name: str, package: str
+    ) -> bool:
+        """Whether every statement and comment has the form a generator writes.
+
+        Returns:
+            True for imports, classes of calls, the subfacade that inherits just
+            those classes, and its export.
+
+        """
+        owner = module.get_attributes()[owner_name].get_object()
+        groups = tuple(
+            scope.pyobject
+            for scope in module.get_scope().get_scopes()
+            if FlextInfraUtilitiesRopeRuntimeTypes.py_class(scope.pyobject)
+            and cls._functions(scope.pyobject)
+            and not cls._authored_statements(scope.pyobject, package)
+        )
+        index = module.get_source_binding_index()
+        covered = {
+            line
+            for group in groups
+            for line in cls._region_lines(
+                module, index.class_layout(group.get_scope()).region
+            )
+        }
+        bases = r",\s*".join(sorted(re.escape(item.get_name()) for item in groups))
+        literal = r'r?""".*"""'
+        expected = [
+            literal,
+            rf"class {owner_name}\(\s*{bases},?\s*\):",
+            rf"__all__(?::[^=]+)? = [\[(]\s*\"{owner_name}\",?\s*[\])]",
+        ]
+        expected.insert(2, literal)
+        for statement in FlextInfraUtilitiesRopeStructure.logical_statements(
+            module.source_code
+        ):
+            lines = range(statement.line, statement.end_line + 1)
+            text = statement.text.strip()
+            if not covered.isdisjoint(lines):
+                continue
+            covered.update(lines)
+            if FlextInfraUtilitiesRopeStructure.opens_type_checking(text) or (
+                statement.category in cls._IMPORTS
+                and (statement.type_checking_guarded or not statement.indent)
+            ):
+                continue
+            if not expected or not re.fullmatch(expected.pop(0), text, re.DOTALL):
+                return False
+        blank = all(
+            number in covered or not line.strip()
+            for number, line in enumerate(module.source_code.splitlines(), 1)
+        )
+        return (
+            bool(groups)
+            and blank
+            and not expected
+            and FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner)
+        )
+
+    @staticmethod
+    def _region_lines(
+        module: p.Infra.RopeSourceModule, region: tuple[int, int]
+    ) -> range:
+        """Number the lines that a source region covers.
+
+        Returns:
+            Every line from its first character to its last one.
+
+        """
+        first, last = region
+        lines = module.lines
+        return range(
+            lines.get_line_number(first),
+            lines.get_line_number(max(first, last - 1)) + 1,
+        )
+
+    @classmethod
+    def _authored_statements(
+        cls, group: p.Infra.RopeSourceClass, package: str
+    ) -> Sequence[str]:
+        """Name what a class of calls holds beside generated calls.
+
+        Returns:
+            Each other operation by its name, and each other statement by its line.
+
+        """
+        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            group.get_module()
+        )
+        layout = module.get_source_binding_index().class_layout(group.get_scope())
+        lines = cls._region_lines(module, layout.region)
+        texts = [module.lines.get_line(line) for line in lines]
+        statements = FlextInfraUtilitiesRopeStructure.logical_statements(
+            "\n".join(texts)
+        )
+        body = tuple(statement for statement in statements if statement.indent)
+        name = group.get_name()
+        summary = f'"""Calls to ``{name.removeprefix("_")}``."""'
+        found = [
+            item.get_name()
+            for item in cls._functions(group)
+            if cls._decorators(item) - {"staticmethod", "overload"}
+            or not (
+                cls._stubbed(item)
+                if "overload" in cls._decorators(item)
+                else FlextInfraUtilitiesRopeImports.called_part(item, package)
+            )
+        ]
+        level = body[0].indent if body else 0
+        found.extend(
+            f"line {lines.start + statement.line - 1}"
+            for place, statement in enumerate(body)
+            if statement.indent == level
+            and not statement.text.lstrip().startswith(("def ", "async def ", "@"))
+            and (place or statement.text.strip() != summary)
+        )
+        covered = {
+            line
+            for statement in statements
+            if cls._COMMENT.sub(r"\1", statement.text) == statement.text
+            for line in range(statement.line, statement.end_line + 1)
+        }
+        found.extend(
+            f"line {lines.start + line - 1}"
+            for line, text in enumerate(texts, 1)
+            if text.strip() and line not in covered
+        )
+        if texts[0].rstrip() != f"class {name}:" or cls._decorators(group):
+            found.append(f"line {lines.start}")
+        return found
+
+    @classmethod
+    def _stubbed(cls, function: p.Infra.RopeSourceFunction) -> bool:
+        """Whether an overload only declares its signature.
+
+        Returns:
+            True when nothing but an ellipsis follows the signature.
+
+        """
+        header = cls._header(function)
+        if header.failure:
+            return False
+        lines = function.get_module().lines
+        start, signature = header.value
+        rest = function.get_module().source_code[
+            start + len(signature) : lines.get_line_end(function.get_scope().get_end())
+        ]
+        return "".join(rest.split()) == ":..."
 
     @classmethod
     def _opening_nothing(
@@ -186,26 +424,29 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
     ) -> p.Result[str]:
         """Accept the final source of a subfacade only if it opens no part.
 
-        Whatever an author writes there owes the same form as a generated call:
-        the part by its name, imported inside the operation.
+        Only a generated call imports a part inside its body: the import law moves
+        any other inline import to the top, where it opens the part. The code of an
+        author that uses a part belongs to a part.
 
         Returns:
             The source, or the line in the current file of each import that opens
             a part with the subfacade or binds the private folder itself.
 
         """
-        kept = cls._opened_parts(
-            FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source),
-            package,
-        )
+        kept = {
+            route
+            for route, _line, _reason in cls._opened_parts(
+                FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source),
+                package,
+            )
+        }
         found = "\n".join(
             cls._site(
                 module,
                 line,
-                f"{reason}; import the part by its name inside the operation"
-                " that calls it",
+                f"{reason}; move the code that uses it to a part",
             )
-            for route, (line, reason) in cls._opened_parts(module, package).items()
+            for route, line, reason in cls._opened_parts(module, package)
             if route in kept
         )
         return r[str].fail(found) if found else r[str].ok(source)
@@ -213,32 +454,61 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
     @staticmethod
     def _opened_parts(
         module: p.Infra.RopeSourceModule, package: str
-    ) -> Mapping[str, tuple[int, str]]:
+    ) -> Sequence[tuple[str, int, str]]:
         """Find what a subfacade imports of its domain outside the call form.
 
-        The type checker's imports open nothing.
+        Whatever stands outside a function runs when the module loads, under any
+        block and in any class body, and the import law moves there what an authored
+        function imports. The type checker's imports open nothing.
 
         Returns:
-            The line and the fault of each import, by the name it reaches.
+            The name that each import reaches, its line and its fault.
 
         """
         index = module.get_source_binding_index()
-        outer = {
-            layout.region for layout in index.import_layouts(scope=module.get_scope())
+        guarded = {
+            line
+            for statement in FlextInfraUtilitiesRopeStructure.logical_statements(
+                module.source_code
+            )
+            if statement.type_checking_guarded
+            or FlextInfraUtilitiesRopeStructure.opens_type_checking(statement.text)
+            for line in range(statement.line, statement.end_line + 1)
         }
-        found: dict[str, tuple[int, str]] = {}
+
+        def called(line: int) -> bool:
+            function = module.get_scope().get_inner_scope_for_line(line).pyobject
+            return (
+                FlextInfraUtilitiesRopeRuntimeTypes.py_function(function)
+                and FlextInfraUtilitiesRopeImports.called_part(function, package)
+                is not None
+            )
+
+        folders = package.split(".")
+        found: list[tuple[str, int, str]] = []
         for layout in index.import_layouts():
             line = module.lines.get_line_number(layout.region[0])
-            direct = module.lines.get_line_start(line) == layout.region[0]
-            if layout.region in outer and not direct:
+            if line in guarded:
                 continue
+            # The subfacade stands beside the private folder.
+            above = folders[: -layout.level] if layout.level else []
             for imported, _alias, _span in layout.aliases:
-                route = ".".join(filter(None, (layout.module_name, imported)))
-                if route == package:
-                    folder = package.rpartition(".")[2]
-                    found[route] = (line, f"{folder}: read as a module object")
-                elif direct and route.startswith(f"{package}."):
-                    found[route] = (line, f"{imported}: opened with the subfacade")
+                route = ".".join(filter(None, (*above, layout.module_name, imported)))
+                if route == package or (
+                    not (layout.module_name or layout.level)
+                    and route.startswith(f"{package}.")
+                ):
+                    found.append((
+                        route,
+                        line,
+                        f"{folders[-1]}: read as a module object",
+                    ))
+                elif route.startswith(f"{package}.") and not called(line):
+                    found.append((
+                        route,
+                        line,
+                        f"{imported}: opened outside a generated call",
+                    ))
         return found
 
     @classmethod
@@ -403,7 +673,15 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             for layout in index.import_layouts(scope=module.get_scope())
             for imported, alias, _span in layout.aliases
         }
-        read = cls._evaluated_names(module)
+        read = cls._evaluated_names(
+            module,
+            (
+                function
+                for item in module.get_scope().get_scopes()
+                if FlextInfraUtilitiesRopeRuntimeTypes.py_class(item.pyobject)
+                for function in cls._functions(item.pyobject)
+            ),
+        )
         missing = {
             binding: information
             for binding, information in imports.items()
@@ -466,10 +744,9 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             )
         )
         mixed = ", ".join(
-            f"{group.get_name()}.{item.get_name()}"
+            f"{group.get_name()}.{item}"
             for group in groups
-            for item in cls._functions(group)
-            if "overload" not in cls._decorators(item) and not called(item, package)
+            for item in cls._authored_statements(group, package)
         )
         result_type = r[tuple[p.Infra.RopeSourceClass, ...]]
         if mixed:
@@ -477,7 +754,11 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         return result_type.ok(groups)
 
     @classmethod
-    def _evaluated_names(cls, module: p.Infra.RopeSourceModule) -> AbstractSet[str]:
+    def _evaluated_names(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        functions: Iterable[p.Infra.RopeSourceFunction],
+    ) -> AbstractSet[str]:
         """Name what Python evaluates while it defines the operations.
 
         Returns:
@@ -487,22 +768,19 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         offset = FlextInfraUtilitiesRopeRuntimeModules.source_offset
         index = module.get_source_binding_index()
         found: set[str] = set()
-        for scope in module.get_scope().get_scopes():
-            if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(scope.pyobject):
-                continue
-            for function in cls._functions(scope.pyobject):
-                found |= cls._decorators(function)
-                for value in function.get_parameter_defaults().values():
-                    first = offset(module.source_code, value)
-                    last = offset(module.source_code, value, end=True)
-                    found.update(
-                        name
-                        for name in index.accessed_names()
-                        if any(
-                            first <= reference.start < last
-                            for reference in index.name_references(name)
-                        )
+        for function in functions:
+            found |= cls._decorators(function)
+            for value in function.get_parameter_defaults().values():
+                first = offset(module.source_code, value)
+                last = offset(module.source_code, value, end=True)
+                found.update(
+                    name
+                    for name in index.accessed_names()
+                    if any(
+                        first <= reference.start < last
+                        for reference in index.name_references(name)
                     )
+                )
         return found
 
     @classmethod
@@ -553,13 +831,14 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         cls,
         project: p.Infra.RopeProject,
         member: tuple[str, p.Infra.RopePyName],
-        domain: Path,
+        owner: p.Infra.RopeSourceClass,
         readers: Sequence[p.Infra.RopeFile],
         added: str,
     ) -> Iterator[str]:
         """Find who reads, through the subfacade, what only the part has.
 
-        A reader that names the part itself is served.
+        A reader that names the part itself, or a class that inherits the part
+        without the subfacade, is served.
 
         Yields:
             Where each read stands.
@@ -579,34 +858,77 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             declaring,
             next(offset for offset in offsets if offset >= start),
             resources=readers,
+            options=m.Infra.RopeOccurrenceOptions(unsure=name.startswith("_")),
         ):
             resource = location.resource
             if resource is None:
                 continue
             reader = types.require_source_module(project.get_pymodule(resource))
             text = reader.source_code
+            start, end = location.region
             if (
-                not added or re.match(added, text[location.region[1] :])
-            ) and not cls._names_part(reader, text[: location.region[0]], domain):
+                re.match(added, text[end:])
+                and re.search(r"\.[ \t]*$", text[:start])
+                and not cls._reads_beside(reader, start, owner)
+            ):
                 yield f"from {resource.path}:{location.lineno}"
 
     @classmethod
-    def _names_part(
-        cls, reader: p.Infra.RopeSourceModule, before: str, domain: Path
+    def _reads_beside(
+        cls,
+        reader: p.Infra.RopeSourceModule,
+        place: int,
+        owner: p.Infra.RopeSourceClass,
     ) -> bool:
-        """Whether the receiver that ends a text is a part of the domain itself.
+        """Whether the receiver of one read reaches the part without the subfacade.
+
+        The receiver is a class by its name, or the class around the read by the
+        first parameter of its method.
 
         Returns:
-            True for the name of a class that a module of the domain declares.
+            True for a class that has the member and not the subfacade. A variable
+            may hold either.
 
         """
-        receiver = re.search(r"(\w+)\.\s*$", before)
-        named = reader.get_attributes().get(receiver[1]) if receiver else None
-        part = None if named is None else named.get_object()
+        receiver = re.search(r"(\w+)\s*\.\s*$", reader.source_code[:place])
+        if receiver is None:
+            return False
+        name = receiver[1]
+        first, last = reader.logical_lines.logical_line_in(
+            reader.lines.get_line_number(place)
+        )
+        lines = reader.lines
+        if re.search(
+            rf"\blambda\b[^:]*\b{name}\b|\bfor\s(?:(?!\sin\s).)*\b{name}\b",
+            reader.source_code[lines.get_line_start(first) : lines.get_line_end(last)],
+            re.DOTALL,
+        ):
+            return False
+        scope: p.Infra.RopeScope | None = reader.get_scope().get_inner_scope_for_line(
+            reader.lines.get_line_number(place)
+        )
+        while scope is not None and (
+            scope.get_kind() not in {"Function", "Module"}
+            or name not in scope.get_names()
+        ):
+            scope = scope.parent
+        if scope is None:
+            return False
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        klass = scope.get_names()[name].get_object()
+        if types.py_function(holder := scope.pyobject) and (
+            holder.get_kind() in {"classmethod", "method"}
+            and holder.get_param_names()[:1] == [name]
+        ):
+            klass = cls._declaring_scope(holder).pyobject
+        elif types.assigned_name(binding := scope.get_names()[name]) or (
+            types.parameter_name(binding)
+        ):
+            return False
         return (
-            named is not None
-            and FlextInfraUtilitiesRopeRuntimeTypes.py_class(part)
-            and cls._public_origin(part.get_name(), named, domain)
+            types.py_class(klass)
+            and klass is not owner
+            and owner not in klass.get_mro()
         )
 
     @classmethod
@@ -621,7 +943,8 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
 
         The readers of a public name may live in another repository, so none is
         looked for. A private name, or what a cache adds to an operation, leaves
-        only when no other module reads it. What the subfacade declares, or a
+        only when no module reads it from a class that may be the subfacade, or by
+        its name in a string. What the subfacade declares, or a
         base outside the domain gives it, stays.
 
         Yields:
@@ -643,18 +966,23 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         added = r"\.(?:cache_\w+|__wrapped__)"
         read = re.compile(rf"\.\s*(\w+)(?=({added})?)")
         spelled: dict[tuple[str, bool], list[p.Infra.RopeFile]] = {}
+        quoted: dict[str, str] = {}
         for resource in project.get_python_files():
-            path = Path(resource.real_path)
-            if not path.is_relative_to(domain):
-                for name, extra in set(read.findall(project.source_text(path))):
-                    for cached in {False, bool(extra)}:
-                        spelled.setdefault((name, cached), []).append(resource)
+            text = project.source_text(Path(resource.real_path))
+            for name, extra in set(read.findall(text)):
+                for cached in {False, bool(extra)}:
+                    spelled.setdefault((name, cached), []).append(resource)
+            for found in cls._QUOTED.finditer(text):
+                line = text.count("\n", 0, found.start()) + 1
+                quoted.setdefault(found[2], f"from {resource.path}:{line}")
         for name, binding in sorted(owner.get_attributes().items()):
             origin, line = binding.get_definition_location()
             resource = None if origin is None else origin.get_resource()
+            # A bare annotation binds nothing: its composer supplies the member.
             if (
                 name.startswith("__")
                 or name in kept
+                or line is None
                 or resource is None
                 or Path(resource.real_path) == facade
             ):
@@ -664,11 +992,15 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                 for reader in cls._outside_readers(
                     project,
                     (name, binding),
-                    domain,
+                    owner,
                     spelled.get((name, cached), ()),
                     added if cached else "",
                 ):
                     yield cls._site(origin, line, f"{name}: a call hides it {reader}")
+                if not cached and name in quoted:
+                    yield cls._site(
+                        origin, line, f"{name}: a call hides it {quoted[name]}"
+                    )
                 continue
             reason = (
                 "a call cannot answer for it"
@@ -712,9 +1044,8 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
 
         A part may expect the subfacade or a sibling part to supply a member, or
         an heir may override one. A call runs on the part alone and reaches
-        neither. What a
-        body does with its whole receiver, or with the class after its own, is
-        not known here, so both are borrowed.
+        neither. What a body does with its whole receiver, or with the class after
+        its own, is not known here, so both are borrowed.
 
         Returns:
             The members its own body, or one it reaches, would answer otherwise.
@@ -809,8 +1140,9 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         domain: Path,
         authored: AbstractSet[str],
         offered: AbstractSet[str],
-    ) -> p.Result[
-        Mapping[str, tuple[p.Infra.RopeSourceClass, p.Infra.RopeSourceFunction]]
+    ) -> tuple[
+        Mapping[str, tuple[p.Infra.RopeSourceClass, p.Infra.RopeSourceFunction]],
+        Mapping[str, str],
     ]:
         """Elect the part that answers each public name of the domain.
 
@@ -818,12 +1150,10 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         class or a value nested in a part is not an operation: it stays there.
 
         Returns:
-            The part and function by name, or every name without one owner.
+            The part and function by name, and the fault of each name that has
+            no single owner or reads beyond its part.
 
         """
-        result_type = r[
-            Mapping[str, tuple[p.Infra.RopeSourceClass, p.Infra.RopeSourceFunction]]
-        ]
         holders: dict[
             str, list[tuple[p.Infra.RopeSourceClass, p.Infra.RopePyObject]]
         ] = {}
@@ -837,7 +1167,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         elected: dict[
             str, tuple[p.Infra.RopeSourceClass, p.Infra.RopeSourceFunction]
         ] = {}
-        gaps: list[str] = []
+        gaps: dict[str, str] = {}
         offered = frozenset(offered).union(*(part.get_attributes() for part in parts))
         for name, found in sorted(holders.items()):
             effective = [
@@ -850,12 +1180,10 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             ]
             if len({id(value) for _part, value in effective}) != 1:
                 first = effective[0][0]
-                gaps.append(
-                    cls._site(
-                        *first.get_attributes()[name].get_definition_location(),
-                        f"{name}: declared by"
-                        f" {sorted(part.get_name() for part, _value in effective)}",
-                    )
+                gaps[name] = cls._site(
+                    *first.get_attributes()[name].get_definition_location(),
+                    f"{name}: declared by"
+                    f" {sorted(part.get_name() for part, _value in effective)}",
                 )
                 continue
             function = effective[0][1]
@@ -866,18 +1194,17 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                     offered,
                 )
                 elected[name] = (part, function)
-                gaps.extend(
-                    cls._site(
-                        function.get_module(),
-                        function.get_scope().get_start(),
-                        f"{part.get_name()}.{name}: reads {member}, which the part"
-                        " alone does not have",
+                if borrowed:
+                    gaps[name] = "\n".join(
+                        cls._site(
+                            function.get_module(),
+                            function.get_scope().get_start(),
+                            f"{part.get_name()}.{name}: reads {member}, which the part"
+                            " alone does not have",
+                        )
+                        for member in sorted(borrowed)
                     )
-                    for member in sorted(borrowed)
-                )
-        if gaps:
-            return result_type.fail("\n".join(gaps))
-        return result_type.ok(elected)
+        return elected, gaps
 
     @classmethod
     def _member(
@@ -994,7 +1321,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
     def _operation_contract(
         cls, function: p.Infra.RopeSourceFunction
     ) -> p.Result[tuple[str, Mapping[str, p.Infra.RopeImportInfo]]]:
-        """Copy the signature a caller sees.
+        """Copy the signature a caller sees, without the comments of its part.
 
         A context manager declares the generator it is written as; its caller
         sees the manager the decorator returns.
@@ -1010,7 +1337,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         start, signature = header.value
         region = (start, start + len(signature))
         required: dict[str, p.Infra.RopeImportInfo] = {}
-        generated = (region[1], region[1])
+        omitted: list[tuple[int, int]] = []
         decorators = cls._decorators(function) - cls._PART_DECORATORS
         if decorators == {"contextmanager"}:
             manager = "AbstractContextManager"
@@ -1018,22 +1345,44 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                 "contextlib", 0, ((manager, None),)
             )
             signature, skipped, length = cls._managed(signature, manager)
-            generated = (start + skipped, start + skipped + length)
+            omitted.append((start + skipped, start + skipped + length))
         elif decorators:
             return result_type.fail(
                 f"decorators {sorted(decorators)} have no call form"
             )
         if function.get_kind() == "classmethod":
-            _role, receiver = function.get_parameter_layout()[0]
-            offset = FlextInfraUtilitiesRopeAst.name_offsets(signature, receiver)[0]
-            others = signature[offset + len(receiver) :].lstrip().removeprefix(",")
-            # A receiver that alone was positional-only takes its marker along.
-            if others.lstrip().startswith("/"):
-                others = others.lstrip()[1:].lstrip().removeprefix(",")
-            signature = signature[:offset] + others.lstrip(" ")
-        return cls._signature_imports(function, region, generated, required).map(
-            lambda imports: (signature, imports)
+            signature, first, last = cls._without_receiver(
+                signature, function.get_param_names()[0]
+            )
+            omitted.append((start + first, start + last))
+        return cls._signature_imports(function, region, omitted, required).map(
+            lambda imports: (cls._COMMENT.sub(r"\1", signature), imports)
         )
+
+    @staticmethod
+    def _without_receiver(signature: str, name: str) -> tuple[str, int, int]:
+        """Drop the first parameter, with the comma or the marker that it needs.
+
+        A receiver that alone was positional-only takes its marker along. Rope
+        blanks the strings and comments, whose brackets close nothing.
+
+        Returns:
+            The signature, and where the receiver started and ended.
+
+        """
+        code = str(
+            FlextInfraUtilitiesRopeRuntimeModules.runtime_callable(
+                "rope.base.simplify", "real_code"
+            )(signature)
+        )
+        first = FlextInfraUtilitiesRopeAst.name_offsets(signature, name)[0]
+        last, depth = first, 0
+        while depth >= 0 and (depth or code[last] != ","):
+            depth += (code[last] in "([{") - (code[last] in ")]}")
+            last += depth >= 0
+        marker = re.match(r",?(?:\s*/\s*,?)?", code[last:])
+        others = signature[last + (marker.end() if marker else 0) :]
+        return signature[:first] + others.lstrip(" "), first, last
 
     @staticmethod
     def _managed(signature: str, manager: str) -> tuple[str, int, int]:
@@ -1073,15 +1422,19 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         return r[tuple[int, str]].ok((start, header.removesuffix(":")))
 
     @staticmethod
-    def _decorators(function: p.Infra.RopeSourceFunction) -> AbstractSet[str]:
-        """Name the decorators of a function.
+    def _decorators(
+        owner: p.Infra.RopeSourceFunction | p.Infra.RopeSourceClass,
+    ) -> AbstractSet[str]:
+        """Name the decorators of a function or a class.
 
         Returns:
             The last name of each decorator.
 
         """
-        module = function.get_module()
-        number = function.get_scope().get_start() - 1
+        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            owner.get_module()
+        )
+        number = owner.get_scope().get_start() - 1
         found: set[str] = set()
         while number > 0:
             number = module.logical_lines.logical_line_in(number)[0]
@@ -1094,11 +1447,41 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         return found
 
     @classmethod
+    def _quoted_names(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        function: p.Infra.RopeSourceFunction,
+        region: tuple[int, int],
+    ) -> AbstractSet[str]:
+        """Name what a signature reads inside a quoted annotation.
+
+        A default and a literal type hold text, never a name.
+
+        Returns:
+            Each word of every other string.
+
+        """
+        offset = FlextInfraUtilitiesRopeRuntimeModules.source_offset
+        source = module.source_code
+        text = source[region[0] : region[1]]
+        for value in function.get_parameter_defaults().values():
+            first = offset(source, value) - region[0]
+            last = offset(source, value, end=True) - region[0]
+            text = f"{text[:first]}{' ' * (last - first)}{text[last:]}"
+        text = re.sub(r"\bLiteral\s*\[[^\]]*\]", "", text)
+        return frozenset(
+            word
+            for found in cls._COMMENT.finditer(text)
+            if found[1]
+            for word in re.findall(r"\w+", found[1])
+        )
+
+    @classmethod
     def _signature_imports(
         cls,
         function: p.Infra.RopeSourceFunction,
         region: tuple[int, int],
-        replaced: tuple[int, int],
+        omitted: Sequence[tuple[int, int]],
         added: Mapping[str, p.Infra.RopeImportInfo],
     ) -> p.Result[Mapping[str, p.Infra.RopeImportInfo]]:
         """Resolve every module name the signature reads to its import.
@@ -1110,19 +1493,25 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         """
         result_type = r[Mapping[str, p.Infra.RopeImportInfo]]
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        module = function.get_module()
+        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            function.get_module()
+        )
         index = module.get_source_binding_index()
         scope = module.get_scope()
         builtin = c.Infra.DUPLICATE_BUILTIN_NAMES
         rebound = builtin & scope.get_defined_names().keys()
+
+        def copied(reference: p.Infra.RopeSourceFragment) -> bool:
+            return region[0] <= reference.start < region[1] and not any(
+                first <= reference.start < last for first, last in omitted
+            )
+
+        quoted = cls._quoted_names(module, function, region)
         read = {
             name
             for name in scope.get_names().keys() - (builtin - rebound)
-            if any(
-                region[0] <= reference.start < region[1]
-                and not replaced[0] <= reference.start < replaced[1]
-                for reference in index.name_references(name)
-            )
+            if name in quoted
+            or any(copied(reference) for reference in index.name_references(name))
         }
         required = dict(added)
         for layout in index.import_layouts():
@@ -1139,11 +1528,28 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         own = {
             name
             for name in declaring.get_defined_names()
-            if any(
-                region[0] <= reference.start < region[1]
+            if name in quoted
+            or any(
+                copied(reference)
                 for reference in index.name_references(name, declaring)
             )
         }
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        # A default is evaluated as the subfacade loads, and would open the part.
+        exported = frozenset(
+            FlextInfraUtilitiesPythonModel.python_model_exports_source(
+                module.source_code
+            )
+        ) - cls._evaluated_names(module, (function,))
+        for name, binding in scope.get_defined_names().items():
+            if (
+                name in read - required.keys()
+                and name in exported
+                and types.py_class(binding.get_object())
+            ):
+                required[name] = runtime.from_import(
+                    module.get_name().rpartition(".")[0], 0, ((name, None),)
+                )
         if private := sorted((read - required.keys()) | own):
             return result_type.fail(
                 f"the signature reads {private}, which only its module binds"

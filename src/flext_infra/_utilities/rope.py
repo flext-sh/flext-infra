@@ -1,3 +1,4 @@
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Canonical owner of the Rope utilities domain, composed from its parts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -4176,6 +4177,18 @@ class _FlextInfraUtilitiesRopeStructure:
 
         part = FlextInfraUtilitiesRopeStructure
         return part.logical_statements(source)
+
+    @staticmethod
+    def opens_type_checking(text: str) -> bool:
+        """Return whether one logical-line region opens a TYPE_CHECKING branch.
+
+        The part documents the rest.
+
+        """
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeStructure
+
+        part = FlextInfraUtilitiesRopeStructure
+        return part.opens_type_checking(text)
 
     @staticmethod
     def single_reaching_binding(

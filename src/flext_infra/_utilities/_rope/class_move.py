@@ -190,10 +190,12 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                         c.Infra.AUTOGEN_MARKER
                     )
                 ):
-                    if path.name != c.Infra.INIT_PY:
+                    if path.name == c.Infra.INIT_PY:
+                        continue
+                    # A subfacade follows the move; its generator renews the calls.
+                    if not path.with_name(f"_{path.stem}").is_dir():
                         msg = f"module move requires joint facade projection: {path}"
                         raise ValueError(msg)
-                    continue
                 files.append(
                     m.Infra.CodegenFilePlan(
                         project=root,

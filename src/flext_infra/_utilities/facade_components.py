@@ -47,6 +47,7 @@ from flext_infra._utilities._codemod import (
 from flext_infra._utilities._git import FlextInfraUtilitiesGitScope
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeImports,
     FlextInfraUtilitiesRopeModulePatch,
     FlextInfraUtilitiesRopeRuntime,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -544,8 +545,9 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
     ) -> int | t.StrTuple:
         """Identify what one part binds to a member name.
 
-        A class or a function is itself, however many parts re-export it. The
-        native engine answers every value it cannot infer with one shared
+        A class or a function is itself, however many parts re-export it, and a
+        generated call is the operation of the part that it calls. The native
+        engine answers every value it cannot infer with one shared
         object, so any other member is the value its assignment declares.
 
         Returns:
@@ -554,6 +556,18 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         """
         value = klass.get_scope().get_defined_names()[member].get_object()
         types = FlextInfraUtilitiesRopeRuntimeTypes
+        if types.py_function(value):
+            index = value.get_module().get_source_binding_index()
+            layouts = index.import_layouts(scope=value.get_scope())
+            package = layouts[0].module_name if layouts else None
+            called = package and FlextInfraUtilitiesRopeImports.called_part(
+                value, package
+            )
+            part = (
+                value.get_scope().get_names()[called].get_object() if called else None
+            )
+            if types.py_class(part) and member in part.get_attributes():
+                value = part.get_attributes()[member].get_object()
         if types.py_class(value) or types.py_function(value):
             return id(value)
         module = klass.get_module()

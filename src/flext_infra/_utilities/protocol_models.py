@@ -1,3 +1,4 @@
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Project model data contracts by authenticated declaring source module.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.

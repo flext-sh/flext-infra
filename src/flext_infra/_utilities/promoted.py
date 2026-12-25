@@ -1,3 +1,4 @@
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Promoted-command utilities facet for ``u.Infra``.
 
 Private responsibility classes live under ``_utilities/_promoted/``; consumers

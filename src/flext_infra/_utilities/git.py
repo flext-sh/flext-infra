@@ -1,3 +1,4 @@
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Public Git utilities facet for ``u.Infra`` (composed into utilities FLEXT).
 
 Private GitPython parts live under ``_utilities/_git/``. Consumers use

@@ -693,7 +693,8 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         opens it only then. A domain inside a private folder is already behind
         that call, and the other families declare: those owners inherit.
         A domain that no call can publish yet keeps its bases, or inherits its
-        parts when nothing offers them, and is reported. One that writes its own
+        parts when nothing offers them, and is reported, with what stops the
+        parts from being inherited together. One that writes its own
         operations keeps them, and is reported where it opens a part too early.
         One that already publishes calls stops the run: its part or its calls
         changed since, and either form would hide that.
@@ -744,6 +745,9 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 if form == "parts" or (form == "own" and not adopts):
                     return
                 rendered = composed()
+                if rendered.failure:
+                    self._refusals[domain] += f"\n{rendered.error}"
+                    return
         if rendered.failure:
             u.Infra.codegen_raise_failure(domain, rendered)
         self._projection_sources({target: rendered.value})

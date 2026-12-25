@@ -1,3 +1,4 @@
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Semantic ``make mod`` cutover planning, composed from private domain partials.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
