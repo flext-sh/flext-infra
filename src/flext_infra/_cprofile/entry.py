@@ -21,7 +21,7 @@ class FlextInfraCprofileEntry:
 
     @staticmethod
     def infra_main(args: Sequence[str] | None = None) -> int:
-        """Admit optional capture, then load and run the CLI.
+        """Admit the requested capture, then load and run the CLI inside it.
 
         Loading the CLI inside the capture measures its import as well.
 
@@ -36,11 +36,12 @@ class FlextInfraCprofileEntry:
         def dispatch() -> int:
             return int(EntryPoint(**c.Infra.PROFILED_COMMAND).load()(args))
 
-        if not settings.Infra.profile:
-            return dispatch()
         output = settings.Infra.profile_output
         if output is None:
-            msg = "FLEXT_INFRA_PROFILE requires FLEXT_INFRA_PROFILE_OUTPUT"
+            msg = (
+                "a profiled run requires FLEXT_INFRA_PROFILE_OUTPUT; if none was "
+                "requested, this installed command is outdated: run make setup"
+            )
             raise ValueError(msg)
         return FlextInfraPytestClock.profile_command(
             dispatch,
