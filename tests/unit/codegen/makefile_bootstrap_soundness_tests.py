@@ -167,7 +167,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         for verb in ("cooldown-admission", "upg-bounds", "verify-pin-convergence"):
             tm.that(lifecycle, has=f"$(PROJECT_FLEXT_INFRA) deps {verb}")
-        tm.that(lifecycle, has="$(UV) lock $(UV_UPGRADE_ARGS)")
+        tm.that(lifecycle, has="$(UV) lock --upgrade ")
         tm.ok(
             lifecycle.index("$(UV) export --frozen")
             < lifecycle.index("$(PROJECT_FLEXT_INFRA) deps cooldown-admission")
@@ -842,18 +842,22 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.fail(marker.exists())
         tm.fail((project / c.Infra.ENVIRONMENT_DIRECTORY).exists())
 
-    @FlextInfraTestRunner.nodes.mark.parametrize("associated_clone", [False, True])
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
-    def _native_owner_workspace_checkout(
+    def native_owner_checkout(
         tmp_path: Path,
         *,
         associated_clone: bool,
     ) -> tuple[Path, Path]:
         """Copy a standalone seed member into a fresh workspace root.
 
+        A member with its own Git repository joins the root's Git scope as a
+        submodule: the native owner election refuses a UV owner outside that
+        scope (docs/guides/execution-context.md, Member Lock Composition).
+
         Args:
             tmp_path: Test-scoped scratch root.
-            associated_clone: Whether the member gets its own Git origin.
+            associated_clone: Whether the member is its own attached clone.
 
         Returns:
             The workspace root and the member checkout.
@@ -881,10 +885,16 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             ),
         )
         if associated_clone:
+            relative = member.relative_to(root).as_posix()
             u.Tests.initialize_git_repo(
                 member,
                 origin_url=u.Tests.repository_ref(member.name).url,
             )
+            u.Tests.commit_git_changes(member, "Seed native owner member")
+            u.Tests.WorktreeFixture.attach_submodule(
+                root, member, distribution=member.name, relative_path=relative
+            )
+            tm.ok(u.Tests.git_run(root, "submodule", "absorbgitdirs", relative))
         document = u.Tests.toml_doc(
             (root / c.PYPROJECT_FILENAME).read_text(encoding=c.DEFAULT_ENCODING),
         )
@@ -900,21 +910,17 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         return root, member
 
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("associated_clone", [False, True])
+    @staticmethod
     def test_help_observes_native_workspace_owner_without_member_environment(
-        self,
-        tmp_path: Path,
-        *,
-        associated_clone: bool,
+        native_owner_checkout: tuple[Path, Path],
     ) -> None:
         """Make reports UV membership before a member environment exists.
 
         This proves owner election only. It does not qualify cold bootstrap,
         dependency provisioning or setup/upgrade delegation.
         """
-        root, member = self._native_owner_workspace_checkout(
-            tmp_path,
-            associated_clone=associated_clone,
-        )
+        root, member = native_owner_checkout
         binary = tm.ok(u.Infra.managed_mise_binary(c.Infra.UV, root))
         native_options = m.Cli.ProcessOptions(
             remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
@@ -992,18 +998,31 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             eq=metadata_before,
         )
 
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
-    @FlextInfraTestRunner.nodes.mark.slow
-    def test_public_make_preserves_native_project_mise_lock_scope(
-        tmp_path: Path,
-    ) -> None:
-        """The complete Make environment cannot reclassify project tools as global."""
+    def mise_scope_project(tmp_path: Path) -> Path:
+        """Render the standalone checkout outside the item deadline.
+
+        Returns:
+            The rendered project checkout.
+
+        """
         project, _ = u.Tests.render_make_environment(
             tmp_path / "project",
             c.Infra.MakeProfile.STANDALONE,
             bootstrap=True,
             shape=u.Tests.MakeEnvironmentShape(project_name="mise-project-scope"),
         )
+        return project
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_public_make_preserves_native_project_mise_lock_scope(
+        mise_scope_project: Path,
+        tmp_path: Path,
+    ) -> None:
+        """The complete Make environment cannot reclassify project tools as global."""
+        project = mise_scope_project
         home = tmp_path / "host-home"
         home.mkdir()
         xdg = tmp_path / "host-config"
@@ -1031,13 +1050,21 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             global_config,
         )
         before = tuple(path.read_bytes() for path in paths)
+        # The hooked help elects the runtime through the pinned release inside
+        # Mise's data directory (flext-s2ugf.2.5), so only the configuration,
+        # state and cache are isolated; installs stay the provisioned ones.
+        mise_data = tm.ok(
+            u.Infra.managed_mise_self(tm.not_none(u.Infra.project_root(Path(__file__))))
+        ).parents[
+            len(Path(config.Infra.codegen.toolchain.mise_bootstrap_binary).parts) - 1
+        ]
         environment = {
             "HOME": str(home),
             "XDG_CONFIG_HOME": str(xdg),
             "XDG_DATA_HOME": str(tmp_path / "host-data"),
             "XDG_STATE_HOME": str(tmp_path / "host-state"),
             "XDG_CACHE_HOME": str(tmp_path / "host-cache"),
-            "MISE_DATA_DIR": str(tmp_path / "host-data" / "mise"),
+            "MISE_DATA_DIR": str(mise_data),
             "MISE_STATE_DIR": str(tmp_path / "host-state" / "mise"),
             "MISE_CACHE_DIR": str(tmp_path / "host-cache" / "mise"),
             "MISE_TRUSTED_CONFIG_PATHS": str(project),
