@@ -556,14 +556,6 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
     class RopeSourceBindingIndex(Protocol):
         """Native source binding index, including PEP 695 type parameters."""
 
-        def assignment_string_sequence(
-            self,
-            name: str,
-            scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None,
-            *,
-            class_metadata: bool = False,
-        ) -> tuple[str, ...] | None: ...
-
         def import_dependencies(
             self, package: str
         ) -> tuple[frozenset[str], frozenset[str]]: ...
@@ -705,6 +697,14 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         def get_source_binding_index(
             self,
         ) -> FlextInfraProtocolsRopeRuntime.RopeSourceBindingIndex: ...
+
+        def get_string_sequence(
+            self,
+            name: str,
+            scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None,
+            *,
+            class_metadata: bool = False,
+        ) -> tuple[str, ...] | None: ...
 
         @property
         def pycore(self) -> FlextInfraProtocolsRopeRuntime.RopePyCore: ...

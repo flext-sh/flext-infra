@@ -34,7 +34,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
 
         """
         resolved_options = export_options or m.Infra.ExportOptions()
-        declared = source_module.get_source_binding_index().assignment_string_sequence(
+        declared = source_module.get_string_sequence(
             c.Infra.DUNDER_ALL, class_metadata=True
         )
         model = FlextInfraUtilitiesPythonModel

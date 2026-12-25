@@ -53,6 +53,29 @@ class TestsFlextInfraRefactorImportNormalizationOrder(
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_later_pass_reads_what_the_earlier_pass_wrote(
+        cls, tmp_path: Path
+    ) -> None:
+        """A relative import becomes absolute first, then moves to the module top."""
+        project, package = cls._project(tmp_path)
+        normalized = cls._normalize(
+            project,
+            package / "services" / "worker.py",
+            "from __future__ import annotations\n"
+            "\n"
+            "\n"
+            "def run() -> object:\n"
+            "    from .._models import DemoRecord\n"
+            "\n"
+            "    return DemoRecord\n",
+        )
+
+        tm.that(normalized, lacks="from ..")
+        tm.that(normalized, has="\nfrom demo_pkg._models import DemoRecord\n")
+        tm.that(normalized, lacks="    from demo_pkg")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_formatter_sorted_module_is_never_rewritten(
         cls, fixture_tree: p.Tests.FixtureTree, tmp_path: Path
     ) -> None:

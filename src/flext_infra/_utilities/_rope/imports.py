@@ -1019,7 +1019,7 @@ class FlextInfraUtilitiesRopeImports:
         )
         index = imported.get_source_binding_index()
         attributes = imported.get_attributes()
-        exported = index.assignment_string_sequence(c.Infra.DUNDER_ALL)
+        exported = imported.get_string_sequence(c.Infra.DUNDER_ALL)
         source = imported.source_code
         if any(
             fragment.context.access == "read"
