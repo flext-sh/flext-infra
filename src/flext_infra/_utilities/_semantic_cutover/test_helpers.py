@@ -51,9 +51,6 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             return ()
         working = dict(sources)
         changes: MutableMapping[Path, list[str]] = {}
-        candidate_project = (
-            FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project
-        )
         for path in candidates:
             while True:
                 project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
@@ -83,7 +80,8 @@ class FlextInfraUtilitiesSemanticTestHelpers(
                     for edit in planned:
                         working[edit.file_path] = edit.updated_source
                         changes.setdefault(edit.file_path, []).extend(edit.changes)
-                    with candidate_project(
+                    snapshot = FlextInfraUtilitiesWorkspaceSnapshot
+                    with snapshot.workspace_candidate_project(
                         workspace.repository_root,
                         planned_sources=working,
                         source_project=project,

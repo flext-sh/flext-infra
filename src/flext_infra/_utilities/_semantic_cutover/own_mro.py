@@ -383,8 +383,8 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
             Path(project.root.real_path),
             planned_sources={path: source},
             source_project=project,
-        ) as candidate:
-            yield candidate
+        ) as binding:
+            yield binding
 
     @classmethod
     def _restructure(

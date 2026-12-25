@@ -1046,11 +1046,6 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
-        def candidate_dirty(self) -> bool | None:
-            """Candidate worktree state; absent without Git ownership."""
-            ...
-
-        @property
         def files(
             self,
         ) -> tuple[FlextInfraProtocolsConfigArtifact.CodegenPlanningFileEvidence, ...]:

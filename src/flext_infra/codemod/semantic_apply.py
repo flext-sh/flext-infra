@@ -23,7 +23,7 @@ from flext_infra.codegen import FlextInfraStagedPackage
 from flext_infra.codemod import FlextInfraCodemodRename
 from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
 from flext_infra.codemod._semantic_apply import FlextInfraCodemodSemanticApplyRoots
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 from flext_infra.workspace import FlextInfraRopeWorkspace
 
 
@@ -2172,22 +2172,20 @@ class FlextInfraCodemodSemanticApply(
             )
             for path, source in updates.items()
         )
-        return (
-            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
-                plans,
-                repository_root=u.Infra.import_project_roots(root)[0].resolve(),
-                options=m.Infra.SemanticPublicationOptions(
-                    inputs=artifact.candidate.inputs,
-                    validator=validator,
-                    projection_roots=tuple(
-                        sorted({
-                            root,
-                            *(u.Infra.project_root(path) or root for path in updates),
-                        })
-                    ),
+        return FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            plans,
+            repository_root=u.Infra.import_project_roots(root)[0].resolve(),
+            options=m.Infra.SemanticPublicationOptions(
+                inputs=artifact.candidate.inputs,
+                validator=validator,
+                projection_roots=tuple(
+                    sorted({
+                        root,
+                        *(u.Infra.project_root(path) or root for path in updates),
+                    })
                 ),
-                publish=publish,
-            )
+            ),
+            publish=publish,
         )
 
     @classmethod
@@ -2937,21 +2935,19 @@ class FlextInfraCodemodSemanticApply(
                     else config.Infra.codegen.modes.file_default,
                 )
             )
-        return (
-            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
-                plans,
-                repository_root=root,
-                options=m.Infra.SemanticPublicationOptions(
-                    projection_roots=tuple(
-                        sorted({
-                            *u.Infra.governed_project_roots(root),
-                            *(plan.project for plan in plans),
-                        })
-                    ),
-                    validator=validator,
+        return FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            plans,
+            repository_root=root,
+            options=m.Infra.SemanticPublicationOptions(
+                projection_roots=tuple(
+                    sorted({
+                        *u.Infra.governed_project_roots(root),
+                        *(plan.project for plan in plans),
+                    })
                 ),
-            ).map(lambda _: True)
-        )
+                validator=validator,
+            ),
+        ).map(lambda _: True)
 
     @staticmethod
     def _path_key(path: Path) -> tuple[bool, str]:

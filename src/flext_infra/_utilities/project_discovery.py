@@ -242,7 +242,8 @@ class FlextInfraUtilitiesProjectDiscovery(
         (``codegen.exclusions.scenario_data_roots``) is scenario data, never
         rule-catalog source: the catalog neither reports nor rewrites it
         (operator ruling 2026-11-01). Modules directly in the root stay in the
-        inventory.
+        inventory. A generator owns the tree it emits, so a declared generated
+        tree (``codegen.generated_sources``) is never a rewrite candidate.
 
         Returns:
             Governed source and path-policy targets.
@@ -255,6 +256,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         nonparticipants = cls.repository_nonparticipant_paths(
             resolved_root, source_project=source_project
         )
+        generated = frozenset(config.Infra.codegen.generated_sources)
         eligible = {
             path.relative_to(resolved_root).as_posix()
             for path in cls.discover_python_files(
@@ -265,6 +267,7 @@ class FlextInfraUtilitiesProjectDiscovery(
             )
             if not cls._is_nonparticipant(path, resolved_root, nonparticipants)
             and not cls._scenario_data_tree(path.relative_to(resolved_root))
+            and generated.isdisjoint(path.relative_to(resolved_root).parts)
         }
         if source_files is not None:
             # An owned stub is selected by its own name, even when it is a

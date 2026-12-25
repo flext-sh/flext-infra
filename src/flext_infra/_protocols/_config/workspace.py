@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
 
-from flext_infra._constants import FlextInfraConstantsConfig
+from flext_infra import c
 from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
 
 if TYPE_CHECKING:
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
     from flext_cli import p
 
-    from flext_infra import c, t
+    from flext_infra import t
     from flext_infra._protocols._config import (
         FlextInfraProtocolsConfigMake,
         FlextInfraProtocolsConfigRepository,
@@ -61,7 +61,7 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def layer(self) -> FlextInfraConstantsConfig.MemberArchitectureLayer | None:
+        def layer(self) -> c.Infra.MemberArchitectureLayer | None:
             """Structural member projected from the owning model.
 
             Declared architecture layer (domain or platform); absent leaves the
@@ -248,12 +248,12 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def codegen(self) -> FlextInfraConstantsConfig.CodegenKind:
+        def codegen(self) -> c.Infra.CodegenKind:
             """Own canonical generation policy."""
             ...
 
         @property
-        def state(self) -> FlextInfraConstantsConfig.RepositoryState:
+        def state(self) -> c.Infra.RepositoryState:
             """Own lifecycle participation policy."""
             ...
 
@@ -331,7 +331,7 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def what(self) -> FlextInfraConstantsConfig.CodegenConformSurface:
+        def what(self) -> c.Infra.CodegenConformSurface:
             """Canonical generator surface for this target."""
             ...
 
@@ -597,9 +597,7 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def project_profile(
-            self,
-        ) -> FlextInfraConstantsConfig.ProjectKind | Literal["unclassified"]:
+        def project_profile(self) -> c.Infra.ProjectKind | Literal["unclassified"]:
             """Host's declared governance and architecture profile."""
             ...
 

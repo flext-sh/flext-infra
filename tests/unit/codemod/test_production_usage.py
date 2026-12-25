@@ -8,21 +8,33 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraCliModProgress, FlextInfraTestRunner, c, infra, m, tm, u
+from tests import FlextInfraCliModProgress, FlextInfraTestRunner, infra, m, tm, u
 
 
 class TestsFlextInfraProductionUsage:
     """Prove application, negative cases and a second clean pass."""
 
     @staticmethod
-    def _declare_owner(root: Path) -> None:
-        """Elect the phase in the project, since no packaged owner declares it."""
-        tm.ok(u.Cli.ensure_dir(root / c.CONFIG_DIR_NAME))
-        (root / c.CONFIG_DIR_NAME / c.Infra.INFRA_CONFIG_FILENAME).write_text(
-            "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
-            "      - id: callback:production-usage\n"
-            "        kind: callback\n        callback: production-usage\n",
-            encoding=c.DEFAULT_ENCODING,
+    def _declare_production_usage(root: Path) -> None:
+        """Declare the callback in the workspace overlay, as this repository does."""
+        tm.ok(
+            u.Cli.yaml_dump(
+                root / "config" / "infra.yaml",
+                {
+                    "Infra": {
+                        "refactor_csv_campaigns": {
+                            "owners": [
+                                {
+                                    "id": "callback:production-usage",
+                                    "kind": "callback",
+                                    "callback": "production-usage",
+                                    "max_passes": 64,
+                                }
+                            ]
+                        }
+                    }
+                },
+            )
         )
 
     @staticmethod
@@ -137,7 +149,7 @@ def test_live():
 """,
             encoding="utf-8",
         )
-        TestsFlextInfraProductionUsage._declare_owner(tmp_path)
+        TestsFlextInfraProductionUsage._declare_production_usage(tmp_path)
         u.Tests.initialize_git_repo(tmp_path)
         for check in (False, True):
             request = m.Infra.ModCommand(
@@ -257,8 +269,9 @@ assert Different().homonym() == 9
             encoding="utf-8",
         )
         u.Tests.git_bootstrap(member, ("add", "tests"))
+        for root in (workspace, member):
+            TestsFlextInfraProductionUsage._declare_production_usage(root)
         for repository in (member, workspace):
-            TestsFlextInfraProductionUsage._declare_owner(repository)
             u.Tests.git_bootstrap(repository, ("add", "src"))
         for check in (False, True):
             request = m.Infra.ModCommand(

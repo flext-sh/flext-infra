@@ -83,6 +83,37 @@ class TestsFlextInfraInfraMain:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_help_loads_nothing_that_a_command_would_use() -> None:
+        """Listing the groups opens no command, no model and no heavy library."""
+        listing = (
+            "import sys\n"
+            "from flext_infra import FlextInfraMain\n"
+            "status = FlextInfraMain.infra_main(['--help'])\n"
+            "unused = ('flext_infra.models', 'flext_infra.utilities',"
+            " 'flext_infra.services.cli_routes_codegen', 'git', 'pytest',"
+            " 'rope')\n"
+            "print('loaded', [name for name in unused if name in sys.modules])\n"
+            "own = [name for name in sys.modules if name.startswith('flext_infra')]\n"
+            "print('under the limit', len(own) < 200)\n"
+            "sys.exit(status)\n"
+        )
+        listed = tm.ok(u.Cli.run((sys.executable, "-c", listing)))
+        tm.that(listed.stdout, has="Groups")
+        tm.that(listed.stdout, has="loaded []")
+        tm.that(listed.stdout, has="under the limit True")
+
+    @staticmethod
+    def test_every_described_group_names_its_owner() -> None:
+        """A group the help lists always has one owner to load."""
+        owners = (*c.Infra.CLI_GROUP_OWNERS.values(), c.Infra.CLI_RUN_OWNER)
+        tm.that(
+            {owner.name for owner in owners}, eq=set(c.Infra.CLI_GROUP_DESCRIPTIONS)
+        )
+        for owner in owners:
+            tm.that(callable(owner.load()), eq=True, msg=owner.name)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_run_preserves_child_arguments_and_status() -> None:
         """Keep child flags, literal variables and empty arguments intact."""
         result = u.Cli.run(

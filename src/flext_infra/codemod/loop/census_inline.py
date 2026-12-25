@@ -11,8 +11,7 @@ from pathlib import Path
 
 from flext_infra import c, m, p, r, u
 from flext_infra.refactor import FlextInfraRefactorCensus
-from flext_infra.refactor._census import FlextInfraRefactorCensusCollectHelpers
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 
 
 class FlextInfraCodemodLoopPhaseCensusInline:
@@ -104,7 +103,7 @@ class FlextInfraCodemodLoopPhaseCensusInline:
                 )
         if not edits:
             return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(())
-        return FlextInfraTransformersSemanticPublication.edit_file_plans(
+        return FlextInfraTransformersSemantic.edit_file_plans(
             root, edits, owner=cls.name
         )
 
@@ -125,7 +124,7 @@ class FlextInfraCodemodLoopPhaseCensusInline:
         objects = tuple(
             item
             for module in rope_workspace.modules()
-            if FlextInfraRefactorCensusCollectHelpers.production_module(module)
+            if FlextInfraRefactorCensus.production_module(module)
             for item in rope_workspace.objects(
                 module.file_path,
                 include_local_scopes=False,

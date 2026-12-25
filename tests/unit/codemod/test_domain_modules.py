@@ -266,6 +266,7 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
     def test_a_renamed_part_reaches_its_generated_facade(cls, tmp_path: Path) -> None:
         """The generator rewrites the facade inside the rename transaction."""
         root, package = cls._project(tmp_path)
+        tm.ok(u.Tests.provision_python_project_environment(root))
         tm.ok(u.Infra.publish_codegen_plans(root, cls._plan(root)))
         writer = "FlextSampleUtilitiesDocxWriter"
         driver = root / "renames.csv"

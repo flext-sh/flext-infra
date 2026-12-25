@@ -260,6 +260,9 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
     def git_source_scope_paths(cls, scope_root: Path) -> tuple[Path, ...] | None:
         """Inventory tracked and unpublished source paths without following links.
 
+        A folder of the scope that cannot be read fails with its own native
+        error; it never leaves a shorter inventory behind.
+
         Args:
             scope_root: The root path of the scope to inventory.
 
@@ -272,16 +275,25 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
         if root is None:
             return None
         repository = Path(root)
-        output = cls._repo(repository).git.ls_files(
+        _status, output, warning = cls._repo(repository).git.ls_files(
             "--cached",
             "--others",
             "--exclude-standard",
             "-z",
             strip_newline_in_stdout=False,
+            with_extended_output=True,
         )
         scope = scope_root.resolve()
         if not scope.is_relative_to(repository):
             return ()
+        if warning:
+            # Git only warns about a folder it cannot open and still succeeds
+            # without its files; the native walk raises that folder's error.
+            def on_error(error: OSError) -> None:
+                raise error
+
+            for _folder in scope.walk(on_error=on_error):
+                pass
         # The scope prefix is decided once on Git's literal repository-relative
         # text; only paths inside it are materialized and stat-ed.
         prefix = scope.relative_to(repository).as_posix()
@@ -317,19 +329,22 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
     def git_tracked_top_level_dir_names(cls, scope_root: Path) -> frozenset[str] | None:
         """Return tracked top-level directory names under one scope when Git is active.
 
+        A path staged for deletion stays in the tracked union, so only paths still
+        on disk name their directory. A submodule is such a path.
+
         Returns:
             Tracked top-level directory names under one scope when Git is active.
 
         """
-        relative_paths = cls._git_tracked_scope_relative_paths(
-            str(scope_root.resolve()),
-        )
+        resolved_root = scope_root.resolve()
+        relative_paths = cls._git_tracked_scope_relative_paths(str(resolved_root))
         if relative_paths is None:
             return None
         return frozenset(
             relative.parts[0]
             for relative_path in relative_paths
             if (relative := Path(relative_path)).parts
+            and os.path.lexists(resolved_root / relative)
         )
 
 

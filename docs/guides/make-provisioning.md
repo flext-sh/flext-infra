@@ -279,9 +279,10 @@ the job. The CI fixture exclusions in `tests/conftest.py` and
 `src/flext_infra/config/tooling.yaml` also apply to a manual CI run of
 `make tests-full`. Run the external installation case on a provisioned
 developer machine outside CI, in an isolated checkout with registry access.
+Local agents run these verbs through the command wrapper their environment declares.
 
 ```sh
-ai-hub run -- make tests TESTS='tests/unit/codegen/test_codegen_setup_submodules.py::TestsFlextInfraCodegenSetupSubmodules::test_setup_is_repeatable_without_gitmodules'
+make tests TESTS='tests/unit/codegen/test_codegen_setup_submodules.py::TestsFlextInfraCodegenSetupSubmodules::test_setup_is_repeatable_without_gitmodules'
 ```
 
 The `resolved_make_templates` fixture obtains its own dependency locks via
@@ -439,9 +440,9 @@ do not force copy mode merely to hide the warning, clone caches per invocation,
 or remove a shared cache to make a run appear cold. Measure a real installation,
 not only an already-synchronized environment.
 
-Adopt the reviewed producer through the consumer's local
-`make upg UPG_PACKAGES=flext-infra` path where available. Run `make setup`,
-`make check` and `make tests` and review the generated diff before merging.
+Adopt the reviewed producer through the consumer's own `make upg`. Run
+`make setup`, `make check` and `make tests` and review the generated diff
+before merging.
 Align any authored cache readers with the consumer's actual pin. The
 manifest and writer tests live in `test_ci_tool_cache_reuse.py`.
 

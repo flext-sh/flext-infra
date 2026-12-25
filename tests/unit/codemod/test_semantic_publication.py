@@ -217,7 +217,7 @@ class TestsFlextInfraSemanticPublication:
             (destination / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
         seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
         with FlextInfraTestRunner.nodes.raises(
-            ValueError, match=r"derive `module`|occupied"
+            ValueError, match=r"conflict|occupied|both derive `module`"
         ):
             FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
         tm.that(source.read_text(), eq=original)
@@ -273,7 +273,7 @@ class TestsFlextInfraSemanticPublication:
             "    def predicate(value: str) -> bool:\n"
             '        """Inspect a caller value.\n\n'
             "        Returns:\n"
-            "            Whether the value is nonempty.\n"
+            "            Whether the value is nonempty.\n\n"
             '        """\n'
             "        return bool(value)\n",
             encoding=c.DEFAULT_ENCODING,

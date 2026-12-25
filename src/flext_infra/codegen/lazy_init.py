@@ -17,30 +17,12 @@ from pathlib import Path
 from typing import Annotated, cast, override
 
 from flext_infra import c, m, p, r, t, u
-from flext_infra._models import FlextInfraModelsMixins
-from flext_infra._models._codegen import (
-    FlextInfraModelsCodegenLazyInit,
-    FlextInfraModelsCodegenTransaction,
-)
-from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
-from flext_infra._utilities import (
-    FlextInfraUtilitiesCodegenFilePlan,
-    FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesDiscovery,
-    FlextInfraUtilitiesLazyInitPlan,
-    FlextInfraUtilitiesLazyInitRender,
-    FlextInfraUtilitiesProjectDiscovery,
-    FlextInfraUtilitiesWorkspaceSnapshot,
-)
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisWorkspace,
-)
 from flext_infra.codegen import FlextInfraCodegenExecution
 
 
 class FlextInfraCodegenLazyInit(
     FlextInfraCodegenExecution[bool],
-    FlextInfraModelsMixins.ModuleSelectionMixin,
+    m.Infra.ModuleSelectionMixin,
 ):
     """Plan every generated ``__init__.py`` of the selected repositories."""
 
@@ -69,7 +51,7 @@ class FlextInfraCodegenLazyInit(
         root: Path,
         *,
         declared_files: tuple[p.Infra.CodegenFilePlan, ...],
-        snapshot: FlextInfraProtocolsWorkspaceSnapshot.WorkspaceSnapshot,
+        snapshot: p.Infra.WorkspaceSnapshot,
         selection: tuple[Path, c.Infra.FacadeFamily | None] | None = None,
         facts: dict[str, tuple[m.Infra.CodegenFilePlan, ...]] | None = None,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
@@ -88,12 +70,10 @@ class FlextInfraCodegenLazyInit(
 
         """
         overlay = cls.declared_overlay_digest(declared_files)
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with u.Infra.facade_source_project(
             root,
             declared_files=declared_files,
-            source_project=(
-                FlextInfraUtilitiesWorkspaceSnapshot.snapshot_engine(snapshot, root)
-            ),
+            source_project=(u.Infra.snapshot_engine(snapshot, root)),
         ) as (
             project,
             sources,
@@ -105,25 +85,19 @@ class FlextInfraCodegenLazyInit(
                     for plan in declared_files
                     if plan.project == root
                     and plan.path.suffix == c.Infra.EXT_PYTHON
-                    and FlextInfraUtilitiesCodegenFilePlan.codegen_file_requires_effect(
-                        plan
-                    )
+                    and u.Infra.codegen_file_requires_effect(plan)
                     and plan.path.parent / c.Infra.INIT_PY != destination
                     and plan.path.parent / c.Infra.INIT_PY in sources
                 }
-                files: dict[
-                    Path, FlextInfraModelsCodegenTransaction.CodegenFilePlan
-                ] = {}
+                files: dict[Path, m.Infra.CodegenFilePlan] = {}
                 for target in sorted({destination, *consumers}):
-                    module = FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+                    module = u.Infra.module_name_for_file(
                         target, project_root=root, source_project=project
                     )
                     if not module:
-                        return r[
-                            tuple[
-                                FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...
-                            ]
-                        ].fail(f"selected initializer has no native package: {target}")
+                        return r[tuple[m.Infra.CodegenFilePlan, ...]].fail(
+                            f"selected initializer has no native package: {target}"
+                        )
                     planned = cls(
                         repository_root=root,
                         project_scope_roots=(root,),
@@ -140,9 +114,9 @@ class FlextInfraCodegenLazyInit(
                         if file.path.is_relative_to(destination.parent)
                         or file.path in consumers
                     )
-                return r[
-                    tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]
-                ].ok(tuple(files[path] for path in sorted(files)))
+                return r[tuple[m.Infra.CodegenFilePlan, ...]].ok(
+                    tuple(files[path] for path in sorted(files))
+                )
             planned = cls(
                 repository_root=root, project_scope_roots=(root,), facts=facts
             ).plan_files(
@@ -154,23 +128,18 @@ class FlextInfraCodegenLazyInit(
             family_root = (
                 destination.parent
                 if family is None
-                else destination.parent
-                / FlextInfraUtilitiesCodegenNamespace.facade_families()[
-                    family
-                ].directory
+                else destination.parent / u.Infra.facade_families()[family].directory
             )
             consumers = {
                 plan.path
                 for plan in declared_files
                 if plan.path.name == c.Infra.INIT_PY
-                and FlextInfraUtilitiesCodegenFilePlan.codegen_file_requires_effect(
-                    plan
-                )
+                and u.Infra.codegen_file_requires_effect(plan)
             }
 
             def family_files(
-                files: Sequence[FlextInfraModelsCodegenTransaction.CodegenFilePlan],
-            ) -> tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]:
+                files: Sequence[m.Infra.CodegenFilePlan],
+            ) -> tuple[m.Infra.CodegenFilePlan, ...]:
                 return tuple(
                     file
                     for file in files
@@ -197,7 +166,7 @@ class FlextInfraCodegenLazyInit(
         changed = tuple(
             str(plan.path)
             for plan in planned.value
-            if FlextInfraUtilitiesCodegenFilePlan.codegen_file_requires_effect(plan)
+            if u.Infra.codegen_file_requires_effect(plan)
         )
         if changed:
             return r[bool].fail(
@@ -210,10 +179,10 @@ class FlextInfraCodegenLazyInit(
     def plan_files(
         self,
         *,
-        source_project: FlextInfraProtocolsWorkspaceSnapshot.RopeProject | None = None,
-        snapshot: FlextInfraProtocolsWorkspaceSnapshot.WorkspaceSnapshot | None = None,
+        source_project: p.Infra.RopeProject | None = None,
+        snapshot: p.Infra.WorkspaceSnapshot | None = None,
         facts_overlay: str = "",
-    ) -> p.Result[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]:
+    ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
         """Return the immutable initializer plans; publication belongs to conform.
 
         The index of every selected root is a view over the run snapshot's
@@ -225,7 +194,7 @@ class FlextInfraCodegenLazyInit(
             The initializer file plans sorted by path, or the first failure.
 
         """
-        result_type = r[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]
+        result_type = r[tuple[m.Infra.CodegenFilePlan, ...]]
         workspace = self.repository_root.resolve()
         scoped = self.project_scope_roots is not None
         roots = tuple(
@@ -260,16 +229,16 @@ class FlextInfraCodegenLazyInit(
         roots: tuple[Path, ...],
         *,
         scoped: bool,
-        source_project: FlextInfraProtocolsWorkspaceSnapshot.RopeProject | None,
-        snapshot: FlextInfraProtocolsWorkspaceSnapshot.WorkspaceSnapshot | None,
-    ) -> p.Result[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]:
+        source_project: p.Infra.RopeProject | None,
+        snapshot: p.Infra.WorkspaceSnapshot | None,
+    ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
         """Plan every root of one captured source state.
 
         Returns:
             The initializer file plans sorted by path, or the first failure.
 
         """
-        result_type = r[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]
+        result_type = r[tuple[m.Infra.CodegenFilePlan, ...]]
         message = c.Infra.LazyInitMessage
         started = time.monotonic()
         u.Cli.info(f"stage=lazy-init state=start root={workspace}")
@@ -301,7 +270,7 @@ class FlextInfraCodegenLazyInit(
                     message.SCOPE_OUTSIDE.format(workspace=workspace, root=invalid)
                 )
             indexes = {
-                root: FlextInfraUtilitiesRopeAnalysisWorkspace.index_rope_workspace(
+                root: u.Infra.index_rope_workspace(
                     shared,
                     root,
                     project=None if view is shared.engine else view,
@@ -311,7 +280,7 @@ class FlextInfraCodegenLazyInit(
             }
             targets = self._targets(
                 cast(
-                    Mapping[Path, FlextInfraModelsCodegenLazyInit.RopeWorkspaceIndex],
+                    Mapping[Path, m.Infra.RopeWorkspaceIndex],
                     indexes,
                 ),
                 scoped=scoped,
@@ -323,10 +292,10 @@ class FlextInfraCodegenLazyInit(
                 for other_index in indexes.values()
                 for package, directory in other_index.package_dir_by_name.items()
             }
-            by_path: dict[Path, FlextInfraModelsCodegenTransaction.CodegenFilePlan] = {}
+            by_path: dict[Path, m.Infra.CodegenFilePlan] = {}
             for root, target in targets.value.items():
                 planned = self._plan_root(
-                    FlextInfraUtilitiesLazyInitPlan.lazy_init_run(
+                    u.Infra.lazy_init_run(
                         view,
                         indexes[root],
                         root=root,
@@ -345,7 +314,7 @@ class FlextInfraCodegenLazyInit(
         files = tuple(by_path[path] for path in sorted(by_path))
         effects = sum(
             map(
-                FlextInfraUtilitiesCodegenFilePlan.codegen_file_requires_effect,
+                u.Infra.codegen_file_requires_effect,
                 files,
             )
         )
@@ -404,7 +373,7 @@ class FlextInfraCodegenLazyInit(
 
     def _targets(
         self,
-        indexes: Mapping[Path, FlextInfraModelsCodegenLazyInit.RopeWorkspaceIndex],
+        indexes: Mapping[Path, m.Infra.RopeWorkspaceIndex],
         *,
         scoped: bool,
     ) -> p.Result[Mapping[Path, Path | None]]:
@@ -418,7 +387,7 @@ class FlextInfraCodegenLazyInit(
         if not self.module:
             return result_type.ok(dict.fromkeys(indexes))
         found = {
-            root: FlextInfraUtilitiesLazyInitPlan.lazy_init_target_dirs(
+            root: u.Infra.lazy_init_target_dirs(
                 index, root, module=self.module, scoped=scoped
             )
             for root, index in indexes.items()
@@ -435,32 +404,28 @@ class FlextInfraCodegenLazyInit(
 
     @staticmethod
     def _plan_root(
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
+        run: m.Infra.LazyInitRun,
         target: Path | None,
-    ) -> p.Result[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]:
+    ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
         """Plan and render one repository bottom-up from its source inventory.
 
         Returns:
             The repository's initializer file plans, or the first failure.
 
         """
-        plans = FlextInfraUtilitiesLazyInitPlan.lazy_init_plan_root(run, target)
+        plans = u.Infra.lazy_init_plan_root(run, target)
         if plans.failure:
-            return r[
-                tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]
-            ].from_failure(plans)
+            return r[tuple[m.Infra.CodegenFilePlan, ...]].from_failure(plans)
         owners = {
-            FlextInfraUtilitiesLazyInitRender.lazy_init_project_root(
-                run.model, plan.context.pkg_dir
-            )
+            u.Infra.lazy_init_project_root(run.model, plan.context.pkg_dir)
             for plan in plans.value
         }
-        return FlextInfraUtilitiesLazyInitPlan.lazy_init_file_plans(
+        return u.Infra.lazy_init_file_plans(
             run,
             plans.value,
             first_party={
                 owner: frozenset(
-                    FlextInfraUtilitiesDiscovery.first_party_namespaces(
+                    u.Infra.first_party_namespaces(
                         path=owner, source_project=run.model.source_project
                     )
                 )
@@ -473,11 +438,9 @@ class FlextInfraCodegenLazyInit(
     def _run_snapshot(
         workspace: Path,
         roots: tuple[Path, ...],
-        snapshot: FlextInfraProtocolsWorkspaceSnapshot.WorkspaceSnapshot | None,
-        source_project: (
-            FlextInfraProtocolsWorkspaceSnapshot.RopeProject | None
-        ) = None,
-    ) -> Generator[FlextInfraProtocolsWorkspaceSnapshot.WorkspaceSnapshot]:
+        snapshot: p.Infra.WorkspaceSnapshot | None,
+        source_project: (p.Infra.RopeProject | None) = None,
+    ) -> Generator[p.Infra.WorkspaceSnapshot]:
         """Bind the run's snapshot without replacing an injected one.
 
         The plan's source view is borrowed, so one native project serves both the
@@ -491,7 +454,7 @@ class FlextInfraCodegenLazyInit(
         if snapshot is not None:
             yield snapshot
             return
-        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_snapshot(
+        with u.Infra.workspace_snapshot(
             workspace,
             tuple(dict.fromkeys((workspace, *roots))),
             source_project=source_project,
@@ -502,9 +465,9 @@ class FlextInfraCodegenLazyInit(
     @contextmanager
     def _source_view(
         workspace: Path,
-        source_project: FlextInfraProtocolsWorkspaceSnapshot.RopeProject | None,
+        source_project: p.Infra.RopeProject | None,
         roots: tuple[Path, ...],
-    ) -> Generator[FlextInfraProtocolsWorkspaceSnapshot.RopeProject]:
+    ) -> Generator[p.Infra.RopeProject]:
         """Bind the run's source view without replacing an injected one.
 
         Yields:
@@ -519,7 +482,7 @@ class FlextInfraCodegenLazyInit(
                 raise ValueError(c.Infra.LazyInitMessage.VIEW_OUTSIDE)
             yield source_project
             return
-        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
+        with u.Infra.workspace_candidate_project(
             workspace,
             project_roots=tuple(
                 root for root in roots if root.is_relative_to(workspace)

@@ -1206,14 +1206,15 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         """Refuse a Rope revision other than the one flext-infra declares.
 
         A consumer's stale ``[tool.uv] override-dependencies`` replaces the
-        Rope pin flext-infra was built against; the generator would then fail
+        Rope reference flext-infra declares; the generator would then fail
         on a missing native API before it could render the fresh override.
-        The installed revision is compared to the declared one once per
-        process. A Rope installed without VCS provenance (a local path or an
+        Once per process, the declared reference (a branch or a commit) is
+        compared with the revision uv was asked for and the commit it
+        installed. A Rope installed without VCS provenance (a local path or an
         editable checkout) carries no revision and is accepted as declared.
 
         Raises:
-            RuntimeError: The installed Rope revision differs from the pin.
+            RuntimeError: The installed Rope is not the declared reference.
 
         """
         requirement = next(
@@ -1231,7 +1232,8 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         document = u.Cli.json_as_mapping(u.Cli.json_parse(provenance).unwrap_or({}))
         vcs = document.get("vcs_info")
         installed = vcs.get("commit_id") if isinstance(vcs, dict) else None
-        if installed is None or installed == declared:
+        requested = vcs.get("requested_revision") if isinstance(vcs, dict) else None
+        if installed is None or declared in {installed, requested}:
             return
         message = (
             f"installed rope {installed} differs from the rope {declared} that "

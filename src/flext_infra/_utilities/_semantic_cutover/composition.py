@@ -48,7 +48,12 @@ class FlextInfraUtilitiesSemanticComposition(
             Complete edits retaining each original source as their before witness.
 
         """
-        authored = dict(cls._editable_sources(sources))
+        owned = Path(workspace.repository_root).resolve()
+        authored = {
+            path: source
+            for path, source in cls._editable_sources(sources)
+            if path.is_relative_to(owned)
+        }
         working = dict(sources)
         with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             Path(workspace.rope_project.root.real_path),
