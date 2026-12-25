@@ -10,6 +10,7 @@
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           MAKE_CONTRACTS: >-
             tests/unit/codegen/test_ci_infra_maintenance.py
+            tests/unit/codegen/toolchain_make_tests.py::TestsFlextInfraToolchainMake::test_ci_relocks_for_the_isolated_maintenance_workflow
             tests/unit/codegen/test_ci_tool_cache_reuse.py::TestsFlextInfraCiToolCacheReuse::test_only_manual_base_ci_writes_tool_caches
             tests/unit/codegen/test_release_checkout_credentials.py::TestsFlextInfraReleaseCheckoutCredentials::test_reusable_ci_checks_requested_commit_with_canonical_gates
             tests/unit/codegen/private_dependency_auth_tests.py::TestsFlextInfraCodegenPrivateDependencyAuth::test_setup_jobs_scope_the_minted_token_to_declared_repositories
