@@ -108,7 +108,7 @@ class TestsFlextInfraRefactorImportNormalizationOrder(
         tm.ok(normalized(), eq=source)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_tests_module_takes_the_order_ruff_itself_gives(
         cls, fixture_tree: p.Tests.FixtureTree, tmp_path: Path
     ) -> None:

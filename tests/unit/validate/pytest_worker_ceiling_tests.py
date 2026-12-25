@@ -13,12 +13,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraPytestRunner, FlextInfraTestRunner, c, config, m, tm, u
+import flext_infra
+from flext_infra import config
+from tests import tm, u
 
-pytestmark = FlextInfraTestRunner.nodes.mark.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
-@FlextInfraTestRunner.nodes.mark.unit
+@flext_infra.FlextInfraTestRunner.nodes.mark.unit
 class TestsFlextInfraPytestWorkerCeiling:
     """Public contract of the worker ceiling and its single overlay."""
 
@@ -28,74 +30,13 @@ class TestsFlextInfraPytestWorkerCeiling:
         tm.that(config.Infra.tooling.tools.pytest.parallel_workers, eq=2)
 
     @staticmethod
-    def test_exactly_one_form_is_required() -> None:
-        """Both or neither form set is rejected."""
-        with FlextInfraTestRunner.nodes.raises(ValueError, match="exactly one"):
-            m.Infra.PytestWorkerCeiling.model_validate({})
-        with FlextInfraTestRunner.nodes.raises(ValueError, match="exactly one"):
-            m.Infra.PytestWorkerCeiling.model_validate({
-                "workers": 4,
-                "cpu_fraction": "1/4",
-            })
+    def test_fleet_document_names_no_project() -> None:
+        """No per-project override map exists in the fleet document."""
+        payload = config.Infra.tooling.tools.pytest.model_dump(by_alias=True)
+        tm.that("parallel-worker-overrides" in payload, eq=False)
 
     @staticmethod
-    def test_cpu_fraction_shape_is_validated() -> None:
-        """Non-fraction strings are rejected at validation."""
-        with FlextInfraTestRunner.nodes.raises(ValueError, match="cpu_fraction"):
-            m.Infra.PytestWorkerCeiling.model_validate({"cpu_fraction": "quarter"})
-
-    @staticmethod
-    def test_fraction_resolves_from_the_process_cpu_count() -> None:
-        """A 1/4 ceiling resolves to max(1, cpus//4) of the process count."""
-        ceiling = m.Infra.PytestWorkerCeiling.model_validate({"cpu_fraction": "1/4"})
-        cpus = u.Infra.process_cpus()
-        expected = max(1, cpus // 4)
-        resolved = FlextInfraPytestRunner.resolve_worker_ceiling(ceiling, cpus)
-        tm.that(resolved, eq=expected)
-        tm.that(resolved, eq=max(1, resolved))
-
-    @staticmethod
-    def test_fraction_never_yields_zero_on_a_single_cpu_host() -> None:
-        """A fraction of one CPU still resolves to one worker."""
-        ceiling = m.Infra.PytestWorkerCeiling.model_validate({"cpu_fraction": "1/4"})
-        resolved = FlextInfraPytestRunner.resolve_worker_ceiling(ceiling, 1)
-        tm.that(resolved, eq=1)
-
-    @staticmethod
-    def test_absolute_workers_pass_through() -> None:
-        """An absolute ceiling resolves to itself regardless of CPU count."""
-        ceiling = m.Infra.PytestWorkerCeiling.model_validate({"workers": 3})
-        resolved = FlextInfraPytestRunner.resolve_worker_ceiling(
-            ceiling,
-            u.Infra.process_cpus(),
-        )
-        tm.that(resolved, eq=3)
-
-    @staticmethod
-    def test_default_arrives_as_a_bare_int_and_passes_through() -> None:
-        """The fleet-wide default (int) resolves unchanged."""
-        resolved = FlextInfraPytestRunner.resolve_worker_ceiling(
-            2,
-            u.Infra.process_cpus(),
-        )
-        tm.that(resolved, eq=2)
-
-    @staticmethod
-    def test_declared_overrides_come_from_the_typed_ssot() -> None:
-        """The tooling SSOT carries validated ceilings of either form."""
-        overrides = config.Infra.tooling.tools.pytest.parallel_worker_overrides
-        for declared in overrides.values():
-            tm.that(
-                (declared.workers is None) != (declared.cpu_fraction is None),
-                eq=True,
-            )
-
-    @staticmethod
-    @FlextInfraTestRunner.nodes.mark.parametrize(
-        "declared_name",
-        (None, *config.Infra.tooling.tools.pytest.parallel_worker_overrides),
-    )
-    @FlextInfraTestRunner.nodes.mark.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "serialize", (False, True), ids=("budget", "serial")
     )
     def test_project_without_overlay_receives_the_default(
@@ -122,7 +63,7 @@ class TestsFlextInfraPytestWorkerCeiling:
             tm.that(workers, eq=str(budget) if budget > 1 and not serialize else "0")
 
     @staticmethod
-    @FlextInfraTestRunner.nodes.mark.parametrize("workers", (1, 3))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("workers", (1, 3, 4))
     def test_project_overlay_declares_its_own_ceiling(
         cached_runner_project: Path,
         workers: int,

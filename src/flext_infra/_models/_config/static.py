@@ -55,7 +55,7 @@ class FlextInfraModelsConfigStatic:
             m.Field(
                 description=(
                     "1-minute load average per host CPU above which the host is hot "
-                    "and no heavy gate is admitted, even with no holder"
+                    "and batch work needs current normal pressure to start"
                 ),
             ),
         ]

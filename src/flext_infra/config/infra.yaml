@@ -59,8 +59,8 @@ Infra:
     memory_gib: 8
     max_parallel: 4
     # While the 1-minute load average per host CPU is above this ceiling the
-    # host is hot: no heavy gate is admitted, even with no holder, until the
-    # load falls.
+    # host is hot: no batch run is admitted until the load falls, unless none
+    # holds a slot and the published pressure is current and normal.
     load_per_cpu_ceiling: 2.0
     # File whose first field is the 1-minute load average (kernel default).
     load_source: /proc/loadavg
@@ -76,10 +76,10 @@ Infra:
   # budget): (capacity 1 + interactive.capacity 1) admitted runs x
   # make.admission.max_processes 1 CPU per run = 2 <= execution_budget
   # max_parallel 4; capacity is never raised to buy latency.
-  # when the host-budget owner publishes high or critical pressure or the host
-  # load per CPU is above the execution-budget ceiling the host is hot and no
-  # waiter is admitted, even with no holder (an expired or missing snapshot
-  # never makes it hot: one WARNING per snapshot). A dead holder frees its slot at once; a live
+  # When the host-budget owner publishes high or critical pressure the host is
+  # hot and no batch waiter is admitted (an expired or missing snapshot never
+  # makes it hot: one WARNING per snapshot). Above the load ceiling one batch
+  # run is admitted only under current normal pressure. A dead holder frees its slot at once; a live
   # holder is never reclaimed while its heartbeat is younger than its run
   # budget, because its liveness lock proves the slot is still owned. A
   # holder whose heartbeat is older than its run budget is hung: the first
