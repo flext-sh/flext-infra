@@ -165,8 +165,8 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         because setup refused a stale lock; setup now provisions whatever the
         locks state (operator-ruling-2026-10-09-setup-resilient), so the gates
         run on pull request instead of only on manual dispatch; the integration
-        push triggers no CI. After
-        setup, every verb reports even when an earlier one is red.
+        push triggers no CI. The first red verb ends the run: no verb overrides
+        the implicit success condition of its step.
         """
         workflow = (rendered_project / ".github" / "workflows" / "ci.yml").read_text(
             encoding="utf-8",
@@ -174,18 +174,15 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         phases = tuple(
             step for step in config.Infra.codegen.make.workflow if "ci" in step.contexts
         )
-        for index, phase in enumerate(phases):
+        for phase in phases:
             block = workflow.split(
                 f"- name: {phase.make_command} (blocking)", maxsplit=1
             )[1]
             block = block.split("\n      - name:", maxsplit=1)[0]
             tm.that(block, lacks="workflow_dispatch")
             tm.that(block, has=phase.make_command)
-            if index:
-                tm.that(
-                    block,
-                    has=f"steps.approval-{phases[0].identity}.outcome == 'success'",
-                )
+            for status in ("always()", "failure()", "cancelled()", "continue-on-error"):
+                tm.that(block, lacks=status)
         tm.that(workflow, lacks="- name: Approval (blocking)")
 
     @staticmethod
