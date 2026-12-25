@@ -7,7 +7,8 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import shlex
-from collections.abc import Mapping, Sequence
+import threading
+from collections.abc import Mapping, MutableMapping, Sequence
 from contextvars import copy_context
 from pathlib import Path
 from typing import ClassVar, override
@@ -40,6 +41,53 @@ class FlextInfraWorkspaceChecker(
         validate_by_alias=True,
         arbitrary_types_allowed=True,
     )
+
+    class ScopeFacts:
+        """One invocation's Git scope facts, read from Git once and shared.
+
+        The invocation builds one instance and injects it as
+        ``p.Infra.GitScopeFacts``; every consumer then shares each repository's
+        worktree root and tracked inventory. The instance holds no fact beyond
+        the invocation that owns it.
+        """
+
+        def __init__(self) -> None:
+            """Start with no fact read; each one is read on first request."""
+            self._lock = threading.Lock()
+            self._repo_roots: MutableMapping[str, str | None] = {}
+            self._repo_paths: MutableMapping[str, Sequence[str]] = {}
+            self._scopes: MutableMapping[str, Sequence[str] | None] = {}
+
+        def tracked_scope_relative_paths(
+            self,
+            scope_root: Path,
+        ) -> Sequence[str] | None:
+            """Return tracked scope-relative paths, read once per scope.
+
+            Returns:
+                Tracked paths relative to ``scope_root`` or ``None`` outside Git.
+
+            """
+            scope = str(scope_root.resolve())
+            with self._lock:
+                if scope in self._scopes:
+                    return self._scopes[scope]
+                if scope not in self._repo_roots:
+                    self._repo_roots[scope] = u.Infra.git_repo_root(scope)
+                repo_root = self._repo_roots[scope]
+                scoped: Sequence[str] | None = None
+                if repo_root is not None:
+                    if repo_root not in self._repo_paths:
+                        self._repo_paths[repo_root] = (
+                            u.Infra.git_tracked_repo_relative_paths(repo_root)
+                        )
+                    scoped = u.Infra.scope_relative_paths(
+                        scope,
+                        repo_root,
+                        self._repo_paths[repo_root],
+                    )
+                self._scopes[scope] = scoped
+                return scoped
 
     @override
     def model_post_init(self, __context: Mapping[str, t.Scalar] | None, /) -> None:
@@ -225,7 +273,7 @@ class FlextInfraWorkspaceChecker(
             ),
             # Applicability and every gate of this invocation share each
             # repository's Git scope facts instead of re-reading Git.
-            scope_facts=u.Infra.ScopeFacts(),
+            scope_facts=FlextInfraWorkspaceChecker.ScopeFacts(),
         )
         return self.run_projects_report(
             project_targets,
@@ -505,7 +553,7 @@ class FlextInfraWorkspaceChecker(
         context = ctx or m.Infra.GateContext(
             repository_root=self._repository_root,
             reports_dir=self._default_reports_dir,
-            scope_facts=u.Infra.ScopeFacts(),
+            scope_facts=FlextInfraWorkspaceChecker.ScopeFacts(),
         )
         return result_type.ok(
             tuple(
@@ -603,7 +651,7 @@ class FlextInfraWorkspaceChecker(
             repository_root=self._repository_root,
             reports_dir=self._default_reports_dir,
             fail_fast=c.Infra.CHECK_FAIL_FAST_DEFAULT,
-            scope_facts=u.Infra.ScopeFacts(),
+            scope_facts=FlextInfraWorkspaceChecker.ScopeFacts(),
         )
         unfiltered = not any((
             effective_ctx.source_checkout is not None,

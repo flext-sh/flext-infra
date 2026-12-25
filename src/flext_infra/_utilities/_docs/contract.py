@@ -81,7 +81,7 @@ class FlextInfraUtilitiesDocsContract:
         return r[bytes].ok(prefix + u.Cli.markdown_wrap(body, width).encode("utf-8"))
 
     @staticmethod
-    def contract_strip_invented_toc_before_frontmatter(content: str) -> str:
+    def _without_invented_toc(content: str) -> str:
         """Undo H1+TOC wrongly prepended ahead of YAML frontmatter.
 
         Returns:
@@ -109,11 +109,7 @@ class FlextInfraUtilitiesDocsContract:
 
         """
         original = content
-        contract = FlextInfraUtilitiesDocsContract
-        strip_toc = contract.contract_strip_invented_toc_before_frontmatter
-        content = strip_toc(
-            content,
-        )
+        content = FlextInfraUtilitiesDocsContract._without_invented_toc(content)
         toc = FlextInfraUtilitiesDocsContract.contract_build_toc(content)
         if c.Infra.TOC_START in content and c.Infra.TOC_END in content:
             updated = c.Infra.TOC_BLOCK_RE.sub(toc, content, count=1)
