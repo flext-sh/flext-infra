@@ -971,16 +971,25 @@ class TestsFlextInfraUtilitiesToolingFixture:
         bin_dir.mkdir(parents=True, exist_ok=True)
         log = bin_dir / f"{name}.log"
         shim = bin_dir / name
-        # A ``view`` of a release or pull request answers "absent" (exit 1),
-        # the state every first publication starts from; a ``list`` answers
-        # the open pull-request numbers a test writes to ``<name>.open``.
+        # Like a REST-only host the shim refuses every subcommand GitHub
+        # resolves through GraphQL. A read of the pull requests answers the
+        # open numbers a test writes to ``<name>.open``, and every call fails
+        # with the cause a test writes to ``<name>.refused``; one written to
+        # ``<name>.readonly`` fails only the writes.
         shim.write_text(
             "#!/bin/sh\n"
             f'printf "%s\\n" "$*" >> "{log}"\n'
             f'open="{bin_dir / name}.open"\n'
-            'case "$2" in\n'
-            "view) exit 1 ;;\n"
-            'list) [ ! -f "$open" ] || cat "$open" ;;\n'
+            f'refused="{bin_dir / name}.refused"\n'
+            f'readonly="{bin_dir / name}.readonly"\n'
+            'if [ -f "$refused" ]; then cat "$refused" >&2; exit 1; fi\n'
+            'case "$*" in\n'
+            '"api graphql"*) echo "HTTP 403: no GraphQL" >&2; exit 1 ;;\n'
+            '"api --method "*) '
+            '[ ! -f "$readonly" ] || { cat "$readonly" >&2; exit 1; } ;;\n'
+            '"api "*"/pulls?"*) [ ! -f "$open" ] || cat "$open" ;;\n'
+            '"api "*) ;;\n'
+            '*) echo "HTTP 403: no GraphQL" >&2; exit 1 ;;\n'
             "esac\n",
             encoding="utf-8",
         )
