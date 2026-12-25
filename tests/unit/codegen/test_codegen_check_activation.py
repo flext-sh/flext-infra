@@ -15,6 +15,7 @@ from tests import FlextInfraTestRunner, c, config, m, tm, u
 pytestmark = [
     FlextInfraTestRunner.nodes.mark.slow,
     FlextInfraTestRunner.nodes.mark.remote,
+    FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission"),
 ]
 
 
@@ -24,21 +25,21 @@ class TestsFlextInfraCodegenCheckActivation:
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_check_without_environment_fails_before_effects(tmp_path: Path) -> None:
-        """A checkout that setup never provisioned stops before any hook."""
+        """In CI, a checkout that setup never provisioned stops before any hook."""
         root = u.Tests.infra_source_checkout(tmp_path)
-        envrc = root / c.Infra.ENVRC_FILENAME
-        broken_activation = envrc.read_text(encoding="utf-8") + "\nreturn 73\n"
-        envrc.write_text(broken_activation, encoding="utf-8")
-
+        make = tm.ok(u.Infra.load_codegen_policy(root)).make
         process = tm.ok(
-            u.Tests.run_isolated_make(["--no-print-directory", "check"], cwd=root),
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "check"],
+                cwd=root,
+                env={make.ci.variable: make.ci.value},
+            ),
         )
 
         tm.fail(u.Cli.process_succeeded(process.outcome))
         tm.that(process.stderr, has="missing environment interpreter")
         tm.fail((root / "check-lifecycle.log").exists())
         tm.fail((root / ".venv").exists())
-        tm.that(envrc.read_text(encoding="utf-8"), eq=broken_activation)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
