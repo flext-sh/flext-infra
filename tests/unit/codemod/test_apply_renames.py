@@ -175,6 +175,37 @@ class TestsFlextInfraApplyRenames:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_comment_beside_a_rewritten_import_is_renamed_too(
+        mod_workspace: Path,
+    ) -> None:
+        """The comment edits follow the text that the symbol edits leave."""
+        _consumer, request = TestsFlextInfraApplyRenames._imported_model_campaign(
+            mod_workspace, "imported_model_reference.py"
+        )
+        noted = mod_workspace / "noted_consumer.py"
+        noted.write_text(
+            '"""Read models.FlextInfraModels."""\n'
+            "from provider.models import FlextInfraModels  # models.FlextInfraModels\n"
+            "# models.FlextInfraModels\n"
+            "print(FlextInfraModels.Infra.__name__)  # models.FlextInfraModels\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        tm.ok(
+            FlextInfraApplyRenames.run(
+                request.model_copy(update={"python_documentation": True})
+            )
+        )
+
+        rewritten = noted.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(rewritten, contains='"""Read m."""\n')
+        tm.that(rewritten, contains="from provider import m")
+        tm.that(rewritten, contains="print(m.Infra.__name__)  # m\n")
+        tm.that(rewritten, lacks="FlextInfraModels")
+        tm.ok(u.Cli.run((sys.executable, str(noted))))
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_imported_model_reference_rejects_receiver_collision(
         mod_workspace: Path,
     ) -> None:
