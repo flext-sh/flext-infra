@@ -76,11 +76,11 @@ class FlextInfraUtilitiesCodegenNamespace:
 
         """
         if project is None or sources is not None:
-            with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
                 Path(project.root.real_path) if project is not None else pkg_dir.parent,
                 planned_sources=sources,
                 source_project=project,
-            ) as (captured, _contents):
+            ) as captured:
                 return cls.facade_module_path(pkg_dir, family, project=captured)
         owners = tuple(
             path
