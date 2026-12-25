@@ -1,7 +1,7 @@
 """Remove model-only syntax from protocol sources through Rope.
 
-Rope parses every source once per state and applies the planned edits; no other
-engine reads or rewrites the module (FLEXT ADR-028 Decision 17).
+Rope parses every source state, locates each node and applies the planned edits;
+``ast`` spells only the text of a replaced annotation or import.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -143,7 +143,7 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
             Rope's syntax tree of the module.
 
         Raises:
-            ModuleSyntaxError: The source does not parse; the note names it.
+            ModuleSyntaxError: Rope refused the module without a syntax diagnostic.
 
         """
         try:
@@ -151,6 +151,10 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
                 None, source
             ).get_ast()
         except ModuleSyntaxError as error:
+            cause = error.__context__
+            if isinstance(cause, SyntaxError):
+                cause.filename = filename
+                raise cause from None
             error.add_note(f"protocol source: {filename}")
             raise
 
@@ -192,6 +196,16 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
             msg = "protocol edit requires a parsed node with a source extent"
             raise ValueError(msg)
         return span
+
+    @staticmethod
+    def _line_prefix(source: str, offset: int) -> str:
+        """Read what precedes one offset in its line.
+
+        Returns:
+            The indentation as written, tabs included, or the code before it.
+
+        """
+        return source[source.rfind("\n", 0, offset) + 1 : offset]
 
     @classmethod
     def _replacement(
@@ -294,14 +308,18 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
             yield m.Infra.SourceRewrite(
                 start=start,
                 end=start,
-                text=f"@runtime_checkable\n{' ' * protocol.col_offset}",
+                text=f"@runtime_checkable\n{cls._line_prefix(source, start)}",
             )
         if missing and not cls._typing_binds(tree, "runtime_checkable"):
             offset = cls._import_offset(source, tree)
             yield m.Infra.SourceRewrite(
                 start=offset,
                 end=offset,
-                text=f"{'\n' if offset else ''}from typing import runtime_checkable\n",
+                text=(
+                    "from typing import runtime_checkable\n"
+                    if offset == FlextInfraUtilitiesRopeAnalysis.text_start(source)
+                    else "\nfrom typing import runtime_checkable\n"
+                ),
             )
 
     @staticmethod
@@ -324,7 +342,8 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
         """Locate where the first runtime import may be written.
 
         Returns:
-            The end of the last future import, else of the docstring, else zero.
+            The end of the last future import, else of the docstring, else the
+            start of the text.
 
         """
         header = [
@@ -332,7 +351,11 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
             for node in tree.body
             if isinstance(node, ast.ImportFrom) and node.module == "__future__"
         ] or [node for node in tree.body[:1] if ast.get_docstring(tree) is not None]
-        return cls._span(source, header[-1])[1] if header else 0
+        return (
+            cls._span(source, header[-1])[1]
+            if header
+            else FlextInfraUtilitiesRopeAnalysis.text_start(source)
+        )
 
     @staticmethod
     def _bound(alias: ast.alias) -> str:
@@ -567,10 +590,11 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
         if guard is not None:
             first = guard.body[0]
             offset = cls._span(source, first)[0]
+            prefix = cls._line_prefix(source, offset)
             return m.Infra.SourceRewrite(
                 start=offset,
                 end=offset,
-                text=f"{provider}\n{' ' * first.col_offset}",
+                text=f"{provider}; " if prefix.strip() else f"{provider}\n{prefix}",
             )
         imports = [
             node for node in tree.body if isinstance(node, c.Infra.AST_IMPORT_TYPES)

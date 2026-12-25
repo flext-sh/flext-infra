@@ -8,17 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import (
-    FlextInfraCodegenConform,
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
-    c,
-    config,
-    m,
-    p,
-    tm,
-    u,
-)
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -587,13 +577,20 @@ class TestsFlextInfraCodegenCatalogExtensions:
             c.Infra.MAKEFILE_FILENAME,
         )
         toolchain = config.Infra.codegen.toolchain
-        locked_mise = 'MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)"'
+        # Each writer runs behind its admission prefix; the reader needs none.
+        bootstrap = '"$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)"'
         tm.that(
             makefile,
             has=[
-                f'{locked_mise} install --yes "{toolchain.mise_selector}"',
-                f'{locked_mise} tool "{toolchain.mise_selector}" --active',
-                f'{locked_mise} install --force --yes "{toolchain.mise_selector}"',
+                (
+                    f"MISE_LOCKED=1 $(MISE_ENSURE) {bootstrap} "
+                    f'install --yes "{toolchain.mise_selector}"'
+                ),
+                f'MISE_LOCKED=1 {bootstrap} tool "{toolchain.mise_selector}" --active',
+                (
+                    f"MISE_LOCKED=1 $(MISE_INSTALL_WRITE) {bootstrap} "
+                    f'install --force --yes "{toolchain.mise_selector}"'
+                ),
                 'MISE_LOCKFILE=0 "$$mise_reader" --version',
                 "does not report the locked %s after the locked reinstall",
             ],
@@ -763,9 +760,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
         )
         # Planning consumes the detector's authenticated workspace, never a
         # hand-built specification without its observed inputs.
-        detected = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(repository_root)
-        )
+        detected = tm.ok(u.Infra.load_workspace_spec(repository_root))
         result = u.Tests.conform_plan_result(
             repository_root, request, workspace=detected
         )

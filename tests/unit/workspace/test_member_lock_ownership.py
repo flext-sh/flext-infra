@@ -10,7 +10,6 @@ from pathlib import Path
 
 from tests import (
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceLockCompleteness,
     c,
     infra,
@@ -49,7 +48,7 @@ class TestsFlextInfraWorkspaceMemberLockOwnership:
     ) -> None:
         """Attached and standalone validation name their own selected missing lock."""
         root, project = self._repository(tmp_path, attached=attached)
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(project))
+        context = tm.ok(u.Infra.resolution_context(project))
         tm.that(context.runtime_root, eq=root)
         _ = u.Tests.provision_runtime_environment(root)
         unselected_root = (
