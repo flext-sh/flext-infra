@@ -27,13 +27,18 @@ class TestsFlextInfraPromotedHeaderMigration:
 
     @staticmethod
     def _run(root: Path, *arguments: str) -> int:
-        return FlextInfraCli.infra_main([
-            "refactor",
-            "mod",
-            "--repository-root",
-            str(root),
-            *arguments,
-        ])
+        # The scenario repeats one selection on purpose, inside its repeat window.
+        exempt = {
+            c.Infra.GATE_REPEAT_HOOK_STAGE_ENV: c.Infra.GATE_REPEAT_EXEMPT_HOOK_STAGE
+        }
+        with u.Tests.env_vars_context(exempt):
+            return FlextInfraCli.infra_main([
+                "refactor",
+                "mod",
+                "--repository-root",
+                str(root),
+                *arguments,
+            ])
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
