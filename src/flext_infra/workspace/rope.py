@@ -597,7 +597,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
     ) -> None:
         """Advance this session to authenticated planned bytes without disk effects.
 
-        Native source views remain bound until the session closes, so the next
+        Native source views remain bound until physical refresh or close, so each
         phase evolves the current candidate rather than reopening the original
         project. The native project owns resource notifications and inference
         invalidation; this method updates the DSL's derived query state. Callers
@@ -863,7 +863,8 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         refresh runs. ``validate_project=False`` is used after those reverted
         previews or an authenticated native source-view transition whose own
         resource observers already ran; neither needs another physical rescan.
-        Normal refresh also begins a new physical source epoch, invalidates
+        Normal refresh closes the prior candidate before it renews physical
+        witnesses for the next pass. It invalidates
         module inventory and project discovery;
         reverted previews retain those unchanged indexes. Layouts always
         invalidate.
@@ -873,6 +874,8 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
 
         """
         if not preserve_indexes:
+            if validate_project:
+                self._close_candidate_views(None, None, None)
             if self._rope_project is not None:
                 self._rope_project.rescan_sources()
             if self._snapshot is not None:

@@ -513,6 +513,11 @@ class TestsFlextInfraInfraRopeServiceObjects:
                 tuple(item.name for item in workspace.objects(provider)),
                 eq=("PlannedProvider",),
             )
+            workspace.refresh()
+            tm.that(
+                tuple(item.name for item in workspace.objects(provider)),
+                eq=("OriginalProvider",),
+            )
         tm.ok(u.Cli.atomic_verify_binary_file_states((replacement,)))
 
     @staticmethod

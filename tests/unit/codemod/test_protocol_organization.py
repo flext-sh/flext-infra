@@ -21,14 +21,11 @@ class TestsFlextInfraProtocolOrganization:
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_public_make_selects_facade_components(
-        tmp_path: Path,
+        mod_make_workspace: Path,
         native_consumer: p.Tests.NativeConsumer,
-        session_runtime: p.Tests.SessionRuntime,
     ) -> None:
         """A single Make selector reaches the declared owner and moves its port."""
-        root, _ = u.Tests.render_make_environment(
-            tmp_path, c.Infra.MakeProfile.STANDALONE
-        )
+        root = mod_make_workspace
         layout = tm.not_none(u.Infra.layout(root))
         package, module = layout.package_dir, layout.package_name
         holder = package / "_protocols" / "combined.py"
@@ -64,7 +61,6 @@ class TestsFlextInfraProtocolOrganization:
         for path, source in sources.items():
             tm.ok(u.Cli.ensure_dir(path.parent))
             tm.ok(u.Cli.atomic_write_text_file(path, source))
-        tm.ok(u.Tests.provision_scan_workspace(root, session_runtime=session_runtime))
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["mod", "RULES=callback:facade-components"], cwd=root

@@ -1284,8 +1284,16 @@ no alternate bootstrap marker and never relaxes generation's authored guard.
 `require-facade-mro-completeness` is a phase law, not an independently declared
 public selector. The current `config/infra.yaml` declares `semantic:cutover` and
 the distinct `callback:facade-components` domain/nesting/consumer planner.
-`make mod RULES=callback:facade-components` selects that concrete owner. A single
-`RULES` ID is passed as `--rule` and selects one concrete owner; several IDs are passed
+`make mod RULES=callback:facade-components` selects that concrete owner. The
+domain projection consumes the protocol organizer's candidate. The phase returns
+one plan per destination with the original snapshot, accumulated inputs and final
+content. Conflicting ownership fails before publication. After publication the
+physical refresh closes the candidate views before the next pass reads disk.
+Preview and convergence count the normalized changes a publication would make.
+The checkout's declared Ruff policy governs the generated Python files.
+An empty or already generated initializer gets the same repair as a new
+projection. A generated target marker cannot transfer ownership of authored bytes.
+A single `RULES` ID is passed as `--rule` and selects one concrete owner; several IDs are passed
 as `--rule-ids` and accept declared text rule IDs or declared Rope contract IDs; an
 unknown ID fails with `unknown codemod rule IDs: ...`, and a selection mixing text rule
 IDs with Rope contract IDs is refused. The preflight rejects unknown or ambiguous

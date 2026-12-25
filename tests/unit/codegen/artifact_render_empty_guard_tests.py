@@ -310,6 +310,40 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("empty", [False, True])
+    def test_generated_initializer_republishes_identical_bytes(
+        tmp_path: Path,
+        *,
+        empty: bool,
+    ) -> None:
+        """A generated export keeps its published bytes on the next plan."""
+        root = tmp_path
+        u.Tests.provision_checkout(root)
+        destination = root / c.Infra.INIT_PY
+        if empty:
+            destination.write_bytes(b"")
+        source = (
+            f"{c.Infra.AUTOGEN_HEADER}\n"
+            "from typing import TYPE_CHECKING\n"
+            "if TYPE_CHECKING:\n"
+            "    from .combined import Combined\n"
+            '__all__ = ("Combined",)\n'
+        )
+        plan = m.Infra.CodegenFilePlan(
+            project=root,
+            path=destination,
+            before=tm.ok(u.Cli.atomic_read_binary_file_state(destination)),
+            desired_content=source.encode(c.DEFAULT_ENCODING),
+            desired_mode=c.Infra.CONFIG_SPEC[1],
+        )
+        tm.ok(u.Infra.publish_codegen_plans(root, (plan,)))
+        published = tm.ok(u.Cli.atomic_read_binary_file_state(destination))
+        repeated = plan.model_copy(update={"before": published})
+        changes = tm.ok(u.Infra.normalized_codegen_changes((repeated,)))
+        tm.that(changes[0].desired_content, eq=published.content)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_normalized_python_output_is_repaired_and_idempotent(
         tmp_path: Path,
     ) -> None:

@@ -198,6 +198,33 @@ def lazy_init_directory_workspace(
 
 
 @pytest.fixture
+def mod_make_workspace(
+    tmp_path: Path,
+    session_runtime: p.Tests.SessionRuntime,
+) -> Path:
+    """Provision the standalone Make consumer with its scanner and formatter.
+
+    Returns:
+        The generated checkout with its own physical runtime.
+
+    """
+    root, _ = u.Tests.render_make_environment(tmp_path, c.Infra.MakeProfile.STANDALONE)
+    manifest = root / c.PYPROJECT_FILENAME
+    manifest.write_text(
+        manifest.read_text(encoding=c.DEFAULT_ENCODING) + u.Tests.ruff_policy_toml(),
+        encoding=c.DEFAULT_ENCODING,
+    )
+    tm.ok(
+        u.Tests.provision_scan_workspace(
+            root,
+            session_runtime=session_runtime,
+            requirements=(f"{c.Infra.RUFF}=={version(c.Infra.RUFF)}",),
+        ),
+    )
+    return root
+
+
+@pytest.fixture
 def declaration_workspace(
     tmp_path: Path,
     session_runtime: p.Tests.SessionRuntime,

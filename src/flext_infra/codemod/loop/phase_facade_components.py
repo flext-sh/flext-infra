@@ -108,7 +108,9 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
                     declared_files=tuple(files),
                 )
             )
-        return result_type.ok(tuple(files))
+        return result_type.create_from_callable(
+            lambda: u.Infra.codegen_compose_file_plans(files, ordered=True)
+        )
 
     @classmethod
     def apply(
