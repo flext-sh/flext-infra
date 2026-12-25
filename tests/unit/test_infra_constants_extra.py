@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import hashlib
+import shutil
 import sys
 from pathlib import Path
 
@@ -27,12 +28,10 @@ class TestsFlextInfraConstantsInfraExtra:
         projected = tm.ok(
             tm.not_none(u.Infra.render_utility_facade(package, family="c"))
         )
-        for path in package.rglob("*.py"):
-            tm.ok(
-                u.Cli.atomic_write_text_file(
-                    staged / path.relative_to(package), path.read_text(encoding="utf-8")
-                )
-            )
+        # One durable write per file took 20 s: each of them syncs to the disk.
+        shutil.copytree(
+            package, staged, ignore=shutil.ignore_patterns("__pycache__", "*.pyc")
+        )
         tm.ok(u.Cli.atomic_write_text_file(staged / "constants.py", projected))
         digest = hashlib.sha256(projected.encode()).hexdigest()
         output = tm.ok(
