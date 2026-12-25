@@ -21,6 +21,7 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from flext_cli import cli, u
+from rope.base.pyobjects import PyObject
 from typing_extensions import TypeForm
 
 from flext_infra import c, config, m, p, r, t
@@ -3133,9 +3134,7 @@ class FlextInfraUtilitiesSemanticContracts(
                 "typing.Literal",
             )
         )
-        unknown = u.type_adapter(
-            TypeForm(t.Port[t.Infra.RopeNativeObject])
-        ).validate_python(
+        unknown = u.type_adapter(TypeForm(t.Port[PyObject])).validate_python(
             FlextInfraUtilitiesRopeRuntimeTypes.runtime_callable(
                 c.Infra.ROPE_PYOBJECTS_MODULE, "get_unknown"
             )(),

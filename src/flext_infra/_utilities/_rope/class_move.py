@@ -1283,43 +1283,12 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             Whether any import statement of the source may bind the name.
 
         """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         return any(
-            not cls._node_bound_names(node).isdisjoint({name, "*"})
+            not runtime.node_bound_names(node).isdisjoint({name, "*"})
             for node in ast.walk(module.get_ast())
             if isinstance(node, ast.Import | ast.ImportFrom)
         )
-
-    @staticmethod
-    def _node_bound_names(node: ast.AST) -> frozenset[str]:
-        """Name every binding one syntax node declares.
-
-        Returns:
-            The bound names, with ``*`` for a star import.
-
-        """
-        match node:
-            case ast.Import(names=aliases) | ast.ImportFrom(names=aliases):
-                names = frozenset(
-                    alias.asname or alias.name.partition(".")[0] for alias in aliases
-                )
-            case ast.Name(id=identifier, ctx=ast.Store()) | ast.arg(arg=identifier):
-                names = frozenset({identifier})
-            case (
-                ast.FunctionDef(name=identifier)
-                | ast.AsyncFunctionDef(name=identifier)
-                | ast.ClassDef(name=identifier)
-            ):
-                names = frozenset({identifier})
-            case (
-                ast.ExceptHandler(name=str() as identifier)
-                | ast.MatchAs(name=str() as identifier)
-                | ast.MatchStar(name=str() as identifier)
-                | ast.MatchMapping(rest=str() as identifier)
-            ):
-                names = frozenset({identifier})
-            case _:
-                names = frozenset()
-        return names
 
     @staticmethod
     def _quoted_stem_reference(text: str, stem: str) -> bool:

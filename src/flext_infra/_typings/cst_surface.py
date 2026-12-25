@@ -1,12 +1,9 @@
 """Syntax-tree type aliases (libcst-backed), declared once for the whole package.
 
 ``t.Infra.SyntaxTree`` names the syntax-tree node classes in annotation
-positions by capability (ADR-028 Decision 15). Each alias value reads the
-runtime class from the node module of the package's ``FlextInfraSyntaxTree``
-lazy entry (``FlextInfraSyntaxTree.nodes``), and a
-PEP 695 alias evaluates its value only on first read of ``__value__``:
-composing ``t`` imports no libcst, and reading an alias value loads it through
-the lazy entry (FLEXT ADR-018, no pre-discovery).
+positions by capability (ADR-028 Decision 15). The aliases serve the type checker
+only, so opening ``t`` imports no libcst (FLEXT ADR-018); runtime operands read
+``FlextInfraSyntaxTree.nodes``.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -14,7 +11,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import FlextInfraSyntaxTree
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from flext_infra import FlextInfraSyntaxTree
 
 
 class FlextInfraTypesCst:

@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping
+from importlib.metadata import EntryPoint
 from types import MappingProxyType
 from typing import ClassVar
 
@@ -80,6 +81,29 @@ class FlextInfraConstantsCli:
         CLI_GROUP_RUN: "Run a command under the host resource budget",
         "workspace": "Workspace detection, environment, and member propagation",
     })
+    CLI_GROUP_OWNERS: ClassVar[Mapping[str, EntryPoint]] = MappingProxyType({
+        name: EntryPoint(
+            name=name, value=f"flext_infra.services:{owner}", group="flext_infra.groups"
+        )
+        for name, owner in (
+            ("check", "FlextInfraCodegenRoutes.check_routes"),
+            ("codegen", "FlextInfraCodegenRoutes.codegen_routes"),
+            ("validate", "FlextInfraValidationCommandRoutes.validate_routes"),
+            ("deps", "FlextInfraCodegenRoutes.deps_routes"),
+            ("docs", "FlextInfraValidationRoutes.docs_routes"),
+            ("maintenance", "FlextInfraValidationRoutes.maintenance_routes"),
+            ("refactor", "FlextInfraRefactorRoutes.refactor_routes"),
+            ("release", "FlextInfraWorkspaceRoutes.release_routes"),
+            ("workspace", "FlextInfraWorkspaceRoutes.workspace_routes"),
+        )
+    })
+    "The route table builder of each group, imported when the group runs."
+    CLI_RUN_OWNER: ClassVar[EntryPoint] = EntryPoint(
+        name=CLI_GROUP_RUN,
+        value="flext_infra.services:FlextInfraRunPlatform.execute",
+        group="flext_infra.groups",
+    )
+    "The executor of the one group that has no routes."
 
 
 __all__: tuple[str, ...] = ("FlextInfraConstantsCli",)

@@ -57,6 +57,24 @@ class TestsFlextInfraRopeStructure:
             eq=["namespace", "regular", "stubs"],
         )
 
+    @staticmethod
+    def test_an_annotation_without_value_competes_like_any_declaration(
+        tmp_path: Path,
+    ) -> None:
+        """A local annotated first and assigned later lists every declaration."""
+        source = (
+            "def pick(flag: bool) -> list[int]:\n"
+            "    value: list[int]\n"
+            "    if flag:\n"
+            "        value = [1]\n"
+            "    return value\n"
+        )
+        with u.Infra.open_project(tmp_path) as project:
+            module = u.Infra.build_string_module(project, source)
+            scope = u.Infra.scope_at(module, source.index("return value"))
+            declared = u.Infra.single_reaching_declarations(module, scope, "value")
+        tm.that([row.line for row, _offset in declared], eq=[2, 4])
+
     def _by_line(self) -> MutableMapping[int, p.Infra.LogicalStatement]:
         return {s.line: s for s in u.Infra.logical_statements(self._SOURCE)}
 
