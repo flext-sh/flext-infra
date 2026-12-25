@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, config, tm, u
 
 
 class TestsFlextInfraCiSystemPackages:
@@ -35,7 +33,7 @@ class TestsFlextInfraCiSystemPackages:
         )
         return tm.ok(u.Cli.template_render(cls.ci_template, spec))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_packages_render_one_install_step_before_the_gates(self) -> None:
         """Test declared packages render one install step before the gates."""
         rendered = self._render_ci(system_packages=("engine-calc", "engine-fonts"))
@@ -59,7 +57,7 @@ class TestsFlextInfraCiSystemPackages:
             eq=True,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_no_declaration_renders_no_install_step(self) -> None:
         """Test no declaration renders no install step."""
         rendered = self._render_ci(system_packages=())

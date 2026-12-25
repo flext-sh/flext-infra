@@ -15,8 +15,12 @@ from typing import Self, override
 
 from typing_extensions import TypeForm
 
-from flext_infra import c, m, p, r, settings, t, u, workspace as workspace_services
+from flext_infra import c, m, p, r, settings, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformPlan
+from flext_infra.workspace import (
+    FlextInfraWorkspaceDetector,
+    FlextInfraWorkspaceSetupIntegration,
+)
 
 
 class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
@@ -59,10 +63,8 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             inputs = u.Infra.load_codegen_inputs(root)
             if inputs.failure:
                 return r[FlextInfraCodegenConformExecute].from_failure(inputs)
-            observed = (
-                workspace_services.FlextInfraWorkspaceDetector.load_workspace_spec(
-                    root, inputs=inputs.value
-                )
+            observed = FlextInfraWorkspaceDetector.load_workspace_spec(
+                root, inputs=inputs.value
             )
             if observed.failure:
                 return r[FlextInfraCodegenConformExecute].from_failure(observed)
@@ -240,7 +242,7 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             Whether any file was authorized, or the first native failure.
 
         """
-        return workspace_services.FlextInfraWorkspaceSetupIntegration.authorize_envrc(
+        return FlextInfraWorkspaceSetupIntegration.authorize_envrc(
             self.state.repository_root, tuple(sorted(written_files))
         ).map(lambda count: count > 0)
 

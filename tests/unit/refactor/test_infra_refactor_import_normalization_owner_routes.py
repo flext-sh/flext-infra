@@ -8,10 +8,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import config
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseImportNormalization
-from tests import c, tm, u
+from tests import (
+    FlextInfraCodemodLoopPhaseImportNormalization,
+    FlextInfraTestRunner,
+    c,
+    config,
+    tm,
+    u,
+)
 from tests.unit.refactor.import_normalization_support import (
     TestsFlextInfraRefactorImportNormalizationSupport,
 )
@@ -20,13 +24,13 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("import_normalization_runtime")
+@FlextInfraTestRunner.nodes.mark.usefixtures("import_normalization_runtime")
 class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
     TestsFlextInfraRefactorImportNormalizationSupport,
 ):
     """Planned initializers and consumer routes land in one mod candidate."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @classmethod
     def foreign_reexport_checkout(cls, tmp_path: Path) -> tuple[Path, Path]:
         """Prepare the consumer and its actual installed supplier.
@@ -59,7 +63,7 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         return project, consumer
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_foreign_reexport_moves_to_its_declaring_distribution(
         foreign_reexport_checkout: tuple[Path, Path],
     ) -> None:
@@ -78,7 +82,7 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         tm.that(u.Tests.generated_init(consumer.parent), lacks="FlextConstants")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_test_tier_enters_only_the_root_facade(cls, tmp_path: Path) -> None:
         """A test is another package: the root facade is its one way in."""
         project, package = cls._project(tmp_path)
@@ -116,8 +120,8 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         tm.that(normalized, has="    DemoFacade.run()\n")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("statement", "read"),
         [
             ("from demo_pkg import tools", "tools.Runner"),
@@ -151,8 +155,8 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         tm.that(normalized, lacks="import tools")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("module", "name", "routed"),
         [
             ("demo_pkg.tools._impl.worker", "Worker", True),
@@ -207,8 +211,8 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("annotation", "routed"),
         [("str", "str"), ('"list[tool_box.Runner]"', '"list[Runner]"')],
     )
@@ -241,8 +245,8 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         tm.that(normalized, lacks="import tools")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "tree", config.Infra.codegen.generated_sources
     )
     def test_generated_tree_is_never_rewritten(
@@ -255,7 +259,7 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         generated.parent.mkdir()
         generated.write_text(source, encoding="utf-8")
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             RuntimeError, match=rf"{generated}:1: generated source"
         ):
             FlextInfraCodemodLoopPhaseImportNormalization.apply_files(
@@ -266,8 +270,8 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         tm.that(generated.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("statement", "read"),
         [
             (
@@ -297,7 +301,7 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             "__all__: list[str] = ['PrivateReader']\n",
             encoding="utf-8",
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             RuntimeError, match="flext_core does not publish"
         ):
             FlextInfraCodemodLoopPhaseImportNormalization.apply_files(

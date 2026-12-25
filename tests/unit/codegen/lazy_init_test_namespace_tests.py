@@ -8,15 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
 
 class TestsFlextInfraLazyInitTestNamespace:
     """The tests facade publishes the public ``src`` API, never test modules."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_tests_root_publishes_src_publics_only(
         tmp_path: Path,
     ) -> None:
@@ -77,7 +76,7 @@ class TestsFlextInfraLazyInitTestNamespace:
         compile(init_content, "tests/__init__.py", "exec")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_tests_root_reads_the_planned_root_exports_in_one_run(
         tmp_path: Path,
     ) -> None:
@@ -120,7 +119,7 @@ class TestsFlextInfraLazyInitTestNamespace:
         tm.that(u.Tests.generated_init(tests_root), eq=first)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_tests_root_inherits_public_src_subpackage_names(
         tmp_path: Path,
     ) -> None:
@@ -157,7 +156,7 @@ class TestsFlextInfraLazyInitTestNamespace:
         tm.that(u.Tests.generated_init(tests_root), eq=first)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_tests_subpackage_drops_a_name_removed_from_its_module(
         tmp_path: Path,
     ) -> None:

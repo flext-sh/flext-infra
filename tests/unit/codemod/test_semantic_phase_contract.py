@@ -14,11 +14,9 @@ from typing import TYPE_CHECKING
 import pytest
 from flext_core import FlextUtilities
 
-import flext_infra
-from flext_infra import infra
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,7 +26,7 @@ class TestsFlextInfraSemanticPhaseContract:
     """Require planned and published sources to reach the same fixed point."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_utility_factory_preserves_public_empty_roundtrips(
         tmp_path: Path,
     ) -> None:
@@ -66,8 +64,8 @@ class TestsFlextInfraSemanticPhaseContract:
             sys.modules.pop(specification.name)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("shadowed", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("shadowed", [False, True])
     def test_member_contextual_packages_keep_independent_owners(
         tmp_path: Path, *, shadowed: bool
     ) -> None:
@@ -136,7 +134,7 @@ class TestsFlextInfraSemanticPhaseContract:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_local_utility_binding_preserves_global_cli_runtime(tmp_path: Path) -> None:
         """Reusing a sufficient local core import must not replace global CLI u."""
         tm.that(tm.ok(u.Cli.env_read("FIELD", {"FIELD": "value"})), eq="value")
@@ -277,7 +275,7 @@ class TestsFlextInfraSemanticPhaseContract:
         return sources
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_reviewer_counterexamples_reject_atomically(tmp_path: Path) -> None:
         """Reproduce each unsafe identity, pending import and public-owner election."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -337,8 +335,8 @@ class TestsFlextInfraSemanticPhaseContract:
         tm.that(accepted, eq=[])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "variant", [c.MergeStrategy.OVERRIDE, "diamond", "static-internal"]
     )
     def test_public_utility_c3_elects_effective_owner(
@@ -388,10 +386,8 @@ class TestsFlextInfraSemanticPhaseContract:
             tm.that(source_path.read_text(encoding="utf-8"), eq=content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "variant", ["masked", "internal"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("variant", ["masked", "internal"])
     def test_utility_owner_masks_and_context_reject_atomically(
         tmp_path: Path,
         variant: str,
@@ -480,8 +476,8 @@ class TestsFlextInfraSemanticPhaseContract:
         }
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "utilities_import", ["", "from flext_core import u\n"]
     )
     def test_named_adapter_factories_bind_public_utilities(
@@ -530,7 +526,7 @@ class TestsFlextInfraSemanticPhaseContract:
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_named_adapter_factories_reject_shadowed_utilities(tmp_path: Path) -> None:
         """A locally bound utilities receiver cannot receive a factory rewrite."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -557,8 +553,8 @@ class TestsFlextInfraSemanticPhaseContract:
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "binding", ["inherited", c.MergeStrategy.OVERRIDE, "mask"]
     )
     def test_contextual_utilities_resolve_real_inherited_members(
@@ -675,7 +671,7 @@ class TestsFlextInfraSemanticPhaseContract:
                 sys.modules.pop(contextual.name)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_named_adapter_factories_reject_ambiguous_imports(tmp_path: Path) -> None:
         """Two imported typing identities cannot elect a utilities receiver."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -703,10 +699,8 @@ class TestsFlextInfraSemanticPhaseContract:
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "inherited_import", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("inherited_import", [False, True])
     def test_relocated_behavior_runs_through_its_real_consumer(
         tmp_path: Path,
         *,
