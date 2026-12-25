@@ -268,10 +268,17 @@ class TestsFlextInfraFacadeOperations:
             FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
         tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "bound",
+        [
+            'digits = "sheet"',
+            "from string import octdigits as digits\n\nLIMIT = digits",
+        ],
+    )
     def test_a_default_never_reads_another_object_of_the_subfacade(
-        self, tmp_path: Path
+        self, tmp_path: Path, bound: str
     ) -> None:
-        """The subfacade may use a name that means something else in the part."""
+        """The refusal stands at the line of the subfacade that binds the name."""
         root, family = self._workspace(
             tmp_path,
             writer=_WRITER.replace(
@@ -279,15 +286,17 @@ class TestsFlextInfraFacadeOperations:
             ).replace("(name: str)", "(name: str = digits)"),
         )
         (family / "sheet.py").write_text(
-            _FACADE.replace("\n\n\nclass", '\n\ndigits = "sheet"\n\n\nclass'),
+            _FACADE.replace("\n\n\nclass", f"\n\n{bound}\n\n\nclass"),
             encoding=c.DEFAULT_ENCODING,
         )
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
             tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        source = (family / "sheet.py").read_text(encoding=c.DEFAULT_ENCODING)
+        line = source.partition(bound.partition("\n")[0])[0].count("\n") + 1
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
             tm.fail(
                 FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope),
-                match=r"sheet\.py:\d+ sheet_write: the subfacade binds another digits",
+                match=rf"sheet\.py:{line} sheet_write: .* binds another digits",
             )
 
     def test_a_decorator_stays_on_the_subfacade(

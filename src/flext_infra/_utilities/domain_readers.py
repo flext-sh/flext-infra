@@ -285,6 +285,8 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         """
         if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
             return frozenset()
+        if "super" not in owner.get_module().source_code:
+            return frozenset()
         names: set[str] = set()
         pending = list(ast.iter_child_nodes(owner.get_ast()))
         while pending:

@@ -161,9 +161,9 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
 
         bound = module.get_attributes()
         routes = {
-            alias or imported.partition(".")[0]: (layout.module_name, imported)
+            alias or imported.partition(".")[0]: (layout.module_name, imported, span)
             for layout in module.get_source_binding_index().import_layouts()
-            for imported, alias, _span in layout.aliases
+            for imported, alias, span in layout.aliases
         }
         imports: dict[str, p.Infra.RopeImportInfo] = {}
         clashes: list[str] = []
@@ -175,7 +175,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                     clashes.append(f"{name}: another part binds {binding} differently")
                 if binding not in bound:
                     continue
-                source, imported = routes.get(binding, (None, ""))
+                source, imported, span = routes.get(binding, (None, "", None))
                 route = (
                     f"from {source} import {imported}"
                     if source
@@ -184,10 +184,12 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                 if statement.partition(" as ")[0] != route and (
                     bound[binding].get_object() is not named(statement, binding)
                 ):
-                    origin, line = bound[binding].get_definition_location()
+                    _origin, line = bound[binding].get_definition_location()
+                    if span is not None:
+                        line = module.lines.get_line_number(span[0])
                     clashes.append(
                         cls._site(
-                            origin or module,
+                            module,
                             line,
                             f"{name}: the subfacade binds another {binding}",
                         )
@@ -419,12 +421,12 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         project: p.Infra.RopeProject,
         member: tuple[str, p.Infra.RopePyName],
         domain: Path,
+        readers: Sequence[p.Infra.RopeFile],
         added: str,
     ) -> Iterator[str]:
         """Find who reads, through the subfacade, what only the part has.
 
-        The text elects the modules, so the search costs nothing for the names
-        that no module spells. A reader that names the part itself is served.
+        A reader that names the part itself is served.
 
         Yields:
             Where each read stands.
@@ -432,13 +434,6 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         """
         name, binding = member
         types = FlextInfraUtilitiesRopeRuntimeTypes
-        spelled = re.compile(rf"\.\s*{name}\b{added}")
-        readers = [
-            resource
-            for resource in project.get_python_files()
-            if not Path(resource.real_path).is_relative_to(domain)
-            and spelled.search(project.source_text(Path(resource.real_path)))
-        ]
         origin, line = binding.get_definition_location()
         declaring = None if origin is None else origin.get_resource()
         if not readers or origin is None or declaring is None or line is None:
@@ -512,6 +507,15 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             for name in base.get_attributes()
         }
         kept.update(owner.get_scope().get_defined_names())
+        added = r"\.(?:cache_\w+|__wrapped__)"
+        read = re.compile(rf"\.\s*(\w+)({added})?")
+        spelled: dict[tuple[str, bool], list[p.Infra.RopeFile]] = {}
+        for resource in project.get_python_files():
+            path = Path(resource.real_path)
+            if not path.is_relative_to(domain):
+                for name, extra in set(read.findall(project.source_text(path))):
+                    for cached in {False, bool(extra)}:
+                        spelled.setdefault((name, cached), []).append(resource)
         for name, binding in sorted(owner.get_attributes().items()):
             origin, line = binding.get_definition_location()
             resource = None if origin is None else origin.get_resource()
@@ -523,9 +527,13 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             ):
                 continue
             if name in answered or name.startswith("_"):
-                added = r"\.(?:cache_\w+|__wrapped__)" if name in answered else ""
+                cached = name in answered
                 for reader in cls._outside_readers(
-                    project, (name, binding), domain, added
+                    project,
+                    (name, binding),
+                    domain,
+                    spelled.get((name, cached), ()),
+                    added if cached else "",
                 ):
                     yield cls._site(origin, line, f"{name}: a call hides it {reader}")
                 continue
