@@ -80,11 +80,12 @@ class FlextInfraUtilitiesSemanticTestHelpers(
                     for edit in planned:
                         working[edit.file_path] = edit.updated_source
                         changes.setdefault(edit.file_path, []).extend(edit.changes)
-                    with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+                    snapshot = FlextInfraUtilitiesWorkspaceSnapshot
+                    with snapshot.workspace_candidate_project(
                         workspace.repository_root,
                         planned_sources=working,
                         source_project=project,
-                    ) as (native, _captured):
+                    ) as native:
                         module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                             native,
                             FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(

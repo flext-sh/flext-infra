@@ -126,6 +126,7 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         [
             ("from demo_pkg import tools", "tools.Runner"),
             ("from demo_pkg import tools as tool_box", "tool_box.Runner"),
+            ("from demo_pkg import tools", "(\n        tools\n        .Runner\n    )"),
             ("from demo_pkg.tools.runner import Runner", "Runner"),
         ],
     )
@@ -151,7 +152,9 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         )
 
         tm.that(normalized, has="from demo_pkg.tools import Runner\n")
-        tm.that(normalized, has="    Runner()\n")
+        call = read.replace(read.strip("(\n )"), "Runner")
+        tm.that(normalized, has=f"    {call}()\n")
+        tm.that(normalized, lacks="tools\n")
         tm.that(normalized, lacks="import tools")
 
     @classmethod

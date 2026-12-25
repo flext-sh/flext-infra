@@ -54,10 +54,19 @@ class TestsFlextInfraProtocolOrganization:
                 "    return isinstance(value, Path)\n"
             ),
         }
+        # The managed lint policy keeps a generated initializer's guarded imports.
+        manifest = root / c.PYPROJECT_FILENAME
+        policy = u.Tests.ruff_policy_toml(module)
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                manifest, f"{manifest.read_text(encoding='utf-8')}\n{policy}"
+            )
+        )
         for path, source in sources.items():
             tm.ok(u.Cli.ensure_dir(path.parent))
             tm.ok(u.Cli.atomic_write_text_file(path, source))
         tm.ok(u.Tests.provision_scan_workspace(root, session_runtime=session_runtime))
+        u.Tests.provision_checkout(root)
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["mod", "RULES=callback:facade-components"], cwd=root

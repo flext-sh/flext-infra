@@ -223,20 +223,10 @@ class FlextInfraModHandlers:
             return outcome.from_failure(planned)
         if planned.value:
             return outcome.fail("selected semantic candidate is not a fixed point")
-        return (
-            FlextInfraValidateFreshImport(
-                repository_root=root,
-                runtime_root=u.Infra.runtime_owner_root(reports_root).unwrap(),
-            )
-            .build_report(repository_roots=(root,))
-            .flat_map(
-                lambda report: (
-                    outcome.ok(value=True)
-                    if report.passed
-                    else outcome.fail("\n".join((report.summary, *report.violations)))
-                )
-            )
-        )
+        return FlextInfraValidateFreshImport(
+            repository_root=root,
+            runtime_root=u.Infra.runtime_owner_root(reports_root).unwrap(),
+        ).accept((root,))
 
     @staticmethod
     def _semantic_decisions_request(
@@ -462,6 +452,10 @@ class FlextInfraModHandlers:
         """
         outcome = r[int]
         for _ in range(convergence.max_passes):
+            # Planning left its candidate bound to this session. Once the files
+            # are on disk those plans are no longer a preview: the next pass
+            # must read the published bytes, not the replaced ones.
+            rope.release_candidate()
             published = u.Infra.publish_codegen_plans(
                 rope.repository_root,
                 tuple(

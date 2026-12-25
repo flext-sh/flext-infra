@@ -6,9 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import TYPE_CHECKING
 
-from flext_infra import m, p
+from flext_infra import u
 from flext_infra.validate import (
     FlextInfraCProfileReport,
     FlextInfraInventoryService,
@@ -20,70 +20,79 @@ from flext_infra.validate import (
     FlextInfraValidateLazyMapFreshness,
 )
 
+if TYPE_CHECKING:
+    from flext_infra import p
+
 
 class FlextInfraValidationCommandRoutes:
-    """Own the complete validate command tuple."""
+    """Own the validate routes."""
 
-    validate_command_routes: ClassVar[tuple[p.Cli.ResultCommandRoute, ...]] = (
-        *tuple(
-            m.Cli.ResultCommandRoute(
-                name=route_name,
-                help_text=help_text,
-                model_cls=model_cls,
-                handler=handler,
-            )
-            for route_name, help_text, model_cls, handler in (
-                (
-                    "cprofile-report",
-                    "Render a bounded cProfile report",
-                    FlextInfraCProfileReport,
-                    FlextInfraCProfileReport.execute,
-                ),
-                (
-                    "inventory",
-                    "Generate scripts inventory",
-                    FlextInfraInventoryService,
-                    FlextInfraInventoryService.execute,
-                ),
-                (
-                    "pytest-diag",
-                    "Extract pytest diagnostics",
-                    FlextInfraPytestDiagExtractor,
-                    FlextInfraPytestDiagExtractor.execute,
-                ),
-                (
-                    "scan",
-                    "Scan text files for patterns",
-                    FlextInfraTextPatternScanner,
-                    FlextInfraTextPatternScanner.execute,
-                ),
-                (
-                    "skill-validate",
-                    "Validate a skill",
-                    FlextInfraSkillValidator,
-                    FlextInfraSkillValidator.execute,
-                ),
-                (
-                    "stub-validate",
-                    "Validate stub supply chain",
-                    FlextInfraStubSupplyChain,
-                    FlextInfraStubSupplyChain.execute,
-                ),
-                (
-                    "fresh-import",
-                    "Guard 7: fresh-process import smoke test",
-                    FlextInfraValidateFreshImport,
-                    FlextInfraValidateFreshImport.execute,
-                ),
-                (
-                    "lazy-map-freshness",
-                    "Guard 2/3: lazy-map freshness validator",
-                    FlextInfraValidateLazyMapFreshness,
-                    FlextInfraValidateLazyMapFreshness.execute,
-                ),
-            )
-        ),
-    )
+    @staticmethod
+    def validate_routes() -> tuple[p.Cli.ResultCommandRoute, ...]:
+        """Build the validate group's native model and handler bindings.
+
+        Returns:
+            The ordered validate command routes.
+
+        """
+        return u.Infra.result_routes((
+            (
+                "cprofile-report",
+                "Render a bounded cProfile report",
+                FlextInfraCProfileReport,
+                FlextInfraCProfileReport.execute,
+                None,
+            ),
+            (
+                "inventory",
+                "Generate scripts inventory",
+                FlextInfraInventoryService,
+                FlextInfraInventoryService.execute,
+                None,
+            ),
+            (
+                "pytest-diag",
+                "Extract pytest diagnostics",
+                FlextInfraPytestDiagExtractor,
+                FlextInfraPytestDiagExtractor.execute,
+                None,
+            ),
+            (
+                "scan",
+                "Scan text files for patterns",
+                FlextInfraTextPatternScanner,
+                FlextInfraTextPatternScanner.execute,
+                None,
+            ),
+            (
+                "skill-validate",
+                "Validate a skill",
+                FlextInfraSkillValidator,
+                FlextInfraSkillValidator.execute,
+                None,
+            ),
+            (
+                "stub-validate",
+                "Validate stub supply chain",
+                FlextInfraStubSupplyChain,
+                FlextInfraStubSupplyChain.execute,
+                None,
+            ),
+            (
+                "fresh-import",
+                "Guard 7: fresh-process import smoke test",
+                FlextInfraValidateFreshImport,
+                FlextInfraValidateFreshImport.execute,
+                None,
+            ),
+            (
+                "lazy-map-freshness",
+                "Guard 2/3: lazy-map freshness validator",
+                FlextInfraValidateLazyMapFreshness,
+                FlextInfraValidateLazyMapFreshness.execute,
+                None,
+            ),
+        ))
 
 
 __all__: list[str] = ["FlextInfraValidationCommandRoutes"]

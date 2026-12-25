@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
-from typing import ClassVar
 
 from flext_cli import cli
 
@@ -225,113 +224,97 @@ class FlextInfraRefactorRoutes:
         return result
 
     @staticmethod
-    def execute_mod_text(
-        request: p.Infra.ModTextCommand,
-    ) -> p.Result[t.Cli.ResultValue]:
-        """Replay the declared text rules without entering Rope or AST phases.
+    def refactor_routes() -> tuple[p.Cli.ResultCommandRoute, ...]:
+        """Build the refactor group's native model and handler bindings.
 
         Returns:
-            The resulting ``p.Result[t.Cli.ResultValue]``.
+            The ordered refactor command routes.
 
         """
-        return infra.mod_text(request)
-
-    @staticmethod
-    def execute_mod_text_candidate(
-        request: p.Infra.ModTextCommand,
-    ) -> p.Result[t.Cli.ResultValue]:
-        """Replay a manifest-declared candidate with the healthy provider.
-
-        Returns:
-            The resulting ``p.Result[t.Cli.ResultValue]``.
-
-        """
-        return infra.mod_text_candidate(request)
-
-    refactor_routes: ClassVar[tuple[p.Cli.ResultCommandRoute, ...]] = (
-        m.Cli.ResultCommandRoute(
-            name="rename-plan",
-            help_text=(
-                "Generate a native semantic rename artifact "
-                "from explicit domain decisions"
+        return (
+            m.Cli.ResultCommandRoute(
+                name="rename-plan",
+                help_text=(
+                    "Generate a native semantic rename artifact "
+                    "from explicit domain decisions"
+                ),
+                model_cls=m.Infra.SemanticRenamePlanCommand,
+                handler=FlextInfraRefactorRoutes.execute_rename_plan,
             ),
-            model_cls=m.Infra.SemanticRenamePlanCommand,
-            handler=execute_rename_plan,
-        ),
-        m.Cli.ResultCommandRoute(
-            name="rename-preview",
-            help_text=(
-                "Validate an authenticated rename artifact "
-                "in the native candidate runtime"
+            m.Cli.ResultCommandRoute(
+                name="rename-preview",
+                help_text=(
+                    "Validate an authenticated rename artifact "
+                    "in the native candidate runtime"
+                ),
+                model_cls=m.Infra.SemanticRenamePreviewCommand,
+                handler=FlextInfraRefactorRoutes.execute_rename_preview,
             ),
-            model_cls=m.Infra.SemanticRenamePreviewCommand,
-            handler=execute_rename_preview,
-        ),
-        m.Cli.ResultCommandRoute(
-            name="move-module",
-            help_text="Move one module and rewire its imports through Rope",
-            model_cls=m.Infra.ModuleMoveCommand,
-            handler=execute_move_module,
-        ),
-        m.Cli.ResultCommandRoute(
-            name="apply-renames",
-            help_text="Check or apply an old,new CSV rename list",
-            model_cls=m.Infra.ApplyRenamesInput,
-            handler=execute_apply_renames,
-        ),
-        m.Cli.ResultCommandRoute(
-            name="missing-imports",
-            help_text=(
-                "Repair undefined names with Rope-resolved imports "
-                "(conservative, no AST/CST/re)"
+            m.Cli.ResultCommandRoute(
+                name="move-module",
+                help_text="Move one module and rewire its imports through Rope",
+                model_cls=m.Infra.ModuleMoveCommand,
+                handler=FlextInfraRefactorRoutes.execute_move_module,
             ),
-            model_cls=m.Infra.RefactorNamespaceEnforceInput,
-            handler=FlextInfraUtilitiesRopeMissingImports.execute,
-        ),
-        m.Cli.ResultCommandRoute(
-            name="census",
-            help_text="Run the authenticated workspace object census",
-            model_cls=m.Infra.CensusInput,
-            handler=infra.census,
-        ),
-        m.Cli.ResultCommandRoute(
-            name="accessor-migrate",
-            help_text="Preview or apply automated get_/set_/is_ migration",
-            model_cls=m.Infra.AccessorMigrationInput,
-            handler=infra.accessor_migrate,
-        ),
-        m.Cli.ResultCommandRoute(
-            name="wrapper-root-namespace",
-            help_text=(
-                "Normalize wrapper alias imports to wrapper root and "
-                "flatten *.Core.Tests paths"
+            m.Cli.ResultCommandRoute(
+                name="apply-renames",
+                help_text="Check or apply an old,new CSV rename list",
+                model_cls=m.Infra.ApplyRenamesInput,
+                handler=FlextInfraRefactorRoutes.execute_apply_renames,
             ),
-            model_cls=FlextInfraWrapperRootNamespaceRefactor,
-            handler=FlextInfraWrapperRootNamespaceRefactor.execute,
-        ),
-        m.Cli.ResultCommandRoute(
-            name="mod",
-            help_text=(
-                "Converge every mod phase to a proven fixed point; --rule-ids "
-                "replays declared text rules, --rule selects one declared owner "
-                "and --rename-plan consumes a native rename artifact"
+            m.Cli.ResultCommandRoute(
+                name="missing-imports",
+                help_text=(
+                    "Repair undefined names with Rope-resolved imports "
+                    "(conservative, no AST/CST/re)"
+                ),
+                model_cls=m.Infra.RefactorNamespaceEnforceInput,
+                handler=FlextInfraUtilitiesRopeMissingImports.execute,
             ),
-            model_cls=m.Infra.ModCommand,
-            handler=execute_mod,
-        ),
-        m.Cli.ResultCommandRoute(
-            name="mod-text",
-            help_text="Replay only authenticated declarative text rules",
-            model_cls=m.Infra.ModTextCommand,
-            handler=execute_mod_text,
-        ),
-        m.Cli.ResultCommandRoute(
-            name="mod-text-candidate",
-            help_text="Replay text rules in the declared candidate worktree",
-            model_cls=m.Infra.ModTextCommand,
-            handler=execute_mod_text_candidate,
-        ),
-    )
+            m.Cli.ResultCommandRoute(
+                name="census",
+                help_text="Run the authenticated workspace object census",
+                model_cls=m.Infra.CensusInput,
+                handler=infra.census,
+            ),
+            m.Cli.ResultCommandRoute(
+                name="accessor-migrate",
+                help_text="Preview or apply automated get_/set_/is_ migration",
+                model_cls=m.Infra.AccessorMigrationInput,
+                handler=infra.accessor_migrate,
+            ),
+            m.Cli.ResultCommandRoute(
+                name="wrapper-root-namespace",
+                help_text=(
+                    "Normalize wrapper alias imports to wrapper root and "
+                    "flatten *.Core.Tests paths"
+                ),
+                model_cls=FlextInfraWrapperRootNamespaceRefactor,
+                handler=FlextInfraWrapperRootNamespaceRefactor.execute,
+            ),
+            m.Cli.ResultCommandRoute(
+                name="mod",
+                help_text=(
+                    "Converge every mod phase to a proven fixed point; --rule-ids "
+                    "replays declared text rules, --rule selects one declared owner "
+                    "and --rename-plan consumes a native rename artifact"
+                ),
+                model_cls=m.Infra.ModCommand,
+                handler=FlextInfraRefactorRoutes.execute_mod,
+            ),
+            m.Cli.ResultCommandRoute(
+                name="mod-text",
+                help_text="Replay only authenticated declarative text rules",
+                model_cls=m.Infra.ModTextCommand,
+                handler=infra.mod_text,
+            ),
+            m.Cli.ResultCommandRoute(
+                name="mod-text-candidate",
+                help_text="Replay text rules in the declared candidate worktree",
+                model_cls=m.Infra.ModTextCommand,
+                handler=infra.mod_text_candidate,
+            ),
+        )
 
 
 __all__: list[str] = ["FlextInfraRefactorRoutes"]

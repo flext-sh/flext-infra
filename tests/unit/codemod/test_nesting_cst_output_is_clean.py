@@ -232,3 +232,60 @@ class TestsFlextInfraNestingCutoverOutput:
             eq=str(module),
         )
         tm.that(module.read_text(encoding="utf-8"), eq=source)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_member_regions_follow_logical_statements_in_one_pass(
+        tmp_path: Path,
+    ) -> None:
+        """Each member keeps exactly its own logical region, end of file included.
+
+        A line with two statements, a continued statement followed by a
+        member, a string and a comment between members, and a last member
+        without a final newline each own their region once.
+        """
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        policy = u.Infra.facade_family_declared_by(c.Infra.UTILITIES_PY)
+        module = package / policy.directory / "region_helpers.py"
+        tm.ok(u.Cli.ensure_dir(module.parent))
+        tm.ok(u.Cli.atomic_write_text_file(module.parent / "__init__.py", ""))
+        source = (
+            '"""Region helpers."""\n'
+            "from __future__ import annotations\n\n"
+            "FIRST = 1; SECOND = 2\n"
+            "TOTAL = (\n    1\n    + 2\n)\n"
+            "def total() -> int:\n    return 3\n\n"
+            '"""Between the members."""\n'
+            "# Comment before the last member.\n"
+            "def last() -> int:\n    return 1"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+        with infra.rope_workspace(root) as rope:
+            planned = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.CLASS_NESTING,
+                    rope_workspace=rope,
+                    sources={module: source},
+                )
+            )
+        emitted = next(
+            edit.updated_source for edit in planned if edit.file_path == module
+        )
+        compile(emitted, str(module), "exec")
+        for text in (
+            "    FIRST: ClassVar[int] = 1; SECOND: ClassVar[int] = 2\n",
+            "        + 2\n    )\n",
+            "    def total() -> int:",
+            "    # Comment before the last member.\n    @staticmethod\n",
+            "    def last() -> int:\n        return 1\n",
+            '"""Between the members."""',
+        ):
+            tm.that(emitted.count(text), eq=1)
+        tm.that(
+            emitted.index("FIRST: ClassVar")
+            < emitted.index("TOTAL: ClassVar")
+            < emitted.index("def total()")
+            < emitted.index("# Comment before the last member.")
+            < emitted.index("def last()"),
+            eq=True,
+        )
