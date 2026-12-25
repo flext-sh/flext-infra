@@ -13,10 +13,7 @@ from pathlib import Path
 from flext_infra import c, config, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformContextRender
 from flext_infra.deps import FlextInfraExtraPathsManager, FlextInfraPyprojectModernizer
-from flext_infra.deps.phases import (
-    FlextInfraEnsurePyreflyConfigPhase,
-    FlextInfraToolTablesPhase,
-)
+from flext_infra.deps.phases import FlextInfraEnsurePyreflyConfigPhase
 
 
 class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRender):
@@ -72,7 +69,8 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
     ) -> p.Result[p.Cli.AuthenticatedTemplateRender]:
         """Retain the original resource or Jinja observations with its text.
 
-        The text names its own declared policy, so no template types it.
+        The text names its own declared policy, so no template types it. A blank
+        render keeps no header, which would hide it from the empty-render refusal.
 
         Returns:
             The native authenticated payload, or the first read/render failure.
@@ -103,8 +101,10 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             loaded = u.Cli.template_render_authenticated(source, context)
         return loaded.map(
             lambda render: m.Cli.AuthenticatedTemplateRender(
-                rendered=u.Infra.stamp_governed(
-                    codegen, entry.destination, render.rendered
+                rendered=(
+                    u.Infra.stamp_governed(codegen, entry.destination, render.rendered)
+                    if render.rendered.strip()
+                    else render.rendered
                 ),
                 source_states=render.source_states,
             )
@@ -199,7 +199,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             source_project=source_project,
         )
         first_party: list[t.JsonValue] = list(
-            FlextInfraToolTablesPhase.first_party_namespaces(
+            u.Infra.first_party_namespaces(
                 path=root,
                 planned_sources=tuple(sources),
                 source_project=source_project,
@@ -210,7 +210,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         )
         project = render_inputs.target.project
         production: list[t.JsonValue] = list(
-            FlextInfraToolTablesPhase.deptry_first_party_namespaces(
+            u.Infra.deptry_first_party_namespaces(
                 path=root,
                 planned_sources=tuple(sources),
                 repository_namespace_packages=(

@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, MutableSequence
+from datetime import date
 from functools import cached_property
 from keyword import iskeyword
 from pathlib import Path
@@ -297,6 +298,73 @@ class FlextInfraModelsConfigArtifact(
             ),
         ]
 
+    class FreshImportBudgetExceptionSpec(FlextInfraModelsConfigContract.ConfigContract):
+        """One import surface the operator allowed above the shared budget."""
+
+        surface: Annotated[
+            t.NonEmptyStr,
+            m.Field(
+                description=(
+                    "Import surface as the gate names it: package, "
+                    "package:letter or entry module"
+                ),
+            ),
+        ]
+        library: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="FLEXT library whose modules exceed the budget"),
+        ]
+        max_modules: Annotated[
+            int,
+            m.Field(
+                gt=c.Infra.FRESH_IMPORT_CEILING_MODULES,
+                description="Budget of that library on that surface alone",
+            ),
+        ]
+        authorization: Annotated[
+            str,
+            m.Field(
+                pattern=r'^\d{4}-\d{2}-\d{2}: "[^"]*\w[^"]*"$',
+                description=(
+                    "Operator decision that allows it: ISO date and quoted words, "
+                    'as 2026-12-24: "words"'
+                ),
+            ),
+        ]
+
+        @m.field_validator("authorization")
+        @classmethod
+        def validate_authorization_date(cls, value: str) -> str:
+            """Refuse a date that no calendar has.
+
+            Returns:
+                The validated authorization.
+
+            """
+            _ = date.fromisoformat(value.partition(":")[0])
+            return value
+
+        @m.field_validator("library")
+        @classmethod
+        def validate_library(cls, value: str, info: p.ValidationInfo) -> str:
+            """Refuse a library that the gate never counts on that surface.
+
+            Returns:
+                The validated library.
+
+            Raises:
+                ValueError: If it is neither a FLEXT library nor the package itself.
+
+            """
+            package = str(info.data.get("surface", "")).partition(":")[0]
+            if (
+                not value.startswith(c.Infra.PKG_PREFIX_UNDERSCORE)
+                and value != package.partition(".")[0]
+            ):
+                msg = f"the gate counts only FLEXT libraries, not {value}"
+                raise ValueError(msg)
+            return value
+
     class CodegenModesSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Filesystem modes the codegen pipeline emits (the mode SSOT)."""
 
@@ -527,11 +595,47 @@ class FlextInfraModelsConfigArtifact(
             int,
             m.Field(
                 ge=1,
+                le=c.Infra.FRESH_IMPORT_CEILING_MODULES,
                 description=(
-                    "Module budget of one package import in the fresh-import probe"
+                    "Modules one package import, facade letter or entry point may "
+                    "load from each FLEXT library"
                 ),
             ),
         ]
+        fresh_import_budget_exceptions: Annotated[
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigArtifact.FreshImportBudgetExceptionSpec, ...
+                ]
+            ],
+            m.Field(
+                description="Import surfaces the operator allowed above the budget",
+            ),
+        ]
+
+        @m.field_validator("fresh_import_budget_exceptions")
+        @classmethod
+        def validate_fresh_import_budget_exceptions(
+            cls,
+            value: tuple[
+                FlextInfraModelsConfigArtifact.FreshImportBudgetExceptionSpec, ...
+            ],
+        ) -> tuple[FlextInfraModelsConfigArtifact.FreshImportBudgetExceptionSpec, ...]:
+            """Refuse two budgets for one library on one surface.
+
+            Returns:
+                The validated exceptions.
+
+            Raises:
+                ValueError: If a surface and library pair repeats.
+
+            """
+            pairs = [(item.surface, item.library) for item in value]
+            if len(set(pairs)) != len(pairs):
+                msg = "fresh_import_budget_exceptions repeat a surface and library"
+                raise ValueError(msg)
+            return value
+
         lint_snapshot_workers: Annotated[
             int,
             m.Field(

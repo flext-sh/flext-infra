@@ -11,12 +11,9 @@ import re
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from flext_infra.refactor import FlextInfraRefactorCensus
-from tests import c, m, p, tm, u
+from tests import FlextInfraRefactorCensus, FlextInfraTestRunner, c, config, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraUtilitiesformatting:
@@ -108,7 +105,7 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(published, has=untouched)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("multiline", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("multiline", [False, True])
     def test_publication_formats_disjoint_edits_and_retains_authored_debt(
         tmp_path: Path,
         *,
@@ -178,10 +175,10 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(u.Cli.process_succeeded(executed.outcome), eq=True, msg=executed.stderr)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "optional", ["", " | None", " | None = None"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("edited", [True, False])
+    @FlextInfraTestRunner.nodes.mark.parametrize("edited", [True, False])
     def test_annotation_too_long_for_its_line_moves_to_its_own(
         tmp_path: Path, optional: str, *, edited: bool
     ) -> None:
@@ -220,7 +217,7 @@ class TestsFlextInfraUtilitiesformatting:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "source",
         [
             "value: {name}[\n    int, str\n]\n",
@@ -302,13 +299,11 @@ class TestsFlextInfraUtilitiesformatting:
         document = tool_config_document.model_copy(
             update={"settings": {**tool_config_document.settings, "ruff": ()}}
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            KeyError, match="line-length"
-        ):
+        with FlextInfraTestRunner.nodes.raises(KeyError, match="line-length"):
             u.Infra.native_tool_setting(document, "ruff", "line-length", int)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("rewrite", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("rewrite", [False, True])
     def test_generated_initializer_keeps_upstream_imports_in_one_pass(
         tmp_path: Path, *, rewrite: bool
     ) -> None:
@@ -351,7 +346,7 @@ class TestsFlextInfraUtilitiesformatting:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("width_factor", [1, 2])
+    @FlextInfraTestRunner.nodes.mark.parametrize("width_factor", [1, 2])
     def test_staged_formatting_uses_destination_policy_without_publication(
         tmp_path: Path,
         width_factor: int,
@@ -410,7 +405,7 @@ class TestsFlextInfraUtilitiesformatting:
             )
         )
         tm.that(output.stdout.strip(), eq=str(sum(values)))
-        with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError):
+        with FlextInfraTestRunner.nodes.raises(SyntaxError):
             u.Infra.normalize_source(root, path, "values = [\n")
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 

@@ -14,7 +14,7 @@
 
 <!-- TOC END -->
 
-**Version**: `0.12.20` | **Python**: see `pyproject.toml` `requires-python` | **Project
+**Version**: `0.12.21` | **Python**: see `pyproject.toml` `requires-python` | **Project
 class**: `infra`
 
 > **Alpha (0.12.0).** This package is alpha quality. Every package in the workspace must
@@ -56,9 +56,9 @@ required validation.
 - Parent FLEXT chain: read this project's `pyproject.toml` `dependencies` array filtered
   by `flext-*`. The FLEXT cascade is encoded in the inheritance lists of the facade
   classes listed under Module Map above.
-- Public extensions exposed by this project: `FlextInfraConfig`, `FlextInfraSettings`,
-  `FlextInfra`, `FlextInfraServiceBase`, `FlextInfraProjectSelectionServiceBase`,
-  `FlextInfraCli` (+18 more).
+- Public extensions exposed by this project: `FlextInfraMain`, `FlextInfraConfig`,
+  `FlextInfraSettings`, `FlextInfra`, `FlextInfraServiceBase`,
+  `FlextInfraProjectSelectionServiceBase` (+19 more).
 - Library abstraction boundaries: see the project `AGENTS.md` and the referenced parent
   architecture rules.
 

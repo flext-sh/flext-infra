@@ -145,7 +145,32 @@ class FlextInfraTransformersSemanticPublication:
         )
 
     @staticmethod
+    def _require_authored(
+        path: Path,
+        before: p.Cli.AtomicFileState,
+        template_sources: frozenset[Path],
+    ) -> p.Result[bool]:
+        """Refuse to edit a generator projection in place of its generator.
+
+        Returns:
+            Success for an authored file or a declared template source.
+
+        """
+        if (
+            path.resolve() not in template_sources
+            and before.content is not None
+            and before.content.startswith(
+                c.Infra.AUTOGEN_MARKER.encode(c.DEFAULT_ENCODING)
+            )
+        ):
+            return r[bool].fail(
+                f"generated findings require canonical generator repair: {path}"
+            )
+        return r[bool].ok(value=True)
+
+    @classmethod
     def plan_semantic_file_plans(
+        cls,
         plans: Sequence[p.Infra.SemanticFilePlan],
         codegen: p.Infra.CodegenConfigSpec | None = None,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
@@ -168,17 +193,9 @@ class FlextInfraTransformersSemanticPublication:
                 continue
             if plan.desired_mode is None:
                 return result_type.fail(f"semantic desired mode is absent: {plan.path}")
-            if (
-                plan.path.resolve() not in template_sources
-                and plan.before.content is not None
-                and plan.before.content.decode(c.DEFAULT_ENCODING).startswith(
-                    c.Infra.AUTOGEN_MARKER,
-                )
-            ):
-                return result_type.fail(
-                    "generated findings require canonical generator repair: "
-                    f"{plan.path}"
-                )
+            editable = cls._require_authored(plan.path, plan.before, template_sources)
+            if editable.failure:
+                return result_type.from_failure(editable)
             files.append(
                 m.Infra.CodegenFilePlan(
                     project=plan.project,
@@ -191,8 +208,9 @@ class FlextInfraTransformersSemanticPublication:
             )
         return result_type.ok(tuple(files))
 
-    @staticmethod
+    @classmethod
     def edit_file_plans(
+        cls,
         root: Path,
         edits: Sequence[p.Infra.SemanticMigrationEdit],
         *,
@@ -202,17 +220,24 @@ class FlextInfraTransformersSemanticPublication:
 
         The owning project is elected inside ``root`` only: a dependency module
         reached through the Python path never becomes its own project here.
+        A generated destination is refused, as in ``plan_semantic_file_plans``.
 
         Returns:
-            One plan per edit, or the first destination read failure.
+            One plan per edit, or the first unreadable or generated destination.
 
         """
         result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
         files: list[p.Infra.CodegenFilePlan] = []
+        template_sources = u.Infra.codegen_template_sources(config.Infra.codegen)
         for edit in edits:
             before = u.Infra.codegen_target_snapshot(edit.file_path)
             if before.failure:
                 return result_type.from_failure(before)
+            editable = cls._require_authored(
+                edit.file_path, before.value, template_sources
+            )
+            if editable.failure:
+                return result_type.from_failure(editable)
             files.append(
                 m.Infra.CodegenFilePlan(
                     project=u.Infra.nearest_project_root(root, edit.file_path) or root,

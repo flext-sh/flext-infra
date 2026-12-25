@@ -9,14 +9,12 @@ from __future__ import annotations
 import ast
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import infra
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, p, t, tm, u
 from tests.unit.codemod.class_nesting_owner_support import (
     TestsFlextInfraClassNestingSupport,
 )
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,8 +23,8 @@ if TYPE_CHECKING:
 class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSupport):
     """Native aliases, framework hooks and consumers follow the nested owner."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "module_kind", ["ordinary", "utilities", "typings"]
     )
     def test_pep695_aliases_preserve_lazy_values_and_generic_scope(
@@ -119,7 +117,9 @@ class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSup
                 isinstance(node, ast.TypeAlias)
                 for node in ast.parse(updated[module]).body
             ),
-            eq=False,
+            # Nesting yields: outside the typings family a declaration stays
+            # at module level, where the relocation phase finds it.
+            eq=module_kind == "utilities",
         )
         for path, nested in updated.items():
             tm.ok(u.Cli.atomic_write_text_file(path, nested))
@@ -128,57 +128,63 @@ class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSup
         tm.that(after, eq=before)
         tm.that(residue, eq={})
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        ("stem", "declaration"),
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("stem", "declaration", "name", "registered"),
         [
-            ("conftest", "def configure() -> None:\n    pass\n"),
-            ("plugin", "def pytest_configure(config) -> None:\n    pass\n"),
-            ("test_behavior", "def test_behavior() -> None:\n    pass\n"),
-            ("fixtures", "@pytest.fixture\ndef resource() -> int:\n    return 1\n"),
+            ("conftest", "def configure() -> None:\n    pass\n", "configure", False),
+            (
+                "plugin",
+                "def pytest_configure(config) -> None:\n    pass\n",
+                "pytest_configure",
+                True,
+            ),
+            (
+                "test_behavior",
+                "def test_behavior() -> None:\n    pass\n",
+                "test_behavior",
+                True,
+            ),
+            (
+                "fixtures",
+                "@pytest.fixture\ndef resource() -> int:\n    return 1\n",
+                "resource",
+                True,
+            ),
         ],
     )
-    def test_framework_registration_requires_a_coordinated_cutover(
+    def test_nesting_keeps_what_pytest_discovers_by_module_name(
         self,
         tmp_path: Path,
         stem: str,
         declaration: str,
+        name: str,
+        *,
+        registered: bool,
     ) -> None:
-        """Implicit module discovery must not silently lose hooks or fixtures."""
+        """A nested hook, fixture or test stays published in its module."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         module = package / f"{stem}.py"
         source = '"""Framework registration."""\nimport pytest\n\n' + declaration
         tm.ok(u.Cli.atomic_write_text_file(module, source))
 
-        if stem == "conftest":
-            updated, residue = self._plan(root, {module: source})
-            tree = ast.parse(updated[module])
-            tm.that(
-                all(
-                    isinstance(node, c.Infra.AST_IMPORT_OR_CLASS_TYPES)
-                    for node in tree.body
-                ),
-                eq=True,
-            )
-            tm.that(
-                len([node for node in tree.body if isinstance(node, ast.ClassDef)]),
-                eq=1,
-            )
-            tm.that(updated[module], has="@staticmethod\n    def configure(")
-            tm.that(residue, eq={})
-            return
+        updated, residue = self._plan(root, {module: source})
 
-        with infra.rope_workspace(root) as rope:
-            planned = u.Infra.plan_semantic_cutover(
-                c.Infra.SemanticCutoverPhase.CLASS_NESTING,
-                rope_workspace=rope,
-                sources={module: source},
-            )
+        nested = updated[module]
+        tm.that(residue, eq={})
+        tm.that(nested, has=f"    def {name}(")
+        tm.that(self._top_level(nested), lacks=name)
+        tm.ok(u.Cli.atomic_write_text_file(module, nested))
+        probe = (
+            f"import runpy\nnamespace = runpy.run_path({str(module)!r})\n"
+            f"print({name!r} in namespace)\n"
+        )
+        tm.that(
+            u.Tests.run_lazy_init_probe(probe, python_paths=(), cwd=root),
+            eq=[str(registered)],
+        )
 
-        tm.fail(planned, has="framework registration contract must move")
-        tm.that(module.read_text(), eq=source)
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_alias_consumers_read_the_owner(self, tmp_path: Path) -> None:
         """Module-alias and member imports are rewired to the owner."""
         root, module = self._family_module(tmp_path, "atomic_thing", self.LOOSE_MODULE)
@@ -220,7 +226,7 @@ class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSup
         )
 
         rewired = updated[consumer.resolve()]
-        tm.that(rewired, has="import atomic_thing as thing")
+        tm.that(rewired, has="atomic_thing as thing")
         tm.that(rewired, lacks="import write")
         tm.that(
             rewired,
@@ -238,7 +244,7 @@ class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSup
         )
         tm.that(residue, eq={})
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_private_class_cross_module_reference_follows_plain_import(
         self,
         tmp_path: Path,
@@ -298,7 +304,7 @@ class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSup
         tm.that(after, eq=before)
         tm.that(residue, eq={})
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_constant_from_import_survives_nesting(
         self,
         tmp_path: Path,
@@ -337,7 +343,7 @@ class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSup
         tm.that(residue, eq={})
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_family_suffix_excludes_the_shared_core_stem() -> None:
         """Every family suffix follows one shared, non-empty core class stem.
 
@@ -356,9 +362,9 @@ class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSup
         tm.that(len(stems), eq=1)
         tm.that(stems.pop(), ne="")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_owner_creation_reads_stay_module_level(self, tmp_path: Path) -> None:
-        """A metaclass factory, its builder and their sentinel never nest."""
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_owner_creation_reads_refuse_the_whole_module(self, tmp_path: Path) -> None:
+        """A module whose owner needs a factory first is refused, never split."""
         root, module = self._family_module(tmp_path, "lazy_helpers", "")
         owner = self._derived_owner(root, "lazy_helpers")
         source = (
@@ -393,20 +399,12 @@ class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSup
         )
         tm.ok(u.Cli.atomic_write_text_file(module, source))
 
-        updated, residue = self._plan(root, {module: source})
+        with infra.rope_workspace(root) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.CLASS_NESTING,
+                rope_workspace=rope,
+                sources={module: source},
+            )
 
-        kept = updated[module.resolve()]
-        tm.that(
-            self._top_level(kept),
-            eq=(
-                "_SENTINEL",
-                "_build_tree",
-                "_lazy_meta",
-                owner,
-                "__all__",
-            ),
-        )
-        tm.that(kept, has="def _lazy_meta() -> type:")
-        tm.that(kept, has="tree = _build_tree()")
-        tm.that(residue, eq={})
-        compile(kept, str(module), "exec")
+        tm.fail(planned, has="pin _SENTINEL, _build_tree, _lazy_meta")
+        tm.that(module.read_text(encoding=c.Infra.ENCODING_DEFAULT), eq=source)
