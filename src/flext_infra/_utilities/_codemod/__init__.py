@@ -27,6 +27,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities._codemod.rules_distributions import (
         FlextInfraUtilitiesCodemodRulesDistributions,
     )
+    from flext_infra._utilities._codemod.type_set_rules import (
+        FlextInfraUtilitiesCodemodTypeSetRules,
+    )
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
@@ -35,6 +38,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesCodemodNativePackage": ".native_package_utilities",
     "FlextInfraUtilitiesCodemodProject": ".project",
     "FlextInfraUtilitiesCodemodRulesDistributions": ".rules_distributions",
+    "FlextInfraUtilitiesCodemodTypeSetRules": ".type_set_rules",
 }
 __all__ = (
     "FlextInfraUtilitiesCodemodImportFormRules",
@@ -42,6 +46,7 @@ __all__ = (
     "FlextInfraUtilitiesCodemodNativePackage",
     "FlextInfraUtilitiesCodemodProject",
     "FlextInfraUtilitiesCodemodRulesDistributions",
+    "FlextInfraUtilitiesCodemodTypeSetRules",
 )
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

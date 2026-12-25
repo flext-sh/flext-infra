@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, FlextInfraWorkspaceDetector, c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 
 class TestsFlextInfraRuntimeOwnerNative:
@@ -68,7 +68,7 @@ class TestsFlextInfraRuntimeOwnerNative:
         tm.that((root / c.Infra.MISE_TOML_FILENAME).is_file(), eq=not independent)
         tm.that((child / c.Infra.MISE_TOML_FILENAME).is_file(), eq=independent)
 
-        observed = tm.ok(FlextInfraWorkspaceDetector.resolution_context(child))
+        observed = tm.ok(u.Infra.resolution_context(child))
 
         owner = (
             root if association in {"member", "monorepo", "submodule"} else child

@@ -11,8 +11,9 @@ from collections.abc import Mapping, Sequence, Set as AbstractSet
 from pathlib import Path
 
 from flext_cli import u
+from rope.base.sourcebindings import SourceBindingIndex, SourceStringMapping
 
-from flext_infra import c, m, p, r, t
+from flext_infra import c, m, p, r
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
@@ -143,8 +144,12 @@ class FlextInfraUtilitiesRopeMovePublication:
     @classmethod
     def _plan_owned_publication(
         cls,
-        context: t.Infra.RopePublicationContext,
-        mapping: t.Infra.RopeNativeStringMapping,
+        context: tuple[
+            p.Infra.RopeSourceModule,
+            SourceBindingIndex,
+            Sequence[p.Infra.RopeProject],
+        ],
+        mapping: SourceStringMapping,
         keys: frozenset[str],
         identity: str,
         replacement: str,
@@ -195,8 +200,8 @@ class FlextInfraUtilitiesRopeMovePublication:
 
     @classmethod
     def _class_publication_mappings(
-        cls, module: p.Infra.RopeSourceModule, index: t.Infra.RopeNativeBindingIndex
-    ) -> tuple[t.Infra.RopeNativeStringMapping, ...]:
+        cls, module: p.Infra.RopeSourceModule, index: SourceBindingIndex
+    ) -> tuple[SourceStringMapping, ...]:
         """Select module-scope calls declared by the native import layouts.
 
         Returns:
@@ -207,7 +212,7 @@ class FlextInfraUtilitiesRopeMovePublication:
         installer = "install_lazy_exports"
         direct, qualified = cls._publication_installer_aliases(index, scope)
         word = cls._publication_word_finder(module)
-        selected: dict[tuple[int, int], t.Infra.RopeNativeStringMapping] = {}
+        selected: dict[tuple[int, int], SourceStringMapping] = {}
         for name in sorted({installer, *direct}):
             for mapping in index.string_mapping_arguments(
                 name,
@@ -228,7 +233,7 @@ class FlextInfraUtilitiesRopeMovePublication:
 
     @staticmethod
     def _publication_installer_aliases(
-        index: t.Infra.RopeNativeBindingIndex, scope: p.Infra.RopeScope
+        index: SourceBindingIndex, scope: p.Infra.RopeScope
     ) -> tuple[frozenset[str], frozenset[str]]:
         """Read installer names that can remain after a competing binding.
 
@@ -293,7 +298,7 @@ class FlextInfraUtilitiesRopeMovePublication:
 
     @staticmethod
     def _class_publication_installer(
-        mapping: t.Infra.RopeNativeStringMapping,
+        mapping: SourceStringMapping,
     ) -> p.Infra.RopeImportedName | p.Infra.RopeImportedModule | None:
         """Authenticate direct installer imports and qualified root-namespace calls.
 
@@ -331,8 +336,8 @@ class FlextInfraUtilitiesRopeMovePublication:
     def _owns_class_publication_installer(
         cls,
         module: p.Infra.RopeSourceModule,
-        index: t.Infra.RopeNativeBindingIndex,
-        mapping: t.Infra.RopeNativeStringMapping,
+        index: SourceBindingIndex,
+        mapping: SourceStringMapping,
     ) -> bool:
         """Require a unique import already in effect at the selected call.
 
@@ -378,7 +383,7 @@ class FlextInfraUtilitiesRopeMovePublication:
     def _is_independent_installer_write(
         cls,
         module: p.Infra.RopeSourceModule,
-        index: t.Infra.RopeNativeBindingIndex,
+        index: SourceBindingIndex,
         occurrence: p.Infra.RopeOccurrence,
         installed_module: p.Infra.RopePyObject,
         unknown: p.AttributeProbe,
@@ -437,7 +442,7 @@ class FlextInfraUtilitiesRopeMovePublication:
     def _preceding_publication_import(
         cls,
         module: p.Infra.RopeSourceModule,
-        index: t.Infra.RopeNativeBindingIndex,
+        index: SourceBindingIndex,
         name: str,
         before: int,
     ) -> bool:
@@ -487,7 +492,7 @@ class FlextInfraUtilitiesRopeMovePublication:
     @staticmethod
     def _publication_binding_writes(
         module: p.Infra.RopeSourceModule,
-        index: t.Infra.RopeNativeBindingIndex,
+        index: SourceBindingIndex,
         name: str,
         *,
         region: tuple[int, int],
@@ -503,7 +508,8 @@ class FlextInfraUtilitiesRopeMovePublication:
 
         """
         scope = module.get_scope()
-        binding = scope.get_defined_names().get(name)
+        # A nested ``global`` creates the module name without defining it there.
+        binding = scope.get_names().get(name)
         finder = FlextInfraUtilitiesRopeRuntimeRefactors.lexical_occurrence_finder(
             module.pycore.project, name
         )
@@ -537,8 +543,8 @@ class FlextInfraUtilitiesRopeMovePublication:
     def _owns_class_publication_namespace(
         cls,
         module: p.Infra.RopeSourceModule,
-        index: t.Infra.RopeNativeBindingIndex,
-        mapping: t.Infra.RopeNativeStringMapping,
+        index: SourceBindingIndex,
+        mapping: SourceStringMapping,
     ) -> bool:
         """Prove the installer receives this module's name and builtin globals.
 
@@ -599,7 +605,7 @@ class FlextInfraUtilitiesRopeMovePublication:
     def _class_publication_keys(
         cls,
         module: p.Infra.RopeSourceModule,
-        mapping: t.Infra.RopeNativeStringMapping,
+        mapping: SourceStringMapping,
         identity: str,
     ) -> frozenset[str]:
         """Select entries whose object and direct provider binding both match.
@@ -680,8 +686,12 @@ class FlextInfraUtilitiesRopeMovePublication:
     @classmethod
     def _class_publication_edits(
         cls,
-        context: t.Infra.RopePublicationContext,
-        mapping: t.Infra.RopeNativeStringMapping,
+        context: tuple[
+            p.Infra.RopeSourceModule,
+            SourceBindingIndex,
+            Sequence[p.Infra.RopeProject],
+        ],
+        mapping: SourceStringMapping,
         keys: frozenset[str],
         rename: tuple[str, str],
     ) -> tuple[p.Infra.SourceRewrite, ...]:
@@ -721,8 +731,12 @@ class FlextInfraUtilitiesRopeMovePublication:
     @classmethod
     def _class_publication_metadata(
         cls,
-        context: t.Infra.RopePublicationContext,
-        mapping: t.Infra.RopeNativeStringMapping,
+        context: tuple[
+            p.Infra.RopeSourceModule,
+            SourceBindingIndex,
+            Sequence[p.Infra.RopeProject],
+        ],
+        mapping: SourceStringMapping,
         rename: tuple[str, str],
     ) -> tuple[tuple[int, int], ...]:
         """Preserve metadata outside the selected installer and refuse shared literals.
@@ -764,7 +778,7 @@ class FlextInfraUtilitiesRopeMovePublication:
     def _require_publication_metadata_owner(
         cls,
         module: p.Infra.RopeSourceModule,
-        index: t.Infra.RopeNativeBindingIndex,
+        index: SourceBindingIndex,
         rename: tuple[str, str],
         after: int,
     ) -> None:
@@ -812,7 +826,7 @@ class FlextInfraUtilitiesRopeMovePublication:
     def _require_exclusive_literal(
         cls,
         module: p.Infra.RopeSourceModule,
-        index: t.Infra.RopeNativeBindingIndex,
+        index: SourceBindingIndex,
         projects: Sequence[p.Infra.RopeProject],
         literal: tuple[int, int],
         argument: tuple[int, int] | None,
@@ -1022,7 +1036,7 @@ class FlextInfraUtilitiesRopeMovePublication:
 
     @staticmethod
     def _mapping_entries(
-        mapping: p.Infra.RopeSourceStringMapping | t.Infra.RopeNativeStringMapping,
+        mapping: p.Infra.RopeSourceStringMapping | SourceStringMapping,
     ) -> p.Result[tuple[tuple[str, tuple[str, ...], tuple[tuple[int, int], ...]], ...]]:
         """Read literals, optionally enclosed by the native MappingProxyType.
 

@@ -30,7 +30,6 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesImportLaw,
     FlextInfraUtilitiesProjectDiscovery,
 )
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
 
 class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
@@ -149,8 +148,7 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
             id(child)
             for node in tree.body
             if isinstance(node, ast.If)
-            and isinstance(node.test, ast.Name)
-            and node.test.id == "TYPE_CHECKING"
+            and cls.import_law_is_type_checking_test(node.test)
             for child in node.body
         }
         header = {id(node) for node in tree.body} | typing_only
@@ -182,9 +180,7 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
                 continue
             if loader := cls._module_loader(node, bound):
                 yield node.lineno, f"`{loader}` loads a module by itself"
-            for name in c.Infra.LAZY_REMOVED_NAMES.intersection(
-                cls._declared_names(node)
-            ):
+            for name in c.Infra.LAZY_REMOVED_NAMES.intersection(cls._node_names(node)):
                 yield node.lineno, f"`{name}` is a stand-in"
         for entry in tree.body:
             if (
@@ -195,7 +191,7 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
                 yield entry.lineno, "module `__getattr__` replaces the lazy exports"
 
     @staticmethod
-    def _declared_names(node: ast.AST) -> tuple[str, ...]:
+    def _node_names(node: ast.AST) -> tuple[str, ...]:
         """Name what one node declares, imports or reads as a member.
 
         A local variable of the same name replaces nothing.
@@ -546,12 +542,7 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
         source = init.read_text(encoding=c.DEFAULT_ENCODING) if init.is_file() else ""
         if "_LAZY_IMPORTS" not in source:
             return None
-        targets, _ = FlextInfraUtilitiesRopeAnalysis.lazy_import_mapping_source(source)
-        return {
-            name: f"{package}{target}" if target.startswith(".") else target
-            for target, names in targets
-            for name in names
-        }
+        return cls.lazy_export_routes(package, init, source)
 
     @staticmethod
     @cache

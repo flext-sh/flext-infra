@@ -12,9 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 from tests import FlextInfraTestRunner, c, m, p, tm, u
-from tests.unit.codegen._utility_facade_projection.owner_publication import (
-    UtilityFacadeOwnerPublication,
-)
+from tests.unit.codegen._utility_facade_projection import UtilityFacadeOwnerPublication
 
 
 class UtilityFacadePublication(UtilityFacadeOwnerPublication):

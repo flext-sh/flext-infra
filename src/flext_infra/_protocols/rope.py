@@ -10,7 +10,7 @@ from flext_infra import t
 from flext_infra._protocols import FlextInfraProtocolsBase, FlextInfraProtocolsMixins
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, MutableMapping
+    from collections.abc import MutableMapping
 
     from flext_infra import c
     from flext_infra._protocols import (
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 """Application-level protocols for Rope-backed infra utilities.
 
-Concrete Rope objects are typed in ``t.Infra.Rope*``. This module keeps only
+Concrete Rope objects are typed in ``p.Infra.Rope*``. This module keeps only
 FLEXT callback contracts that do not have a concrete Rope class.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
@@ -285,6 +285,10 @@ class FlextInfraProtocolsRope:
             """Advance the same session's source candidate without physical writes."""
             ...
 
+        def release_candidate(self) -> None:
+            """Restore the physical sources a bound candidate was hiding."""
+            ...
+
         def resource(
             self,
             file_path: Path,
@@ -395,18 +399,7 @@ class FlextInfraProtocolsRope:
             ...
 
         @property
-        def match_filter(
-            self,
-        ) -> (
-            Callable[
-                [
-                    FlextInfraProtocolsRopeRuntime.RopePyModule,
-                    FlextInfraProtocolsRopeRuntime.RopeContractMatch,
-                ],
-                bool,
-            ]
-            | None
-        ):
+        def match_filter(self) -> t.Infra.RopeMatchFilter | None:
             """Domain proof admitting each native source occurrence."""
             ...
 
@@ -873,12 +866,7 @@ class FlextInfraProtocolsRope:
             ...
 
         @property
-        def claims(
-            self,
-        ) -> Mapping[
-            tuple[FlextInfraProtocolsRopeRuntime.RopeClassObject, str],
-            Sequence[tuple[str, str, FlextInfraProtocolsRopeRuntime.RopeClassObject]],
-        ]:
+        def claims(self) -> t.Infra.FacadeComponentClaims:
             """Component methods with their composing facade targets."""
             ...
 

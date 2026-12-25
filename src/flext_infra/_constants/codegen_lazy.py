@@ -67,6 +67,7 @@ class FlextInfraConstantsCodegenLazy:
     "Lazy-machinery names the runtime removed; no initializer may publish them."
     MODULE_LOADERS: ClassVar[frozenset[str]] = frozenset({
         "__import__",
+        "builtins.__import__",
         "importlib.__import__",
         "importlib.import_module",
         "pkgutil.resolve_name",

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, FlextInfraWorkspaceDetector, c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 # Real workspace-ledger work dominates this module; measured up to 2.08 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
@@ -139,7 +139,7 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
             },
         )
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(parent))
+        workspace = tm.ok(u.Infra.load_workspace_spec(parent))
 
         reference = workspace.subprojects[0]
         tm.that(reference.path, eq=Path("apps/member"))
@@ -154,7 +154,7 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
         self,
         tmp_path: Path,
     ) -> None:
-        """A divergent member ledger input is not read: Beads belongs to ai-hub.
+        """A divergent member ledger input is not read: Beads is external.
 
         Operator order 2026-12-17: flext-infra reads, routes and validates no
         Beads identity, so a member carrying its own ledger input self-loads
@@ -168,7 +168,7 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
             issue_prefix="rogue-prefix",
         )
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(member))
+        workspace = tm.ok(u.Infra.load_workspace_spec(member))
 
         tm.that(workspace.name, eq=workspace.repository.name)
         tm.fail("beads" in m.Infra.WorkspaceSpec.model_fields)
@@ -186,6 +186,6 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
         )
 
         tm.fail(
-            FlextInfraWorkspaceDetector.load_workspace_spec(parent),
+            u.Infra.load_workspace_spec(parent),
             has="extra_verbs",
         )

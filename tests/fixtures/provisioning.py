@@ -17,7 +17,7 @@ from functools import partial
 from pathlib import Path
 from shlex import quote
 
-from flext_infra import FlextInfraTestRunner
+from tests import FlextInfraTestRunner
 from tests import (
     FlextInfraWorkspaceEnvironmentProvenance,
     c,
@@ -137,6 +137,26 @@ def _declare_fleet_members(
 
 
 def _provision_consumer_template(
+    parent: Path,
+    *,
+    member_dependencies: Mapping[str, Sequence[str]] | None = None,
+) -> Path:
+    """Provision the consumer with a gate-admission queue of its own.
+
+    The routes it runs queue below ``$XDG_STATE_HOME``; on the host queue the
+    test deadline would also pay for the gates of other sessions.
+
+    Returns:
+        The provisioned consumer checkout.
+
+    """
+    with u.Tests.env_vars_context({"XDG_STATE_HOME": parent / "state"}):
+        return _provision_consumer_checkout(
+            parent, member_dependencies=member_dependencies
+        )
+
+
+def _provision_consumer_checkout(
     parent: Path,
     *,
     member_dependencies: Mapping[str, Sequence[str]] | None = None,
@@ -616,7 +636,11 @@ def _ensure_provisioned(
 
     """
     parent.mkdir(parents=True, exist_ok=True)
-    with u.Cli.file_changes_lock(parent / f"{receipt}.lock"):
+    with (
+        u.Cli.file_changes_lock(parent / f"{receipt}.lock"),
+        # Its own gate-admission queue, as in ``_provision_consumer_template``.
+        u.Tests.env_vars_context({"XDG_STATE_HOME": parent / "state"}),
+    ):
         if (parent / receipt).is_file():
             return
         match key:
@@ -788,9 +812,11 @@ def release_lane_template(
                 ),
                 encoding="utf-8",
             )
+            # The version operation regenerates the manifest, so the lane starts
+            # from the generated fixed point and the stamp is its only change.
             setup = tm.ok(
                 u.Tests.run_isolated_make(
-                    ["--no-print-directory", "setup"],
+                    ["--no-print-directory", "setup", "gen", "WHAT=pyproject"],
                     cwd=lane,
                     env={
                         **hermetic_git_environment,

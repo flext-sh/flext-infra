@@ -9,10 +9,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Self, override
 
-from flext_cli import r
 from flext_core import FlextService
 
-from flext_infra import FlextInfraSettings, c, m, p, u
+from flext_infra import FlextInfraSettings, c, m, p, r, u
 from flext_infra._base import FlextInfraBasePayload
 
 

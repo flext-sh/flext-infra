@@ -36,25 +36,15 @@ class FlextInfraCodegenConform:
         """
         if execution_context is None:
             return r[p.Infra.CodegenResult].fail(
-                "source bootstrap requires bound generation collaborators"
+                "generation requires bound collaborators"
             )
-        # Preflight admissions run before any publication: a failing facade
-        # or invalid project configuration must leave the tree untouched.
-        if admitted.what not in {
-            c.Infra.CodegenConformSurface.FACADES,
-            c.Infra.CodegenConformSurface.LAZY_INIT,
-        }:
-            bootstrap = u.Infra.bootstrap_protocol_model_sources(
-                admitted.root.expanduser().resolve(),
-                ports=execution_context.codegen_conform_collaborators(),
-            )
-            if bootstrap.failure:
-                return r[p.Infra.CodegenResult].from_failure(bootstrap)
-        kind_admission = u.Infra.load_codegen_inputs(
+        # Preflight admission runs before any publication: an invalid project
+        # configuration must leave the tree untouched.
+        policy_admission = u.Infra.load_codegen_inputs(
             admitted.root.expanduser().resolve(),
         )
-        if kind_admission.failure:
-            return r[p.Infra.CodegenResult].from_failure(kind_admission)
+        if policy_admission.failure:
+            return r[p.Infra.CodegenResult].from_failure(policy_admission)
         return None
 
     @classmethod

@@ -73,7 +73,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
 
     @classmethod
     def _declared_binding(
-        cls, tree: ast.Module, name: str
+        cls, bindings: Mapping[str, ast.stmt], name: str
     ) -> tuple[str, ast.stmt | None]:
         """Follow module-level name aliases without executing the provider.
 
@@ -84,7 +84,6 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             ValueError: When aliases form a cycle.
 
         """
-        bindings = cls._module_bindings(tree)
         seen: set[str] = set()
         while name not in seen:
             seen.add(name)
@@ -165,6 +164,105 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         return namespace_dir, FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
             resolved, project_root=root, source_project=source_project
         )
+
+    @staticmethod
+    def subfacade_subfolder(module: str) -> str | None:
+        """Name the private subfolder a subfacade module may own.
+
+        A subfacade is a direct module of a family folder: ``pkg._utilities.xlsx``
+        may own ``pkg._utilities._xlsx``. A module inside a subfolder never is one.
+
+        Returns:
+            The dotted subfolder, or ``None`` when the module is no subfacade.
+
+        """
+        *packages, family, stem = ("", *module.split("."))
+        return (
+            f"{module.rpartition('.')[0]}._{stem}"
+            if any(packages)
+            and family.startswith("_")
+            and not any(part.startswith("_") for part in (*packages, stem))
+            else None
+        )
+
+    @classmethod
+    def subfacade_modules(
+        cls,
+        project_root: Path,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> tuple[Path, ...]:
+        """List the generated subfacades that import only their subfolder inline.
+
+        Ruff lifts a rule for a whole file, so one import outside the authorized
+        form keeps the module out of the list and every finding visible. A
+        candidate project answers with its planned sources, so a subfacade
+        counts before its publication and a retired one no longer does.
+
+        Returns:
+            Each module path relative to the project root, in path order.
+
+        """
+        source_dir = project_root / c.Infra.DEFAULT_SRC_DIR
+        modules = {
+            directory / name
+            for directory, _, names in (
+                source_dir.walk()
+                if source_project is None
+                else source_project.source_walk(source_dir)
+                if source_project.source_query(source_dir, "isdir")
+                else ()
+            )
+            for name in names
+            if name.endswith(c.Infra.EXT_PYTHON)
+        }
+        return tuple(
+            sorted(
+                module.relative_to(project_root)
+                for module in modules
+                if module.with_name(f"_{module.stem}") / c.Infra.INIT_PY in modules
+                and (
+                    subfolder := cls.subfacade_subfolder(
+                        ".".join(module.relative_to(source_dir).with_suffix("").parts)
+                    )
+                )
+                and (
+                    source := module.read_text(encoding=c.DEFAULT_ENCODING)
+                    if source_project is None
+                    else source_project.source_text(module)
+                ).startswith(c.Infra.AUTOGEN_MARKER)
+                and cls._imports_only_inline_from(
+                    ast.parse(source, filename=str(module)), subfolder
+                )
+            )
+        )
+
+    @staticmethod
+    def _imports_only_inline_from(tree: ast.Module, package: str) -> bool:
+        """Return whether functions import, and only from one absolute package.
+
+        Returns:
+            Whether every import below module level belongs directly to a
+            function and names the package.
+
+        """
+        authorized: list[bool] = []
+        pending: list[tuple[ast.AST, ast.AST | None]] = [(tree, None)]
+        while pending:
+            parent, scope = pending.pop()
+            for node in ast.iter_child_nodes(parent):
+                if scope and isinstance(node, c.Infra.AST_IMPORT_TYPES):
+                    authorized.append(
+                        isinstance(scope, c.Infra.AST_FUNCTION_TYPES)
+                        and isinstance(node, ast.ImportFrom)
+                        and not node.level
+                        and node.module == package
+                    )
+                pending.append((
+                    node,
+                    node if isinstance(node, c.Infra.AST_DEFINITION_TYPES) else scope,
+                ))
+        return bool(authorized) and all(authorized)
 
     @staticmethod
     @cache
@@ -351,9 +449,6 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             ``None`` when the dotted name is a module, a missing path or,
             without ``source_project``, a package of another project.
 
-        Raises:
-            ValueError: If the package init declares its lazy map indirectly.
-
         """
         directory = cls.import_package_dir(
             project_root, package, sources=sources, source_project=source_project
@@ -368,14 +463,29 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         if directory is None:
             return None
         init = directory / c.Infra.INIT_PY
+        return cls.lazy_export_routes(
+            package,
+            init,
+            source_project.source_text(init)
+            if source_project is not None
+            else sources[init]
+            if sources is not None
+            else init.read_text(encoding=c.DEFAULT_ENCODING),
+        )
+
+    @staticmethod
+    def lazy_export_routes(package: str, init: Path, source: str) -> Mapping[str, str]:
+        """Map each name one package initializer publishes to its module.
+
+        Returns:
+            The published name to absolute defining module mapping.
+
+        Raises:
+            ValueError: If the initializer declares its lazy map indirectly.
+
+        """
         targets, references = (
-            FlextInfraUtilitiesRopeAnalysis.lazy_import_mapping_source(
-                source_project.source_text(init)
-                if source_project is not None
-                else sources[init]
-                if sources is not None
-                else init.read_text(encoding=c.DEFAULT_ENCODING),
-            )
+            FlextInfraUtilitiesRopeAnalysis.lazy_import_mapping_source(source)
         )
         if references:
             msg = f"{init}: lazy map is declared through {', '.join(references)}"
@@ -569,7 +679,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                 # identity tracking is impossible, so resolve the alias
                 # natively at this boundary instead of following further.
                 alias_name, _boundary_declaration = cls._declared_binding(
-                    ast.parse(source), alias_name
+                    cls._module_bindings(ast.parse(source)), alias_name
                 )
                 return provider.get_attributes().get(alias_name)
             routes = FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(
@@ -588,9 +698,11 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             route = routes.get(alias_name)
             if route is None:
                 alias_name, _declaration = cls._declared_binding(
-                    FlextInfraUtilitiesRopeRuntime.require_parsed_module(
-                        project.get_module(module_name)
-                    ).get_ast(),
+                    cls._module_bindings(
+                        FlextInfraUtilitiesRopeRuntime.require_parsed_module(
+                            project.get_module(module_name)
+                        ).get_ast()
+                    ),
                     alias_name,
                 )
                 binding = provider.get_attributes().get(alias_name)

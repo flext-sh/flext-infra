@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, config, tm, u
+from tests import FlextInfraTestRunner, c, config, t, tm, u
 
 
 class TestsFlextInfraCodemodImportForms:
@@ -92,6 +91,7 @@ class TestsFlextInfraCodemodImportForms:
                     "from importlib import import_module as load\n\nload('x')\n",
                     "from pkgutil import resolve_name\n",
                     "__import__('x')\n",
+                    "import builtins\n\nbuiltins.__import__('x')\n",
                 )
             ),
             (
@@ -167,6 +167,13 @@ class TestsFlextInfraCodemodImportForms:
                     "if TYPE_CHECKING:\n    from PACKAGE import Service\n"
                 ),
             ),
+            (
+                "_utilities/reader.py",
+                (
+                    "import typing\n\n"
+                    "if typing.TYPE_CHECKING:\n    from PACKAGE import Service\n"
+                ),
+            ),
         ],
     )
     def test_canonical_form_is_admitted(
@@ -174,6 +181,30 @@ class TestsFlextInfraCodemodImportForms:
     ) -> None:
         """The name from the lazy package that publishes it is never reported."""
         tm.that(self._violations(tmp_path, reader, source), empty=True)
+
+    @staticmethod
+    def test_an_indirect_map_of_an_installed_package_is_refused(
+        tmp_path: Path, monkeypatch: t.Tests.MonkeyPatch
+    ) -> None:
+        """What an installed package publishes is never guessed from an unread map."""
+        installed = tmp_path / "installed" / "indirect_lazy_probe"
+        installed.mkdir(parents=True)
+        (installed / c.Infra.INIT_PY).write_text(
+            "from flext_core.lazy import install_lazy_exports\n\n"
+            "_LAZY_IMPORTS = dict(Owner='.owner')\n\n"
+            "install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        monkeypatch.syspath_prepend(installed.parent)
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path / "workspace")
+        (package / "reader.py").write_text(
+            f"from {installed.name} import Owner\n", encoding=c.DEFAULT_ENCODING
+        )
+
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="lazy map is declared through _LAZY_IMPORTS"
+        ):
+            u.Infra.codemod_import_form_issues(root)
 
     @staticmethod
     def test_a_selection_is_judged_alone(tmp_path: Path) -> None:

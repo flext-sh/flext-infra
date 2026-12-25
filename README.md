@@ -14,7 +14,7 @@
 
 <!-- TOC END -->
 
-**Version**: `0.12.20` | **Python**: see `pyproject.toml` `requires-python` | **Project
+**Version**: `0.12.21` | **Python**: see `pyproject.toml` `requires-python` | **Project
 class**: `infra`
 
 > **Alpha (0.12.0).** This package is alpha quality. Every package in the workspace must
@@ -58,7 +58,7 @@ required validation.
   classes listed under Module Map above.
 - Public extensions exposed by this project: `FlextInfraMain`, `FlextInfraConfig`,
   `FlextInfraSettings`, `FlextInfra`, `FlextInfraServiceBase`,
-  `FlextInfraProjectSelectionServiceBase` (+19 more).
+  `FlextInfraProjectSelectionServiceBase` (+18 more).
 - Library abstraction boundaries: see the project `AGENTS.md` and the referenced parent
   architecture rules.
 
@@ -68,13 +68,14 @@ Consult `make help` for the current command surface. Keep bootstrap, internal re
 hooks and CI direct. `make setup` installs the committed frozen locks; only `make upg`
 resolves updates and writes locks. After source changes, run `make gen` to regenerate
 managed files and lazy exports, then `make lints` and incremental `make tests`. Commit
-hooks and CI own `make check`. Run `make check-full` and `make tests-full` only on
-explicit operator request. Both check forms converge generation, repairs and formatting
-locally before verifying their selected phase. In CI and commit hooks, checking runs
-without repairs or publication. Outside commit hooks, complete checking adds projection
-and documentation validation. Environment setup delegates tool provisioning to Mise and
-project/workspace installation to native uv declarations and locks. Python runs the
-installed project; no custom Python bootstrap or lock parser precedes installation.
+hooks and CI run one cycle, in this order: `make setup`, `make check`, `make tests`. Run
+`make check-full` and `make tests-full` only on explicit operator request. Both check
+forms converge generation, repairs and formatting locally before verifying their
+selected phase. In CI and commit hooks, checking runs without repairs or publication.
+Outside commit hooks, complete checking adds projection and documentation validation.
+Environment setup delegates tool provisioning to Mise and project/workspace installation
+to native uv declarations and locks. Python runs the installed project; no custom Python
+bootstrap or lock parser precedes installation.
 
 See [`/flext/AGENTS.md`](https://github.com/flext-sh/flext/blob/0.12.0-dev/AGENTS.md)
 for the build, test, and Python quality gates.
