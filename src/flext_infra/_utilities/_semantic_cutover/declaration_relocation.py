@@ -1871,12 +1871,14 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         """Reject new runtime cycles in the proposed immutable import graph.
 
         A cycle of the original graph is not new when ``moves`` only gave some
-        of its modules another place.
+        of its modules another place. Unchanged sources propose no graph.
 
         Raises:
             ValueError: If declaration-relocation.
 
         """
+        if not moves and proposed == original:
+            return
         before = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
             workspace.rope_project,
             original,

@@ -26,6 +26,60 @@ class TestsFlextInfraCodemodBatchApplyValidation:
     """Publish the joint factory and constants candidate atomically."""
 
     @staticmethod
+    def _adapter_sources(
+        package: Path, stem: str, notice: str
+    ) -> t.MappingKV[Path, str]:
+        """Declare the project's own adapter factory and its public letters.
+
+        Returns:
+            The type facade, the published owner and the utility facade.
+
+        """
+        adapters = package / "_utilities"
+        tm.ok(u.Cli.ensure_dir(adapters))
+        return {
+            package / c.Infra.TYPINGS_PY: (
+                f'"""Candidate types.\n\n{notice}\n"""\n\n'
+                "from __future__ import annotations\n\n"
+                "from flext_core import t as core_t\n\n\n"
+                f"class {stem}Types(core_t):\n"
+                '    """Inherit the public type contract."""\n\n\n'
+                f"t = {stem}Types\n"
+                f'__all__ = ["{stem}Types", "t"]\n'
+            ),
+            adapters / c.Infra.INIT_PY: (
+                f'"""Candidate utility family.\n\n{notice}\n"""\n\n'
+                "from __future__ import annotations\n\n"
+                f"from {package.name}._utilities.adapters import (\n"
+                f"    {stem}UtilitiesAdapters,\n)\n\n"
+                f'__all__ = ["{stem}UtilitiesAdapters"]\n'
+            ),
+            adapters / "adapters.py": (
+                f'"""Candidate adapter owner.\n\n{notice}\n"""\n\n'
+                "from __future__ import annotations\n\n"
+                "from collections.abc import Mapping\n\n"
+                "from flext_core import t, u\n\n\n"
+                f"class {stem}UtilitiesAdapters:\n"
+                '    """Own the relocated adapter factory."""\n\n'
+                "    @staticmethod\n"
+                "    def scalar_mapping_adapter() -> "
+                "t.TypeAdapter[Mapping[str, t.Scalar]]:\n"
+                '        """Return the scalar mapping adapter."""\n'
+                "        return u.scalar_mapping_adapter()\n\n\n"
+                f'__all__ = ["{stem}UtilitiesAdapters"]\n'
+            ),
+            package / c.Infra.UTILITIES_PY: (
+                f'"""Candidate utilities.\n\n{notice}\n"""\n\n'
+                "from __future__ import annotations\n\n"
+                f"from {package.name}._utilities import {stem}UtilitiesAdapters\n\n\n"
+                f"class {stem}Utilities({stem}UtilitiesAdapters):\n"
+                '    """Compose the public utility contract."""\n\n\n'
+                f"u = {stem}Utilities\n"
+                f'__all__ = ["{stem}Utilities", "u"]\n'
+            ),
+        }
+
+    @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("entry", "broken"),
@@ -42,12 +96,17 @@ class TestsFlextInfraCodemodBatchApplyValidation:
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         u.Tests.provision_checkout(root)
         notice = u.Infra.copyright_notice(root)
-        family = u.Infra.facade_family_declared_by(c.Infra.CONSTANTS_PY)
-        owner = f"{u.derive_class_stem(root.name)}{family.suffix}"
+        stem = u.derive_class_stem(root.name)
+        owner = (
+            f"{stem}{u.Infra.facade_family_declared_by(c.Infra.CONSTANTS_PY).suffix}"
+        )
         parts = package / "_constants"
         tm.ok(u.Cli.ensure_dir(parts))
         consumer = package / "consumer.py"
         sources = {
+            **TestsFlextInfraCodemodBatchApplyValidation._adapter_sources(
+                package, stem, notice
+            ),
             parts / c.Infra.INIT_PY: (
                 f'"""Candidate constant family.\n\n{notice}\n"""\n\n'
                 "from __future__ import annotations\n"
@@ -73,15 +132,16 @@ class TestsFlextInfraCodemodBatchApplyValidation:
             package / c.Infra.INIT_PY: (
                 f'"""Candidate public facade.\n\n{notice}\n"""\n\n'
                 "from __future__ import annotations\n\n"
-                "from .constants import c\n\n"
-                '__all__ = ["c"]\n'
+                "from .constants import c\n"
+                "from .typings import t\n"
+                "from .utilities import u\n\n"
+                '__all__ = ["c", "t", "u"]\n'
             ),
             consumer: (
                 (
                     f'"""Real joint cutover consumer.\n\n{notice}\n"""\n\n'
                     "from __future__ import annotations\n\n"
-                    "from flext_core import t\n"
-                    f"from {package.name} import c\n\n"
+                    f"from {package.name} import c, t\n\n"
                     f"from {package.name}._constants.base import "
                     f"{owner}Base as upstream_c\n"
                     "value = t.scalar_mapping_adapter().validate_python("
@@ -120,7 +180,6 @@ class TestsFlextInfraCodemodBatchApplyValidation:
                     "mod",
                     "--repository-root",
                     str(root),
-                    "--apply",
                 ]),
                 eq=0,
             )

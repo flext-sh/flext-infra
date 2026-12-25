@@ -113,6 +113,101 @@ class TestsFlextInfraFacadeBaseCutover:
         tm.that(updated, has="        return m.BaseModel\n")
 
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("source", "expected"),
+        [
+            FlextInfraTestRunner.nodes.param(
+                "from parent_pkg import m, Other\n\n\n"
+                "def early(value: m.A, size: object = m.B) -> m.C:\n"
+                "    return m.D\n\n\n"
+                "class FlextChildModels(m, Other):\n    base = m.E  # caf\u00e9\n\n\n"
+                "m = FlextChildModels\nlater = m.F\n",
+                "from parent_pkg import {owner}, Other\n\n\n"
+                "def early(value: m.A, size: object = {owner}.B) -> m.C:\n"
+                "    return m.D\n\n\n"
+                "class FlextChildModels({owner}, Other):\n"
+                "    base = {owner}.E  # caf\u00e9\n\n\n"
+                "m = FlextChildModels\nlater = m.F\n",
+                id="letter-bound-twice",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "from parent_pkg import m\n\ntype Early = m.A\n\n\n"
+                "class Generic[T: m.B](m.C):\n    pass\n\n\n"
+                "class FlextChildModels[T](m):\n    type Nested = m.D\n\n"
+                "    def later[V: m.E](self, value: V) -> m.F:\n"
+                "        return m.G\n\n\n"
+                "m = FlextChildModels\ntype Late = m.H\n",
+                "from parent_pkg import {owner}\n\ntype Early = {owner}.A\n\n\n"
+                "class Generic[T: {owner}.B]({owner}.C):\n    pass\n\n\n"
+                "class FlextChildModels[T]({owner}):\n    type Nested = {owner}.D\n\n"
+                "    def later[V: m.E](self, value: V) -> m.F:\n"
+                "        return m.G\n\n\n"
+                "m = FlextChildModels\ntype Late = m.H\n",
+                id="letter-in-type-parameters",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "from parent_pkg import m as parent_m\n\ntype Early = parent_m.A\n\n\n"
+                "class FlextChildModels[T: parent_m.B](parent_m):\n"
+                "    def later[V: parent_m.C](self, value: V) -> parent_m.D:\n"
+                "        return parent_m.E\n\n\n"
+                "m: type[FlextChildModels] = FlextChildModels\n",
+                "from parent_pkg import {owner}\n\ntype Early = {owner}.A\n\n\n"
+                "class FlextChildModels[T: {owner}.B]({owner}):\n"
+                "    def later[V: {owner}.C](self, value: V) -> {owner}.D:\n"
+                "        return {owner}.E\n\n\n"
+                "m = FlextChildModels\n",
+                id="private-alias-in-type-parameters",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "from parent_pkg import {owner}, m\n\n\n"
+                "class FlextChildModels(m):\n    pass\n\n\nm = FlextChildModels\n",
+                "from parent_pkg import {owner}\n\n\n"
+                "class FlextChildModels({owner}):\n    pass\n\n\n"
+                "m = FlextChildModels\n",
+                id="owner-already-imported",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "from parent_pkg import {owner}\nfrom parent_pkg import m\n\n\n"
+                "class FlextChildModels(m):\n    pass\n\n\nm = FlextChildModels\n",
+                "from parent_pkg import {owner}\n\n\n"
+                "class FlextChildModels({owner}):\n    pass\n\n\n"
+                "m = FlextChildModels\n",
+                id="owner-already-imported-by-another-statement",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "from parent_pkg import (\n    Other,  # kept\n    m,\n)\n\n\n"
+                "class FlextChildModels(m):\n    pass\n\n\nm = FlextChildModels\n",
+                "from parent_pkg import (\n    Other,  # kept\n    {owner},\n)\n\n\n"
+                "class FlextChildModels({owner}):\n    pass\n\n\n"
+                "m = FlextChildModels\n",
+                id="import-comment-survives",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "from parent_pkg import m as parent_m\n\n\n"
+                "class FlextChildModels(parent_m):\n"
+                "    def later(self, parent_m: str) -> str:\n"
+                "        return parent_m\n\n\n"
+                "m = FlextChildModels\n",
+                "from parent_pkg import {owner}\n\n\n"
+                "class FlextChildModels({owner}):\n"
+                "    def later(self, parent_m: str) -> str:\n"
+                "        return parent_m\n\n\n"
+                "m = FlextChildModels\n",
+                id="parameter-shadows-the-private-alias",
+            ),
+        ],
+    )
+    def test_each_read_follows_the_binding_it_evaluates(
+        self, tmp_path: Path, source: str, expected: str
+    ) -> None:
+        """Reads that run before the rebind name the parent; later ones do not."""
+        child, sources = self._workspace(
+            tmp_path, source.replace("{owner}", self.PARENT_CLASS)
+        )
+        updated = self._edits(tmp_path, sources, child)[0].updated_source
+        tm.that(updated, eq=expected.replace("{owner}", self.PARENT_CLASS))
+
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_alias_uses_the_binding_before_assignment(
         self,
         tmp_path: Path,

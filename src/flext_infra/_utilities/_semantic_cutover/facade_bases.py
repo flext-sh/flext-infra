@@ -15,33 +15,21 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Mapping, MutableMapping, Sequence
-from functools import lru_cache, partial
+from functools import lru_cache
+from operator import itemgetter
 from pathlib import Path
-from symtable import symtable
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING
 
-import libcst as cst
-from libcst.codemod import CodemodContext
-from libcst.codemod.visitors import AddImportsVisitor, RemoveImportsVisitor
-from libcst.metadata import (
-    Assignment,
-    GlobalScope,
-    MetadataWrapper,
-    QualifiedNameProvider,
-    QualifiedNameSource,
-    Scope,
-    ScopeProvider,
-)
-
-from flext_infra import FlextInfraSyntaxTree, c, config, e, m, p, t
+from flext_infra import c, config, e, m, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesImportLaw,
     FlextInfraUtilitiesPrivateImportFacades,
     FlextInfraUtilitiesProjectDiscovery,
-    FlextInfraUtilitiesWorkspaceSnapshot,
+    FlextInfraUtilitiesPythonModel,
 )
 from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAnalysis,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
@@ -59,131 +47,6 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
     FlextInfraUtilitiesSemanticCutoverFacadeBaseCst,
 ):
     """Rewire a facade that extends its parent's letter to the declared class."""
-
-    class _BehaviorReferences(cst.CSTTransformer):
-        """Rebind only proven imported member identities, preserving shadowing."""
-
-        METADATA_DEPENDENCIES = (QualifiedNameProvider, ScopeProvider)
-
-        def __init__(
-            self,
-            resolve_reference: Callable[[str], tuple[str, str, str] | None],
-            equivalent_receiver: Callable[[str, tuple[str, str, str]], bool],
-            context: CodemodContext,
-            path: Path,
-        ) -> None:
-            self.resolve_reference = resolve_reference
-            self.equivalent_receiver = equivalent_receiver
-            self.context = context
-            self.path = path
-            self.destinations: MutableMapping[str, str] = {}
-
-        @override
-        def leave_Attribute(
-            self,
-            original_node: t.Infra.SyntaxTree.Attribute,
-            updated_node: t.Infra.SyntaxTree.Attribute,
-        ) -> t.Infra.SyntaxTree.BaseExpression:
-            names = self.get_metadata(QualifiedNameProvider, original_node, None)
-            if names is None:
-                return updated_node
-            targets = {
-                self.resolve_reference(name.name)
-                if name.source is QualifiedNameSource.IMPORT
-                else None
-                for name in names
-            }
-            if not targets or targets == {None}:
-                return updated_node
-            if len(targets) != 1 or (target := targets.pop()) is None:
-                msg = "behavior reference has ambiguous imported identity"
-                raise e.ValidationError(
-                    msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(self.path)}
-                )
-            scope = self.get_metadata(ScopeProvider, original_node)
-            if not isinstance(scope, Scope):
-                msg = "behavior reference has no lexical scope"
-                raise TypeError(msg)
-            target = self._scoped_target(original_node, scope, target)
-            module, receiver, member = target
-            module_import = "." in receiver
-            bound_name = receiver.split(".")[0]
-            imported_identity = module if module_import else f"{module}.{receiver}"
-            assignments = scope[bound_name]
-            for assignment in assignments:
-                qualified = assignment.get_qualified_names_for(bound_name)
-                own_class = (
-                    module == self.context.full_module_name
-                    and isinstance(assignment, Assignment)
-                    and isinstance(assignment.node, FlextInfraSyntaxTree.nodes.ClassDef)
-                    and assignment.node.name.value == receiver
-                )
-                if not own_class and (
-                    not qualified
-                    or any(
-                        name.source is not QualifiedNameSource.IMPORT
-                        or (
-                            name.name != imported_identity
-                            and not self.equivalent_receiver(name.name, target)
-                        )
-                        for name in qualified
-                    )
-                ):
-                    msg = f"relocated behavior receiver is shadowed: {receiver}"
-                    raise e.ValidationError(
-                        msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(self.path)}
-                    )
-            if module != self.context.full_module_name and not assignments:
-                self._reserve_destination(bound_name, imported_identity)
-                AddImportsVisitor.add_needed_import(
-                    self.context, module, None if module_import else receiver
-                )
-            return cst.Attribute(cst.parse_expression(receiver), cst.Name(member))
-
-        @staticmethod
-        def _scoped_target(
-            node: t.Infra.SyntaxTree.Attribute,
-            scope: Scope,
-            target: tuple[str, str, str],
-        ) -> tuple[str, str, str]:
-            """Qualify missing utility imports originating in local scopes.
-
-            Returns:
-                A distinct public module receiver, or the existing target.
-
-            """
-            module, receiver, member = target
-            if (
-                receiver != c.Infra.FacadeFamily.U
-                or not isinstance(node.value, FlextInfraSyntaxTree.nodes.Name)
-                or scope[receiver]
-            ):
-                return target
-            assignments = scope[node.value.value]
-            if assignments and all(
-                not isinstance(assignment.scope, GlobalScope)
-                for assignment in assignments
-            ):
-                return module, f"{module}.{receiver}", member
-            return target
-
-        def _reserve_destination(self, bound_name: str, identity: str) -> None:
-            """Reserve module-global imports across all lexical consumer scopes.
-
-            Raises:
-                e.ValidationError: If pending imports would bind different owners
-                    to one name; its context names this module.
-
-            """
-            if (
-                bound_name in self.destinations
-                and self.destinations[bound_name] != identity
-            ):
-                msg = f"conflicting relocated behavior import destination: {bound_name}"
-                raise e.ValidationError(
-                    msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(self.path)}
-                )
-            self.destinations[bound_name] = identity
 
     @classmethod
     def _behavior_lineage(
@@ -386,7 +249,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             The declaration reached through each enclosing class body, if any.
 
         """
-        body: Sequence[ast.stmt] = ast.parse(source).body
+        body: Sequence[ast.stmt] = (
+            FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source).body
+        )
         declaration: ast.ClassDef | None = None
         for name in qualified.split("."):
             declaration = next(
@@ -468,8 +333,8 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             parts = module.split(".")
             if utility_directory not in parts:
                 continue
-            tree = ast.parse(source)
-            exports = cls._public_export_names_from_tree(tree)
+            tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
+            exports = FlextInfraUtilitiesPythonModel.python_model_exports_tree(tree)
             for declaration in tree.body:
                 if (
                     not isinstance(declaration, ast.ClassDef)
@@ -509,34 +374,6 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                                 member.name,
                             ))
         return owners, frozenset(contextual)
-
-    @staticmethod
-    def _public_export_names_from_tree(tree: ast.Module) -> Sequence[str]:
-        """Return the explicit public ABI declared in one source tree.
-
-        Returns:
-            The names declared by the module's ``__all__``.
-
-        """
-        for statement in tree.body:
-            if isinstance(statement, ast.Assign):
-                targets = statement.targets
-                value = statement.value
-            elif isinstance(statement, ast.AnnAssign):
-                targets = (statement.target,)
-                value = statement.value
-            else:
-                continue
-            if not any(
-                isinstance(target, ast.Name) and target.id == c.Infra.DUNDER_ALL
-                for target in targets
-            ):
-                continue
-            declared = ast.literal_eval(value) if value is not None else ()
-            if isinstance(declared, c.SEQUENCE_PAIR_TYPES):
-                return tuple(str(item) for item in declared)
-            return ()
-        return ()
 
     @classmethod
     def _typing_behavior_lineage(
@@ -661,9 +498,10 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         namespace = FlextInfraUtilitiesImportLaw.import_namespace(project, path)
         if namespace is None:
             return frozenset(), frozenset()
+        body = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source).body
         imports = frozenset(
             (node.module, alias.name)
-            for node in ast.parse(source, filename=str(path)).body
+            for node in body
             if isinstance(node, ast.ImportFrom) and node.module and not node.level
             for alias in node.names
             if alias.name == c.Infra.FacadeFamily.U
@@ -671,7 +509,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         if any(
             isinstance(node, ast.Import)
             and any(alias.name == namespace[0].name for alias in node.names)
-            for node in ast.parse(source, filename=str(path)).body
+            for node in body
         ):
             imports |= {(namespace[0].name, c.Infra.FacadeFamily.U)}
         order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
@@ -755,18 +593,12 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         ] = {}
         for project_root, owner_sources in owners.items():
             modules = cls.behavior_source_modules({**production, **owner_sources})
-            with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
-                Path(source_project.root.real_path),
-                planned_sources={**production, **owner_sources},
-                project_roots=project_roots,
-                source_project=source_project,
-            ) as (_bound_project, _captured):
-                ownership = cls.behavior_utility_owners(
-                    modules,
-                    FlextInfraUtilitiesCodegenNamespace.facade_family_declared_by(
-                        c.Infra.UTILITIES_PY
-                    ).directory,
-                )
+            ownership = cls.behavior_utility_owners(
+                modules,
+                FlextInfraUtilitiesCodegenNamespace.facade_family_declared_by(
+                    c.Infra.UTILITIES_PY
+                ).directory,
+            )
             contexts.update({
                 path.resolve(): (project_root, modules, ownership)
                 for path in owner_sources
@@ -861,6 +693,51 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         )
 
     @classmethod
+    def _published_behavior_target(
+        cls,
+        request: p.Infra.SemanticBehaviorRewriteRequest,
+        target: tuple[str, str, str],
+        line: int,
+        *,
+        project: p.Infra.RopeProject,
+    ) -> tuple[str, str, str]:
+        """Name an internal owner through the package that publishes it.
+
+        An owner the consumer or a package initializer declares keeps its module,
+        and so does every target that is no utility owner's own module.
+
+        Returns:
+            The provider a consumer may import from, the receiver and the member.
+
+        Raises:
+            e.ValidationError: If the package does not publish that owner; its
+                context names the consumer module.
+
+        """
+        module, receiver, member = target
+        owner = module, receiver
+        if (
+            owner
+            not in request.ownership[0].get((module.partition(".")[0], member), ())
+            or module == cls._source_module_name(request.path)
+            or request.modules[module][1]
+        ):
+            return target
+        package = module.rpartition(".")[0]
+        published = cls._facade_declared_class(
+            request.modules, package, receiver, frozenset(), project=project
+        )
+        if published != owner:
+            msg = (
+                f"{request.path}:{line}: behavior owner {module}.{receiver} "
+                f"is not published by {package}"
+            )
+            raise e.ValidationError(
+                msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(request.path)}
+            )
+        return package, receiver, member
+
+    @classmethod
     def _equivalent_behavior_receiver(
         cls,
         binding: str,
@@ -915,7 +792,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         utility_imports = request.utility_imports
         declaration_imports = request.declaration_imports
         elected_imports = utility_imports | declaration_imports
-        tree = ast.parse(source)
+        tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
         identities = {
             (node.module, alias.name)
             for node in ast.walk(tree)
@@ -924,7 +801,6 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         }
         identities.update(elected_imports)
         model_source = cls._is_model_behavior_source(path, source_project)
-        obsolete: set[tuple[str, str]] = set()
         lineages: MutableMapping[tuple[str, str], tuple[tuple[str, str], ...]] = {
             identity: lineage
             for identity in identities
@@ -952,9 +828,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                 None,
             )
             if model_source and own_import is not None:
-                target = cls._model_behavior_target(native_project, qualified, path)
-                cls._record_obsolete_target(obsolete, own_import, target)
-                return target
+                return cls._model_behavior_target(native_project, qualified, path)
             imported = next(
                 (
                     identity
@@ -981,7 +855,6 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                 )
                 cls._require_unambiguous_lower(lower, qualified, path)
                 if lower:
-                    obsolete.add(imported)
                     return lower[0]
                 if imported in declaration_imports:
                     return None
@@ -996,79 +869,377 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                 raise e.ValidationError(
                     msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(request.path)}
                 )
-            cls._record_obsolete_target(obsolete, imported, target)
             return target
 
-        if not lineages and not (model_source and utility_imports):
+        if not (
+            lineages or (model_source and utility_imports)
+        ) or not cls._behavior_reference_resolves(tree, resolve):
             return cls._behavior_consumer_outcome(
                 request, source, (), project=native_project
             )
         return cls._rewrite_behavior_references(
-            request, tree, resolve, obsolete, project=native_project
+            request, resolve, project=native_project
         )
 
     @classmethod
     def _rewrite_behavior_references(
         cls,
         request: p.Infra.SemanticBehaviorRewriteRequest,
-        tree: ast.Module,
         resolve: Callable[[str], tuple[str, str, str] | None],
-        obsolete: set[tuple[str, str]],
         *,
         project: p.Infra.RopeProject,
     ) -> t.Infra.TransformResult:
         """Rewrite resolved receivers and clean only the resulting obsolete imports.
 
+        References are read in source order, so the first refusal is reported.
+
         Returns:
             The checked concrete source and its actual behavior migration changes.
 
+        Raises:
+            e.ValidationError: If two pending imports would bind one name; its
+                context names the module.
+
         """
-        if not cls._behavior_reference_resolves(request, tree, resolve):
-            return cls._behavior_consumer_outcome(
-                request, request.source, (), project=project
-            )
-        module_name = cls._source_module_name(request.path)
-        context = CodemodContext(full_module_name=module_name)
-        updated = MetadataWrapper(cst.parse_module(request.source)).visit(
-            cls._BehaviorReferences(
-                resolve,
-                partial(
-                    cls._equivalent_behavior_receiver,
-                    modules=request.modules,
-                    project=project,
-                ),
-                context,
-                request.path,
-            )
+        module = cls.build_string_module(
+            project,
+            request.source,
+            resource=cls.file_resource_at(project, request.path),
         )
-        if not obsolete:
+        lines = module.get_source_binding_index().lines
+        scopes = cls._behavior_import_scopes(module)
+        rewrites: MutableMapping[int, p.Infra.SourceRewrite] = {}
+        destinations: MutableMapping[str, str] = {}
+        obsolete: set[str] = set()
+        references = sorted(
+            (
+                (region, node)
+                for node in ast.walk(module.get_ast())
+                if isinstance(node, ast.Attribute)
+                for region in (lines[node],)
+                if region[0] is not None
+            ),
+            key=itemgetter(0),
+        )
+        for (start, end), node in references:
+            bound = cls._behavior_receiver(
+                request, (module, scopes), (start, node), resolve, project=project
+            )
+            if bound is None:
+                continue
+            identities, target, pending = bound
+            name = target.partition(".")[0]
+            if pending and destinations.setdefault(name, pending) != pending:
+                msg = f"conflicting relocated behavior import destination: {name}"
+                raise e.ValidationError(
+                    msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(request.path)}
+                )
+            obsolete.update(identities)
+            rewrites[start] = m.Infra.SourceRewrite(start=start, end=end, text=target)
+        if not rewrites:
             return cls._behavior_consumer_outcome(
                 request, request.source, (), project=project
             )
-        cls._remove_obsolete_behavior_imports(context, tree, obsolete)
-        updated = AddImportsVisitor(context).transform_module(updated)
-        updated = RemoveImportsVisitor(context).transform_module(updated)
+        updated = cls._apply_composition_edits(
+            project, request.path, request.source, tuple(rewrites.values())
+        )
         return cls._behavior_consumer_outcome(
             request,
-            updated.code,
+            cls._rebound_behavior_imports(
+                project, request.path, updated, destinations, obsolete
+            ),
             ("rebound relocated behavior to declared utility owners",),
             project=project,
         )
 
+    @staticmethod
+    def _behavior_import_scopes(
+        module: p.Infra.RopeSourceModule,
+    ) -> t.SequenceOf[tuple[p.Infra.RopeScope, Mapping[str, tuple[str, ...]]]]:
+        """Index the identities each scope imports by the name it binds.
+
+        Returns:
+            Every importing scope and its names; a relative import is ``""``.
+
+        """
+        index = module.get_source_binding_index()
+        scopes: MutableMapping[int, p.Infra.RopeScope] = {}
+        for layout in index.import_layouts():
+            scope = index.context_at(layout.region[0]).structural_scope
+            scopes[id(scope)] = scope
+
+        def identity(
+            layout: p.Infra.RopeSourceImportLayout, name: str, alias: str | None
+        ) -> str:
+            if layout.level:
+                return ""
+            if layout.module_name is not None:
+                return f"{layout.module_name}.{name}"
+            return name if alias else name.partition(".")[0]
+
+        return tuple(
+            (
+                scope,
+                {
+                    local: tuple(
+                        dict.fromkeys(
+                            identity(layout, name, alias)
+                            for layout in layouts
+                            for name, alias, _region in layout.aliases
+                            if local == (alias or name.partition(".")[0])
+                        )
+                    )
+                    for local, layouts in index.import_bindings(scope).items()
+                },
+            )
+            for scope in scopes.values()
+        )
+
+    @staticmethod
+    def _behavior_bound_imports(
+        module: p.Infra.RopeSourceModule,
+        scopes: t.SequenceOf[tuple[p.Infra.RopeScope, Mapping[str, tuple[str, ...]]]],
+        environment: p.Infra.RopeScope,
+        name: str,
+    ) -> tuple[str, ...]:
+        """Read every identity the lexical binding of a name may hold.
+
+        Returns:
+            The imported identities, ``""`` for any other binding, or nothing
+            when the name is unbound.
+
+        """
+        binding = environment.lookup(name)
+        if binding is None:
+            return ()
+        for scope, names in scopes:
+            if name in names and scope.lookup(name) is binding:
+                rebound = any(
+                    reference.context.access == "write"
+                    for reference in module.get_source_binding_index().name_references(
+                        name, scope
+                    )
+                ) or any(
+                    child.pyobject.get_name() == name for child in scope.get_scopes()
+                )
+                return (*names[name], *(("",) if rebound else ()))
+        return ("",)
+
+    @classmethod
+    def _behavior_receiver(
+        cls,
+        request: p.Infra.SemanticBehaviorRewriteRequest,
+        view: tuple[
+            p.Infra.RopeSourceModule,
+            t.SequenceOf[tuple[p.Infra.RopeScope, Mapping[str, tuple[str, ...]]]],
+        ],
+        reference: tuple[int, ast.Attribute],
+        resolve: Callable[[str], tuple[str, str, str] | None],
+        *,
+        project: p.Infra.RopeProject,
+    ) -> tuple[tuple[str, ...], str, str] | None:
+        """Prove one reference's owner and the name that reaches it there.
+
+        Returns:
+            The imported identities, the new expression and the identity still
+            to import, ``""`` when the receiver is bound; nothing to rebind
+            when no identity moves.
+
+        Raises:
+            e.ValidationError: If the reference has competing identities; its
+                context names the module.
+
+        """
+        start, node = reference
+        local, members = cls._reference_chain(node)
+        if not any(local in names for _scope, names in view[1]):
+            return None
+        environment = view[0].get_source_binding_index().context_at(start).environment
+        identities = cls._behavior_bound_imports(*view, environment, local)
+        targets = {
+            resolve(".".join((identity, *members))) if identity else None
+            for identity in identities
+        }
+        if targets <= {None}:
+            return None
+        if len(targets) != 1 or (target := targets.pop()) is None:
+            msg = "behavior reference has ambiguous imported identity"
+            raise e.ValidationError(
+                msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(request.path)}
+            )
+        target = cls._published_behavior_target(
+            request, target, node.lineno, project=project
+        )
+        if (
+            target[1] == c.Infra.FacadeFamily.U
+            and isinstance(node.value, ast.Name)
+            and environment.lookup(target[1]) is None
+            and environment.lookup(local) is not view[0].get_scope().lookup(local)
+        ):
+            # The import lives in a local scope: a module-level ``u`` would
+            # reach every other scope, so the package itself is the receiver.
+            target = (target[0], f"{target[0]}.{target[1]}", target[2])
+        pending = cls._behavior_pending_import(
+            request, view, environment, target, project=project
+        )
+        return identities, f"{target[1]}.{target[2]}", pending
+
+    @classmethod
+    def _behavior_pending_import(
+        cls,
+        request: p.Infra.SemanticBehaviorRewriteRequest,
+        view: tuple[
+            p.Infra.RopeSourceModule,
+            t.SequenceOf[tuple[p.Infra.RopeScope, Mapping[str, tuple[str, ...]]]],
+        ],
+        environment: p.Infra.RopeScope,
+        target: tuple[str, str, str],
+        *,
+        project: p.Infra.RopeProject,
+    ) -> str:
+        """Prove the receiver name is free or already names the target's owner.
+
+        Returns:
+            The identity still to import, ``""`` when the receiver is bound.
+
+        Raises:
+            e.ValidationError: If the receiver name means something else where
+                the reference reads it; its context names the module.
+
+        """
+        provider, receiver, _member = target
+        name = receiver.partition(".")[0]
+        identity = provider if name != receiver else f"{provider}.{receiver}"
+        own = provider == cls._source_module_name(request.path)
+        bound = cls._behavior_bound_imports(*view, environment, name)
+        declared = (
+            own
+            and environment.lookup(name) is view[0].get_scope().lookup(name)
+            and not any(
+                item.context.access == "write"
+                for item in view[0].get_source_binding_index().name_references(name)
+            )
+        )
+        if not all(
+            existing == identity
+            or (
+                cls._equivalent_behavior_receiver(
+                    existing, target, modules=request.modules, project=project
+                )
+                if existing
+                else declared
+            )
+            for existing in bound
+        ):
+            msg = f"relocated behavior receiver is shadowed: {receiver}"
+            raise e.ValidationError(
+                msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(request.path)}
+            )
+        return "" if own or bound else identity
+
+    @classmethod
+    def _rebound_behavior_imports(
+        cls,
+        project: p.Infra.RopeProject,
+        path: Path,
+        source: str,
+        destinations: Mapping[str, str],
+        obsolete: set[str],
+    ) -> str:
+        """Import the new receivers and drop obsolete imports nothing reads.
+
+        A provider the module already imports from gains the name in that
+        statement; Rope places every other import.
+
+        Returns:
+            The source whose imports match its rewritten references.
+
+        """
+        resource = cls.file_resource_at(project, path)
+        module = cls.build_string_module(project, source, resource=resource)
+        index = module.get_source_binding_index()
+        statements = {
+            layout.module_name: layout
+            for layout in index.import_layouts(scope=module.get_scope())
+            if layout.module_name and not layout.level and layout.aliases[0][0] != "*"
+        }
+        joined: MutableMapping[int, list[str]] = {}
+        missing: list[t.Infra.RopeImportInfo] = []
+        for name, identity in destinations.items():
+            provider = identity.rpartition(".")[0]
+            if provider in statements:
+                end = statements[provider].aliases[-1][2][1]
+                joined.setdefault(end, []).append(name)
+            elif provider:
+                missing.append(cls.from_import(provider, 0, ((name, None),)))
+            else:
+                missing.append(cls.normal_import(((name, None),)))
+        source = cls._apply_composition_edits(
+            project,
+            path,
+            source,
+            tuple(
+                m.Infra.SourceRewrite(start=end, end=end, text=f", {', '.join(names)}")
+                for end, names in joined.items()
+            ),
+        )
+        module = cls.build_string_module(project, source, resource=resource)
+        if missing:
+            imports = cls.module_imports_for_pymodule(project, module)
+            for statement in missing:
+                imports.add_import(statement)
+            source = imports.get_changed_source()
+            module = cls.build_string_module(project, source, resource=resource)
+        return cls._apply_composition_edits(
+            project, path, source, cls._obsolete_import_rewrites(module, obsolete)
+        )
+
+    @classmethod
+    def _obsolete_import_rewrites(
+        cls, module: p.Infra.RopeSourceModule, obsolete: set[str]
+    ) -> tuple[p.Infra.SourceRewrite, ...]:
+        """Drop the obsolete aliases that no read, annotation or export keeps.
+
+        Returns:
+            One edit per run of neighbouring aliases.
+
+        """
+        index = module.get_source_binding_index()
+        exported = index.assignment_string_sequence(c.Infra.DUNDER_ALL) or ()
+        rewrites: list[p.Infra.SourceRewrite] = []
+        for layout in index.import_layouts():
+            scope = index.context_at(layout.region[0]).structural_scope
+            dropped = {
+                position
+                for position, (name, alias, _region) in enumerate(layout.aliases)
+                if not layout.level
+                and f"{layout.module_name}.{name}" in obsolete
+                and (alias or name) not in exported
+                and not index.name_references(alias or name, scope)
+                and not len(index.quoted_annotation_references(alias or name))
+            }
+            for first in sorted(dropped):
+                if first - 1 in dropped:
+                    continue
+                last = first
+                while last + 1 in dropped:
+                    last += 1
+                rewrites.append(
+                    cls._dropped_import_aliases(module, layout, (first, last))
+                )
+        return tuple(rewrites)
+
     @classmethod
     def _behavior_reference_resolves(
         cls,
-        request: p.Infra.SemanticBehaviorRewriteRequest,
         tree: ast.Module,
         resolve: Callable[[str], tuple[str, str, str] | None],
     ) -> bool:
-        """Decide whether any imported reference moves, before the scope rewrite.
+        """Decide whether any imported reference can move, before the rewrite.
 
-        A name bound only by module-level imports has one identity at every read,
-        so the syntax tree answers for it. A name bound in any other way needs the
-        lexical scopes of the rewrite; ``symtable`` hides inlined comprehension
-        targets, so the stored names of the tree complete it. A refused reference
-        is visited too: the rewrite refuses the first one in source order.
+        A shadowed name only removes candidates, so the imports of the whole
+        module answer without scopes. A refused reference is visited too: the
+        rewrite refuses the first one in source order.
 
         Returns:
             Whether the module has a reference the rewrite must visit.
@@ -1087,33 +1258,13 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                     imports.setdefault(alias.asname or alias.name, set()).add(
                         f"{node.module}.{alias.name}"
                     )
-        top = symtable(request.source, str(request.path), "exec")
-        rebound = {
-            symbol.get_name() for symbol in top.get_symbols() if symbol.is_assigned()
-        }
-        scopes = list(top.get_children())
-        while scopes:
-            scope = scopes.pop()
-            scopes.extend(scope.get_children())
-            rebound.update(
-                symbol.get_name() for symbol in scope.get_symbols() if symbol.is_local()
-            )
-        rebound.update(
-            node.id
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load)
-        )
         try:
             return any(
-                local in rebound
-                or any(
-                    resolve(".".join((identity, *members))) is not None
-                    for identity in imports[local]
-                )
+                resolve(".".join((identity, *members))) is not None
                 for node in ast.walk(tree)
                 if isinstance(node, ast.Attribute)
                 for local, members in (cls._reference_chain(node),)
-                if local in imports
+                for identity in imports.get(local, ())
             )
         except (ValueError, e.ValidationError):
             return True
@@ -1264,7 +1415,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         """
         remaining = tuple(
             (node.module, alias.name, alias.asname or alias.name)
-            for node in ast.parse(source, filename=str(request.path)).body
+            for node in FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
+                source
+            ).body
             if isinstance(node, ast.ImportFrom) and node.module is not None
             for alias in node.names
             if (node.module, alias.name) in request.utility_imports
@@ -1349,22 +1502,6 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         return bool(references) and set(references) <= bases
 
     @staticmethod
-    def _remove_obsolete_behavior_imports(
-        context: CodemodContext,
-        tree: ast.Module,
-        obsolete: set[tuple[str, str]],
-    ) -> None:
-        """Schedule removal only for imports whose proven behavior was rebound."""
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.ImportFrom) or node.module is None:
-                continue
-            for alias in node.names:
-                if (node.module, alias.name) in obsolete:
-                    RemoveImportsVisitor.remove_unused_import(
-                        context, node.module, alias.name, alias.asname
-                    )
-
-    @staticmethod
     def _require_unambiguous_lower(
         lower: Sequence[tuple[str, str, str]],
         qualified: str,
@@ -1387,23 +1524,6 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             raise e.ValidationError(
                 msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
             )
-
-    @staticmethod
-    def _record_obsolete_target(
-        obsolete: set[tuple[str, str]],
-        imported: tuple[str, str],
-        target: tuple[str, str, str] | None,
-    ) -> None:
-        """Mark an elected import obsolete once its reference target resolves.
-
-        Args:
-            obsolete: The elected imports proven obsolete.
-            imported: The imported module/name identity.
-            target: The resolved reference target, when present.
-
-        """
-        if target is not None:
-            obsolete.add(imported)
 
     @classmethod
     def _effective_declaration_node(
