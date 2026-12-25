@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
-
 from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
 # Real refactor census work dominates this module; measured up to 2.03 s at
@@ -63,7 +61,9 @@ class TestsFlextInfraRefactorCensusPreview:
 
         tm.that(updates, none=False)
         if updates is None:
-            pytest.fail("simple-removal planning returned no source mapping")
+            FlextInfraTestRunner.nodes.fail(
+                "simple-removal planning returned no source mapping"
+            )
         updated_source = updates[module_path.resolve()]
         tm.that(updated_source, lacks="class Helper")
         tm.that(updated_source, has="def after")
@@ -131,7 +131,9 @@ class TestsFlextInfraRefactorCensusPreview:
 
         tm.that(updates, none=False)
         if updates is None:
-            pytest.fail("multiline-removal planning returned no source mapping")
+            FlextInfraTestRunner.nodes.fail(
+                "multiline-removal planning returned no source mapping"
+            )
         updated_consumer = updates[consumer_path.resolve()]
         tm.that(updated_consumer, lacks="from flext_demo.base import Shared")
         tm.that(updated_consumer, lacks="Shared,")

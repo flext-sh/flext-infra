@@ -3801,7 +3801,7 @@ class FlextInfraUtilitiesSemanticContracts(
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,
         call: ast.Call,
-        parents: Mapping[int, t.Infra.RopeAstNode],
+        parents: Mapping[int, p.Infra.RopeAstNode],
     ) -> ast.Call | None:
         while (
             isinstance(member := parents.get(id(call)), ast.Attribute)
@@ -3887,7 +3887,7 @@ class FlextInfraUtilitiesSemanticContracts(
     @staticmethod
     def _discarded_logging_emission(
         node: p.Infra.RopeAstNode,
-        parents: Mapping[int, t.Infra.RopeAstNode],
+        parents: Mapping[int, p.Infra.RopeAstNode],
         methods: Sequence[str],
         result_contract: str | None,
     ) -> bool:
@@ -3928,7 +3928,7 @@ class FlextInfraUtilitiesSemanticContracts(
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,
         node: p.Infra.RopeAstNode,
-        parents: Mapping[int, t.Infra.RopeAstNode],
+        parents: Mapping[int, p.Infra.RopeAstNode],
         methods: Sequence[str],
     ) -> None:
         member = parents[id(node)]
@@ -3973,7 +3973,7 @@ class FlextInfraUtilitiesSemanticContracts(
         module: p.Infra.RopePyModule,
         call: ast.Call | None,
         context: tuple[
-            Mapping[int, t.Infra.RopeAstNode],
+            Mapping[int, p.Infra.RopeAstNode],
             Mapping[tuple[type[ast.AST], int], ast.AST],
             Sequence[str],
             str | None,
@@ -4033,7 +4033,7 @@ class FlextInfraUtilitiesSemanticContracts(
         module: p.Infra.RopePyModule,
         target_binding: tuple[ast.Name, p.Infra.RopePyName, int],
         context: tuple[
-            Mapping[int, t.Infra.RopeAstNode],
+            Mapping[int, p.Infra.RopeAstNode],
             Mapping[tuple[type[ast.AST], int], ast.AST],
             Sequence[str],
             str | None,

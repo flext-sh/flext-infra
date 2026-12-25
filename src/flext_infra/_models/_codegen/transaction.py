@@ -17,7 +17,6 @@ from flext_infra import c, p, t
 from flext_infra._models import FlextInfraModelsBase
 from flext_infra._models._codegen import FlextInfraModelsCodegenLazyInit
 from flext_infra._models._git import FlextInfraModelsGitWorktreeState
-from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
 
 
 class FlextInfraModelsCodegenTransaction:
@@ -159,9 +158,7 @@ class FlextInfraModelsCodegenTransaction:
                 ),
             )
         )
-        snapshot: (
-            t.Port[FlextInfraProtocolsWorkspaceSnapshot.WorkspaceSnapshot] | None
-        ) = m.Field(
+        snapshot: t.Port[p.Infra.WorkspaceSnapshot] | None = m.Field(
             default=None,
             description=(
                 "Run snapshot whose authenticated reads and import edges elect "

@@ -904,3 +904,6 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             + ("assert public.marker == 'retained'\n" if compact else ""),
             cwd=root,
         )
+
+
+__all__: list[str] = ["UtilityFacadePublication"]

@@ -12,11 +12,8 @@ from typing import Annotated, ClassVar, Literal
 
 from flext_cli import m
 
-from flext_infra import c, t
+from flext_infra import c, p, t
 from flext_infra._models import FlextInfraModelsMixins
-from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
-from flext_infra._protocols._codegen import FlextInfraProtocolsCodegenLazyInit
-from flext_infra._typings import FlextInfraTypesBase
 
 
 class FlextInfraModelsCodegenLazyInit:
@@ -30,7 +27,7 @@ class FlextInfraModelsCodegenLazyInit:
             description="Native syntax contains only documentation and future imports"
         )
         members: Annotated[
-            Mapping[str, FlextInfraTypesBase.PythonMemberKind],
+            Mapping[str, t.Infra.PythonMemberKind],
             m.Field(description="Every bound top-level name, in declaration order"),
         ]
         imports: Annotated[
@@ -84,7 +81,7 @@ class FlextInfraModelsCodegenLazyInit:
         name: Annotated[str, m.Field(description="Dotted module name")]
         is_init: Annotated[bool, m.Field(description="Whether it is a package init")]
         members: Annotated[
-            t.Port[dict[str, FlextInfraTypesBase.PythonMemberKind]],
+            t.Port[dict[str, t.Infra.PythonMemberKind]],
             m.Field(description="Bound names so far, in order"),
         ]
         imports: Annotated[
@@ -112,7 +109,7 @@ class FlextInfraModelsCodegenLazyInit:
         """One run of the shared static Python model: source view and parse caches."""
 
         source_project: Annotated[
-            t.Port[FlextInfraProtocolsWorkspaceSnapshot.RopeProject],
+            t.Port[p.Infra.RopeProject],
             m.Field(description="Source view every module is read through"),
         ]
         module_files: Annotated[
@@ -124,7 +121,7 @@ class FlextInfraModelsCodegenLazyInit:
                 MutableMapping[
                     # The engine's parsed module is only this cache's identity key.
                     Hashable,
-                    FlextInfraProtocolsCodegenLazyInit.PythonModuleFacts,
+                    p.Infra.PythonModuleFacts,
                 ]
             ],
             m.Field(
@@ -132,7 +129,7 @@ class FlextInfraModelsCodegenLazyInit:
             ),
         ]
         project_notices: Annotated[
-            t.Port[dict[Path, tuple[FlextInfraTypesBase.DocumentationLanguage, str]]],
+            t.Port[dict[Path, tuple[t.Infra.DocumentationLanguage, str]]],
             m.Field(
                 description=(
                     "Documentation language and copyright notice per owning "
