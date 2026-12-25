@@ -3435,12 +3435,13 @@ no-pre-discovery snapshot (no declared export bound before its first access) are
 taken at that point, before the third-party validators load. The same budget holds
 for the first access to each facade letter and for each entry module, each in its own
 process. A letter must be the class its facade module binds to that name. Opening
-it loads the direct parts it inherits, and none of their subfolders. Only `m` may load Pydantic uncounted, `u` never loads it,
-and only `flext_tests` and a pytest plugin load pytest. Only then do the
-check owners load — their `from flext_core import c, p, r, t, u` resolves Core's
-letters, which binds names on `flext_core` — followed by the origin gate and the
-export resolution. A package whose own import binds a declared export still fails;
-the check's own Core import never counts against `flext_core`.
+it loads the direct parts it inherits, and none of their subfolders. Only `m` may
+load Pydantic uncounted, `u` never loads it, and only `flext_tests` and a pytest
+plugin load pytest. Only then do the check owners load — their
+`from flext_core import c, p, r, t, u` resolves Core's letters, which binds names on
+`flext_core` — followed by the origin gate and the export resolution. A package whose
+own import binds a declared export still fails; the check's own Core import never
+counts against `flext_core`.
 
 Fresh-import admission reports each declared probe's start and outcome without
 changing probe coverage, isolation, ordering or timeout. When native profiling is
