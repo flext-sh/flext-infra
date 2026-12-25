@@ -131,7 +131,8 @@ class TestsFlextInfraGenRespectsInvocationScope:
             " ".join(complete),
             has=(
                 'if [ "$$root" != "$(PROJECT_ROOT)" ] || '
-                f'[ "$(strip $({ci.variable}))" = "{ci.value}" ]; then scope=self; fi;'
+                f'[ "$(strip $({ci.variable}))" = "{ci.value}" ] || '
+                '[ -n "$${FLEXT_INFRA_CHECK_CONVERGE:-}" ]; then scope=self; fi;'
             ),
         )
         recipe = "\n".join(body)
