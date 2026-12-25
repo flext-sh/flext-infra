@@ -9,9 +9,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, config, m, p, t, tm
+from flext_infra import u
+from tests import FlextInfraCli, FlextInfraWorkspaceDetector, c, config, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
     TestsFlextInfraUtilitiesProjectFixture,

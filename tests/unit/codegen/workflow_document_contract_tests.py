@@ -8,10 +8,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import FlextInfraCli, config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    c,
+    config,
+    tm,
+    u,
+)
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 if TYPE_CHECKING:
@@ -22,7 +27,7 @@ class TestsFlextInfraWorkflowDocumentContract:
     """Generated workflows contain executable jobs in valid YAML documents."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_workflows_publish_the_complete_declared_surface(
         infra_git_repo: Path,
     ) -> None:

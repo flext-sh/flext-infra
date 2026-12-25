@@ -17,9 +17,7 @@ from time import monotonic
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-import flext_infra
-from flext_infra import config
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, tm, u
 
 _RUNTIME_PROBE = """
 import importlib
@@ -297,13 +295,9 @@ class TestsArtifactRuntime:
         return consumer, python, consumer_options
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "subject", ["infra", "core"]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "archive_kind", ["wheel", "sdist"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("subject", ["infra", "core"])
+    @FlextInfraTestRunner.nodes.mark.parametrize("archive_kind", ["wheel", "sdist"])
     def test_artifact_runs_with_runtime_dependencies_only(
         tmp_path: Path,
         hermetic_git_environment: Mapping[str, str],
