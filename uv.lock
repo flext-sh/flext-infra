@@ -31,7 +31,7 @@ overrides = [
     { name = "flext-cli", git = "https://github.com/flext-sh/flext-cli.git?rev=0.12.0-dev" },
     { name = "flext-core", git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev" },
     { name = "flext-tests", git = "https://github.com/flext-sh/flext-tests.git?rev=0.12.0-dev" },
-    { name = "rope", git = "https://github.com/marlon-costa-dc/rope.git?rev=94d01ea9803ab81c0322622f91a29bdd72000993" },
+    { name = "rope", git = "https://github.com/marlon-costa-dc/rope.git?rev=dc-use" },
 ]
 excludes = [
     { package = { name = "flext-cli" }, dependencies = ["flext-infra"] },
@@ -385,17 +385,17 @@ wheels = [
 
 [[package]]
 name = "filelock"
-version = "4.5.3"
+version = "4.6.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/95/a2/adc9a21c8f6de30a0851a76d169b1a46e0abf98decb4866fb23a8a742fd1/filelock-4.5.3.tar.gz", hash = "sha256:d61a1ef06e7eb38e07eff592fc365bbb57e1811fc3f916cd571518a1f2743f60", size = 770073, upload-time = "2026-12-13T04:21:31.447Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/33/44/5d37914469482422d81588e1fa7b887f4ce7766bff6cae20fa3c954f306e/filelock-4.6.1.tar.gz", hash = "sha256:b72b07931ad7e6033dd8c056d539727a97ada691de0b78cdc4c6cdc917fcc5c0", size = 771746, upload-time = "2026-12-15T00:35:53.187Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f5/f4/a6fdaf33401c9dd6de542823fa4855d0d8ec4379c4da841974cbe5264061/filelock-4.5.3-py3-none-any.whl", hash = "sha256:06886998a31a109eba424856c325ba935bc3a3d4c78e902b64a0179780f33ea9", size = 249744, upload-time = "2026-12-13T04:21:29.914Z" },
+    { url = "https://files.pythonhosted.org/packages/27/2d/cbdad25dc8ade52160e1fae87031eec54e819efe1e8d2ea59e7c48428c22/filelock-4.6.1-py3-none-any.whl", hash = "sha256:0f1ee9110f1af1516e3261b747b6b0e37329f441130399837c305e1d1344a091", size = 250431, upload-time = "2026-12-15T00:35:51.727Z" },
 ]
 
 [[package]]
 name = "flext-cli"
 version = "0.12.1"
-source = { git = "https://github.com/flext-sh/flext-cli.git?rev=0.12.0-dev#f7c6e87cb7a6b8344f934aa33a09d8f1c614717e" }
+source = { git = "https://github.com/flext-sh/flext-cli.git?rev=0.12.0-dev#45eb76ecf79d1c3f8f93d596126df7ebf7956126" }
 dependencies = [
     { name = "click" },
     { name = "defusedxml" },
@@ -418,7 +418,7 @@ dependencies = [
 [[package]]
 name = "flext-core"
 version = "0.12.13"
-source = { git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev#43f3e36c522090104afa635396f95339786fe37d" }
+source = { git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev#d147fcdfe9fc2af5c04c663e0e0946120faab302" }
 dependencies = [
     { name = "annotated-types" },
     { name = "packaging" },
@@ -432,7 +432,7 @@ dependencies = [
 
 [[package]]
 name = "flext-infra"
-version = "0.12.20"
+version = "0.12.21"
 source = { editable = "." }
 dependencies = [
     { name = "defusedxml" },
@@ -440,7 +440,6 @@ dependencies = [
     { name = "flext-core" },
     { name = "gitdb" },
     { name = "gitpython" },
-    { name = "jinja2" },
     { name = "libcst" },
     { name = "markdown" },
     { name = "packaging" },
@@ -526,7 +525,6 @@ requires-dist = [
     { name = "flext-core", git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev" },
     { name = "gitdb", specifier = ">=4.0.12" },
     { name = "gitpython", specifier = ">=3.2.1" },
-    { name = "jinja2", specifier = ">=3.1.6" },
     { name = "libcst", specifier = ">=1.9.0" },
     { name = "markdown", specifier = ">=3.11.1" },
     { name = "packaging", specifier = ">=26.3" },
@@ -538,7 +536,7 @@ requires-dist = [
     { name = "pytest-markdown-docs", specifier = ">=0.9.2" },
     { name = "pytest-testmon", specifier = ">=2.4.1,<2.5" },
     { name = "pytest-xdist" },
-    { name = "rope", git = "https://github.com/marlon-costa-dc/rope.git?rev=94d01ea9803ab81c0322622f91a29bdd72000993" },
+    { name = "rope", git = "https://github.com/marlon-costa-dc/rope.git?rev=dc-use" },
     { name = "typing-extensions", specifier = ">=4.16.0" },
 ]
 
@@ -609,7 +607,7 @@ dev = [
 [[package]]
 name = "flext-tests"
 version = "0.12.0"
-source = { git = "https://github.com/flext-sh/flext-tests.git?rev=0.12.0-dev#961a496296511fe98cef5f43906b41d6646aaddc" }
+source = { git = "https://github.com/flext-sh/flext-tests.git?rev=0.12.0-dev#f01c7a868a8ffa41695cb184f2c2b054ae48effd" }
 dependencies = [
     { name = "docker" },
     { name = "flext-cli" },
@@ -1272,11 +1270,11 @@ wheels = [
 
 [[package]]
 name = "platformdirs"
-version = "4.15.0"
+version = "4.15.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/f3/8e/b120869a9fe1c7c171c924d51c0694b81d545c0eff4167d28729454956c7/platformdirs-4.15.0.tar.gz", hash = "sha256:9eec30ef2018b9ce6c5644a64c9d87b3dbc2329dd759747bc61e5683238971c4", size = 90163, upload-time = "2026-12-14T15:33:57.406Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a2/2d/ee27732f2e2f29a14cbeaebfb5ffd4cd35e1d4336116dfc868c66b8868e6/platformdirs-4.15.1.tar.gz", hash = "sha256:37a065fca59e22cfaa8774a1782e1583323c7675f6c2561f69a015d6669f6251", size = 90190, upload-time = "2026-12-15T00:35:16.39Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f0/ac/48ca9fabb8b2c527c317c8cf5676b9e4fafac53b46608d88f7a09639003c/platformdirs-4.15.0-py3-none-any.whl", hash = "sha256:163c3011ee2daaa9d328c98cbab692058fc4e2e1a87493ce6297cb799624cfd7", size = 94926, upload-time = "2026-12-14T15:33:55.99Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/ce/807b8c140698bef8dcd0d878ac05772db37971ba7c31f735aaba62632987/platformdirs-4.15.1-py3-none-any.whl", hash = "sha256:0240841bd188c9faa801d410c660650f3996f9e88c630ac94a3e7d9649f0b630", size = 95574, upload-time = "2026-12-15T00:35:14.959Z" },
 ]
 
 [[package]]
@@ -1634,17 +1632,17 @@ global = [
 
 [[package]]
 name = "pyyaml"
-version = "6.0.4"
+version = "6.0.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/76/b8/c0b780928e2fb1c87e9e375818c6f121da2398b071012d1747be300b83f4/pyyaml-6.0.4.tar.gz", hash = "sha256:e24bf71af8a432d7808fabff134d38dfe16d3cbb41f2873bb4b1e42422de0a1a", size = 136336, upload-time = "2026-11-20T23:37:05.977Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e8/84/61687654a726c5a28b92f74c70745ee9bf769167e0222135399fe183abbe/pyyaml-6.0.5.tar.gz", hash = "sha256:0a4ff1cc504d5eb9d6b29df2b701379809d9a98a6d30c09a0ae135feb9b3b5f4", size = 139350, upload-time = "2026-12-15T00:32:42.355Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/95/22/b445c43210fe7f466fcf5a38bcbe850fd3db31b85594db22b5a43e63c482/pyyaml-6.0.4-cp313-cp313-macosx_10_15_x86_64.whl", hash = "sha256:61eef2f08e977b725f37a8d1663f5a222c6f09207ac0794030d5fca062e7c96e", size = 188392, upload-time = "2026-11-20T23:35:11.776Z" },
-    { url = "https://files.pythonhosted.org/packages/1f/c3/1536ad41fd962d3915f3f8252ecc7f91192ab15c3120ba72ff45e76b7077/pyyaml-6.0.4-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:9d4211f080920629a90c9e31c51e326fb70cfae38f18d4128b9913c23642bace", size = 179961, upload-time = "2026-11-20T23:35:12.722Z" },
-    { url = "https://files.pythonhosted.org/packages/40/fd/c5297cc6370e4ab63d0c44d2e63510cc53354f5e8e74bcff047e2a384698/pyyaml-6.0.4-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:41b4669c3a8fd5750e594dff59d3e62d40e321fec467b50449603710ed0a68f3", size = 804464, upload-time = "2026-11-20T23:35:14.066Z" },
-    { url = "https://files.pythonhosted.org/packages/0c/2e/20385f63727a6c08df1adad34a88bde90e2bcc1146d1c8588a83190d53b8/pyyaml-6.0.4-cp313-cp313-manylinux2014_s390x.manylinux_2_17_s390x.manylinux_2_28_s390x.whl", hash = "sha256:efe68ed09903cca9ab4117c2b9ea6ee8d369818808945bb5a7fa8009b5630b45", size = 875357, upload-time = "2026-11-20T23:35:15.537Z" },
-    { url = "https://files.pythonhosted.org/packages/70/f2/f280d52f22f6d9853517d02495c02fbf4c80214fae8ca498efa8605013da/pyyaml-6.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:50588147ab2c6a59b5f990a4905db80899a6c2bd197e046a6201f1e67587e794", size = 838459, upload-time = "2026-11-20T23:35:16.681Z" },
-    { url = "https://files.pythonhosted.org/packages/2a/ee/5f7142110583686e94ab4492e3724ed0869cd9fe26ba8293ec25a47ee223/pyyaml-6.0.4-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:4d1e8d6e345b4b4424a05a11e699e999e65a88f422f73636f8a0b354bf219ffa", size = 789384, upload-time = "2026-11-20T23:35:17.734Z" },
-    { url = "https://files.pythonhosted.org/packages/4f/ab/1fd22df5305561cbefb85363182a0af5e81d219e8b8b8dfd73f20eb70859/pyyaml-6.0.4-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:a56491babf0d976625807953bd192dd9de973fccb3270e77b1a795b152a26175", size = 814502, upload-time = "2026-11-20T23:35:19.171Z" },
+    { url = "https://files.pythonhosted.org/packages/1e/43/c553cdb235ab3a2f7d85e805c2df2f1cc6a39efaa992b61bd3427c57fc25/pyyaml-6.0.5-cp313-cp313-macosx_10_15_x86_64.whl", hash = "sha256:6d8c1a4960ce9ce489d7495ee344dda3234bab80c187a1d916d9516a7eb88846", size = 188921, upload-time = "2026-12-15T00:31:50.28Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/87/1a880870af3b20046734a240d26cef63c8233c4decbed3cdcc8d04314004/pyyaml-6.0.5-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:a4b16f83777eef76db37cc56ff6a00db7a9fd140e3b3eac8e3c10ba8bde7fe9b", size = 180512, upload-time = "2026-12-15T00:31:51.245Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/a1/945b4de33a198bd0321931e9ef9dc218ca67c384cc6033f11aad5ed4c9c1/pyyaml-6.0.5-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:3979ce0c178aac8e75a6b4f03df9a6fe9d1f0a69b641b820c096ac0c19d96a36", size = 805466, upload-time = "2026-12-15T00:31:52.92Z" },
+    { url = "https://files.pythonhosted.org/packages/35/3f/9e6d8e34d165e4ffc21df733a59fc57ec5c801671b912eda7a0b86b38061/pyyaml-6.0.5-cp313-cp313-manylinux2014_s390x.manylinux_2_17_s390x.manylinux_2_28_s390x.whl", hash = "sha256:d5265bc061c7156650077716201d6105c70512a80209ef1cb6b5ac937b980f2e", size = 876530, upload-time = "2026-12-15T00:31:54.248Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/02/123fb71a562339d0d384f474ebd0020cf4abb4520716ba5e68b52aa69a43/pyyaml-6.0.5-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:7ff4001d34d9ff63ad938638843db68848258d6c7f5d3590b2fd95ace847002e", size = 839453, upload-time = "2026-12-15T00:31:55.381Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/82/298dff17ba636f3dfa4f962cc6f393225bdaaf73112887f54c45f179b5f0/pyyaml-6.0.5-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:f647603562ec4d26b4a0af1d4126809e9e5ab876664d187d1fc0021fa75a9ff9", size = 790142, upload-time = "2026-12-15T00:31:56.503Z" },
+    { url = "https://files.pythonhosted.org/packages/9e/0d/aac4f4903238bd4ecfdf46d7e72adc6cadf6af4e8e57b1120d2c535f03fc/pyyaml-6.0.5-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:544e1ee9cafed6c542e73f221e9802014b979aa26a359900e3c828b8d083c27f", size = 815371, upload-time = "2026-12-15T00:31:57.566Z" },
 ]
 
 [[package]]
@@ -1736,8 +1734,8 @@ wheels = [
 
 [[package]]
 name = "rope"
-version = "1.15.2+dc.13"
-source = { git = "https://github.com/marlon-costa-dc/rope.git?rev=94d01ea9803ab81c0322622f91a29bdd72000993#94d01ea9803ab81c0322622f91a29bdd72000993" }
+version = "1.15.2+dc.14"
+source = { git = "https://github.com/marlon-costa-dc/rope.git?rev=dc-use#28ef1410f0eef74b021dd4696e2cd8713b8e74c6" }
 dependencies = [
     { name = "pytoolconfig", extra = ["global"] },
 ]

@@ -796,6 +796,7 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             return r[bool].ok(value=True)
         identity = u.Infra.git_identity(
             m.Infra.GitRepoRequest(repo_root=expected_root),
+            include_status=False,
         )
         if identity.failure:
             return r[bool].from_failure(identity)

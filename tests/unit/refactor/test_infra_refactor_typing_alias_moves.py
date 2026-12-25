@@ -677,6 +677,33 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         )
 
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_typing_alias_move_names_the_file_without_an_import_line(
+        self, tmp_path: Path
+    ) -> None:
+        """A destination with no line for the import is refused by file and line."""
+        project_root, package_root = self._build_project(tmp_path)
+        source_file = package_root / "service.py"
+        typings_file = package_root / "typings.py"
+        originals = {
+            source_file: (
+                "from collections.abc import Sequence\ntype Alias = Sequence[str]\n"
+            ),
+            typings_file: "from __future__ import annotations; LIMIT = 1\n",
+        }
+        for path, source in originals.items():
+            self._write_file(path, source)
+        with FlextInfraTestRunner.nodes.raises(ValueError) as refusal:
+            u.Infra.rewrite_manual_typing_alias_violations(
+                project_root=project_root,
+                names_by_file={source_file: {"Alias"}},
+            )
+        tm.that(
+            str(refusal.value), eq=f"{typings_file}:1: no line can hold a new import"
+        )
+        for path, source in originals.items():
+            tm.that(path.read_text(encoding="utf-8"), eq=source)
+
+    @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize("moved_first", [False, True])
     def test_typing_alias_mixed_import_rejects_repeated_bound_names(
         self,

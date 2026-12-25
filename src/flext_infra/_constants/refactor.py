@@ -334,6 +334,8 @@ class FlextInfraConstantsRefactor:
     # --- Symbol/identifier patterns ---
     IDENTIFIER_PATTERN: ClassVar[t.RegexPattern] = re.compile(r"\b[A-Za-z_]\w*\b")
     "Regex: Python identifier word boundary match."
+    MEMBER_DOT_PATTERN: ClassVar[t.RegexPattern] = re.compile(r"\s*\.\s*")
+    "Regex: the dot of a member read, which brackets may put on another line."
 
 
 __all__: list[str] = ["FlextInfraConstantsRefactor"]

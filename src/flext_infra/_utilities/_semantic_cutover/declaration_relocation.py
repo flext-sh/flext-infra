@@ -1854,17 +1854,24 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         workspace: p.Infra.RopeWorkspaceDsl,
         original: Mapping[Path, str],
         proposed: Mapping[Path, str],
+        *,
+        moves: Mapping[Path, Path] | None = None,
     ) -> None:
         """Expose the existing graph guard for a composed semantic candidate."""
-        cls._preflight_declaration_graph(workspace, original, proposed)
+        cls._preflight_declaration_graph(workspace, original, proposed, moves=moves)
 
     @staticmethod
     def _preflight_declaration_graph(
         workspace: p.Infra.RopeWorkspaceDsl,
         original: Mapping[Path, str],
         proposed: Mapping[Path, str],
+        *,
+        moves: Mapping[Path, Path] | None = None,
     ) -> None:
         """Reject new runtime cycles in the proposed immutable import graph.
+
+        A cycle of the original graph is not new when ``moves`` only gave some
+        of its modules another place.
 
         Raises:
             ValueError: If declaration-relocation.
@@ -1879,10 +1886,22 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             proposed,
         )
         try:
-            old, _ = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(before)
-            new, _ = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(after)
+            old, named = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(before)
+            new, placed = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(after)
             cycles = FlextInfraUtilitiesCodemodProject.project_import_cycles(new)
-            baseline = FlextInfraUtilitiesCodemodProject.project_import_cycles(old)
+            renamed = {
+                named[source]: placed[target]
+                for source, target in (moves or {}).items()
+                if source in named and target in placed
+            }
+            baseline = {
+                renamed.get(name, name): frozenset(
+                    renamed.get(member, member) for member in members
+                )
+                for name, members in (
+                    FlextInfraUtilitiesCodemodProject.project_import_cycles(old).items()
+                )
+            }
             introduced = {
                 name: members
                 for name, members in cycles.items()

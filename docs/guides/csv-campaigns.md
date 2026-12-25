@@ -186,14 +186,19 @@ Workspace model and acceptance (operator order 2026-10-25, tracker memory
 - `apply-renames` runs on the run's workspace snapshot
   (`u.Infra.workspace_snapshot`), which binds exactly one analysis engine project;
   the campaign opens no second project.
-- The rename runs with documentation occurrences enabled (`docs=True`), so the
-  engine itself rewrites `__all__` entries and docstring and comment occurrences.
+- The engine itself rewrites `__all__` entries and quoted annotations. Other
+  strings, docstrings and comments keep their text unless the campaign declares
+  `--python-documentation`.
   The rename planner no longer carries custom quoted-type or `__all__` rewrites.
 - Acceptance is a fresh campaign re-scan over an overlay of the candidate, supplied
   as the publication's plan validator (`SemanticPublicationOptions.plan_validator`),
   before anything is committed. The re-scan overlays the candidate bytes on both
   Python sources and the documentation and configuration files selected by
   `text_globs`.
+- `--rename-definitions` also imports the changed modules, the modules that import
+  them and the public names of their packages in a fresh process, over a temporary
+  candidate tree, before publication.
+- The CSV driver is verified again inside the publication lock.
 - `--python-documentation` remains the route for text that names a symbol already
   absent from the code, which the engine can no longer resolve.
 
@@ -222,8 +227,8 @@ ancestor. Planning authenticates physical source identity and bytes, asks Rope f
 in-memory changes, and merges only disjoint source spans. The existing semantic
 publisher owns the recoverable transaction. Its acceptance callback reopens the driver
 and performs a fresh campaign scan before commit. Driver drift or pending changes
-rejects publication and rolls back this invocation's consumer changes; an independent
-writer's driver change is preserved.
+rejects publication before any live file changes; an independent writer's driver change
+is preserved.
 
 Reports count actual published paths and pending authenticated source edit spans. A
 second unchanged invocation reports zero published paths only after a fresh scan. These

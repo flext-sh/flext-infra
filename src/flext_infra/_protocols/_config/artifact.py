@@ -319,8 +319,12 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
-        def authorization(self) -> t.NonEmptyStr:
-            """Operator decision that allows it: date and quoted words."""
+        def authorization(self) -> str:
+            """Structural member projected from the owning model.
+
+            Operator decision that allows it: ISO date and quoted words, as
+            2026-12-24: "words".
+            """
             ...
 
     @runtime_checkable
@@ -1039,11 +1043,6 @@ class FlextInfraProtocolsConfigArtifact:
         @property
         def candidate_sha(self) -> str | None:
             """Selected repository HEAD; absent without a Git candidate."""
-            ...
-
-        @property
-        def candidate_dirty(self) -> bool | None:
-            """Candidate worktree state; absent without Git ownership."""
             ...
 
         @property
