@@ -201,6 +201,108 @@ def test_live():
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_standard_cache_and_docstring_follow_the_method(tmp_path: Path) -> None:
+        """Judge a ``functools`` cache as a method and rename its own docstring."""
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nname="sample"\nversion="1.0"\n', encoding="utf-8"
+        )
+        package = tmp_path / "src" / "sample"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text(
+            'from .report import Report\n__all__ = ["Report"]\n', encoding="utf-8"
+        )
+        (package / "local.py").write_text(
+            "def cache(function):\n    return function\n\n"
+            "def registered(function):\n    return function\n",
+            encoding="utf-8",
+        )
+        report = package / "report.py"
+        report.write_text(
+            """import functools
+from functools import cache as remember, lru_cache
+
+from .local import cache
+
+try:
+    from .local import registered
+except ImportError:
+    from functools import cache as registered
+
+__all__ = ["Report", "stale"]
+
+
+@lru_cache
+def stale():
+    return 1
+
+
+class Report:
+    def unused(self):
+        return Report._orphan("a")
+
+    @staticmethod
+    @lru_cache(maxsize=8)
+    def _orphan(path):
+        return path
+
+    @staticmethod
+    @functools.cache
+    def rows(path):
+        \"\"\"Lê ``rows``, não ``rowset`` nem rows.\"\"\"
+        return Report.cells(path)
+
+    @staticmethod
+    @remember
+    def cells(path):
+        return [path]
+
+    @cache
+    def foreign(self):
+        return 1
+
+    @registered
+    def rebound(self):
+        return 1
+
+    @remember
+    def label(self):
+        "Name ``label``."; note = "``label``"
+        return note
+
+    def run(self):
+        \"\"\"Return what ``rows`` reads.\"\"\"
+        return [self.label(), *Report.rows("a")]
+
+
+print(Report().run())
+""",
+            encoding="utf-8",
+        )
+        u.Tests.initialize_git_repo(tmp_path)
+        request = m.Infra.ModCommand(
+            repository_root=tmp_path, rule_id="callback:production-usage", check=False
+        )
+        for command in (request, request.model_copy(update={"check": True})):
+            tm.ok(infra.mod(command, FlextInfraCliModProgress()))
+            result = report.read_text(encoding="utf-8")
+            for name in ("unused", "_orphan", "lru_cache", "stale"):
+                tm.that(result, lacks=name)
+            for text in (
+                "@functools.cache\n    def _rows(path):",
+                "Lê ``_rows``, não ``rowset`` nem rows.",
+                "@remember\n    def _cells(path):",
+                "return Report._cells(path)",
+                "@cache\n    def foreign(self):",
+                "@registered\n    def rebound(self):",
+                "Name ``_label``.",
+                'note = "``label``"',
+                "Return what ``rows`` reads.",
+                '[self._label(), *Report._rows("a")]',
+            ):
+                tm.that(result, has=text)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_keeps_cross_project_dispatch(tmp_path: Path) -> None:
         """Privatize the helper but preserve the service consumed by a sibling."""
         workspace = tmp_path / "workspace"
