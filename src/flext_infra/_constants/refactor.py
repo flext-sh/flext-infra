@@ -182,6 +182,19 @@ class FlextInfraConstantsRefactor:
         FACADE_BASE = "facade-base"
         MODEL_FIELDS = "model-fields"
 
+    @unique
+    class ModCallback(StrEnum):
+        """Callbacks that ``make mod`` runs by their public selector."""
+
+        PRODUCTION_USAGE = "production-usage"
+        IMPORT_NORMALIZATION = "import-normalization"
+        DOMAIN_MODULES = "domain-modules"
+        FACADE_COMPONENTS = "facade-components"
+        DUPLICATE_APPLY = "duplicate-apply"
+        CENSUS_INLINE = "census-inline"
+        ACCESSOR_RENAME = "accessor-rename"
+        CLI_RUNTIME_MIGRATION = "cli-runtime-migration"
+
     # Native native engine language of every generated utility rule.
     CODEMOD_PYTHON_LANGUAGE: ClassVar[str] = "Python"
     # Rust-regex pattern that matches no text: a generated utility whose
@@ -343,6 +356,8 @@ class FlextInfraConstantsRefactor:
     "Regex: Python identifier word boundary match."
     MEMBER_DOT_PATTERN: ClassVar[t.RegexPattern] = re.compile(r"\s*\.\s*")
     "Regex: the dot of a member read, which brackets may put on another line."
+    CONSTRUCTOR_MEMBERS: ClassVar[tuple[str, ...]] = ("__new__", "__init__")
+    "Members a call of a class runs, also when no source class declares them."
     PUBLICATION_FORMS: ClassVar[tuple[str, ...]] = (
         "an operation of the root facade, composed by its MRO",
         "a class declared in a root module",

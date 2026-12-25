@@ -13,7 +13,7 @@ from typing import Annotated, Literal, Self
 
 from flext_cli import m
 
-from flext_infra import t
+from flext_infra import c, t
 from flext_infra._models._config import FlextInfraModelsConfigContract
 
 
@@ -135,8 +135,12 @@ class FlextInfraModelsConfigRefactorCampaigns:
             ),
         ]
         kind: Literal["semantic", "callback"] = m.Field(description="Kind.")
-        phase: str | None = m.Field(default=None, description="Phase.")
-        callback: str | None = m.Field(default=None, description="Callback.")
+        phase: t.DocumentInput[c.Infra.SemanticCutoverPhase] | None = m.Field(
+            default=None, description="Phase; absent only for the whole cutover."
+        )
+        callback: t.DocumentInput[c.Infra.ModCallback] | None = m.Field(
+            default=None, description="Callback."
+        )
         max_passes: int = m.Field(
             default=1,
             ge=1,
@@ -154,41 +158,13 @@ class FlextInfraModelsConfigRefactorCampaigns:
                 ValueError: If the selector does not match its declared owner.
 
             """
-            callbacks = {
-                "production-usage",
-                "import-normalization",
-                "domain-modules",
-                "namespace-relocations",
-                "facade-components",
-                "duplicate-apply",
-                "accessor-rename",
-                "cli-runtime-migration",
-            }
-            if self.kind == "semantic":
-                phases = {
-                    "semantic:cutover": None,
-                    "semantic:external-model-owner": "external-model-owner",
-                    "semantic:test-namespace-import": "test-namespace-import",
-                    "semantic:test-assert-to-matcher": "test-assert-to-matcher",
-                    "semantic:compat-alias": "compat-alias",
-                    "semantic:contract-normalization": "contract-normalization",
-                }
-                if (
-                    self.id not in phases
-                    or self.phase != phases[self.id]
-                    or self.callback is not None
-                ):
-                    msg = (
-                        "semantic owner must declare its supported phase without "
-                        "callback"
-                    )
-                    raise ValueError(msg)
-            elif (
-                self.callback not in callbacks
-                or self.id != f"callback:{self.callback}"
-                or self.phase is not None
-            ):
-                msg = "callback owner ID must name one declared callback"
+            owner, other = (
+                (self.phase or "cutover", self.callback)
+                if self.kind == "semantic"
+                else (self.callback, self.phase)
+            )
+            if other is not None or self.id != f"{self.kind}:{owner}":
+                msg = f"mod owner {self.id} must name its one declared {self.kind}"
                 raise ValueError(msg)
             return self
 
