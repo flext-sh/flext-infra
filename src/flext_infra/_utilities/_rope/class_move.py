@@ -2411,10 +2411,10 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
 
     @staticmethod
     def _resource(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         root: Path,
         file_path: Path,
-    ) -> t.Infra.RopeFile:
+    ) -> p.Infra.RopeFile:
 
         relative_path = file_path.relative_to(root).as_posix()
         resource = rope_project.get_resource(relative_path)

@@ -33,7 +33,6 @@ if TYPE_CHECKING:
     from flext_infra.protocols import FlextInfraProtocols, p
     from flext_infra.pytest import FlextInfraFlextInfraPytest
     from flext_infra.pytest_profile import FlextInfraPytestProfile
-    from flext_infra.syntax_tree import FlextInfraSyntaxTree
     from flext_infra.test_runner import FlextInfraTestRunner
     from flext_infra.typings import FlextInfraTypes, t
     from flext_infra.utilities import FlextInfraUtilities, u
@@ -71,7 +70,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraPytestProfile": ".pytest_profile",
     "FlextInfraServiceBase": ".base",
     "FlextInfraSettings": "._settings",
-    "FlextInfraSyntaxTree": ".syntax_tree",
     "FlextInfraTestRunner": ".test_runner",
     "FlextInfraTypes": ".typings",
     "FlextInfraUtilities": ".utilities",
@@ -120,7 +118,6 @@ __all__ = (
     "FlextInfraPytestProfile",
     "FlextInfraServiceBase",
     "FlextInfraSettings",
-    "FlextInfraSyntaxTree",
     "FlextInfraTestRunner",
     "FlextInfraTypes",
     "FlextInfraUtilities",

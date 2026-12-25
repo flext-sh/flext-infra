@@ -12,8 +12,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from tests import FlextInfraTestRunner, c, tm, u
 
 # Real derivation-cache work dominates this module; measured 2.028 s at
@@ -80,7 +78,9 @@ class TestsFlextInfraDerivationCache:
             "",
             '{"url": "file:///demo", "dir_info": {"editable": true}}',
         )
-        with pytest.raises(ValueError, match="names no source directory"):
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="names no source directory"
+        ):
             u.Infra.derivation_release_identity("demo-dist", path=[str(tmp_path)])
 
     @staticmethod

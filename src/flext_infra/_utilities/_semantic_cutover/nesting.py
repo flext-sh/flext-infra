@@ -39,8 +39,8 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
     FlextInfraUtilitiesSemanticCutoverClassScope,
     FlextInfraUtilitiesSemanticCutoverEdits,
-    FlextInfraUtilitiesSemanticCutoverNestingCst,
     FlextInfraUtilitiesSemanticCutoverNestingOwner,
+    FlextInfraUtilitiesSemanticCutoverNestingRegions,
     FlextInfraUtilitiesSemanticFamilyFlatten,
     FlextInfraUtilitiesSemanticTestHelpers,
 )
@@ -49,7 +49,7 @@ from flext_infra._utilities._semantic_cutover import (
 class FlextInfraUtilitiesSemanticCutoverNesting(
     FlextInfraUtilitiesSemanticTestHelpers,
     FlextInfraUtilitiesSemanticFamilyFlatten,
-    FlextInfraUtilitiesSemanticCutoverNestingCst,
+    FlextInfraUtilitiesSemanticCutoverNestingRegions,
     FlextInfraUtilitiesSemanticCutoverNestingOwner,
     FlextInfraUtilitiesSemanticCutoverEdits,
     FlextInfraUtilitiesSemanticCutoverClassScope,
@@ -1930,7 +1930,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         cutover: p.Infra.FacadeNamespaceCutover,
         site: p.Infra.FacadeNamespaceSite,
         child: ast.ClassDef,
-        destination: t.Infra.RopePyObject,
+        destination: p.Infra.RopePyObject,
     ) -> Path:
         """Resolve one child's inherited declaration-owner destination.
 
@@ -2055,7 +2055,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
     def _collect_namespace_occurrence_rewrites(
         cls,
         cutover: p.Infra.FacadeNamespaceCutover,
-        binding: t.Infra.RopePyName,
+        binding: p.Infra.RopePyName,
         child_name: str,
         namespace_name: str,
     ) -> tuple[tuple[Path, p.Infra.SourceRewrite], ...]:

@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from tests import FlextInfraTestRunner, FlextInfraWorkspaceDetector, c, config, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
@@ -260,7 +258,9 @@ class TestsFlextInfraCodegenBeadsProjection:
         rendered_mise = u.Tests.planned_text(plan, ".mise.toml")
 
         if rendered_mise is None:
-            pytest.fail("standalone identity must produce the managed Mise manifest")
+            FlextInfraTestRunner.nodes.fail(
+                "standalone identity must produce the managed Mise manifest"
+            )
         toolchain = tm.ok(u.Infra.load_codegen_inputs(root)).spec.toolchain
         declared_tools = {
             "python",
@@ -293,7 +293,9 @@ class TestsFlextInfraCodegenBeadsProjection:
         rendered_mise = u.Tests.planned_text(plan, ".mise.toml")
 
         if rendered_mise is None:
-            pytest.fail("conform must produce the managed .mise.toml")
+            FlextInfraTestRunner.nodes.fail(
+                "conform must produce the managed .mise.toml"
+            )
         tm.fail("make" in config.Infra.codegen.toolchain.tool_versions)
         tm.that(rendered_mise, lacks="\nmake = ")
         tm.that(rendered_mise, lacks="conda")
@@ -306,7 +308,9 @@ class TestsFlextInfraCodegenBeadsProjection:
         rendered_envrc = u.Tests.planned_text(plan, ".envrc")
 
         if rendered_envrc is None:
-            pytest.fail("standalone identity must produce the managed .envrc")
+            FlextInfraTestRunner.nodes.fail(
+                "standalone identity must produce the managed .envrc"
+            )
         tm.that(rendered_envrc, lacks="AGENTS_GAS_CITY_ROOT")
         tm.that(rendered_envrc, lacks="dolt-state.json")
         tm.that(rendered_envrc, lacks="jq -er")
@@ -325,7 +329,9 @@ class TestsFlextInfraCodegenBeadsProjection:
         rendered_envrc = u.Tests.planned_text(plan, ".envrc")
 
         if rendered_envrc is None:
-            pytest.fail("standalone identity must produce the managed .envrc")
+            FlextInfraTestRunner.nodes.fail(
+                "standalone identity must produce the managed .envrc"
+            )
         frozen = rendered_envrc.index("readonly MISE_DATA_DIR mise_data_root\n")
         reader = rendered_envrc.index('\n  RUNTIME_ROOT="$(')
         local = rendered_envrc.index(
@@ -345,7 +351,9 @@ class TestsFlextInfraCodegenBeadsProjection:
         rendered_envrc = u.Tests.planned_text(plan, ".envrc")
 
         if rendered_envrc is None:
-            pytest.fail("standalone identity must produce the managed .envrc")
+            FlextInfraTestRunner.nodes.fail(
+                "standalone identity must produce the managed .envrc"
+            )
         host_rm = rendered_envrc.find('PATH_rm "${host_shims}"')
         host_add = rendered_envrc.find('PATH_add "${host_shims}"')
         mise = rendered_envrc.find('mise_environment="$(')
@@ -388,7 +396,9 @@ class TestsFlextInfraCodegenBeadsProjection:
         entry = self._planned_envrc_local_entry(root)
 
         if entry is None or entry.desired_content is None:
-            pytest.fail("custom overrides must keep .envrc.local planned")
+            FlextInfraTestRunner.nodes.fail(
+                "custom overrides must keep .envrc.local planned"
+            )
         desired = entry.desired_content.decode("utf-8")
         tm.that(desired, has="export CUSTOM_OVERRIDE=1")
         tm.that(desired, lacks="SECTION")
@@ -417,5 +427,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         entry = self._planned_envrc_local_entry(root)
 
         if entry is None:
-            pytest.fail("residue-only .envrc.local must be planned for removal")
+            FlextInfraTestRunner.nodes.fail(
+                "residue-only .envrc.local must be planned for removal"
+            )
         tm.that(entry.desired_content, none=True)
