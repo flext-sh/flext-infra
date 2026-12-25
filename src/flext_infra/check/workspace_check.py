@@ -713,7 +713,9 @@ class FlextInfraWorkspaceChecker(
         if summary != current_summary:
             publish_summary(summary)
         self._print_summary(effective_ctx.reports_dir, outcome, summary)
-        return r[p.Infra.CheckReportSummary].ok(summary)
+        return u.Infra.quality_ledger_record(self._repository_root, summary).map(
+            lambda _: summary
+        )
 
     def _run_cost_phases(
         self,
@@ -801,7 +803,10 @@ class FlextInfraWorkspaceChecker(
             with u.Infra.bounded_pool(len(targets), items=len(targets)) as pool:
                 futures = tuple(
                     pool.submit(
-                        copy_context().run, u.Infra.exact_worktree_root, target.path
+                        copy_context().run,
+                        u.Infra.exact_worktree_root,
+                        target.path,
+                        include_status=True,
                     )
                     for target in targets
                 )

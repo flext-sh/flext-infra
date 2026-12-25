@@ -21,6 +21,7 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from flext_cli import cli, u
+from rope.base.pyobjects import PyObject
 from typing_extensions import TypeForm
 
 from flext_infra import c, config, m, p, r, t
@@ -47,6 +48,7 @@ from flext_infra._utilities._rope._analysis import (
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
+    FlextInfraUtilitiesSemanticBaseAddition,
     FlextInfraUtilitiesSemanticConstantSources,
     FlextInfraUtilitiesSemanticCutoverClassScope,
     FlextInfraUtilitiesSemanticCutoverModelFields,
@@ -56,9 +58,6 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
     FlextInfraUtilitiesSemanticModelFieldContracts,
     FlextInfraUtilitiesSemanticOpaquePorts,
-)
-from flext_infra._utilities._semantic_cutover.base_addition import (
-    FlextInfraUtilitiesSemanticBaseAddition,
 )
 from flext_infra._utilities._semantic_cutover.model_envelopes import (
     FlextInfraUtilitiesSemanticModelEnvelopes,
@@ -186,6 +185,11 @@ class FlextInfraUtilitiesSemanticContracts(
                         file_path=path,
                         original_source=original,
                         updated_source=working[path],
+                        retire_file=any(
+                            edit.retire_file
+                            for edit in standard.value
+                            if edit.file_path == path
+                        ),
                         changes=tuple(
                             dict.fromkeys(changes or ("contract normalization",))
                         ),
@@ -1419,8 +1423,9 @@ class FlextInfraUtilitiesSemanticContracts(
             raise ValueError(message)
         return package_root
 
-    @staticmethod
+    @classmethod
     def _contract_scope_resources(
+        cls,
         project: p.Infra.RopeProject,
         rule: p.Infra.RopeContractRule,
         paths: Sequence[Path],
@@ -1432,6 +1437,7 @@ class FlextInfraUtilitiesSemanticContracts(
         for one package from leaking into another package with an alike source shape.
         Declared file globs then admit the repository-relative POSIX path, and a path
         matching an ignore is excluded even when it matches a file glob.
+        Declared facade families keep only the modules those families own.
 
         Returns:
             Every candidate resource for an unscoped rule, or its admitted subset.
@@ -1441,6 +1447,17 @@ class FlextInfraUtilitiesSemanticContracts(
         resources = tuple(
             project.get_resource(path.relative_to(root).as_posix()) for path in paths
         )
+        if rule.families:
+            # Family membership is a fact of the module, so it is settled before
+            # Rope infers the type of any occurrence inside it.
+            resources = tuple(
+                resource
+                for resource in resources
+                if cls._admitted_family(
+                    rule,
+                    FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource),
+                )
+            )
         if rule.scope is None:
             return resources
         targets = {(item.distribution, item.module) for item in rule.scope.targets}
@@ -3117,9 +3134,7 @@ class FlextInfraUtilitiesSemanticContracts(
                 "typing.Literal",
             )
         )
-        unknown = u.type_adapter(
-            TypeForm(t.Port[t.Infra.RopeNativeObject])
-        ).validate_python(
+        unknown = u.type_adapter(TypeForm(t.Port[PyObject])).validate_python(
             FlextInfraUtilitiesRopeRuntimeTypes.runtime_callable(
                 c.Infra.ROPE_PYOBJECTS_MODULE, "get_unknown"
             )(),
@@ -3674,7 +3689,7 @@ class FlextInfraUtilitiesSemanticContracts(
     @staticmethod
     def _admitted_family(
         rule: p.Infra.RopeContractRule,
-        module: p.Infra.RopePyModule,
+        module: p.Infra.RopeParsedModule,
     ) -> bool:
         """Elect a physical source's family from its native qualified identity.
 
@@ -3786,7 +3801,7 @@ class FlextInfraUtilitiesSemanticContracts(
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,
         call: ast.Call,
-        parents: Mapping[int, t.Infra.RopeAstNode],
+        parents: Mapping[int, p.Infra.RopeAstNode],
     ) -> ast.Call | None:
         while (
             isinstance(member := parents.get(id(call)), ast.Attribute)
@@ -3872,7 +3887,7 @@ class FlextInfraUtilitiesSemanticContracts(
     @staticmethod
     def _discarded_logging_emission(
         node: p.Infra.RopeAstNode,
-        parents: Mapping[int, t.Infra.RopeAstNode],
+        parents: Mapping[int, p.Infra.RopeAstNode],
         methods: Sequence[str],
         result_contract: str | None,
     ) -> bool:
@@ -3913,7 +3928,7 @@ class FlextInfraUtilitiesSemanticContracts(
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,
         node: p.Infra.RopeAstNode,
-        parents: Mapping[int, t.Infra.RopeAstNode],
+        parents: Mapping[int, p.Infra.RopeAstNode],
         methods: Sequence[str],
     ) -> None:
         member = parents[id(node)]
@@ -3958,7 +3973,7 @@ class FlextInfraUtilitiesSemanticContracts(
         module: p.Infra.RopePyModule,
         call: ast.Call | None,
         context: tuple[
-            Mapping[int, t.Infra.RopeAstNode],
+            Mapping[int, p.Infra.RopeAstNode],
             Mapping[tuple[type[ast.AST], int], ast.AST],
             Sequence[str],
             str | None,
@@ -4018,7 +4033,7 @@ class FlextInfraUtilitiesSemanticContracts(
         module: p.Infra.RopePyModule,
         target_binding: tuple[ast.Name, p.Infra.RopePyName, int],
         context: tuple[
-            Mapping[int, t.Infra.RopeAstNode],
+            Mapping[int, p.Infra.RopeAstNode],
             Mapping[tuple[type[ast.AST], int], ast.AST],
             Sequence[str],
             str | None,

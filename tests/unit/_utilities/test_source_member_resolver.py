@@ -9,73 +9,72 @@ from __future__ import annotations
 from contextlib import closing
 from pathlib import Path
 
-import flext_infra
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 
 class TestsFlextInfraSourceMemberResolver:
     """A bound source resolver retains its capture across member and C3 queries."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("statement", "accepted"),
         [
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "receiver.install_lazy_exports = False\n",
                 True,
                 id="unrelated-module-homonym",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "receiver.flag = False\n", True, id="module-data-member"
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "receiver.new_hook = foreign.hook\n",
                 True,
                 id="module-function-value",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "receiver.flag = False\nreceiver = foreign.Published\n",
                 True,
                 id="receiver-rebound-after-value-store",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "replacement = False\nreceiver.flag = replacement\n"
                 "replacement = foreign.Published\n",
                 True,
                 id="value-rebound-after-store",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "import lazy_provider\nreceiver = lazy_provider\n"
                 "receiver.independent_value = False\n",
                 True,
                 id="independent-member-of-lazy-package",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "receiver.Published = False\n", False, id="class-destination"
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "receiver.new_member = foreign.Published\n",
                 False,
                 id="class-value",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "receiver.child_module = False\n", False, id="module-destination"
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "receiver.flag = foreign\n", False, id="module-value"
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "receiver.opaque = False\n", False, id="unknown-destination"
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "receiver.flag = missing_value\n", False, id="unknown-value"
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "replacement = False\nreceiver.flag = replacement[0]\n",
                 False,
                 id="indexed-boolean-is-not-a-value-reference",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 (
                     "replacement = False\nindexed = replacement[0]\n"
                     "receiver.flag = indexed\n"
@@ -83,24 +82,24 @@ class TestsFlextInfraSourceMemberResolver:
                 False,
                 id="indexed-boolean-alias-is-not-a-value-reference",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "receiver.Published = False\nreceiver = 1\n",
                 False,
                 id="receiver-rebound-after-class-store",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "replacement = foreign.Published\nreceiver.flag = replacement\n"
                 "replacement = False\n",
                 False,
                 id="class-value-rebound-after-store",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "import lazy_provider\nreceiver = lazy_provider\n"
                 "receiver.LazyClass = False\n",
                 False,
                 id="lazy-class-destination",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "import dynamic_provider\nreceiver = dynamic_provider\n"
                 "receiver.unresolved = False\n",
                 False,
@@ -165,7 +164,7 @@ class TestsFlextInfraSourceMemberResolver:
                     resolver(reference).get_object() is declared.get_object(), eq=True
                 )
             else:
-                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                with FlextInfraTestRunner.nodes.raises(
                     ValueError,
                     match="Unsupported class binding mutation in mutation_owner",
                 ):
@@ -237,7 +236,7 @@ class TestsFlextInfraSourceMemberResolver:
                 is parent.get_attributes()["inherited"].get_object(),
                 eq=True,
             )
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 TypeError, match=r"selective_provider.*unknown_base"
             ):
                 resolver(
@@ -249,25 +248,19 @@ class TestsFlextInfraSourceMemberResolver:
                 )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "factory", ["TypedDict", "NamedTuple"]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize("factory", ["TypedDict", "NamedTuple"])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration",
         [
-            flext_infra.FlextInfraTestRunner.nodes.param(
-                ("", "Record(Factory)"), id="plain"
-            ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(("", "Record(Factory)"), id="plain"),
+            FlextInfraTestRunner.nodes.param(
                 (
                     "from typing import Generic, TypeVar\nT = TypeVar('T')\n",
                     "Record(Factory, Generic[T])",
                 ),
                 id="subscribed-generic",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
-                ("", "Record[T](Factory)"), id="pep695"
-            ),
+            FlextInfraTestRunner.nodes.param(("", "Record[T](Factory)"), id="pep695"),
         ],
     )
     def test_external_constructed_bases_keep_the_declaring_class(
@@ -314,7 +307,7 @@ class TestsFlextInfraSourceMemberResolver:
         )
         with (
             closing(u.Infra.init_rope_project(tmp_path)) as project,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 ValueError,
                 match=(
                     r"Unresolved declared provider base: "
@@ -391,7 +384,7 @@ class TestsFlextInfraSourceMemberResolver:
                 resolver.class_reaches((child,), (base,)),
                 eq=(frozenset({base.qualified_base}),),
             )
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match=r"Unresolved planned base: resolver_port\.Missing"
             ):
                 resolver.class_reaches((child,), (missing,))
@@ -415,7 +408,7 @@ class TestsFlextInfraSourceMemberResolver:
                     project,
                     sources=dict.fromkeys(order, (source, content)),
                 )
-                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                with FlextInfraTestRunner.nodes.raises(
                     ValueError, match="Ambiguous captured source owner:"
                 ) as failure:
                     ambiguous(child)
@@ -423,3 +416,187 @@ class TestsFlextInfraSourceMemberResolver:
                     str(failure.value),
                     eq=f"Ambiguous captured source owner: {source}",
                 )
+
+    @staticmethod
+    def test_captured_family_part_resolves_a_base_the_initializer_omits(
+        tmp_path: Path,
+    ) -> None:
+        """A lagging lazy projection never hides a declared family base."""
+        package = tmp_path / "demo"
+        models = package / "_models"
+        models.mkdir(parents=True)
+        initializer = models / c.Infra.INIT_PY
+        facade = package / "models.py"
+        texts = {
+            package / c.Infra.INIT_PY: (
+                '"""Demo package."""\n\nfrom __future__ import annotations\n'
+            ),
+            models / "other.py": (
+                '"""Other part."""\n\nfrom __future__ import annotations\n\n\n'
+                "class DemoOther:\n"
+                '    """Another model."""\n'
+            ),
+            models / "base.py": (
+                '"""Base part."""\n\nfrom __future__ import annotations\n\n\n'
+                "class DemoModelsBase:\n"
+                '    """Project model types inherited by the facade."""\n'
+            ),
+            initializer: (
+                '"""Demo models package."""\n\n'
+                "from __future__ import annotations\n\n"
+                "from types import MappingProxyType\n"
+                "from typing import TYPE_CHECKING\n\n"
+                "from flext_core import install_lazy_exports\n\n"
+                "if TYPE_CHECKING:\n"
+                "    from demo._models.base import DemoModelsBase\n"
+                "    from demo._models.other import DemoOther\n\n"
+                '__all__: tuple[str, ...] = ("DemoOther",)\n\n'
+                "install_lazy_exports(\n"
+                "    __name__,\n"
+                "    globals(),\n"
+                '    MappingProxyType({"DemoOther": ".other"}),\n'
+                "    public_exports=__all__,\n"
+                ")\n"
+            ),
+            facade: (
+                '"""Public model facade."""\n\n'
+                "from __future__ import annotations\n\n"
+                "from demo._models import DemoModelsBase\n\n\n"
+                "class DemoModels(DemoModelsBase):\n"
+                '    """Project models composed through MRO."""\n\n'
+                "    value: str\n"
+            ),
+        }
+        for path, text in texts.items():
+            path.write_text(text, encoding=c.DEFAULT_ENCODING)
+        sources = {
+            module: (path, texts[path])
+            for module, path in {
+                "demo": package / c.Infra.INIT_PY,
+                "demo._models": initializer,
+                "demo._models.base": models / "base.py",
+                "demo._models.other": models / "other.py",
+                "demo.models": facade,
+            }.items()
+        }
+        with (
+            closing(u.Infra.init_rope_project(tmp_path)) as original,
+            closing(
+                u.Infra.snapshot_project(original, dict(sources.values()))
+            ) as project,
+        ):
+            resolver = u.Infra.source_member_resolver(project, sources=sources)
+            tm.that(
+                resolver.class_defers_annotations(
+                    m.Infra.SourceClassReference(
+                        target="demo.models",
+                        attributes=("DemoModels",),
+                        qualified_base="demo.models.DemoModels",
+                    )
+                ),
+                eq=True,
+            )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("base", "deferred"), [("NamedTuple", True), ("TypedDict", False)]
+    )
+    def test_named_tuple_fields_stay_deferred(
+        tmp_path: Path, base: str, *, deferred: bool
+    ) -> None:
+        """Building a named tuple never evaluates its deferred annotations."""
+        module = tmp_path / "demo.py"
+        text = (
+            '"""Demo ports."""\n\nfrom __future__ import annotations\n\n'
+            f"from typing import {base}\n\n\n"
+            f"class DemoPorts({base}):\n"
+            '    """Ports one reduction shares."""\n\n'
+            "    value: str\n"
+        )
+        module.write_text(text, encoding=c.DEFAULT_ENCODING)
+        with (
+            closing(u.Infra.init_rope_project(tmp_path)) as original,
+            closing(u.Infra.snapshot_project(original, {module: text})) as project,
+        ):
+            resolver = u.Infra.source_member_resolver(
+                project, sources={"demo": (module, text)}
+            )
+            tm.that(
+                resolver.class_defers_annotations(
+                    m.Infra.SourceClassReference(
+                        target="demo", attributes=("DemoPorts",)
+                    )
+                ),
+                eq=deferred,
+            )
+
+    @staticmethod
+    def test_initializer_lazy_export_resolves_a_family_base(tmp_path: Path) -> None:
+        """A base the family initializer exports lazily resolves as declared."""
+        package = tmp_path / "demo"
+        models = package / "_models"
+        models.mkdir(parents=True)
+        initializer = models / c.Infra.INIT_PY
+        facade = package / "models.py"
+        texts = {
+            package / c.Infra.INIT_PY: (
+                '"""Demo package."""\n\nfrom __future__ import annotations\n'
+            ),
+            models / "base.py": (
+                '"""Base part."""\n\nfrom __future__ import annotations\n\n\n'
+                "class DemoModelsBase:\n"
+                '    """Project model types inherited by the facade."""\n'
+            ),
+            initializer: (
+                '"""Demo models package."""\n\n'
+                "from __future__ import annotations\n\n"
+                "from types import MappingProxyType\n"
+                "from typing import TYPE_CHECKING\n\n"
+                "from flext_core import install_lazy_exports\n\n"
+                "if TYPE_CHECKING:\n"
+                "    from demo._models.base import DemoModelsBase\n\n"
+                '__all__: tuple[str, ...] = ("DemoModelsBase",)\n\n'
+                "install_lazy_exports(\n"
+                "    __name__,\n"
+                "    globals(),\n"
+                '    MappingProxyType({"DemoModelsBase": ".base"}),\n'
+                "    public_exports=__all__,\n"
+                ")\n"
+            ),
+            facade: (
+                '"""Public model facade."""\n\n'
+                "from __future__ import annotations\n\n"
+                "from demo._models import DemoModelsBase\n\n\n"
+                "class DemoModels(DemoModelsBase):\n"
+                '    """Project models composed through MRO."""\n\n'
+                "    value: str\n"
+            ),
+        }
+        for path, text in texts.items():
+            path.write_text(text, encoding=c.DEFAULT_ENCODING)
+        sources = {
+            module: (path, texts[path])
+            for module, path in {
+                "demo": package / c.Infra.INIT_PY,
+                "demo._models": initializer,
+                "demo._models.base": models / "base.py",
+                "demo.models": facade,
+            }.items()
+        }
+        with (
+            closing(u.Infra.init_rope_project(tmp_path)) as original,
+            closing(
+                u.Infra.snapshot_project(original, dict(sources.values()))
+            ) as project,
+        ):
+            resolver = u.Infra.source_member_resolver(project, sources=sources)
+            tm.that(
+                resolver.class_defers_annotations(
+                    m.Infra.SourceClassReference(
+                        target="demo.models",
+                        attributes=("DemoModels",),
+                        qualified_base="demo.models.DemoModels",
+                    )
+                ),
+                eq=True,
+            )

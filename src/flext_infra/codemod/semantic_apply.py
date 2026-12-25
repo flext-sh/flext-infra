@@ -23,7 +23,7 @@ from flext_infra.codegen import FlextInfraStagedPackage
 from flext_infra.codemod import FlextInfraCodemodRename
 from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
 from flext_infra.codemod._semantic_apply import FlextInfraCodemodSemanticApplyRoots
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 from flext_infra.workspace import FlextInfraRopeWorkspace
 
 
@@ -1001,52 +1001,24 @@ class FlextInfraCodemodSemanticApply(
 
         """
         selected: list[tuple[Path, str]] = []
+        unresolved: list[str] = []
         for path in sorted(sources):
             if cls._skips_module_naming(path, root, workspace):
                 continue
-            name = path.stem
-            replacement = name.lstrip("_")
-            part = re.search(r"_parts?(?:_?\d+)?$", name)
-            if part is not None:
-                owner = name[: part.start()]
-                replacement = (
-                    cls._module_responsibility_name(workspace, path, owner)
-                    if part.group()[-1].isdigit()
-                    else owner.lstrip("_")
-                )
-            else:
-                replacement = cls._directory_owned_module_name(
-                    workspace, path, replacement
-                )
-            if replacement == name:
+            try:
+                replacement = cls._module_public_name(workspace, path)
+            except ValueError as error:
+                # Every unnamed fragment is reported by one failing run.
+                unresolved.append(str(error))
+                continue
+            if replacement == path.stem:
                 continue
             # A sibling data directory (YAML/JSON resources, no Python source)
             # owns the public basename; the private module keeps its prefix.
             data_dir = path.parent / replacement
             if data_dir.is_dir() and not any(data_dir.rglob("*.py")):
                 continue
-            # A public name of the parent package (the `config`/`settings`
-            # singletons) cannot also be a submodule: importing the submodule
-            # rebinds the parent attribute and shadows the lazy export.
-            parent_init = path.parent / c.Infra.INIT_PY
-            parent_resource = workspace.rope_project.get_file(
-                parent_init.relative_to(root).as_posix()
-            )
-            if parent_resource.exists() and replacement in (
-                u.Infra.public_export_names_source(
-                    u.Infra.require_source_module(
-                        workspace.rope_project.get_pymodule(
-                            parent_resource, force_errors=True
-                        )
-                    )
-                )
-            ):
-                if part is not None or replacement != name.lstrip("_"):
-                    msg = (
-                        f"module naming destination shadows its parent publication: "
-                        f"{path} -> {replacement}"
-                    )
-                    raise ValueError(msg)
+            if cls._keeps_private_module_name(root, path, replacement, workspace):
                 continue
             if not replacement.isidentifier() or keyword.iskeyword(replacement):
                 msg = (
@@ -1063,13 +1035,73 @@ class FlextInfraCodemodSemanticApply(
                 None,
             )
             if collision is not None:
-                msg = (
+                unresolved.append(
                     f"unresolved semantic grouping: {path} and {collision} both "
                     f"derive `{replacement}`; one responsibility per module"
                 )
-                raise ValueError(msg)
+                continue
             selected.append((path, replacement))
+        if unresolved:
+            raise ValueError("\n".join(unresolved))
         return tuple(selected)
+
+    @classmethod
+    def _module_public_name(
+        cls, workspace: p.Infra.RopeWorkspaceDsl, path: Path
+    ) -> str:
+        """Derive the public basename a module's own responsibility gives it.
+
+        Returns:
+            The basename without its privacy prefix, fragment suffix or
+            directory-owned prefix.
+
+        """
+        name = path.stem
+        part = re.search(r"(?:(?:^|_)parts?(?:_?\d+)?|_\d{2})$", name)
+        if part is None:
+            return cls._directory_owned_module_name(workspace, path, name.lstrip("_"))
+        owner = name[: part.start()]
+        if part.group()[-1].isdigit():
+            return cls._module_responsibility_name(workspace, path, owner)
+        return owner.lstrip("_")
+
+    @staticmethod
+    def _keeps_private_module_name(
+        root: Path, path: Path, replacement: str, workspace: p.Infra.RopeWorkspaceDsl
+    ) -> bool:
+        """Report whether the parent package already publishes the basename.
+
+        A public name of the parent package (the `config`/`settings`
+        singletons) cannot also be a submodule: importing the submodule
+        rebinds the parent attribute and shadows the lazy export.
+
+        Returns:
+            Whether the module keeps its private name.
+
+        Raises:
+            ValueError: If a derived name, not the module's own, is shadowed.
+
+        """
+        parent_resource = workspace.rope_project.get_file(
+            (path.parent / c.Infra.INIT_PY).relative_to(root).as_posix()
+        )
+        if not parent_resource.exists() or replacement not in (
+            u.Infra.public_export_names_source(
+                u.Infra.require_source_module(
+                    workspace.rope_project.get_pymodule(
+                        parent_resource, force_errors=True
+                    )
+                )
+            )
+        ):
+            return False
+        if replacement != path.stem.lstrip("_"):
+            msg = (
+                f"module naming destination shadows its parent publication: "
+                f"{path} -> {replacement}"
+            )
+            raise ValueError(msg)
+        return True
 
     @staticmethod
     def _directory_owned_module_name(
@@ -2140,22 +2172,20 @@ class FlextInfraCodemodSemanticApply(
             )
             for path, source in updates.items()
         )
-        return (
-            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
-                plans,
-                repository_root=u.Infra.import_project_roots(root)[0].resolve(),
-                options=m.Infra.SemanticPublicationOptions(
-                    inputs=artifact.candidate.inputs,
-                    validator=validator,
-                    projection_roots=tuple(
-                        sorted({
-                            root,
-                            *(u.Infra.project_root(path) or root for path in updates),
-                        })
-                    ),
+        return FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            plans,
+            repository_root=u.Infra.import_project_roots(root)[0].resolve(),
+            options=m.Infra.SemanticPublicationOptions(
+                inputs=artifact.candidate.inputs,
+                validator=validator,
+                projection_roots=tuple(
+                    sorted({
+                        root,
+                        *(u.Infra.project_root(path) or root for path in updates),
+                    })
                 ),
-                publish=publish,
-            )
+            ),
+            publish=publish,
         )
 
     @classmethod
@@ -2903,21 +2933,19 @@ class FlextInfraCodemodSemanticApply(
                     else config.Infra.codegen.modes.file_default,
                 )
             )
-        return (
-            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
-                plans,
-                repository_root=root,
-                options=m.Infra.SemanticPublicationOptions(
-                    projection_roots=tuple(
-                        sorted({
-                            *u.Infra.governed_project_roots(root),
-                            *(plan.project for plan in plans),
-                        })
-                    ),
-                    validator=validator,
+        return FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            plans,
+            repository_root=root,
+            options=m.Infra.SemanticPublicationOptions(
+                projection_roots=tuple(
+                    sorted({
+                        *u.Infra.governed_project_roots(root),
+                        *(plan.project for plan in plans),
+                    })
                 ),
-            ).map(lambda _: True)
-        )
+                validator=validator,
+            ),
+        ).map(lambda _: True)
 
     @staticmethod
     def _path_key(path: Path) -> tuple[bool, str]:

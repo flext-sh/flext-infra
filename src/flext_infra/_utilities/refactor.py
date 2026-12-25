@@ -53,23 +53,6 @@ class FlextInfraUtilitiesRefactor:
         return list(validated.value)
 
     @staticmethod
-    def normalize_module_path(path_value: str | Path) -> str:
-        """Normalize module path.
-
-        Returns:
-            The resulting ``str``.
-
-        """
-        path = Path(str(path_value).replace("\\", "/"))
-        parts = path.parts
-        if c.Infra.DEFAULT_SRC_DIR in parts:
-            src_index = parts.index(c.Infra.DEFAULT_SRC_DIR)
-            suffix = parts[src_index + 1 :]
-            if suffix:
-                return Path(*suffix).as_posix()
-        return path.as_posix().lstrip("./")
-
-    @staticmethod
     def write_impact_map(
         results: Sequence[p.Infra.Result],
         output_path: Path,

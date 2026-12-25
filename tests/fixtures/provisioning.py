@@ -17,11 +17,18 @@ from functools import partial
 from pathlib import Path
 from shlex import quote
 
-import pytest
-
-from flext_infra import config, infra, workspace
-from tests import c, m, p, t, tm, u
-from flext_infra.workspace import FlextInfraWorkspaceEnvironmentProvenance
+from flext_infra import FlextInfraTestRunner
+from tests import (
+    FlextInfraWorkspaceEnvironmentProvenance,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 _PROJECT_ROOT = tm.not_none(u.Infra.project_root(Path(__file__)))
 
@@ -261,9 +268,9 @@ _FLEET_PROVISION = partial(
 )
 
 
-@pytest.fixture(scope="session")
+@FlextInfraTestRunner.nodes.fixture(scope="session")
 def fleet_session_runtime(
-    tmp_path_factory: pytest.TempPathFactory,
+    tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
     run_namespace: p.Tests.TestNamespace,
     scratch_root: Path,
 ) -> Iterator[p.Tests.SessionRuntime]:
@@ -286,7 +293,7 @@ def fleet_session_runtime(
         runtime.close()
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def installed_fleet_workspace(
     fleet_session_runtime: p.Tests.SessionRuntime,
 ) -> Iterator[Path]:
@@ -303,7 +310,7 @@ def installed_fleet_workspace(
         yield root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def native_fleet_signal_hook(installed_fleet_workspace: Path) -> Path:
     """Inject SIGTERM through the generated hook on the Linux acceptance platform.
 
@@ -316,7 +323,7 @@ def native_fleet_signal_hook(installed_fleet_workspace: Path) -> Path:
 
     """
     if sys.platform != "linux":
-        pytest.fail(
+        FlextInfraTestRunner.nodes.fail(
             "Linux procfs signal injection is inapplicable; this platform "
             "requires its own configured native Make signal proof",
         )
@@ -622,7 +629,7 @@ def _ensure_provisioned(
                 _provision_infra_checkout(run_root, key)
 
 
-@pytest.fixture(scope="session")
+@FlextInfraTestRunner.nodes.fixture(scope="session")
 def hermetic_git_environment(
     session_runtime: p.Tests.SessionRuntime,
 ) -> Mapping[str, str]:
@@ -655,10 +662,10 @@ def hermetic_git_environment(
     return u.Tests.hermetic_git_environment(mirrors)
 
 
-@pytest.fixture(scope="session", params=tuple(c.Infra.MakeProfile))
+@FlextInfraTestRunner.nodes.fixture(scope="session", params=tuple(c.Infra.MakeProfile))
 def generated_make_template(
-    request: pytest.FixtureRequest,
-    tmp_path_factory: pytest.TempPathFactory,
+    request: FlextInfraTestRunner.nodes.FixtureRequest,
+    tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
 ) -> tuple[c.Infra.MakeProfile, Path]:
     """Render the real Make contract once per profile and worker session.
 
@@ -675,7 +682,7 @@ def generated_make_template(
     return profile, root
 
 
-@pytest.fixture(scope="session")
+@FlextInfraTestRunner.nodes.fixture(scope="session")
 def resolved_make_templates(
     session_runtime: p.Tests.SessionRuntime,
     hermetic_git_environment: Mapping[str, str],
@@ -715,7 +722,7 @@ def resolved_make_templates(
 _RELEASE_LANE_SETUP_RECEIPT = "release-lane-setup.json"
 
 
-@pytest.fixture(scope="session")
+@FlextInfraTestRunner.nodes.fixture(scope="session")
 def release_lane_template(
     session_runtime: p.Tests.SessionRuntime,
     hermetic_git_environment: Mapping[str, str],
@@ -781,9 +788,11 @@ def release_lane_template(
                 ),
                 encoding="utf-8",
             )
+            # The version operation regenerates the manifest, so the lane starts
+            # from the generated fixed point and the stamp is its only change.
             setup = tm.ok(
                 u.Tests.run_isolated_make(
-                    ["--no-print-directory", "setup"],
+                    ["--no-print-directory", "setup", "gen", "WHAT=pyproject"],
                     cwd=lane,
                     env={
                         **hermetic_git_environment,
@@ -803,9 +812,9 @@ def release_lane_template(
     return parent / "lane" / profile.value / c.Tests.WORKSPACE_PROJECT_NAME
 
 
-@pytest.fixture(params=_INFRA_CHECKOUT_SCENARIOS)
+@FlextInfraTestRunner.nodes.fixture(params=_INFRA_CHECKOUT_SCENARIOS)
 def provisioned_infra_checkout(
-    request: pytest.FixtureRequest,
+    request: FlextInfraTestRunner.nodes.FixtureRequest,
     session_runtime: p.Tests.SessionRuntime,
 ) -> tuple[str, Path]:
     """Return one scenario's candidate checkout, set up from committed locks.
@@ -829,9 +838,9 @@ def provisioned_infra_checkout(
     return scenario, root
 
 
-@pytest.fixture(params=c.Tests.DETECTOR_MODULE_SCENARIOS[:1])
+@FlextInfraTestRunner.nodes.fixture(params=c.Tests.DETECTOR_MODULE_SCENARIOS[:1])
 def real_detector_project(
-    request: pytest.FixtureRequest,
+    request: FlextInfraTestRunner.nodes.FixtureRequest,
     session_runtime: p.Tests.SessionRuntime,
 ) -> Iterator[Path]:
     """Lease the worker consumer with case-local declarations and environment state.
@@ -877,7 +886,7 @@ def real_detector_project(
         yield root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def installed_artifact_consumer(
     session_runtime: p.Tests.SessionRuntime,
 ) -> Iterator[Path]:
@@ -894,7 +903,7 @@ def installed_artifact_consumer(
         yield root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def duplicate_project(
     session_runtime: p.Tests.SessionRuntime,
 ) -> Iterator[Path]:
@@ -908,7 +917,7 @@ def duplicate_project(
         yield root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def deferred_capability_project(
     session_runtime: p.Tests.SessionRuntime,
     fixture_tree: p.Tests.FixtureTree,

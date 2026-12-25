@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Mapping, MutableSequence, Sequence
+from io import StringIO
 from pathlib import Path
 
 from flext_cli import u
+from rope.base.pycore import PyCore
 from typing_extensions import TypeForm
 
-from flext_infra import config, m, p, t
+from flext_infra import c, config, m, p, t
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeBase,
     FlextInfraUtilitiesRopeRuntimeTypes,
@@ -25,8 +27,8 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
 
     @staticmethod
     def definition_location(
-        binding: t.Infra.RopePyName,
-    ) -> tuple[t.Infra.RopeParsedModule | None, int | None]:
+        binding: p.Infra.RopePyName,
+    ) -> tuple[p.Infra.RopeParsedModule | None, int | None]:
         """Read native definition metadata, including annotation-only bindings.
 
         Returns:
@@ -151,7 +153,8 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         """
         line = getattr(node, "lineno", None)
         column = getattr(node, "col_offset", None)
-        lines = source.splitlines(keepends=True)
+        # Python ends a line only at a newline, never at a form feed.
+        lines = [*StringIO(source, newline="")]
         if not isinstance(line, int) or not isinstance(column, int):
             msg = "Rope AST node has no source position"
             raise TypeError(msg)
@@ -162,6 +165,177 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         prefix = encoded_prefix.decode("utf-8")
         return sum(map(len, lines[: line - 1])) + len(prefix)
 
+    @staticmethod
+    def scope_at(
+        pymodule: p.Infra.RopeParsedModule,
+        offset: int,
+        *,
+        declaration_line: int | None = None,
+    ) -> p.Infra.RopeScope:
+        """Return Rope's lexical scope for a source position.
+
+        Returns:
+            Rope's lexical scope for a source position.
+
+        Raises:
+            TypeError: If Rope module scope has no lexical offset lookup; or if Rope
+                lexical lookup returned an invalid scope; or if Rope declaration has no
+                defining scope.
+
+        """
+        scope = pymodule.get_scope()
+        lookup = getattr(scope, "get_inner_scope_for_offset", None)
+        if not callable(lookup):
+            msg = "Rope module scope has no lexical offset lookup"
+            raise TypeError(msg)
+        result = lookup(offset)
+        if not isinstance(result, p.Infra.RopeScope):
+            msg = "Rope lexical lookup returned an invalid scope"
+            raise TypeError(msg)
+        if (
+            result.get_start() == declaration_line
+            and result.get_kind() != c.Infra.RopeScopeKind.MODULE
+        ):
+            parent = getattr(result, "parent", None)
+            if not isinstance(parent, p.Infra.RopeScope):
+                msg = "Rope declaration has no defining scope"
+                raise TypeError(msg)
+            return parent
+        return result
+
+    @classmethod
+    def reading_scope(
+        cls, module: p.Infra.RopePyModule, offset: int, name: str
+    ) -> p.Infra.RopeScope | None:
+        """Name the scope a source position reads one name from.
+
+        Rope's binding index owns the lexical lookup: a method default reads
+        the class, a comprehension element or a lambda body skips it. The index
+        does not order a class body, which reads a name it binds from the
+        module until the binding statement ends.
+
+        Returns:
+            The structural scope of the read, or None when the name is a lambda
+            parameter or a comprehension target and reaches no scope.
+
+        """
+        context = module.get_source_binding_index().context_at(offset)
+        scope = context.structural_scope
+        bound = context.environment.lookup(name)
+        # An annotation Rope cannot settle names every binding it may read.
+        bindings = getattr(bound, "candidate_binders", (bound,))
+        owner: p.Infra.RopeScope | None = scope
+        while owner is not None and cls._own_names(owner).get(name) not in bindings:
+            owner = owner.parent
+        if owner is None:
+            # Only a name an expression binds for itself has a scope of its own.
+            return None if getattr(bound, "binding_scope", None) else scope
+        if owner.get_kind() == c.Infra.RopeScopeKind.CLASS and bound is not None:
+            unbound = cls._class_reads_unbound(module, owner, offset, name)
+            return module.get_scope() if unbound else owner
+        # A read that skipped the scope's own binding reaches its outer owner.
+        return owner if name in cls._own_names(scope) else scope
+
+    @staticmethod
+    def _own_names(scope: p.Infra.RopeScope) -> Mapping[str, p.Infra.RopePyName]:
+        """Read the names a scope binds, without a class's inherited members.
+
+        Returns:
+            The bindings that a read in this scope can reach.
+
+        """
+        if scope.get_kind() == c.Infra.RopeScopeKind.CLASS:
+            return scope.get_defined_names()
+        return scope.get_names()
+
+    @classmethod
+    def _class_reads_unbound(
+        cls,
+        module: p.Infra.RopePyModule,
+        scope: p.Infra.RopeScope,
+        offset: int,
+        name: str,
+    ) -> bool:
+        """Prove that a class body reads a name before it binds it.
+
+        Returns:
+            Whether no statement completed before the read may bind the name.
+            An order that cannot be proven answers False.
+
+        """
+        holder = scope.pyobject
+        if not isinstance(holder, p.Infra.RopeSourceClass):
+            return False
+        line = module.lines.get_line_number(offset)
+        body = holder.get_ast().body
+        settled = [row for row in body if (row.end_lineno or row.lineno) < line]
+        reading, *later = body[len(settled) :]
+        if later and later[0].lineno <= line:
+            return False
+        if not isinstance(reading, c.Infra.AST_DEFINITION_TYPES):
+            if not isinstance(reading, ast.Assign | ast.AnnAssign | ast.Expr):
+                return False
+            value = reading.value
+            # Targets and annotations are evaluated after the value.
+            if value is None or cls.source_offset(module.source_code, value) > offset:
+                return False
+            settled.append(ast.Expr(value))
+        return not any(name in cls._statement_names(row) for row in settled)
+
+    @classmethod
+    def _statement_names(cls, statement: ast.stmt) -> frozenset[str]:
+        """Name every binding one statement may leave in its own scope.
+
+        Returns:
+            The name of a definition and of each walrus in its header,
+            otherwise every name bound anywhere inside the statement.
+
+        """
+        if not isinstance(statement, c.Infra.AST_DEFINITION_TYPES):
+            nodes = [*ast.walk(statement)]
+        else:
+            body = set(statement.body)
+            nodes = [statement] + [
+                node.target
+                for header in ast.iter_child_nodes(statement)
+                if header not in body
+                for node in ast.walk(header)
+                if isinstance(node, ast.NamedExpr)
+            ]
+        return frozenset().union(*map(cls.node_bound_names, nodes))
+
+    @staticmethod
+    def node_bound_names(node: ast.AST) -> frozenset[str]:
+        """Name every binding one syntax node declares.
+
+        Returns:
+            The bound names, with ``*`` for a star import.
+
+        """
+        match node:
+            case ast.Import(names=aliases) | ast.ImportFrom(names=aliases):
+                names = frozenset(
+                    alias.asname or alias.name.partition(".")[0] for alias in aliases
+                )
+            case ast.Name(id=identifier, ctx=ast.Store()) | ast.arg(arg=identifier):
+                names = frozenset({identifier})
+            case (
+                ast.FunctionDef(name=identifier)
+                | ast.AsyncFunctionDef(name=identifier)
+                | ast.ClassDef(name=identifier)
+            ):
+                names = frozenset({identifier})
+            case (
+                ast.ExceptHandler(name=str() as identifier)
+                | ast.MatchAs(name=str() as identifier)
+                | ast.MatchStar(name=str() as identifier)
+                | ast.MatchMapping(rest=str() as identifier)
+            ):
+                names = frozenset({identifier})
+            case _:
+                names = frozenset()
+        return names
+
     @classmethod
     def new_project(
         cls,
@@ -171,7 +345,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         filter_lists: tuple[Sequence[str], Sequence[str]],
         fscommands: p.Infra.RopeProjectFiles | None = None,
         extension_modules: Sequence[str] | None = None,
-    ) -> t.Infra.RopeProject:
+    ) -> p.Infra.RopeProject:
         """Create one Rope project.
 
         ``extension_modules`` declares the compiled modules directly; when
@@ -184,7 +358,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         default, with FLEXT retaining publication ownership.
 
         Returns:
-            The resulting ``t.Infra.RopeProject``.
+            The resulting ``p.Infra.RopeProject``.
 
         Raises:
             TypeError: If Rope project does not satisfy its project contract.
@@ -229,7 +403,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
             The native core retained by the project.
 
         """
-        return u.type_adapter(TypeForm(t.Port[t.Infra.RopeNativeCore])).validate_python(
+        return u.type_adapter(TypeForm(t.Port[PyCore])).validate_python(
             project.get_pycore(), strict=True
         )
 
@@ -280,7 +454,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         module_name: str,
         level: int,
         names_and_aliases: Sequence[tuple[str, str | None]],
-    ) -> t.Infra.RopeFromImport:
+    ) -> p.Infra.RopeFromImport:
         """Build the native relative or absolute from-import record.
 
         Returns:
@@ -304,7 +478,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
     def normal_import(
         cls,
         names_and_aliases: Sequence[tuple[str, str | None]],
-    ) -> t.Infra.RopeNormalImport:
+    ) -> p.Infra.RopeNormalImport:
         """Build Rope's native plain ``import`` record.
 
         Returns:
@@ -352,7 +526,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
     def native_class(
         cls,
         native: p.Infra.NativeClassMetadata,
-    ) -> t.Infra.RopePyObject:
+    ) -> p.Infra.RopePyObject:
         """Wrap an observed native class without requiring a module export.
 
         Returns:
@@ -384,7 +558,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
     def native_class_primary_base(
         cls,
         native: p.Infra.NativeClassMetadata,
-    ) -> t.Infra.RopePyObject:
+    ) -> p.Infra.RopePyObject:
         """Resolve the native type descriptor, not an inherited class member.
 
         Returns:
@@ -399,26 +573,6 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
             msg = "Rope native primary base is not a class"
             raise TypeError(msg)
         return cls.native_class(base)
-
-    @classmethod
-    def parse_rope_module(cls, source: str, *, filename: str) -> t.Infra.RopeAstNode:
-        """Parse one source snapshot through Rope's canonical syntax boundary.
-
-        Returns:
-            The resulting ``t.Infra.RopeAstNode``.
-
-        Raises:
-            TypeError: If rope parser returned an invalid module node.
-
-        """
-        parsed = cls.runtime_callable("rope.base.ast", "parse")(
-            source,
-            filename=filename,
-        )
-        if not isinstance(parsed, p.Infra.RopeAstNode):
-            msg = "rope parser returned an invalid module node"
-            raise TypeError(msg)
-        return parsed
 
     @classmethod
     def snapshot_project(
@@ -512,13 +666,13 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
     @classmethod
     def runtime_find_occurrences(
         cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         offset: int,
         *,
-        resources: Sequence[t.Infra.RopeResource] | None,
+        resources: Sequence[p.Infra.RopeResource] | None,
         options: p.Infra.RopeOccurrenceOptions | None = None,
-    ) -> Sequence[t.Infra.RopeLocation]:
+    ) -> Sequence[p.Infra.RopeLocation]:
         policy = options or m.Infra.RopeOccurrenceOptions()
         finder = cls.runtime_callable("rope.contrib.findit", "find_occurrences")
         raw_locations = finder(
@@ -532,7 +686,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         if not isinstance(raw_locations, p.Infra.RopeRuntimeSequence):
             msg = "rope find_occurrences returned non-sequence locations"
             raise TypeError(msg)
-        locations: MutableSequence[t.Infra.RopeLocation] = []
+        locations: MutableSequence[p.Infra.RopeLocation] = []
         for location in raw_locations:
             if not isinstance(location, p.Infra.RopeLocation):
                 msg = "rope find_occurrences returned an invalid location"

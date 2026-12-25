@@ -8,17 +8,37 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
-from flext_infra.services import FlextInfraCliModProgress
-from tests import m, tm, u
+from tests import FlextInfraCliModProgress, FlextInfraTestRunner, infra, m, tm, u
 
 
 class TestsFlextInfraProductionUsage:
     """Prove application, negative cases and a second clean pass."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def _declare_production_usage(root: Path) -> None:
+        """Declare the callback in the workspace overlay, as this repository does."""
+        tm.ok(
+            u.Cli.yaml_dump(
+                root / "config" / "infra.yaml",
+                {
+                    "Infra": {
+                        "refactor_csv_campaigns": {
+                            "owners": [
+                                {
+                                    "id": "callback:production-usage",
+                                    "kind": "callback",
+                                    "callback": "production-usage",
+                                    "max_passes": 64,
+                                }
+                            ]
+                        }
+                    }
+                },
+            )
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_usage_converges(tmp_path: Path) -> None:
         """Retire a test-only cycle while preserving production dispatch."""
         (tmp_path / "pyproject.toml").write_text(
@@ -129,13 +149,20 @@ def test_live():
 """,
             encoding="utf-8",
         )
+        TestsFlextInfraProductionUsage._declare_production_usage(tmp_path)
         u.Tests.initialize_git_repo(tmp_path)
-        for check in (False, True):
-            request = m.Infra.ModCommand(
-                repository_root=tmp_path,
-                rule_id="callback:production-usage",
-                check=check,
-            )
+        original = service.read_bytes()
+        preview = m.Infra.ModCommand(
+            repository_root=tmp_path,
+            rule_id="callback:production-usage",
+            check=True,
+        )
+        tm.fail(
+            infra.mod(preview, FlextInfraCliModProgress()),
+            has="mod: selected callback production-usage proposes",
+        )
+        tm.that(service.read_bytes(), eq=original)
+        for request in (preview.model_copy(update={"check": False}), preview):
             tm.ok(infra.mod(request, FlextInfraCliModProgress()))
             tm.that(facade.read_text(encoding="utf-8"), lacks="retired")
             result = service.read_text(encoding="utf-8")
@@ -173,7 +200,7 @@ def test_live():
             tm.that(tests, has="Service().run()")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_keeps_cross_project_dispatch(tmp_path: Path) -> None:
         """Privatize the helper but preserve the service consumed by a sibling."""
         workspace = tmp_path / "workspace"
@@ -248,6 +275,8 @@ assert Different().homonym() == 9
             encoding="utf-8",
         )
         u.Tests.git_bootstrap(member, ("add", "tests"))
+        for root in (workspace, member):
+            TestsFlextInfraProductionUsage._declare_production_usage(root)
         for repository in (member, workspace):
             u.Tests.git_bootstrap(repository, ("add", "src"))
         for check in (False, True):

@@ -10,27 +10,32 @@ import importlib.util
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
-from flext_infra.codegen import FlextInfraCodegenLazyInit
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from flext_infra.transformers import FlextInfraTransformersSemantic
-from tests import c, m, p, r, tm, u
+from tests import (
+    FlextInfraCodegenLazyInit,
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    FlextInfraTransformersSemantic,
+    c,
+    infra,
+    m,
+    p,
+    r,
+    tm,
+    u,
+)
 from tests.unit.codemod.declaration_relocation_support import (
     TestsFlextInfraDeclarationRelocationSupport,
 )
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDeclarationRelocationGroups:
     """Exercise guarded, grouped, and composed declaration relocation cutovers."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "guard", ["TYPE_CHECKING", "Checking"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("guard", ["TYPE_CHECKING", "Checking"])
     def test_unrelated_type_checking_guard_refuses_without_mutation(
         tmp_path: Path,
         guard: str,
@@ -48,7 +53,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
         origin.write_text(sources[origin], encoding="utf-8")
         with (
             infra.rope_workspace(root) as rope,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 ValueError, match=r"unresolved/outer dependency.*Amount"
             ),
         ):
@@ -61,10 +66,8 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "refused", ["destination", "exposure"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("refused", ["destination", "exposure"])
     def test_concurrent_destination_edit_refuses_the_whole_batch(
         tmp_path: Path,
         refused: str,
@@ -86,8 +89,9 @@ class TestsFlextInfraDeclarationRelocationGroups:
         package = target.parent.parent
         blocked = target if refused == "destination" else target.parent / "__init__.py"
         if refused == "exposure":
-            blocked.write_text("", encoding="utf-8")
-            sources[blocked] = ""
+            # A stale projection the generator must replace, still importable.
+            sources[blocked] = f"{blocked.read_text(encoding='utf-8')}\n"
+            blocked.write_text(sources[blocked], encoding="utf-8")
         independent = root / "independent.py"
         independent.write_text("VALUE = 'before'\n", encoding="utf-8")
         independent_before = tm.ok(
@@ -162,8 +166,8 @@ class TestsFlextInfraDeclarationRelocationGroups:
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("accepted", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("accepted", [False, True])
     def test_public_group_cutover_is_accepted_or_recovers_on_consumer_rejection(
         tmp_path: Path,
         *,
@@ -281,7 +285,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.ok(u.Cli.process_succeeded(original.outcome))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declaration_phase_plans_without_publishing(tmp_path: Path) -> None:
         """The declaration phase plans the seeded moves and leaves sources intact."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(tmp_path)
@@ -298,10 +302,8 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "nested_local", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("nested_local", [False, True])
     def test_validator_and_computed_field_runtime_preserved(
         tmp_path: Path,
         *,
@@ -370,7 +372,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_sources_refuse_the_whole_plan(tmp_path: Path) -> None:
         """Test unsafe sources refuse the whole plan."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(tmp_path)
@@ -380,7 +382,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
         path.write_text(sources[path], encoding="utf-8")
         with (
             infra.rope_workspace(root) as rope,
-            flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=expected),
+            FlextInfraTestRunner.nodes.raises(ValueError, match=expected),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
@@ -391,7 +393,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unresolved_source_owner_is_a_finding_not_a_crash(
         tmp_path: Path,
     ) -> None:
@@ -428,11 +430,11 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_uncomposed_model_owner_preserves_findings_and_failed_publication(
         tmp_path: Path,
     ) -> None:
-        """An unresolved owner stays visible; failed candidate gates publish nothing."""
+        """An unresolved owner stays visible; a refused candidate publishes nothing."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(
             tmp_path,
             variants=frozenset({"uncomposed"}),
@@ -468,13 +470,13 @@ class TestsFlextInfraDeclarationRelocationGroups:
         tm.that(findings[0].expected_owner, has="one authored model owner")
         tm.that(findings[0].reason, has="found []")
         tm.fail(applied)
-        tm.that(applied.error, has="quality checks failed")
+        tm.that(applied.error, has="class-nesting cannot safely nest")
         for path, source in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("split", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("split", [False, True])
     def test_public_preset_dependency_moves_without_self_facade_cycle(
         tmp_path: Path,
         *,
@@ -558,8 +560,8 @@ class TestsFlextInfraDeclarationRelocationGroups:
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("competing", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("competing", [False, True])
     def test_composed_preset_identity_resolves_local_model_owner(
         tmp_path: Path,
         *,
@@ -592,7 +594,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
         facade = target.parent.parent / "models.py"
         sources[facade] = (
             f"from {target.parent.parent.name}._models.other import {other_owner}\n"
-            + sources[facade].replace(f"({owner})", f"({owner}, {other_owner})")
+            + sources[facade].replace(f"({owner})", f"({other_owner}, {owner})")
         )
         for path, source in sources.items():
             path.write_text(source, encoding="utf-8")

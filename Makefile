@@ -1,8 +1,8 @@
+# @flext-generated: full
 
-# @flext-generated: continuous
 # @flext-owner: flext-infra/config/codegen.yaml + flext-infra/src/flext_infra/templates/project/base/Makefile.j2
 # @flext-adjust: edit the owner configuration or template; never this projection
-# @flext-regenerate: make gen
+# @flext-regenerate: make check
 # flext-infra — generated project interface.
 # Managed by flext-infra codegen conform for new and existing repositories.
 # === SECTION: header (managed) ===
@@ -61,7 +61,7 @@ override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter chec
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(and $(filter check-full,$(verb)),$(filter C,$(CI))),check,$(verb)))
 override ADMISSION_VERB := $(if $(word 2,$(ADMISSION_VERBS)),,$(ADMISSION_VERBS))
 override ADMISSION_MAX_PROCESSES := 1
-override ADMISSION_PRESSURE_FILE := $(FLEXT_STATE_HOME)/ai-hub/host-pressure.json
+override ADMISSION_PRESSURE_FILE := $(FLEXT_STATE_HOME)/flext/host-pressure.json
 ifneq ($(wildcard $(ADMISSION_PRESSURE_FILE)),)
 export FLEXT_GATE_ADMISSION_PRESSURE_FILE := $(ADMISSION_PRESSURE_FILE)
 endif
@@ -142,8 +142,13 @@ VERB_CONTRACT := $(filter 1 TRUE Y YES true y yes True Yes,$(OPTIONS) $(HELP))
 ifeq ($(strip $(CI)),Y)
 override APPROVAL_CONTEXT := Y
 ifneq ($(filter $(if $(VERB_CONTRACT),,upg) _upg% _provision-upg,$(MAKECMDGOALS)),)
+# Only the Release job that stamps a version may relock in CI. That mode never
+# upgrades: it records the stamped version in the existing root UV lock, and
+# the release refuses any other lock change.
+ifneq ($(UPG_RELEASE_LOCK)/$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF),1/version/$(GITHUB_REPOSITORY)/.github/workflows/release.yml@$(GITHUB_REF))
 ifneq ($(GITHUB_EVENT_NAME)/$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF),issue_comment/infra-maintenance/$(GITHUB_REPOSITORY)/.github/workflows/ci.yml@$(GITHUB_REF))
 $(error Resolution and member propagation are forbidden in CI)
+endif
 endif
 endif
 endif
@@ -358,7 +363,7 @@ endif
 # === SECTION: verb dispatch (managed) ===
 # Source: config:make.verbs and the canonical gate vocabulary. A verb exists
 # only in the profiles it declares (make.verbs[].profiles).
-override PUBLIC_VERBS := setup upg mod check check-full gen lints tests tests-full tests-harness help build clean release-plan release-version release-tag release-build release-publish
+override PUBLIC_VERBS := setup upg mod check check-full gen lints tests tests-full tests-harness verify-attestation help build clean release-plan release-version release-tag release-build release-publish
 SCRIPT_VERBS :=
 
 CUSTOM_MAKEFILE := $(MAKEFILE_ROOT)/custom.mk
@@ -808,7 +813,6 @@ override UV_RUN = env -u VIRTUAL_ENV -u UV_PROJECT -u PROJECT_ROOT PATH="$(RUNTI
 # Native locked workspace membership owns control imports, never caller overlays.
 override PROJECT_INFRA_RUN = $(NATIVE_ENV_UNSET) "$(FLEXT_INFRA_PYTHON)"
 override PROJECT_FLEXT_INFRA := $(PROJECT_INFRA_RUN) -m flext_infra
-override UV_UPGRADE_ARGS = $(if $(strip $(UPG_PACKAGES)),$(foreach package,$(UPG_PACKAGES),--upgrade-package $(package)),--upgrade)
 
 # Setup checks native lock freshness without writing the lock. Native uv selects
 # every member's declared extras and groups, without copying dependency graphs.
@@ -855,8 +859,8 @@ endef
 VERB_DESCRIPTION_setup := Install from the frozen locks, synchronize the physical environment and configure local integrations. For editable FLEXT distributions, set FLEXT to the workspace that provides them. This option is local only.
 VERB_ARGUMENTS_setup := FLEXT
 
-VERB_DESCRIPTION_upg := Resolve declared dependency and tool updates and publish their resolution metadata and locks. Set UPG_PACKAGES to space-separated distribution names to upgrade only those packages.
-VERB_ARGUMENTS_upg := UPG_PACKAGES
+VERB_DESCRIPTION_upg := Resolve declared dependency and tool updates and publish their resolution metadata and locks.
+VERB_ARGUMENTS_upg :=
 
 VERB_DESCRIPTION_mod := Refactor declared source structure through the shared pipeline and publish the complete coherent change; RULES (rule ids) narrows the run to one concrete owner or declared text rules (ADR-028 Decision 18 item 2).
 VERB_ARGUMENTS_mod := RULES
@@ -881,6 +885,9 @@ VERB_ARGUMENTS_tests-full :=
 
 VERB_DESCRIPTION_tests-harness := Run only harness gate tests with the harness that provides their inputs. Keep the persistent Testmon selection. Set MARKER to restrict the run to one harness gate.
 VERB_ARGUMENTS_tests-harness := MARKER
+
+VERB_DESCRIPTION_verify-attestation := Prove one tree, repository and commit from signed gate receipt documents before any gate runs. Set TREE and COMMIT to the proved revision, DOCUMENTS to space-separated signed document files and optionally ALLOWED_SIGNERS; an unproven tree fails.
+VERB_ARGUMENTS_verify-attestation := TREE COMMIT DOCUMENTS ALLOWED_SIGNERS
 
 VERB_DESCRIPTION_help := Discover the declared public interface without effects.
 VERB_ARGUMENTS_help :=
@@ -919,7 +926,7 @@ help: _builtin-help
 else
 help: _builtin_require_workspace
 endif
-PROFILE_VERBS_ACTIVATED := mod check check-full gen lints tests tests-full tests-harness build release-plan release-version release-tag release-build release-publish
+PROFILE_VERBS_ACTIVATED := mod check check-full gen lints tests tests-full tests-harness verify-attestation build release-plan release-version release-tag release-build release-publish
 PROFILE_VERBS_HOOKED := $(foreach v,$(PROFILE_VERBS_ACTIVATED),$(if $(filter pre-$(v) _custom-$(v) post-$(v),$(CUSTOM_DECLARED_TARGETS)),$(v)))
 PROFILE_VERBS_DIRECT := $(filter-out $(PROFILE_VERBS_HOOKED),$(PROFILE_VERBS_ACTIVATED))
 
@@ -986,14 +993,28 @@ endif
 # operation to their physical workspace owner before resolving anything.
 ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 
-.PHONY: _upg_locked
+.PHONY: _upg_locked _upg_release_supported
+_upg_release_supported:
+	@:
 _provision-upg:
 	+@$(PROVISION_LOCKED) _upg_locked
+ifeq ($(UPG_RELEASE_LOCK),1)
+_upg_locked: _builtin_require_workspace
+	+@set -eu; \
+	test -n "$(PROVISION_LOCK_HELD)"; \
+	test -s "$(RUNTIME_ROOT)/uv.lock"; \
+	mise_bin="$(MISE)"; \
+	$(RESOLVE_DESIRED_PYTHON); \
+	$(UV) lock --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads; \
+	$(INSTALL_RUNTIME_RECIPE)
+else
 _upg_locked: _builtin_require_workspace _upg_toolchain
 	+@$(SELF_MAKE) _upg_lifecycle
+endif
 
 else
 _provision-upg: _builtin_require_workspace
+	@$(if $(filter 1,$(UPG_RELEASE_LOCK)),$(error Release relock requires the physical workspace owner),:)
 	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" upg
 endif
 
@@ -1073,7 +1094,10 @@ _builtin-help:
 #       new worktree or a merged tip needs no manual `git submodule update`.
 #       A member with tracked or untracked changes, or a detached HEAD that no
 #       ref contains, fails loud and is never touched: no work is discarded and
-#       a branch keeps its commits. No recursion; nested gitlinks belong to
+#       a branch keeps its commits. A linked lane never advances its members -
+#       their WIP is the lane's own work - and a member with an in-progress
+#       merge is kept, so the commit concluding it is never blocked by setup
+#       (flext-juqqx). No recursion; nested gitlinks belong to
 #       their own setup. Git fetches a recorded commit absent from the clone.
 #       Checkout refuses to overwrite ignored files that collide with the gitlink.
 # Free: no
@@ -1113,7 +1137,8 @@ _builtin_setup_submodules:
 	kept=""; \
 	for path in $${moved}; do \
 		member="$${root}/$${path}"; \
-		if [ -n "$${FLEXT_INVOKING_CHECKOUT:-}" ] && [ "$${member}" -ef "$${FLEXT_INVOKING_CHECKOUT}" ]; then \
+		if [ -n "$${FLEXT_INVOKING_CHECKOUT:-}" ]; then \
+			printf 'note: a member commit never moves another checkout; keeping: %s\n' "$${path}" >&2; \
 			continue; \
 		fi; \
 		if [ -f "$${root}/.git" ]; then \
@@ -1226,13 +1251,8 @@ _builtin_require_environment: _builtin_require_interpreter
 # locks record them without upgrading before the final frozen installation:
 # `make check` never changes a requirement (FLEXT ADR-030 amendment
 # 2026-12-12). The lifecycle generates no other projection.
-# A targeted UV update consumes the committed toolchain just like setup.
-# Only a full upgrade resolves new Mise versions across the workspace.
 .PHONY: _upg_toolchain _upg_lifecycle
 _upg_toolchain: _builtin_require_workspace
-ifneq ($(strip $(UPG_PACKAGES)),)
-	@test -s "$(PROJECT_ROOT)/mise.lock" || { printf 'ERROR: targeted upgrade requires mise.lock; run make upg\n' >&2; exit 2; }
-endif
 	+@set -eu; \
 	$(MISE_STAGED_TRAP) \
 	$(MISE_NETWORK_ADMISSION) \
@@ -1240,35 +1260,7 @@ endif
 		*" pre-upg "*) $(SELF_MAKE) pre-upg ;; \
 	esac; \
 	$(MISE_ACQUISITION) \
-	if $(if $(strip $(UPG_PACKAGES)),true,false); then \
-		bootstrap_stage=lock-pin; \
-	if MISE_LOCKED=1 $(MISE_ENSURE) "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" install --yes "github:jdx/mise"; then :; else \
-		printf 'ERROR: mise.lock pins no usable github:jdx/mise release for this tree; run make upg\n' >&2; \
-		exit 2; \
-	fi; \
-	mise_pin="$$(MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" tool "github:jdx/mise" --active)"; \
-	if [ -z "$$mise_pin" ]; then \
-		printf 'ERROR: mise.lock pins no active github:jdx/mise release for this tree; run make upg\n' >&2; \
-		exit 2; \
-	fi; \
-	mise_reader="$$(MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" which mise)"; \
-	if [ "$${OS:-}" = Windows_NT ]; then mise_reader="$$(cygpath --unix "$$mise_reader")"; fi; \
-	bootstrap_stage=release-verification; \
-	case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \
-		"$$mise_pin "*) : ;; \
-		*) printf 'setup: installed Mise %s does not report the locked %s; re-provisioning the pinned release\n' "$$mise_reader" "$$mise_pin"; \
-			MISE_LOCKED=1 $(MISE_INSTALL_WRITE) "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" install --force --yes "github:jdx/mise"; \
-			mise_reader="$$(MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" which mise)"; \
-			if [ "$${OS:-}" = Windows_NT ]; then mise_reader="$$(cygpath --unix "$$mise_reader")"; fi; \
-			case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \
-				"$$mise_pin "*) : ;; \
-				*) printf 'ERROR: installed Mise %s still does not report the locked %s after the locked reinstall\n' "$$mise_reader" "$$mise_pin" >&2; exit 2 ;; \
-			esac ;; \
-	esac; \
-	bootstrap_stage=reader-trust; \
-	$(MISE_WRITE) "$$mise_reader" trust "$(PROJECT_ROOT)/.mise.toml"; \
-	else \
-		MISE_LOCKFILE=0 $(MISE_ENSURE) "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" install --yes "github:jdx/mise"; \
+	MISE_LOCKFILE=0 $(MISE_ENSURE) "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" install --yes "github:jdx/mise"; \
 	mise_reader="$$(MISE_LOCKFILE=0 "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" which mise)"; \
 	if [ "$${OS:-}" = Windows_NT ]; then mise_reader="$$(cygpath --unix "$$mise_reader")"; fi; \
 	case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \
@@ -1276,8 +1268,8 @@ endif
 		*) printf 'ERROR: the resolved Mise reader %s does not report the declared 2026.12.1; run make upg\n' "$$mise_reader" >&2; exit 2 ;; \
 	esac; \
 	$(MISE_WRITE) "$$mise_reader" trust "$(PROJECT_ROOT)/.mise.toml"; \
-		$(call MISE_LOCK_CONVERGE,$$mise_reader,"$(PROJECT_ROOT)") \
-		set -f; \
+	$(call MISE_LOCK_CONVERGE,$$mise_reader,"$(PROJECT_ROOT)") \
+	set -f; \
 	$(GOVERNED_CHECKOUTS); \
 	resolved=.; \
 	for checkout in $$checkouts; do \
@@ -1305,7 +1297,6 @@ endif
 		fi; \
 	done; \
 	set +f; \
-	fi; \
 	uv_lock="$(RUNTIME_ROOT)/uv.lock"; \
 	$(call TOML_LOCK_PREFLIGHT,$$mise_reader,"$$uv_lock") \
 	$(MISE_INSTALL) \
@@ -1349,10 +1340,10 @@ _upg_lifecycle: _builtin_setup_submodules
 	for checkout in $$checkouts; do \
 		case "$$checkout" in .) continue ;; esac; \
 		[ ! -f "$$root/$$checkout/pyproject.toml" ] || \
-			$(UV) lock $(UV_UPGRADE_ARGS) --project "$$root/$$checkout" --python "$$desired_python" --no-python-downloads; \
+			$(UV) lock --upgrade --project "$$root/$$checkout" --python "$$desired_python" --no-python-downloads; \
 	done; \
 	set +f; \
-	$(UV) lock $(UV_UPGRADE_ARGS) --project "$(PROJECT_ROOT)" --python "$$desired_python" --no-python-downloads; \
+	$(UV) lock --upgrade --project "$(PROJECT_ROOT)" --python "$$desired_python" --no-python-downloads; \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(PROJECT_FLEXT_INFRA) deps upg-bounds --repository-root "$(RUNTIME_ROOT)"; \
 	$(MISE_NETWORK_ADMISSION) \
 	mise_bin="$(MISE)"; \
@@ -1466,7 +1457,7 @@ _builtin_fix_all: _builtin_require_environment
 _builtin_clean_generated: _builtin_require_interpreter
 	@$(PROJECT_FLEXT_INFRA) maintenance clean --repository-root "$(PROJECT_ROOT)" $(if $(filter 1,$(strip $(CHECK))),--check,--apply)
 
-# Heavy verbs (check, check-full, tests, tests-full, tests-harness, mod)
+# Heavy verbs (check, check-full, tests without TESTS, tests-full, tests-harness, mod)
 # admit themselves into the per-host FIFO queue and arm their wall-time budget only once
 # admitted (FLEXT ADR-032, config Infra.gate_admission): queue time never
 # counts against a budget. GEN_PROFILE=1 / MOD_PROFILE=1 capture cProfile.
@@ -1521,6 +1512,22 @@ _builtin-tests: _builtin_tests_all
 _builtin-tests-full: _builtin_tests_full_all
 _builtin-tests-harness: _builtin_tests_harness_all
 _builtin-clean: _builtin_clean_generated
+_builtin-verify-attestation: _builtin_verify_attestation_all
+
+# Signed gate receipts prove one tree before any gate runs: TREE and COMMIT
+# name the proved revision, DOCUMENTS lists the signed receipt files and
+# ALLOWED_SIGNERS overrides the native Git setting. An unproven tree fails.
+_builtin_verify_attestation_all: _builtin_require_environment
+	@$(if $(value TREE),,$(error TREE names the tree to prove))
+	@$(if $(value COMMIT),,$(error COMMIT names the commit to prove))
+	@$(if $(value DOCUMENTS),,$(error DOCUMENTS lists the signed receipt documents))
+	@set --; for document in $(DOCUMENTS); do set -- "$$@" --documents "$$document"; done; \
+	$(PROJECT_FLEXT_INFRA) workspace verify-attestation \
+		--repository-root "$(PROJECT_ROOT)" \
+		--tree "$(TREE)" \
+		--commit "$(COMMIT)" \
+		"$$@" \
+		$(if $(ALLOWED_SIGNERS),--allowed-signers "$(ALLOWED_SIGNERS)")
 _builtin-mod: _builtin_mod_apply
 # The repository's release capability elects these product operations.
 # Operator values cross the shell boundary as environment data.

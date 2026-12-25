@@ -565,21 +565,32 @@ class FlextInfraGates:
                 project_dir=project_dir,
                 verdict=not errors,
                 outcome=outcome,
-                issues=tuple(
-                    m.Infra.Issue(
-                        file=str(project_dir),
-                        line=1,
-                        column=1,
-                        code=self.gate_id,
-                        message=error,
-                        severity=c.Infra.GateSeverity.ERROR.value,
-                    )
-                    for error in errors
-                ),
+                issues=self._project_error_issues(project_dir, errors),
                 raw_output="\n".join(errors),
                 started=started,
             ),
             ctx,
+        )
+
+    def _project_error_issues(
+        self, project_dir: Path, errors: Sequence[str]
+    ) -> tuple[m.Infra.Issue, ...]:
+        """Address each project-level failure to the project itself.
+
+        Returns:
+            One blocking issue for each error.
+
+        """
+        return tuple(
+            m.Infra.Issue(
+                file=str(project_dir),
+                line=1,
+                column=1,
+                code=self.gate_id,
+                message=error,
+                severity=c.Infra.GateSeverity.ERROR.value,
+            )
+            for error in errors
         )
 
     def _build_validation_report_result(
@@ -591,6 +602,9 @@ class FlextInfraGates:
         started: float,
     ) -> p.Infra.GateExecution:
         """Grade a validator report: a broken run apart from found violations.
+
+        The report summary joins the raw output, so the warnings it carries stay
+        in the receipt without failing the gate.
 
         Returns:
             The gate execution carrying the report's violations, or the
@@ -604,7 +618,17 @@ class FlextInfraGates:
             else list(report.violations)
             or ([] if report.passed else [f"{self.gate_id} failed"])
         )
-        return self._build_project_error_gate_result(project_dir, errors, ctx, started)
+        summary = "" if report is None else report.summary
+        return self._build_gate_execution(
+            m.Infra.GateExecutionParams(
+                project_dir=project_dir,
+                verdict=not errors,
+                issues=self._project_error_issues(project_dir, errors),
+                raw_output="\n".join(filter(None, (*errors, summary))),
+                started=started,
+            ),
+            ctx,
+        )
 
     def _build_single_issue_result(
         self,

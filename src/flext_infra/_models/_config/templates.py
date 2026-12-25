@@ -37,7 +37,7 @@ class FlextInfraModelsConfigTemplates:
             t.NonEmptyStr | None,
             m.Field(
                 description=(
-                    "Declared generation token replaced by the topology-owned "
+                    "Declared generation token replaced by the repository's own "
                     "environment path, relative to the opened workspace folder"
                 ),
             ),
@@ -598,17 +598,6 @@ class FlextInfraModelsConfigTemplates:
                 msg = f"managed artifact path must be repository-relative: {self.path}"
                 raise ValueError(msg)
             return self
-
-    class GitignoreRenderContext(FlextInfraModelsConfigContract.ConfigContract):
-        """Profile-filtered input consumed by the Git ignore template."""
-
-        gitignore_sections: Annotated[
-            tuple[
-                (FlextInfraModelsConfigScaffold.ScaffoldGitignoreSectionSpec),
-                ...,
-            ],
-            m.Field(min_length=1, description="Applicable Git ignore sections"),
-        ]
 
     class GitignoreRenderSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Typed, profile-filtered input for the generated Git ignore file."""

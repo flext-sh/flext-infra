@@ -61,9 +61,6 @@ if TYPE_CHECKING:
     )
     from flext_infra._models.refactor import FlextInfraModelsRefactor
     from flext_infra._models.refactor_migration import FlextInfraModelsRefactorMigration
-    from flext_infra._models.refactor_namespace_enforcer import (
-        FlextInfraModelsNamespaceEnforcer,
-    )
     from flext_infra._models.release import FlextInfraModelsRelease
     from flext_infra._models.rope import FlextInfraModelsRope
     from flext_infra._models.rope_move import FlextInfraModelsRopeMove
@@ -107,7 +104,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraModelsMiseToolchainBase": ".mise_toolchain_base",
     "FlextInfraModelsMiseToolchainRepair": ".mise_toolchain_repair",
     "FlextInfraModelsMixins": ".mixins",
-    "FlextInfraModelsNamespaceEnforcer": ".refactor_namespace_enforcer",
     "FlextInfraModelsProjectArtifacts": ".project_artifacts",
     "FlextInfraModelsProjectGitignore": ".project_gitignore",
     "FlextInfraModelsPromoted": ".promoted",
@@ -155,7 +151,6 @@ __all__ = (
     "FlextInfraModelsMiseToolchainBase",
     "FlextInfraModelsMiseToolchainRepair",
     "FlextInfraModelsMixins",
-    "FlextInfraModelsNamespaceEnforcer",
     "FlextInfraModelsProjectArtifacts",
     "FlextInfraModelsProjectGitignore",
     "FlextInfraModelsPromoted",

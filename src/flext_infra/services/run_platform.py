@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from flext_infra import c, u
+from flext_infra.services import FlextInfraRunService
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -114,6 +115,16 @@ class FlextInfraRunPlatform:
                 u.debug(f"Cannot inspect effective limits: {exc}")
         u.warning(f"Running without verified kernel resource limits on {sys.platform}")
         return []
+
+    @classmethod
+    def execute(cls, command: list[str]) -> int:
+        """Run one foreground command inside the scope of this platform.
+
+        Returns:
+            The command status.
+
+        """
+        return FlextInfraRunService(scope=cls.scope).execute(command)
 
 
 __all__: list[str] = ["FlextInfraRunPlatform"]

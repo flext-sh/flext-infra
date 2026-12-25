@@ -10,13 +10,20 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
-from flext_infra.codemod import FlextInfraCodemodDuplicateApply
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseDuplicateApply
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraCodemodDuplicateApply,
+    FlextInfraCodemodLoopPhaseDuplicateApply,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _CORE_CONSTANT = "SHARED_LIMIT = 42\n"
 _SIDE_CONSTANT = "SHARED_LIMIT = 42\n"
@@ -26,7 +33,7 @@ class TestsFlextInfraCodemodDuplicateApply:
     """Cure identity-proven duplicates; plan every structural clone."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_cure_models_preserve_native_definition_identity(
         tmp_path: Path,
     ) -> None:
@@ -94,18 +101,21 @@ class TestsFlextInfraCodemodDuplicateApply:
         )
 
     @staticmethod
-    def _workspace(duplicate_project: Path) -> tuple[Path, Path]:
-        """One governed fixture workspace with a provisioned interpreter.
+    def _workspace(tmp_path: Path) -> tuple[Path, Path]:
+        """One governed checkout with its own interpreter and edit tools.
 
-        The installed session owner provisions one physical worker environment.
-        Each exclusive case restores source and report state at the same path,
-        so editable imports resolve this case without cloning or running setup.
+        The cure reads and publishes sources only, so no case needs the locks,
+        gates or build of a fully provisioned consumer.
 
         Returns:
             The repository root and its source package.
 
         """
-        return duplicate_project, duplicate_project / "src" / "flext_demo"
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-demo", package_name="flext_demo"
+        )
+        u.Tests.provision_checkout(root)
+        return root, package
 
     @staticmethod
     def _objects(
@@ -151,13 +161,13 @@ class TestsFlextInfraCodemodDuplicateApply:
             "value_identical": value_identical,
         })
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_trivial_group_keeps_owner_and_rewires_consumers(
         self,
-        duplicate_project: Path,
+        tmp_path: Path,
     ) -> None:
         """The consumer-carrying definition wins and every copy disappears."""
-        root, package = self._workspace(duplicate_project)
+        root, package = self._workspace(tmp_path)
         core = package / "core.py"
         side = package / "side.py"
         core.write_text(
@@ -242,10 +252,10 @@ class TestsFlextInfraCodemodDuplicateApply:
             source = (package / f"{name}.py").read_text(encoding=c.DEFAULT_ENCODING)
             tm.that(source, has="from flext_demo.side import SHARED_LIMIT")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_phase_cures_once_then_converges(self, duplicate_project: Path) -> None:
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_phase_cures_once_then_converges(self, tmp_path: Path) -> None:
         """The mod-loop callback changes sources once and reports the fixed point."""
-        root, package = self._workspace(duplicate_project)
+        root, package = self._workspace(tmp_path)
         core = package / "core.py"
         side = package / "side.py"
         core.write_text(
@@ -268,36 +278,35 @@ class TestsFlextInfraCodemodDuplicateApply:
         tm.that(core.read_text(encoding=c.DEFAULT_ENCODING), has=_CORE_CONSTANT)
         tm.that(side.read_text(encoding=c.DEFAULT_ENCODING), lacks=_SIDE_CONSTANT)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_phase_failure_names_the_unresolved_group(
         self,
-        duplicate_project: Path,
+        tmp_path: Path,
     ) -> None:
         """A refused group fails the phase naming the object and every copy."""
-        root, package = self._workspace(duplicate_project)
+        root, package = self._workspace(tmp_path)
         first = package / "first.py"
         second = package / "second.py"
-        first.write_text(
-            self._module("First module") + "LIMIT = 42\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        second.write_text(
-            self._module("Second module") + "LIMIT = 99\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
+        for path, base in ((first, 1), (second, 2)):
+            path.write_text(
+                self._module("Module context trap")
+                + f"LIMIT = BASE\n\nBASE = {base}\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
         with infra.rope_workspace(root) as rope:
             outcome = FlextInfraCodemodLoopPhaseDuplicateApply.apply(root, rope)
-        tm.fail(outcome, has="LIMIT: definitions are not value-identical")
+        tm.fail(outcome, has="LIMIT: ")
+        tm.fail(outcome, has="free name")
         tm.fail(outcome, has=f"{first}:")
         tm.fail(outcome, has=f"{second}:")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_different_homonyms_are_planned_never_written(
         self,
-        duplicate_project: Path,
+        tmp_path: Path,
     ) -> None:
         """Two same-name objects with different values are homonyms, not duplicates."""
-        root, package = self._workspace(duplicate_project)
+        root, package = self._workspace(tmp_path)
         first = package / "first.py"
         second = package / "second.py"
         first.write_text(
@@ -334,13 +343,13 @@ class TestsFlextInfraCodemodDuplicateApply:
             eq=before,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_byte_identical_body_with_free_name_is_planned_only(
         self,
-        duplicate_project: Path,
+        tmp_path: Path,
     ) -> None:
         """Equal text reading a per-module global is never auto-unified."""
-        root, package = self._workspace(duplicate_project)
+        root, package = self._workspace(tmp_path)
         first = package / "left.py"
         second = package / "right.py"
         body = self._module("Module context trap") + "LIMIT = BASE\n"
@@ -374,17 +383,17 @@ class TestsFlextInfraCodemodDuplicateApply:
             eq=before,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "public_name", ("SHARED_LIMIT", "PUBLIC_LIMIT"), ids=("direct", "alias")
     )
     def test_published_identical_definition_is_planned_without_writes(
         self,
-        duplicate_project: Path,
+        tmp_path: Path,
         public_name: str,
     ) -> None:
         """An identical definition reexported by a package requires a manual plan."""
-        root, package = self._workspace(duplicate_project)
+        root, package = self._workspace(tmp_path)
         published = package / "published"
         published.mkdir()
         first, second = published / "first.py", published / "second.py"
@@ -403,6 +412,7 @@ class TestsFlextInfraCodemodDuplicateApply:
         )
         before = {path: path.read_bytes() for path in (first, second, initializer)}
         probe = (
+            f"import sys\nsys.path.insert(0, {str(package.parent)!r})\n"
             f"from flext_demo.published import {public_name}\nprint({public_name})\n"
         )
         tm.that(u.Tests.run_lazy_init_probe(probe, runtime_root=root), eq=["42"])
@@ -425,21 +435,21 @@ class TestsFlextInfraCodemodDuplicateApply:
         tm.that({path: path.read_bytes() for path in before}, eq=before)
         tm.that(u.Tests.run_lazy_init_probe(probe, runtime_root=root), eq=["42"])
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "source",
         [
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "def str(value):\n"
                 "    return value + 'custom'\n\n"
                 "LIMIT = str('value')\n",
                 id="shadowed-constructor",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "LIMIT = str.upper('value')\n",
                 id="attribute-call",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "LIMIT = 42\nLIMIT = 99\n",
                 id="rebound-module-definition",
             ),
@@ -447,11 +457,11 @@ class TestsFlextInfraCodemodDuplicateApply:
     )
     def test_unprovable_cure_owner_never_cures(
         self,
-        duplicate_project: Path,
+        tmp_path: Path,
         source: str,
     ) -> None:
         """Equal text without one provable cure owner plans but never writes."""
-        root, package = self._workspace(duplicate_project)
+        root, package = self._workspace(tmp_path)
         first, second = package / "left.py", package / "right.py"
         for path in (first, second):
             path.write_text(self._module("Binding trap") + source, encoding="utf-8")
@@ -470,13 +480,13 @@ class TestsFlextInfraCodemodDuplicateApply:
         tm.that(outcome.plans, length=1)
         tm.that((first.read_bytes(), second.read_bytes()), eq=before)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_structural_clone_is_planned_without_writes(
         self,
-        duplicate_project: Path,
+        tmp_path: Path,
     ) -> None:
         """A semantic jscpd clone becomes a plan; the sources never change."""
-        root, package = self._workspace(duplicate_project)
+        root, package = self._workspace(tmp_path)
         owner = package / "holder.py"
         clone = package / "mirror.py"
         owner_block = "def handle(seed):\n    total = seed + 1\n    return total * 2\n"
@@ -521,17 +531,17 @@ class TestsFlextInfraCodemodDuplicateApply:
             eq=before,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_census_routes_the_cure_to_the_mod_phase(
         self,
-        duplicate_project: Path,
+        tmp_path: Path,
     ) -> None:
         """``refactor census --rules duplicate --apply`` reports and never cures.
 
         The duplicate cure belongs to the ``make mod`` phase; the census only
         inventories the group and names that cure.
         """
-        root, package = self._workspace(duplicate_project)
+        root, package = self._workspace(tmp_path)
         core = package / "core.py"
         side = package / "side.py"
         core.write_text(

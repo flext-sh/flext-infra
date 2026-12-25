@@ -12,18 +12,14 @@ from contextlib import ExitStack, contextmanager
 from functools import partial
 from pathlib import Path
 
-from flext_infra import (
-    c,
-    deps as dependency_services,
-    m,
-    p,
-    r,
-    settings,
-    u,
-    workspace as workspace_services,
-)
+from flext_infra import c, m, p, r, settings, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from flext_infra.codegen._conform import FlextInfraCodegenConformEditor
+from flext_infra.deps import FlextInfraPyprojectModernizer
+from flext_infra.workspace import (
+    FlextInfraRopeWorkspace,
+    FlextInfraWorkspaceEnvironmentContracts,
+)
 
 
 class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
@@ -299,7 +295,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
 
         """
         if contract.pyproject or contract.tooling:
-            return dependency_services.FlextInfraPyprojectModernizer(
+            return FlextInfraPyprojectModernizer(
                 repository_root=target.root,
                 skip_check=True,
                 managed_artifacts=managed_artifacts.resolution,
@@ -589,7 +585,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             )
         with (
             self._source_view(root, declared_files=declared_files) as source_project,
-            workspace_services.FlextInfraRopeWorkspace.open_workspace(
+            FlextInfraRopeWorkspace.open_workspace(
                 root,
                 rope_repository_root=Path(source_project.root.real_path),
                 source_project=source_project,
@@ -637,12 +633,15 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             # The workspace plan already read this snapshot: when every
             # declared initializer carries exactly its planned bytes, the
             # projection is that plan and planning it again reads nothing new.
+            # A pending source effect changes the published interfaces, so the
+            # remembered plan is stale there.
             planned = {plan.path: plan for plan in remembered}
             if all(
                 (owner := planned.get(plan.path)) is not None
                 and owner.desired_content == plan.desired_content
-                for plan in declared_files
                 if plan.path.name == c.Infra.INIT_PY
+                else not u.Infra.codegen_file_requires_effect(plan)
+                for plan in declared_files
             ):
                 return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(
                     tuple(
@@ -866,7 +865,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             The modernizer's tooling context or its original failure.
 
         """
-        modernizer = dependency_services.FlextInfraPyprojectModernizer(
+        modernizer = FlextInfraPyprojectModernizer(
             repository_root=request.path.parent,
             skip_check=True,
             managed_artifacts=managed_resolution,
@@ -1198,7 +1197,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             return r[p.Infra.ToolingRuntimeContext].fail(
                 f"scaffold control has no declared project: {root}"
             )
-        return dependency_services.FlextInfraPyprojectModernizer(
+        return FlextInfraPyprojectModernizer(
             repository_root=root,
             skip_check=True,
             managed_artifacts=managed.resolution,
@@ -1579,7 +1578,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         plan = self.file_plan(
             target.root,
             destination,
-            rendered.value.rendered,
+            u.Infra.stamp_governed(codegen, destination, rendered.value.rendered),
             mode=managed[0].mode,
         )
         if plan.failure:
@@ -2265,9 +2264,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         root = request.root
         relative = request.relative
         path = root / relative
-        normalized = (
-            workspace_services.FlextInfraWorkspaceEnvironmentContracts.envrc_local_normalized
-        )(
+        normalized = (FlextInfraWorkspaceEnvironmentContracts.envrc_local_normalized)(
             request.current,
         )
         if normalized and normalized == request.current:
@@ -2291,6 +2288,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                         desired_mode=None,
                         owner=request.governed.owner,
                         policy=request.governed.policy,
+                        tracking=request.governed.tracking,
                     ),
                     True,
                 ),

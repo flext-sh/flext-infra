@@ -10,7 +10,7 @@ from collections.abc import Callable
 from importlib import import_module
 from typing import TypeIs, get_protocol_members
 
-from flext_infra import c, p, t
+from flext_infra import c, p
 
 
 class FlextInfraUtilitiesRopeRuntimeBase:
@@ -84,26 +84,6 @@ class FlextInfraUtilitiesRopeRuntimeBase:
                 f"expected a native Rope class: {label} (found {type(value).__name__})"
             )
             raise TypeError(msg)
-        return value
-
-    @classmethod
-    def maybe_class_object(
-        cls,
-        value: p.AttributeProbe,
-    ) -> p.Infra.RopeClassObject | None:
-        """Admit native classes, yielding ``None`` for unresolved ancestors.
-
-        Library and external bases may stay outside Rope's resolution; family
-        ancestry checks must skip them instead of failing the whole analysis.
-
-        Returns:
-            The original native class by reference, or ``None``.
-
-        """
-        if not isinstance(
-            value, cls.runtime_type(c.Infra.ROPE_PYOBJECTS_MODULE, "AbstractClass")
-        ) or not isinstance(value, p.Infra.RopeClassObject):
-            return None
         return value
 
     @classmethod
@@ -199,7 +179,7 @@ class FlextInfraUtilitiesRopeRuntimeBase:
     @classmethod
     def import_organizer(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
     ) -> p.Infra.RopeImportOrganizer:
         organizer_factory = cls.runtime_callable(
             c.Infra.ROPE_IMPORTUTILS_MODULE,

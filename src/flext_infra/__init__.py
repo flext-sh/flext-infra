@@ -14,6 +14,7 @@ from flext_core.lazy import install_lazy_exports
 if TYPE_CHECKING:
     from flext_cli import d, e, h, r, x
 
+    from flext_infra.__main__ import FlextInfraMain
     from flext_infra._config import FlextInfraConfig, config
     from flext_infra._settings import FlextInfraSettings, settings
     from flext_infra.api import FlextInfra, infra
@@ -32,7 +33,6 @@ if TYPE_CHECKING:
     from flext_infra.protocols import FlextInfraProtocols, p
     from flext_infra.pytest import FlextInfraFlextInfraPytest
     from flext_infra.pytest_profile import FlextInfraPytestProfile
-    from flext_infra.syntax_tree import FlextInfraSyntaxTree
     from flext_infra.test_runner import FlextInfraTestRunner
     from flext_infra.typings import FlextInfraTypes, t
     from flext_infra.utilities import FlextInfraUtilities, u
@@ -62,6 +62,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraFlextInfraPreview": ".preview",
     "FlextInfraFlextInfraPytest": ".pytest",
     "FlextInfraGitService": ".git",
+    "FlextInfraMain": ".__main__",
     "FlextInfraModels": ".models",
     "FlextInfraProjectSelectionServiceBase": ".base_selection",
     "FlextInfraPromoted": ".promoted",
@@ -69,7 +70,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraPytestProfile": ".pytest_profile",
     "FlextInfraServiceBase": ".base",
     "FlextInfraSettings": "._settings",
-    "FlextInfraSyntaxTree": ".syntax_tree",
     "FlextInfraTestRunner": ".test_runner",
     "FlextInfraTypes": ".typings",
     "FlextInfraUtilities": ".utilities",
@@ -110,6 +110,7 @@ __all__ = (
     "FlextInfraFlextInfraPreview",
     "FlextInfraFlextInfraPytest",
     "FlextInfraGitService",
+    "FlextInfraMain",
     "FlextInfraModels",
     "FlextInfraProjectSelectionServiceBase",
     "FlextInfraPromoted",
@@ -117,7 +118,6 @@ __all__ = (
     "FlextInfraPytestProfile",
     "FlextInfraServiceBase",
     "FlextInfraSettings",
-    "FlextInfraSyntaxTree",
     "FlextInfraTestRunner",
     "FlextInfraTypes",
     "FlextInfraUtilities",

@@ -62,6 +62,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
                     path[0],
                     owner,
                     imports[path[0]],
+                    target=target,
                     local=target == local_module,
                 ),
             )
@@ -147,9 +148,12 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
 
     @staticmethod
     def _family_admission(
-        root: str, owner: str, provider: str, *, local: bool
+        root: str, owner: str, provider: str, *, target: str, local: bool
     ) -> t.Infra.RopeMatchFilter:
         """Bind a family route once for native lexical admission.
+
+        An ``owner`` already imported from ``target`` is the routed binding
+        itself, not a capture.
 
         Returns:
             The matcher whose route cannot change during planning.
@@ -177,10 +181,21 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
             ):
                 return False
             captured = scope.lookup(owner)
-            if captured is not None and (
-                not local or isinstance(captured, p.Infra.RopeImportedName)
-            ):
-                msg = "Own-family repair would capture a binding"
+            imported = isinstance(captured, p.Infra.RopeImportedName)
+            routed = (
+                imported
+                and captured.imported_name == owner
+                and captured.imported_module.module_name == target
+                and not captured.imported_module.level
+            )
+            if captured is not None and not routed and (not local or imported):
+                resource = native.get_resource()
+                path = resource.path if resource is not None else "<memory>"
+                line = native.source_code.count("\n", 0, match.get_region()[0]) + 1
+                msg = (
+                    "Own-family repair would capture a binding: "
+                    f"{path}:{line} {root} -> {owner}"
+                )
                 raise ValueError(msg)
             return True
 
@@ -364,12 +379,12 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
             Each ``p.Infra.RopeProject``.
 
         """
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             Path(project.root.real_path),
             planned_sources={path: source},
             source_project=project,
         ) as binding:
-            yield binding[0]
+            yield binding
 
     @classmethod
     def _restructure(
@@ -738,6 +753,9 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
     ) -> tuple[tuple[str, str], ...]:
         """Read scoped declarations from the native source binding index.
 
+        A suite whose every statement is retired keeps ``pass``: the candidate
+        stays valid, and the typing cleanup drops a guard left with it alone.
+
         Returns:
             The resulting ``tuple[tuple[str, str], ...]``.
 
@@ -774,7 +792,23 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
                 raise ValueError(msg)
             goals = cls._import_goals(provider, aliases, imports, routes, upstream)
             replacements[region] = cls._import_replacement(module, statement, goals)
-        return tuple(replacements.values())
+        retired = {pattern for pattern, goal in replacements.values() if not goal}
+        suites = (
+            [
+                ast.get_source_segment(module.source_code, statement)
+                for statement in suite
+                if isinstance(statement, ast.stmt)
+            ]
+            for node in (ast.walk(module.get_ast()) if retired else ())
+            if not isinstance(node, ast.Module)
+            for _, suite in ast.iter_fields(node)
+            if isinstance(suite, list)
+        )
+        hollow = {suite[0] for suite in suites if suite and retired.issuperset(suite)}
+        return tuple(
+            (pattern, "pass" if pattern in hollow else goal)
+            for pattern, goal in replacements.values()
+        )
 
     @staticmethod
     def _import_statements(

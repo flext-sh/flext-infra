@@ -11,19 +11,15 @@ import sqlite3
 from collections.abc import MutableSequence, Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, e, m, t, tm, u
+from tests import FlextInfraTestRunner, c, config, e, m, t, tm, u
 
 
 class TestsFlextInfraPytestRunner:
     """Exercise the real pytest, testmon, coverage, and report lifecycle."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "has_origin", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("has_origin", [False, True])
     def test_original_suite_receipt_binds_public_process_and_accounting(
         cached_runner_project: Path,
         *,
@@ -143,9 +139,7 @@ class TestsFlextInfraPytestRunner:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "ci_context", [True, False]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("ci_context", [True, False])
     def test_marker_selection_is_shared_by_collection_execution_and_coverage(
         cached_runner_project: Path,
         *,
@@ -202,10 +196,8 @@ class TestsFlextInfraPytestRunner:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "ci_context", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("ci_context", [False, True])
     def test_child_imports_respect_the_installed_ci_boundary(
         cached_runner_project: Path,
         monkeypatch: t.Tests.MonkeyPatch,
@@ -307,8 +299,8 @@ class TestsFlextInfraPytestRunner:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("edited", "content", "consumers"),
         [
             (
@@ -333,7 +325,7 @@ class TestsFlextInfraPytestRunner:
         ],
         ids=["typed-leaf", "module-level-read", "comment-only", "opened-file"],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "publish_class", [False, True], ids=["instance", "class"]
     )
     def test_config_edit_selects_only_its_consumers(
@@ -411,10 +403,8 @@ class TestsFlextInfraPytestRunner:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "profile_collection", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("profile_collection", [False, True])
     def test_warm_cache_deselects_the_unchanged_suite(
         cached_runner_project: Path,
         *,
@@ -452,7 +442,7 @@ class TestsFlextInfraPytestRunner:
             tm.ok(warm_state.restored_accepted)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_seeded_cache_executes_only_an_added_test(
         cached_runner_project: Path,
     ) -> None:
@@ -474,7 +464,7 @@ class TestsFlextInfraPytestRunner:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_slow_item_stays_red_across_budgeted_runs(
         cached_runner_project: Path,
     ) -> None:
@@ -516,8 +506,8 @@ class TestsFlextInfraPytestRunner:
         tm.that(full(), ne=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "omit_case", [False, True], ids=["order", "membership"]
     )
     def test_warm_workers_follow_the_central_selection_order(
@@ -576,7 +566,7 @@ class TestsFlextInfraPytestRunner:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_first_failure_stops_remaining_cases(
         cached_runner_project: Path,
     ) -> None:
@@ -586,7 +576,7 @@ class TestsFlextInfraPytestRunner:
         in-flight item completes, so a run surfaces at most one failure per
         worker and never executes the rest of the selection.
         """
-        u.Tests.PytestRunner.declare_parallel_project(cached_runner_project)
+        u.Tests.PytestRunner.declare_worker_ceiling(cached_runner_project, 2)
         cache = config.Infra.codegen.make.testmon_cache
         (
             cached_runner_project / cache.target_directory / "test_failures.py"
@@ -622,8 +612,8 @@ class TestsFlextInfraPytestRunner:
         )
         tm.that(
             (
-                flext_infra.FlextInfraTestRunner.nodes.ExitCode.TESTS_FAILED.value,
-                flext_infra.FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
+                FlextInfraTestRunner.nodes.ExitCode.TESTS_FAILED.value,
+                FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
             ),
             has=outcome.raw_return_code,
         )
@@ -633,8 +623,8 @@ class TestsFlextInfraPytestRunner:
         tm.that(u.Tests.PytestRunner.summary(reports_root), has=f"failed={failed}")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "finding",
         ["skip", "warning", "mro-warning", "homonymous-warning"],
     )
@@ -704,7 +694,7 @@ class TestsFlextInfraPytestRunner:
         tm.that(warning_evidence.count("repeated runtime evidence"), eq=warnings_count)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_failure_is_accounted_without_a_call_phase(
         cached_runner_project: Path,
     ) -> None:
@@ -731,10 +721,8 @@ class TestsFlextInfraPytestRunner:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "ci_context", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("ci_context", [False, True])
     def test_external_gate_markers_are_not_executed_offline(
         cached_runner_project: Path,
         *,
@@ -795,10 +783,8 @@ class TestsFlextInfraPytestRunner:
         tm.that(deselection, has=["not (", *markers])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "ci_context", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("ci_context", [False, True])
     def test_full_executes_the_applicable_population_once_and_records_testmon(
         cached_runner_project: Path,
         *,
@@ -888,7 +874,7 @@ class TestsFlextInfraPytestRunner:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_file_runs_after_warm_cache_and_ignores_node_like_diagnostics(
         cached_runner_project: Path,
     ) -> None:
@@ -936,7 +922,9 @@ class TestsFlextInfraPytestRunner:
             / config.Infra.codegen.make.testmon_cache.database_filename,
         )
         tm.ok(database.is_file())
-        tm.that({context.deadline_monotonic for context in parsed}, eq={None})
+        for context in parsed:
+            tm.that(context.target_selection, eq=(str(declared),))
+            tm.that(context.deadline_monotonic, none=False)
         (file_report,) = (path.parent for path in contexts)
         tm.that(
             (file_report / "summary.txt").read_text(),
@@ -961,7 +949,7 @@ class TestsFlextInfraPytestRunner:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_full_suite_keeps_item_limits_without_an_aggregate_deadline(
         cached_runner_project: Path,
     ) -> None:
@@ -1004,7 +992,7 @@ class TestsFlextInfraPytestRunner:
         tm.that({context.testmon_db for context in parsed}, eq={runner.testmon_db})
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_warm_partial_selection_accounts_for_every_stable_test(
         cached_runner_project: Path,
     ) -> None:
@@ -1056,7 +1044,7 @@ class TestsFlextInfraPytestRunner:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_file_propagates_the_failed_process_status(
         cached_runner_project: Path,
     ) -> None:
@@ -1080,8 +1068,8 @@ class TestsFlextInfraPytestRunner:
         # completes the suite (TESTS_FAILED). Both are the incremental red.
         tm.that(
             (
-                flext_infra.FlextInfraTestRunner.nodes.ExitCode.TESTS_FAILED.value,
-                flext_infra.FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
+                FlextInfraTestRunner.nodes.ExitCode.TESTS_FAILED.value,
+                FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
             ),
             has=exit_code,
         )
@@ -1099,7 +1087,7 @@ class TestsFlextInfraPytestRunner:
         tm.that(outcome.raw_return_code, eq=exit_code)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_file_preserves_corrupt_database_failure_before_execution(
         cached_runner_project: Path,
     ) -> None:
@@ -1113,7 +1101,7 @@ class TestsFlextInfraPytestRunner:
         )
         tm.not_none(runner.testmon_db).write_bytes(b"not a SQLite database")
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(sqlite3.DatabaseError):
+        with FlextInfraTestRunner.nodes.raises(sqlite3.DatabaseError):
             runner.execute()
 
         tm.that(
@@ -1122,7 +1110,7 @@ class TestsFlextInfraPytestRunner:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_warm_incremental_rejects_an_empty_complete_inventory(
         cached_runner_project: Path,
     ) -> None:
@@ -1141,7 +1129,7 @@ class TestsFlextInfraPytestRunner:
         )
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             RuntimeError, match="complete pytest inventory must contain at least one"
         ):
             runner.execute()

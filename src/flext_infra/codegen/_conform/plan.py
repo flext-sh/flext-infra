@@ -326,40 +326,6 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                     "selected facade destination must declare one supported family",
                 )
 
-    @staticmethod
-    def _render_facade(
-        destination: Path,
-        family: Literal["c", "t", "u", "p", "m"],
-        sources: Mapping[Path, str],
-        *,
-        project: p.Infra.RopeProject,
-    ) -> p.Result[str]:
-        """Reuse the canonical renderer without selecting a different destination.
-
-        Returns:
-            Rendered source for exactly the requested declaring module.
-
-        """
-        if family == "t":
-            return u.Infra.render_type_facade(
-                destination.parent, destination, sources, project=project
-            )
-        elected = u.Infra.facade_module_path(
-            destination.parent, family, project=project, sources=sources
-        )
-        if elected is None:
-            return r[str].fail("selected facade has no declaring module")
-        if elected.failure:
-            return r[str].from_failure(elected)
-        if elected.value != destination:
-            return r[str].fail("selected facade differs from its declaring module")
-        rendered = u.Infra.render_utility_facade(
-            destination.parent, family=family, project=project, sources=sources
-        )
-        if rendered is None:
-            return r[str].fail(f"selected facade has no private {family} owners")
-        return rendered
-
     def _planned_workspace_lazy_init(
         self,
         snapshot: p.Infra.WorkspaceSnapshot,
@@ -623,13 +589,13 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             if probe.failure:
                 return r[p.Infra.CodegenPlanningReport].from_failure(probe)
             candidate_sha: str | None = None
-            candidate_dirty: bool | None = None
             candidate_kind: Literal["git", "unversioned"] = "unversioned"
             # A scaffold does not inherit its containing checkout's identity.
             # Existing Git metadata must still expose its original identity failure.
             if probe.value.value or (project_root / c.GIT_DIR_NAME).exists():
                 identity = u.Infra.git_identity(
                     m.Infra.GitRepoRequest(repo_root=project_root),
+                    include_status=False,
                     include_topology=False,
                 )
                 if identity.failure:
@@ -637,14 +603,12 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                 if identity.value.repo_root.resolve() == project_root:
                     candidate_kind = "git"
                     candidate_sha = identity.value.head_oid
-                    candidate_dirty = identity.value.dirty
             evidence.append(
                 m.Infra.CodegenPlanningRepositoryEvidence(
                     repository=outcome.repository,
                     root=project_root,
                     candidate_kind=candidate_kind,
                     candidate_sha=candidate_sha,
-                    candidate_dirty=candidate_dirty,
                     files=tuple(
                         m.Infra.CodegenPlanningFileEvidence(
                             path=file.path,

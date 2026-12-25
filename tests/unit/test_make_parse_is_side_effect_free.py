@@ -19,8 +19,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-import flext_infra
-from tests import c, tm
+from tests import FlextInfraTestRunner, c, tm
 
 
 class TestsFlextInfraMakeParseIsSideEffectFree:
@@ -56,7 +55,7 @@ class TestsFlextInfraMakeParseIsSideEffectFree:
         """
         root = self._repository_root()
         names = (c.Infra.MAKEFILE_FILENAME, c.Infra.CUSTOM_MAKE_FILENAME)
-        templates = Path(flext_infra.__file__).resolve().parent / "templates"
+        templates = root / "src" / "flext_infra" / "templates"
         return (
             *(path for name in names if (path := root / name).is_file()),
             *sorted(templates.rglob("*.mk.j2")),
@@ -112,7 +111,7 @@ class TestsFlextInfraMakeParseIsSideEffectFree:
             if line.startswith("\t") and "|| true" in line
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "scan_name",
         ["_interpreter_at_parse_time", "_silencing_lines"],
         ids=["no-interpreter-at-parse-time", "no-silenced-recipe-failure"],

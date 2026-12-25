@@ -9,21 +9,17 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra.codemod import FlextInfraApplyRenames
-from tests import m, tm, u
+from tests import FlextInfraApplyRenames, FlextInfraTestRunner, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRenamePreflight:
     """Observe real native rename events without replacing publication owners."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "enum_value", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("enum_value", [False, True])
     def test_target_override_rejects_the_campaign_before_text_publication(
         mod_workspace: Path,
         *,
@@ -54,7 +50,7 @@ class TestsFlextInfraRenamePreflight:
         consumer.write_text(original, encoding="utf-8")
         guide = mod_workspace / "guide.md"
         guide.write_text("Old\n", encoding="utf-8")
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="overrides the declared destination"
         ):
             FlextInfraApplyRenames.run(
@@ -70,7 +66,7 @@ class TestsFlextInfraRenamePreflight:
         tm.that(guide.read_text(), eq="Old\n")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_docstring_replacement_has_no_publication(
         mod_workspace: Path,
     ) -> None:

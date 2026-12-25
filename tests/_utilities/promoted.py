@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_infra import config, u
-from tests import c, m, p, tm
+from flext_infra import u
+from tests import c, config, m, p, tm
 
 if TYPE_CHECKING:
     from pathlib import Path

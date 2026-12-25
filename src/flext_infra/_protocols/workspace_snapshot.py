@@ -6,7 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager
+from typing import TYPE_CHECKING, Literal, Protocol, Self, runtime_checkable
+
+from flext_cli import FlextCliProtocols
 
 if TYPE_CHECKING:
     from collections.abc import Hashable
@@ -18,17 +22,11 @@ if TYPE_CHECKING:
         FlextInfraProtocolsCodegenTransaction,
     )
 
-
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import AbstractContextManager
-from typing import Literal, Protocol, Self, runtime_checkable
-
-from flext_cli import FlextCliProtocols
-
 if TYPE_CHECKING:
     from pathlib import Path
 
     from flext_infra import t
+    from flext_infra._protocols import FlextInfraProtocolsRopeRuntime
 
 
 class FlextInfraProtocolsWorkspaceSnapshot:
@@ -322,7 +320,9 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             ...
 
         @property
-        def modules(self) -> tuple[t.Infra.RopeSourceModule, ...]:
+        def modules(
+            self,
+        ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceModule, ...]:
             """Native modules of the source epoch."""
             ...
 
@@ -361,7 +361,7 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             ...
 
         @property
-        def engine(self) -> t.Infra.RopeProject:
+        def engine(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
             """The one source engine project; planned effects enter its overlay."""
             ...
 

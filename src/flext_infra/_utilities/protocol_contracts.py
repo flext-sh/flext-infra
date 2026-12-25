@@ -1376,9 +1376,55 @@ class FlextInfraUtilitiesModelsProtocolContracts:
                             project, change.resource, moved[path], change.new_contents
                         )
                     )
+                moved[target] = cls._guarded_import_source(
+                    project, (origin_module, origin), target, moved[target]
+                )
             finally:
                 project.close()
         return moved
+
+    @staticmethod
+    def _guarded_import_source(
+        project: p.Infra.RopeProject,
+        origin: tuple[p.Infra.RopeSourceModule, p.Infra.RopeSourceClass],
+        target: Path,
+        source: str,
+    ) -> str:
+        """Carry the typing-guarded imports the native class transfer omits.
+
+        The native mover reads only unconditional imports, so a name bound
+        under ``if TYPE_CHECKING:`` would reach the destination undefined.
+
+        Returns:
+            The destination source binding every guarded name the class reads.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntime
+        module, moved = origin
+        resource = runtime.file_resource_at(project, target)
+        destination = runtime.build_string_module(project, source, resource=resource)
+        bound = destination.get_scope().get_names()
+        read = {
+            node.id for node in ast.walk(moved.get_ast()) if isinstance(node, ast.Name)
+        }
+        relocation = FlextInfraUtilitiesSemanticDeclarationRelocation
+        imports = runtime.module_imports_for_pymodule(project, destination)
+        for information in relocation.native_import_infos(project, module):
+            aliases = tuple(
+                (name, alias)
+                for name, alias in information.names_and_aliases
+                if (local := alias or name.partition(".")[0]) in read
+                and local not in bound
+            )
+            if aliases:
+                imports.add_import(
+                    runtime.from_import(
+                        information.module_name, information.level, aliases
+                    )
+                    if isinstance(information, p.Infra.RopeFromImport)
+                    else runtime.normal_import(aliases)
+                )
+        return imports.get_changed_source()
 
     @staticmethod
     def _protocol_self_imports(

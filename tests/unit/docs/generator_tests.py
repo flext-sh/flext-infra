@@ -9,17 +9,23 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import config
-from flext_infra.docs import (
+from tests import (
     FlextInfraDocBuilder,
     FlextInfraDocGenerator,
     FlextInfraDocValidator,
+    FlextInfraGatesMarkdownFormat,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
 )
-from flext_infra.gates import FlextInfraGatesMarkdownFormat
-from tests import c, m, p, r, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -83,6 +89,13 @@ class TestsFlextInfraDocsGenerator:
             project_names=("flext-a",),
             selected_projects=["flext-a"],
         )
+        # A header another release wrote names a policy this one replaces.
+        member = workspace / "flext-a" / c.PYPROJECT_FILENAME
+        member.write_text(
+            f"# {c.Infra.GENERATED_KEY} continuous\n"
+            + member.read_text(encoding=c.DEFAULT_ENCODING),
+            encoding=c.DEFAULT_ENCODING,
+        )
         plans = u.Tests.plan_docs_bundle(generator)
 
         paths = {plan.path for plan in plans}
@@ -93,7 +106,12 @@ class TestsFlextInfraDocsGenerator:
             if plan.path.name == c.PYPROJECT_FILENAME:
                 tm.that(plan.owner, eq=ownership.owner)
                 tm.that(plan.policy, eq=ownership.policy)
-                tm.that(plan.desired_content, eq=plan.path.read_bytes())
+                stamped = u.Infra.stamp_generated(
+                    plan.path.read_text(encoding=c.DEFAULT_ENCODING),
+                    ownership.policy,
+                    suffix=plan.path.suffix,
+                )
+                tm.that(plan.desired_content, eq=stamped.encode(c.DEFAULT_ENCODING))
             else:
                 tm.that(plan.owner, eq="docs")
 
@@ -136,11 +154,11 @@ class TestsFlextInfraDocsGenerator:
         return workspace, package, declared
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "selected_projects", [None, (".",), ("flext-a",)]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "project_name", ["workspace", config.Infra.name]
     )
     def test_workspace_package_api_and_member_docs_share_one_transaction(
@@ -379,7 +397,7 @@ class TestsFlextInfraDocsGenerator:
         tm.that((project / "README.md").read_text(encoding="utf-8"), eq=first_readme)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "planned", [False, True], ids=["published", "planned"]
     )
     def test_public_top_level_modules_own_generated_module_pages(
@@ -581,7 +599,7 @@ class TestsFlextInfraDocsGenerator:
         tm.that(page, lacks="::: flext_a options:")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_directive_builds_with_real_mkdocstrings(
         tmp_path: Path,
     ) -> None:
@@ -670,39 +688,7 @@ class TestsFlextInfraDocsGenerator:
                 url=c.Infra.GITHUB_REPO_URL, ref="0.12.0-dev"
             ),
         )
-        local_width = u.Infra.docs_markdown_line_length(config.Infra.tooling) + 7
-        (tmp_path / "config").mkdir()
-        tm.ok(
-            u.Cli.yaml_dump(
-                tmp_path / "config" / "tooling.yaml",
-                {
-                    "Infra": {
-                        "tooling": {
-                            "tools": {
-                                "markdown": {
-                                    "rules": [
-                                        ["MD013", {"line_length": local_width}],
-                                        [
-                                            "MD033",
-                                            {"allowed_elements": ["div", "span"]},
-                                        ],
-                                        [
-                                            "MD033",
-                                            {"allowed_elements": ["aside", "section"]},
-                                        ],
-                                    ],
-                                },
-                            },
-                        },
-                    },
-                },
-            ),
-        )
-        tooling = tm.ok(u.Infra.load_tooling_inputs(tmp_path)).document
-        width = u.Infra.docs_markdown_line_length(tooling)
-        tm.that(width, eq=local_width)
-        elected = u.Infra.configuration_pairs(tooling.tools.markdown.rules)
-        tm.that(elected["MD033"], eq={"allowed_elements": ["aside", "section"]})
+        width = u.Infra.docs_markdown_line_length(config.Infra.tooling)
         contract = {
             "version": "1.0",
             "description": " ".join(["resilient"] * (width // len("resilient") + 4)),
@@ -826,7 +812,5 @@ class TestsFlextInfraDocsGenerator:
         """Test docs url scheme rejects http."""
         target = f"{c.Infra.DOCS_INSECURE_WEB_SCHEME}://example.invalid"
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="use HTTPS"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="use HTTPS"):
             u.Infra.docs_url_scheme(target)

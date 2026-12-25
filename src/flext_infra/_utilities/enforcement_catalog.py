@@ -12,7 +12,7 @@ from pathlib import Path
 
 from flext_infra import c, config, m, p, r
 from flext_infra._utilities import FlextInfraUtilitiesNativeTooling
-from flext_infra._utilities._semantic_cutover.contracts import (
+from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticContracts,
 )
 

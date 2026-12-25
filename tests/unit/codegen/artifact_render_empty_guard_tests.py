@@ -8,14 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraConfig, config
 from tests import (
     FlextInfraCodegenConform,
+    FlextInfraConfig,
     FlextInfraPyprojectModernizer,
-    FlextInfraToolTablesPhase,
+    FlextInfraTestRunner,
     FlextInfraWorkspaceDetector,
     c,
+    config,
     e,
     m,
     p,
@@ -24,9 +24,9 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraArtifactRenderEmptyGuard:
@@ -49,9 +49,10 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
     # A real packaged macro library: its body is macro definitions only, so a
     # direct render keeps only the trailing newline the renderer preserves.
     MACRO_LIBRARY: Path = Path(
-        "base/.github/workflows/_fragments/superproject_checkout.j2"
+        "base/.github/workflows/_fragments/shallow_submodules.j2"
     )
-    # A real packaged template with no template syntax: its render is its source.
+    # A real packaged template with no template syntax: its render is its source
+    # below the policy header that the generator writes.
     STATIC_TEMPLATE: Path = Path("base/config/gitleaks-release.toml.j2")
     SELECTED_WORKFLOW: str = ".github/workflows/selected-capability.yml"
     SELECTED_FRAGMENT: str = "selected-capability.txt"
@@ -122,7 +123,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             root,
             what=c.Infra.CodegenConformSurface.WORKFLOWS,
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(e.OperationError) as raised:
+        with FlextInfraTestRunner.nodes.raises(e.OperationError) as raised:
             u.Tests.conform_plan_result(root, request)
         return str(raised.value), destination
 
@@ -162,7 +163,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         return root, u.Tests.conform_request(root), workspace
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_empty_render_fails_loud_naming_template_and_cause(
         infra_git_repo: Path,
     ) -> None:
@@ -178,7 +179,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         tm.fail(destination.exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_whitespace_render_fails_loud_with_template_stage_prefix(
         tmp_path: Path,
     ) -> None:
@@ -189,7 +190,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
                 TestsFlextInfraArtifactRenderEmptyGuard.MACRO_LIBRARY,
             )
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(e.OperationError) as raised:
+        with FlextInfraTestRunner.nodes.raises(e.OperationError) as raised:
             u.Tests.conform_plan_result(root, request, workspace=workspace)
         diagnostic = str(raised.value)
         tm.that(diagnostic, has="stage=templates ")
@@ -200,7 +201,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rendered_content_passes_through_verbatim(
         tmp_path: Path,
     ) -> None:
@@ -219,17 +220,15 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             u.Tests.planned_text(
                 plan, TestsFlextInfraArtifactRenderEmptyGuard.SELECTED_FRAGMENT
             ),
-            eq=content,
+            eq=f"# {c.Infra.GENERATED_KEY} full\n{content}",
         )
         tm.fail(
             (root / TestsFlextInfraArtifactRenderEmptyGuard.SELECTED_FRAGMENT).exists()
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "publishes_contract", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("publishes_contract", [False, True])
     def test_source_plan_seals_installed_family_root_imports(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -253,7 +252,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         )
         (family / "__init__.py").write_text(
             "from typing import TYPE_CHECKING\n"
-            "from .__version__ import __version__\n"
+            "from .version import __version__\n"
             "from .marker import c\n__all__ = ['c']\n"
             "if TYPE_CHECKING:\n    from .typing_only import OnlyForTyping\n"
             + (
@@ -309,7 +308,48 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_generated_initializer_republishes_identical_bytes(
+        tmp_path: Path,
+    ) -> None:
+        """Generator-owned initializers share one repair; authored bytes do not."""
+        root = tmp_path
+        u.Tests.provision_checkout(root)
+        destination = root / c.Infra.INIT_PY
+        body = (
+            "from typing import TYPE_CHECKING\n"
+            "if TYPE_CHECKING:\n"
+            "    from .combined import Combined\n"
+            '__all__ = ("Combined",)\n'
+        )
+
+        def planned() -> p.Infra.CodegenFilePlan:
+            return m.Infra.CodegenFilePlan(
+                project=root,
+                path=destination,
+                before=tm.ok(u.Cli.atomic_read_binary_file_state(destination)),
+                desired_content=f"{c.Infra.AUTOGEN_HEADER}\n{body}".encode(
+                    c.DEFAULT_ENCODING
+                ),
+                desired_mode=c.Infra.CONFIG_SPEC[1],
+            )
+
+        def normalized() -> bytes | None:
+            changes = tm.ok(u.Infra.normalized_codegen_changes((planned(),)))
+            return changes[0].desired_content
+
+        created = tm.not_none(normalized())
+        destination.write_bytes(b"")
+        tm.that(normalized(), eq=created)
+        tm.ok(u.Infra.publish_codegen_plans(root, (planned(),)))
+        tm.that(destination.read_bytes(), eq=created)
+        tm.that(normalized(), eq=created)
+        # The author's own findings stay: only what the edit introduced is repaired.
+        destination.write_text(body, encoding=c.DEFAULT_ENCODING)
+        tm.that(normalized(), ne=created)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_normalized_python_output_is_repaired_and_idempotent(
         tmp_path: Path,
     ) -> None:
@@ -344,7 +384,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         tm.fail(destination.exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_public_check_schema_cannot_redirect_candidate_runtime() -> None:
         """The public CLI payload never exposes a physical runtime override."""
         schema = m.Infra.RunCommand.model_json_schema(by_alias=True)
@@ -353,7 +393,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         tm.fail("runtime-root" in properties)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_normalization_uses_each_destination_policy(
         tmp_path: Path,
     ) -> None:
@@ -388,7 +428,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         tm.fail(any(plan.path.exists() for plan in plans))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_normalization_reads_the_pyproject_staged_in_the_same_plan_set(
         tmp_path: Path,
     ) -> None:
@@ -442,7 +482,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         tm.that(emitted, lacks=b"type Owner")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "namespace",
         (
             *(
@@ -475,12 +515,12 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         with u.Infra.workspace_candidate_project(
             root, planned_sources=sources
         ) as project:
-            first_party = FlextInfraToolTablesPhase.first_party_namespaces(
+            first_party = u.Infra.first_party_namespaces(
                 path=root, source_project=project
             )
             tm.that(first_party, has=namespace, lacks="flext_tests")
             tm.that(
-                FlextInfraToolTablesPhase.deptry_first_party_namespaces(
+                u.Infra.deptry_first_party_namespaces(
                     path=root, source_project=project
                 ),
                 has=package.name,
@@ -515,7 +555,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             )
         )
         tm.that(
-            FlextInfraToolTablesPhase.first_party_namespaces(path=root),
+            u.Infra.first_party_namespaces(path=root),
             eq=first_party,
         )
         published = tm.ok(
@@ -524,7 +564,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         tm.that(published.encode(c.DEFAULT_ENCODING), eq=emitted)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "planned_manifest", (False, True), ids=("without-manifest", "with-manifest")
     )
     def test_candidate_production_namespaces_reach_tooling_context(

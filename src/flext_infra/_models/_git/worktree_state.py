@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Annotated, ClassVar
 
 from flext_cli import m
-from flext_core import t
+
+from flext_infra import t
 
 
 class FlextInfraModelsGitWorktreeState:
@@ -171,24 +172,6 @@ class FlextInfraModelsGitWorktreeState:
             m.Field(
                 description="Object identifier for raw bytes or current gitlink HEAD",
             ),
-        ]
-
-    class GitWorktreeObservedContent(m.ContractModel):
-        """Observed working bytes with their filesystem state before hashing."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
-        path: Annotated[Path, m.Field(description="Repository-relative working path")]
-        content: Annotated[
-            bytes | None,
-            m.Field(description="Observed working bytes; absent means no file"),
-        ]
-        mode: Annotated[
-            str,
-            m.Field(description="Git mode the observed bytes classify as"),
-        ]
-        permissions: Annotated[
-            int,
-            m.Field(description="Exact filesystem permission bits of the observation"),
         ]
 
     class GitWorktreeStateSnapshot(m.ContractModel):

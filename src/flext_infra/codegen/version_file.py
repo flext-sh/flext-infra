@@ -17,7 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 
-from flext_core.__version__ import FlextVersion
+from flext_core import FlextVersion
 
 from flext_infra import c, config, m, r, u
 from flext_infra.codegen import FlextInfraCodegenExecution
@@ -93,7 +93,7 @@ class FlextInfraCodegenVersionFile(FlextInfraCodegenExecution[bool]):
         return self._publish_version(
             project,
             src_pkg / f"{c.Infra.VERSION_MODULE}.py",
-            rendered.value,
+            f"{c.Infra.AUTOGEN_HEADER}\n{rendered.value}",
         )
 
     def _publish_version(

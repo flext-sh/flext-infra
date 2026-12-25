@@ -11,23 +11,19 @@ from pathlib import Path
 from textwrap import indent
 from typing import Literal
 
-import flext_infra
-from flext_infra.gates import FlextInfraGatesPyrefly
-from tests import c, m, p, tm, u
+from tests import FlextInfraGatesPyrefly, FlextInfraTestRunner, c, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraProtocolNamespaceProjection:
     """Check namespace MRO and nested contracts through a fresh public import."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("aliased", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "parameterized", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("aliased", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("parameterized", [False, True])
     def test_protocol_marker_beside_concrete_parts_is_refused(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -116,9 +112,9 @@ class TestsFlextInfraProtocolNamespaceProjection:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("family", ["p", "m"])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("family", ["p", "m"])
+    @FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
     def test_class_aliases_project_native_owners_for_typed_consumers(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -242,12 +238,12 @@ class TestsFlextInfraProtocolNamespaceProjection:
         tm.that(checked.result.passed, eq=True, msg=checked.raw_output)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("family", ["p", "m"])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("family", ["p", "m"])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "conflict", ["renamed", "losing", "annotation"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
     def test_class_aliases_reject_unproven_owner_identity(
         tmp_path: Path,
         family: Literal["p", "m"],
@@ -316,23 +312,20 @@ class TestsFlextInfraProtocolNamespaceProjection:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "marker_base", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("marker_base", [False, True])
     def test_alias_only_namespace_is_not_an_interface(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
         *,
         marker_base: bool,
     ) -> None:
-        """Keep protocol aliases verbatim; refuse a Protocol class as a part."""
+        """Keep protocol aliases verbatim, with or without a Protocol marker base."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         family = u.Infra.facade_family_declared_by(c.Infra.PROTOCOLS_PY)
         facade = package / c.Infra.PROTOCOLS_PY
         files = {
             package / c.Infra.INIT_PY: "",
-            # A Protocol class is never a facade part (ADR-018 rule 5, cba6c33ce6).
             package / "markers.py": (
                 "from typing import Protocol\n"
                 "class Marker(Protocol): pass\n"
@@ -369,23 +362,6 @@ class TestsFlextInfraProtocolNamespaceProjection:
         service = u.Tests.create_lazy_init_service(root)
         service.module = f"{package.name}.{family.directory}"
         tm.ok(u.Tests.materialize_lazy_init(service))
-        if marker_base:
-            # A Protocol class is never a facade part (ADR-018 rule 5): the
-            # lazy initializer refuses the composed facade.
-            tm.ok(
-                u.Cli.atomic_write_text_file(
-                    facade,
-                    tm.ok(
-                        tm.not_none(u.Infra.render_utility_facade(package, family="p"))
-                    ),
-                    durability=c.Cli.WriteDurability.SCRATCH,
-                )
-            )
-            tm.fail(
-                u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)),
-                has="cannot be a stand-in",
-            )
-            return
         rendered = tm.ok(
             tm.not_none(u.Infra.render_utility_facade(package, family="p"))
         )
@@ -414,7 +390,10 @@ class TestsFlextInfraProtocolNamespaceProjection:
             "from typing import is_protocol\n"
             f"from {package.name} import p\n"
             f"from {package.name}.{family.directory}.base import Contracts\n"
+            f"from {package.name}.markers import Marker\n"
             "assert is_protocol(p.Namespace)\n"
+            # The native MRO composes an authored marker (ADR-018, no pre-discovery).
+            f"assert (Marker in p.Namespace.__mro__) is {marker_base}\n"
             "assert p.Namespace.Payload is Contracts.Payload\n"
             "assert is_protocol(p.Namespace.Payload)\n"
             "class Value:\n"
@@ -424,7 +403,7 @@ class TestsFlextInfraProtocolNamespaceProjection:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_override_alias_follows_native_c3_order(tmp_path: Path) -> None:
         """An alias that overrides the C3 owner stays; ``Generic`` is no part."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
