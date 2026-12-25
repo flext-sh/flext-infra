@@ -157,6 +157,41 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_reader_outside_the_owner_has_only_the_root_route(
+        cls, tmp_path: Path, monkeypatch: FlextInfraTestRunner.nodes.MonkeyPatch
+    ) -> None:
+        """A subpackage of another project names what its root must publish."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {})
+        supplier = tmp_path / "installed" / "supplier_pkg"
+        monkeypatch.syspath_prepend(supplier.parent)
+        cls._lazy_init(supplier, {"SupplierApi": ".api"})
+        cls._lazy_init(supplier / "tools", {"Runner": ".runner"})
+        for path, name in (("api.py", "SupplierApi"), ("tools/runner.py", "Runner")):
+            (supplier / path).write_text(
+                f"class {name}:\n    pass\n\n\n__all__: list[str] = ['{name}']\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        consumer = package / "consumer.py"
+
+        refused = u.Infra.normalize_import_source(
+            project_root=project,
+            file_path=consumer,
+            source=(
+                "from __future__ import annotations\n\n"
+                "from supplier_pkg.tools import Runner\n\n\n"
+                "class Consumer(Runner):\n    pass\n\n\n"
+                "__all__: list[str] = ['Consumer']\n"
+            ),
+        )
+
+        reason = "supplier_pkg does not publish supplier_pkg.tools.Runner"
+        tm.fail(refused, has=f"{consumer}:3: {reason}")
+        for form in c.Infra.PUBLICATION_FORMS:
+            tm.fail(refused, has=form)
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("module", "name", "routed"),
         [
