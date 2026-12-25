@@ -265,8 +265,7 @@ class FlextInfraRefactorRoutes:
             m.Cli.ResultCommandRoute(
                 name="missing-imports",
                 help_text=(
-                    "Repair undefined names with Rope-resolved imports "
-                    "(conservative)"
+                    "Repair undefined names with Rope-resolved imports (conservative)"
                 ),
                 model_cls=m.Infra.RefactorNamespaceEnforceInput,
                 handler=FlextInfraUtilitiesRopeMissingImports.execute,

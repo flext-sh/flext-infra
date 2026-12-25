@@ -15,6 +15,9 @@ if TYPE_CHECKING:
     from tests.unit.refactor.test_infra_refactor_import_normalization_order import (
         TestsFlextInfraRefactorImportNormalizationOrder,
     )
+    from tests.unit.refactor.test_infra_refactor_import_normalization_subfacade import (
+        TestsFlextInfraRefactorImportNormalizationSubfacade,
+    )
     from tests.unit.refactor.test_module_move_consumers import (
         TestsFlextInfraRefactorModuleMoveConsumers,
     )
@@ -24,10 +27,14 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "TestsFlextInfraRefactorImportNormalizationOrder": (
         ".test_infra_refactor_import_normalization_order"
     ),
+    "TestsFlextInfraRefactorImportNormalizationSubfacade": (
+        ".test_infra_refactor_import_normalization_subfacade"
+    ),
     "TestsFlextInfraRefactorModuleMoveConsumers": ".test_module_move_consumers",
 }
 __all__ = (
     "TestsFlextInfraRefactorImportNormalizationOrder",
+    "TestsFlextInfraRefactorImportNormalizationSubfacade",
     "TestsFlextInfraRefactorModuleMoveConsumers",
 )
 
