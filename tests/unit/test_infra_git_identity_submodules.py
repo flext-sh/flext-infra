@@ -286,7 +286,7 @@ class TestsFlextInfraGitIdentitySubmodules:
     def test_git_identity_ascends_from_nested_path(self, tmp_path: Path) -> None:
         """Nested file/dir paths resolve through git_open_repo parent search.
 
-        Why (flext-infra-c3h): ai-hub must not keep a parallel ``.git`` walk;
+        Why (flext-infra-c3h): consumers must not keep a parallel ``.git`` walk;
         ``git_identity`` owns ascent and reports ``repo_root`` at the checkout.
         """
         root = self._repo(tmp_path / "repo")
