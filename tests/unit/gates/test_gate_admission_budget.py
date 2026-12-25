@@ -1057,6 +1057,39 @@ class TestsFlextInfraGateAdmissionClasses:
                 os.close(lock)
         _finish_holder(waiter, marker)
 
+    @classmethod
+    def test_a_running_commit_never_starves_batch_work_on_a_hot_host(
+        cls, queue: Path, tmp_path: Path
+    ) -> None:
+        """Under load and normal pressure, one batch run starts beside a commit."""
+        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
+        snapshot = tmp_path / "pressure.json"
+        snapshot.write_text(
+            json.dumps({
+                "level": "normal",
+                "observed_at": datetime.now(UTC).isoformat(),
+                "valid_seconds": 3600,
+            }),
+            encoding="utf-8",
+        )
+        commit = TestsFlextInfraGateAdmissionHolder.plant(
+            queue, 1, c.Infra.GATE_ADMISSION_CHECK_COMMIT
+        )
+        try:
+            with _scoped_environment({
+                **_hook_marker(None),
+                c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV: str(snapshot),
+            }):
+                TestsFlextInfraGateAdmissionHolder.declare_load(
+                    tmp_path, budget.load_per_cpu_ceiling + _HOT
+                )
+                tm.that(
+                    cls._admit(tmp_path, c.Infra.VERB_CHECK),
+                    eq=c.Infra.VERB_CHECK,
+                )
+        finally:
+            os.close(commit)
+
     @staticmethod
     def test_batch_work_under_the_hook_marker_fails_loud(tmp_path: Path) -> None:
         """A route without an interactive form cannot borrow the hook's class."""
