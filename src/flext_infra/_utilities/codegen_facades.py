@@ -11,16 +11,10 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesFacadeComponents,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAnalysis,
-    FlextInfraUtilitiesRopeClassMove,
-)
 
 
 class FlextInfraUtilitiesCodegenFacades(
     FlextInfraUtilitiesFacadeComponents,
-    FlextInfraUtilitiesRopeClassMove,
-    FlextInfraUtilitiesRopeAnalysis,
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesWorkspaceSnapshot,
 ):

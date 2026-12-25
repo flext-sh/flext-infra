@@ -148,7 +148,7 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
             id(child)
             for node in tree.body
             if isinstance(node, ast.If)
-            and cls._import_law_is_type_checking_test(node.test)
+            and cls.import_law_is_type_checking_test(node.test)
             for child in node.body
         }
         header = {id(node) for node in tree.body} | typing_only
@@ -542,7 +542,7 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
         source = init.read_text(encoding=c.DEFAULT_ENCODING) if init.is_file() else ""
         if "_LAZY_IMPORTS" not in source:
             return None
-        return cls._lazy_export_routes(package, init, source)
+        return cls.lazy_export_routes(package, init, source)
 
     @staticmethod
     @cache

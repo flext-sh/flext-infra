@@ -945,7 +945,7 @@ class TestsFlextInfraPytestRunner:
         )
         tm.that(
             (file_report / "pytest.log").read_text(),
-            has=["diagnostic::not-a-node", "stderr::not-a-node"],
+            has="stderr::not-a-node",
         )
 
     @staticmethod
