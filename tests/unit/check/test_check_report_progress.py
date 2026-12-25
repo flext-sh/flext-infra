@@ -9,15 +9,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from tests import (
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceChecker,
-    c,
-    config,
-    m,
-    tm,
-    u,
-)
+from tests import FlextInfraTestRunner, FlextInfraWorkspaceChecker, c, config, m, tm, u
 
 # Real check-pipeline work dominates this module; measured up to 7.54 s at
 # load5 38 against the 2 s ordinary budget (flext-0eqr6).
@@ -165,20 +157,20 @@ class TestsFlextInfraCheckReportProgress:
 
         captured = tm.ok(
             u.Infra.git_finish_gate_capture(
-                m.Infra.GateCaptureFinishRequest(
-                    started=started,
-                    process=tm.ok(
+                m.Infra.GateCaptureFinishRequest.model_validate({
+                    "started": started,
+                    "process": tm.ok(
                         u.Cli.run(command, m.Cli.RunRequest(check=False, cwd=project))
                     ).outcome,
-                    reports=tm.ok(
+                    "reports": tm.ok(
                         u.Infra.git_capture_report_bindings(
                             project,
                             ((report, c.Infra.GateEvidenceReportKind.CHECK_SARIF),),
                         )
                     ),
-                    report_root=reports,
-                    runtime_identity=sys.executable,
-                ),
+                    "report_root": reports,
+                    "runtime_identity": sys.executable,
+                }),
                 inputs=inputs,
             )
         )

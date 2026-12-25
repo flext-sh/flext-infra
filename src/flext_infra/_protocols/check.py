@@ -563,6 +563,11 @@ class FlextInfraProtocolsCheck:
             ...
 
         @property
+        def failed(self) -> bool:
+            """Whether an executed gate did not pass; no gate, no failure."""
+            ...
+
+        @property
         def total_findings(self) -> int:
             """Total native findings across every executed gate."""
             ...
