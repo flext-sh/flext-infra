@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import operator
 from collections.abc import Mapping, Sequence
+from functools import lru_cache
 
 from flext_infra import c, p
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawPolicy
@@ -18,7 +19,23 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
     """Parse, scope and edit module sources for import rewrites."""
 
     @staticmethod
+    @lru_cache(maxsize=2)
+    def _import_law_nodes(tree: ast.Module) -> tuple[ast.AST, ...]:
+        """Walk one parsed module once for every rule that reads it.
+
+        The key is the tree object, not its file: a rewrite parses a new tree
+        and so never reads an earlier list. Modules are planned one at a time;
+        the second entry serves the provider a rule reads beside its module.
+
+        Returns:
+            Every node of the module in ``ast.walk`` order.
+
+        """
+        return tuple(ast.walk(tree))
+
+    @classmethod
     def _import_law_iter_imports(
+        cls,
         tree: ast.Module,
     ) -> Sequence[ast.Import | ast.ImportFrom]:
         """Return every import statement anywhere in the module, in order.
@@ -30,7 +47,7 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
         return sorted(
             (
                 node
-                for node in ast.walk(tree)
+                for node in cls._import_law_nodes(tree)
                 if isinstance(node, c.Infra.AST_IMPORT_TYPES)
             ),
             key=operator.attrgetter("lineno"),
@@ -175,7 +192,7 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
 
         """
         ids: set[int] = set()
-        for node in ast.walk(tree):
+        for node in cls._import_law_nodes(tree):
             if isinstance(node, ast.ClassDef) and node.lineno in deferred_class_lines:
                 for statement in node.body:
                     if isinstance(statement, ast.AnnAssign):
@@ -318,7 +335,7 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
             else ()
         )
         reads: dict[str, list[ast.Name]] = {}
-        for node in ast.walk(tree):
+        for node in cls._import_law_nodes(tree):
             if (
                 isinstance(node, ast.Name)
                 and isinstance(node.ctx, ast.Load)
