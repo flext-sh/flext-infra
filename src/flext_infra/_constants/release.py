@@ -91,6 +91,18 @@ class FlextInfraConstantsRelease:
     PYPI_UPLOAD_URL: ClassVar[str] = "https://upload.pypi.org/legacy/"
     "Canonical verified-artifact upload endpoint."
     GH: ClassVar[str] = "gh"
+    GH_REPOSITORY_ENDPOINT: ClassVar[str] = "repos/{owner}/{repo}"
+    "REST path of the checkout's repository; ``gh api`` fills the placeholders."
+    GH_UPLOADS_ENDPOINT: ClassVar[str] = (
+        f"https://uploads.github.com/{GH_REPOSITORY_ENDPOINT}/releases"
+    )
+    "Releases on the host GitHub reserves for asset uploads."
+    GH_HTTP_STATUS_RE: ClassVar[t.RegexPattern] = re.compile(r"^HTTP/\S+ (\d{3})\b")
+    "Status line that ``gh api --include`` prints before an answer."
+    GH_REFUSED_STATUSES: ClassVar[frozenset[int]] = frozenset({401, 403, 407})
+    "Answers that deny the caller, or that a network policy gives for the host."
+    GH_SERVER_ERROR_STATUS: ClassVar[int] = 500
+    "First HTTP status that reports a server unable to serve."
     GH_PULL_REQUEST_BODY_MAX_CHARS: ClassVar[int] = 65536
     "GitHub's pull-request body ceiling; a longer body fails ``Body is too long``."
     GH_RELEASE_BODY_MAX_CHARS: ClassVar[int] = 125000
