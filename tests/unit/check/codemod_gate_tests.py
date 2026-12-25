@@ -255,9 +255,7 @@ class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSuppo
     def test_unreachable_module_is_not_read(cls, tmp_path: Path) -> None:
         """A module no import reaches cannot change the requested verdict."""
         project, module = cls._importing_module(tmp_path, '"""Handler."""\n')
-        tm.ok(
-            u.Cli.atomic_write_text_file(module.with_name("broken.py"), "import (\n")
-        )
+        tm.ok(u.Cli.atomic_write_text_file(module.with_name("broken.py"), "import (\n"))
 
         execution = cls._check_file(project, module)
 
