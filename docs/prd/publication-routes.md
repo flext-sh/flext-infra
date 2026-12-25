@@ -83,30 +83,30 @@ output and the package's own facade are not.
 
 ## Users
 
-| User                         | Need                                                       |
-| ---------------------------- | ---------------------------------------------------------- |
-| `flext-*` library author     | Learn from the failure what to publish at the root         |
-| Consumer author              | Have the imports rewritten by `make mod`, without hand edits |
-| `flext-infra` maintainer     | An own facade that passes the rule it enforces             |
+| User                     | Need                                                         |
+| ------------------------ | ------------------------------------------------------------ |
+| `flext-*` library author | Learn from the failure what to publish at the root           |
+| Consumer author          | Have the imports rewritten by `make mod`, without hand edits |
+| `flext-infra` maintainer | An own facade that passes the rule it enforces               |
 
 ## Requirements
 
 ### Functional
 
-| ID   | Priority | Requirement                                                                                                                                                                                          | Source          |
-| ---- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| I-01 | Must     | When the root publishes the same object, the codemod rewrites the consumer import to the root, also when it comes from a public subpackage                                                           | Parent PRD P-03 |
-| I-02 | Must     | The missing-route failure names, per location, the owning package, the name and the possible publication forms (facade operation, class at the root, port)                                           | Parent PRD P-04 |
-| I-03 | Must     | Election handles the "nearest public package" branch according to the operator's decision on question 2 of the parent PRD; until then the current behavior stays                                     | Parent PRD P-01 |
+| ID   | Priority | Requirement                                                                                                                                                                                        | Source          |
+| ---- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| I-01 | Must     | When the root publishes the same object, the codemod rewrites the consumer import to the root, also when it comes from a public subpackage                                                         | Parent PRD P-03 |
+| I-02 | Must     | The missing-route failure names, per location, the owning package, the name and the possible publication forms (facade operation, class at the root, port)                                         | Parent PRD P-04 |
+| I-03 | Must     | Election handles the "nearest public package" branch according to the operator's decision on question 2 of the parent PRD; until then the current behavior stays                                   | Parent PRD P-01 |
 | I-04 | Must     | Reading the workspace specification and the resolution context is published at the root, as part of `u.Infra` if it is a pure read of files and Git, or as an operation of the `FlextInfra` facade | Parent PRD P-07 |
-| I-05 | Must     | `flext-infra`'s `api.py` neither reaches a class through a module object nor imports a private module                                                                                                | Parent PRD P-06 |
+| I-05 | Must     | `flext-infra`'s `api.py` neither reaches a class through a module object nor imports a private module                                                                                              | Parent PRD P-06 |
 
 ### Non-functional
 
-| ID    | Priority | Requirement                                                                                              |
-| ----- | -------- | -------------------------------------------------------------------------------------------------------- |
-| IN-01 | Must     | Route election is computed once per run (already true: `cache(partial(...))` in `normalization.py`)      |
-| IN-02 | Must     | No text, rule or test of the package names a consumer (parent PRD P-09)                                   |
+| ID    | Priority | Requirement                                                                                         |
+| ----- | -------- | --------------------------------------------------------------------------------------------------- |
+| IN-01 | Must     | Route election is computed once per run (already true: `cache(partial(...))` in `normalization.py`) |
+| IN-02 | Must     | No text, rule or test of the package names a consumer (parent PRD P-09)                             |
 
 ## Architecture
 
@@ -143,12 +143,12 @@ flowchart LR
 
 ## Acceptance criteria
 
-| ID    | Requirement | Observable condition                                                                                                                                                       |
-| ----- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AC-01 | I-01        | In a fixture, `from pkg.sub import X` becomes `from pkg import X` on `make mod` when the root publishes `X`                                                                |
-| AC-02 | I-02        | In a fixture without a route, the `make gen` failure names the owning package, the name and the three forms                                                               |
-| AC-03 | I-04, I-05  | `flext-infra`'s `make check` passes, and `api.py` contains neither `workspace.` nor `check.` as class access                                                              |
-| AC-04 | IN-01       | One `make gen` run elects each route once (count in the phase report)                                                                                                      |
+| ID    | Requirement | Observable condition                                                                                                                                                         |
+| ----- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-01 | I-01        | In a fixture, `from pkg.sub import X` becomes `from pkg import X` on `make mod` when the root publishes `X`                                                                  |
+| AC-02 | I-02        | In a fixture without a route, the `make gen` failure names the owning package, the name and the three forms                                                                  |
+| AC-03 | I-04, I-05  | `flext-infra`'s `make check` passes, and `api.py` contains neither `workspace.` nor `check.` as class access                                                                 |
+| AC-04 | IN-01       | One `make gen` run elects each route once (count in the phase report)                                                                                                        |
 | AC-05 | IN-02       | A search for consumer names in `src`, `config` and `docs/guides` finds nothing; `config/tooling.yaml` changes only with operator authorization and release notes are history |
 
 ## Risks
