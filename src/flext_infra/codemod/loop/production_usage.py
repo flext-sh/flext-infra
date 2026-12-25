@@ -14,7 +14,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import NamedTuple
 
-from flext_infra import c, m, p, r, u
+from flext_infra import c, config, m, p, r, u
 from flext_infra._utilities import FlextInfraUtilitiesRefactorCensus
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeHelpers,
@@ -233,7 +233,7 @@ class _ProductionUsageAnalysis:
         return module.get_occurrence_names(), contracts
 
     def _consumer_reads(self, root: Path) -> dict[str, list[str]]:
-        """Collect possible production reads outside the writable workspace.
+        """Collect possible production reads outside the rewritable sources.
 
         Returns:
             Source modules grouped by referenced declaration.
@@ -250,22 +250,31 @@ class _ProductionUsageAnalysis:
         roots = set(u.Infra.import_project_roots(root, include_consumers=True))
         for consumer in self._consumer_roots:
             roots.update(u.Infra.import_project_roots(consumer.resolve()))
-        for consumer in sorted(roots - members):
-            for target in u.Infra.governed_scan_targets(consumer):
-                path = consumer / target
-                if path.suffix != ".py" or c.Infra.DIR_TESTS in Path(target).parts:
-                    continue
-                state = u.Cli.atomic_read_binary_file_state(
-                    path, required=True
-                ).unwrap()
-                if state.content is None:
-                    message = f"Missing consumer source: {path}"
-                    raise ValueError(message)
-                source = state.content.decode(c.DEFAULT_ENCODING)
-                occurrences, contracts = self._external_names(source)
-                self._registrations.update(names.intersection(contracts))
-                for name in names.intersection(occurrences):
-                    reads[name].append(source)
+        paths = [
+            consumer / target
+            for consumer in sorted(roots - members)
+            for target in u.Infra.governed_scan_targets(consumer)
+        ]
+        # The scan inventory names what a rule may rewrite. Tracked code that it
+        # leaves out, such as a legacy package, still calls this workspace.
+        paths.extend(
+            path
+            for member in sorted(members)
+            for target in u.Infra.git_tracked_scope_relative_paths(str(member)) or ()
+            if (path := member / target) not in self._sources and path.is_file()
+        )
+        for path in paths:
+            if path.suffix != ".py" or c.Infra.DIR_TESTS in path.parts:
+                continue
+            state = u.Cli.atomic_read_binary_file_state(path, required=True).unwrap()
+            if state.content is None:
+                message = f"Missing consumer source: {path}"
+                raise ValueError(message)
+            source = state.content.decode(c.DEFAULT_ENCODING)
+            occurrences, contracts = self._external_names(source)
+            self._registrations.update(names.intersection(contracts))
+            for name in names.intersection(occurrences):
+                reads[name].append(source)
         return reads
 
     def _external_reference(self, path: Path, name: str, offset: int) -> bool:
@@ -785,12 +794,8 @@ class _ProductionUsageAnalysis:
                 for file, first, last in self._tests.get(key, ()):
                     self._retire(file, first, last)
                 removed += 1
-            elif (
-                key in self._locals
-                and key not in self._unknown
-                and self._rename(path, name, self._locals[key] + self._test_hits[key])
-            ):
-                renamed += 1
+            else:
+                renamed += self._privatize(key)
         for path, line in sorted(self._unknown):
             u.Cli.info(f"production-usage unresolved {path}:{line}")
         u.Cli.info(
@@ -799,8 +804,29 @@ class _ProductionUsageAnalysis:
             f"unresolved={len(self._unknown)} elapsed={perf_counter() - started:.2f}s"
         )
 
+    def _privatize(self, key: tuple[Path, int]) -> bool:
+        """Make a live method private when only its own class calls it.
+
+        Returns:
+            Whether the method was renamed.
+
+        """
+        if key not in self._locals or key in self._unknown:
+            return False
+        path, line = key
+        name = self._definitions[key][0]
+        if self._test_hits[key] and not name.startswith("_"):
+            # A test must not read a private member, and only its author can
+            # move it to the public behavior.
+            u.Cli.info(f"production-usage public only for tests {path}:{line}")
+            return False
+        return self._rename(path, name, self._locals[key])
+
     def _internal(self, path: Path, owner: p.Infra.RopeScope, offset: int) -> bool:
         """Resolve the enclosing class using the native lexical scope.
+
+        The private-member lint reads the receiver as written: it admits the
+        class through `self`, `cls` or its own name, not through a local alias.
 
         Returns:
             Whether the receiver belongs to the declaring class.
@@ -808,10 +834,15 @@ class _ProductionUsageAnalysis:
         """
         if owner.get_kind() != "Class":
             return False
-        scope = self._module(path).get_scope().get_inner_scope_for_offset(offset)
+        module = self._module(path)
+        scope = module.get_scope().get_inner_scope_for_offset(offset)
         while scope.get_kind() == "Function" and scope.parent is not None:
             scope = scope.parent
-        return scope is owner
+        if scope is not owner:
+            return False
+        primary = u.Infra.word_finder(module.source_code).get_primary_at(offset)
+        receiver = primary.rpartition(".")[0].strip()
+        return receiver in {"", "self", "cls", owner.pyobject.get_name()}
 
     def _references(
         self, path: Path, name: str, offset: int
@@ -998,6 +1029,10 @@ class _ProductionUsageAnalysis:
             path=path,
             before=item.state,
             desired_content=desired.encode(c.DEFAULT_ENCODING),
-            desired_mode=item.state.mode,
+            desired_mode=(
+                item.state.mode
+                if item.state.content is not None
+                else config.Infra.codegen.modes.file_default
+            ),
             owner=self.name,
         )

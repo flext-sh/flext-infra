@@ -654,14 +654,14 @@ class FlextInfraCodemodSemanticApply(
             project,
             origin,
             destination_file=target,
-            inputs=u.Infra.NativeSourceView(
+            inputs=(
                 {
                     path: source
                     for path, source in sources.items()
                     if source is not None
                 },
                 tuple(originals.values()),
-                declared_files=declared,
+                declared,
             ),
         ).unwrap()
 
@@ -2892,14 +2892,18 @@ class FlextInfraCodemodSemanticApply(
             original: The original sources the plan was derived from; ``None``
                 declares a creation whose destination must be absent.
             updated: The desired bytes per path, or ``None`` to retire a file.
-            validator: Optional acceptance gate over the published tree.
+            validator: Optional acceptance gate over the published tree. With no
+                update the current tree is the candidate, so the gate reads it.
 
         Returns:
             Whether the batch was published, or the first failure.
 
         """
         if not updated:
-            return r[bool].ok(value=False)
+            accepted = r[bool].ok(value=True) if validator is None else validator(root)
+            return FlextInfraTransformersSemantic.require_acceptance(accepted).map(
+                lambda _: False
+            )
         plans: list[p.Infra.CodegenFilePlan] = []
         for path in sorted(updated, key=cls._path_key):
             project_root = u.Infra.project_root(path)
