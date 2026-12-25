@@ -54,7 +54,8 @@ class FlextInfraUtilitiesImportLawNormalization(
     ``tests``) except the generated package initializers:
 
     1. Every import lives at module level; ``try/except ImportError`` guards
-       become plain imports.
+       become plain imports. Only a function of a generated subfacade may
+       import, and only from the lazy ``__init__`` of the subfolder it owns.
     2. Imports follow the tooling layer order (settings, config, c, p, t, p, m,
        u, other, base, services, api, cli). An enclosing facade that depends on
        its fragment is also a reverse edge, even at the same layer, and so is an
@@ -270,7 +271,7 @@ class FlextInfraUtilitiesImportLawNormalization(
     @classmethod
     def _import_law_import_resources(
         cls, project: p.Infra.RopeProject, paths: Sequence[Path]
-    ) -> tuple[t.Infra.RopeFile, ...]:
+    ) -> tuple[p.Infra.RopeFile, ...]:
         """Elect only owned sources through their candidate native resources.
 
         Args:
@@ -284,7 +285,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             ValueError: If a declared source is absent from its candidate view.
 
         """
-        resources: list[t.Infra.RopeFile] = []
+        resources: list[p.Infra.RopeFile] = []
         for path in paths:
             resource = FlextInfraUtilitiesRopeCore.resolve_resource_from_path(
                 project, path
@@ -672,6 +673,7 @@ class FlextInfraUtilitiesImportLawNormalization(
                         cycle=cls.import_cycle_members(module, import_graph),
                         family_letter=cls.family_letter(namespace_dir, file_path),
                         bootstrap_dependency=bootstrap,
+                        generated=source.startswith(c.Infra.AUTOGEN_MARKER),
                     ),
                     tree=tree,
                     parents=parents,

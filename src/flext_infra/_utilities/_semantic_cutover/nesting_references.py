@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Container, Mapping, Sequence
 from pathlib import Path
 
-from flext_infra import c, m, p, t
+from flext_infra import c, m, p
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -1050,7 +1050,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 resource=native[1],
             ),
         )
-        insertions: list[t.Infra.RopeFromImport | t.Infra.RopeNormalImport] = []
+        insertions: list[p.Infra.RopeFromImport | p.Infra.RopeNormalImport] = []
         for statement in elected.imports:
             info = statement.import_info
             previous = [

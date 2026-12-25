@@ -24,7 +24,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -586,6 +586,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         manifest = {
             request.path: '[project]\nname="flext-candidate"\nversion="0.1.0"\n'
         }
+        subfacade = Path("src/flext_candidate/_utilities/xlsx.py")
         planned = u.Infra.workspace_declared_sources(
             root,
             (),
@@ -594,6 +595,12 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
                 root / "src/flext_candidate/__init__.py": (
                     '"""Production package."""\n'
                 ),
+                root / subfacade: (
+                    f"{c.Infra.AUTOGEN_HEADER}\ndef render() -> object:\n"
+                    "    from flext_candidate._utilities._xlsx import Sheet\n\n"
+                    "    return Sheet()\n"
+                ),
+                root / subfacade.with_name("_xlsx") / c.Infra.INIT_PY: "",
                 root / "tests/__init__.py": '"""Auxiliary package."""\n',
                 root / "scripts/retired.py": None,
             },
@@ -660,4 +667,23 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             )
             is tooling,
             eq=True,
+        )
+
+        def lifted(context: p.Infra.ToolingRuntimeContext) -> t.JsonMapping:
+            document = u.Tests.toml_payload(context.configuration)
+            return u.Cli.toml_mapping_ensure_path(
+                t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(document),
+                (
+                    c.Infra.TOOL,
+                    c.Infra.RUFF,
+                    c.Infra.LINT_SECTION,
+                    c.Infra.PER_FILE_IGNORES,
+                ),
+            )
+
+        declared = lifted(tm.not_none(inputs.tooling_runtime))
+        tm.that(declared, empty=False)
+        tm.that(
+            lifted(tooling),
+            eq={**declared, subfacade.as_posix(): ["import-outside-top-level"]},
         )

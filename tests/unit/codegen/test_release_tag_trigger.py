@@ -9,9 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from tests import FlextInfraTestRunner, c, m, t, tm, u
-from tests.unit.codegen.test_release_checkout_credentials import (
-    TestsFlextInfraReleaseCheckoutCredentials,
-)
+from tests.unit.codegen import TestsFlextInfraReleaseCheckoutCredentials
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

@@ -6,9 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from importlib.resources import files
 from pathlib import Path
 
-import flext_infra
 from tests import c, config, p, tm, u
 
 
@@ -68,7 +68,7 @@ class TestsFlextInfraGenUsesLockedTaploIdentity:
 
     def test_declared_repository_lock_satisfies_the_identity(self) -> None:
         """The live checkout formats with its own committed lock, as configured."""
-        self._assert_formatted(Path(flext_infra.__file__).resolve().parents[2])
+        self._assert_formatted(Path(str(files("flext_infra"))).parents[1])
 
     def test_lock_without_the_formatter_entry_fails_loud(
         self,
