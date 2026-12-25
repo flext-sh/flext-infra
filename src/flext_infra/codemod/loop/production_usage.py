@@ -785,12 +785,8 @@ class _ProductionUsageAnalysis:
                 for file, first, last in self._tests.get(key, ()):
                     self._retire(file, first, last)
                 removed += 1
-            elif (
-                key in self._locals
-                and key not in self._unknown
-                and self._rename(path, name, self._locals[key] + self._test_hits[key])
-            ):
-                renamed += 1
+            else:
+                renamed += self._privatize(key)
         for path, line in sorted(self._unknown):
             u.Cli.info(f"production-usage unresolved {path}:{line}")
         u.Cli.info(
@@ -799,8 +795,29 @@ class _ProductionUsageAnalysis:
             f"unresolved={len(self._unknown)} elapsed={perf_counter() - started:.2f}s"
         )
 
+    def _privatize(self, key: tuple[Path, int]) -> bool:
+        """Make a live method private when only its own class calls it.
+
+        Returns:
+            Whether the method was renamed.
+
+        """
+        if key not in self._locals or key in self._unknown:
+            return False
+        path, line = key
+        name = self._definitions[key][0]
+        if self._test_hits[key] and not name.startswith("_"):
+            # A test must not read a private member, and only its author can
+            # move it to the public behavior.
+            u.Cli.info(f"production-usage public only for tests {path}:{line}")
+            return False
+        return self._rename(path, name, self._locals[key])
+
     def _internal(self, path: Path, owner: p.Infra.RopeScope, offset: int) -> bool:
         """Resolve the enclosing class using the native lexical scope.
+
+        The private-member lint reads the receiver as written: it admits the
+        class through `self`, `cls` or its own name, not through a local alias.
 
         Returns:
             Whether the receiver belongs to the declaring class.
@@ -808,10 +825,15 @@ class _ProductionUsageAnalysis:
         """
         if owner.get_kind() != "Class":
             return False
-        scope = self._module(path).get_scope().get_inner_scope_for_offset(offset)
+        module = self._module(path)
+        scope = module.get_scope().get_inner_scope_for_offset(offset)
         while scope.get_kind() == "Function" and scope.parent is not None:
             scope = scope.parent
-        return scope is owner
+        if scope is not owner:
+            return False
+        primary = u.Infra.word_finder(module.source_code).get_primary_at(offset)
+        receiver = primary.rpartition(".")[0].strip()
+        return receiver in {"", "self", "cls", owner.pyobject.get_name()}
 
     def _references(
         self, path: Path, name: str, offset: int
