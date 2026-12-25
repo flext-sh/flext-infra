@@ -52,7 +52,8 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
     })
     # A private name asked of an object by its name, unless of a receiver.
     _QUOTED: ClassVar[re.Pattern[str]] = re.compile(
-        r"""attr\(\s*(?!(?:cls|self)\s*,)(?:[^()"']|\([^()]*\))+,"""
+        r"""attr(?:getter\(|\(\s*(?!(?:cls|self)\s*,)"""
+        rf"""{FlextInfraUtilitiesFacadeComponents.FIRST_ARGUMENT},)"""
         r"""\s*(["'])(_[A-Za-z]\w*)\1"""
     )
     _COMMENT: ClassVar[re.Pattern[str]] = re.compile(
@@ -111,7 +112,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         authored = {item.get_name() for item in cls._functions(owner)}
         if authored and not (adopts or called.value or cls._composes(owner, domain)):
             return cls._opening_nothing(
-                module, cls._headed(module.source_code, owner_name, package), package
+                module, cls._unheaded(module.source_code), package
             )
         parts = tuple(
             part
@@ -154,6 +155,18 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             module, {name: item for name, item in rendered.items() if item.success}
         )
         gaps.extend(clashes)
+        if rendered and not re.search(
+            r"^from __future__ import .*\bannotations\b",
+            module.source_code,
+            re.MULTILINE,
+        ):
+            gaps.append(
+                cls._site(
+                    module,
+                    1,
+                    "write 'from __future__ import annotations' for the calls",
+                )
+            )
         if gaps:
             return r[str].fail("\n".join(gaps))
         members: dict[str, list[str]] = {}
@@ -165,13 +178,20 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             owner_name,
             members,
         )
-        return FlextInfraUtilitiesProtectedEditLinting.normalize_source(
-            Path(project.root.real_path),
-            facade,
-            cls._with_imports(project, facade, source, imports),
-        ).flat_map(
-            lambda text: cls._opening_nothing(
-                module, cls._headed(text, owner_name, package), package
+        return (
+            FlextInfraUtilitiesProtectedEditLinting
+            .normalize_source(
+                Path(project.root.real_path),
+                facade,
+                cls._with_imports(project, facade, source, imports),
+            )
+            .flat_map(lambda text: cls._opening_nothing(module, text, package))
+            .flat_map(
+                lambda text: (
+                    cls._headed(module, text, owner_name, package)
+                    if members
+                    else r[str].ok(cls._unheaded(text))
+                )
             )
         )
 
@@ -247,38 +267,61 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             )
         )
 
+    @staticmethod
+    def _unheaded(source: str) -> str:
+        """Take the generated header off.
+
+        Returns:
+            The source that follows it.
+
+        """
+        marked = source.startswith(c.Infra.AUTOGEN_MARKER)
+        return source.partition("\n")[2] if marked else source
+
     @classmethod
-    def _headed(cls, source: str, owner_name: str, package: str) -> str:
+    def _headed(
+        cls,
+        current: p.Infra.RopeSourceModule,
+        source: str,
+        owner_name: str,
+        package: str,
+    ) -> p.Result[str]:
         """Mark a subfacade that holds nothing but generated calls.
 
-        The marker tells every codemod and gate that no author owns the file. One
-        operation, member or class that an author adds takes it off again.
+        The import law and Ruff admit an import inside a method only under this
+        marker, so a call never stands beside what an author wrote.
 
         Returns:
-            The source, with the generated header or without it.
+            The source with the generated header, or the line that an author wrote.
 
         """
-        body = (
-            source.partition("\n")[2]
-            if source.startswith(c.Infra.AUTOGEN_MARKER)
-            else source
-        )
+        body = cls._unheaded(source)
         module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, body)
-        generated = cls._written_by_generator(module, owner_name, package)
-        return f"{c.Infra.AUTOGEN_HEADER}\n{body}" if generated else body
+        found = cls._authored_text(module, owner_name, package)
+        if found is None:
+            return r[str].ok(f"{c.Infra.AUTOGEN_HEADER}\n{body}")
+        lines = [line.strip() for line in current.source_code.splitlines()]
+        return r[str].fail(
+            cls._site(
+                current,
+                lines.index(found) + 1 if found in lines else 1,
+                f"{found or owner_name}: authored beside generated calls; move it to a"
+                " part",
+            )
+        )
 
     @classmethod
-    def _written_by_generator(
+    def _authored_text(
         cls, module: p.Infra.RopeSourceModule, owner_name: str, package: str
-    ) -> bool:
-        """Whether every statement and comment has the form a generator writes.
+    ) -> str | None:
+        """Find what does not have the form that a generator writes.
 
         Returns:
-            True for imports, classes of calls, the subfacade that inherits just
-            those classes, and its export.
+            The first line that an author wrote, empty for a missing summary or
+            export; none for imports, classes of calls, the subfacade that inherits
+            just those classes, and its export.
 
         """
-        owner = module.get_attributes()[owner_name].get_object()
         groups = tuple(
             scope.pyobject
             for scope in module.get_scope().get_scopes()
@@ -302,6 +345,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             rf"__all__(?::[^=]+)? = [\[(]\s*\"{owner_name}\",?\s*[\])]",
         ]
         expected.insert(2, literal)
+        decorator = "@final"
         for statement in FlextInfraUtilitiesRopeStructure.logical_statements(
             module.source_code
         ):
@@ -315,18 +359,19 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                 and (statement.type_checking_guarded or not statement.indent)
             ):
                 continue
+            if text.startswith("@"):
+                decorator = text
+                continue
             if not expected or not re.fullmatch(expected.pop(0), text, re.DOTALL):
-                return False
-        blank = all(
-            number in covered or not line.strip()
+                return text.partition("\n")[0]
+            if decorator != "@final":
+                return decorator
+        loose = (
+            line.strip()
             for number, line in enumerate(module.source_code.splitlines(), 1)
+            if number not in covered and line.strip()
         )
-        return (
-            bool(groups)
-            and blank
-            and not expected
-            and FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner)
-        )
+        return next(loose, "" if expected else None)
 
     @staticmethod
     def _region_lines(
@@ -963,7 +1008,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             for name in base.get_attributes()
         }
         kept.update(owner.get_scope().get_defined_names())
-        added = r"\.(?:cache_\w+|__wrapped__)"
+        added = r"\s*\.\s*(?:cache_\w+|__wrapped__)"
         read = re.compile(rf"\.\s*(\w+)(?=({added})?)")
         spelled: dict[tuple[str, bool], list[p.Infra.RopeFile]] = {}
         quoted: dict[str, str] = {}
@@ -1469,12 +1514,51 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             last = offset(source, value, end=True) - region[0]
             text = f"{text[:first]}{' ' * (last - first)}{text[last:]}"
         text = re.sub(r"\bLiteral\s*\[[^\]]*\]", "", text)
+        # Two words side by side are prose, such as the metadata of an annotation.
         return frozenset(
             word
             for found in cls._COMMENT.finditer(text)
-            if found[1]
+            if found[1] and not re.search(r"\w\s+\w", found[1])
             for word in re.findall(r"\w+", found[1])
         )
+
+    @staticmethod
+    def _bound_imports(
+        module: p.Infra.RopeSourceModule, names: Iterable[str]
+    ) -> Mapping[str, p.Infra.RopeImportInfo]:
+        """Read the one import that gives each name its value.
+
+        A name that the module binds twice is not what one import gives, and a
+        relative import means another module beside the subfacade.
+
+        Returns:
+            The absolute import of every other name.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        scope = module.get_scope()
+        bindings = module.get_source_binding_index().import_bindings(scope)
+        found: dict[str, p.Infra.RopeImportInfo] = {}
+        for name in names:
+            layouts = bindings.get(name, ())
+            if (
+                len(layouts) != 1
+                or layouts[0].level
+                or types.assigned_name(scope.get_names()[name])
+            ):
+                continue
+            alias = next(
+                (imported, alias)
+                for imported, alias, _span in layouts[0].aliases
+                if name == (alias or imported.partition(".")[0])
+            )
+            found[name] = (
+                runtime.from_import(layouts[0].module_name, 0, (alias,))
+                if layouts[0].module_name
+                else runtime.normal_import((alias,))
+            )
+        return found
 
     @classmethod
     def _signature_imports(
@@ -1500,6 +1584,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         scope = module.get_scope()
         builtin = c.Infra.DUPLICATE_BUILTIN_NAMES
         rebound = builtin & scope.get_defined_names().keys()
+        types = FlextInfraUtilitiesRopeRuntimeTypes
 
         def copied(reference: p.Infra.RopeSourceFragment) -> bool:
             return region[0] <= reference.start < region[1] and not any(
@@ -1513,17 +1598,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
             if name in quoted
             or any(copied(reference) for reference in index.name_references(name))
         }
-        required = dict(added)
-        for layout in index.import_layouts():
-            for imported, alias, _span in layout.aliases:
-                name = alias or imported.partition(".")[0]
-                if name not in read - rebound or layout.level:
-                    continue
-                required[name] = (
-                    runtime.from_import(layout.module_name, 0, ((imported, alias),))
-                    if layout.module_name
-                    else runtime.normal_import(((imported, alias),))
-                )
+        required = {**added, **cls._bound_imports(module, read - rebound)}
         declaring = cls._declaring_scope(function)
         own = {
             name
@@ -1534,11 +1609,17 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                 for reference in index.name_references(name, declaring)
             )
         }
-        types = FlextInfraUtilitiesRopeRuntimeTypes
+        evaluated = cls._evaluated_names(module, (function,))
+        own |= {name for name in evaluated if re.fullmatch(r"__\w+__", name)}
         # A default is evaluated as the subfacade loads, and would open the part.
-        exported = frozenset(
-            FlextInfraUtilitiesPythonModel.python_model_exports_tree(module.get_ast())
-        ) - cls._evaluated_names(module, (function,))
+        exported = (
+            frozenset(
+                FlextInfraUtilitiesPythonModel.python_model_exports_tree(
+                    module.get_ast()
+                )
+            )
+            - evaluated
+        )
         for name, binding in scope.get_defined_names().items():
             if (
                 name in read - required.keys()
