@@ -68,10 +68,6 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
             The resulting ``tuple[Mapping[str, frozenset[str]], Mapping[Path,
                 str]]``.
 
-        Raises:
-            e.OperationError: If rope could not name one importable module; its
-                context names that module.
-
         """
         cls.codemod_progress("import graph start")
         edges, modules = cls.requested_import_graph(project, resources=resources)
