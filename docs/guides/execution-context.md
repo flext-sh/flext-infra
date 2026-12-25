@@ -170,8 +170,8 @@ member class remains inherited from its family part, with its original identity,
 parameters, bounds, defaults, variance and constructor. Automatic facade rendering
 adds no type-only shadow. An explicit `Name: TypeAlias = Part.Name` specializes
 the bare class without its parameters; a PEP 695 `type` declaration creates a
-non-callable `TypeAliasType`. Importing the facade loads no part (ADR-018, every
-facade part is deferred). Each render retires only a generated guard made entirely
+non-callable `TypeAliasType`. Opening a facade loads its direct parts and none of
+the subfolders below them. Each render retires only a generated guard made entirely
 of exact inherited member aliases, recognizing both the former annotated form and
 the direct form. Each binding must repeat the effective native C3 member identity.
 Authored specializations and unrelated guarded declarations remain intact. Any
@@ -3433,8 +3433,8 @@ first, and its import-weight budget (`fresh_import_max_modules`) and ADR-018
 no-pre-discovery snapshot (no declared export bound before its first access) are
 taken at that point, before the third-party validators load. The same budget holds
 for the first access to each facade letter and for each entry module, each in its own
-process. A letter must be the class its facade module binds to that name, and opening
-it loads none of its parts. Only `m` may load Pydantic uncounted, `u` never loads it,
+process. A letter must be the class its facade module binds to that name. Opening
+it loads the direct parts it inherits, and none of their subfolders. Only `m` may load Pydantic uncounted, `u` never loads it,
 and only `flext_tests` and a pytest plugin load pytest. Only then do the
 check owners load — their `from flext_core import c, p, r, t, u` resolves Core's
 letters, which binds names on `flext_core` — followed by the origin gate and the
@@ -5232,7 +5232,7 @@ that package's previous generated initializer would reintroduce retired exports.
 Other packages still inherit from this root through its completed plan. Missing
 bindings in authored declaration owners remain errors, not optional exports.
 
-A deferred facade part follows the root ADR-018 stand-in composition law. A base
+A facade part follows the root ADR-018 composition law. A base
 that another package's generated initializer publishes is shared as
 `(package, export)` exactly as the source imports it, whether the source names the
 class or its published letter. The route comes from that package's generator-owned

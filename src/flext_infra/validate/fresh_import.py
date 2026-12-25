@@ -93,7 +93,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                     summary="0 fresh-import probe(s) passed",
                 ),
             )
-        return self._execute_probes(probes, layouts)
+        return self._execute_probes(probes, layouts, limits)
 
     @staticmethod
     def _project_layouts(
@@ -258,7 +258,7 @@ class FlextInfraValidateFreshImport(s[bool]):
         )
         return tuple(
             m.Infra.FreshImportProbe(
-                subject=f"{subject} module budget",
+                subject=f"{subject}{c.Infra.FRESH_IMPORT_BUDGET_SUBJECT}",
                 code=c.Infra.FRESH_IMPORT_BUDGET_CODE.format(
                     host=host,
                     load=load,
@@ -407,8 +407,12 @@ class FlextInfraValidateFreshImport(s[bool]):
         self,
         probes: Sequence[p.Infra.FreshImportProbe],
         layouts: Sequence[p.Infra.RopeProjectLayout],
+        limits: Mapping[str, Mapping[str, int]],
     ) -> p.Result[p.Infra.ValidationReport]:
         """Run every probe in the declared runtime and judge the outcomes.
+
+        A budget exception for a surface that no probe measures is refused first:
+        it would raise nothing, as a misspelled name does.
 
         The probes execute the target checkout's code, so they run in the
         declared runtime root's environment (the generated Makefile's
@@ -420,6 +424,22 @@ class FlextInfraValidateFreshImport(s[bool]):
             The resulting ``p.Result[p.Infra.ValidationReport]``.
 
         """
+        measured = {
+            probe.subject.removesuffix(c.Infra.FRESH_IMPORT_BUDGET_SUBJECT)
+            for probe in probes
+        }
+        if layouts and (unknown := sorted(limits.keys() - measured)):
+            return r[p.Infra.ValidationReport].ok(
+                m.Infra.ValidationReport(
+                    passed=False,
+                    violations=tuple(
+                        f"fresh_import_budget_exceptions names {surface}, "
+                        "which no probe measures"
+                        for surface in unknown
+                    ),
+                    summary="fresh-import failed: unknown budget exception",
+                ),
+            )
         workers = u.Infra.pool_width(
             config.Infra.codegen.fresh_import_workers, items=len(probes)
         )
@@ -456,17 +476,22 @@ class FlextInfraValidateFreshImport(s[bool]):
 
         with u.Infra.bounded_pool(workers) as executor:
             outcomes = tuple(executor.map(run_probe, enumerate(probes)))
-        warnings: MutableSequence[str] = []
+        # A probed module may leave its last line open, so a warning can start
+        # anywhere in a line.
+        warnings = tuple(
+            c.Infra.FRESH_IMPORT_WARNING + finding
+            for smoke in outcomes
+            if smoke.success
+            for line in smoke.value.stdout.splitlines()
+            for finding in line.split(c.Infra.FRESH_IMPORT_WARNING)[1:]
+        )
+        for warning in warnings:
+            u.Cli.warning(warning)
         for probe, smoke in zip(probes, outcomes, strict=True):
             if smoke.failure:
                 return r[p.Infra.ValidationReport].from_failure(smoke)
             output = smoke.value
             if u.Cli.process_succeeded(output.outcome):
-                warnings.extend(
-                    line
-                    for line in output.stdout.splitlines()
-                    if line.startswith(c.Infra.FRESH_IMPORT_WARNING)
-                )
                 continue
             outcome = m.Cli.ProcessOutcome.model_validate(
                 output.outcome,
@@ -480,11 +505,12 @@ class FlextInfraValidateFreshImport(s[bool]):
                 m.Infra.ValidationReport(
                     passed=False,
                     violations=(detail,),
-                    summary=f"fresh-import failed: {probe.subject}",
+                    summary="\n".join((
+                        f"fresh-import failed: {probe.subject}",
+                        *warnings,
+                    )),
                 ),
             )
-        for warning in warnings:
-            u.Cli.warning(warning)
         verdict = (
             f"{len(probes)} fresh-import probe(s) passed, "
             f"{len(warnings)} budget warning(s)"

@@ -207,11 +207,15 @@ class FlextInfraConstantsSharedInfra:
 
     # --- Fresh-process import probe templates ---
     FRESH_IMPORT_WARNING: ClassVar[str] = "fresh-import-budget: "
-    """Prefix of a probe line that reports weight without refusing the probe.
+    """Prefix of a probe finding that is reported without refusing the probe.
 
-    Module weight and nested parts are reported until the facades fit the budget
-    (operator decision 2026-12-25); every other finding refuses its probe.
+    Until the facades fit the budget these only warn (operator decision
+    2026-12-25): module weight, nested parts, Pydantic or pytest where a surface
+    must not load it, and a letter that is not the class of its facade. Every
+    other finding refuses its probe.
     """
+    FRESH_IMPORT_BUDGET_SUBJECT: ClassVar[str] = " module budget"
+    """Ending of the subject of a probe that measures one import surface."""
     # The prelude imports only the standard library and the third-party
     # validators: no FLEXT package loads before every probed package's import
     # and eager-binding snapshot, so a check owner's own import can never bind

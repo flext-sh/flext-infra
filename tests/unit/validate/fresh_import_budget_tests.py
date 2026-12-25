@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from tests import (
+    FlextInfraGatesFreshImport,
     FlextInfraTestRunner,
     FlextInfraValidateFreshImport,
     c,
@@ -75,6 +76,30 @@ def _declare(repository_root: Path, table: str, value: str) -> None:
     manifest.write_text(
         manifest.read_text(encoding=c.DEFAULT_ENCODING)
         + f'\n[project.{table}]\ndemo = "{value}"\n',
+        encoding=c.DEFAULT_ENCODING,
+    )
+
+
+def _allow(repository_root: Path, surface: str) -> None:
+    """Declare one authorized budget exception in the project config."""
+    declared = repository_root / "config" / "codegen.yaml"
+    declared.parent.mkdir(exist_ok=True)
+    authored = (
+        declared.read_text(encoding=c.DEFAULT_ENCODING)
+        if declared.is_file()
+        else "Infra:\n  codegen:\n"
+    )
+    declared.write_text(
+        authored.replace(
+            "  codegen:\n",
+            "  codegen:\n"
+            "    fresh_import_budget_exceptions:\n"
+            f"      - surface: '{surface}'\n"
+            "        library: flext_heavy\n"
+            f"        max_modules: {_BUDGET + 20}\n"
+            "        authorization: '2026-12-24: \"allowed for this test\"'\n",
+            1,
+        ),
         encoding=c.DEFAULT_ENCODING,
     )
 
@@ -277,26 +302,7 @@ class TestsFlextInfraFreshImportBudget:
         (package / "heavy.py").write_text(
             _weight("flext_heavy", modules), encoding=c.DEFAULT_ENCODING
         )
-        declared = repository_root / "config" / "codegen.yaml"
-        declared.parent.mkdir(exist_ok=True)
-        authored = (
-            declared.read_text(encoding=c.DEFAULT_ENCODING)
-            if declared.is_file()
-            else "Infra:\n  codegen:\n"
-        )
-        declared.write_text(
-            authored.replace(
-                "  codegen:\n",
-                "  codegen:\n"
-                "    fresh_import_budget_exceptions:\n"
-                f"      - surface: '{surface.format(package=package.name)}'\n"
-                "        library: flext_heavy\n"
-                f"        max_modules: {_BUDGET + 20}\n"
-                "        authorization: '2026-12-24: allowed for this test'\n",
-                1,
-            ),
-            encoding=c.DEFAULT_ENCODING,
-        )
+        _allow(repository_root, surface.format(package=package.name))
 
         report = _report(repository_root, suite_runtime_root)
 
@@ -306,17 +312,66 @@ class TestsFlextInfraFreshImportBudget:
         _expect(report, _HEAVIEST, f"flext_heavy {modules} (fewer than {limit})")
 
     @staticmethod
+    def test_an_exception_for_an_unknown_surface_is_refused(
+        tmp_path: Path, suite_runtime_root: Path
+    ) -> None:
+        """A misspelled surface fails instead of raising no budget at all."""
+        repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        _write_facades(package)
+        _allow(repository_root, f"{package.name}:utilities")
+
+        report = _report(repository_root, suite_runtime_root)
+
+        tm.that(report.passed, eq=False)
+        tm.that(report.violations[0], has=f"names {package.name}:utilities")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize("broken", [False, True])
+    def test_the_gate_receipt_keeps_the_warnings(
+        tmp_path: Path, suite_runtime_root: Path, *, broken: bool
+    ) -> None:
+        """Warnings reach the gate output, also when another probe refuses."""
+        repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        _write_facades(package, opened="u", effect="from . import heavy")
+        (package / "heavy.py").write_text(
+            # The unfinished line must not hide the finding that follows it.
+            _weight("flext_heavy", _BUDGET) + "print('loading', end='')\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        if broken:
+            _declare(repository_root, "scripts", f"{package.name}.absent:main")
+
+        execution = FlextInfraGatesFreshImport(repository_root=repository_root).check(
+            repository_root,
+            m.Infra.GateContext(
+                repository_root=repository_root,
+                reports_dir=repository_root / ".reports",
+                runtime_root=suite_runtime_root,
+            ),
+        )
+
+        tm.that(execution.result.passed, eq=not broken, msg=execution.raw_output)
+        tm.that(execution.raw_output, has=_HEAVIEST)
+
+    @staticmethod
     def test_an_exception_without_the_operator_authorization_is_refused() -> None:
         """An exception names its decision and raises the budget, or is invalid."""
         valid = {
             "surface": "flext_demo:u",
             "library": "flext_demo",
             "max_modules": _BUDGET + 1,
-            "authorization": "2026-12-24: allowed",
+            "authorization": '2026-12-24: "allowed"',
         }
         spec = m.Infra.FreshImportBudgetExceptionSpec
         tm.that(spec.model_validate(valid).max_modules, eq=_BUDGET + 1)
-        for refused in ({"authorization": ""}, {"max_modules": _BUDGET}):
+        for refused in (
+            {"authorization": ""},
+            {"authorization": "allowed"},
+            {"authorization": "2026-12-24: allowed"},
+            {"authorization": '2026-13-24: "allowed"'},
+            {"library": "pydantic"},
+            {"max_modules": _BUDGET},
+        ):
             with FlextInfraTestRunner.nodes.raises(m.ValidationError):
                 spec.model_validate({**valid, **refused})
 
@@ -338,7 +393,7 @@ class TestsFlextInfraFreshImportBudget:
 
         report = _report(repository_root, suite_runtime_root)
 
-        tm.that(report.passed, eq=True, msg=str(report.violations))
+        _expect(report, "")
 
     @staticmethod
     def test_a_letter_the_package_omits_is_not_graded(
@@ -352,7 +407,7 @@ class TestsFlextInfraFreshImportBudget:
 
         report = _report(repository_root, suite_runtime_root)
 
-        tm.that(report.passed, eq=True, msg=str(report.violations))
+        _expect(report, "")
 
     @staticmethod
     def test_the_budget_never_rises_above_the_decided_ceiling() -> None:
