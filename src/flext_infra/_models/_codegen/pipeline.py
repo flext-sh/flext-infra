@@ -104,6 +104,10 @@ class FlextInfraModelsCodegenPipeline:
             ],
             m.Field(description="Governed and retired file plans"),
         ] = ()
+        refusals: Annotated[
+            tuple[str, ...],
+            m.Field(description="Sites that keep a forbidden form, without a repair"),
+        ] = ()
         environment: Annotated[
             FlextInfraModelsConfig.UvEnvironmentPlan | None,
             m.Field(description="uv environment plan of the repository"),
