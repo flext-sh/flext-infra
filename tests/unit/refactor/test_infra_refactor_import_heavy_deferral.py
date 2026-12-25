@@ -228,6 +228,16 @@ class TestsFlextInfraRefactorImportHeavyDeferral(
                 "@register\nclass Box:\n"
                 "    def run(self, value: Thing) -> None:\n        return None\n"
             ),
+            (
+                "from pydantic import TypeAdapter\n\n"
+                "class Record:\n    value: Thing\n\n"
+                "ADAPTER = TypeAdapter(Record)\n"
+            ),
+            (
+                "from pydantic import BaseModel\n\n"
+                "class Record:\n    value: Thing\n\n"
+                "class Row(Record, BaseModel):\n    pass\n"
+            ),
         ],
         ids=[
             "validate-call",
@@ -236,12 +246,14 @@ class TestsFlextInfraRefactorImportHeavyDeferral(
             "register",
             "method",
             "decorated-class",
+            "field-class",
+            "field-class-mixed-into-a-model",
         ],
     )
     def test_function_handed_on_as_a_value_keeps_its_place(
         cls, tmp_path: Path, tail: str
     ) -> None:
-        """A function handed to another reader may evaluate its annotations."""
+        """A function or class handed to a reader may evaluate its annotations."""
         project, module = cls._workspace(tmp_path)
         (module.parent / "other.py").write_text(
             "def register(handler: object) -> object:\n    return handler\n",
@@ -313,6 +325,10 @@ class TestsFlextInfraRefactorImportHeavyDeferral(
         tm.ok(cls._deferred(normalized, cls.HEAVY.strip()))
 
     BOX = "class Box:\n    def run(self, value: Thing) -> None:\n        return None\n"
+    FIELDS = (
+        "class Record:\n    value: Thing\n\n\n"
+        "class Outer:\n    class Inner:\n        value: Thing\n"
+    )
 
     ADAPT = (
         "from pydantic import TypeAdapter\n\n"
@@ -335,8 +351,35 @@ class TestsFlextInfraRefactorImportHeavyDeferral(
                 "moved",
             ),
             ("from demo_pkg._utilities import run\n\nrun(1)\n", "moved"),
+            (ADAPT.format(name="Record", read="Record"), "field-kept"),
+            (
+                (
+                    "from pydantic import BaseModel\n\n"
+                    "from demo_pkg._utilities import Record\n\n\n"
+                    "class Row(Record, BaseModel):\n    pass\n"
+                ),
+                "field-kept",
+            ),
+            (
+                (
+                    "from pydantic import BaseModel\n\n"
+                    "from demo_pkg._utilities import Outer\n\n\n"
+                    "class Row(Outer.Inner, BaseModel):\n    pass\n"
+                ),
+                "field-kept",
+            ),
+            ("from demo_pkg._utilities import Record\n\nRecord()\n", "field-moved"),
         ],
-        ids=["function-value", "method-value", "subclass", "call"],
+        ids=[
+            "function-value",
+            "method-value",
+            "subclass",
+            "call",
+            "field-value",
+            "field-mixed-into-a-model",
+            "nested-field-mixed-into-a-model",
+            "field-class-only-built",
+        ],
     )
     def test_reader_through_the_lazy_package_is_resolved(
         cls, tmp_path: Path, reader: str, outcome: str
@@ -344,12 +387,21 @@ class TestsFlextInfraRefactorImportHeavyDeferral(
         """A name read through the package's lazy ``__init__`` is the module's."""
         project, module = cls._workspace(tmp_path)
         cls._lazy_init(
-            module.parent, {"DemoHelper": ".helper", "run": ".worker", "Box": ".worker"}
+            module.parent,
+            {
+                "DemoHelper": ".helper",
+                **dict.fromkeys(("run", "Box", "Record", "Outer"), ".worker"),
+            },
         )
         (module.parent.parent / "services" / "reader.py").write_text(
             reader, encoding=c.DEFAULT_ENCODING
         )
-        normalized = cls._placed(
-            project, module, f"{cls.FUTURE}{cls.HEAVY}\n\n{cls.SIGNATURE}\n\n{cls.BOX}"
+        body = (
+            cls.FIELDS
+            if outcome.startswith("field-")
+            else f"{cls.SIGNATURE}\n\n{cls.BOX}"
         )
-        tm.that(cls._deferred(normalized, cls.HEAVY.strip()), eq=outcome == "moved")
+        normalized = cls._placed(project, module, f"{cls.FUTURE}{cls.HEAVY}\n\n{body}")
+        tm.that(
+            cls._deferred(normalized, cls.HEAVY.strip()), eq=outcome.endswith("moved")
+        )

@@ -125,6 +125,48 @@ class TestsFlextInfraCodegenArtifactSsot:
         ):
             m.Infra.TemplatesSpec.model_validate_json(document)
 
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_plan_without_the_required_seed_is_refused(
+        codegen: p.Infra.CodegenConfigSpec, tmp_path: Path
+    ) -> None:
+        """Every seed that requires a part needs its rendered path in the plan."""
+        templates = codegen.templates
+        rendered = {
+            name: name.replace("{package_name}", "sample") for name in templates.catalog
+        }
+        requirers = tuple(
+            name
+            for name, entry in templates.catalog.items()
+            if entry.requires_artifacts and rendered[name] != name
+        )
+        tm.ok(bool(requirers))
+        for requirer in requirers:
+            closure = templates.artifact_closure(frozenset({requirer}))
+            plans = {
+                name: m.Infra.CodegenFilePlan(
+                    project=tmp_path,
+                    path=tmp_path / rendered[name],
+                    before=u.Infra.codegen_target_snapshot(
+                        tmp_path / rendered[name]
+                    ).unwrap(),
+                    desired_content=b"",
+                    desired_mode=c.Infra.DOCS_ARTIFACT_MODE,
+                )
+                for name in closure
+            }
+            tm.ok(
+                FlextInfraCodegenConform.Generate.artifact_dependency_plans(
+                    codegen, tmp_path, tuple(plans.values()), rendered=rendered
+                )
+            )
+            tm.fail(
+                FlextInfraCodegenConform.Generate.artifact_dependency_plans(
+                    codegen, tmp_path, (plans[requirer],), rendered=rendered
+                ),
+                has="unplanned dependencies",
+            )
+
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_cyclic_artifact_dependencies_fail_every_graph_query(

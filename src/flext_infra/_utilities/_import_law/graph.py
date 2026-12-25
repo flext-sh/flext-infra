@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
 from functools import partial
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, override
 from weakref import WeakKeyDictionary
 
 from flext_cli import u
@@ -68,22 +68,17 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
             The resulting ``tuple[Mapping[str, frozenset[str]], Mapping[Path,
                 str]]``.
 
-        Raises:
-            e.OperationError: If rope could not name one importable module; its
-                context names that module.
-
         """
         cls.codemod_progress("import graph start")
         edges, modules = cls.requested_import_graph(project, resources=resources)
         graph: MutableMapping[str, frozenset[str]] = {}
         due = 0.0
-        for path, name in modules.items():
+        for name in edges:
             due = cls.codemod_progress(
-                f"import graph modules={len(graph)} file={path}",
-                due,
+                f"import graph modules={len(graph)} module={name}", due
             )
             graph[name] = edges[name]
-        cls.codemod_progress(f"import graph finish modules={len(modules)}")
+        cls.codemod_progress(f"import graph finish modules={len(graph)}")
         return graph, modules
 
     @classmethod
@@ -91,7 +86,7 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         cls,
         project: p.Infra.RopeProject,
         *,
-        resources: Sequence[t.Infra.RopeFile] | None = None,
+        resources: Sequence[p.Infra.RopeFile] | None = None,
     ) -> tuple[Mapping[str, frozenset[str]], Mapping[Path, str]]:
         """Name every module and read the imports of the requested ones only.
 
@@ -107,7 +102,7 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                 context names that module.
 
         """
-        inventory: MutableMapping[str, list[t.Infra.RopeFile]] = {}
+        inventory: MutableMapping[str, list[p.Infra.RopeFile]] = {}
         modules: MutableMapping[Path, str] = {}
         for resource in (
             FlextInfraUtilitiesRopeCore.python_resources(project)
@@ -156,8 +151,8 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
 
         def __init__(
             self,
-            inventory: Mapping[str, Sequence[t.Infra.RopeFile]],
-            read: Callable[[t.Infra.RopeFile, str], p.Infra.ImportGraphModuleFacts],
+            inventory: Mapping[str, Sequence[p.Infra.RopeFile]],
+            read: Callable[[p.Infra.RopeFile, str], p.Infra.ImportGraphModuleFacts],
             known_prefix: Callable[[str, frozenset[str]], str | None],
         ) -> None:
             """Bind the named files and the owners that read and resolve them."""
@@ -185,6 +180,30 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                     and target != name
                 )
             return self._edges[name]
+
+        @override
+        def __contains__(self, name: object) -> bool:
+            """Tell a module of the graph without reading its source.
+
+            Returns:
+                Whether the graph names the module.
+
+            """
+            return name in self._known
+
+        @override
+        def get[D](
+            self, name: str, default: D | None = None
+        ) -> frozenset[str] | D | None:
+            """Read a named module; a KeyError raised by its reader propagates.
+
+            Returns:
+                The module's edges, or ``default`` when the graph lacks it.
+
+            """
+            if name not in self:
+                return default
+            return self[name]
 
         def __iter__(self) -> Iterator[str]:
             """Iterate the module names without reading a source.
@@ -338,19 +357,14 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
             The cycle's modules, or nothing when no import path leads back.
 
         """
-        reached: set[str] = set()
-        pending = [*graph.get(module, ())]
+        reached: MutableMapping[str, frozenset[str]] = {}
+        pending = [module]
         while pending:
             current = pending.pop()
             if current not in reached:
-                reached.add(current)
-                pending.extend(graph.get(current, ()))
-        if module not in reached:
-            return frozenset()
-        cycles = cls.project_import_cycles({
-            name: graph.get(name, frozenset()) for name in reached
-        })
-        return cycles.get(module, frozenset())
+                reached[current] = graph.get(current, frozenset())
+                pending.extend(reached[current])
+        return cls.project_import_cycles(reached).get(module, frozenset())
 
     @classmethod
     def import_law_reaches(
@@ -447,11 +461,9 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         """
         found = project.find_module(module)
         if FlextInfraUtilitiesRopeRuntimeTypes.folder_resource(found):
-            found = (
-                found.get_child(c.Infra.INIT_PY)
-                if found.has_child(c.Infra.INIT_PY)
-                else None
-            )
+            if not found.has_child(c.Infra.INIT_PY):
+                return None
+            found = found.get_child(c.Infra.INIT_PY)
         if FlextInfraUtilitiesRopeRuntimeTypes.file_resource(
             found
         ) and found.name.endswith(c.Infra.EXT_PYTHON):

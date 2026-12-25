@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import hashlib
-import inspect
 import sys
 from pathlib import Path
 
@@ -23,7 +22,7 @@ class TestsFlextInfraConstantsInfraExtra:
     @staticmethod
     def test_projection_executes_actual_source_artifact(tmp_path: Path) -> None:
         """The real source artifact executes with its public contracts intact."""
-        package = Path(inspect.getfile(flext_infra.c)).parent
+        package = Path(flext_infra.__file__).parent
         staged = tmp_path / package.name
         projected = tm.ok(
             tm.not_none(u.Infra.render_utility_facade(package, family="c"))

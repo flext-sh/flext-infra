@@ -375,7 +375,10 @@ class FlextInfraWorkspaceChecker(
                 "quality checks did not execute every requested project: "
                 f"{len(results)}/{len(project_targets)}",
             )
-        failed_projects = [project for project in results if not project.passed]
+        # A complete report without executions is a repair with nothing to repair.
+        failed_projects = [
+            project for project in results if project.gates and not project.passed
+        ]
         if failed_projects:
             failed_names = ", ".join(project.project for project in failed_projects)
             total_findings = sum(
@@ -635,6 +638,7 @@ class FlextInfraWorkspaceChecker(
         current_summary = m.Infra.CheckReportSummary.model_validate({
             "phase": (phase),
             "requested_gates": (gates),
+            "repair": (effective_ctx.apply_fixes),
             "pending_gates": (pending_gates),
             "targets": (targets),
             "results": (()),
@@ -662,6 +666,7 @@ class FlextInfraWorkspaceChecker(
                 m.Infra.CheckReportSummary.model_validate({
                     "phase": (phase),
                     "requested_gates": (gates),
+                    "repair": (effective_ctx.apply_fixes),
                     "pending_gates": (pending_gates),
                     "targets": (targets),
                     "results": (
@@ -702,6 +707,7 @@ class FlextInfraWorkspaceChecker(
         summary = m.Infra.CheckReportSummary.model_validate({
             "phase": (phase),
             "requested_gates": (gates),
+            "repair": (effective_ctx.apply_fixes),
             "pending_gates": (pending_gates),
             "targets": (targets),
             "results": (tuple(outcome.results)),
