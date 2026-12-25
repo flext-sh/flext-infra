@@ -398,6 +398,9 @@ class TestsFlextInfraSetupIntegration:
                         cwd=root,
                         timeout=c.Infra.TIMEOUT_SHORT,
                         env={
+                            # Mise colours its errors when this is set, even
+                            # empty, as ``_run`` sets it below.
+                            config.Infra.codegen.make.ci.variable: "",
                             "MISE_DATA_DIR": str(mise_data),
                             c.Infra.MISE_CEILING_PATHS: str(root.parent),
                         },
