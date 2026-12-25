@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -969,9 +970,16 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(makefile, lacks="$(subst /,_,$(PROJECT_ROOT))")
         for forced in ("PROJECT_STATE_ROOT", "PROJECT_SCRATCH", 'TMPDIR="$$test_tmp"'):
             tm.that(makefile, lacks=forced)
-        # The Make layer names no gate: each repair verb asks the checker for
-        # its gate set, which the runtime resolves from the typed Make spec.
-        tm.that(makefile, lacks="--gates")
+        # Only the read-only lints verb names gates, rendered from the typed Make
+        # spec: each repair verb asks the checker for its gate set instead.
+        tm.that(
+            [
+                line.partition("--gates ")[2]
+                for line in makefile.splitlines()
+                if "--gates" in line
+            ],
+            eq=[",".join(config.Infra.codegen.make.lints_gates)],
+        )
         for gate_set in (c.Infra.CheckGateSet.FIX, c.Infra.CheckGateSet.FMT):
             tm.that(
                 makefile,
@@ -1116,7 +1124,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             bootstrap=True,
         )
         rendered = (project_root / c.PYPROJECT_FILENAME).read_text(encoding="utf-8")
-        requirements = u.Tests.toml_strings_at(rendered, "dependency-groups", "dev")
+        requirements = u.Tests.toml_strings_at(rendered, "project", "dependencies")
         external = tuple(
             requirement
             for requirement in requirements
@@ -1135,6 +1143,12 @@ class TestsFlextInfraCodegenMakeEnvironment:
     ) -> None:
         """The activated checkout resolves host tools to the managed shim farm."""
         managed = ("gc", "bd", "rtk", "openmoat")
+        absent = tuple(tool for tool in managed if shutil.which(tool) is None)
+        if absent:
+            FlextInfraTestRunner.nodes.skip(
+                "NOT EXECUTED: AI Hub host runtime components are not installed: "
+                + ", ".join(absent)
+            )
         (plain_checkout / "custom.mk").write_text(
             ".PHONY: probe-host-tools\n"
             "probe-host-tools:\n"

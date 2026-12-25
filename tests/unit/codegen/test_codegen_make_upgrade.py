@@ -811,7 +811,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
     @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_member_hook_prevents_containing_root_upgrade(
         tmp_path: Path,
-        generated_make_templates: Mapping[c.Infra.MakeProfile, Path],
+        resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
     ) -> None:
         """Actual public Make hooks propagate member failure without root effects."""
         workspace = tmp_path / "workspace"
@@ -821,7 +821,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             (member, c.Infra.MakeProfile.STANDALONE),
         ):
             shutil.copytree(
-                generated_make_templates[profile],
+                resolved_make_templates[profile],
                 destination,
                 symlinks=True,
                 ignore=shutil.ignore_patterns(".venv", c.GIT_DIR_NAME),

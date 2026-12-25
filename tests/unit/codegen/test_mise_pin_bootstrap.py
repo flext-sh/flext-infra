@@ -114,10 +114,18 @@ class TestsFlextInfraMisePinBootstrap:
         )
         template = tmp_path / "bootstrap.j2"
         template.write_text(
-            '{% from "tool_bootstrap_recipe.j2" import tool_bootstrap_recipe %}'
+            '{% from "tool_bootstrap_recipe.j2" import mise_operation_defines, '
+            "tool_bootstrap_recipe %}"
+            "{% set tools = [toolchain.mise_selector] + "
+            "(toolchain.mise_platform_tools | list) %}"
+            '{{ mise_operation_defines("$(PROJECT_ROOT)", toolchain, tools) }}\n'
+            # Setup acquires the executable before the lock-pinned reader runs.
+            "acquire:\n"
+            "\t+@set -eu; \\\n"
+            "\t$(MISE_STAGED_TRAP) \\\n"
+            "\t$(MISE_ACQUISITION)\n"
             '{{ tool_bootstrap_recipe("bootstrap", "$(PROJECT_ROOT)", '
-            "toolchain, [toolchain.mise_selector] + "
-            "(toolchain.mise_platform_tools | list), "
+            "toolchain, tools, "
             "\"sh -ec 'command -v mise > runtime-mise-path.txt; "
             "mise --version > runtime-mise-version.txt; "
             "printf recovered > recovered.txt'\", make, "
@@ -143,7 +151,9 @@ class TestsFlextInfraMisePinBootstrap:
             "PROJECT_ROOT := $(CURDIR)\n"
             "BOOTSTRAP_MISE := $(HOME)/.local/bin/mise\n"
             "export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT)/.mise.toml\n"
-            "setup: bootstrap\n" + recipe,
+            "MISE_SHIMS_DIR := $(MISE_DATA_DIR)/shims\n"
+            "setup: bootstrap\n"
+            "bootstrap: acquire\n" + recipe,
             encoding="utf-8",
         )
         mise_config = (
