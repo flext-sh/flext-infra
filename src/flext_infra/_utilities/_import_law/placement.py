@@ -9,7 +9,7 @@ from __future__ import annotations
 import ast
 import sys
 import textwrap
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 from typing import ClassVar
 from weakref import WeakKeyDictionary
@@ -28,6 +28,9 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntime,
+)
+from flext_infra._utilities._rope._analysis import (
+    FlextInfraUtilitiesRopeAnalysisImportState,
 )
 
 
@@ -57,6 +60,7 @@ class FlextInfraUtilitiesImportLawPlacement(
     # Who imports which name from which module, per project root: a binding
     # another module reads through this one keeps its runtime import.
     _READ_AS_VALUE = "="
+    _READ_AS_BASE = "<"
     _read_through_index: ClassVar[
         Mapping[tuple[Path, frozenset[tuple[Path, int]]], Mapping[str, frozenset[str]]]
     ] = {}
@@ -624,18 +628,12 @@ class FlextInfraUtilitiesImportLawPlacement(
             or bound in FlextInfraUtilitiesRopeAst.ast_type_alias_reads(tree)
         ):
             return True
-        reads = cls._import_law_read_through(state).get(state.scope.module, ())
+        reads = cls._import_law_read_through(state).get(
+            state.scope.module, frozenset[str]()
+        )
         return not {bound, "*"}.isdisjoint(
             reads
-        ) or cls._import_law_annotations_evaluated(
-            tree,
-            bound,
-            frozenset(
-                name.removeprefix(cls._READ_AS_VALUE)
-                for name in reads
-                if name.startswith(cls._READ_AS_VALUE)
-            ),
-        )
+        ) or cls._import_law_annotations_evaluated(tree, bound, reads)
 
     @classmethod
     def _import_law_annotations_evaluated(
@@ -650,6 +648,8 @@ class FlextInfraUtilitiesImportLawPlacement(
         method of a class handed on as a value or decorated. Another module
         that imports such a function or class and uses it as a value counts
         the same (``read_elsewhere``); importing it only to call it does not.
+        A class with a field that names ``bound`` is also evaluated through a
+        subclass, because Pydantic resolves the fields of every base.
         A class's type-parameter bounds and defaults are read by the generic
         machinery that builds it. Not covered: an instance handed on as a
         value (``register(Box())``) does not keep the import, so a reader that
@@ -664,45 +664,55 @@ class FlextInfraUtilitiesImportLawPlacement(
         """
         if cls._import_law_module_reads_annotations(tree, bound):
             return True
-        holders = cls._import_law_annotation_holders(tree, bound)
-        if holders is None:
-            return True
-        if not holders:
-            return False
-        if not holders.isdisjoint(read_elsewhere):
-            return True
-        return not holders.isdisjoint(cls._import_law_value_reads(tree))
+        evaluating = cls._import_law_evaluating_reads(tree, bound)
+        return evaluating is None or not evaluating.isdisjoint(
+            read_elsewhere | cls._import_law_marked_reads(tree)
+        )
 
-    @staticmethod
-    def _import_law_value_reads(tree: ast.Module) -> frozenset[str]:
-        """Name what one module reads as a value, attributes included.
+    @classmethod
+    def _import_law_marked_reads(cls, tree: ast.Module) -> frozenset[str]:
+        """Name what one module reads as a value or as a class base.
 
-        A call target is not a value: calling a function evaluates none of its
-        annotations. Neither is a class base: subclassing evaluates none of the
-        base's method annotations.
+        A call target is neither: calling a function evaluates none of its
+        annotations. A base is marked apart from a value, because subclassing
+        evaluates none of the base's method annotations.
 
         Returns:
-            The names and attribute names read as values.
+            The names and attribute names read, each after the mark of its use.
 
         """
         nodes = tuple(ast.walk(tree))
-        excluded = {id(node.func) for node in nodes if isinstance(node, ast.Call)}
-        excluded.update(
+        called = {id(node.func) for node in nodes if isinstance(node, ast.Call)}
+        bases = {
             id(base)
             for node in nodes
             if isinstance(node, ast.ClassDef)
             for base in node.bases
-        )
+        }
         return frozenset(
-            node.id if isinstance(node, ast.Name) else node.attr
+            f"{cls._READ_AS_BASE if id(node) in bases else cls._READ_AS_VALUE}"
+            f"{node.id if isinstance(node, ast.Name) else node.attr}"
             for node in nodes
             if isinstance(node, ast.Name | ast.Attribute)
             and isinstance(node.ctx, ast.Load)
-            and id(node) not in excluded
+            and id(node) not in called
         )
 
     @staticmethod
-    def _import_law_module_reads_annotations(tree: ast.Module, bound: str) -> bool:
+    def _import_law_names(annotation: ast.AST, bound: str) -> bool:
+        """Return whether one annotation names ``bound``.
+
+        Returns:
+            Whether any name inside the annotation is ``bound``.
+
+        """
+        return any(
+            isinstance(name, ast.Name) and name.id == bound
+            for name in ast.walk(annotation)
+        )
+
+    @classmethod
+    def _import_law_module_reads_annotations(cls, tree: ast.Module, bound: str) -> bool:
         """Return whether the module itself reads annotations naming ``bound``.
 
         Returns:
@@ -714,9 +724,8 @@ class FlextInfraUtilitiesImportLawPlacement(
             (
                 isinstance(node, ast.ClassDef)
                 and any(
-                    isinstance(name, ast.Name) and name.id == bound
+                    cls._import_law_names(parameter, bound)
                     for parameter in node.type_params
-                    for name in ast.walk(parameter)
                 )
             )
             or (
@@ -728,37 +737,62 @@ class FlextInfraUtilitiesImportLawPlacement(
         )
 
     @classmethod
-    def _import_law_annotation_holders(
+    def _import_law_evaluating_reads(
         cls, tree: ast.Module, bound: str
     ) -> set[str] | None:
-        """Name the functions and classes whose annotations name ``bound``.
+        """List the reads that evaluate an annotation naming ``bound``.
 
         Returns:
-            Their names, or ``None`` when one of them is decorated.
+            The marked names of the functions and classes that hold one, or
+            ``None`` when one of them is decorated.
 
         """
-        holders: set[str] = set()
+        functions: set[str] = set()
+        reads: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(
                 node, ast.FunctionDef | ast.AsyncFunctionDef
             ) and cls._import_law_signature_names(node, bound):
                 if node.decorator_list:
                     return None
-                holders.add(node.name)
+                functions.add(node.name)
+                reads.add(f"{cls._READ_AS_VALUE}{node.name}")
         for node in ast.walk(tree):
-            if isinstance(node, ast.ClassDef) and any(
+            if not isinstance(node, ast.ClassDef):
+                continue
+            fields = cls._import_law_fields_name(node, bound)
+            if not fields and not any(
                 isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef)
-                and member.name in holders
+                and member.name in functions
                 for member in node.body
             ):
-                if node.decorator_list:
-                    return None
-                holders.add(node.name)
-        return holders
+                continue
+            if node.decorator_list:
+                return None
+            reads.add(f"{cls._READ_AS_VALUE}{node.name}")
+            if fields:
+                reads.add(f"{cls._READ_AS_BASE}{node.name}")
+        return reads
 
-    @staticmethod
+    @classmethod
+    def _import_law_fields_name(cls, node: ast.ClassDef, bound: str) -> bool:
+        """Return whether a field of the class or of a nested class names ``bound``.
+
+        Returns:
+            Whether one annotated name of a class body reads ``bound``.
+
+        """
+        return any(
+            cls._import_law_fields_name(member, bound)
+            if isinstance(member, ast.ClassDef)
+            else isinstance(member, ast.AnnAssign)
+            and cls._import_law_names(member.annotation, bound)
+            for member in node.body
+        )
+
+    @classmethod
     def _import_law_signature_names(
-        node: ast.FunctionDef | ast.AsyncFunctionDef, bound: str
+        cls, node: ast.FunctionDef | ast.AsyncFunctionDef, bound: str
     ) -> bool:
         """Return whether one function's signature annotations name ``bound``.
 
@@ -781,9 +815,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         if node.returns is not None:
             annotations.append(node.returns)
         return any(
-            isinstance(name, ast.Name) and name.id == bound
-            for annotation in annotations
-            for name in ast.walk(annotation)
+            cls._import_law_names(annotation, bound) for annotation in annotations
         )
 
     @classmethod
@@ -835,40 +867,47 @@ class FlextInfraUtilitiesImportLawPlacement(
             package = (
                 module if path.name == c.Infra.INIT_PY else module.rpartition(".")[0]
             )
-            tree = ast.parse(text)
-            values = cls._import_law_value_reads(tree)
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Import):
-                    for alias in node.names:
-                        index.setdefault(alias.name, set()).add("*")
-                elif isinstance(node, ast.ImportFrom):
-                    base = cls._import_law_resolved_base(node, package)
-                    for alias in node.names:
-                        # A package publishing the name lazily reads it from
-                        # the module that defines it.
-                        owner = routes.get(base, {}).get(alias.name, base)
-                        names = index.setdefault(owner, set())
-                        names.add(alias.name)
-                        if (alias.asname or alias.name) in values:
-                            names.add(f"{cls._READ_AS_VALUE}{alias.name}")
-                        index.setdefault(f"{base}.{alias.name}", set()).add("*")
+            for owner, name in cls._import_law_source_reads(text, package, routes):
+                index.setdefault(owner, set()).add(name)
         frozen = {module: frozenset(names) for module, names in index.items()}
         cls._read_through_index = {view: frozen}
         return frozen
 
-    @staticmethod
-    def _import_law_resolved_base(node: ast.ImportFrom, package: str) -> str:
-        """Return the absolute module one ``from`` import reads.
+    @classmethod
+    def _import_law_source_reads(
+        cls,
+        text: str,
+        package: str,
+        routes: Mapping[str, Mapping[str, str]],
+    ) -> Iterator[tuple[str, str]]:
+        """List what the imports of one source read, module by module.
 
-        Returns:
-            The dotted module name, relative levels resolved against ``package``.
+        Yields:
+            The module read and the name read from it, or ``*`` for all of it.
 
         """
-        if not node.level:
-            return node.module or ""
-        parts = package.split(".")
-        anchor = ".".join(parts[: len(parts) - node.level + 1])
-        return f"{anchor}.{node.module}" if node.module else anchor
+        tree = ast.parse(text)
+        reads = cls._import_law_marked_reads(tree)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                yield from ((alias.name, "*") for alias in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                base = FlextInfraUtilitiesRopeAnalysisImportState.resolve_import_module(
+                    current_package=package,
+                    module_name=node.module or "",
+                    level=node.level,
+                )
+                for alias in node.names:
+                    # A package publishing the name lazily reads it from the
+                    # module that defines it.
+                    owner = routes.get(base, {}).get(alias.name, base)
+                    yield owner, alias.name
+                    yield from (
+                        (owner, f"{mark}{alias.name}")
+                        for mark in (cls._READ_AS_VALUE, cls._READ_AS_BASE)
+                        if f"{mark}{alias.asname or alias.name}" in reads
+                    )
+                    yield f"{base}.{alias.name}", "*"
 
     @staticmethod
     def _import_law_surface_forbidden(scope: p.Infra.ImportLawScope) -> frozenset[str]:

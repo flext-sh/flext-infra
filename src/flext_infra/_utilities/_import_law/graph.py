@@ -351,11 +351,9 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         """
         found = project.find_module(module)
         if FlextInfraUtilitiesRopeRuntimeTypes.folder_resource(found):
-            found = (
-                found.get_child(c.Infra.INIT_PY)
-                if found.has_child(c.Infra.INIT_PY)
-                else None
-            )
+            if not found.has_child(c.Infra.INIT_PY):
+                return None
+            found = found.get_child(c.Infra.INIT_PY)
         if FlextInfraUtilitiesRopeRuntimeTypes.file_resource(
             found
         ) and found.name.endswith(c.Infra.EXT_PYTHON):
