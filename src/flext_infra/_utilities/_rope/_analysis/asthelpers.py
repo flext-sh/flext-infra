@@ -7,11 +7,13 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+from codecs import BOM_UTF8
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import ClassVar
 
 from flext_cli import u
+from rope.base.codeanalyze import ASTLinesAdapter
 
 from flext_infra import c, p, settings
 from flext_infra._utilities._rope import (
@@ -221,24 +223,27 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
     ) -> tuple[int, int] | None:
         """Resolve one AST node's start and end character offsets in source.
 
+        Rope's adapter splits the lines as the parser does and converts the UTF-8
+        columns. The parser drops a leading byte order mark, so the adapter reads
+        the text after it.
+
         Returns:
             The start and end character offsets, or ``None`` without a span.
 
         """
-        span = FlextInfraUtilitiesRopeAnalysisAstHelpers.line_col_range(node)
-        if span is None:
-            return None
-        start_line, start_column, end_line, end_column = span
-        lines = source.splitlines(keepends=True)
-        prefix = lines[start_line - 1].encode(c.DEFAULT_ENCODING)[:start_column]
-        suffix = lines[end_line - 1].encode(c.DEFAULT_ENCODING)[:end_column]
-        start = sum(len(line) for line in lines[: start_line - 1]) + len(
-            prefix.decode(c.DEFAULT_ENCODING)
-        )
-        end = sum(len(line) for line in lines[: end_line - 1]) + len(
-            suffix.decode(c.DEFAULT_ENCODING)
-        )
-        return start, end
+        header = FlextInfraUtilitiesRopeAnalysisAstHelpers.text_start(source)
+        start, end = ASTLinesAdapter(source[header:])[node]
+        return None if start is None or end is None else (header + start, header + end)
+
+    @staticmethod
+    def text_start(source: str) -> int:
+        """Locate the first character the parser reads.
+
+        Returns:
+            One after a leading byte order mark, otherwise zero.
+
+        """
+        return int(source.startswith(BOM_UTF8.decode(c.DEFAULT_ENCODING)))
 
     @staticmethod
     def assignment_target_names(node: p.AttributeProbe) -> Sequence[str]:

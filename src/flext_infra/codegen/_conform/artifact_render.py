@@ -114,10 +114,12 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         )
 
     @staticmethod
-    def _artifact_dependency_plans(
+    def artifact_dependency_plans(
         codegen: p.Infra.CodegenConfigSpec,
         root: Path,
         planned: Sequence[p.Infra.CodegenFilePlan],
+        *,
+        rendered: Mapping[str, str] | None = None,
     ) -> p.Result[Sequence[p.Infra.CodegenFilePlan]]:
         """Require every selected artifact's outputs in the same plan set.
 
@@ -125,6 +127,8 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             codegen: The code generation configuration.
             root: The root path for the generated artifacts.
             planned: A sequence of planned file artifacts.
+            rendered: The path of each catalog destination that names a package;
+                any other destination is its own path.
 
         Returns:
             The planned files, or the first artifact with unplanned dependencies.
@@ -132,11 +136,13 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         """
         result_type = r[Sequence[p.Infra.CodegenFilePlan]]
         paths = {plan.path for plan in planned}
+        routes = rendered or {}
         for entry in codegen.templates.entries:
-            if root / entry.destination not in paths or not entry.requires_artifacts:
+            route = root / routes.get(entry.destination, entry.destination)
+            if route not in paths or not entry.requires_artifacts:
                 continue
             missing = {
-                root / destination
+                root / routes.get(destination, destination)
                 for destination in codegen.templates.artifact_closure(
                     frozenset({entry.destination}),
                 )
