@@ -281,7 +281,7 @@ class FlextInfraProtocolsRelease:
 
         @property
         def merges(self) -> tuple[str, ...]:
-            """Merged PR subjects since previous_tag."""
+            """Merged PR subjects no earlier release lists."""
             ...
 
         @property
