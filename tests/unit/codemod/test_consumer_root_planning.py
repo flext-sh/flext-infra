@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from tests import c, tm, u
+from tests import FlextInfraCodemodSemanticApply, FlextInfraTestRunner, c, tm, u
 
 # Each test builds a workspace and plans its full source closure: the work is
 # inherently slow, so it runs in the full suite, never in the fast selection.

@@ -9,9 +9,19 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config, infra
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, e, m, p, t, tm, u
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    e,
+    infra,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 
 # Exemplar: conform materializes a full managed tree on disk, so the render

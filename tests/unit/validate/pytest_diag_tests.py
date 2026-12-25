@@ -10,9 +10,7 @@ from typing import TYPE_CHECKING
 
 from defusedxml import ElementTree as DefusedET
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.validate import FlextInfraPytestDiagExtractor
-from tests import c, e, m, p, t, tm
+from tests import FlextInfraPytestDiagExtractor, FlextInfraTestRunner, c, e, m, p, t, tm
 
 if TYPE_CHECKING:
     from pathlib import Path

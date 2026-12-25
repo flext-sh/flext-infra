@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import m, tm, u
+from tests import FlextInfraTestRunner, m, tm, u
 
 # Real Git subprocesses dominate this module (flext-0eqr6 budget class).
 pytestmark = FlextInfraTestRunner.nodes.mark.slow

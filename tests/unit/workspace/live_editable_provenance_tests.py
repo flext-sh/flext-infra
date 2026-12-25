@@ -11,14 +11,23 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner, config
-from flext_infra.workspace import (
+from tests import (
     FlextInfraBindingService,
+    FlextInfraCli,
+    FlextInfraTestRunner,
     FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceFlextEditable,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
 )
-from tests import c, m, p, t, tm, u
-from tests.unit.codegen import TestsMakeBootstrapPublication
+from tests.unit.codegen.test_make_bootstrap_publication import (
+    TestsMakeBootstrapPublication,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

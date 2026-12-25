@@ -10,11 +10,20 @@ import ast
 import sys
 import textwrap
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from pathlib import Path
+from typing import ClassVar
+from weakref import WeakKeyDictionary
 
 from flext_infra import c, p, r
-from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesDiscovery,
+)
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAst,
+    FlextInfraUtilitiesRopeRuntime,
+)
 
 
 class FlextInfraUtilitiesImportLawPlacement(
@@ -36,6 +45,13 @@ class FlextInfraUtilitiesImportLawPlacement(
     _IMPORT_SECTION_THIRD_PARTY = 2
     _IMPORT_SECTION_OWN = 3
     _MIN_REORDERABLE_IMPORTS = 2
+    # The first-party set is a fact of the bound source view, so one epoch's
+    # answer serves every module of a project; a view transition retires it.
+    _first_party_sets: ClassVar[
+        WeakKeyDictionary[
+            p.Infra.RopeProject, tuple[int, MutableMapping[Path, frozenset[str]]]
+        ]
+    ] = WeakKeyDictionary()
 
     # -- import guards ---------------------------------------------------------------
 
@@ -109,12 +125,13 @@ class FlextInfraUtilitiesImportLawPlacement(
         statements. The stable sort is the formatter's own import order,
         whose ``I001`` repair is the last stage of every mod and generation
         normalization: sections ``__future__``, standard library, third
-        party, first party (the module's namespace and the project's ``src``
-        packages), and inside each section every ``import x`` before every
-        ``from x import y``, each by module path without case. A module the
-        formatter already sorted is therefore never rewritten: an order the
-        formatter would undo is churn that published untouched authored
-        modules, never a law.
+        party, first party (the set ``first_party_namespaces`` projects into
+        the formatter's ``known-first-party``, with the module's own root
+        package), and inside each section every ``import x`` before every
+        ``from x import y``, each by module path in natural order without case.
+        A module the formatter already sorted is therefore never rewritten: an
+        order the formatter would undo is churn that published untouched
+        authored modules, never a law.
 
         Returns:
             The resulting ``Sequence[tuple[int, int, Sequence[str]]]``.
@@ -136,12 +153,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         )
         if any(not isinstance(node, c.Infra.AST_IMPORT_TYPES) for node in region):
             return ()
-        first_party = frozenset({
-            state.scope.namespace.partition(".")[0],
-            *FlextInfraUtilitiesRopeSource.discover_first_party_namespaces(
-                state.scope.project_root, source_project=state.source_project
-            ),
-        })
+        first_party = cls._import_law_first_party(state)
         ordered = sorted(
             statements,
             key=lambda node: cls._import_law_import_sort_key(node, first_party),
@@ -159,16 +171,56 @@ class FlextInfraUtilitiesImportLawPlacement(
         return [(start, end, tuple(replacement))]
 
     @classmethod
+    def _import_law_first_party(cls, state: p.Infra.ImportLawPass) -> frozenset[str]:
+        """Return the packages the formatter ranks as first party.
+
+        The set comes from the owner that the formatter's ``known-first-party``
+        is rendered from. The module's own root package joins it, because the
+        formatter detects that package by itself.
+
+        Returns:
+            The first-party package names of the module's project.
+
+        """
+        root, project = state.scope.project_root, state.source_project
+        own = state.scope.namespace.partition(".")[0]
+        owner = FlextInfraUtilitiesDiscovery.first_party_namespaces
+        if project is None:
+            return frozenset({own, *owner(path=root)})
+        epoch = FlextInfraUtilitiesRopeRuntime.project_core(
+            project
+        ).module_cache.data_epoch
+        memo = cls._first_party_sets.get(project)
+        if memo is None or memo[0] != epoch:
+            memo = (epoch, {})
+            cls._first_party_sets[project] = memo
+        if root not in memo[1]:
+            memo[1][root] = frozenset(owner(path=root, source_project=project))
+        return memo[1][root] | {own}
+
+    @staticmethod
+    def _import_law_root_package(node: ast.Import | ast.ImportFrom) -> str:
+        """Return the top-level package one import statement names.
+
+        Returns:
+            The package name, or an empty string for a relative import.
+
+        """
+        if isinstance(node, ast.Import):
+            return node.names[0].name.partition(".")[0]
+        return "" if node.level else (node.module or "").partition(".")[0]
+
+    @classmethod
     def _import_law_import_sort_key(
         cls,
         node: ast.Import | ast.ImportFrom,
         first_party: frozenset[str],
-    ) -> tuple[int, int, str, int]:
+    ) -> tuple[int, int, tuple[str, str], int]:
         """Return the formatter's sort key of one module-level import statement.
 
         Returns:
             The ``(section, statement form, module path, source line)`` tuple:
-            ``import`` ranks before ``from`` and the path compares without case.
+            ``import`` ranks before ``from`` and the path compares naturally.
 
         """
         module = (
@@ -179,7 +231,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         return (
             cls._import_law_import_section(node, first_party),
             int(isinstance(node, ast.ImportFrom)),
-            module.lower(),
+            FlextInfraUtilitiesCodegenNamespace.isort_name_key(module),
             node.lineno,
         )
 
@@ -196,17 +248,10 @@ class FlextInfraUtilitiesImportLawPlacement(
             for third parties and ``3`` for first-party packages.
 
         """
-        root = (
-            (node.module or "")
-            if isinstance(node, ast.ImportFrom) and not node.level
-            else node.names[0].name
-            if isinstance(node, ast.Import) and node.names
-            else ""
-        )
-        package = root.partition(".")[0]
-        if not root or package in first_party:
+        package = cls._import_law_root_package(node)
+        if not package or package in first_party:
             return cls._IMPORT_SECTION_OWN
-        if root == c.Infra.FUTURE_MODULE:
+        if package == c.Infra.FUTURE_MODULE:
             return cls._IMPORT_SECTION_FUTURE
         return (
             cls._IMPORT_SECTION_STDLIB
@@ -469,7 +514,12 @@ class FlextInfraUtilitiesImportLawPlacement(
         """
         bound = alias.asname or alias.name.partition(".")[0]
         reverse = cls._import_law_is_reverse(state, node, alias)
-        if reverse and cls._import_law_runtime_uses(state, bound):
+        # A ``type`` alias resolves its value when ``__value__`` is read: hiding
+        # its import under ``TYPE_CHECKING`` would break that read.
+        if reverse and (
+            cls._import_law_runtime_uses(state, bound)
+            or bound in FlextInfraUtilitiesRopeAst.ast_type_alias_reads(state.tree)
+        ):
             return c.Infra.ImportPlacement.STAY
         if not reverse and not inline:
             return c.Infra.ImportPlacement.STAY

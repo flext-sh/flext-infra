@@ -14,9 +14,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, infra
-from flext_infra.codegen import FlextInfraCodegenFixer
-from tests import m, p, tm, u
+from tests import FlextInfraCodegenFixer, FlextInfraTestRunner, infra, m, p, tm, u
 
 
 def _write_import_fixture(

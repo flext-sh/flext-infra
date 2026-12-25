@@ -66,28 +66,6 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             description="Domain proof admitting each native source occurrence",
         )
 
-    class RopeSourceImport(FlextInfraModelsBase.FrozenArbitrary):
-        """One native import declaration and its original logical source region."""
-
-        import_info: t.Port[p.Infra.RopeFromImport] = m.Field(
-            exclude=True, description="Native Rope from-import identity"
-        )
-        start_line: Annotated[
-            int, m.Field(ge=1, description="Original one-based declaration line")
-        ]
-        start_offset: Annotated[
-            int, m.Field(ge=0, description="Original inclusive source character offset")
-        ]
-        end_offset: Annotated[
-            int, m.Field(ge=0, description="Original exclusive source character offset")
-        ]
-        source: Annotated[
-            str, m.Field(description="Complete Rope logical import statement")
-        ]
-        type_checking_guarded: Annotated[
-            bool, m.Field(description="Import belongs to a TYPE_CHECKING suite")
-        ]
-
     # Callers resolve project
     # selection once; source iteration has one exact, branch-free request shape.
     class SourceScanRequest(m.ContractModel):
@@ -382,24 +360,6 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             m.Field(description="Captured module source text"),
         ]
 
-    class ScopeDefinition(FlextInfraModelsMixins.PositiveLineMixin, m.ContractModel):
-        """One semantic scope (def/class) discovered via rope's scope tree.
-
-        Built from ``PyScope.get_kind()``/``get_scopes()`` and the scope's
-        ``pyobject.get_name()`` — no ``ast`` walking. ``is_module_level`` is True
-        when the scope is a direct child of the module (global) scope.
-        """
-
-        name: Annotated[str, m.Field(description="Definition name")]
-        kind: Annotated[
-            c.Infra.RopeScopeKind,
-            m.Field(description="Rope scope kind (Module/Function/Class/Unknown)"),
-        ]
-        is_module_level: Annotated[
-            bool,
-            m.Field(description="Whether the scope is a direct child of the module"),
-        ]
-
     class LogicalStatement(FlextInfraModelsMixins.PositiveLineMixin, m.ContractModel):
         """One logical statement from the rope structure boundary (no ``ast``).
 
@@ -475,17 +435,6 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             Mapping[str, str],
             m.Field(description="Wrapper member names mapped to promoted names"),
         ]
-
-    class ConstantInfo(
-        FlextInfraModelsMixins.NonNegativeLineMixin,
-        FlextInfraModelsMixins.NestedClassPathMixin,
-        m.ContractModel,
-    ):
-        """Final-annotated constant definition from rope semantic analysis."""
-
-        name: Annotated[str, m.Field(description="Constant name")]
-        annotation: Annotated[str, m.Field(description="Type annotation text")] = ""
-        value: Annotated[str, m.Field(description="Value representation")] = ""
 
     class SymbolInfo(FlextInfraModelsMixins.NonNegativeLineMixin, m.ContractModel):
         """Top-level symbol metadata from rope semantic analysis."""
@@ -694,12 +643,7 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             Mapping[str, frozenset[str]],
             m.Field(description="Misplaced member names by declaring letter"),
         ]
-        claims: t.Port[
-            Mapping[
-                tuple[p.Infra.RopeClassObject, str],
-                Sequence[tuple[str, str, p.Infra.RopeClassObject]],
-            ]
-        ] = m.Field(
+        claims: t.Port[t.Infra.FacadeComponentClaims] = m.Field(
             exclude=True,
             description="Component methods with their composing facade targets",
         )

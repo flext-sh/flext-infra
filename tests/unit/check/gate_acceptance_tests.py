@@ -8,14 +8,21 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.check import FlextInfraGateRegistry, FlextInfraWorkspaceChecker
-from flext_infra.gates import (
+from tests import (
+    FlextInfraGateRegistry,
     FlextInfraGatesMarkdown,
     FlextInfraGatesRuffFormat,
     FlextInfraGatesRuffLint,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceChecker,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
 )
-from tests import c, m, p, t, tm, u
 
 # Real gate pipelines dominate this module; measured up to 2.08 s at load5 38
 # against the 2 s ordinary budget (flext-0eqr6).

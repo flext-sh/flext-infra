@@ -11,11 +11,19 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config, infra
-from flext_infra.codegen import FlextInfraCodegenConform
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, p, tm, u
-from tests.unit.codegen import TestsFlextInfraConformSupport
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
+from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 
 def _write_candidate_targets(

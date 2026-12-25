@@ -11,11 +11,19 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.check import FlextInfraGateRegistry
-from flext_infra.deps.phases import FlextInfraEnsureRuffConfigPhase
-from flext_infra.gates import FlextInfraGatesRuffFormat, FlextInfraGatesRuffLint
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraEnsureRuffConfigPhase,
+    FlextInfraGateRegistry,
+    FlextInfraGatesRuffFormat,
+    FlextInfraGatesRuffLint,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    t,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

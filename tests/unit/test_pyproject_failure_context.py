@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.codemod import FlextInfraModTextGateEngine
-from tests import c, m, p, tm, u
+from tests import FlextInfraModTextGateEngine, FlextInfraTestRunner, c, m, p, tm, u
 
 
 class TestsFlextInfraPyprojectFailureContext:

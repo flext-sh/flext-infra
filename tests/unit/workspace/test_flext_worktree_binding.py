@@ -10,9 +10,7 @@ import sys
 import sysconfig
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.workspace import FlextInfraBindingService
-from tests import c, tm, u
+from tests import FlextInfraBindingService, FlextInfraTestRunner, c, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

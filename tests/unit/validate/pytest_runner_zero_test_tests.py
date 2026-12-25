@@ -15,9 +15,7 @@ from threading import Event, Thread
 
 from typing_extensions import TypeForm
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.validate import FlextInfraPytestRunner
-from tests import c, m, tm, u
+from tests import FlextInfraPytestRunner, FlextInfraTestRunner, c, config, m, tm, u
 
 
 class TestsFlextInfraPytestRunnerZeroTest:
@@ -57,7 +55,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         """Build a real consumer project that owns no test module at all.
 
         The tracked tests root exists (the fleet scaffold materializes it and
-        the invest root carries ``tests/fixtures``), but it holds no
+        a consumer root carries ``tests/fixtures``), but it holds no
         ``test_*.py``/``*_test.py`` module — an empty suite by design.
 
         Returns:

@@ -12,8 +12,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from shlex import quote
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, config, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

@@ -1,11 +1,12 @@
-"""Import-form law: every import outside the one canonical form is a violation.
+"""Import-form law: every import outside the one canonical form is reported.
 
 ``from <package> import <name>``, from the lazy package that publishes the name,
 is the only form (ADR-028 Decisions 1, 2 and 10). Each verdict is computed from
 the sources: which package publishes the name, which layer owns it and which
-distribution declares it. Nothing is listed, tolerated, pending or switched off.
-The only modules not judged are package initializers and the lazy import itself:
-the modules a package root executes before its lazy exports exist. No other
+distribution declares it. A report is a warning until the codemod has converted
+every project (operator, 2026-12-25); no module is listed as an exception. The
+only modules not judged are package initializers and the lazy import itself: the
+modules a package root executes before its lazy exports exist. No other
 module loads a module by itself, declares a stand-in or answers for its names,
 except the one singleton entry (ADR-016 item 6): ``fetch_global()``.
 
@@ -29,11 +30,10 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesImportLaw,
     FlextInfraUtilitiesProjectDiscovery,
 )
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
 
 class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
-    """Refuse every import that is not the canonical lazy form."""
+    """Warn about every import that is not the canonical lazy form."""
 
     @classmethod
     def codemod_import_form_issues(
@@ -46,7 +46,7 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
             files: The sources to judge; every governed source when omitted.
 
         Returns:
-            One blocking issue per import statement and forbidden form.
+            One warning per import statement and forbidden form.
 
         """
         resolved = root.resolve()
@@ -86,6 +86,7 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
                         column=1,
                         code=c.Infra.CODEMOD_IMPORT_FORM_CODE,
                         message=reason,
+                        severity=c.Infra.GateSeverity.WARNING.value,
                     )
                     for line, reason in cls._forbidden_forms(
                         published, modules[path], parsed(path)
@@ -147,13 +148,13 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
             id(child)
             for node in tree.body
             if isinstance(node, ast.If)
-            and isinstance(node.test, ast.Name)
-            and node.test.id == "TYPE_CHECKING"
+            and cls._import_law_is_type_checking_test(node.test)
             for child in node.body
         }
         header = {id(node) for node in tree.body} | typing_only
-        yield from cls._improvised_forms(tree)
-        for node in ast.walk(tree):
+        nodes = tuple(ast.walk(tree))
+        yield from cls._improvised_forms(tree, nodes)
+        for node in nodes:
             if isinstance(node, ast.Import | ast.ImportFrom):
                 if id(node) not in header:
                     yield node.lineno, "import outside the module header"
@@ -164,27 +165,22 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
                     yield node.lineno, reason
 
     @classmethod
-    def _improvised_forms(cls, tree: ast.Module) -> Iterator[tuple[int, str]]:
+    def _improvised_forms(
+        cls, tree: ast.Module, nodes: tuple[ast.AST, ...]
+    ) -> Iterator[tuple[int, str]]:
         """Find what one module uses to replace the lazy import runtime.
 
         Yields:
             The line and the reason of each loader, stand-in and entry.
 
         """
-        bound = cls._bound_modules(tree)
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.expr | ast.stmt):
+        bound = cls._bound_modules(nodes)
+        for node in nodes:
+            if not isinstance(node, ast.expr | ast.stmt | ast.keyword):
                 continue
             if loader := cls._module_loader(node, bound):
                 yield node.lineno, f"`{loader}` loads a module by itself"
-            match node:
-                case ast.ImportFrom(names=aliases):
-                    declared = tuple(alias.name for alias in aliases)
-                case ast.ClassDef(name=name) | ast.FunctionDef(name=name):
-                    declared = (name,)
-                case _:
-                    continue
-            for name in c.Infra.LAZY_REMOVED_NAMES.intersection(declared):
+            for name in c.Infra.LAZY_REMOVED_NAMES.intersection(cls._node_names(node)):
                 yield node.lineno, f"`{name}` is a stand-in"
         for entry in tree.body:
             if (
@@ -195,7 +191,30 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
                 yield entry.lineno, "module `__getattr__` replaces the lazy exports"
 
     @staticmethod
-    def _bound_modules(tree: ast.Module) -> Mapping[str, str]:
+    def _node_names(node: ast.AST) -> tuple[str, ...]:
+        """Name what one node declares, imports or reads as a member.
+
+        A local variable of the same name replaces nothing.
+
+        Returns:
+            The names, or nothing for any other node.
+
+        """
+        match node:
+            case ast.ImportFrom(names=aliases):
+                return tuple(alias.name for alias in aliases)
+            case (
+                ast.ClassDef(name=str(name))
+                | ast.FunctionDef(name=str(name))
+                | ast.Attribute(attr=str(name))
+                | ast.keyword(arg=str(name))
+            ):
+                return (name,)
+            case _:
+                return ()
+
+    @staticmethod
+    def _bound_modules(nodes: tuple[ast.AST, ...]) -> Mapping[str, str]:
         """Resolve each name an import binds to what it stands for.
 
         Returns:
@@ -203,7 +222,7 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
 
         """
         bound: dict[str, str] = {}
-        for node in ast.walk(tree):
+        for node in nodes:
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     root = alias.name.partition(".")[0]
@@ -227,7 +246,9 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
         match node:
             case ast.ImportFrom(module=module, names=aliases):
                 read = {f"{module}.{alias.name}" for alias in aliases}
-            case ast.Attribute():
+            case ast.Attribute(attr=member) if any(
+                loader.endswith(f".{member}") for loader in c.Infra.MODULE_LOADERS
+            ):
                 head, _, rest = ast.unparse(node).partition(".")
                 read = {f"{bound.get(head, head)}.{rest}"}
             case ast.Name(id=name) if name not in bound:
@@ -417,7 +438,16 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
         layered = order[rank] != c.Infra.IMPORT_LAW_OTHER_LAYER and (
             name not in c.Infra.ALIAS_NAMES or name in order
         )
-        if runtime and layered and rank > cls.module_import_layer(module):
+        reader = cls.module_import_layer(module)
+        # Layer zero loads before the facades exist, so it reads a family from
+        # the family's own package (ADR-005).
+        if (
+            "." in package
+            and family
+            and order[reader] in (c.Infra.IMPORT_LAW_ROOT_SINGLETONS)
+        ):
+            return ""
+        if runtime and layered and rank > reader:
             return f"`{name}` belongs to a later layer and is read at runtime"
         return ""
 
@@ -512,12 +542,7 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
         source = init.read_text(encoding=c.DEFAULT_ENCODING) if init.is_file() else ""
         if "_LAZY_IMPORTS" not in source:
             return None
-        targets, _ = FlextInfraUtilitiesRopeAnalysis.lazy_import_mapping_source(source)
-        return {
-            name: f"{package}{target}" if target.startswith(".") else target
-            for target, names in targets
-            for name in names
-        }
+        return cls._lazy_export_routes(package, init, source)
 
     @staticmethod
     @cache

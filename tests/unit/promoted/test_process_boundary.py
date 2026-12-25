@@ -15,8 +15,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, t, tm
+import pytest
+
+from tests import FlextInfraTestRunner, c, t, tm
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -300,7 +301,7 @@ raise SystemExit(
             child = int(child_pid.read_text(encoding="utf-8"))
             os.killpg(pid, signal.SIGINT)
             if self._wait_status(pid) == 0:
-                FlextInfraTestRunner.nodes.fail("SIGINT was normalized to success")
+                pytest.fail("SIGINT was normalized to success")
             with FlextInfraTestRunner.nodes.raises(ProcessLookupError):
                 os.kill(child, 0)
             reaped = True

@@ -13,7 +13,6 @@ import hashlib
 import json
 import operator
 import os
-import re
 import sys
 from collections import Counter
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
@@ -690,17 +689,15 @@ class FlextInfraUtilitiesProtectedEditLinting:
         if not rows:
             return r[tuple[str, bool]].ok((source, True))
         lines = source.splitlines(keepends=True)
+        tree = ast.parse(source)
         wrapped = False
         for row in rows:
-            match = re.fullmatch(
-                r"([ \t]+)(\w+): ([\w.\[\], |]+?)(,?)\n", lines[row - 1]
+            replacement = FlextInfraUtilitiesLintRecipes.line_wrap_annotation(
+                lines[row - 1], row, tree
             )
-            if match is None:
+            if replacement is None:
                 continue
-            indent, name, annotation, comma = match.groups()
-            lines[row - 1] = (
-                f"{indent}{name}: (\n{indent}    {annotation}\n{indent}){comma}\n"
-            )
+            lines[row - 1] = replacement
             wrapped = True
         if not wrapped:
             return r[tuple[str, bool]].ok((source, False))

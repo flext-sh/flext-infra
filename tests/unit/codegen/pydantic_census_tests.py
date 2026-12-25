@@ -12,9 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -57,6 +55,31 @@ class TestsFlextInfraPydanticCensus:
         )
         tm.that(census.literals[0].values, eq=("a", "b"))
         tm.that(census.parity, eq=())
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_census_takes_only_the_model_base_as_preset(
+        tmp_path: Path,
+    ) -> None:
+        """A base of the model family is a preset; a domain model is not."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        path = package / "sample.py"
+        source = (
+            "from flext_infra import m\n"
+            "\n"
+            "class Preset(m.Infra.FrozenArbitrary):\n"
+            '    """Reads a preset."""\n'
+            "\n"
+            "class Domain(m.Infra.Issue):\n"
+            '    """Extends a domain model."""\n'
+        )
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            census = u.Infra.pydantic_census(workspace, sources={path: source})
+        tm.that(
+            tuple((row.name, row.preset) for row in census.models),
+            eq=(("Preset", "FrozenArbitrary"),),
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

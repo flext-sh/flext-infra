@@ -16,9 +16,17 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import get_protocol_members
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.transformers import FlextInfraTransformersSemantic
-from tests import c, config, m, p, t, tm, u
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraTransformersSemantic,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

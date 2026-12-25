@@ -8,36 +8,43 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import FlextInfraTestRunner
-
 import sys
 from collections.abc import Iterator
 from contextlib import chdir
 from importlib.metadata import version
 from pathlib import Path
 
-from flext_infra import FlextInfraSettings, config, settings
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from flext_infra.codegen import FlextInfraCodegenConform
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseImportNormalization
-from flext_infra.deps import FlextInfraPyprojectModernizer
-from tests import c, infra, m, p, t, tm, u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraCodemodLoopPhaseImportNormalization,
+    FlextInfraPyprojectModernizer,
+    FlextInfraSettings,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    settings,
+    t,
+    tm,
+    u,
+)
 
 _PROJECT_ROOT = tm.not_none(u.Infra.project_root(Path(__file__)))
 
 
 @FlextInfraTestRunner.nodes.fixture(scope="session")
-def semantic_cutover_runtime(
+def rope_runtime(
     tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
 ) -> None:
-    """Load the semantic-cutover runtime once per worker, at session setup.
+    """Open one rope workspace per worker, at session setup.
 
-    The first read of the libcst-backed cutover members loads
-    ``libcst.codemod`` (~1.3 s cold) and the first rope workspace costs
-    ~0.5 s. Session setup belongs to the suite deadline, so no ordinary item
-    budget pays that one-time cost (docs/guides/testing.md, execution budgets).
+    The first rope workspace costs ~0.5 s. Session setup belongs to the suite
+    deadline, so no ordinary item budget pays that one-time cost
+    (docs/guides/testing.md, execution budgets).
     """
-    _ = u.Infra.relocate_declared_exports
     with infra.rope_workspace(tmp_path_factory.mktemp("rope-runtime")):
         pass
 

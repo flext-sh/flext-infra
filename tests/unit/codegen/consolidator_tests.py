@@ -11,9 +11,7 @@ from pathlib import Path
 
 from flext_cli import m as cli_m
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.codegen import FlextInfraCodegenConsolidator
-from tests import c, m, tm, u
+from tests import FlextInfraCodegenConsolidator, FlextInfraTestRunner, c, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

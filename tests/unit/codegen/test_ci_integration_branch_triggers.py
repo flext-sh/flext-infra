@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, tm, u
 
 
 class TestsFlextInfraCiIntegrationBranchTriggers:
@@ -226,13 +224,18 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist=spec.dist,
                     make=codegen.make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
         # The hook passes no context token: the verb reads PREK_HOOK_STAGE.
         # MAKEFLAGS is preserved: it carries the capped -j the caller set
-        # (ai-hub wip runs the verb inside a CPU/memory-capped scope).
-        hook_prelude = "unset $(git rev-parse --local-env-vars);"
+        # (a host runner runs the verb inside a CPU/memory-capped scope).
+        # The invoking checkout is read before the Git variables are unset.
+        hook_prelude = (
+            "unset $(git rev-parse --local-env-vars); "
+            'FLEXT_INVOKING_CHECKOUT="$invoking"'
+        )
         commit_steps = tuple(
             step for step in codegen.make.workflow if "pre_commit" in step.contexts
         )

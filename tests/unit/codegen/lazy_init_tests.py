@@ -12,9 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.codegen import FlextInfraCodegenLazyInit
-from tests import c, tm, u
+from tests import FlextInfraCodegenLazyInit, FlextInfraTestRunner, c, config, tm, u
 
 # Real generation work dominates this module; measured up to 4.08 s at load5 38
 # against the 2 s ordinary budget (flext-0eqr6).

@@ -8,14 +8,7 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
-from collections.abc import (
-    Callable,
-    Mapping,
-    MutableMapping,
-    MutableSequence,
-    MutableSet,
-    Sequence,
-)
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Annotated, Self
@@ -27,7 +20,6 @@ from flext_infra._models import (
     FlextInfraModelsBase,
     FlextInfraModelsCensus,
     FlextInfraModelsMixins,
-    FlextInfraModelsNamespaceEnforcer,
     FlextInfraModelsRefactorMigration,
     FlextInfraModelsTransformers,
 )
@@ -36,7 +28,6 @@ from flext_infra._models._codegen import FlextInfraModelsCodegenTransaction
 
 class FlextInfraModelsRefactor(
     FlextInfraModelsRefactorMigration,
-    FlextInfraModelsNamespaceEnforcer,
 ):
     """Models for refactor workflows and related tools.
 
@@ -44,60 +35,6 @@ class FlextInfraModelsRefactor(
     - ``ContractModel`` for configuration/policy contracts.
     - ``ArbitraryTypesModel`` for mutable report/result payloads.
     """
-
-    class SemanticBehaviorOwners(m.ImmutableValueModel):
-        """Declared modules and unique owners used for behavior relocation."""
-
-        modules: Annotated[
-            Mapping[str, tuple[str, bool]],
-            m.Field(description="Qualified source text and package identities"),
-        ]
-        owners: Annotated[
-            Mapping[
-                tuple[str, str],
-                tuple[tuple[str, str], ...],
-            ],
-            m.Field(description="Utility class candidates by package and method"),
-        ]
-        contextual: Annotated[
-            frozenset[tuple[str, str, str, str]],
-            m.Field(description="Methods requiring dispatch through their facade"),
-        ]
-
-    class SemanticBehaviorResolution(m.ArbitraryTypesModel):
-        """One consumer's mutable relocation state over immutable owner facts."""
-
-        path: Annotated[Path, m.Field(description="Consumer source identity")]
-        inventory: Annotated[
-            FlextInfraModelsRefactor.SemanticBehaviorOwners,
-            m.Field(description="Declared behavior owners"),
-        ]
-        typing_directory: Annotated[
-            str, m.Field(description="Canonical typing family directory")
-        ]
-        identities: Annotated[
-            frozenset[tuple[str, str]],
-            m.Field(description="Imported module and receiver identities"),
-        ]
-        lineages: Annotated[
-            MutableMapping[tuple[str, str], tuple[tuple[str, str], ...]],
-            m.Field(description="Consumer-local ancestry cache"),
-        ]
-        obsolete: Annotated[
-            MutableSet[tuple[str, str]],
-            m.Field(description="Imports superseded by canonical owner references"),
-        ]
-
-    class ModConvergencePolicy(m.ContractModel):
-        """Declared publication policy for one selected mod owner."""
-
-        apply: Annotated[
-            bool, m.Field(description="Whether planned changes are published")
-        ]
-        max_passes: Annotated[
-            t.PositiveInt,
-            m.Field(description="Publication rounds before convergence is checked"),
-        ] = 1
 
     class ModTextCommand(FlextInfraModelsMixins.WriteMixin, m.ContractModel):
         """Repository-scoped request for authenticated Sed rule replay."""
@@ -164,37 +101,6 @@ class FlextInfraModelsRefactor(
             ),
         ] = False
 
-    class RopeSearchOptions(m.ArbitraryTypesModel):
-        """Declared resource scope and hierarchy policy for one occurrence search."""
-
-        resources: Annotated[
-            Sequence[t.Port[p.Infra.RopeResource]] | None,
-            m.Field(description="Resources included in the occurrence search scope"),
-        ] = None
-        in_hierarchy: Annotated[
-            bool,
-            m.Field(description="Whether the search includes inherited declarations"),
-        ] = False
-        unsure: Annotated[
-            bool,
-            m.Field(description="Whether uncertain native occurrences are kept"),
-        ] = False
-
-    class RopeFinderOptions(m.ImmutableValueModel):
-        """Declared import, hierarchy and uncertainty policy for one finder."""
-
-        imports: Annotated[
-            bool, m.Field(description="Whether imported bindings are followed")
-        ]
-        in_hierarchy: Annotated[
-            bool,
-            m.Field(description="Whether inherited declarations are followed"),
-        ] = False
-        include_unsure: Annotated[
-            bool,
-            m.Field(description="Whether uncertain native occurrences are accepted"),
-        ] = False
-
     class RopeMoveOptions(m.ArbitraryTypesModel):
         """Declared search scope and filter policy for one semantic move."""
 
@@ -207,7 +113,7 @@ class FlextInfraModelsRefactor(
             m.Field(description="Optional offset within the destination resource"),
         ] = None
         match_filter: Annotated[
-            t.Port[Callable[[p.Infra.RopeOccurrence], bool]] | None,
+            t.Port[t.Infra.RopeOccurrenceFilter] | None,
             m.Field(description="Optional predicate to filter moved occurrences"),
         ] = None
 
@@ -463,37 +369,6 @@ class FlextInfraModelsRefactor(
             str | None,
             m.Field(description="Resulting source code after transformation"),
         ] = None
-
-    class RefactorProjectInfo(m.ArbitraryTypesModel):
-        """Project metadata with mutable package-root set.
-
-        Enforcement exemption: ``package_roots`` is a ``set[str]``
-        accumulator populated during scanning.
-        """
-
-        name: Annotated[t.NonEmptyStr, m.Field(description="Project directory name")]
-        path: Annotated[Path, m.Field(description="Absolute project path")]
-        src_path: Annotated[Path, m.Field(description="Absolute src/ path")]
-        package_roots: Annotated[
-            MutableSet[str],
-            m.Field(description="Top-level Python package roots in src/"),
-        ] = m.Field(default_factory=set)
-
-    class FileImportData(m.ArbitraryTypesModel):
-        """File-level import data with mutable set accumulators.
-
-        Enforcement exemption: ``imported_modules``/``imported_symbols``
-        accumulate during a scan; keep ``set[str]`` as the declared type.
-        """
-
-        imported_modules: Annotated[
-            MutableSet[str],
-            m.Field(description="Imported module roots"),
-        ] = m.Field(default_factory=set)
-        imported_symbols: Annotated[
-            MutableSet[str],
-            m.Field(description="Imported symbol names"),
-        ] = m.Field(default_factory=set)
 
     class ProjectClassification(FlextInfraModelsBase.FrozenArbitrary):
         """Result of classifying a project by kind and family chains."""
@@ -766,15 +641,6 @@ class FlextInfraModelsRefactor(
             return self
 
     # -- Namespace Enforcer Models ---------------------------------------------
-
-    class ParsedPythonModule(FlextInfraModelsBase.FrozenArbitrary):
-        """Result of parsing a Python source file into AST."""
-
-        source: Annotated[str, m.Field(description="Raw source text")]
-        tree: Annotated[
-            t.Port[p.Infra.RopePyModule],
-            m.Field(description="Parsed PyObject module representation"),
-        ]
 
     class ImportLawScope(FlextInfraModelsBase.FrozenArbitrary):
         """Immutable facts one import-law pass decides a module's imports on."""

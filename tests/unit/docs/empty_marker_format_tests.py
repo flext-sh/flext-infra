@@ -13,9 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.gates import FlextInfraGatesMarkdownFormat
-from tests import c, t, u
+from tests import FlextInfraGatesMarkdownFormat, FlextInfraTestRunner, c, config, t, u
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -10,8 +10,7 @@ import os
 import shlex
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 # Real Git subprocesses dominate this module; measured up to 2.13 s at load5 38
 # against the 2 s ordinary budget (flext-0eqr6).
@@ -603,8 +602,15 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         tm.that(u.Infra.git_tracked_scope_paths(scope), eq=[])
         _ = u.Tests.git_run(repository, "add", "--", "src/created.py")
         tm.that(u.Infra.git_tracked_scope_paths(scope), eq=[created])
-        created.unlink()
+        names = tm.not_none(u.Infra.git_tracked_top_level_dir_names(repository))
+        tm.that(scope.name in names, eq=True)
+        _ = u.Tests.git_run(repository, "commit", "-m", "tracked folder")
+        # A staged deletion ends the folder, whatever ignored leftover stays in it.
+        _ = u.Tests.git_run(repository, "rm", "--", "src/created.py")
+        (scope / "__pycache__").mkdir(parents=True)
         tm.that(u.Infra.git_tracked_scope_paths(scope), eq=[])
+        names = tm.not_none(u.Infra.git_tracked_top_level_dir_names(repository))
+        tm.that(scope.name in names, eq=False)
 
     @staticmethod
     def test_source_scope_refreshes_after_filesystem_mutation(

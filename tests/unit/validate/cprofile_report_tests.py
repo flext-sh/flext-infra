@@ -11,9 +11,17 @@ import sys
 from pathlib import Path
 from time import monotonic
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner, config
-from flext_infra.validate import FlextInfraCProfileReport
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraCProfileReport,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    t,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

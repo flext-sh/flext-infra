@@ -12,13 +12,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from flext_tests import install_local_packages
 
-from flext_infra import FlextInfraTestRunner
 
-
-@FlextInfraTestRunner.nodes.hookimpl(tryfirst=True)
-def pytest_configure(config: FlextInfraTestRunner.nodes.Config) -> None:
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config: pytest.Config) -> None:
     """Register the local packages before collection imports any test module."""
     del config
     install_local_packages(Path(__file__).resolve().parent)

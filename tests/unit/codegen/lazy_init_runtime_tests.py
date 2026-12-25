@@ -12,8 +12,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
 
-from flext_infra import FlextInfraTestRunner, infra
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

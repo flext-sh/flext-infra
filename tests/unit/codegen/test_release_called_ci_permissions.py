@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, t, tm, u
+from tests import FlextInfraTestRunner, c, config, t, tm, u
 
 
 class TestsFlextInfraReleaseCalledCiPermissions:

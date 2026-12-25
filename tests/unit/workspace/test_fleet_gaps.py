@@ -17,9 +17,17 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner
-from flext_infra.check import FlextInfraWorkspaceChecker
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceChecker,
+    c,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

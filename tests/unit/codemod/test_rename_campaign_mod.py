@@ -10,9 +10,19 @@ import sys
 from pathlib import Path
 from typing import override
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner, infra
-from flext_infra.services import FlextInfraCliModProgress, FlextInfraModHandlers
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfra,
+    FlextInfraCli,
+    FlextInfraCliModProgress,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraRenameCampaignMod:
@@ -156,7 +166,7 @@ class TestsFlextInfraRenameCampaignMod:
             dry_run_mode=True,
         )
         with FlextInfraTestRunner.nodes.raises(RuntimeError) as caught:
-            FlextInfraModHandlers.mod(infra, request, UnavailableProgress())
+            FlextInfra.mod(infra, request, UnavailableProgress())
 
         tm.ok(caught.value is failure)
         (report,) = reports

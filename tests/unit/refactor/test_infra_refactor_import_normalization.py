@@ -9,10 +9,10 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.transformers import FlextInfraTransformersSemantic
-from tests import c, m, tm, u
-from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
+from tests import FlextInfraTestRunner, FlextInfraTransformersSemantic, c, m, tm, u
+from tests.unit.refactor.import_normalization_support import (
+    TestsFlextInfraRefactorImportNormalizationSupport,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

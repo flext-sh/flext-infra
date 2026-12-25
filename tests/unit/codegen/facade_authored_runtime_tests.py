@@ -9,9 +9,17 @@ from __future__ import annotations
 from contextlib import ExitStack
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config, infra
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

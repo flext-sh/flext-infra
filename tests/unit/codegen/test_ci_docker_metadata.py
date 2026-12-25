@@ -9,8 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, tm, u
 
 
 class TestsFlextInfraCiDockerMetadata:

@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.deps.phases import FlextInfraConsolidateGroupsPhase
-from tests import c, t, tm, u
+from tests import FlextInfraConsolidateGroupsPhase, FlextInfraTestRunner, c, t, tm, u
 
 
 class TestsFlextInfraDepsModernizerConsolidate:

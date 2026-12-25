@@ -12,10 +12,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.check import FlextInfraGateRegistry
-from flext_infra.gates import FlextInfraGatesDuplication
-from tests import c, tm
+from tests import (
+    FlextInfraGateRegistry,
+    FlextInfraGatesDuplication,
+    FlextInfraTestRunner,
+    c,
+    config,
+    tm,
+)
 
 
 class TestsFlextInfraGateRegistry:

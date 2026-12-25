@@ -15,10 +15,16 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.check import FlextInfraGateRegistry
-from flext_infra.gates import FlextInfraGatesRuffLint
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraGateRegistry,
+    FlextInfraGatesRuffLint,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

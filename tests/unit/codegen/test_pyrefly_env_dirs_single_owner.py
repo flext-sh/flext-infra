@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, FlextInfraTestRunner
-from tests import c, tm, u
+from tests import FlextInfraConfig, FlextInfraTestRunner, c, tm, u
 
 
 class TestsFlextInfraPyreflyEnvDirsSingleOwner:

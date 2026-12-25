@@ -9,9 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, t, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, t, tm, u
 
 
 class TestsFlextInfraProjectGitignorePatterns:

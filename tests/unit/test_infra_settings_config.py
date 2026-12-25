@@ -10,8 +10,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import FlextInfraTestRunner
-from tests import FlextInfraSettings, tm
+from tests import FlextInfraSettings, FlextInfraTestRunner, tm
 
 
 class TestsFlextInfraSettingsConfig:

@@ -11,8 +11,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 
 class TestsFlextInfraDocsGitFloor:

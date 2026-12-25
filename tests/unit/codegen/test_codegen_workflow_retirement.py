@@ -8,10 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner, config, infra
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, tm, u
-from tests.unit.codegen import TestsFlextInfraConformSupport
+from tests import (
+    FlextInfraCli,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    infra,
+    tm,
+    u,
+)
+from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 
 class TestsFlextInfraCodegenWorkflowRetirement:

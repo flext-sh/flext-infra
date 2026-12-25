@@ -12,19 +12,16 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
+from typing import ClassVar
 
 from flext_cli import u
 
 from flext_infra import c, e, m, p, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesProjectDiscovery,
-    FlextInfraUtilitiesWorkspaceSnapshot,
-)
+from flext_infra._utilities import FlextInfraUtilitiesProjectDiscovery
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawPolicy
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeImports,
-    FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeSourceBasesAliases,
 )
 
@@ -32,98 +29,12 @@ from flext_infra._utilities._rope import (
 class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
     """Read and validate the runtime graph, including requested lazy providers."""
 
-    @classmethod
-    def snapshot_bootstrap_dependencies(
-        cls,
-        snapshot: p.Infra.WorkspaceSnapshot,
-        root: Path,
-        namespace: str,
-    ) -> frozenset[str]:
-        """Derive bootstrap membership once per member's native source epoch.
-
-        Native resource notifications replace changed parsed modules. Resolver
-        roots and a fresh member inventory also participate, so restoring or
-        changing a candidate view cannot reuse a different epoch's closure.
-
-        Returns:
-            The runtime dependencies reached from the publishing namespace.
-
-        """
-        root = root.resolve()
-        project = snapshot.engine
-        # The snapshot's engine is this view: list through the cached member
-        # inventory instead of re-walking the checkout on every call.
-        paths = FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
-            snapshot, root
-        )
-        resources = tuple(
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
-            for path in paths
-            if path.suffix == c.Infra.EXT_PYTHON
-        )
-        modules = tuple(
-            FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
-            for resource in resources
-        )
-        # The digest of the exact bytes each source was authenticated with:
-        # one workspace read per file serves every later epoch check.
-        source_digests = tuple(
-            FlextInfraUtilitiesWorkspaceSnapshot.workspace_source(
-                snapshot, Path(resource.real_path)
-            ).digest
-            for resource in resources
-        )
-        source_folders = tuple(
-            folder.real_path for folder in project.get_source_folders()
-        )
-        python_paths = tuple(
-            folder.real_path for folder in project.get_python_path_folders()
-        )
-        previous = snapshot.bootstrap_dependencies.get(root)
-        current = (namespace, source_folders, python_paths, source_digests)
-        if previous is not None and cls._bootstrap_inputs_unchanged(
-            previous, current, modules
-        ):
-            return previous.dependencies
-        graph, _names = cls.snapshot_import_graph(project, resources=resources)
-        if not namespace or namespace not in graph:
-            return frozenset()
-        dependencies = u.Cli.dag_closure(graph, frozenset({namespace})).unwrap() - {
-            namespace
-        }
-        snapshot.bootstrap_dependencies[root] = m.Infra.WorkspaceBootstrapDependencies(
-            namespace=namespace,
-            modules=modules,
-            source_folders=source_folders,
-            python_path_folders=python_paths,
-            source_digests=source_digests,
-            dependencies=dependencies,
-        )
-        return dependencies
-
-    @staticmethod
-    def _bootstrap_inputs_unchanged(
-        previous: p.Infra.WorkspaceBootstrapDependencies,
-        current: tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ...]],
-        modules: Sequence[p.Infra.RopeSourceModule],
-    ) -> bool:
-        """Whether a recorded bootstrap closure was computed from these inputs.
-
-        Returns:
-            True when namespace, folders, digests and the identity of every
-            resolved module equal the recorded ones.
-
-        """
-        namespace, source_folders, python_paths, source_digests = current
-        return (
-            previous.namespace == namespace
-            and previous.source_folders == source_folders
-            and previous.python_path_folders == python_paths
-            and previous.source_digests == source_digests
-            and all(
-                old is new for old, new in zip(previous.modules, modules, strict=True)
-            )
-        )
+    # A module's name, place and text give its facts, so the candidate graph of a
+    # plan parses only the sources that the plan rewrote. A lazy map declared in
+    # another module is the one other input; the alias reader keeps it per run.
+    _module_facts: ClassVar[
+        MutableMapping[tuple[str, Path, str], p.Infra.ImportGraphModuleFacts]
+    ] = {}
 
     @classmethod
     def snapshot_import_graph(
@@ -215,8 +126,9 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         }
         return graph, modules
 
-    @staticmethod
+    @classmethod
     def _module_import_facts(
+        cls,
         project: p.Infra.RopeProject,
         resource: p.Infra.RopeFile,
         name: str,
@@ -229,9 +141,12 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         """
         path = Path(resource.real_path).resolve()
         source = resource.read()
+        key = (name, path, u.Cli.sha256_content(source))
+        if known := cls._module_facts.get(key):
+            return known
         package = name if path.name == c.Infra.INIT_PY else name.rpartition(".")[0]
         pymodule = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
-        return m.Infra.ImportGraphModuleFacts(
+        facts = m.Infra.ImportGraphModuleFacts(
             name=name,
             imports=tuple(
                 sorted(
@@ -249,6 +164,8 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                 )
             ),
         )
+        cls._module_facts[key] = facts
+        return facts
 
     @classmethod
     def import_cycle_statements(

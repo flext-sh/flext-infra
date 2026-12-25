@@ -11,9 +11,18 @@ from io import StringIO
 from traceback import extract_tb
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner, config
-from flext_infra.deps import FlextInfraPyprojectModernizer
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraPyprojectModernizer,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -18,7 +18,6 @@ from typing import Annotated, cast, override
 
 from flext_infra import c, m, p, r, t, u
 from flext_infra.codegen import FlextInfraCodegenExecution
-from flext_infra.deps.phases import FlextInfraToolTablesPhase
 
 
 class FlextInfraCodegenLazyInit(
@@ -426,7 +425,7 @@ class FlextInfraCodegenLazyInit(
             plans.value,
             first_party={
                 owner: frozenset(
-                    FlextInfraToolTablesPhase.first_party_namespaces(
+                    u.Infra.first_party_namespaces(
                         path=owner, source_project=run.model.source_project
                     )
                 )

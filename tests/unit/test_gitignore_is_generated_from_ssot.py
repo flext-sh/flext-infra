@@ -13,8 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, config, tm, u
 
 # Real ignore-policy verification dominates this module; measured 2.058 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
@@ -125,9 +124,9 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
     def test_gitignore_renders_no_beads_or_gas_city_lines() -> None:
         """flext-infra renders no Beads or Gas City ignore line.
 
-        Operator order 2026-12-17: ai-hub owns those lines and writes them to
-        ``.git/info/exclude`` per environment (ai-hub#2734). Authored skills
-        stay trackable.
+        Operator order 2026-12-17: the environment that enables Beads owns those
+        lines and writes them to ``.git/info/exclude``. Authored skills stay
+        trackable.
         """
         workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
         for profile in (

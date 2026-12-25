@@ -13,9 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.codegen import FlextInfraCodegenScaffolder
-from tests import c, tm, u
+from tests import FlextInfraCodegenScaffolder, FlextInfraTestRunner, c, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path

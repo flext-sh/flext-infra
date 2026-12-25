@@ -14,9 +14,17 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner, config
-from flext_infra.gates import FlextInfraGatesPyrefly
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraGatesPyrefly,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    t,
+    tm,
+    u,
+)
 
 # Real check-report work dominates this module; measured 2.264 s at load5 55
 # against the 2 s ordinary budget (flext-0eqr6).

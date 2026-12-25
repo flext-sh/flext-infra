@@ -11,9 +11,10 @@ import sys
 from collections.abc import MutableMapping
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, m, p, tm, u
-from tests.unit.codegen._utility_facade_projection import UtilityFacadePublication
+from tests import FlextInfraTestRunner, c, m, p, tm, u
+from tests.unit.codegen._utility_facade_projection.publication import (
+    UtilityFacadePublication,
+)
 
 
 class UtilityFacadePlanning(UtilityFacadePublication):

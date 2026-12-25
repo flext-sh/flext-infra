@@ -11,8 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, config, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, tm, u
 
 
 class TestsFlextInfraToolchainMake:

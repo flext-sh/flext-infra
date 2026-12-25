@@ -8,10 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.check import FlextInfraWorkspaceChecker
-from flext_infra.gates import FlextInfraGatesCodemod
-from tests import c, tm, u
+from tests import (
+    FlextInfraGatesCodemod,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceChecker,
+    c,
+    tm,
+    u,
+)
 
 
 @FlextInfraTestRunner.nodes.mark.slow

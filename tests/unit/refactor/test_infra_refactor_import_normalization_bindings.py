@@ -9,10 +9,19 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseImportNormalization
-from tests import c, m, tm, u
-from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
+from tests import (
+    FlextInfraCodemodLoopPhaseImportNormalization,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    tm,
+    u,
+)
+from tests.unit.refactor.import_normalization_support import (
+    TestsFlextInfraRefactorImportNormalizationSupport,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -48,6 +57,133 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             ),
             eq=source,
         )
+
+    @classmethod
+    def _normalize_passed_on_name(
+        cls, tmp_path: Path, declaration: str
+    ) -> tuple[str, p.Result[str]]:
+        """Normalize a consumer of a name another module passes on.
+
+        Returns:
+            The consumer source and its normalization outcome.
+
+        """
+        project, package = cls._project(tmp_path)
+        services = package / "services"
+        (services / "runner.py").write_text(
+            "class DemoWorker:\n"
+            "    Factory = dict\n\n\n"
+            f"{declaration}\n\n"
+            "__all__: list[str] = ['DemoFactory', 'DemoWorker']\n",
+            encoding="utf-8",
+        )
+        (services / "surface.py").write_text(
+            "from demo_pkg.services.runner import DemoFactory, DemoWorker\n\n"
+            "__all__: list[str] = ['DemoFactory', 'DemoWorker']\n",
+            encoding="utf-8",
+        )
+        cls._lazy_init(services, {"DemoFactory": ".surface", "DemoWorker": ".surface"})
+        tools = package / "tools"
+        tools.mkdir()
+        (tools / "__init__.py").write_text(
+            "from . import child\n"
+            "from .makers import maker\n"
+            "from .makers import missing\n",
+            encoding="utf-8",
+        )
+        for name in ("child", "factory", "maker", "missing"):
+            (tools / f"{name}.py").write_text("LIMIT = 1\n", encoding="utf-8")
+        (tools / "makers.py").write_text("class maker:\n    pass\n", encoding="utf-8")
+        source = (
+            "from demo_pkg.services import DemoFactory, DemoWorker\n\n\n"
+            "class DemoConsumer:\n"
+            "    WORKER = DemoWorker\n"
+            "    FACTORY = DemoFactory\n\n\n"
+            "__all__: list[str] = ['DemoConsumer']\n"
+        )
+        return source, u.Infra.normalize_import_source(
+            project_root=project, file_path=package / "consumer.py", source=source
+        )
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "declaration",
+        [
+            "DemoFactory = DemoWorker.Factory",
+            "DemoFactory = int",
+            "DemoFactory: object = DemoWorker.Factory",
+            "type DemoFactory = DemoWorker",
+            "from demo_pkg.tools import factory as DemoFactory",
+            "from demo_pkg.tools import child as DemoFactory",
+            "from demo_pkg.tools import maker as DemoFactory",
+        ],
+    )
+    def test_passed_on_name_keeps_its_declaration(
+        cls, tmp_path: Path, declaration: str
+    ) -> None:
+        """An assignment or a submodule may declare a name another module passes on."""
+        source, normalized = cls._normalize_passed_on_name(tmp_path, declaration)
+
+        tm.ok(normalized, eq=source)
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "declaration",
+        [
+            "DemoFactory: object",
+            "DemoFactory = DemoMissing",
+            "DemoFactory: object = DemoMissing",
+            "DemoFactory = DemoMissing.Factory",
+            "DemoFactory = DemoMissing().Factory[0]",
+            (
+                "if TYPE_CHECKING:\n    from demo_pkg.other import DemoMissing\n\n"
+                "DemoFactory = DemoMissing.Factory"
+            ),
+            "from demo_pkg.tools import absent as DemoFactory",
+            "from demo_pkg.tools import missing as DemoFactory",
+        ],
+    )
+    def test_unbound_name_is_not_a_declaration(
+        cls, tmp_path: Path, declaration: str
+    ) -> None:
+        """A name the provider never binds at runtime is refused."""
+        with FlextInfraTestRunner.nodes.raises(
+            (TypeError, ValueError), match="Missing declared public import"
+        ):
+            cls._normalize_passed_on_name(tmp_path, declaration)
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "tree", config.Infra.codegen.generated_sources
+    )
+    def test_generated_source_is_refused_without_leaving_its_verdict_behind(
+        cls, tmp_path: Path, tree: str
+    ) -> None:
+        """A generated source is reported once, never repaired by a consumer."""
+        project, package = cls._project(tmp_path)
+        services = package / "services"
+        (services / "runner.py").write_text(
+            "class DemoWorker:\n    pass\n\n\n__all__: list[str] = ['DemoWorker']\n",
+            encoding="utf-8",
+        )
+        cls._lazy_init(services, {"DemoWorker": ".runner"})
+        source = (
+            "from demo_pkg.services.runner import DemoWorker\n\n\n"
+            "class DemoWire:\n    WORKER = DemoWorker\n\n\n"
+            "__all__: list[str] = ['DemoWire']\n"
+        )
+        generated = package / tree / "wire.py"
+
+        tm.fail(
+            u.Infra.normalize_import_source(
+                project_root=project, file_path=generated, source=source
+            ),
+            has=f"{generated}:1: generated source",
+        )
+        tm.ok(u.Infra.import_violation_verdict())
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

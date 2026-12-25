@@ -10,8 +10,15 @@ import os
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import FlextInfraWorkspaceEnvironmentProvenance, c, m, p, tm, u
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceEnvironmentProvenance,
+    c,
+    m,
+    p,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraEnvironmentPthPaths:

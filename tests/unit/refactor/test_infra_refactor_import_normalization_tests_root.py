@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, tm, u
-from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
+from tests import FlextInfraTestRunner, c, tm, u
+from tests.unit.refactor.import_normalization_support import (
+    TestsFlextInfraRefactorImportNormalizationSupport,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -9,8 +9,7 @@ from __future__ import annotations
 from importlib import import_module
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, config, t, tm, u
+from tests import FlextInfraTestRunner, c, config, t, tm, u
 
 
 class TestsFlextInfraPytestConfigReceipts:

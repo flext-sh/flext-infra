@@ -11,8 +11,7 @@ from pathlib import Path
 
 from flext_cli import FlextCliSettings
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import FlextInfraBindingService, c, m, p, tm, u
+from tests import FlextInfraBindingService, FlextInfraTestRunner, c, config, m, p, tm, u
 
 
 class TestsFlextInfraSuiteRuntimeContract:

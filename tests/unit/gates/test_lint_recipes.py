@@ -10,8 +10,7 @@ import ast
 from pathlib import Path
 from typing import Final
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, tm, u
 
 LINE_LIMIT: Final[int] = u.Infra.native_tool_setting(
     config.Infra.tooling, "ruff", "line-length", int

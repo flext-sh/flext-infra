@@ -13,10 +13,20 @@ from pathlib import Path
 
 from packaging.requirements import Requirement
 
-from flext_infra import FlextInfraConfig, FlextInfraTestRunner
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, p, t, tm, u
-from tests.unit import TestsFlextInfraPyprojectConformTopologySupport
+from tests import (
+    FlextInfraConfig,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceDetector,
+    c,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
+from tests.unit.pyproject_conform_topology_support import (
+    TestsFlextInfraPyprojectConformTopologySupport,
+)
 
 
 class TestsFlextInfraPyprojectConformTopologySources(

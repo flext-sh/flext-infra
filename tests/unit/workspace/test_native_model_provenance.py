@@ -6,9 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.workspace import FlextInfraWorkspaceNativeReference
-from tests import m, tm
+from tests import FlextInfraTestRunner, FlextInfraWorkspaceNativeReference, m, tm
 
 
 class TestsFlextInfraNativeModelProvenance:

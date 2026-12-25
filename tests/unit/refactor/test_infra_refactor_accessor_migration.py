@@ -10,13 +10,19 @@ import ast
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, config, infra
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseAccessorRename
-from flext_infra.refactor import (
+from tests import (
     FlextInfraAccessorMigrationOrchestrator,
+    FlextInfraCodemodLoopPhaseAccessorRename,
     FlextInfraRefactorAccessor,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    tm,
+    u,
 )
-from tests import c, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -281,7 +287,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
             declaring = tm.not_none(rule.declaring_class).rsplit(".", maxsplit=1)[1]
             field = tm.not_none(rule.field)
             source += (
-                f"def migrated_{index}(value: p.Infra.{declaring}):\n"
+                f"def migrated_{index}(value: m.Infra.{declaring}):\n"
                 f"    return value.{rule.source_name}\n\n"
                 f"class PropertyOverride_{index}(m.Infra.{declaring}):\n"
                 "    @property\n"
@@ -310,9 +316,9 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
                 "'property_override_marker'\n"
             )
         source += (
-            "def optional(value: p.Infra.ProjectNamesOptionalMixin):\n"
+            "def optional(value: m.Infra.ProjectNamesOptionalMixin):\n"
             "    return value.project_names\n\n"
-            "def concrete(value: p.Infra.ProjectNamesListMixin):\n"
+            "def concrete(value: m.Infra.ProjectNamesListMixin):\n"
             "    return value.project_names\n\n"
             "def payload():\n"
             f"    return {tuple(rule.source_name for rule in rules)!r}\n"
@@ -783,11 +789,11 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         policy = config.Infra.tooling.accessor_policy
         name = f"{next(iter(policy.forbidden_prefixes))}owned_probe"
         source = (
-            "from sqlalchemy.types import UserDefinedType\n\n"
+            "from pluggy import Result\n\n"
             "class Container:\n"
-            "    class OracleRawType(UserDefinedType[str]):\n"
-            "        def get_col_spec(self, **kw) -> str:\n"
-            "            return 'VARCHAR2(30)'\n"
+            "    class OwnedResult(Result[str]):\n"
+            "        def get_result(self) -> str:\n"
+            "            return 'owned'\n"
             f"        def {name}(self) -> bool:\n"
             "            return True\n"
         )
@@ -803,11 +809,11 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
             warning
             for file in result.value.files
             for warning in file.warnings
-            if warning.original_name in {name, "get_col_spec"}
+            if warning.original_name in {name, "get_result"}
         )
         tm.that(findings, len=1)
         tm.that(findings[0].original_name, eq=name)
-        tm.that(findings[0].reason, has=f"Container.OracleRawType.{name}")
+        tm.that(findings[0].reason, has=f"Container.OwnedResult.{name}")
         tm.that(origin_file.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod

@@ -11,8 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, infra
-from tests import FlextInfraConfig, c, m, t, u
+from tests import FlextInfraConfig, FlextInfraTestRunner, c, infra, m, t, u
 
 
 class TestsFlextInfraCodegenGenerationNotHealthGated:

@@ -11,9 +11,7 @@ import signal
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.validate import FlextInfraCProfileReport
-from tests import c, m, t, tm, u
+from tests import FlextInfraCProfileReport, FlextInfraTestRunner, c, config, m, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -64,8 +62,7 @@ class TestsFlextInfraPytestFullInventory:
                 },
             ),
         )
-        if distributed:
-            u.Tests.PytestRunner.declare_parallel_project(project)
+        u.Tests.PytestRunner.declare_worker_ceiling(project, 2 if distributed else 1)
         (project / "conftest.py").write_text(
             "import json\n"
             "import os\n"

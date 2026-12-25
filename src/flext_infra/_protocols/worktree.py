@@ -52,64 +52,6 @@ class FlextInfraProtocolsWorktree:
             ...
 
     @runtime_checkable
-    class RepositoryDelta(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def relative_path(self) -> t.NonEmptyStr:
-            """Repository path relative to the repository root."""
-            ...
-
-        @property
-        def source_root(self) -> Path:
-            """Original repository worktree root."""
-            ...
-
-        @property
-        def worktree_root(self) -> Path:
-            """Temporary repository worktree root."""
-            ...
-
-        @property
-        def checkpoint_sha(self) -> t.NonEmptyStr:
-            """Synthetic dirty-state checkpoint SHA."""
-            ...
-
-        @property
-        def changed_files(self) -> Sequence[str]:
-            """Files changed by the isolated command."""
-            ...
-
-        @property
-        def patch(self) -> bytes:
-            """Binary Git patch relative to the checkpoint."""
-            ...
-
-    @runtime_checkable
-    class RepositoryWorktree(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def relative_path(self) -> t.NonEmptyStr:
-            """Repository path relative to the repository root."""
-            ...
-
-        @property
-        def source_root(self) -> Path:
-            """Original repository worktree root."""
-            ...
-
-        @property
-        def worktree_root(self) -> Path:
-            """Temporary detached repository worktree root."""
-            ...
-
-        @property
-        def checkpoint_sha(self) -> t.NonEmptyStr:
-            """Current isolated checkpoint SHA."""
-            ...
-
-    @runtime_checkable
     class WorktreeFactsPolicy(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 

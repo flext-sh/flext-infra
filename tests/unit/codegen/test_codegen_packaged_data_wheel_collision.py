@@ -12,9 +12,8 @@ import tarfile
 import zipfile
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner, config
-from tests import c, m, t, tm, u
-from tests.unit.codegen import TestsFlextInfraConformSupport
+from tests import FlextInfraCli, FlextInfraTestRunner, c, config, m, t, tm, u
+from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 FIXTURE_DISTRIBUTION = "flext-packaging-fixture"
 FIXTURE_DISTRIBUTION_DATA_DIR = "config"

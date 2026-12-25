@@ -11,9 +11,7 @@ from importlib.util import cache_from_source
 from os import getpid
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.validate import FlextInfraValidateFreshImport
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, FlextInfraValidateFreshImport, c, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

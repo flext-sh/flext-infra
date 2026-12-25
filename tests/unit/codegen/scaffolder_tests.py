@@ -12,9 +12,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.codegen import FlextInfraCodegenScaffolder
-from tests import c, p, tm, u
+from tests import FlextInfraCodegenScaffolder, FlextInfraTestRunner, c, p, tm, u
 
 
 class TestsFlextInfraCodegenScaffolder:

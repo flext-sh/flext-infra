@@ -12,9 +12,10 @@ from pathlib import Path
 
 import flext_tests
 
-from flext_infra import FlextInfraTestRunner, infra
-from tests import c, m, tm, u
-from tests.unit.codemod import TestsFlextInfraDeclarationRelocationSupport
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
+from tests.unit.codemod.declaration_relocation_support import (
+    TestsFlextInfraDeclarationRelocationSupport,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

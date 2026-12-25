@@ -11,11 +11,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
-from flext_infra import c
 from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
 
 if TYPE_CHECKING:
-    from flext_infra import t
+    from flext_infra import c, t
     from flext_infra._protocols._config import (
         FlextInfraProtocolsConfigMakeClean,
         FlextInfraProtocolsConfigMakeDocs,
@@ -269,6 +268,15 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
+        def skip_docs_only(self) -> bool:
+            """Structural member projected from the owning model.
+
+            Skip this row in the pre_commit context when the commit changes only
+            docs_only_globs paths (ADR-032 amendment 2026-12-12).
+            """
+            ...
+
+        @property
         def requires(
             self,
         ) -> tuple[FlextInfraProtocolsConfigMake.MakeWorkflowRequirementSpec, ...]:
@@ -388,9 +396,7 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def gate_acceptance_policy(
-            self,
-        ) -> c.Infra.GateAcceptancePolicy:
+        def gate_acceptance_policy(self) -> c.Infra.GateAcceptancePolicy:
             """Policy recorded by original gate execution receipts."""
             ...
 
@@ -534,6 +540,11 @@ class FlextInfraProtocolsConfigMake:
             ADR-0044 pressure snapshot path under $XDG_STATE_HOME (default
             ~/.local/state).
             """
+            ...
+
+        @property
+        def light_test_verb(self) -> str:
+            """Test verb whose explicit selections run without a ticket."""
             ...
 
         @property
@@ -728,9 +739,7 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def check_gate_stages(
-            self,
-        ) -> Mapping[str, c.Infra.GateStage]:
+        def check_gate_stages(self) -> Mapping[str, c.Infra.GateStage]:
             """Earliest approval stage of every active gate."""
             ...
 

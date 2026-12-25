@@ -9,14 +9,21 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.docs import (
+from tests import (
     FlextInfraDocBuilder,
     FlextInfraDocGenerator,
     FlextInfraDocValidator,
+    FlextInfraGatesMarkdownFormat,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
 )
-from flext_infra.gates import FlextInfraGatesMarkdownFormat
-from tests import c, m, p, r, t, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -82,6 +89,13 @@ class TestsFlextInfraDocsGenerator:
             project_names=("flext-a",),
             selected_projects=["flext-a"],
         )
+        # A header another release wrote names a policy this one replaces.
+        member = workspace / "flext-a" / c.PYPROJECT_FILENAME
+        member.write_text(
+            f"# {c.Infra.GENERATED_KEY} continuous\n"
+            + member.read_text(encoding=c.DEFAULT_ENCODING),
+            encoding=c.DEFAULT_ENCODING,
+        )
         plans = u.Tests.plan_docs_bundle(generator)
 
         paths = {plan.path for plan in plans}
@@ -92,7 +106,12 @@ class TestsFlextInfraDocsGenerator:
             if plan.path.name == c.PYPROJECT_FILENAME:
                 tm.that(plan.owner, eq=ownership.owner)
                 tm.that(plan.policy, eq=ownership.policy)
-                tm.that(plan.desired_content, eq=plan.path.read_bytes())
+                stamped = u.Infra.stamp_generated(
+                    plan.path.read_text(encoding=c.DEFAULT_ENCODING),
+                    ownership.policy,
+                    suffix=plan.path.suffix,
+                )
+                tm.that(plan.desired_content, eq=stamped.encode(c.DEFAULT_ENCODING))
             else:
                 tm.that(plan.owner, eq="docs")
 
@@ -669,39 +688,7 @@ class TestsFlextInfraDocsGenerator:
                 url=c.Infra.GITHUB_REPO_URL, ref="0.12.0-dev"
             ),
         )
-        local_width = u.Infra.docs_markdown_line_length(config.Infra.tooling) + 7
-        (tmp_path / "config").mkdir()
-        tm.ok(
-            u.Cli.yaml_dump(
-                tmp_path / "config" / "tooling.yaml",
-                {
-                    "Infra": {
-                        "tooling": {
-                            "tools": {
-                                "markdown": {
-                                    "rules": [
-                                        ["MD013", {"line_length": local_width}],
-                                        [
-                                            "MD033",
-                                            {"allowed_elements": ["div", "span"]},
-                                        ],
-                                        [
-                                            "MD033",
-                                            {"allowed_elements": ["aside", "section"]},
-                                        ],
-                                    ],
-                                },
-                            },
-                        },
-                    },
-                },
-            ),
-        )
-        tooling = tm.ok(u.Infra.load_tooling_inputs(tmp_path)).document
-        width = u.Infra.docs_markdown_line_length(tooling)
-        tm.that(width, eq=local_width)
-        elected = u.Infra.configuration_pairs(tooling.tools.markdown.rules)
-        tm.that(elected["MD033"], eq={"allowed_elements": ["aside", "section"]})
+        width = u.Infra.docs_markdown_line_length(config.Infra.tooling)
         contract = {
             "version": "1.0",
             "description": " ".join(["resilient"] * (width // len("resilient") + 4)),

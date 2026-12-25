@@ -47,18 +47,6 @@ class FlextInfraModelsTransformers:
             description="Generated projection roots composed into the publication",
         )
 
-    class AliasMigrationContext(m.ContractModel):
-        """Resolved ownership and import-root context for one alias migration."""
-
-        policy_owner: Annotated[
-            str,
-            m.Field(description="Project package that owns the canonical alias policy"),
-        ]
-        import_root: Annotated[
-            str,
-            m.Field(description="Public facade root from which consumers import"),
-        ]
-
     class SemanticFilePlan(m.ContractModel):
         """Exact before state and desired state for one semantic migration file."""
 
@@ -208,73 +196,6 @@ class FlextInfraModelsTransformers:
                 description=("Service modules whose aliases the package root publishes")
             ),
         ] = m.Field(default_factory=frozenset)
-
-    class PrivateImportRewritePlan(FlextInfraModelsBase.FrozenArbitrary):
-        """Binding-proven import rewrites planned for one private-import file."""
-
-        removals: Annotated[
-            Mapping[str, frozenset[str]],
-            m.Field(description="Private symbols removed per source module"),
-        ]
-        obsolete_imports: Annotated[
-            Mapping[str, frozenset[str]],
-            m.Field(description="Public roots superseded by their facade alias"),
-        ]
-        replacements: Annotated[
-            Mapping[str, str],
-            m.Field(description="Private qualified identities and public references"),
-        ]
-        public_imports: Annotated[
-            Mapping[str, str],
-            m.Field(description="Facade aliases mapped to their publishing package"),
-        ]
-
-    class Tier0ImportAnalysis(m.Value):
-        """Detection results for a single Python file self-import patterns."""
-
-        # Why: value contract owned by m.Infra transformers facet, not nested
-        # in the fixer service.
-        package_name: Annotated[
-            str,
-            m.Field(description="Resolved package name for the analyzed file"),
-        ]
-        file_path: Annotated[
-            Path,
-            m.Field(description="Python file analyzed for Tier 0 import violations"),
-        ]
-        alias_to_module: Annotated[
-            Mapping[str, str],
-            m.Field(description="Alias names mapped to their source modules"),
-        ]
-        category_a: Annotated[
-            frozenset[str],
-            m.Field(description="Top-level aliases that are informational only"),
-        ] = m.Field(default_factory=frozenset)
-        category_b: Annotated[
-            frozenset[str],
-            m.Field(description="Core aliases to redirect to the core package"),
-        ] = m.Field(default_factory=frozenset)
-        category_c: Annotated[
-            frozenset[str],
-            m.Field(description="Aliases to move into a TYPE_CHECKING block"),
-        ] = m.Field(default_factory=frozenset)
-        category_d: Annotated[
-            frozenset[str],
-            m.Field(
-                description="Runtime-used aliases requiring direct import handling",
-            ),
-        ] = m.Field(default_factory=frozenset)
-
-        @m.computed_field
-        @property
-        def has_violations(self) -> bool:
-            """True if any imports need redirecting or moving.
-
-            Returns:
-                The resulting ``bool``.
-
-            """
-            return bool(self.category_b or self.category_c or self.category_d)
 
     class SourceRewrite(FlextInfraModelsBase.FrozenArbitrary):
         """One source rewrite: replace ``source[start:end]`` with ``text``."""

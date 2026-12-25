@@ -15,6 +15,7 @@ from functools import cache
 from pathlib import Path
 
 from flext_infra import c, m, p, t
+from flext_infra._models import FlextInfraModelsBase
 from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 from flext_infra._utilities._rope._analysis import (
@@ -225,9 +226,9 @@ class FlextInfraUtilitiesRopePydantic:
         # Collect from package's model base (FlextInfraModelsBase)
         base_presets = {
             name
-            for name in dir(m.Infra)
-            if isinstance(getattr(m.Infra, name, None), type)
-            and issubclass(getattr(m.Infra, name), base)
+            for name in dir(FlextInfraModelsBase)
+            if isinstance(getattr(FlextInfraModelsBase, name, None), type)
+            and issubclass(getattr(FlextInfraModelsBase, name), base)
         }
         return frozenset(facade_presets | base_presets)
 

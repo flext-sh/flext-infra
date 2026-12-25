@@ -7,13 +7,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING
+from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, infra
-from tests import c, tm, u
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from tests import FlextInfraTestRunner, c, infra, tm, u
 
 
 @dataclasses.dataclass(frozen=True)

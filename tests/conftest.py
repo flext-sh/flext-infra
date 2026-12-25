@@ -16,9 +16,7 @@ from pathlib import Path
 
 from flext_cli import FlextCliSettings
 
-from flext_infra import config
-from flext_infra.services import FlextInfraCliModProgress
-from tests import FlextInfraTestRunner, c, m, p, tm, u
+from tests import FlextInfraCliModProgress, FlextInfraTestRunner, c, config, m, p, tm, u
 
 # The installed flext-tests pytest11 plugin owns the shared fixture set; these
 # remaining project plugins own the infra-specific fixtures during migration.

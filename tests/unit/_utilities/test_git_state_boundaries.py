@@ -10,8 +10,7 @@ import errno
 import os
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import m, p, tm, u
+from tests import FlextInfraTestRunner, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

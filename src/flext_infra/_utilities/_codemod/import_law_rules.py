@@ -1,8 +1,9 @@
-"""The one import-law verdict: cycles, forbidden forms and service isolation.
+"""Whole-project import laws: runtime cycles and service isolation.
 
-Mod, check and the edit gate block on the same facts: every module of a runtime
-import cycle, every import outside the canonical lazy form, and every service or
-test that imports outside the isolation its project declares.
+Both are verdicts over the whole project, so mod and check block on the same
+facts: every module of a runtime import cycle, and every service or test that
+imports outside the isolation its project declares. Mod also warns about every
+import outside the canonical lazy form.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -12,7 +13,7 @@ from __future__ import annotations
 
 import ast
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from pathlib import Path
 
 from flext_infra import c, config, m, p
@@ -34,23 +35,19 @@ class FlextInfraUtilitiesCodemodImportLawRules(
     """Report import cycles, forbidden imports and coupled services."""
 
     @classmethod
-    def codemod_import_law_issues(
-        cls, root: Path, files: Sequence[Path] = ()
-    ) -> tuple[p.Infra.Issue, ...]:
-        """Report the import-law verdict of a repository or of some sources.
+    def codemod_import_law_issues(cls, root: Path) -> tuple[p.Infra.Issue, ...]:
+        """Report every import-law verdict that blocks.
 
-        A cycle spans modules, so only the whole repository is judged for it;
-        the form of an import is decided by the module that writes it.
+        The form of an import only warns until the codemod has converted every
+        project (operator, 2026-12-25), so ``mod`` prints it and this verdict
+        leaves it out.
 
         Returns:
-            The import cycles, the forbidden imports and the coupled services.
+            The import cycles followed by the service isolation findings.
 
         """
-        if files:
-            return cls.codemod_import_form_issues(root, files)
         return (
             *cls.codemod_import_cycle_issues(root),
-            *cls.codemod_import_form_issues(root),
             *cls.codemod_service_isolation_issues(root),
         )
 

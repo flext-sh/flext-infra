@@ -9,8 +9,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, infra
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -221,7 +220,7 @@ class TestsFlextInfraModelFieldsCutover:
             "    state: p.Cli.AtomicFileState\n"
             "def consume(state: p.Cli.AtomicFileState) -> p.Cli.AtomicFileState:\n"
             "    return state\n"
-            "value = m.Cli.AtomicFileState(path=Path('.'))\n"
+            "value = m.Cli.AtomicFileState(path=Path.cwd())\n"
             "payload = Payload(state=value, states=(value,), optional=value)\n"
             "assert payload.state is value and payload.states == (value,)\n"
         )

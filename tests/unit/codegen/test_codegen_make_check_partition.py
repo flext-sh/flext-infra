@@ -10,8 +10,7 @@ import venv
 from collections.abc import Mapping
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, e, m, t, tm, u
+from tests import FlextInfraTestRunner, c, config, e, m, t, tm, u
 
 
 class TestsFlextInfraCodegenMakeCheckPartition:

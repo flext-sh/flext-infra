@@ -8,9 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, infra
-from flext_infra.codegen import FlextInfraCodegenLayout
-from tests import c, config, m, tm, u
+from tests import (
+    FlextInfraCodegenLayout,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    m,
+    tm,
+    u,
+)
 from tests.unit.codegen import TestsFlextInfraCodegenLayoutSupport
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow

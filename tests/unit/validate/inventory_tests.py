@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.validate import FlextInfraInventoryService
-from tests import m, p, tm, u
+from tests import FlextInfraInventoryService, FlextInfraTestRunner, m, p, tm, u
 
 
 class TestsFlextInfraInventory:

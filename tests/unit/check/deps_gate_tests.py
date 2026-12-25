@@ -14,11 +14,19 @@ from json import dumps
 from pathlib import Path
 from typing import ClassVar
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.check import FlextInfraGateRegistry
-from flext_infra.deps.phases import FlextInfraToolTablesPhase
-from flext_infra.workspace import FlextInfraRuntimeDependencyCollector
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraGateRegistry,
+    FlextInfraRuntimeDependencyCollector,
+    FlextInfraTestRunner,
+    FlextInfraToolTablesPhase,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

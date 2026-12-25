@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner
-from tests import c, tm, u
+from tests import FlextInfraCli, FlextInfraTestRunner, c, tm, u
 
 # Real check-pipeline entry work dominates this module; measured up to 2.31 s
 # at load5 38 against the 2 s ordinary budget (flext-0eqr6).

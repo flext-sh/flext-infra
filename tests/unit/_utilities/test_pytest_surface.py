@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from importlib.metadata import entry_points
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
 
 class TestsFlextInfraUtilitiesPytestSurface:

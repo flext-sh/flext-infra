@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import MutableMapping
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, infra, m, p, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, p, tm, u
 
 # Real Rope workspace object work dominates this module; measured 2.026 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).

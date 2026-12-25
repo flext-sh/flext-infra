@@ -10,9 +10,7 @@ import ast
 from functools import partial
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

@@ -10,8 +10,7 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, m, t, tm, u
+from tests import FlextInfraTestRunner, c, m, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, infra, m, t, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, t, tm, u
 
 # Real Rope workspace indexing dominates this module; measured 2.013 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).

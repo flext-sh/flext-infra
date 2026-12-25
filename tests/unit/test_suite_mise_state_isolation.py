@@ -9,8 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 
 class TestsFlextInfraSuiteMiseStateIsolation:

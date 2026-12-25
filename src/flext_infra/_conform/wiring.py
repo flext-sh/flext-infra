@@ -108,17 +108,10 @@ class FlextInfraConformWiring:
         repositories = tuple(
             candidate / project.relative_to(workspace.value) for project in projects
         )
-        imported = FlextInfraValidateFreshImport(
+        return FlextInfraValidateFreshImport(
             repository_root=repository,
             runtime_root=runtime_root,
-        ).build_report(repository_roots=repositories)
-        if imported.failure:
-            return r[bool].from_failure(imported)
-        if not imported.value.passed:
-            return r[bool].fail(
-                "\n".join((imported.value.summary, *imported.value.violations)),
-            )
-        return r[bool].ok(value=True)
+        ).accept(repositories)
 
 
 __all__: list[str] = ["FlextInfraConformWiring"]

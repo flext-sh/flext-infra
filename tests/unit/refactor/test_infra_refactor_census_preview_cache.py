@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, infra, m, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
 # Real refactor census work dominates this module; measured up to 2.03 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).

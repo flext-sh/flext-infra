@@ -9,7 +9,6 @@ from __future__ import annotations
 import ast
 import importlib.util as _importlib_util
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
-from pathlib import Path
 from typing import ClassVar
 
 from rope.base import exceptions
@@ -65,6 +64,30 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
         ):
             return module_name
         return module_name.rsplit(".", maxsplit=1)[0] if "." in module_name else ""
+
+    @classmethod
+    def import_provider(
+        cls, module: p.Infra.RopeSourceModule, layout: p.Infra.RopeSourceImportLayout
+    ) -> str:
+        """Name the module or package that one ``from`` import reads.
+
+        An initializer is named by its package, so its first dot is itself.
+
+        Returns:
+            The absolute provider, an empty name for a plain import, or the
+            relative spelling when it leaves the packages of the module.
+
+        """
+        name, resource = module.get_name(), module.get_resource()
+        package = (
+            "" if resource is None else cls.package_name_for_module(name, resource)
+        )
+        provider = layout.module_name or ""
+        if layout.level > len(package.split(".") if package else ()):
+            return f"{'.' * layout.level}{provider}"
+        return cls.resolve_import_module(
+            current_package=package, module_name=provider, level=layout.level
+        )
 
     @staticmethod
     def resolve_import_module(
@@ -143,20 +166,6 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
             state
         )
         return state
-
-    @staticmethod
-    def _empty_module_semantic_state() -> p.Infra.ModuleSemanticState:
-        """Return an empty semantic state.
-
-        Returns:
-            An empty semantic state.
-
-        """
-        return m.Infra.ModuleSemanticState(
-            class_infos=(),
-            declared_imports={},
-            semantic_imports={},
-        )
 
     @staticmethod
     def module_semantic_state_from_pymodule(
@@ -921,110 +930,6 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
                 continue
             result[name] = child.get_kind()
         return result
-
-    @staticmethod
-    def _open_pymodule(
-        project_root: Path,
-        file_path: Path,
-    ) -> tuple[p.Infra.RopePyModule, p.Infra.RopeProject] | None:
-        """Open a rope project and resolve ``file_path`` to a ``PyModule``.
-
-        Returns:
-            The resulting ``tuple[p.Infra.RopePyModule, p.Infra.RopeProject] | None``.
-
-        """
-        rope_project = FlextInfraUtilitiesRopeCore.init_rope_project(project_root)
-        resource = FlextInfraUtilitiesRopeCore.fetch_python_resource(
-            rope_project,
-            file_path,
-        )
-        if resource is None:
-            rope_project.close()
-            return None
-        pymodule = FlextInfraUtilitiesRopeCore.resolve_pymodule(rope_project, resource)
-        return pymodule, rope_project
-
-    @classmethod
-    def module_has_docstring(cls, project_root: Path, file_path: Path) -> bool:
-        """Return whether ``file_path``'s module carries a docstring (rope).
-
-        Returns:
-            Whether ``file_path``'s module carries a docstring (rope).
-
-        """
-        opened = cls._open_pymodule(project_root, file_path)
-        if opened is None:
-            return False
-        pymodule, rope_project = opened
-        try:
-            return bool(pymodule.get_doc())
-        finally:
-            rope_project.close()
-
-    @classmethod
-    def symbol_has_docstring(
-        cls,
-        project_root: Path,
-        file_path: Path,
-        symbol_name: str,
-    ) -> bool:
-        """Return whether ``symbol_name`` carries a docstring via rope.
-
-        Returns:
-            Whether ``symbol_name`` carries a docstring via rope.
-
-        """
-        opened = cls._open_pymodule(project_root, file_path)
-        if opened is None:
-            return False
-        pymodule, rope_project = opened
-        try:
-            pyname = pymodule.get_attributes().get(symbol_name)
-            if pyname is None:
-                return False
-            value = pyname.get_object()
-            return isinstance(value, p.Infra.RopeNamedObject) and bool(value.get_doc())
-        finally:
-            rope_project.close()
-
-    @classmethod
-    def export_target_modules(
-        cls,
-        project_root: Path,
-        file_path: Path,
-        package_name: str,
-        exports: Sequence[str],
-    ) -> MutableMapping[str, str]:
-        """Map exports → defining module via rope's import table.
-
-        Returns:
-            The resulting ``MutableMapping[str, str]``.
-
-        """
-        export_names = {name for name in exports if name}
-        target_map: MutableMapping[str, str] = dict.fromkeys(export_names, package_name)
-        opened = cls._open_pymodule(project_root, file_path)
-        if opened is None:
-            return target_map
-        pymodule, rope_project = opened
-        try:
-            resource = pymodule.get_resource()
-            if resource is None:
-                return target_map
-            declared = cls.resolve_declared_module_imports(rope_project, resource)
-            for local_name, declared_path in declared.items():
-                if local_name not in export_names:
-                    continue
-                module_name = (
-                    declared_path.rsplit(".", maxsplit=1)[0]
-                    if "." in declared_path
-                    else declared_path
-                )
-                if module_name:
-                    target_map[local_name] = module_name
-        finally:
-            rope_project.close()
-        return target_map
 
 
 __all__: list[str] = ["FlextInfraUtilitiesRopeAnalysisImportState"]

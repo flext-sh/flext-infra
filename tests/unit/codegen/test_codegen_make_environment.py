@@ -12,9 +12,8 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, m, p, t, tm, u
-from tests.unit.codegen import TestsFlextInfraConformSupport
+from tests import FlextInfraTestRunner, c, config, m, p, t, tm, u
+from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

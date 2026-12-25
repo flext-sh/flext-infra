@@ -13,8 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import m, t, tm, u
+from tests import FlextInfraTestRunner, config, m, t, tm, u
 
 
 class TestsFlextInfraPytestRunnerCleanupOutcome:

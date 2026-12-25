@@ -11,8 +11,7 @@ import shlex
 import shutil
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -525,6 +524,45 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
         tm.that(self._git_state(child), eq=("lane", lane_head))
         tm.that((child / "lane.txt").read_text(encoding="utf-8"), eq="unsaved work\n")
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("dirty", [False, True])
+    def test_a_member_commit_never_moves_its_siblings(
+        self,
+        tmp_path: Path,
+        *,
+        dirty: bool,
+    ) -> None:
+        """Setup run by one member's hook leaves every other lane where it is."""
+        rendered = self._render_repository_root_makefile(tmp_path)
+        workspace = self._create_uninitialized_workspace(tmp_path, rendered)
+        env = os.environ.copy()
+        env["GIT_ALLOW_PROTOCOL"] = "file"
+        env["MISE_TRUSTED_CONFIG_PATHS"] = str(workspace)
+        initialized = self._run_setup(workspace, env)
+        tm.that(
+            u.Cli.process_succeeded(initialized.outcome),
+            eq=True,
+            msg=initialized.stdout + initialized.stderr,
+        )
+        sibling = workspace / "flext-core"
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "switch", "-c", "lane"], m.Cli.RunRequest(cwd=sibling)
+            ).map(lambda _: True)
+        )
+        (sibling / "lane.txt").write_text("lane work\n", encoding="utf-8")
+        u.Tests.commit_git_changes(sibling, "lane work")
+        lane = ("lane", self._git_stdout(sibling, "rev-parse", "HEAD"))
+        content = "unsaved work\n" if dirty else "lane work\n"
+        (sibling / "lane.txt").write_text(content, encoding="utf-8")
+        invoking = {**env, "FLEXT_INVOKING_CHECKOUT": str(tmp_path / "other-member")}
+
+        process = self._run_setup(workspace, invoking)
+
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
+        tm.that(self._git_state(sibling), eq=lane)
+        tm.that((sibling / "lane.txt").read_text(encoding="utf-8"), eq=content)
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_exempts_the_invoking_checkout_from_the_dirty_refusal(

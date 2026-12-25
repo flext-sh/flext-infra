@@ -9,10 +9,17 @@ from __future__ import annotations
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from flext_infra import FlextInfraConfig, FlextInfraTestRunner, config
-from flext_infra.codegen import FlextInfraCodegenMakeBootstrap
-from tests import c, m, tm, u
-from tests.unit.codegen import TestsFlextInfraConformSupport
+from tests import (
+    FlextInfraCodegenMakeBootstrap,
+    FlextInfraConfig,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    tm,
+    u,
+)
+from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 
 class TestsFlextInfraCodegenProjectNewValidation:

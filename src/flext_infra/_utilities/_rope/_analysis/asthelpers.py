@@ -13,7 +13,7 @@ from typing import ClassVar
 
 from flext_cli import u
 
-from flext_infra import c, m, p, settings, t
+from flext_infra import c, p, settings
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeCore,
@@ -131,47 +131,6 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
             cached = FlextInfraUtilitiesRopeCore.init_rope_project(anchor)
             FlextInfraUtilitiesRopeAnalysisAstHelpers._parse_project = cached
         return cached
-
-    @staticmethod
-    def decorator_names(pyfunction: p.Infra.RopePyObject) -> Sequence[str]:
-        """Extract decorator names from a rope ``PyFunction`` (no ast import).
-
-        Returns:
-            The resulting ``Sequence[str]``.
-
-        """
-        decorators = getattr(pyfunction, "decorators", None) or ()
-        names: list[str] = []
-        for decorator in decorators:
-            name = getattr(decorator, "id", None) or getattr(decorator, "attr", None)
-            if isinstance(name, str) and name:
-                names.append(name)
-                continue
-            func = getattr(decorator, "func", None)
-            inner = getattr(func, "id", None) or getattr(func, "attr", None)
-            if isinstance(inner, str) and inner:
-                names.append(inner)
-        return names
-
-    @staticmethod
-    def first_decorator_line(
-        pyfunction: p.Infra.RopePyObject,
-        *,
-        default_line: int,
-    ) -> int:
-        """Return the lowest line number among ``pyfunction``'s decorators.
-
-        Returns:
-            The lowest line number among ``pyfunction``'s decorators.
-
-        """
-        decorators = getattr(pyfunction, "decorators", None) or ()
-        candidate_lines = [
-            decorator.lineno
-            for decorator in decorators
-            if isinstance(getattr(decorator, "lineno", None), int)
-        ]
-        return min(candidate_lines) if candidate_lines else default_line
 
     @staticmethod
     def walk_ast_nodes(root: p.Infra.RopeAstNode) -> Sequence[p.Infra.RopeAstNode]:
@@ -312,97 +271,6 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
             if target_name:
                 names.append(target_name)
         return tuple(names)
-
-    @staticmethod
-    def class_info_from_source(source: str) -> Sequence[p.Infra.ClassInfo]:
-        """Return class info from the current source text without Rope resource cache.
-
-        Returns:
-            Class info from the current source text without Rope resource cache.
-
-        """
-        pymodule = FlextInfraUtilitiesRopeAnalysisAstHelpers.parse_string_module(source)
-        tree = pymodule.get_ast()
-        return FlextInfraUtilitiesRopeAnalysisAstHelpers.class_info_from_module(tree)
-
-    @staticmethod
-    def class_info_from_module(
-        tree: t.Infra.AstModule,
-    ) -> Sequence[p.Infra.ClassInfo]:
-        """Read top-level class facts from an existing native module tree.
-
-        Returns:
-            The same class facts as the source-text reader, without another parse.
-
-        """
-        return tuple(
-            class_info
-            for node in tree.body
-            if (
-                class_info
-                := FlextInfraUtilitiesRopeAnalysisAstHelpers._class_info_from_ast(node)
-            )
-            is not None
-        )
-
-    @staticmethod
-    def _class_info_from_ast(node: p.AttributeProbe) -> p.Infra.ClassInfo | None:
-        """Return ClassInfo for one top-level ClassDef AST node.
-
-        Returns:
-            ClassInfo for one top-level ClassDef AST node.
-
-        """
-        if not isinstance(node, ast.ClassDef):
-            return None
-        if not node.name:
-            return None
-        return m.Infra.ClassInfo(
-            name=node.name,
-            line=node.lineno if node.lineno > 0 else 1,
-            bases=tuple(
-                base_name
-                for base in node.bases
-                if (
-                    base_name
-                    := FlextInfraUtilitiesRopeAnalysisAstHelpers._class_base_name(base)
-                )
-            ),
-        )
-
-    @staticmethod
-    def class_base_name(node: p.AttributeProbe) -> str:
-        """Return terminal base name from an AST base expression.
-
-        Returns:
-            Terminal base name from an AST base expression.
-
-        """
-        return FlextInfraUtilitiesRopeAnalysisAstHelpers._class_base_name(node)
-
-    @staticmethod
-    def _class_base_name(node: p.AttributeProbe) -> str:
-        """Return terminal base name from an AST base expression.
-
-        Returns:
-            Terminal base name from an AST base expression.
-
-        """
-        if not FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_node(node):
-            return ""
-        for attr_name in ("id", "attr", "name"):
-            value = getattr(node, attr_name, "")
-            if isinstance(value, str) and value:
-                return value
-        subscript_value = getattr(node, "value", None)
-        if (
-            subscript_value is not None
-            and FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_node(subscript_value)
-        ):
-            return FlextInfraUtilitiesRopeAnalysisAstHelpers._class_base_name(
-                subscript_value,
-            )
-        return ""
 
 
 __all__: list[str] = ["FlextInfraUtilitiesRopeAnalysisAstHelpers"]

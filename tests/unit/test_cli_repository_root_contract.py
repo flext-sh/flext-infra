@@ -8,10 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner, config
-from flext_infra.codegen import FlextInfraCodegenConform
-from flext_infra.services import FlextInfraCliRouteService
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    t,
+    tm,
+    u,
+)
 
 # Real CLI route and help rendering dominates this module; measured up to
 # 6.59 s at load5 55 against the 2 s ordinary budget (flext-0eqr6).
@@ -106,7 +113,7 @@ class TestsFlextInfraCliRepositoryRootContract:
         """Match each generated recipe to its public route's scope field."""
         route = next(
             route
-            for route in FlextInfraCliRouteService.route_table_for(group)
+            for route in FlextInfraCli.route_table_for(group)
             if route.name == command
         )
         field_names = tuple(route.resolved_model_cls.model_fields)
@@ -172,7 +179,7 @@ class TestsFlextInfraCliRepositoryRootContract:
         """Keep direct CLI contracts after Make retires their former recipes."""
         route = next(
             route
-            for route in FlextInfraCliRouteService.route_table_for(group)
+            for route in FlextInfraCli.route_table_for(group)
             if route.name == command
         )
         field_names = tuple(route.resolved_model_cls.model_fields)

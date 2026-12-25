@@ -8,10 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from flext_infra.transformers import FlextInfraTransformersSemantic
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    FlextInfraTransformersSemantic,
+    c,
+    m,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraFailedInvocationProgress:

@@ -8,10 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseAccessorRename
-from tests import c, tm, u
+from tests import (
+    FlextInfraCodemodLoopPhaseAccessorRename,
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    c,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraSnapshotSourceOwnership:
@@ -120,7 +124,7 @@ class TestsFlextInfraSnapshotSourceOwnership:
             phase = FlextInfraCodemodLoopPhaseAccessorRename(workspace.rope_project)
             edits = {
                 edit.file_path: edit
-                for edit in phase.plan_edits(root, workspace, sources)
+                for edit in tm.ok(phase.plan_edits(root, workspace, sources))
             }
             tm.that(set(edits), eq={provider, consumer})
             for path, source in sources.items():

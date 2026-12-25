@@ -10,8 +10,7 @@ import sys
 from pathlib import Path
 from textwrap import dedent
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 
 class TestsFlextInfraBindingInstall:

@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, p, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, p, tm, u
 
 
 @FlextInfraTestRunner.nodes.mark.usefixtures("codegen_render_runtime")
@@ -91,7 +89,9 @@ class TestsFlextInfraCodegenRenderPurityGolden:
         rendered: str = tm.ok(
             FlextInfraCodegenConform.Generate.render_vscode_settings(project),
         )
-        settings = u.Cli.JSON_MAPPING_ADAPTER.validate_json(rendered)
+        settings = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
 
         for key, value in expected.items():
             tm.that(settings[key], eq=value, msg=f"{environment}: {key}")

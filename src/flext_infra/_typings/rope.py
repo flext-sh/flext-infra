@@ -6,42 +6,44 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from ast import ClassDef, Import, ImportFrom
+from ast import Import, ImportFrom
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
+from typing import Literal, TypedDict
 
 from flext_infra import c
+from flext_infra._protocols import FlextInfraProtocolsRopeRuntime
 from flext_infra._typings import FlextInfraTypesRopeNative
-
-if TYPE_CHECKING:
-    from flext_infra import p
 
 
 class FlextInfraTypesRope(FlextInfraTypesRopeNative):
     """Rope type aliases — accessed via t.Infra.*."""
 
     type RopeSourceMemberResolverFactory = Callable[
-        [], p.Infra.RopeSourceMemberResolver
+        [], FlextInfraProtocolsRopeRuntime.RopeSourceMemberResolver
     ]
 
     type FacadeMemberKindCache = MutableMapping[
         int,
         tuple[
-            p.Infra.RopePyName | p.Infra.RopePyObject,
+            FlextInfraProtocolsRopeRuntime.RopePyName
+            | FlextInfraProtocolsRopeRuntime.RopePyObject,
             c.Infra.FacadeMemberKind,
         ],
     ]
 
     type FacadeMemberScope = tuple[
-        Callable[[], p.Infra.RopeSourceMemberResolver],
-        p.Infra.RopeProject,
-        Mapping[str, Mapping[str, Sequence[p.Infra.RopePyObject]]] | None,
+        Callable[[], FlextInfraProtocolsRopeRuntime.RopeSourceMemberResolver],
+        FlextInfraProtocolsRopeRuntime.RopeProject,
+        Mapping[
+            str, Mapping[str, Sequence[FlextInfraProtocolsRopeRuntime.RopePyObject]]
+        ]
+        | None,
     ]
 
     type FacadeComponentClaims = Mapping[
-        tuple[p.Infra.RopeClassObject, str],
-        Sequence[tuple[str, str, p.Infra.RopeClassObject]],
+        tuple[FlextInfraProtocolsRopeRuntime.RopeClassObject, str],
+        Sequence[tuple[str, str, FlextInfraProtocolsRopeRuntime.RopeClassObject]],
     ]
 
     type PythonImportNode = Import | ImportFrom
@@ -61,21 +63,14 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
         Sequence[str | None],
         bool,
     ]
-    type PythonClassNode = ClassDef
 
-    type RopeImportLookup = MutableMapping[
-        tuple[str, str, int], p.Infra.RopeResource | None
-    ]
-    type CodemodImportWalkNode = (
-        tuple[Path, tuple[tuple[str, p.Infra.RopeResource], ...]] | None
-    )
-    type CodemodImportWalkMemo = tuple[
-        RopeImportLookup, MutableMapping[str, CodemodImportWalkNode]
-    ]
     type RopePublicationContext = tuple[
-        p.Infra.RopeSourceModule,
+        FlextInfraProtocolsRopeRuntime.RopeSourceModule,
         FlextInfraTypesRopeNative.RopeNativeBindingIndex,
-        Sequence[p.Infra.RopeProject],
+        Sequence[FlextInfraProtocolsRopeRuntime.RopeProject],
+    ]
+    type RopeOccurrenceFilter = Callable[
+        [FlextInfraProtocolsRopeRuntime.RopeOccurrence], bool
     ]
 
     class RopeOccurrenceOptions(TypedDict, total=False):
@@ -84,19 +79,11 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
         in_hierarchy: bool
         unsure: bool
 
-    class RopeFinderOptions(TypedDict):
-        """Binding-aware finder filters accepted by the native adapter."""
-
-        imports: bool
-        in_hierarchy: bool
-        include_unsure: NotRequired[bool]
-
-    type RopeTransformFn = Callable[
-        [p.Infra.RopeProject, p.Infra.RopeResource],
-        tuple[str, Sequence[str]],
-    ]
     type RopeMatchFilter = Callable[
-        [p.Infra.RopePyModule, p.Infra.RopeContractMatch],
+        [
+            FlextInfraProtocolsRopeRuntime.RopePyModule,
+            FlextInfraProtocolsRopeRuntime.RopeContractMatch,
+        ],
         bool,
     ]
 

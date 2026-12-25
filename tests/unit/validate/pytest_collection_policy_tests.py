@@ -9,9 +9,7 @@ from __future__ import annotations
 import pstats
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.validate import FlextInfraPytestDiagExtractor
-from tests import c, e, m, tm, u
+from tests import FlextInfraPytestDiagExtractor, FlextInfraTestRunner, c, e, m, tm, u
 
 
 class TestsFlextInfraPytestCollectionPolicy:

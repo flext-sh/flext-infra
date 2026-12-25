@@ -9,8 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, config, tm, u
+from tests import FlextInfraTestRunner, c, config, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
 
 

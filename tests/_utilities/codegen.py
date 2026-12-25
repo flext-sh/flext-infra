@@ -10,13 +10,23 @@ import os
 import sys
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
+from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
 
 from flext_infra import r, u
-from flext_infra.codegen import FlextInfraCodegenLazyInit
-from flext_infra.workspace import FlextInfraRopeWorkspace, FlextInfraWorkspaceDetector
-from tests import c, config, m, p, t, tm
+from tests import (
+    FlextInfra,
+    FlextInfraCodegenLazyInit,
+    FlextInfraRopeWorkspace,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+)
 from tests._utilities import (
     TestsFlextInfraUtilitiesConform,
     TestsFlextInfraUtilitiesGit,
@@ -229,6 +239,34 @@ class TestsFlextInfraUtilitiesCodegen(
             yield rope_workspace
 
     @staticmethod
+    def checked_rope_workspaces(
+        repository_root: Path,
+    ) -> Callable[[Path, Path | None], p.Infra.RopeWorkspaceDsl]:
+        """Return a workspace factory whose envelope gate can run.
+
+        A fixture environment carries no checker, so the gate runs on the
+        suite's own runtime and keeps its reports in ``repository_root``.
+
+        Returns:
+            The factory a gated semantic apply receives.
+
+        """
+
+        def open_checked(
+            view: Path, structural_root: Path | None = None
+        ) -> p.Infra.RopeWorkspaceDsl:
+            workspace = FlextInfra().rope_workspace(view, structural_root)
+            workspace.model_envelope_checker = partial(
+                FlextInfra.model_envelope_diagnostics,
+                view,
+                runtime_root=Path(sys.prefix).parent,
+                storage_root=repository_root,
+            )
+            return workspace
+
+        return open_checked
+
+    @staticmethod
     def create_lazy_init_workspace(
         tmp_path: Path,
         *,
@@ -257,7 +295,7 @@ class TestsFlextInfraUtilitiesCodegen(
                 f'email = "{project.author_email}"}}]\n\n'
                 "[tool.hatch.build.targets.wheel]\n"
                 f'packages = ["{c.Infra.DEFAULT_SRC_DIR}/{package_name}"]\n\n'
-                + TestsFlextInfraUtilitiesCodegen.ruff_policy_toml()
+                + TestsFlextInfraUtilitiesCodegen.ruff_policy_toml(package_name)
             ),
             encoding=c.Infra.ENCODING_DEFAULT,
         )

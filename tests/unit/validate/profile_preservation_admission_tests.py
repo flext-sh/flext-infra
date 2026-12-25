@@ -10,8 +10,7 @@ import pstats
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import FlextInfraFlextInfraPytest, c, m, tm, u
+from tests import FlextInfraFlextInfraPytest, FlextInfraTestRunner, c, m, tm, u
 
 # Real profile-preservation admission work dominates this module; measured up
 # to 11.46 s against the 2 s ordinary budget (flext-0eqr6).

@@ -11,8 +11,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner
-from tests import c, m, t, tm, u
+from tests import FlextInfraCli, FlextInfraTestRunner, c, m, t, tm, u
 
 
 class TestsFlextInfraModernizerSourceReferences:

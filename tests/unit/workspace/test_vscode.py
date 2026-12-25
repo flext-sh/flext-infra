@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, t, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, t, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -32,10 +30,10 @@ class TestsFlextInfraCodegenVscode:
     ) -> None:
         """Enforce canonical keys while deleting stale generated map entries."""
         project_root = u.Tests.git_repository(tmp_path, "project")
-        canonical = u.Tests.json_payload(
-            tm.ok(
-                FlextInfraCodegenConform.Generate.render_vscode_settings(project_root)
-            )
+        canonical = tm.ok(
+            FlextInfraCodegenConform.Generate.render_vscode_settings(
+                project_root
+            ).flat_map(FlextInfraCodegenConform.Generate.parse_vscode_settings)
         )
         self._write_settings(
             project_root,
@@ -54,7 +52,9 @@ class TestsFlextInfraCodegenVscode:
 
         result = FlextInfraCodegenConform.Generate.render_vscode_settings(project_root)
         tm.ok(result)
-        doc = u.Tests.json_payload(result.value)
+        doc = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(result.value)
+        )
         tm.fail("python.analysis.typeCheckingMode" in doc)
         tm.fail("python.analysis.diagnosticSeverityOverrides" in doc)
         declared = FlextInfraCodegenConform.Generate.vscode_settings(
@@ -93,7 +93,9 @@ class TestsFlextInfraCodegenVscode:
         result = FlextInfraCodegenConform.Generate.render_vscode_settings(project_root)
 
         tm.ok(result)
-        doc = u.Tests.json_payload(result.value)
+        doc = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(result.value)
+        )
         tm.fail("python.analysis.typeCheckingMode" in doc)
         tm.fail("python.analysis.diagnosticSeverityOverrides" in doc)
         tm.that(
@@ -144,7 +146,9 @@ class TestsFlextInfraCodegenVscode:
         tm.ok(result)
         tm.ok(standalone)
         tm.that(result.value.encode(), eq=standalone.value.encode())
-        doc = u.Tests.json_payload(result.value)
+        doc = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(result.value)
+        )
         interpreter = u.type_adapter(str).validate_python(
             doc["python.defaultInterpreterPath"]
         )
@@ -157,7 +161,9 @@ class TestsFlextInfraCodegenVscode:
             (project_root, result.value),
             (standalone_root, standalone.value),
         ):
-            document = u.Tests.json_payload(rendered)
+            document = tm.ok(
+                FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+            )
             executable = u.type_adapter(str).validate_python(
                 document["pyrefly.lspPath"]
             )
@@ -203,7 +209,9 @@ class TestsFlextInfraCodegenVscode:
                 tmp_path, codegen=elected
             )
         )
-        document = u.Tests.json_payload(rendered)
+        document = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         for key, expected in (
             ("files.exclude", elected.vscode_files_exclude_map),
             ("search.exclude", elected.vscode_search_exclude_map),
@@ -243,7 +251,9 @@ class TestsFlextInfraCodegenVscode:
         rendered = tm.ok(
             FlextInfraCodegenConform.Generate.render_vscode_settings(tmp_path)
         )
-        document = u.Tests.json_payload(rendered)
+        document = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         for language, keys in retired.items():
             preferences = u.Tests.toml_mapping(document[language])
             tm.that(preferences["editor.rulers"], eq=[88])
@@ -272,7 +282,9 @@ class TestsFlextInfraCodegenVscode:
                 tmp_path, spec=specification
             )
         )
-        document = u.Tests.json_payload(rendered)
+        document = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         for key, value in values.items():
             tm.that(document[key], eq=value)
         tm.that(list(document), eq=sorted(document))
@@ -303,7 +315,10 @@ class TestsFlextInfraCodegenVscode:
                 tmp_path, spec=specification
             )
         )
-        tm.that(u.Tests.json_payload(rendered), lacks=key)
+        tm.that(
+            tm.ok(FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)),
+            lacks=key,
+        )
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_explicit_map_union_accepts_recursive_json_and_preserves_local_keys(
@@ -332,7 +347,9 @@ class TestsFlextInfraCodegenVscode:
             )
         )
         tm.that(
-            u.Tests.json_payload(rendered)[key],
+            tm.ok(FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered))[
+                key
+            ],
             eq={**local, **declared},
         )
 
@@ -361,4 +378,9 @@ class TestsFlextInfraCodegenVscode:
                 tmp_path, spec=specification
             )
         )
-        tm.that(u.Tests.json_payload(rendered)[key], eq=replacement)
+        tm.that(
+            tm.ok(FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered))[
+                key
+            ],
+            eq=replacement,
+        )

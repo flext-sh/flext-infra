@@ -9,12 +9,14 @@ from __future__ import annotations
 from flext_infra._utilities._codemod import (
     FlextInfraUtilitiesCodemodImportLawRules,
     FlextInfraUtilitiesCodemodProject,
+    FlextInfraUtilitiesCodemodTypeSetRules,
 )
 
 
 class FlextInfraUtilitiesCodemod(
     FlextInfraUtilitiesCodemodImportLawRules,
     FlextInfraUtilitiesCodemodProject,
+    FlextInfraUtilitiesCodemodTypeSetRules,
 ):
     """Facade for codemod."""
 

@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.gates import FlextInfraDuplicationEvidence
-from tests import m, p, tm
+from tests import FlextInfraDuplicationEvidence, FlextInfraTestRunner, m, p, tm
 
 
 class TestsFlextInfraDuplicationEvidence:

@@ -8,10 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config, infra
-from flext_infra.codegen import FlextInfraCodegenConform
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    infra,
+    m,
+    tm,
+    u,
+)
 
 
 # Conform materializes a full managed tree; the real Git scenarios therefore use
@@ -171,8 +178,8 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
             {path.relative_to(root).parts[0] for path in applied.written_files},
             eq=set(project_names),
         )
-        # Beads belongs to ai-hub (operator order 2026-12-17): generation
-        # renders no ledger route into any member.
+        # Beads belongs to the environment that enables it (operator order
+        # 2026-12-17): generation renders no ledger route into any member.
         for project_name in project_names:
             tm.fail((root / project_name / ".beads").exists())
 

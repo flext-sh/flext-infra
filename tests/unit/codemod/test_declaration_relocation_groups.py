@@ -10,12 +10,22 @@ import importlib.util
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, infra
-from flext_infra.codegen import FlextInfraCodegenLazyInit
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from flext_infra.transformers import FlextInfraTransformersSemantic
-from tests import c, m, p, r, tm, u
-from tests.unit.codemod import TestsFlextInfraDeclarationRelocationSupport
+from tests import (
+    FlextInfraCodegenLazyInit,
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    FlextInfraTransformersSemantic,
+    c,
+    infra,
+    m,
+    p,
+    r,
+    tm,
+    u,
+)
+from tests.unit.codemod.declaration_relocation_support import (
+    TestsFlextInfraDeclarationRelocationSupport,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -79,8 +89,9 @@ class TestsFlextInfraDeclarationRelocationGroups:
         package = target.parent.parent
         blocked = target if refused == "destination" else target.parent / "__init__.py"
         if refused == "exposure":
-            blocked.write_text("", encoding="utf-8")
-            sources[blocked] = ""
+            # A stale projection the generator must replace, still importable.
+            sources[blocked] = f"{blocked.read_text(encoding='utf-8')}\n"
+            blocked.write_text(sources[blocked], encoding="utf-8")
         independent = root / "independent.py"
         independent.write_text("VALUE = 'before'\n", encoding="utf-8")
         independent_before = tm.ok(
@@ -423,7 +434,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
     def test_uncomposed_model_owner_preserves_findings_and_failed_publication(
         tmp_path: Path,
     ) -> None:
-        """An unresolved owner stays visible; failed candidate gates publish nothing."""
+        """An unresolved owner stays visible; a refused candidate publishes nothing."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(
             tmp_path,
             variants=frozenset({"uncomposed"}),
@@ -459,7 +470,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
         tm.that(findings[0].expected_owner, has="one authored model owner")
         tm.that(findings[0].reason, has="found []")
         tm.fail(applied)
-        tm.that(applied.error, has="quality checks failed")
+        tm.that(applied.error, has="class-nesting cannot safely nest")
         for path, source in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
@@ -583,7 +594,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
         facade = target.parent.parent / "models.py"
         sources[facade] = (
             f"from {target.parent.parent.name}._models.other import {other_owner}\n"
-            + sources[facade].replace(f"({owner})", f"({owner}, {other_owner})")
+            + sources[facade].replace(f"({owner})", f"({other_owner}, {owner})")
         )
         for path, source in sources.items():
             path.write_text(source, encoding="utf-8")

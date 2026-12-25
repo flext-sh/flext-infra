@@ -9,9 +9,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.deps import FlextInfraDependencyDetectionService
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraDependencyDetectionService,
+    FlextInfraTestRunner,
+    c,
+    m,
+    tm,
+    u,
+)
 
 # Real detector discovery dominates this module; measured up to 2.12 s at
 # load5 38 against the 2 s ordinary budget (flext-0eqr6).

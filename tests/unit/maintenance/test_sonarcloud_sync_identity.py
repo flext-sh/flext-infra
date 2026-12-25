@@ -6,8 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import FlextInfraTestRunner
-from tests import FlextInfraMaintenanceSonarcloud, c, config, m, tm
+from tests import (
+    FlextInfraMaintenanceSonarcloud,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    tm,
+)
 
 
 class TestsFlextInfraSonarcloudSyncIdentity:

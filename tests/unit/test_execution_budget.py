@@ -14,8 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, FlextInfraTestRunner
-from tests import e, tm, u
+from tests import FlextInfraConfig, FlextInfraTestRunner, e, tm, u
 
 
 class TestsFlextInfraExecutionBudget:
@@ -141,24 +140,13 @@ class TestsFlextInfraExecutionBudget:
 
     @staticmethod
     def test_pytest_workers_above_the_budget_are_refused() -> None:
-        """The fleet default and every per-project override stay under the cap."""
+        """The worker ceiling stays under the execution budget cap."""
         infra = FlextInfraConfig.fetch_global().Infra
         cap = infra.execution_budget.max_parallel
         payload = infra.model_dump(by_alias=True, exclude_computed_fields=True)
         pytest_payload = payload["tooling"]["tools"]["pytest"]
         tm.that(pytest_payload["parallel-workers"], lte=cap)
-        for override in pytest_payload["parallel-worker-overrides"].values():
-            if override["workers"] is not None:
-                tm.that(override["workers"], lte=cap)
         type(infra).model_validate(payload)
-        pytest_payload["parallel-worker-overrides"]["over-budget"] = {
-            "workers": cap + 1
-        }
-        with FlextInfraTestRunner.nodes.raises(
-            e.PydanticValidationError, match="max_parallel"
-        ):
-            type(infra).model_validate(payload)
-        del pytest_payload["parallel-worker-overrides"]["over-budget"]
         pytest_payload["parallel-workers"] = cap + 1
         with FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="max_parallel"

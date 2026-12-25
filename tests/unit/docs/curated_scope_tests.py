@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
 from tests import (
     FlextInfraDocAuditor,
     FlextInfraDocBuilder,
     FlextInfraDocGenerator,
     FlextInfraDocValidator,
+    FlextInfraTestRunner,
     c,
     m,
     tm,

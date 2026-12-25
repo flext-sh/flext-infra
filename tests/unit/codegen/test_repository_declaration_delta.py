@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, tm, u
 
 
 class TestsFlextInfraRepositoryDeclarationDelta:
@@ -152,7 +151,7 @@ class TestsFlextInfraRepositoryDeclarationDelta:
     ) -> None:
         """The overlay's project selector is admission, never delta content.
 
-        Why (aihub-l42it.11): the matching overlay dumped its selector string
+        Why: the matching overlay dumped its selector string
         over the delta's ``project`` key, so any manifest carrying both a
         project block and an own-policy overlay failed the migration with
         ``project: Input should be a valid dictionary``.

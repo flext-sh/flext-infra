@@ -11,8 +11,18 @@ import sys
 from collections.abc import MutableMapping
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, infra
-from tests import c, m, tm, u
+import pytest
+from flext_core import FlextUtilities
+
+from tests import (
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -31,6 +41,7 @@ class TestsFlextInfraSemanticPhaseContract:
         """Utility-owned factories preserve model defaults and JSON round-trips."""
         consumer = tmp_path / "declaration_factory_consumer.py"
         consumer.write_text(
+            "from collections.abc import MutableSequence\n"
             "from flext_core import m, p, t, u\n"
             "from typing_extensions import TypeForm\n"
             "type Bag[T] = MutableSequence[T]\n"
@@ -70,7 +81,9 @@ class TestsFlextInfraSemanticPhaseContract:
     ) -> None:
         """Equal contextual import names in separate projects remain independent."""
         root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
-        sources: MutableMapping[Path, str] = {}
+        sources = TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+            root / c.Infra.DEFAULT_SRC_DIR
+        )
         consumers: list[Path] = []
         for name in ("first_member", "second_member"):
             member = u.Tests.mk_project(
@@ -135,7 +148,7 @@ class TestsFlextInfraSemanticPhaseContract:
     def test_local_utility_binding_preserves_global_cli_runtime(tmp_path: Path) -> None:
         """Reusing a sufficient local core import must not replace global CLI u."""
         tm.that(tm.ok(u.Cli.env_read("FIELD", {"FIELD": "value"})), eq="value")
-        tm.fail(hasattr(u, "Cli"))
+        tm.that(hasattr(FlextUtilities, "Cli"), eq=False)
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         path = package / "consumer.py"
         unaffected = (
@@ -148,12 +161,19 @@ class TestsFlextInfraSemanticPhaseContract:
             '    return t.scalar_mapping_adapter().validate_python({"name": "value"})\n'
             + unaffected
         )
-        path.write_text(source, encoding="utf-8")
+        sources = {
+            **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+                package.parent
+            ),
+            path: source,
+        }
+        for source_path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(source_path, content))
         phase = c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION
         with infra.rope_workspace(root) as rope:
             planned = tm.ok(
                 u.Infra.plan_semantic_cutover(
-                    phase, rope_workspace=rope, sources={path: source}
+                    phase, rope_workspace=rope, sources=sources
                 )
             )
             tm.that(len(planned), eq=1)
@@ -165,7 +185,7 @@ class TestsFlextInfraSemanticPhaseContract:
             tm.that(updated.count("from flext_core import"), eq=1)
             remaining = tm.ok(
                 u.Infra.plan_semantic_cutover(
-                    phase, rope_workspace=rope, sources={path: updated}
+                    phase, rope_workspace=rope, sources={**sources, path: updated}
                 )
             )
         tm.that(remaining, empty=True)
@@ -253,7 +273,13 @@ class TestsFlextInfraSemanticPhaseContract:
                 "        return cls.type_adapter(int)\n"
                 "    scalar_mapping_adapter = None\n",
             )
-        elif variant == "static-internal":
+        elif variant in {"static-internal", "unpublished"}:
+            sources[private / "__init__.py"] = (
+                "from .derived import FlextReviewedDerived\n"
+                '__all__ = ["FlextReviewedDerived"]\n'
+                if variant == "static-internal"
+                else ""
+            )
             sources[private / "derived.py"] = (
                 sources[private / "derived.py"]
                 .replace("@classmethod", "@staticmethod")
@@ -273,6 +299,9 @@ class TestsFlextInfraSemanticPhaseContract:
         provider = TestsFlextInfraSemanticPhaseContract._reviewed_behavior_provider(
             package, "orphan"
         )
+        adapters = TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+            package.parent
+        )
         cases = {
             "unresolved competitor": (
                 "if condition:\n    from flext_core import t\n"
@@ -282,14 +311,14 @@ class TestsFlextInfraSemanticPhaseContract:
             "pending imports": (
                 "from flext_core import t as core_t\n"
                 "from flext_cli import t as cli_t\n"
-                "def first():\n    return t.scalar_mapping_adapter()\n"
-                "def second():\n    return t.json_dict_adapter()\n"
+                "def first():\n    return core_t.scalar_mapping_adapter()\n"
+                "def second():\n    return cli_t.json_dict_adapter()\n"
             ),
             "pending module imports": (
                 "from flext_core import t as core_t\n"
                 "from flext_cli import t as cli_t\n"
-                "first = t.scalar_mapping_adapter()\n"
-                "second = t.json_dict_adapter()\n"
+                "first = core_t.scalar_mapping_adapter()\n"
+                "second = cli_t.json_dict_adapter()\n"
             ),
             "unreachable owner": (
                 "from flext_reviewed import t\nvalue = t.scalar_mapping_adapter()\n"
@@ -297,9 +326,9 @@ class TestsFlextInfraSemanticPhaseContract:
         }
         accepted: list[str] = []
         for case, source in cases.items():
-            sources = {**provider, path: source}
+            sources = {**adapters, **provider, path: source}
             for source_path, content in sources.items():
-                source_path.write_text(content, encoding="utf-8")
+                tm.ok(u.Cli.atomic_write_text_file(source_path, content))
             with infra.rope_workspace(root) as rope:
                 planned = u.Infra.plan_semantic_cutover(
                     c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
@@ -356,7 +385,10 @@ class TestsFlextInfraSemanticPhaseContract:
             tm.that(tuple(edit.file_path for edit in planned), eq=(path,))
             updated = planned[0].updated_source
             if variant == "static-internal":
-                tm.that(updated, has="from flext_reviewed_utilities import")
+                tm.that(
+                    updated,
+                    has="from flext_reviewed._utilities import FlextReviewedDerived",
+                )
                 tm.that(
                     updated, has="value = FlextReviewedDerived.scalar_mapping_adapter()"
                 )
@@ -374,40 +406,59 @@ class TestsFlextInfraSemanticPhaseContract:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    @FlextInfraTestRunner.nodes.mark.parametrize("variant", ["masked", "internal"])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("variant", "refusal"),
+        [
+            ("masked", "not reachable through public utilities"),
+            ("internal", "requires facade dispatch"),
+            (
+                "unpublished",
+                (
+                    "consumer.py:2: behavior owner "
+                    "flext_reviewed._utilities.derived.FlextReviewedDerived "
+                    "is not published by flext_reviewed._utilities"
+                ),
+            ),
+        ],
+    )
     def test_utility_owner_masks_and_context_reject_atomically(
         tmp_path: Path,
         variant: str,
+        refusal: str,
     ) -> None:
-        """Reject later non-method masks and internal class-dependent dispatch."""
+        """Reject masked, class-dependent and unpublished owners before any write."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         sources = TestsFlextInfraSemanticPhaseContract._reviewed_behavior_provider(
             package, variant
         )
         path = (
-            package.parent / "flext_reviewed" / "consumer.py"
-            if variant == "internal"
-            else package / "consumer.py"
+            package / "consumer.py"
+            if variant == "masked"
+            else package.parent / "flext_reviewed" / "consumer.py"
         )
         sources[path] = (
             "from flext_reviewed import t\nvalue = t.scalar_mapping_adapter()\n"
         )
         for source_path, content in sources.items():
             source_path.write_text(content, encoding="utf-8")
+        before = {
+            source_path: source_path.read_bytes()
+            for source_path in package.parent.rglob("*")
+            if source_path.is_file()
+        }
         with infra.rope_workspace(root) as rope:
-            planned = u.Infra.plan_semantic_cutover(
-                c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
-                rope_workspace=rope,
-                sources=sources,
+            refused = FlextInfraCodemodSemanticApply.census_constants(
+                root, rope, apply=True, workspace_factory=infra.rope_workspace
             )
-        tm.fail(
-            planned,
-            has="requires facade dispatch"
-            if variant == "internal"
-            else "not reachable through public utilities",
+        tm.fail(refused, has=refusal)
+        tm.that(
+            {
+                source_path: source_path.read_bytes()
+                for source_path in package.parent.rglob("*")
+                if source_path.is_file()
+            },
+            eq=before,
         )
-        for source_path, content in sources.items():
-            tm.that(source_path.read_text(encoding="utf-8"), eq=content)
 
     @staticmethod
     def _adapter_provider_sources(src: Path) -> MutableMapping[Path, str]:
@@ -511,6 +562,442 @@ class TestsFlextInfraSemanticPhaseContract:
             )
         tm.that(remaining, empty=True)
         tm.that(path.read_text(encoding="utf-8"), eq=source)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("consumer", "imported", "bound", "rebound"),
+        [
+            ("flext_test_project/consumer.py", "t", "from flext_core import u", "u"),
+            (
+                "flext_core/_utilities/consumer.py",
+                "u",
+                "from flext_core._utilities import AdapterFactories",
+                "AdapterFactories",
+            ),
+            (
+                "flext_core/_models/consumer.py",
+                "u",
+                "from flext_core._utilities import AdapterFactories",
+                "AdapterFactories",
+            ),
+            (
+                "flext_test_project/_models/consumer.py",
+                "u",
+                "from flext_core import m",
+                "m",
+            ),
+        ],
+        ids=["typing", "own-utility", "own-model", "external-model"],
+    )
+    def test_behavior_routes_read_type_parameters_and_aliases(
+        tmp_path: Path, consumer: str, imported: str, bound: str, rebound: str
+    ) -> None:
+        """Each route rebinds alias and generic bodies, never a type parameter."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        core = package.parent / "flext_core"
+        path = package.parent / consumer
+        body = (
+            "type Row[T] = dict[str, T]\n"
+            "type Adapter = {receiver}.scalar_mapping_adapter\n"
+            "class Reader[T]:\n"
+            "    adapter = {receiver}.scalar_mapping_adapter()\n"
+            "    def read(self, value: Row[T]) -> Row[T]:\n"
+            "        return {receiver}.json_dict_adapter()\n"
+            f"class Shadow[{imported}]:\n"
+            "    def read(self):\n"
+            f"        return {imported}.scalar_mapping_adapter()\n"
+            f"def local[{imported}](value: {imported}):\n"
+            f"    return {imported}.scalar_mapping_adapter()\n"
+        )
+        kept = "m, " if rebound == "m" else ""
+        source = f"from flext_core import {kept}{imported}\n" + body.format(
+            receiver=imported
+        )
+        sources = {
+            **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+                package.parent
+            ),
+            core / "__init__.py": (
+                "from .typings import t\nfrom .utilities import u\n"
+                "from .models import m\n__all__ = ['m', 't', 'u']\n"
+            ),
+            core / "models.py": (
+                "from ._utilities.adapters import AdapterFactories\n"
+                "class FlextModels(AdapterFactories): pass\nm = FlextModels\n"
+            ),
+            core / "_utilities/__init__.py": (
+                "from .adapters import AdapterFactories\n"
+                "__all__ = ['AdapterFactories']\n"
+            ),
+            path: source,
+        }
+        for source_path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(source_path, content))
+        with infra.rope_workspace(root) as rope:
+            planned = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                    rope_workspace=rope,
+                    sources=sources,
+                )
+            )
+        tm.that([edit.file_path for edit in planned], eq=[path])
+        tm.that(
+            [line for line in planned[0].updated_source.splitlines() if line],
+            eq=[bound, *body.format(receiver=rebound).splitlines()],
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("consumer", "source", "expected"),
+        [
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "from flext_core.typings import FlextTypes\n"
+                "from flext_core import t\n\n"
+                "value = t.scalar_mapping_adapter()\n"
+                "from flext_core import typings\n",
+                "from flext_core.typings import FlextTypes\n"
+                "from flext_core import u\n\n"
+                "value = u.scalar_mapping_adapter()\n"
+                "from flext_core import typings\n",
+                id="provider-imported-again-after-the-use",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "from flext_core import t\n\n"
+                "value = t.scalar_mapping_adapter()\n"
+                "from flext_core import u\n",
+                "from flext_core import u\n\n"
+                "value = u.scalar_mapping_adapter()\n"
+                "from flext_core import u\n",
+                id="receiver-imported-after-the-use",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "def load():\n    global t\n    from flext_core import t\n\n\n"
+                "def read():\n    return t.scalar_mapping_adapter()\n\n\n"
+                "load()\nvalue = read()\n",
+                "from flext_core import u\n"
+                "def load():\n    global t\n\n\n"
+                "def read():\n    return u.scalar_mapping_adapter()\n\n\n"
+                "load()\nvalue = read()\n",
+                id="global-import-read-elsewhere",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "def load():\n    global t\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\n"
+                "value = load()\nowner = t.__name__\n",
+                "from flext_core import u\n"
+                "def load():\n    global t\n    from flext_core import t\n"
+                "    return u.scalar_mapping_adapter()\n\n\n"
+                "value = load()\nowner = t.__name__\n",
+                id="global-import-kept-for-its-other-reader",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                '"""Doc."""\n\nfrom __future__ import annotations\n\n'
+                "# keep: standard library\nimport sys\n\n\n"
+                "def read():\n    from flext_core import t\n\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                '"""Doc."""\n\nfrom __future__ import annotations\n\n'
+                "# keep: standard library\nimport sys\nimport flext_core\n\n\n"
+                "def read():\n\n"
+                "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
+                "value = read()\n",
+                id="import-comment-and-future-spacing",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "from __future__ import annotations\n\n"
+                "# Read on demand.\n"
+                "def read():\n\tfrom flext_core import t\n"
+                "\treturn t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "from __future__ import annotations\n\nimport flext_core\n\n"
+                "# Read on demand.\n"
+                "def read():\n"
+                "\treturn flext_core.u.scalar_mapping_adapter()\n\n\n"
+                "value = read()\n",
+                id="tabs-and-future-only",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "@(\n    staticmethod\n)\n@staticmethod\n"
+                "def read():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "import flext_core\n@(\n    staticmethod\n)\n@staticmethod\n"
+                "def read():\n"
+                "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
+                "value = read()\n",
+                id="decorated-first-statement",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "\f@staticmethod\n"
+                "def read():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "import flext_core\n\f@staticmethod\n"
+                "def read():\n"
+                "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
+                "value = read()\n",
+                id="form-feed-before-the-first-decorator",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                '"""Doc."""  # Kept in C:\\\n'
+                "def read():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                '"""Doc."""  # Kept in C:\\\n\nimport flext_core\n'
+                "def read():\n"
+                "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
+                "value = read()\n",
+                id="docstring-comment-ends-with-a-backslash",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "import os; path = (\n    os.sep)\n\n\n"
+                "def read():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "import flext_core\nimport os; path = (\n    os.sep)\n\n\n"
+                "def read():\n"
+                "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
+                "value = read()\n",
+                id="import-shares-its-line-with-a-bracket",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "import os; \\\npath = os.sep\n\n\n"
+                "def read():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "import flext_core\nimport os; \\\npath = os.sep\n\n\n"
+                "def read():\n"
+                "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
+                "value = read()\n",
+                id="import-continues-past-its-line",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "from flext_core.typings import t; "
+                "value = t.scalar_mapping_adapter()\n",
+                "from flext_core import u\nvalue = u.scalar_mapping_adapter()\n",
+                id="import-shares-its-line-with-the-use",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "from flext_core import u\n"
+                "x = 1; from flext_core import t; from flext_core import t as ct\n"
+                "t.scalar_mapping_adapter()\n"
+                "value = ct.scalar_mapping_adapter()\n",
+                "from flext_core import u\nx = 1\n"
+                "u.scalar_mapping_adapter()\n"
+                "value = u.scalar_mapping_adapter()\n",
+                id="two-dropped-imports-after-code",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "from flext_core import u\n"
+                "from flext_core import t; from flext_core import t as ct; x = 1\n"
+                "from flext_core import t as at; from flext_core import t as bt\n"
+                "t.scalar_mapping_adapter()\nct.scalar_mapping_adapter()\n"
+                "at.scalar_mapping_adapter()\n"
+                "value = bt.scalar_mapping_adapter()\n",
+                "from flext_core import u\nx = 1\n"
+                "u.scalar_mapping_adapter()\nu.scalar_mapping_adapter()\n"
+                "u.scalar_mapping_adapter()\n"
+                "value = u.scalar_mapping_adapter()\n",
+                id="two-dropped-imports-before-code-or-alone",
+            ),
+            *(
+                FlextInfraTestRunner.nodes.param(
+                    "flext_test_project/consumer.py",
+                    source.replace("\n", newline),
+                    expected.replace("\n", newline),
+                    id=f"{shape}-{ending}",
+                )
+                for ending, newline in (("lf", "\n"), ("crlf", "\r\n"))
+                for shape, source, expected in (
+                    (
+                        "dropped-import-continues-the-last-line",
+                        (
+                            "from flext_core import t\n"
+                            "value = t.scalar_mapping_adapter()\n"
+                            "x = '#'; \\\nfrom flext_core import t\n"
+                        ),
+                        (
+                            "from flext_core import u\n"
+                            "value = u.scalar_mapping_adapter()\nx = '#'\n"
+                        ),
+                    ),
+                    (
+                        "dropped-import-continues-into-its-separator",
+                        (
+                            "from flext_core import u\n"
+                            "from flext_core import t \\\n; x = 1\n"
+                            "value = t.scalar_mapping_adapter()\n"
+                        ),
+                        (
+                            "from flext_core import u\nx = 1\n"
+                            "value = u.scalar_mapping_adapter()\n"
+                        ),
+                    ),
+                    (
+                        "dropped-import-after-a-lone-continuation",
+                        (
+                            "from flext_core import t\n"
+                            "value = t.scalar_mapping_adapter()\n"
+                            "x = 1\n\\\nfrom flext_core import t\n"
+                        ),
+                        (
+                            "from flext_core import u\n"
+                            "value = u.scalar_mapping_adapter()\nx = 1\n"
+                        ),
+                    ),
+                    (
+                        "comment-ending-in-a-backslash-stays",
+                        (
+                            "from flext_core import u\nx = 1\n# note; \\\n"
+                            "from flext_core import t  # types \\\n"
+                            "value = t.scalar_mapping_adapter()\n"
+                        ),
+                        (
+                            "from flext_core import u\nx = 1\n# note; \\\n"
+                            "value = u.scalar_mapping_adapter()\n"
+                        ),
+                    ),
+                )
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                '"""Doc."""\r\nfrom __future__ import annotations\r\n\r\n'
+                "def read():\r\n    from flext_core import t\r\n"
+                "    return t.scalar_mapping_adapter()\r\n\r\nvalue = read()\r\n",
+                '"""Doc."""\r\nfrom __future__ import annotations\r\n\r\n'
+                "import flext_core\r\n\r\ndef read():\r\n"
+                "    return flext_core.u.scalar_mapping_adapter()\r\n\r\n"
+                "value = read()\r\n",
+                id="carriage-return-lines",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "import sys\n\nfrom flext_core import u\n\nif sys.version_info:\n"
+                "    from flext_core import t  # runtime\n"
+                "    from pathlib import Path\n\n"
+                "value = t.scalar_mapping_adapter()\n",
+                "import sys\n\nfrom flext_core import u\n\nif sys.version_info:\n"
+                "    from pathlib import Path\n\n"
+                "value = u.scalar_mapping_adapter()\n",
+                id="suite-keeps-its-other-import",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "import sys\n\nfrom flext_core import u\n\nif sys.version_info:\n"
+                "    from flext_core import t\n"
+                "    from flext_core import t as types\n\n"
+                "t.scalar_mapping_adapter()\n"
+                "value = types.scalar_mapping_adapter()\n",
+                "import sys\n\nfrom flext_core import u\n\nif sys.version_info:\n"
+                "    pass\n\n"
+                "u.scalar_mapping_adapter()\n"
+                "value = u.scalar_mapping_adapter()\n",
+                id="emptied-suite-keeps-one-pass",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "import sys\n\nif sys.version_info:\n"
+                "    from flext_core import t\n\n"
+                "value = t.scalar_mapping_adapter()\n",
+                "import sys\n\nif sys.version_info:\n"
+                "    from flext_core import u\n\n"
+                "value = u.scalar_mapping_adapter()\n",
+                id="guarded-letter-keeps-its-guard",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                "from typing import TYPE_CHECKING\n\nfrom flext_core import t\n\n"
+                "if TYPE_CHECKING:\n    from flext_core import u\n\n"
+                "value = t.scalar_mapping_adapter()\n",
+                "from typing import TYPE_CHECKING\n\nfrom flext_core import u\n\n"
+                "if TYPE_CHECKING:\n    from flext_core import u\n\n"
+                "value = u.scalar_mapping_adapter()\n",
+                id="type-only-receiver-gains-its-runtime-import",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_core/_models/consumer.py",
+                "from flext_core import u\n\n\n"
+                "class Base:\n    def read(self, adapter):\n"
+                "        return adapter\n\n\n"
+                "class Reader(Base):\n    @classmethod\n    def build(cls):\n"
+                "        return cls().read(u.scalar_mapping_adapter())\n\n"
+                "    def read(self, adapter):\n        self.seen = adapter\n"
+                "        return super().read(u.scalar_mapping_adapter())\n\n\n"
+                "value = Reader.build()\n",
+                "from flext_core._utilities import AdapterFactories\n\n\n"
+                "class Base:\n    def read(self, adapter):\n"
+                "        return adapter\n\n\n"
+                "class Reader(Base):\n    @classmethod\n    def build(cls):\n"
+                "        return cls().read("
+                "AdapterFactories.scalar_mapping_adapter())\n\n"
+                "    def read(self, adapter):\n        self.seen = adapter\n"
+                "        return super().read("
+                "AdapterFactories.scalar_mapping_adapter())\n\n\n"
+                "value = Reader.build()\n",
+                id="model-route-through-self-cls-and-super",
+            ),
+        ],
+    )
+    def test_receiver_is_bound_before_every_rewritten_use(
+        tmp_path: Path, consumer: str, source: str, expected: str
+    ) -> None:
+        """The rebound consumer keeps its layout and runs with its new import."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        core = package.parent / "flext_core"
+        path = package.parent / consumer
+        sources = {
+            **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+                package.parent
+            ),
+            core / "_utilities/__init__.py": (
+                "from .adapters import AdapterFactories\n"
+                "__all__ = ['AdapterFactories']\n"
+            ),
+            path: source,
+        }
+        for source_path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(source_path, content))
+        with infra.rope_workspace(root) as rope:
+            planned = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                    rope_workspace=rope,
+                    sources=sources,
+                )
+            )
+        tm.that([edit.file_path for edit in planned], eq=[path])
+        tm.that(planned[0].updated_source, eq=expected)
+        tm.ok(u.Cli.atomic_write_text_file(path, expected))
+        module = ".".join(path.relative_to(package.parent).with_suffix("").parts)
+        result = tm.ok(
+            u.Cli.run(
+                (
+                    sys.executable,
+                    "-c",
+                    (
+                        f"from {module} import value; "
+                        "print(value.validate_python({'name': 'bound'})['name'])"
+                    ),
+                ),
+                m.Cli.RunRequest(
+                    cwd=root,
+                    env={
+                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent),
+                    },
+                ),
+            )
+        )
+        tm.that(result.stdout.strip(), eq="bound")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -659,15 +1146,34 @@ class TestsFlextInfraSemanticPhaseContract:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_named_adapter_factories_reject_ambiguous_imports(tmp_path: Path) -> None:
-        """Two imported typing identities cannot elect a utilities receiver."""
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("binding", "refusal"),
+        [
+            FlextInfraTestRunner.nodes.param(
+                "from flext_core import t\nfrom flext_cli import t\n",
+                "behavior reference has ambiguous imported identity",
+                id="two-imports",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "t = None\ndef load():\n    global t\n    from flext_core import t\n",
+                "behavior reference has ambiguous imported identity",
+                id="global-import-over-an-assignment",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "from __future__ import annotations; "
+                "from flext_core.typings import t; ",
+                "no line can hold a new import",
+                id="no-line-for-the-import",
+            ),
+        ],
+    )
+    def test_named_adapter_factories_reject_ambiguous_imports(
+        tmp_path: Path, binding: str, refusal: str
+    ) -> None:
+        """A receiver without one identity and one place to import it is refused."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         path = package / "consumer.py"
-        source = (
-            "from flext_core import t\n"
-            "from flext_cli import t\n"
-            "value = t.scalar_mapping_adapter()\n"
-        )
+        source = f"{binding}value = t.scalar_mapping_adapter()\n"
         sources = {
             **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
                 package.parent
@@ -682,7 +1188,8 @@ class TestsFlextInfraSemanticPhaseContract:
                 rope_workspace=rope,
                 sources=sources,
             )
-        tm.fail(planned, has="ambiguous imported identity")
+        line = binding.count("\n") + 1
+        tm.fail(planned, has=f"{path}:{line}: {refusal}")
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
@@ -711,6 +1218,9 @@ class TestsFlextInfraSemanticPhaseContract:
             ),
             package / c.Infra.TYPINGS_PY: (
                 f"class {typing_owner}:\n    pass\nt = {typing_owner}\n"
+            ),
+            utility_directory / c.Infra.INIT_PY: (
+                f'from .parser import {parser_owner}\n__all__ = ["{parser_owner}"]\n'
             ),
             utility_directory / "parser.py": (
                 f"class {parser_owner}:\n"
@@ -795,3 +1305,99 @@ class TestsFlextInfraSemanticPhaseContract:
             ),
         )
         tm.that(result.stdout.strip(), eq=f"ALIGNED UNCHANGED {typing_owner}")
+
+    @staticmethod
+    def test_consumer_outside_every_governed_project_is_refused(
+        tmp_path: Path,
+    ) -> None:
+        """A consumer no governed repository contains is refused by its path."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        consumer = tmp_path / "elsewhere" / "consumer.py"
+        consumer.parent.mkdir()
+        source = f"from {package.name} import u\nVALUE = u.render('input')\n"
+        consumer.write_text(source, encoding=c.DEFAULT_ENCODING)
+        with infra.rope_workspace(root) as rope:
+            refused = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                rope_workspace=rope,
+                sources={consumer: source},
+            )
+        tm.fail(
+            refused,
+            has=f"behavior consumer project owner is unresolved: {consumer}",
+        )
+        tm.that(
+            tm.not_none(refused.error_data)[c.Infra.MOD_FAILURE_MODULE_KEY],
+            eq=str(consumer),
+        )
+        tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+
+    @staticmethod
+    @pytest.mark.parametrize(
+        ("source", "cause"),
+        [
+            (
+                (
+                    "from flext_up import m, u\nfrom flext_other import m as other\n"
+                    "VALUE = u.make()\nPAIR = m.make() + other.make()\n"
+                ),
+                "ambiguous lower declaration receiver: flext_up.u.make",
+            ),
+            (
+                "from flext_test_project import u\nVALUE = u.missing()\n",
+                "model utility has no declared binding: flext_test_project.u.missing",
+            ),
+        ],
+        ids=["ambiguous-lower-owner", "undeclared-model-helper"],
+    )
+    def test_unresolved_consumer_reference_names_its_module(
+        tmp_path: Path, source: str, cause: str
+    ) -> None:
+        """A model consumer with no unique helper owner is refused by its path."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        upstream = package.parent / "flext_up"
+        other = package.parent / "flext_other"
+        consumer = package / "_models" / "consumer.py"
+        sources = {
+            upstream / c.Infra.INIT_PY: (
+                "from .models import m\nfrom .utilities import u\n"
+                "__all__ = ['m', 'u']\n"
+            ),
+            upstream / "shared.py": (
+                "class Shared:\n    @staticmethod\n"
+                "    def make() -> str:\n        return 'made'\n"
+            ),
+            upstream / "models.py": (
+                "from .shared import Shared\nclass UpModels(Shared):\n    pass\n"
+                "m = UpModels\n"
+            ),
+            upstream / c.Infra.UTILITIES_PY: (
+                "from .shared import Shared\nclass UpUtilities(Shared):\n    pass\n"
+                "u = UpUtilities\n"
+            ),
+            other / c.Infra.INIT_PY: "from .models import m\n__all__ = ['m']\n",
+            other / "models.py": (
+                "from flext_up.shared import Shared\n"
+                "class OtherModels(Shared):\n    pass\nm = OtherModels\n"
+            ),
+            package / c.Infra.INIT_PY: "from .utilities import u\n__all__ = ['u']\n",
+            package / c.Infra.UTILITIES_PY: (
+                "class Utilities:\n    pass\nu = Utilities\n"
+            ),
+            consumer.parent / c.Infra.INIT_PY: "",
+            consumer: source,
+        }
+        for path, text in sources.items():
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(text, encoding=c.DEFAULT_ENCODING)
+        with infra.rope_workspace(root) as rope:
+            refused = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                rope_workspace=rope,
+                sources=sources,
+            )
+        tm.fail(refused, has=cause)
+        tm.that(
+            tm.not_none(refused.error_data)[c.Infra.MOD_FAILURE_MODULE_KEY],
+            eq=str(consumer),
+        )

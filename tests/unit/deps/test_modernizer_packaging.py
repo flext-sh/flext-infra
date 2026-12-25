@@ -9,9 +9,16 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath
 from typing import Literal
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner
-from flext_infra.deps import FlextInfraPyprojectModernizer
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraPyprojectModernizer,
+    FlextInfraTestRunner,
+    c,
+    m,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraDepsModernizerPackaging:

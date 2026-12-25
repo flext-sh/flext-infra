@@ -15,9 +15,17 @@ import sys
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, ClassVar, override
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.gates import FlextInfraGates, FlextInfraGatesPyrefly
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraGates,
+    FlextInfraGatesPyrefly,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

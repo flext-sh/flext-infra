@@ -12,12 +12,19 @@ from pathlib import Path
 from sys import executable, getrecursionlimit
 from tempfile import TemporaryDirectory
 
-from flext_infra import FlextInfraGitService, FlextInfraTestRunner, config
-from flext_infra.workspace import (
+from tests import (
+    FlextInfraGitService,
+    FlextInfraTestRunner,
     FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironmentProvenance,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
 )
-from tests import c, m, p, t, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

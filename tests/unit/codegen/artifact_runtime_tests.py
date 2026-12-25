@@ -17,8 +17,7 @@ from time import monotonic
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, tm, u
 
 _RUNTIME_PROBE = """
 import importlib

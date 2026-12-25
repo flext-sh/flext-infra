@@ -11,9 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.codegen import FlextInfraCodegenFixer
-from tests import c, p, tm, u
+from tests import FlextInfraCodegenFixer, FlextInfraTestRunner, c, p, tm, u
 
 
 class TestsFlextInfraCodegenAutofixWorkspace:

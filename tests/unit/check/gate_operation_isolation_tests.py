@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner, config
-from tests import c, tm, u
+from tests import FlextInfraCli, FlextInfraTestRunner, c, config, tm, u
 
 # Real check-pipeline work dominates this module; measured up to 2.74 s at
 # load5 38 against the 2 s ordinary budget (flext-0eqr6).

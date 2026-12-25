@@ -11,9 +11,7 @@ from pathlib import Path
 from textwrap import indent
 from typing import Literal
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.gates import FlextInfraGatesPyrefly
-from tests import c, m, p, tm, u
+from tests import FlextInfraGatesPyrefly, FlextInfraTestRunner, c, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

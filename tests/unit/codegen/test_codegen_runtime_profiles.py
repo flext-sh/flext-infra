@@ -12,9 +12,17 @@ from pathlib import Path
 
 from packaging.requirements import Requirement
 
-from flext_infra import FlextInfraTestRunner, config, infra
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraCodegenRuntimeProfiles:

@@ -10,8 +10,7 @@ import ast
 import os
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, t, tm, u
+from tests import FlextInfraTestRunner, c, t, tm, u
 
 
 class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:

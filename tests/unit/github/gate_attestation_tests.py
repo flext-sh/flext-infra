@@ -14,13 +14,21 @@ from pathlib import Path
 from shlex import quote
 from typing import ClassVar
 
-from flext_infra import FlextInfraCli, FlextInfraSettings, FlextInfraTestRunner, config
-from flext_infra.check import FlextInfraGateRegistry
-from flext_infra.workspace import (
+from tests import (
+    FlextInfraCli,
+    FlextInfraGateRegistry,
+    FlextInfraSettings,
+    FlextInfraTestRunner,
     FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironmentProvenance,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
 )
-from tests import c, m, p, t, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

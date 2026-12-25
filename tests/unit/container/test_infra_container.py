@@ -17,8 +17,7 @@ from pathlib import Path
 
 from flext_core import FlextContainer
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
 
 class TestsFlextInfraContainerInfraContainer:

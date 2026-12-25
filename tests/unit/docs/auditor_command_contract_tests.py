@@ -9,8 +9,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path

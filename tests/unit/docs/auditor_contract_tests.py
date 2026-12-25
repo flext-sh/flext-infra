@@ -6,9 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.docs import FlextInfraDocAuditor
-from tests import c, m, tm
+from tests import FlextInfraDocAuditor, FlextInfraTestRunner, c, m, tm
 
 
 class TestsFlextInfraAuditorContract:

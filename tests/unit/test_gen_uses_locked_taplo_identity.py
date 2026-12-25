@@ -9,8 +9,7 @@ from __future__ import annotations
 from importlib.resources import files
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, p, tm, u
+from tests import c, config, p, tm, u
 
 
 class TestsFlextInfraGenUsesLockedTaploIdentity:

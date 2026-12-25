@@ -8,10 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraCodemodSemanticApply,
+    FlextInfraRopeWorkspace,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

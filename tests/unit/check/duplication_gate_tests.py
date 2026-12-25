@@ -9,9 +9,17 @@ from __future__ import annotations
 from collections.abc import Generator
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.gates import FlextInfraGatesDuplication
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraGatesDuplication,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 # Real duplication scanning dominates this module; measured up to 4.62 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).

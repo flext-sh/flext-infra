@@ -11,8 +11,7 @@ import runpy
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, infra
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

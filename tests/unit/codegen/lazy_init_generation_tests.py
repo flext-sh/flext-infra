@@ -12,9 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.gates import FlextInfraGatesRuffLint
-from tests import c, m, tm, u
+from tests import FlextInfraGatesRuffLint, FlextInfraTestRunner, c, config, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -243,6 +241,27 @@ class TestsFlextInfraLazyInitGeneration:
         TestsFlextInfraLazyInitGeneration._ruff("format", "--check", str(init_path))
         TestsFlextInfraLazyInitGeneration._ruff(
             "check", "--no-fix", "--select", "I,COM812", str(init_path)
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_numbered_names_take_the_order_ruff_itself_gives(tmp_path: Path) -> None:
+        """Numbered modules and members, and one-letter classes, stay as rendered."""
+        repository, package = u.Tests.demo_lazy_init_workspace(tmp_path)
+        for module, names in (
+            ("step2", ("Step2", "Step10", "Zeta", "T")),
+            ("step10", ("StepTen",)),
+        ):
+            (package / f"{module}.py").write_text(
+                "".join(f"class {name}: pass\n" for name in names)
+                + f"__all__ = {list(names)!r}\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+
+        TestsFlextInfraLazyInitGeneration._apply(repository)
+
+        TestsFlextInfraLazyInitGeneration._ruff(
+            "check", "--no-fix", "--select", "I", str(package / c.Infra.INIT_PY)
         )
 
     @staticmethod

@@ -14,12 +14,18 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.codegen import (
+from tests import (
     FlextInfraCodegenConform,
     FlextInfraCodegenMiseToolchainProof,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
 )
-from tests import c, m, p, t, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

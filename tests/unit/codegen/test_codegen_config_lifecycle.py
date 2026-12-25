@@ -9,9 +9,19 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config, infra, settings
-from flext_infra.gates import FlextInfraGatesRuffFormat, FlextInfraGatesRuffLint
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraGatesRuffFormat,
+    FlextInfraGatesRuffLint,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    settings,
+    tm,
+    u,
+)
 from tests.unit.codegen import TestsFlextInfraCodegenCiMatrix
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow

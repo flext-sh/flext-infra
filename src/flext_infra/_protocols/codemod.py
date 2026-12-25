@@ -465,30 +465,6 @@ class FlextInfraProtocolsCodemod:
             ...
 
     @runtime_checkable
-    class CodemodRuleFixture(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def id(self) -> t.NonEmptyStr:
-            """Exact contract rule identity."""
-            ...
-
-        @property
-        def file(self) -> t.Infra.DocumentPath:
-            """Logical consumer path relative to the fixture repository."""
-            ...
-
-        @property
-        def valid(self) -> tuple[str, ...]:
-            """Sources the rule must leave unchanged."""
-            ...
-
-        @property
-        def invalid(self) -> tuple[str, ...]:
-            """Sources requiring a native contract edit."""
-            ...
-
-    @runtime_checkable
     class RopeContractRules(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 

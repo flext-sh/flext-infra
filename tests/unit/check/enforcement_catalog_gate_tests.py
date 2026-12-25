@@ -9,10 +9,16 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.check import FlextInfraGateRegistry
-from flext_infra.gates import FlextInfraGatesEnforcementCatalog
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraGateRegistry,
+    FlextInfraGatesEnforcementCatalog,
+    FlextInfraTestRunner,
+    c,
+    m,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraEnforcementCatalogGate:

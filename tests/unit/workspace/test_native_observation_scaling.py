@@ -6,8 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import FlextInfraTestRunner
-from tests import t, u
+from tests import FlextInfraTestRunner, t, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

@@ -11,8 +11,7 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, t, tm, u
 
 
 class TestsFlextInfraCodegenPrivateDependencyAuth:

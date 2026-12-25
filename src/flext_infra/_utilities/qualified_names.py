@@ -8,13 +8,9 @@ from __future__ import annotations
 
 import ast
 import builtins
-from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-import libcst as cst
-from libcst.metadata import QualifiedName
-
-from flext_infra import FlextInfraSyntaxTree, p, t
+from flext_infra import FlextInfraSyntaxTree, t
 
 if TYPE_CHECKING:
     from collections.abc import Container
@@ -22,37 +18,6 @@ if TYPE_CHECKING:
 
 class FlextInfraUtilitiesQualifiedNames:
     """Resolve lazy LibCST qualified-name metadata through its public visitor API."""
-
-    @staticmethod
-    def lexical_root(node: t.Infra.SyntaxTree.CSTNode) -> t.Infra.SyntaxTree.CSTNode:
-        """Return the lexical receiver underlying a dotted attribute expression.
-
-        Returns:
-            The leftmost receiver node.
-
-        """
-        while isinstance(node, FlextInfraSyntaxTree.nodes.Attribute):
-            node = node.value
-        return node
-
-    @staticmethod
-    def prove_import_root(
-        names: tuple[QualifiedName, ...],
-        roots: tuple[QualifiedName, ...],
-    ) -> frozenset[QualifiedName]:
-        """Require imported attribute identities to agree with lexical root bindings.
-
-        Returns:
-            Identities compatible with the lexical root, excluding shadowed imports.
-
-        """
-        by_identity = {(name.name, name.source.name): name for name in names}
-        native = FlextInfraUtilitiesQualifiedNames.NativeQualifiedNames
-        proven = native.prove_import_root(
-            tuple((name.name, name.source.name) for name in names),
-            tuple((root.name, root.source.name) for root in roots),
-        )
-        return frozenset(by_identity[identity] for identity in proven)
 
     @staticmethod
     def dotted_name(node: t.Infra.SyntaxTree.BaseExpression | None) -> str | None:
@@ -68,111 +33,6 @@ class FlextInfraUtilitiesQualifiedNames:
             parent = FlextInfraUtilitiesQualifiedNames.dotted_name(node.value)
             return f"{parent}.{node.attr.value}" if parent else None
         return None
-
-    @staticmethod
-    def without_exports(
-        value: t.Infra.SyntaxTree.BaseExpression,
-        names: Container[str],
-    ) -> t.Infra.SyntaxTree.BaseExpression:
-        """Drop ``names`` from a literal ``__all__`` list or tuple expression.
-
-        Returns:
-            The resulting ``cst.BaseExpression``.
-
-        """
-        if not isinstance(
-            value, FlextInfraSyntaxTree.nodes.List | FlextInfraSyntaxTree.nodes.Tuple
-        ):
-            return value
-        return value.with_changes(
-            elements=tuple(
-                element
-                for element in value.elements
-                if not isinstance(
-                    element.value, FlextInfraSyntaxTree.nodes.SimpleString
-                )
-                or not isinstance(element.value.evaluated_value, str)
-                or element.value.evaluated_value not in names
-            ),
-        )
-
-    @staticmethod
-    def filter_exports[N: (t.Infra.SyntaxTree.Assign, t.Infra.SyntaxTree.AnnAssign)](
-        node: N,
-        names: Container[str],
-    ) -> N:
-        """Drop ``names`` from an ``__all__`` assignment; other assignments pass.
-
-        Returns:
-            The resulting ``N``.
-
-        """
-        targets = (
-            tuple(target.target for target in node.targets)
-            if isinstance(node, FlextInfraSyntaxTree.nodes.Assign)
-            else (node.target,)
-        )
-        if (
-            len(targets) != 1
-            or not isinstance(targets[0], FlextInfraSyntaxTree.nodes.Name)
-            or targets[0].value != "__all__"
-            or node.value is None
-        ):
-            return node
-        return node.with_changes(
-            value=FlextInfraUtilitiesQualifiedNames.without_exports(node.value, names),
-        )
-
-    @staticmethod
-    def normalized_import_aliases(
-        aliases: Sequence[t.Infra.SyntaxTree.ImportAlias],
-        *,
-        parenthesized: bool,
-    ) -> tuple[t.Infra.SyntaxTree.ImportAlias, ...]:
-        """Repair separators after import aliases were dropped or rewritten.
-
-        Returns:
-            The resulting ``tuple[cst.ImportAlias, ...]``.
-
-        """
-        last_index = len(aliases) - 1
-        return tuple(
-            alias.with_changes(comma=cst.MaybeSentinel.DEFAULT)
-            if index == last_index and not parenthesized
-            else alias.with_changes(
-                comma=cst.Comma(whitespace_after=cst.SimpleWhitespace(" ")),
-            )
-            if index < last_index
-            and not isinstance(alias.comma, FlextInfraSyntaxTree.nodes.Comma)
-            else alias
-            for index, alias in enumerate(aliases)
-        )
-
-    @staticmethod
-    def rebinds_name_in_place(
-        parent: p.AttributeProbe, node: t.Infra.SyntaxTree.CSTNode
-    ) -> bool:
-        """Return whether ``parent`` spells ``node`` as a binding, not a reference.
-
-        An import alias, an attribute's own ``attr``, and a keyword argument's
-         name are written by the surrounding syntax, so a rename must leave them
-         exactly as they are.
-
-        Returns:
-            Whether ``parent`` spells ``node`` as a binding, not a reference.
-
-        """
-        if isinstance(parent, FlextInfraSyntaxTree.nodes.ImportAlias):
-            return True
-        if (
-            isinstance(parent, FlextInfraSyntaxTree.nodes.Attribute)
-            and parent.attr is node
-        ):
-            return True
-        return (
-            isinstance(parent, FlextInfraSyntaxTree.nodes.Arg)
-            and parent.keyword is node
-        )
 
     @classmethod
     def qualified_name_residue(

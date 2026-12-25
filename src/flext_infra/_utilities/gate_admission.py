@@ -10,8 +10,8 @@ class: ``batch`` (every route but the commit hook's) and ``interactive`` (the
 commit hook's commit-stage check and its tests), each with its own declared
 capacity, so batch convergence never occupies a commit-hook slot and a batch
 route never takes one (ADR-032 amendment 2026-12-11). Above the load ceiling,
-the first eligible batch waiter may start only when all admission classes
-are idle and the host-budget owner reports current normal pressure.
+the first eligible batch waiter may start only when no batch run is admitted
+and the host-budget owner reports current normal pressure.
 High or critical pressure holds all batch work. Commit hooks are exempt from the
 hot-host wait and still honor their class and workspace limits (ADR-032
 amendment 2026-12-12). A waiter obeys the queue with no deadline of its own
@@ -98,8 +98,10 @@ class FlextInfraUtilitiesGateAdmission:
         the published host-pressure level is not normal. The snapshot is the
         declared ``make.admission.pressure_file`` under the state home;
         ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` only overrides that path.
-        A current normal snapshot allows an idle queue to start one gate
-        under load. Without that evidence the load ceiling still applies.
+        A current normal snapshot allows the caller to start one gate
+        under load while ``idle`` holds: no batch run is admitted for a batch
+        gate, no run at all for an interactive one. Without that evidence the
+        load ceiling still applies.
         Projected pre-commit hooks remain subject to capacity and workspace
         conflicts even when exempt from pressure checks (2026-12-12).
         An expired or missing snapshot never blocks (operator decision
@@ -309,6 +311,39 @@ class FlextInfraUtilitiesGateAdmission:
             budget_seconds=max(1, repositories) * suite + grace,
             grace_seconds=grace,
         )
+
+    @classmethod
+    @contextmanager
+    def gate_admitted_tests(
+        cls,
+        verb: str,
+        repository: Path,
+        budget: p.Infra.RouteBudgetSpec | None,
+        *,
+        selection: bool,
+    ) -> Generator[p.Infra.GateTicket | None]:
+        """Run an explicit test selection without a ticket or a load wait.
+
+        A selection of the declared light verb never enters either admission
+        class and never inherits an ancestor's ticket (ADR-032 amendment
+        2026-12-12, light verbs never wait on host load).
+
+        Yields:
+            No ticket for a light run, otherwise the ordinary gate ticket.
+
+        """
+        if selection and verb == config.Infra.codegen.make.admission.light_test_verb:
+            parent = os.environ.pop(c.Infra.GATE_ADMISSION_TICKET_ENV, None)
+            try:
+                yield None
+            finally:
+                if parent is not None:
+                    os.environ[c.Infra.GATE_ADMISSION_TICKET_ENV] = parent
+            return
+        with cls.gate_admitted(
+            cls.gate_admission_commit_gate(verb), repository, budget
+        ) as ticket:
+            yield ticket
 
     @classmethod
     @contextmanager
@@ -752,7 +787,14 @@ class FlextInfraUtilitiesGateAdmission:
                 )
                 # Sample pressure only when this ticket could take a slot.
                 hot = (
-                    cls.gate_admission_hot(root, idle=not admitted)
+                    cls.gate_admission_hot(
+                        root,
+                        idle=not (
+                            holders
+                            if kind is c.Infra.GateAdmissionClass.BATCH
+                            else admitted
+                        ),
+                    )
                     if eligible
                     and u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
                     != c.Infra.SETUP_PRE_COMMIT_STAGE
@@ -813,27 +855,6 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         return tuple(record for record in records if record.admitted_at)
-
-    @classmethod
-    def _blocked_holder(
-        cls,
-        mine: m.Infra.GateTicket,
-        live: dict[Path, m.Infra.GateTicket],
-    ) -> m.Infra.GateTicket | None:
-        """The admitted holder this ticket's workspace conflicts with.
-
-        Returns:
-            The conflicting admitted ticket, or None.
-
-        """
-        return next(
-            (
-                record
-                for record in live.values()
-                if record.admitted_at and cls._workspace_conflict(mine, record)
-            ),
-            None,
-        )
 
     @classmethod
     def _grant(cls, ticket: Path, mine: m.Infra.GateTicket) -> m.Infra.GateTicket:

@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.gates import FlextInfraGatesPyrefly
-from tests import c, m, tm, u
+from tests import FlextInfraGatesPyrefly, FlextInfraTestRunner, c, config, m, tm, u
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -9,13 +9,10 @@ from __future__ import annotations
 import time
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, override
+from typing import ClassVar, override
 
 from flext_infra import m, p, u
 from flext_infra.gates import FlextInfraGates
-
-if TYPE_CHECKING:
-    pass
 
 
 class FlextInfraGatesScanner(FlextInfraGates):

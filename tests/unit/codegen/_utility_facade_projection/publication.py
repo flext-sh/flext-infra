@@ -11,9 +11,10 @@ import sys
 from pathlib import Path
 from typing import Literal
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, m, p, tm, u
-from tests.unit.codegen._utility_facade_projection import UtilityFacadeOwnerPublication
+from tests import FlextInfraTestRunner, c, m, p, tm, u
+from tests.unit.codegen._utility_facade_projection.owner_publication import (
+    UtilityFacadeOwnerPublication,
+)
 
 
 class UtilityFacadePublication(UtilityFacadeOwnerPublication):

@@ -9,9 +9,16 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner
-from flext_infra.check import FlextInfraWorkspaceChecker
-from tests import c, m, r, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceChecker,
+    c,
+    m,
+    r,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

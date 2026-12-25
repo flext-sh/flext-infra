@@ -7,7 +7,8 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable
+from collections.abc import Sequence
+from importlib.metadata import EntryPoint
 from pathlib import Path
 
 from flext_infra import c, config, settings, u
@@ -19,8 +20,10 @@ class FlextInfraCprofileEntry:
     """Thin transport for the canonical cProfile report service."""
 
     @staticmethod
-    def capture(dispatch: Callable[[], int]) -> int:
-        """Run one command, under the profiler when the settings ask for it.
+    def infra_main(args: Sequence[str] | None = None) -> int:
+        """Admit the requested capture, then load and run the CLI inside it.
+
+        Loading the CLI inside the capture measures its import as well.
 
         Returns:
             The native CLI status.
@@ -29,11 +32,16 @@ class FlextInfraCprofileEntry:
             ValueError: If profiling has no destination.
 
         """
-        if not settings.Infra.profile:
-            return dispatch()
+
+        def dispatch() -> int:
+            return int(EntryPoint(**c.Infra.PROFILED_COMMAND).load()(args))
+
         output = settings.Infra.profile_output
         if output is None:
-            msg = "FLEXT_INFRA_PROFILE requires FLEXT_INFRA_PROFILE_OUTPUT"
+            msg = (
+                "a profiled run requires FLEXT_INFRA_PROFILE_OUTPUT; if none was "
+                "requested, this installed command is outdated: run make setup"
+            )
             raise ValueError(msg)
         return FlextInfraPytestClock.profile_command(
             dispatch,

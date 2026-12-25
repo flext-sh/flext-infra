@@ -10,8 +10,7 @@ import ast
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path

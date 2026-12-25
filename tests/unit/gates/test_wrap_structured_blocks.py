@@ -9,9 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Final
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.gates import FlextInfraGatesRuffLint
-from tests import c, config, tm, u
+from tests import FlextInfraGatesRuffLint, FlextInfraTestRunner, c, config, tm, u
 
 
 class TestsFlextInfraWrapStructuredBlocks:

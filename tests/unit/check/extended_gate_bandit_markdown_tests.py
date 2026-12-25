@@ -10,9 +10,16 @@ import shutil
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.gates import FlextInfraGatesBandit, FlextInfraGatesMarkdown
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraGatesBandit,
+    FlextInfraGatesMarkdown,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

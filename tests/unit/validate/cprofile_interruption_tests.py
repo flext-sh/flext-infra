@@ -13,8 +13,7 @@ import signal
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraFlextInfraPytest, FlextInfraTestRunner
-from tests import c, m, tm, u
+from tests import FlextInfraFlextInfraPytest, FlextInfraTestRunner, c, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

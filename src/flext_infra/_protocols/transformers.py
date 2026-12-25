@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from flext_cli import p
 
     from flext_infra import t
-    from flext_infra._protocols import FlextInfraProtocolsRopeRuntime
+    from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
 
 
 class FlextInfraProtocolsTransformers:
@@ -55,20 +55,6 @@ class FlextInfraProtocolsTransformers:
         @property
         def projection_roots(self) -> tuple[Path, ...]:
             """Generated projection roots composed into the publication."""
-            ...
-
-    @runtime_checkable
-    class AliasMigrationContext(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def policy_owner(self) -> str:
-            """Project package that owns the canonical alias policy."""
-            ...
-
-        @property
-        def import_root(self) -> str:
-            """Public facade root from which consumers import."""
             ...
 
     @runtime_checkable
@@ -223,74 +209,6 @@ class FlextInfraProtocolsTransformers:
             ...
 
     @runtime_checkable
-    class PrivateImportRewritePlan(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def removals(self) -> Mapping[str, frozenset[str]]:
-            """Private symbols removed per source module."""
-            ...
-
-        @property
-        def obsolete_imports(self) -> Mapping[str, frozenset[str]]:
-            """Public roots superseded by their facade alias."""
-            ...
-
-        @property
-        def replacements(self) -> Mapping[str, str]:
-            """Private qualified identities and public references."""
-            ...
-
-        @property
-        def public_imports(self) -> Mapping[str, str]:
-            """Facade aliases mapped to their publishing package."""
-            ...
-
-    @runtime_checkable
-    class Tier0ImportAnalysis(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def package_name(self) -> str:
-            """Resolved package name for the analyzed file."""
-            ...
-
-        @property
-        def file_path(self) -> Path:
-            """Python file analyzed for Tier 0 import violations."""
-            ...
-
-        @property
-        def alias_to_module(self) -> Mapping[str, str]:
-            """Alias names mapped to their source modules."""
-            ...
-
-        @property
-        def category_a(self) -> frozenset[str]:
-            """Top-level aliases that are informational only."""
-            ...
-
-        @property
-        def category_b(self) -> frozenset[str]:
-            """Core aliases to redirect to the core package."""
-            ...
-
-        @property
-        def category_c(self) -> frozenset[str]:
-            """Aliases to move into a TYPE_CHECKING block."""
-            ...
-
-        @property
-        def category_d(self) -> frozenset[str]:
-            """Runtime-used aliases requiring direct import handling."""
-            ...
-
-        @property
-        def has_violations(self) -> bool:
-            """True if any imports need redirecting or moving."""
-            ...
-
-    @runtime_checkable
     class SourceRewrite(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -372,7 +290,7 @@ class FlextInfraProtocolsTransformers:
         """Structural data contract projected from the owning model."""
 
         @property
-        def project(self) -> FlextInfraProtocolsRopeRuntime.RopeProject:
+        def project(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
             """Rope project snapshot holding the editable sources."""
             ...
 

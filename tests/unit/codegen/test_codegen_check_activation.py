@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, tm, u
 
 # Each scenario's candidate checkout is set up from its committed locks before
 # any item starts. Make tests-harness owns the native installer and conform boundary.

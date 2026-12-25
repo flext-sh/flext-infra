@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, p, t, tm
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, p, t, tm
 
 
 class TestsFlextInfraCustomHandlerPolicyIsProfileAware:

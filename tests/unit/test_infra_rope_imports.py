@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, p, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -309,6 +307,12 @@ class TestsFlextInfraRopeImports:
             FlextInfraTestRunner.nodes.param(
                 "q = p.Y\nfrom x import p\n", "p.Y", False, id="later"
             ),
+            FlextInfraTestRunner.nodes.param(
+                "from x import p, p as other\nq = p.Y\n",
+                "p.Y",
+                True,
+                id="source-name-repeated-by-one-import",
+            ),
         ],
     )
     def test_single_module_import_binding_follows_python_scoping(
@@ -325,4 +329,24 @@ class TestsFlextInfraRopeImports:
                 module, u.Infra.scope_at(module, offset), "p", offset
             ),
             eq=expected,
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("body", "expected"),
+        [
+            ("    p = make()\n", 1),
+            ("    global p\n    p = make()\n", 2),
+        ],
+        ids=["local-shadow", "global-rebind"],
+    )
+    def test_function_binding_hides_the_module_declaration(
+        body: str, expected: int
+    ) -> None:
+        """A name the function binds never competes with the module import."""
+        source = f"from x import p\ndef f():\n{body}    return p.Z\n"
+        module = u.Infra.build_string_module(None, source)
+        scope = u.Infra.scope_at(module, source.index("p.Z"))
+        tm.that(
+            len(u.Infra.single_reaching_declarations(module, scope, "p")), eq=expected
         )

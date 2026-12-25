@@ -10,9 +10,16 @@ import pstats
 from math import isfinite
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.validate import FlextInfraCProfileReport, FlextInfraPytestRunner
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraCProfileReport,
+    FlextInfraPytestRunner,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraPytestProfileSuite:

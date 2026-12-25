@@ -9,9 +9,7 @@ from __future__ import annotations
 import ast
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, p, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, p, tm, u
 
 if TYPE_CHECKING:
     from collections.abc import Generator

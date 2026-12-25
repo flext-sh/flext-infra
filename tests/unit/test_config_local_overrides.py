@@ -9,8 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from zipfile import ZipFile
 
-from flext_infra import FlextInfraConfig, FlextInfraTestRunner
-from tests import c, e, m, p, tm, u
+from tests import FlextInfraConfig, FlextInfraTestRunner, c, e, m, p, tm, u
 
 
 class TestsFlextInfraConfigLocalOverrides:
@@ -73,6 +72,31 @@ class TestsFlextInfraConfigLocalOverrides:
             u.Infra.native_tool_settings(tooling, "codespell"),
             eq=u.Infra.native_tool_settings(baseline, "codespell"),
         )
+
+    @staticmethod
+    def test_a_local_layer_cannot_repeat_a_packaged_markdown_rule(
+        tmp_path: Path,
+    ) -> None:
+        """A Markdown rule keeps one declaration across every layer."""
+        rule, _options = (
+            FlextInfraConfig.fetch_global().Infra.tooling.tools.markdown.rules[0]
+        )
+        _, _, local = FlextInfraConfig.config_layer_paths_for_repository(
+            tmp_path,
+            filename="tooling.yaml",
+        )
+        local.parent.mkdir(parents=True)
+        tm.ok(
+            u.Cli.yaml_dump(
+                local,
+                {
+                    "Infra": {
+                        "tooling": {"tools": {"markdown": {"rules": [[rule, False]]}}}
+                    }
+                },
+            )
+        )
+        tm.fail(u.Infra.load_tooling_inputs(tmp_path), has=f"duplicated=['{rule}']")
 
     @staticmethod
     def test_local_layer_dict_entries_add_beside_packaged_ones(

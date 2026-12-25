@@ -17,8 +17,7 @@ import re
 from collections.abc import MutableMapping
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, config, t, tm, u
+from tests import FlextInfraTestRunner, c, config, t, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

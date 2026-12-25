@@ -10,8 +10,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, t, tm, u
+from tests import FlextInfraTestRunner, c, t, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

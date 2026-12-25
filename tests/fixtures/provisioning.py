@@ -9,8 +9,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import FlextInfraTestRunner
-
 import hashlib
 import os
 import sys
@@ -19,9 +17,18 @@ from functools import partial
 from pathlib import Path
 from shlex import quote
 
-from flext_infra import config, infra
-from flext_infra.workspace import FlextInfraWorkspaceEnvironmentProvenance
-from tests import c, m, p, t, tm, u
+from flext_infra import FlextInfraTestRunner
+from tests import (
+    FlextInfraWorkspaceEnvironmentProvenance,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 _PROJECT_ROOT = tm.not_none(u.Infra.project_root(Path(__file__)))
 
@@ -781,9 +788,11 @@ def release_lane_template(
                 ),
                 encoding="utf-8",
             )
+            # The version operation regenerates the manifest, so the lane starts
+            # from the generated fixed point and the stamp is its only change.
             setup = tm.ok(
                 u.Tests.run_isolated_make(
-                    ["--no-print-directory", "setup"],
+                    ["--no-print-directory", "setup", "gen", "WHAT=pyproject"],
                     cwd=lane,
                     env={
                         **hermetic_git_environment,

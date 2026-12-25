@@ -6,8 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, m, t, tm, u
+from tests import FlextInfraTestRunner, c, config, m, t, tm, u
 
 
 def _spec_payload(**overrides: t.JsonValue) -> t.MutableJsonMapping:

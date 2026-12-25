@@ -14,8 +14,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, e, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, config, e, m, p, t, tm, u
 
 
 class TestsFlextInfraCiWorkflowCiRows:

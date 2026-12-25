@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.deps import FlextInfraDependencyDetectionService
-from tests import m, t, tm
+from tests import FlextInfraDependencyDetectionService, FlextInfraTestRunner, m, t, tm
 
 
 class TestsFlextInfraModelsDepsDetection:

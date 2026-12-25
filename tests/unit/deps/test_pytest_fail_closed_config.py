@@ -12,9 +12,7 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.deps.phases import FlextInfraToolTablesPhase
-from tests import c, t, tm, u
+from tests import FlextInfraTestRunner, FlextInfraToolTablesPhase, c, config, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path

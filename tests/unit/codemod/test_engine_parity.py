@@ -9,8 +9,16 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import FlextInfraCodemodLoopPhaseCliRuntimeMigration, c, infra, m, p, tm, u
+from tests import (
+    FlextInfraCodemodLoopPhaseCliRuntimeMigration,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraCodemodEngineParity:

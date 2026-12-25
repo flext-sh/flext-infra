@@ -10,9 +10,7 @@ import os
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.codemod import FlextInfraCodemodExtract
-from tests import c, m, t, tm, u
+from tests import FlextInfraCodemodExtract, FlextInfraTestRunner, c, m, t, tm, u
 
 _SAFE_SOURCE = (
     "CONSTANT = 2\n"

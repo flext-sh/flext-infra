@@ -12,8 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
 # Real derivation-cache work dominates this module; measured 2.028 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).

@@ -10,8 +10,7 @@ from typing import TYPE_CHECKING
 
 from markdown import Markdown
 
-from flext_infra import FlextInfraTestRunner
-from tests import tm, u
+from tests import FlextInfraTestRunner, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -10,8 +10,7 @@ import re
 from collections.abc import MutableMapping
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, t, tm, u
 
 
 @FlextInfraTestRunner.nodes.mark.slow
@@ -204,7 +203,7 @@ class TestsFlextInfraScriptDispatchMakefile:
     def test_dispatch_routes_custom_what_before_allowlist(self, tmp_path: Path) -> None:
         """Custom ``_custom_<verb>`` handlers bypass the builtin allowlist.
 
-        ai-hub and other projects extend ``run`` / ``check`` via custom.mk. The
+        Consumer projects extend ``run`` / ``check`` via custom.mk. The
         continuous Makefile RUN_PUBLIC macro discovers those handlers and
         dispatches them instead of falling through to _builtin-<verb>.
         """
@@ -297,7 +296,7 @@ class TestsFlextInfraScriptDispatchMakefile:
                 "docs generate",
             ],
         )
-        tm.ok("# @flext-regenerate: make gen" in rendered)
+        tm.ok("# @flext-regenerate: make check" in rendered)
         handler_policies: MutableMapping[str, p.Infra.CustomHandlerPolicy] = dict(
             make_config.custom_handler_policies,
         )

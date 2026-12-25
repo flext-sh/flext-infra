@@ -11,14 +11,69 @@ import pstats
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, m, t, tm, u
+from tests import FlextInfraTestRunner, c, m, t, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCProfileCli:
     """Exercise native CLI processes independently of report rendering."""
+
+    @staticmethod
+    def test_an_ordinary_run_never_loads_the_profiler(
+        profile_cli_project: Path,
+    ) -> None:
+        """The declared console command pays for the profiler only on request."""
+        consumer = (
+            "import atexit, sys\n"
+            "from importlib.metadata import entry_points\n"
+            "names = ('cProfile', 'flext_infra.cprofile', 'flext_infra._cprofile')\n"
+            "atexit.register(lambda: print(\n"
+            "    'loaded', [name for name in names if name in sys.modules],\n"
+            "    file=sys.stderr))\n"
+            "(script,) = entry_points(group='console_scripts', name='flext-infra')\n"
+            "sys.argv = ['flext-infra', '--help']\n"
+            "sys.exit(script.load()())\n"
+        )
+        ran = tm.ok(
+            u.Cli.run(
+                (sys.executable, "-c", consumer),
+                m.Cli.RunRequest(
+                    cwd=profile_cli_project,
+                    remove_env_keys=(
+                        "FLEXT_INFRA_PROFILE",
+                        "FLEXT_INFRA_PROFILE_OUTPUT",
+                    ),
+                ),
+            )
+        )
+        tm.that(ran.stderr, has="loaded []")
+
+    @staticmethod
+    def test_an_outdated_installed_command_names_its_repair(
+        profile_cli_project: Path,
+    ) -> None:
+        """The command of an older installation opens the profiler directly."""
+        module, _, target = c.Infra.PROFILER_COMMAND["value"].partition(":")
+        consumer = (
+            f"from {module} import {target.partition('.')[0]} as owner\n"
+            "owner.infra_main(['--help'])"
+        )
+        ran = tm.ok(
+            u.Cli.run(
+                (sys.executable, "-c", consumer),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=profile_cli_project,
+                    remove_env_keys=(
+                        "FLEXT_INFRA_PROFILE",
+                        "FLEXT_INFRA_PROFILE_OUTPUT",
+                    ),
+                ),
+            )
+        )
+        tm.fail(u.Cli.process_succeeded(ran.outcome))
+        tm.that(ran.stderr, has="run make setup")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")

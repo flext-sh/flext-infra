@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, FlextInfraTestRunner, config
 from tests import (
     FlextInfraCodegenConform,
+    FlextInfraConfig,
     FlextInfraPyprojectModernizer,
-    FlextInfraToolTablesPhase,
+    FlextInfraTestRunner,
     FlextInfraWorkspaceDetector,
     c,
+    config,
     e,
     m,
     p,
@@ -48,9 +49,10 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
     # A real packaged macro library: its body is macro definitions only, so a
     # direct render keeps only the trailing newline the renderer preserves.
     MACRO_LIBRARY: Path = Path(
-        "base/.github/workflows/_fragments/superproject_checkout.j2"
+        "base/.github/workflows/_fragments/shallow_submodules.j2"
     )
-    # A real packaged template with no template syntax: its render is its source.
+    # A real packaged template with no template syntax: its render is its source
+    # below the policy header that the generator writes.
     STATIC_TEMPLATE: Path = Path("base/config/gitleaks-release.toml.j2")
     SELECTED_WORKFLOW: str = ".github/workflows/selected-capability.yml"
     SELECTED_FRAGMENT: str = "selected-capability.txt"
@@ -218,7 +220,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             u.Tests.planned_text(
                 plan, TestsFlextInfraArtifactRenderEmptyGuard.SELECTED_FRAGMENT
             ),
-            eq=content,
+            eq=f"# {c.Infra.GENERATED_KEY} full\n{content}",
         )
         tm.fail(
             (root / TestsFlextInfraArtifactRenderEmptyGuard.SELECTED_FRAGMENT).exists()
@@ -250,7 +252,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         )
         (family / "__init__.py").write_text(
             "from typing import TYPE_CHECKING\n"
-            "from .__version__ import __version__\n"
+            "from .version import __version__\n"
             "from .marker import c\n__all__ = ['c']\n"
             "if TYPE_CHECKING:\n    from .typing_only import OnlyForTyping\n"
             + (
@@ -472,12 +474,12 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         with u.Infra.workspace_candidate_project(
             root, planned_sources=sources
         ) as project:
-            first_party = FlextInfraToolTablesPhase.first_party_namespaces(
+            first_party = u.Infra.first_party_namespaces(
                 path=root, source_project=project
             )
             tm.that(first_party, has=namespace, lacks="flext_tests")
             tm.that(
-                FlextInfraToolTablesPhase.deptry_first_party_namespaces(
+                u.Infra.deptry_first_party_namespaces(
                     path=root, source_project=project
                 ),
                 has=package.name,
@@ -512,7 +514,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             )
         )
         tm.that(
-            FlextInfraToolTablesPhase.first_party_namespaces(path=root),
+            u.Infra.first_party_namespaces(path=root),
             eq=first_party,
         )
         published = tm.ok(

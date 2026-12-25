@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import ClassVar
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, t, tm, u
+from tests import FlextInfraTestRunner, c, t, tm, u
 
 
 class TestsFlextInfraDepsModernizerHelpers:

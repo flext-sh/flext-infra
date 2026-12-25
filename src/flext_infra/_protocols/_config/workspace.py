@@ -238,15 +238,6 @@ class FlextInfraProtocolsConfigWorkspace:
         """Structural data contract projected from the owning model."""
 
         @property
-        def deferred_instances(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            Deprecated for at most one week from 2026-12-13: the removed stand-in
-            declaration is accepted so older checkouts validate; it has no effect.
-            """
-            ...
-
-        @property
         def ci_enabled(self) -> bool:
             """Repository projects its canonical CI surface."""
             ...
@@ -606,9 +597,7 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def project_profile(
-            self,
-        ) -> c.Infra.ProjectKind | Literal["unclassified"]:
+        def project_profile(self) -> c.Infra.ProjectKind | Literal["unclassified"]:
             """Host's declared governance and architecture profile."""
             ...
 

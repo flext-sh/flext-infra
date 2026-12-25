@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, __version__, config
-from tests import c, tf, tm, u
+from flext_infra import __version__
+from tests import FlextInfraTestRunner, c, config, tf, tm, u
 
 
 class TestsFlextInfraInfraVersioning:
@@ -179,7 +179,7 @@ class TestsFlextInfraInfraVersioning:
         generator = config.Infra.name
         current = __version__
         version = tm.ok(u.Infra.bump_version(current, "patch"))
-        header = f"{c.Infra.BANNER}{c.Infra.RENDERED_BY_MARKER}"
+        header = f"{u.Infra.pyproject_banner()}{c.Infra.RENDERED_BY_MARKER}"
         for name in (generator, "demo"):
             body = f'[project]\nname = "{name}"\nversion = "{current}"\n'
             source = f"{header}{current}\n{body}"

@@ -14,8 +14,7 @@ from __future__ import annotations
 import socket
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import m, tm, u
+from tests import FlextInfraTestRunner, m, tm, u
 
 
 class TestsFlextInfraPytestRunnerConnectivity:

@@ -10,9 +10,7 @@ import sys
 from contextlib import ExitStack, closing
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, infra
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, m, p, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, infra, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

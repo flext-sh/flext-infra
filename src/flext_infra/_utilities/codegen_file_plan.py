@@ -7,7 +7,8 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import difflib
-from collections.abc import Iterable, Mapping, MutableMapping, Sequence
+import re
+from collections.abc import Mapping, Sequence
 from itertools import islice
 from typing import TYPE_CHECKING
 
@@ -115,21 +116,6 @@ class FlextInfraUtilitiesCodegenFilePlan:
                 )
             )
         return tuple(files.values())
-
-    @classmethod
-    def codegen_stage_file_plans(
-        cls,
-        index: MutableMapping[Path, p.Infra.CodegenFilePlan],
-        plans: Sequence[p.Infra.CodegenFilePlan],
-        *,
-        ordered: bool = False,
-    ) -> None:
-        """Check peer declarations before advancing the caller's candidate index."""
-        peers = cls.codegen_compose_file_plans(plans)
-        composed = cls.codegen_compose_file_plans(
-            (*index.values(), *peers), ordered=ordered
-        )
-        index.update((plan.path, plan) for plan in composed)
 
     @classmethod
     def codegen_duplicate_effect_diagnostic(
@@ -289,25 +275,61 @@ class FlextInfraUtilitiesCodegenFilePlan:
         return c.Infra.GENERATED_HEADER_RE.match(content) is not None
 
     @staticmethod
-    def required_file_states(
-        paths: Iterable[Path],
-    ) -> p.Result[tuple[p.Cli.AtomicFileState, ...]]:
-        """Snapshot descriptor-authenticated states for an inventoried path set.
+    def stamp_generated(content: str, policy: str, *, suffix: str) -> str:
+        """Name the ownership policy of one file in its own comment syntax.
 
-        Every path must exist: an absent input is a planning defect, not an empty
-        snapshot.
+        Stamping again replaces the earlier line, so a merged file that already
+        carries it reaches a fixed point.
 
         Returns:
-            The resulting ``p.Result[tuple[p.Cli.AtomicFileState, ...]]``.
+            The content with exactly one policy line in its header.
+
+        Raises:
+            ValueError: If the content does not open as its format requires.
 
         """
-        states: list[p.Cli.AtomicFileState] = []
-        for path in sorted(set(paths)):
-            state = u.Cli.atomic_read_binary_file_state(path, required=True)
-            if state.failure:
-                return r[tuple[p.Cli.AtomicFileState, ...]].from_failure(state)
-            states.append(state.value)
-        return r[tuple[p.Cli.AtomicFileState, ...]].ok(tuple(states))
+        formats = c.Infra.GENERATED_HEADER_FORMATS
+        preamble, line = formats.get(suffix, formats[""])
+        opening = preamble.match(content)
+        if opening is None:
+            msg = f"generated header has no place in this {suffix} content"
+            raise ValueError(msg)
+        before, _, after = line.partition("{}")
+        earlier = rf"{re.escape(before + c.Infra.GENERATED_KEY)} \w+{re.escape(after)}"
+        body = re.sub(rf"\A{earlier}", "", content[opening.end() :])
+        stamp = line.format(f"{c.Infra.GENERATED_KEY} {policy}")
+        return f"{opening.group()}{stamp}{body}"
+
+    @staticmethod
+    def stamp_governed(
+        codegen: p.Infra.CodegenConfigSpec,
+        destination: str,
+        rendered: str,
+        *,
+        suffix: str | None = None,
+    ) -> str:
+        """Stamp one artifact with the policy its catalog entry declares.
+
+        A runtime-local file is its operator's content, and every Python
+        projection opens with the one header its importers test. ``suffix`` names
+        the format of a file whose name does not, as JSON that accepts comments.
+
+        Returns:
+            The stamped text, or the text of an artifact that owes no stamp.
+
+        """
+        for spec in codegen.managed_file_specs:
+            if (
+                spec.path.as_posix() == destination
+                and spec.tracking == "versioned"
+                and not rendered.startswith(c.Infra.AUTOGEN_MARKER)
+            ):
+                if spec.path.suffix == c.Infra.EXT_PYTHON:
+                    return f"{c.Infra.AUTOGEN_HEADER}\n{rendered}"
+                return FlextInfraUtilitiesCodegenFilePlan.stamp_generated(
+                    rendered, spec.policy, suffix=suffix or spec.path.suffix
+                )
+        return rendered
 
     @staticmethod
     def atomic_file_state_differs(

@@ -13,9 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.validate import FlextInfraValidateLazyMapFreshness
-from tests import m, p, tm, u
+from tests import FlextInfraTestRunner, FlextInfraValidateLazyMapFreshness, m, p, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path

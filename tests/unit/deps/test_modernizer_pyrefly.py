@@ -9,11 +9,19 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.deps import FlextInfraExtraPathsManager, FlextInfraPyprojectModernizer
-from flext_infra.deps.phases import FlextInfraEnsurePyreflyConfigPhase
-from tests import c, m, t, tm, u
-from tests.unit.deps import TestsFlextInfraExtraPathsSupport
+from tests import (
+    FlextInfraEnsurePyreflyConfigPhase,
+    FlextInfraExtraPathsManager,
+    FlextInfraPyprojectModernizer,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    t,
+    tm,
+    u,
+)
+from tests.unit.deps.extra_paths_support import TestsFlextInfraExtraPathsSupport
 
 if TYPE_CHECKING:
     from pathlib import Path

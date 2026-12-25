@@ -36,57 +36,6 @@ class FlextInfraModelsWorktree:
             ""
         )
 
-    class RepositoryDelta(m.ContractModel):
-        """Operation-only patch for one repository in a workspace transaction."""
-
-        relative_path: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Repository path relative to the repository root"),
-        ]
-        source_root: Annotated[
-            Path,
-            m.Field(description="Original repository worktree root"),
-        ]
-        worktree_root: Annotated[
-            Path,
-            m.Field(description="Temporary repository worktree root"),
-        ]
-        checkpoint_sha: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Synthetic dirty-state checkpoint SHA"),
-        ]
-        changed_files: Annotated[
-            Sequence[str],
-            m.Field(description="Files changed by the isolated command"),
-        ] = ()
-        patch: Annotated[
-            bytes,
-            m.Field(
-                default=b"",
-                description="Binary Git patch relative to the checkpoint",
-            ),
-        ] = b""
-
-    class RepositoryWorktree(m.ContractModel):
-        """One source repository paired with its isolated worktree checkpoint."""
-
-        relative_path: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Repository path relative to the repository root"),
-        ]
-        source_root: Annotated[
-            Path,
-            m.Field(description="Original repository worktree root"),
-        ]
-        worktree_root: Annotated[
-            Path,
-            m.Field(description="Temporary detached repository worktree root"),
-        ]
-        checkpoint_sha: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Current isolated checkpoint SHA"),
-        ]
-
     class WorktreeFactsPolicy(m.ContractModel):
         """Worktree-layout facts the canonical primitive consumes.
 

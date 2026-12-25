@@ -18,8 +18,7 @@ import ast
 from importlib.resources import files
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, tm
+from tests import FlextInfraTestRunner, c, tm
 
 
 class TestsFlextInfraCustomMakeSurfaceIsDerived:

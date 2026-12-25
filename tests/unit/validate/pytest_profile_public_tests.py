@@ -14,9 +14,17 @@ from collections.abc import Callable
 from pathlib import Path
 from time import monotonic
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.validate import FlextInfraCProfileReport, FlextInfraPytestRunner
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraCProfileReport,
+    FlextInfraPytestRunner,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraPytestProfile:

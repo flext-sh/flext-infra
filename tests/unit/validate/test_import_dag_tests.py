@@ -9,9 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.validate import FlextInfraValidateTestImportDag
-from tests import c, p, tm, u
+from tests import FlextInfraTestRunner, FlextInfraValidateTestImportDag, c, p, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path

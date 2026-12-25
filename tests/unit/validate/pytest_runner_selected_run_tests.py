@@ -11,8 +11,7 @@ from pathlib import Path
 
 from typing_extensions import TypeForm
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, tm, u
 
 
 @FlextInfraTestRunner.nodes.mark.unit

@@ -10,8 +10,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner
-from tests import c, m, t, tm, u
+from tests import FlextInfraCli, FlextInfraTestRunner, c, m, t, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

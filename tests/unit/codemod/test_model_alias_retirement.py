@@ -10,8 +10,7 @@ import sys
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -197,7 +196,7 @@ class TestsFlextInfraModelAliasRetirement:
         """A method makes a utility owner legitimate, even beside model aliases."""
         root, original = TestsFlextInfraModelAliasRetirement._workspace(
             tmp_path,
-            "VALUE = RedundantRelay\n",
+            "def execute() -> int:\n    return RedundantRelay().execute()\n",
         )
         sources = dict(original)
         path = next(path for path in sources if path.name == "relay.py")

@@ -16,9 +16,17 @@ import sys
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.maintenance import FlextInfraMaintenanceSonarcloud
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraMaintenanceSonarcloud,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -243,7 +251,7 @@ class TestsFlextInfraSonarcloudSettingsSync:
         """Without SONAR_TOKEN the verb skips green before reading origin or API.
 
         Operator ruling 2026-10-08 (run-if-available-else-skip): the token is
-        provisioned by the ai-hub credential ingress; its absence is the
+        provisioned by the host credential ingress; its absence is the
         declared skip, never a failure.
         """
         u.Tests.initialize_git_repo(tmp_path)

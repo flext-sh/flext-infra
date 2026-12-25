@@ -9,8 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config, settings
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, settings, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

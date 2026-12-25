@@ -8,16 +8,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import (
+from flext_infra import __author__, __description__, __title__, __url__, __version__
+from tests import (
+    FlextInfra,
+    FlextInfraCli,
+    FlextInfraCodegenConform,
     FlextInfraTestRunner,
-    __author__,
-    __description__,
-    __title__,
-    __url__,
-    __version__,
+    c,
+    infra,
+    m,
+    settings,
+    t,
+    tm,
+    u,
 )
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import FlextInfra, FlextInfraCli, c, infra, m, settings, t, tm, u
 
 
 class TestsFlextInfraPublicApi:

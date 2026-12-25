@@ -9,9 +9,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import config, u
-from flext_infra.docs import FlextInfraDocGenerator
-from tests import c, p, r, tm
+from flext_infra import u
+from tests import FlextInfraDocGenerator, c, config, p, r, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesCodegen,
     TestsFlextInfraUtilitiesGit,

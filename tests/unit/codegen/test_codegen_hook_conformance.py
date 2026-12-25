@@ -10,10 +10,18 @@ import re
 import shlex
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config, infra
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, p, tm, u
-from tests.unit.codegen import TestsFlextInfraConformSupport
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
+from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -66,6 +74,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="flext-demo",
                     make=config.Infra.codegen.make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -81,7 +90,7 @@ class TestsFlextInfraCodegenHookConformance:
         self,
         infra_git_repo: Path,
     ) -> None:
-        """Conform owns generated files; AI Hub owns hook installation."""
+        """Conform owns generated files; the host owns hook installation."""
         root = infra_git_repo
         self._render_hooks(root)
 
@@ -124,6 +133,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="flext-demo",
                     make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -159,6 +169,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="fixture-project",
                     make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -264,6 +275,7 @@ class TestsFlextInfraCodegenHookConformance:
                         m.Infra.MakeWorkflowRenderSpec(
                             dist="flext-demo",
                             make=make,
+                            docs_only_globs=config.Infra.codegen.docs_only_globs,
                         ),
                     ),
                 ),
@@ -289,24 +301,24 @@ class TestsFlextInfraCodegenHookConformance:
             ),
             "entry",
         )
-        tm.that(
-            entry,
-            has=f"unset $(git rev-parse --local-env-vars); {check.make_command}'",
-        )
+        u.Tests.assert_hook_reaches_make(tmp_path, entry, check.make_verb)
         # The verb reads prek's PREK_HOOK_STAGE; the hook passes no CI token.
         tm.that(entry, lacks=f"{make.ci.variable}=")
         tm.that(entry, lacks=['"$FLEXT"', ".venv/bin", "rumdl"])
 
     @staticmethod
-    def test_empty_workflow_renders_a_valid_empty_hook_list(
+    def test_no_enabled_hook_stage_renders_a_valid_empty_hook_list(
         tmp_path: Path,
     ) -> None:
-        """An empty workflow renders ``hooks: []``, never a null hook list.
+        """A contract without hook rows renders ``hooks: []``, never a null list.
 
         pre-commit rejects a null ``hooks`` value, which blocked every consumer
-        commit when no workflow step targeted the enabled stage.
+        commit when no workflow step targeted an enabled stage. The Make contract
+        rejects an empty workflow, so both hook stages off is its empty case.
         """
-        make = config.Infra.codegen.make.model_copy(update={"workflow": ()})
+        make = config.Infra.codegen.make.model_copy(
+            update={"pre_commit": False, "pre_push": False},
+        )
         hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME
         tm.ok(
             u.Cli.atomic_write_text_file(
@@ -317,6 +329,7 @@ class TestsFlextInfraCodegenHookConformance:
                         m.Infra.MakeWorkflowRenderSpec(
                             dist="flext-demo",
                             make=make,
+                            docs_only_globs=config.Infra.codegen.docs_only_globs,
                         ),
                     ),
                 ),
@@ -325,10 +338,8 @@ class TestsFlextInfraCodegenHookConformance:
         repositories = u.Cli.json_as_sequence(
             u.Cli.yaml_load_mapping(hook_config)["repos"],
         )
-        hooks = u.Cli.json_as_sequence(
-            u.Cli.json_as_mapping(repositories[0])["hooks"],
-        )
-        tm.that(hooks, eq=())
+        # json_as_sequence turns null into an empty sequence; read the raw value.
+        tm.that(u.Cli.json_as_mapping(repositories[0])["hooks"], eq=[])
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -344,7 +355,11 @@ class TestsFlextInfraCodegenHookConformance:
         rendered = tm.ok(
             u.Cli.template_render(
                 _HOOK_TEMPLATE,
-                m.Infra.MakeWorkflowRenderSpec(dist="flext-demo", make=make),
+                m.Infra.MakeWorkflowRenderSpec(
+                    dist="flext-demo",
+                    make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
+                ),
             ),
         )
         hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME
@@ -372,7 +387,8 @@ class TestsFlextInfraCodegenHookConformance:
                 tm.that("always_run" in hook, eq=False)
             else:
                 tm.that("files" in hook, eq=False)
-                tm.that(hook["always_run"], eq=True)
+                tm.that("always_run" in hook, eq=not step.skip_docs_only)
+                tm.that("exclude" in hook, eq=step.skip_docs_only)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -410,7 +426,11 @@ class TestsFlextInfraCodegenHookConformance:
         rendered = tm.ok(
             u.Cli.template_render(
                 _HOOK_TEMPLATE,
-                m.Infra.MakeWorkflowRenderSpec(dist="flext-demo", make=make),
+                m.Infra.MakeWorkflowRenderSpec(
+                    dist="flext-demo",
+                    make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
+                ),
             ),
         )
         hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME
@@ -444,6 +464,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="flext-demo",
                     make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -462,6 +483,7 @@ class TestsFlextInfraCodegenHookConformance:
                     make=config.Infra.codegen.make.model_copy(
                         update={"pre_commit": False, "pre_push": False},
                     ),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -491,6 +513,7 @@ class TestsFlextInfraCodegenHookConformance:
                     make=config.Infra.codegen.make.model_copy(
                         update={"pre_push": True},
                     ),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -515,6 +538,7 @@ class TestsFlextInfraCodegenHookConformance:
                     make=config.Infra.codegen.make.model_copy(
                         update={"pre_commit": True},
                     ),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -535,6 +559,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="flext-demo",
                     make=make.model_copy(update={"pre_commit": True, "pre_push": True}),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -554,6 +579,7 @@ class TestsFlextInfraCodegenHookConformance:
                     make=make.model_copy(
                         update={"pre_commit": True, "pre_push": False},
                     ),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )

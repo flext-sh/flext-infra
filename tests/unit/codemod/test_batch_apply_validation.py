@@ -9,9 +9,17 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner, infra
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraCodemodBatchApplyValidation:

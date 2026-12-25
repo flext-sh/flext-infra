@@ -14,9 +14,7 @@ from __future__ import annotations
 import shutil
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.gates import FlextInfraGatesLocCap
-from tests import c, m, tm, u
+from tests import FlextInfraGatesLocCap, FlextInfraTestRunner, c, config, m, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path

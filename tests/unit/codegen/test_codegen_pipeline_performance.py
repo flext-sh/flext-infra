@@ -15,9 +15,7 @@ import time
 import tracemalloc
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.codegen import FlextInfraCodegenLazyInit
-from tests import c, tm, u
+from tests import FlextInfraCodegenLazyInit, FlextInfraTestRunner, c, tm, u
 
 _PROJECT_COUNT = c.Tests.GEN_PIPELINE_PROJECT_COUNT
 _MODULES_PER_PROJECT = c.Tests.GEN_PIPELINE_MODULES_PER_PROJECT

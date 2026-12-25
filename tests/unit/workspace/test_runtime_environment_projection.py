@@ -9,9 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -105,7 +103,9 @@ class TestsFlextInfraRuntimeEnvironmentProjection:
                 project, codegen=config.Infra.codegen
             )
         )
-        document = u.Tests.json_payload(rendered)
+        document = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         editor_interpreter = u.type_adapter(str).validate_python(
             document["python.defaultInterpreterPath"]
         )

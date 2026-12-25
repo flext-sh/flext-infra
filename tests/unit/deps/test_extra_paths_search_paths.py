@@ -8,10 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.deps import FlextInfraExtraPathsManager
-from tests import c, tm, u
-from tests.unit.deps import TestsFlextInfraExtraPathsSupport
+from tests import FlextInfraExtraPathsManager, FlextInfraTestRunner, c, config, tm, u
+from tests.unit.deps.extra_paths_support import TestsFlextInfraExtraPathsSupport
 
 if TYPE_CHECKING:
     from pathlib import Path

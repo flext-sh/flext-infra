@@ -9,10 +9,17 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 
-from flext_infra import FlextInfraTestRunner, m, p
-from flext_infra.deps import FlextInfraLockIntegrityVerifier
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, t, tm, u
+from tests import (
+    FlextInfraLockIntegrityVerifier,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceDetector,
+    c,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

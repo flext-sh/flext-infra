@@ -13,9 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.docs import FlextInfraDocServer
-from tests import c, m, tm, u
+from tests import FlextInfraDocServer, FlextInfraTestRunner, c, m, tm, u
 
 # Real docs-server work dominates this module; measured 2.002 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).

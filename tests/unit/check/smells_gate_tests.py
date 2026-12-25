@@ -11,10 +11,18 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import override
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.check import FlextInfraGateRegistry, FlextInfraWorkspaceChecker
-from flext_infra.gates import FlextInfraGatesSmells
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraGateRegistry,
+    FlextInfraGatesSmells,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceChecker,
+    c,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

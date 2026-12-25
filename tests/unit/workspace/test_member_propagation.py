@@ -18,9 +18,16 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner, infra
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -255,12 +262,13 @@ class TestsFlextInfraWorkspaceMemberPropagation:
             tm.ok(u.Cli.process_succeeded(help_output.outcome))
             tm.that(help_output.stdout, lacks="propagate")
             recorded = gh_log.read_text(encoding="utf-8")
-            tm.that(recorded.count("pr create"), eq=1)
+            opened = "api --method POST repos/{owner}/{repo}/pulls"
+            tm.that(recorded.count(opened), eq=1)
             tm.that(
                 recorded,
                 has=(
-                    f"pr create --base {u.Tests.integration_branch(changed)} "
-                    f"--head {c.Infra.PROPAGATION_BRANCH}"
+                    f"{opened} -f base={u.Tests.integration_branch(changed)} "
+                    f"-f head={c.Infra.PROPAGATION_BRANCH}"
                 ),
             )
 
@@ -373,5 +381,6 @@ class TestsFlextInfraWorkspaceMemberPropagation:
                 ],
             )
             recorded = gh_log.read_text(encoding="utf-8")
-            tm.that(recorded.count("pr create"), eq=2)
-            tm.that(recorded, has="pr create --base main --head")
+            opened = "api --method POST repos/{owner}/{repo}/pulls"
+            tm.that(recorded.count(opened), eq=2)
+            tm.that(recorded, has=f"{opened} -f base=main -f head=")

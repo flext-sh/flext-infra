@@ -10,8 +10,7 @@ import re
 from pathlib import Path
 from typing import Final
 
-from flext_infra import FlextInfraPromoted, FlextInfraTestRunner
-from tests import c, config, tm, u
+from tests import FlextInfraPromoted, FlextInfraTestRunner, c, config, tm, u
 
 
 class TestsFlextInfraPromotedCommandStem:

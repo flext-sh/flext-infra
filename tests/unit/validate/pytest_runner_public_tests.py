@@ -11,8 +11,7 @@ import sqlite3
 from collections.abc import MutableSequence, Sequence
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, e, m, t, tm, u
+from tests import FlextInfraTestRunner, c, config, e, m, t, tm, u
 
 
 class TestsFlextInfraPytestRunner:
@@ -577,7 +576,7 @@ class TestsFlextInfraPytestRunner:
         in-flight item completes, so a run surfaces at most one failure per
         worker and never executes the rest of the selection.
         """
-        u.Tests.PytestRunner.declare_parallel_project(cached_runner_project)
+        u.Tests.PytestRunner.declare_worker_ceiling(cached_runner_project, 2)
         cache = config.Infra.codegen.make.testmon_cache
         (
             cached_runner_project / cache.target_directory / "test_failures.py"

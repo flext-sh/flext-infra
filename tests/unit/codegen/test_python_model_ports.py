@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import p, tm, u
+from tests import FlextInfraTestRunner, p, tm, u
 
 
 class TestsFlextInfraPythonModelPorts:

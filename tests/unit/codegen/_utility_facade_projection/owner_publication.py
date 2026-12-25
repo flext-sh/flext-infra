@@ -10,9 +10,7 @@ import sys
 from pathlib import Path
 from typing import Literal
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, p, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, p, tm, u
 
 
 class UtilityFacadeOwnerPublication:
@@ -983,7 +981,9 @@ class UtilityFacadeOwnerPublication:
 
     @staticmethod
     def _write(path: Path, source: str) -> None:
-        """Create one fixture source through the canonical atomic writer."""
+        """Create or change one fixture source through the atomic writer."""
+        if path.is_file() and path.read_text(encoding=c.DEFAULT_ENCODING) == source:
+            return
         path.parent.mkdir(parents=True, exist_ok=True)
         tm.ok(u.Cli.atomic_write_text_file(path, source))
         root = next(

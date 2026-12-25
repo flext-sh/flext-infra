@@ -14,8 +14,7 @@ import shutil
 from pathlib import Path
 from typing import Annotated
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, m, t, tm, u
+from tests import FlextInfraTestRunner, c, config, m, t, tm, u
 
 
 class TestsFlextInfraMiseCredentialTools:

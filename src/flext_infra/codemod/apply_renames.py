@@ -18,6 +18,8 @@ from flext_infra.codemod._rename import (
     FlextInfraCodemodRenameSymbols,
 )
 from flext_infra.transformers import FlextInfraTransformersSemantic
+from flext_infra.validate import FlextInfraValidateFreshImport
+from flext_infra.workspace import FlextInfraRopeWorkspace
 
 
 class FlextInfraApplyRenames:
@@ -177,6 +179,9 @@ class FlextInfraApplyRenames:
     ) -> bool:
         """Whether the text is a generated projection outside the template inputs.
 
+        A generated facade is a source too: it inherits the parts of its private
+        domain, and its generator writes it again from the renamed references.
+
         Returns:
             True when the generated header marks a file no template declares.
 
@@ -184,6 +189,7 @@ class FlextInfraApplyRenames:
         return (
             text.startswith(c.Infra.AUTOGEN_MARKER)
             and path.resolve() not in exclusions[2]
+            and not path.with_name(f"_{path.stem}").is_dir()
         )
 
     @classmethod
@@ -391,6 +397,187 @@ class FlextInfraApplyRenames:
             return "rename campaign has no declared symbol or text surfaces"
         return None
 
+    @staticmethod
+    def _generated_facade(plan: p.Infra.SemanticFilePlan) -> bool:
+        """Whether the campaign renames a reference inside a generated facade.
+
+        Returns:
+            True when only the generator may publish the file's new content.
+
+        """
+        return (
+            plan.desired_content is not None
+            and plan.desired_content.startswith(
+                c.Infra.AUTOGEN_MARKER.encode(c.DEFAULT_ENCODING)
+            )
+            and plan.path.with_name(f"_{plan.path.stem}").is_dir()
+        )
+
+    @classmethod
+    def _with_facades(
+        cls,
+        authored: tuple[p.Infra.CodegenFilePlan, ...],
+        plans: Sequence[p.Infra.SemanticFilePlan],
+        roots: Sequence[Path],
+    ) -> tuple[p.Infra.CodegenFilePlan, ...]:
+        """Let the generator write the facades that inherit a renamed class.
+
+        Returns:
+            The authored plans and each renamed facade in its generated form.
+
+        """
+        composed = {
+            plan.path: plan
+            for plan in (
+                *authored,
+                *(
+                    m.Infra.CodegenFilePlan(
+                        project=plan.project,
+                        path=plan.path,
+                        before=plan.before,
+                        desired_content=plan.desired_content,
+                        desired_mode=plan.desired_mode,
+                    )
+                    for plan in plans
+                    if cls._generated_facade(plan)
+                ),
+            )
+        }
+        if len(composed) == len(authored):
+            return authored
+        for root in roots:
+            with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+                rendered = workspace.facade_projection(
+                    declared_files=tuple(
+                        plan
+                        for path, plan in composed.items()
+                        if path.is_relative_to(root)
+                    ),
+                    selection=None,
+                )
+            composed.update((plan.path, plan) for plan in rendered.files)
+        return tuple(composed.values())
+
+    @staticmethod
+    def _receivers(
+        project: p.Infra.RopeProject, changed: frozenset[Path]
+    ) -> tuple[str, ...]:
+        """Name the changed modules and every module that imports them.
+
+        Returns:
+            The importable modules a rename can break, in name order.
+
+        """
+        graph, modules = u.Infra.snapshot_import_graph(project)
+        pending = [name for path, name in modules.items() if path in changed]
+        reached: set[str] = set()
+        while pending:
+            name = pending.pop()
+            if name in reached:
+                continue
+            reached.add(name)
+            pending.extend(
+                importer for importer, imported in graph.items() if name in imported
+            )
+        return tuple(
+            sorted(name for name in reached if name.rpartition(".")[2] != "__main__")
+        )
+
+    @staticmethod
+    def _accept_receivers(
+        candidate: Path,
+        publication_root: Path,
+        projects: Sequence[Path],
+        receivers: Sequence[str],
+    ) -> p.Result[bool]:
+        """Import the receivers from the candidate tree with the live runtime.
+
+        Returns:
+            Acceptance, or the failure of the first receiver that does not import.
+
+        """
+        return u.Infra.runtime_owner_root(publication_root).flat_map(
+            lambda runtime_root: FlextInfraValidateFreshImport(
+                repository_root=candidate, runtime_root=runtime_root
+            ).accept_receivers(
+                tuple(
+                    candidate / path.relative_to(publication_root) for path in projects
+                ),
+                receivers,
+            )
+        )
+
+    @staticmethod
+    def _prove_sources_unchanged(
+        snapshot: p.Infra.WorkspaceSnapshot,
+        campaign: tuple[Path, p.Cli.AtomicFileState],
+        catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
+        changed: Sequence[Path],
+    ) -> p.Result[bool]:
+        """Prove that every input of the plan still holds its captured bytes.
+
+        Returns:
+            Success, or the first input that changed since the scan.
+
+        """
+        verified = u.Cli.atomic_verify_binary_file_states(catalogue_inputs)
+        if verified.failure:
+            return verified
+        csv_path, driver = campaign
+        current = u.Cli.atomic_read_binary_file_state(csv_path, required=True)
+        if current.failure:
+            return r[bool].from_failure(current)
+        if current.value != driver:
+            return r[bool].fail(
+                f"rename campaign driver changed during publish: {csv_path}",
+            )
+        return u.Infra.workspace_snapshot_verify(
+            snapshot, [path for path in changed if path in snapshot.sources]
+        )
+
+    @staticmethod
+    def _declared_plans(
+        changes: Sequence[p.Cli.FileChange], publication_root: Path
+    ) -> tuple[p.Infra.CodegenFilePlan, ...]:
+        """Declare the files that the candidate changes write.
+
+        Returns:
+            One plan for each change that is no deletion.
+
+        """
+        return tuple(
+            m.Infra.CodegenFilePlan(
+                project=u.Infra.project_root(change.path) or publication_root,
+                path=change.path,
+                before=change.before,
+                desired_content=change.desired_content,
+                desired_mode=change.desired_mode,
+                owner="semantic",
+            )
+            for change in changes
+            if change.desired_content is not None
+        )
+
+    @staticmethod
+    def _facade_roots(
+        roots: Sequence[Path], plans: Sequence[p.Infra.SemanticFilePlan]
+    ) -> tuple[Path, ...]:
+        """Select the projects whose facades follow the planned files.
+
+        Returns:
+            The FLEXT projects in which a plan writes a file.
+
+        """
+        return tuple(
+            root
+            for root in roots
+            if u.Infra.layout(root) is not None
+            and any(
+                plan.desired_content is not None and plan.path.is_relative_to(root)
+                for plan in plans
+            )
+        )
+
     @classmethod
     def _publish(
         cls,
@@ -404,47 +591,31 @@ class FlextInfraApplyRenames:
         """Accept the previewed campaign by a clean re-scan, then publish it.
 
         The re-scan reads the same snapshot with the candidate changes overlaid
-        on its Rope project, so acceptance materializes no second tree.
+        on its Rope project. A campaign that renames definitions is also imported
+        in a fresh process, because only the runtime proves its receivers.
 
         Returns:
             The changed paths and the residual pending-edit count.
 
         """
-        (csv_path, driver), pairs = state
+        campaign, pairs = state
         plans, pending = planned
         roots = snapshot.members
         publication_root = Path(commonpath(roots))
 
+        receivers: tuple[str, ...] = ()
+
         def verify(changes: tuple[p.Cli.FileChange, ...]) -> p.Result[bool]:
-            nonlocal pending
-            verified = u.Cli.atomic_verify_binary_file_states(catalogue_inputs)
-            if verified.failure:
-                return verified
-            current = u.Cli.atomic_read_binary_file_state(csv_path, required=True)
-            if current.failure:
-                return r[bool].from_failure(current)
-            if current.value != driver:
-                return r[bool].fail(
-                    f"rename campaign driver changed during publish: {csv_path}",
-                )
-            proved = u.Infra.workspace_snapshot_verify(
+            nonlocal pending, receivers
+            proved = cls._prove_sources_unchanged(
                 snapshot,
-                [change.path for change in changes if change.path in snapshot.sources],
+                campaign,
+                catalogue_inputs,
+                [change.path for change in changes],
             )
             if proved.failure:
                 return proved
-            declared = tuple(
-                m.Infra.CodegenFilePlan(
-                    project=u.Infra.project_root(change.path) or publication_root,
-                    path=change.path,
-                    before=change.before,
-                    desired_content=change.desired_content,
-                    desired_mode=change.desired_mode,
-                    owner="semantic",
-                )
-                for change in changes
-                if change.desired_content is not None
-            )
+            declared = cls._declared_plans(changes, publication_root)
             with u.Infra.workspace_overlay_project(
                 publication_root, roots, declared_files=declared
             ) as overlay:
@@ -458,28 +629,39 @@ class FlextInfraApplyRenames:
                         if (content := plan.desired_content) is not None
                     },
                 )
+                if params.rename_definitions:
+                    receivers = cls._receivers(
+                        overlay, frozenset(plan.path for plan in declared)
+                    )
             if pending:
                 return r[bool].fail(
                     f"CSV campaign candidate scan found {pending} pending edits",
                 )
             return r[bool].ok(value=True)
 
-        publication = FlextInfraTransformersSemantic.publish_semantic_file_plans(
-            plans,
+        projected = cls._facade_roots(roots, plans) if params.bindings else ()
+        publisher = FlextInfraTransformersSemantic
+        concrete = publisher.plan_semantic_file_plans([
+            plan for plan in plans if not cls._generated_facade(plan)
+        ])
+        if concrete.failure:
+            return r[tuple[Sequence[Path], int]].from_failure(concrete)
+        publication = publisher.publish_semantic_artifact_plans(
+            cls._with_facades(concrete.value, plans, projected),
             repository_root=publication_root,
             options=m.Infra.SemanticPublicationOptions(
+                inputs=(campaign[1], *catalogue_inputs),
                 plan_validator=verify,
-                projection_roots=tuple(
-                    path
-                    for path in roots
-                    if params.bindings
-                    and u.Infra.layout(path) is not None
-                    and any(
-                        plan.desired_content is not None
-                        and plan.path.is_relative_to(path)
-                        for plan in plans
+                validator=(
+                    (
+                        lambda candidate: cls._accept_receivers(
+                            candidate, publication_root, projected, receivers
+                        )
                     )
+                    if params.rename_definitions
+                    else None
                 ),
+                projection_roots=projected,
             ),
         )
         if publication.failure:
@@ -519,7 +701,11 @@ class FlextInfraApplyRenames:
             driver.content.decode(c.DEFAULT_ENCODING),
         )
         changed: Sequence[Path] = ()
-        with u.Infra.workspace_snapshot(Path(commonpath(roots)), roots) as snapshot:
+        root = Path(commonpath(roots))
+        with (
+            u.Infra.workspace_overlay_project(root, roots) as project,
+            u.Infra.workspace_snapshot(root, roots, source_project=project) as snapshot,
+        ):
             plans, pending, scanned = cls._plan(
                 params, pairs, (snapshot, snapshot.engine), {}
             )

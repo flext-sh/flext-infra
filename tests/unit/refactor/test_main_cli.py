@@ -12,9 +12,19 @@ from collections.abc import Sequence
 from pathlib import Path
 from types import CodeType
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner, infra
-from flext_infra.refactor import FlextInfraRefactorCensus
-from tests import c, m, p, r, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraRefactorCensus,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

@@ -8,10 +8,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.refactor import FlextInfraRefactorCensus
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraRefactorCensus,
+    FlextInfraRopeWorkspace,
+    FlextInfraTestRunner,
+    c,
+    m,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraMainGuardEntryPoints:

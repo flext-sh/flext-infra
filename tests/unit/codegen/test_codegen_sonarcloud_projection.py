@@ -9,8 +9,7 @@ from __future__ import annotations
 from difflib import unified_diff
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import FlextInfraCodegenConform, c, m, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, m, tm, u
 
 
 class TestsFlextInfraCodegenSonarcloudProjection:

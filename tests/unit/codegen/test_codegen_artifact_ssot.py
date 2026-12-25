@@ -9,9 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -31,13 +29,11 @@ class TestsFlextInfraCodegenArtifactSsot:
         return config.Infra.codegen
 
     @staticmethod
-    def _linked_catalog(
-        codegen: p.Infra.CodegenConfigSpec, *, cycle: bool
-    ) -> t.JsonDict:
-        """Link the first two production entries into a cycle or a dangling edge.
+    def _linked_catalog(codegen: p.Infra.CodegenConfigSpec, *, cycle: bool) -> bytes:
+        """Link two always available entries into a cycle or a dangling edge.
 
         Returns:
-            The production catalog payload with the two linked entries.
+            The production catalog as JSON text with the two linked entries.
 
         """
         payload = u.json_dict_adapter().validate_python(
@@ -46,7 +42,13 @@ class TestsFlextInfraCodegenArtifactSsot:
             )
         )
         entries = u.json_dict_adapter().validate_python(payload["entries"])
-        first, second = sorted(entries)[:2]
+        first, second = sorted(
+            name
+            for name, entry in codegen.templates.catalog.items()
+            if entry.ownership is not None
+            and not entry.requires_release_protocol
+            and set(entry.profiles) == set(c.Infra.MakeProfile)
+        )[:2]
         first_entry = u.json_dict_adapter().validate_python(entries[first])
         second_entry = u.json_dict_adapter().validate_python(entries[second])
         first_entry["requires_artifacts"] = [second]
@@ -56,7 +58,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         entries[first] = first_entry
         entries[second] = second_entry
         payload["entries"] = entries
-        return payload
+        return u.json_dict_adapter().dump_json(payload)
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -67,7 +69,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         with FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="outside the graph:"
         ):
-            m.Infra.TemplatesSpec.model_validate(
+            m.Infra.TemplatesSpec.model_validate_json(
                 cls._linked_catalog(codegen, cycle=False)
             )
 
@@ -77,7 +79,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         cls, codegen: p.Infra.CodegenConfigSpec
     ) -> None:
         """A cycle fails the first order or closure query that generation runs."""
-        catalog = m.Infra.TemplatesSpec.model_validate(
+        catalog = m.Infra.TemplatesSpec.model_validate_json(
             cls._linked_catalog(codegen, cycle=True)
         )
         first = min(catalog.catalog)
@@ -305,34 +307,24 @@ class TestsFlextInfraCodegenArtifactSsot:
         )
         tracked = (
             ".agents/projection.json",
-            ".agents/aihub-hooks/antigravity-preinvocation.py",
+            ".agents/runner-hooks/antigravity-preinvocation.py",
             ".agents/skills/flext-development/SKILL.md",
             ".claude/settings.json",
             ".claude/skills/flext-development/SKILL.md",
             ".codex/hooks.json",
             ".cursor/hooks.json",
             ".github/skills/flext-development/SKILL.md",
-            ".gemini/settings.json",
             ".opencode/skills/flext-development/SKILL.md",
         )
-        for relative_path in tracked:
-            tm.that(
-                u.Tests.is_tracked_under(rendered, relative_path),
-                eq=True,
-                msg=f"{profile.value}: {relative_path} must be trackable",
-            )
-        for relative_path in (".claude/settings.local.json",):
-            tm.that(
-                u.Tests.is_tracked_under(rendered, relative_path),
-                eq=False,
-                msg=f"{profile.value}: {relative_path} is machine-owned runtime state",
-            )
+        machine_owned = (
+            ".claude/settings.local.json",
+            ".gemini/settings.json",
+            ".agents/skills/flext-development/report.json",
+        )
         tm.that(
-            u.Tests.is_tracked_under(
-                rendered,
-                ".agents/skills/flext-development/report.json",
-            ),
-            eq=False,
+            sorted(u.Tests.tracked_under(rendered, (*tracked, *machine_owned))),
+            eq=sorted(tracked),
+            msg=profile.value,
         )
 
     @staticmethod
@@ -364,9 +356,9 @@ class TestsFlextInfraCodegenArtifactSsot:
         )
         tm.that(
             tuple(step.verb for step in pre_commit),
-            eq=(c.Infra.VERB_SETUP, c.Infra.VERB_CHECK),
+            eq=(c.Infra.VERB_SETUP, c.Infra.VERB_CHECK, c.Infra.VERB_TEST),
         )
-        tm.that(pre_commit[-1].phase, eq=c.Infra.CheckPhase.PRIMARY)
+        tm.that(pre_commit[1].phase, eq=c.Infra.CheckPhase.PRIMARY)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -389,7 +381,9 @@ class TestsFlextInfraCodegenArtifactSsot:
         rendered: str = tm.ok(
             FlextInfraCodegenConform.Generate.render_vscode_settings(project)
         )
-        settings = u.Cli.JSON_MAPPING_ADAPTER.validate_json(rendered)
+        settings = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         tm.that(settings["files.exclude"], eq=dict(codegen.vscode_files_exclude_map))
         tm.that(settings["search.exclude"], eq=dict(codegen.vscode_search_exclude_map))
         tm.that(

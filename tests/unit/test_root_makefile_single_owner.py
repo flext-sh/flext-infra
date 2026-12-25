@@ -14,8 +14,7 @@ from __future__ import annotations
 from importlib.resources import files
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, tm
+from tests import c, config, tm
 
 
 class TestsFlextInfraRootMakefileSingleOwner:

@@ -8,10 +8,15 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.codegen import FlextInfraStagedPackage
-from flext_infra.validate import FlextInfraValidateFreshImport
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraStagedPackage,
+    FlextInfraTestRunner,
+    FlextInfraValidateFreshImport,
+    c,
+    m,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

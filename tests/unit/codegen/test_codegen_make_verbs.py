@@ -9,8 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -89,7 +88,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         """A content-only root (package=false) builds nothing and says so.
 
         `uv build` on a package:false root cannot produce a wheel (no content
-        to ship) and fails the wheel step after wasting an sdist — the invest
+        to ship) and fails the wheel step after wasting an sdist — a consumer
         root proof (92MB sdist, wheel failure, exit 2). The generated verb
         must instead emit a typed receipt and exit zero. The `package` flag is
         the fixture input; both branches are exercised across the twins.

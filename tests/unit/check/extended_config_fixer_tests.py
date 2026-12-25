@@ -11,9 +11,15 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.deps import FlextInfraConfigFixer, FlextInfraExtraPathsManager
-from tests import c, t, tm, u
+from tests import (
+    FlextInfraConfigFixer,
+    FlextInfraExtraPathsManager,
+    FlextInfraTestRunner,
+    c,
+    t,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

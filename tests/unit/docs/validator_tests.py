@@ -8,9 +8,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.docs import FlextInfraDocGenerator, FlextInfraDocValidator
-from tests import m, tm, u
+from tests import (
+    FlextInfraDocGenerator,
+    FlextInfraDocValidator,
+    FlextInfraTestRunner,
+    m,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

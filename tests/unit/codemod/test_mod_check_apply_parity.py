@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner
-from tests import c, t, tm, u
+from tests import FlextInfraCli, FlextInfraTestRunner, c, t, tm, u
 
 
 class TestsFlextInfraModCheckApplyParity:

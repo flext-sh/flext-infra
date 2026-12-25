@@ -15,8 +15,18 @@ import time
 from io import StringIO
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, FlextInfraTestRunner, config
-from tests import FlextInfraCli, FlextInfraNativeSetup, c, m, p, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraConfig,
+    FlextInfraNativeSetup,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

@@ -10,10 +10,20 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, p, t, tm, u
-from tests.unit.codegen import TestsFlextInfraPyprojectConformSupport
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
+from tests.unit.codegen.pyproject_conform_support import (
+    TestsFlextInfraPyprojectConformSupport,
+)
 
 # Real pyproject composition and TOML formatting dominate this module; measured
 # up to 2.09 s at load5 38 against the 2 s ordinary budget (flext-0eqr6).

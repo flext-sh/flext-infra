@@ -10,9 +10,18 @@ from collections.abc import Sequence
 from json import dumps
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.release import FlextInfraReleaseRelease
-from tests import c, m, p, r, t, tm, u
+from tests import (
+    FlextInfraReleaseRelease,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -115,7 +124,12 @@ class TestsFlextInfraReleasePublish:
         inventory = m.Infra.GithubReleaseAssets.model_validate_json(
             dumps({
                 "assets": [
-                    {"name": "package.whl", "state": "uploaded", "digest": digest}
+                    {
+                        "id": 1,
+                        "name": "package.whl",
+                        "state": "uploaded",
+                        "digest": digest,
+                    }
                 ],
             })
         )
@@ -218,8 +232,7 @@ class _RecordingReleaseForge:
     @staticmethod
     def release_forge_download(
         root: Path,
-        tag: str,
-        name: str,
+        asset_id: int,
         destination: Path,
     ) -> p.Result[bool]:
         """Downloading is not exercised by an asset-free receipt.
@@ -228,7 +241,7 @@ class _RecordingReleaseForge:
             Success without writing.
 
         """
-        _ = root, tag, name, destination
+        _ = root, asset_id, destination
         return r[bool].ok(value=True)
 
     def release_forge_create_draft(
@@ -251,7 +264,7 @@ class _RecordingReleaseForge:
     @staticmethod
     def release_forge_upload(
         root: Path,
-        tag: str,
+        release_id: int,
         paths: Sequence[str],
     ) -> p.Result[bool]:
         """Accept the upload of an asset-free receipt.
@@ -260,18 +273,18 @@ class _RecordingReleaseForge:
             Success without a remote effect.
 
         """
-        _ = root, tag, paths
+        _ = root, release_id, paths
         return r[bool].ok(value=True)
 
     @staticmethod
-    def release_forge_publish(root: Path, tag: str) -> p.Result[bool]:
+    def release_forge_publish(root: Path, tag: str, release_id: int) -> p.Result[bool]:
         """Publish the draft once its identity is observed.
 
         Returns:
             Success without a remote effect.
 
         """
-        _ = root, tag
+        _ = root, tag, release_id
         return r[bool].ok(value=True)
 
 

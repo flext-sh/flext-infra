@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.gates import FlextInfraGatesRuffFormat
-from tests import c, m, tm, u
+from tests import FlextInfraGatesRuffFormat, FlextInfraTestRunner, c, m, tm, u
 
 # Real gate work under file locks dominates this module; measured up to 3.67 s
 # at load5 38 against the 2 s ordinary budget (flext-0eqr6).

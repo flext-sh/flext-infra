@@ -10,9 +10,17 @@ import shutil
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, config, infra
-from flext_infra.workspace import FlextInfraBindingService
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraBindingService,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

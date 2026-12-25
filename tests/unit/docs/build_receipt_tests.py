@@ -10,8 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from traceback import extract_tb
 
-from flext_infra import FlextInfraTestRunner
-from tests import FlextInfraCli, c, m, p, t, tm, u
+from tests import FlextInfraCli, FlextInfraTestRunner, c, m, p, t, tm, u
 
 
 class TestsFlextInfraDocsBuildReceipts:

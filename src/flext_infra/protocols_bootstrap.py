@@ -1,7 +1,8 @@
 """Normalize legacy Pydantic syntax out of protocol source modules.
 
 Source inventory and planning import only the Python standard library, so this
-module stays importable before the package exists.
+module stays importable before the package exists. The script entrypoint lives in
+``flext_infra.protocols_bootstrap_entry``.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT

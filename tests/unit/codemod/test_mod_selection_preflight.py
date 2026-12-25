@@ -8,10 +8,19 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, infra
-from flext_infra.codemod import FlextInfraModTextGateEngine
-from flext_infra.services import FlextInfraCliModProgress
-from tests import c, m, p, r, t, tm, u
+from tests import (
+    FlextInfraCliModProgress,
+    FlextInfraModTextGateEngine,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -8,9 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, infra
-from flext_infra.codegen import FlextInfraCodegenConform, FlextInfraCodegenMakeBootstrap
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraCodegenMakeBootstrap,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraCodegenCiMatrixSupport:

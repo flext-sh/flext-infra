@@ -11,9 +11,16 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
-from flext_infra import FlextInfraCli, FlextInfraTestRunner, config
-from flext_infra.deps import FlextInfraPyprojectModernizer
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraPyprojectModernizer,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

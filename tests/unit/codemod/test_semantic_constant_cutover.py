@@ -7,16 +7,21 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
-from typing import TYPE_CHECKING
+from functools import partial
+from pathlib import Path
+from textwrap import indent
 
-from flext_infra import FlextInfraTestRunner, infra
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    tm,
+    u,
+)
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 class TestsFlextInfraSemanticConstantCutover:
@@ -43,7 +48,7 @@ class TestsFlextInfraSemanticConstantCutover:
         family = u.Infra.facade_family_declared_by(c.Infra.CONSTANTS_PY)
         owner = f"{u.derive_class_stem(root.name)}{family.suffix}"
         path = package / "consumer.py"
-        shadowed = "def local(core_c):\n    return c.PRIMITIVES_TYPES\n"
+        shadowed = "def local(core_c):\n    return core_c.PRIMITIVES_TYPES\n"
         sources = {
             package / c.Infra.CONSTANTS_PY: (
                 "from flext_cli import c\n"
@@ -55,7 +60,7 @@ class TestsFlextInfraSemanticConstantCutover:
             path: (
                 f"{upstream_import}\n"
                 f"from {package.name} import c\n"
-                "upstream = c.PRIMITIVES_TYPES\n"
+                "upstream = core_c.PRIMITIVES_TYPES\n"
                 "downstream = c.PRIMITIVES_TYPES\n\n"
                 f"{shadowed}"
             ),
@@ -126,7 +131,7 @@ class TestsFlextInfraSemanticConstantCutover:
             package / "consumer.py": (
                 "from flext_upstream import c as core_c\n"
                 f"from {package.name} import c\n"
-                "value = c.PRIMITIVES_TYPES\n"
+                "value = core_c.PRIMITIVES_TYPES\n"
             ),
             upstream / c.Infra.INIT_PY: (
                 "from .left import Left as c\nfrom .right import Right as c\n"
@@ -364,25 +369,64 @@ class TestsFlextInfraSemanticConstantCutover:
             tm.ok(u.Cli.atomic_read_binary_file_state(path, required=True))
             for path in sources
         )
-        with (
-            infra.rope_workspace(root) as rope,
-            FlextInfraTestRunner.nodes.raises(
-                ValueError, match="ambiguous public owners"
-            ),
-        ):
-            u.Infra.plan_semantic_cutover(
+        with infra.rope_workspace(root) as rope:
+            plan = partial(
+                u.Infra.plan_semantic_cutover,
                 c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
                 rope_workspace=rope,
                 sources=sources,
             )
+            if case == "identity-depth":
+                with FlextInfraTestRunner.nodes.raises(
+                    ValueError, match="ambiguous public owners"
+                ):
+                    plan()
+            else:
+                tm.fail(plan(), has="ambiguous public owners")
         tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_inherited_namespace_publication_elects_the_declaring_owner(
-        tmp_path: Path,
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("namespaces", "read", "elected"),
+        [
+            ("class A(Chosen):\n pass\nclass B(A):\n pass\n", "Chosen.TOKEN", "c.A"),
+            (
+                "class A(Chosen):\n pass\nclass B(A):\n pass\n",
+                "Chosen.Kind.TOKEN",
+                "c.A",
+            ),
+            (
+                "class A(Chosen):\n pass\nclass B(A):\n TOKEN = 'b'\n",
+                "Chosen.TOKEN",
+                "c.A",
+            ),
+            ("class A(Chosen):\n TOKEN = 'a'\n", "Chosen.Kind.TOKEN", "c.A"),
+            ("class A(Chosen):\n TOKEN = 'a'\n", "Chosen.TOKEN", None),
+            ("class A(Chosen):\n TOKEN = 'a'\n", "(Chosen).TOKEN", None),
+            ("class A(Chosen):\n TOKEN = 'a'\n", "(Chosen  # note\n .TOKEN)", None),
+            ("class A(Chosen):\n pass\n", "cast('Chosen.TOKEN', 1)", "c.A"),
+            ("class A(Chosen):\n TOKEN = 'a'\n", "cast('Chosen.TOKEN', 1)", None),
+            (
+                "class A(Chosen):\n TOKEN = 'a'\nclass B(A):\n pass\n",
+                "Chosen.TOKEN",
+                None,
+            ),
+            (
+                "class A(Chosen):\n class Kind(Chosen.Kind):\n  TOKEN = 'a'\n",
+                "Chosen.Kind.TOKEN",
+                None,
+            ),
+        ],
+    )
+    def test_inherited_publication_is_elected_only_for_the_same_member(
+        tmp_path: Path, namespaces: str, read: str, elected: str | None
     ) -> None:
-        """A namespace extending another re-exposes its members; it never owns them."""
+        """The elected owner declares the consumed member, or the plan is refused.
+
+        A namespace extending another only re-exposes its members, also those of
+        a nested class. One that redefines the member would change its value.
+        """
         root, package = u.Tests.create_lazy_init_workspace(
             tmp_path, project_name="signal-hub", package_name="signal_hub"
         )
@@ -390,36 +434,36 @@ class TestsFlextInfraSemanticConstantCutover:
         family.mkdir()
         consumer = package / "consumer.py"
         sources = {
-            family / "base.py": "class Chosen:\n    TOKEN = 'domain-value'\n",
+            family / "base.py": (
+                "class Chosen:\n    TOKEN = 'domain-value'\n"
+                "    class Kind:\n        TOKEN = 'nested-value'\n"
+            ),
             package / c.Infra.INIT_PY: "from .constants import c\n__all__ = ['c']\n",
             package / c.Infra.CONSTANTS_PY: (
                 f"from {package.name}._constants.base import Chosen\n"
                 "class SignalHubConstants:\n"
-                "    class SignalHub(Chosen):\n"
-                "        pass\n"
-                "    class Tests(SignalHub):\n"
-                "        pass\n"
-                "c = SignalHubConstants\n__all__ = ['SignalHubConstants', 'c']\n"
+                + indent(namespaces, "    ")
+                + "c = SignalHubConstants\n__all__ = ['SignalHubConstants', 'c']\n"
             ),
             consumer: (
                 f"from {package.name}._constants.base import Chosen\n"
-                "value = Chosen.TOKEN\n"
+                f"from typing import cast\nvalue = {read}\n"
             ),
         }
         for path, source in sources.items():
             path.write_text(source, encoding=c.DEFAULT_ENCODING)
         with infra.rope_workspace(root) as rope:
-            edits = tm.ok(
-                u.Infra.plan_semantic_cutover(
-                    c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
-                    rope_workspace=rope,
-                    sources=sources,
-                )
+            plan = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
+                rope_workspace=rope,
+                sources=sources,
             )
-        rewritten = {edit.file_path: edit.updated_source for edit in edits}
-        tm.that(rewritten, has=consumer)
-        tm.that(rewritten[consumer], has="c.SignalHub.TOKEN")
-        tm.that(rewritten[consumer], lacks="c.Tests")
+        if elected is None:
+            tm.fail(plan, has="another declaration")
+            return
+        rewritten = {edit.file_path: edit.updated_source for edit in tm.ok(plan)}
+        expected = read.replace("Chosen", elected, 1)
+        tm.that(rewritten[consumer], has=f"value = {expected}\n")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -438,27 +482,33 @@ class TestsFlextInfraSemanticConstantCutover:
             extra_class_names=(f"{owner}Member",),
         )
         tm.ok(u.Tests.provision_python_project_environment(root))
-        source = path.read_text(encoding="utf-8").replace(
-            "from __future__ import annotations\n",
-            "",
+        # The candidate passes the real lint gate, which requires two blank lines.
+        source = (
+            path
+            .read_text(encoding="utf-8")
+            .replace("from __future__ import annotations\n", "")
+            .replace("\nclass ", "\n\nclass ")
+            .replace("\nc = ", "\n\nc = ")
         )
         path.write_text(source, encoding="utf-8")
-        with infra.rope_workspace(root) as rope:
+
+        checked_workspace = u.Tests.checked_rope_workspaces(root)
+        with checked_workspace(root, None) as rope:
             tm.ok(
                 FlextInfraCodemodSemanticApply.apply(
                     root,
                     rope,
-                    workspace_factory=infra.rope_workspace,
+                    workspace_factory=checked_workspace,
                 )
             )
         published = path.read_text(encoding="utf-8")
         tm.that(published, has=f"    class {owner}Member")
-        with infra.rope_workspace(root) as rope:
+        with checked_workspace(root, None) as rope:
             tm.ok(
                 FlextInfraCodemodSemanticApply.apply(
                     root,
                     rope,
-                    workspace_factory=infra.rope_workspace,
+                    workspace_factory=checked_workspace,
                 )
             )
         tm.that(path.read_text(encoding="utf-8"), eq=published)

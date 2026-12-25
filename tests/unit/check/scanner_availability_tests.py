@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from flext_infra.check import FlextInfraGateRegistry
-from tests import c, m, tm, u
+from tests import FlextInfraGateRegistry, FlextInfraTestRunner, c, m, tm, u
 
 
 class TestsFlextInfraScannerAvailability:

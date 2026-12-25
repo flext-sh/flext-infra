@@ -9,9 +9,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner, config
-from flext_infra.check import FlextInfraWorkspaceChecker
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, FlextInfraWorkspaceChecker, c, config, m, tm, u
 
 # Real check-pipeline work dominates this module; measured up to 7.54 s at
 # load5 38 against the 2 s ordinary budget (flext-0eqr6).
@@ -78,6 +76,37 @@ class TestsFlextInfraCheckReportProgress:
             tm.not_none(persisted.properties).model_dump(mode="json"),
             eq=summary.model_dump(mode="json"),
         )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize("modified", [False, True])
+    def test_report_records_the_tree_state_it_checked(
+        tmp_path: Path,
+        *,
+        modified: bool,
+    ) -> None:
+        """A reader learns whether the gates judged the commit or pending work."""
+        project = u.Tests.mk_project(
+            tmp_path,
+            "accounting",
+            pyproject='[project]\nname = "accounting"\nversion = "0.1.0"\n',
+            with_src=True,
+        )
+        source = project / c.Infra.DEFAULT_SRC_DIR / "consumer.py"
+        source.write_text("VALUE = 1\n", encoding=c.DEFAULT_ENCODING)
+        u.Tests.commit_git_changes(project, "fixture")
+        if modified:
+            source.write_text("VALUE = 2\n", encoding=c.DEFAULT_ENCODING)
+
+        summary = tm.ok(
+            FlextInfraWorkspaceChecker(repository_root=project).run_projects_report(
+                projects=(m.Infra.CheckProjectTarget(name=project.name, path=project),),
+                gates=(c.Infra.LINT,),
+                ctx=u.Tests.gate_context(project, tmp_path / "reports"),
+            ),
+        )
+
+        identity = tm.not_none(summary.targets[0].source_identity)
+        tm.that(identity.dirty, eq=modified)
 
     @staticmethod
     def _register_members(workspace: Path, *members: Path) -> None:
