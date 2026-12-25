@@ -234,19 +234,12 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.ok(all(node.name.startswith(prefix) for node in classes))
         root_owner = next(node for node in tree.body if isinstance(node, ast.ClassDef))
+        # ``__all__`` is the module's own export surface, not a loose member.
+        tm.that(self._top_level(updated[module]), eq=("__all__", root_owner.name))
         exports = next(
-            node
-            for node in root_owner.body
-            if isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES)
-            and any(
-                isinstance(target, ast.Name) and target.id == "__all__"
-                for target in (
-                    node.targets if isinstance(node, ast.Assign) else [node.target]
-                )
-            )
+            node for node in tree.body if isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES)
         )
         tm.that(u.Infra.literal_string_sequence(exports.value), eq=(root_owner.name,))
-        tm.that(self._top_level(updated[module]), eq=(root_owner.name,))
         tm.that(updated[consumer], has="payload = 'TestBehavior.Nested'")
         tm.that(updated[consumer], lacks="import TestBehavior as Subject")
         for path, text in updated.items():
@@ -458,16 +451,9 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         updated, residue = self._plan(root, {conftest: source})
         nested = updated[conftest]
         tree = ast.parse(nested)
-        tm.that(
-            len([node for node in tree.body if isinstance(node, ast.ClassDef)]), eq=1
-        )
-        tm.that(
-            any(
-                isinstance(node, ast.FunctionDef | ast.Assign | ast.AnnAssign)
-                for node in tree.body
-            ),
-            eq=False,
-        )
+        owners = [node.name for node in tree.body if isinstance(node, ast.ClassDef)]
+        tm.that(len(owners), eq=1)
+        tm.that(self._top_level(nested), eq=(owners[0], "__all__"))
         tm.that(nested, has="@staticmethod\n    @pytest.fixture")
         tm.that(nested, has="'scoped_resource': scoped_resource.__func__")
         tm.that(nested, has="'pytest_runtest_call': pytest_runtest_call.__func__")
@@ -524,15 +510,15 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         nested = updated[module]
         tree = ast.parse(nested)
         tm.that(ast.get_docstring(tree), eq="Free test module with native lifecycle.")
+        owners = [node.name for node in tree.body if isinstance(node, ast.ClassDef)]
+        tm.that(len(owners), eq=1)
+        tm.that(self._top_level(nested), eq=(owners[0], "__all__"))
         tm.that(
             all(
-                isinstance(node, c.Infra.AST_IMPORT_OR_CLASS_TYPES)
+                isinstance(node, (*c.Infra.AST_IMPORT_OR_CLASS_TYPES, ast.AnnAssign))
                 for node in tree.body[1:]
             ),
             eq=True,
-        )
-        tm.that(
-            len([node for node in tree.body if isinstance(node, ast.ClassDef)]), eq=1
         )
         tm.ok(u.Cli.atomic_write_text_file(module, nested))
         tm.that(
@@ -576,6 +562,9 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         before = u.Tests.run_lazy_init_probe(probe, python_paths=(), cwd=root)
         updated, residue = self._plan(root, {module: source})
         tm.that(updated[module], lacks="FlextTestsConftestPlugin")
+        # A test module publishes at module level, exactly like ``src``.
+        tm.that(self._top_level(updated[module])[-1], eq="__all__")
+        tm.that(updated[module], lacks="    __all__")
         tm.that(updated[module], has="@pytest.fixture\n    def local(self)")
         tm.ok(u.Cli.atomic_write_text_file(module, updated[module]))
         tm.that(
@@ -829,18 +818,18 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        ("binding", "argument"),
+        ("binding", "argument", "accepted"),
         [
-            ("from flext_cli import cli", "Command.main()"),
-            ("import sys as cli", "Command.main()"),
-            ("from flext_cli import cli", "cli.main()"),
-            ("from flext_cli import cli", "Command.main(), 0"),
+            ("from flext_cli import cli", "Command.main()", True),
+            ("import sys as cli", "Command.main()", False),
+            ("from flext_cli import cli", "cli.main()", False),
+            ("from flext_cli import cli", "Command.main(), 0", False),
         ],
     )
-    def test_guard_refuses_an_imported_exit_wrapper(
-        tmp_path: Path, binding: str, argument: str
+    def test_guard_propagates_only_a_local_entry_through_the_cli_facade(
+        tmp_path: Path, binding: str, argument: str, *, accepted: bool
     ) -> None:
-        """Only ``SystemExit`` or a local entry runs the module, never a wrapper."""
+        """The CLI facade's exit runs a local entry; no other wrapper does."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         module = package / "command.py"
         source = (
@@ -859,7 +848,10 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 rope_workspace=rope,
                 sources={module: source},
             )
-        tm.fail(planned, has="unsupported module statements: If")
+        if accepted:
+            tm.that(tm.ok(planned), eq=())
+        else:
+            tm.fail(planned, has="unsupported module statements: If")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -963,6 +955,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         for path, source in updated.items():
             tm.ok(u.Cli.atomic_write_text_file(path, source))
         after = u.Tests.run_lazy_init_probe(probe, python_paths=(), cwd=root)
+        tm.that(before, eq=["5"])
         tm.that(after, eq=before)
         tm.that(residue, eq={})
 
@@ -994,6 +987,9 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         sources[source_root / "left" / "__init__.py"] = (
             "from .exports import Left, operation, PublicToken\n"
             "__all__ = ['Left', 'operation', 'PublicToken']\n"
+        )
+        sources[source_root / "right" / "__init__.py"] = (
+            "from .shared import Right\n__all__ = ['Right']\n"
         )
         selected = "compute" if wildcard else "thing.compute"
         importing = (

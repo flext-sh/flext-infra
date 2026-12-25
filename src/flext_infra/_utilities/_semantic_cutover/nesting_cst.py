@@ -122,6 +122,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         bindings: tuple[
             Mapping[str, Mapping[str, str]],
             Mapping[str, p.Infra.RopeResource],
+            frozenset[str],
         ],
         selection: tuple[Mapping[str, str], bool],
         sources: Mapping[Path, str],
@@ -572,16 +573,11 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         facts: Sequence[p.Infra.LogicalStatement],
         owner_name: str,
         definitions: Mapping[str, str],
-        *,
-        is_pytest: bool = False,
     ) -> Sequence[p.Infra.SourceRewrite]:
         """Rewrite the actual top-level export statements after nesting the owner.
 
         Returns:
             Exact native source edits preserving existing export statement order.
-            A pytest module never keeps a loose module-level ``__all__``: the
-            canonical registration owner publishes the exports from its own
-            body, so the loose statements are only removed here.
 
         """
         exports = [
@@ -591,8 +587,6 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             and FlextInfraUtilitiesRopeStructure.target_name(item) == "__all__"
         ]
         if not exports:
-            if is_pytest:
-                return ()
             return (
                 m.Infra.SourceRewrite(
                     start=len(source),
@@ -602,15 +596,6 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             )
         edits: list[p.Infra.SourceRewrite] = []
         for item in exports:
-            if is_pytest:
-                edits.append(
-                    m.Infra.SourceRewrite(
-                        start=item.start_offset,
-                        end=min(item.end_offset + 1, len(source)),
-                        text="",
-                    )
-                )
-                continue
             parts = FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_segments(
                 item.text, 0, len(item.text), "="
             )
@@ -625,6 +610,91 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
                 )
             )
         return edits
+
+    @classmethod
+    def _classvar_import(
+        cls,
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopePyModule,
+        source: str,
+    ) -> tuple[str, str]:
+        """Import ``ClassVar`` on a line of its own, leaving every other line as is.
+
+        Rope elects the spelling. Its own import writer drops the comments of a
+        statement it extends and miscounts lines after a form feed.
+
+        Returns:
+            The source that imports the binding, and the binding's expression.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        binding = runtime.import_binding(project, module, "typing", "ClassVar")[1]
+        name, statement, origin = (
+            ("typing", "import typing\n", None)
+            if "." in binding
+            else (binding, "from typing import ClassVar\n", ("typing", 0))
+        )
+        facts = tuple(
+            item
+            for item in FlextInfraUtilitiesRopeStructure.logical_statements(source)
+            if item.indent == 0
+        )
+        layouts = module.get_source_binding_index().import_layouts(
+            scope=module.get_scope()
+        )
+        first_class = next(
+            (
+                item.start_offset
+                for item in facts
+                if item.category == c.Infra.StatementCategory.CLASS_DEF
+            ),
+            len(source),
+        )
+        # An owner reads the binding while its class body runs, so only an
+        # unconditional import above every class already serves it.
+        if any(
+            layout.region[0] < first_class
+            and origin
+            == (
+                (layout.module_name, layout.level)
+                if layout.module_region is not None
+                else None
+            )
+            and any(
+                (alias, asname) == (name, None) for alias, asname, _ in layout.aliases
+            )
+            for layout in layouts
+        ):
+            return source, binding
+        position = cls._import_position(module, facts, layouts)
+        return source[:position] + statement + source[position:], binding
+
+    @staticmethod
+    def _import_position(
+        module: p.Infra.RopePyModule,
+        facts: Sequence[p.Infra.LogicalStatement],
+        layouts: Sequence[p.Infra.RopeSourceImportLayout],
+    ) -> int:
+        """Place a new import after the docstring and ``__future__`` imports.
+
+        Returns:
+            The offset of the line the import statement starts.
+
+        """
+        future = frozenset(
+            module.lines.get_line_number(layout.region[0])
+            for layout in layouts
+            if (layout.module_name, layout.level) == ("__future__", 0)
+        )
+        position = 0
+        for index, item in enumerate(facts):
+            if (index == 0 and module.get_doc() is not None) or item.line in future:
+                position = module.lines.get_line_end(item.end_line) + 1
+                continue
+            if not position:
+                position = module.lines.get_line_start(item.line)
+            break
+        return position
 
     @classmethod
     def _nest_definitions(
@@ -661,11 +731,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             for selected in selection[0]
             for item in cls._nesting_statement_parts(selected)
         ):
-            source, classvar_name = (
-                FlextInfraUtilitiesRopeRuntimeModules.import_binding(
-                    project, module, "typing", "ClassVar"
-                )
-            )
+            source, classvar_name = cls._classvar_import(project, module, source)
             module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
                 project, source, resource=resource
             )
@@ -711,11 +777,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             (owner_name, nested, indentation),
             edits,
         )
-        edits.extend(
-            cls._nesting_export_edits(
-                source, facts, owner_name, definitions, is_pytest=is_pytest
-            )
-        )
+        edits.extend(cls._nesting_export_edits(source, facts, owner_name, definitions))
         nested_source = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource, source, edits
         ).new_contents
@@ -769,27 +831,11 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             for node in owner.body
         ):
             return source
-        # A renamed suite reaches this owner without the nesting rewrite, so the
-        # loose module ``__all__`` is retired here for every pytest module.
-        loose_exports = cls._nesting_export_edits(
-            source,
-            FlextInfraUtilitiesRopeStructure.logical_statements(source),
-            owner_name,
-            {},
-            is_pytest=True,
-        )
-        if loose_exports:
-            source = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
-                native[1], source, loose_exports
-            ).new_contents
         bindings, metadata, registrations = cls._test_publication_members(
             owner, tree, native, (original_bindings, composition)
         )
-        bindings["__all__"] = repr([owner_name])
         if not registrations:
-            return cls._publish_owner_exports(
-                native, source, owner, bindings["__all__"]
-            )
+            return source
         return cls._render_test_publication(
             native, source, owner_name, (bindings, metadata, composition)
         )
@@ -901,46 +947,6 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             )
             raise ValueError(msg)
         return selected
-
-    @staticmethod
-    def _publish_owner_exports(
-        native: tuple[p.Infra.RopeProject, p.Infra.RopeResource],
-        source: str,
-        owner: ast.ClassDef,
-        exports: str,
-    ) -> str:
-        project, resource = native
-        if any(
-            isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES)
-            and any(
-                isinstance(target, ast.Name) and target.id == "__all__"
-                for target in (
-                    node.targets if isinstance(node, ast.Assign) else [node.target]
-                )
-            )
-            for node in owner.body
-        ):
-            return source
-        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
-            project, source, resource=resource
-        )
-        scope = next(
-            scope
-            for scope in module.get_scope().get_scopes()
-            if scope.pyobject.get_name() == owner.name
-        )
-        insertion = min(module.lines.get_line_end(scope.get_end()) + 1, len(source))
-        return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
-            resource,
-            source,
-            (
-                m.Infra.SourceRewrite(
-                    start=insertion,
-                    end=insertion,
-                    text=f"\n    __all__: list[str] = {exports}\n",
-                ),
-            ),
-        ).new_contents
 
     @staticmethod
     def _render_test_publication(
