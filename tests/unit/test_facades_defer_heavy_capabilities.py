@@ -102,6 +102,24 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
         )
         tm.that(self._run(script), eq="[]\n")
 
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "opened",
+        [
+            "from flext_infra import u",
+            "from flext_infra import s",
+            "from flext_infra import infra",
+            "import flext_infra.cli",
+        ],
+    )
+    def test_a_production_entry_loads_no_test_runner(self, opened: str) -> None:
+        """Utilities, service base, API and command router leave pytest closed."""
+        script = (
+            "import sys\n"
+            f"{opened}\n"
+            "print(sorted({'pytest', '_pytest'} & sys.modules.keys()))\n"
+        )
+        tm.that(self._run(script), eq="[]\n")
+
     def test_utilities_facade_loads_no_testmon(self) -> None:
         """Composing u leaves Testmon to the recorder operation that reads it."""
         script = (
@@ -114,11 +132,10 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
 
     def test_installed_pytest_plugin_keeps_utilities_facade_unloaded(self) -> None:
         """Loading the native plugin registration leaves the facade untouched."""
-        name = u.Infra.pytest_plugin_name(u.Infra.pytest_addoption.__module__)
         script = (
             "import sys\n"
             "from importlib.metadata import entry_points\n"
-            f"plugin, = entry_points(name={name!r},"
+            f"plugin, = entry_points(name={c.Infra.PYTEST_COLLECTION_PLUGIN!r},"
             f" group={c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP!r})\n"
             "plugin.load()\n"
             "print('flext_infra.utilities' in sys.modules)\n"

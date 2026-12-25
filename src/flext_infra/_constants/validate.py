@@ -384,14 +384,9 @@ class FlextInfraConstantsSharedInfra:
     # Refusals that only warn until the codemod converts the library chain
     # (operator, 2026-12-25). Each one fails again once its row is deleted.
     FRESH_IMPORT_PENDING_LIBRARIES: ClassVar[Mapping[str, frozenset[str]]] = (
-        MappingProxyType({
-            "u": FRESH_IMPORT_PYDANTIC | FRESH_IMPORT_PYTEST,
-            "s": FRESH_IMPORT_PYTEST,
-        })
+        MappingProxyType({"u": FRESH_IMPORT_PYDANTIC})
     )
     "Libraries a letter still loads."
-    FRESH_IMPORT_PENDING_ENTRY_LIBRARIES: ClassVar[frozenset[str]] = FRESH_IMPORT_PYTEST
-    "Libraries an entry point still loads."
     FRESH_IMPORT_PENDING_FACADES: ClassVar[frozenset[str]] = frozenset({"d"})
     "Letters whose facade module still names the class of a part."
     FRESH_IMPORT_ENTRY_HOSTS: ClassVar[Mapping[str, str]] = MappingProxyType({

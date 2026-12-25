@@ -13,7 +13,7 @@ from pathlib import Path
 from time import monotonic
 from typing import TYPE_CHECKING, ClassVar, override
 
-from flext_infra import FlextInfraTestRunner, c, m, p, r, s, t, u
+from flext_infra import c, m, p, r, s, t, u
 from flext_infra._conform import FlextInfraConformWiring
 from flext_infra._preview import FlextInfraPreviewWiring
 from flext_infra.check import FlextInfraWorkspaceChecker
@@ -692,7 +692,7 @@ class FlextInfra(
                 continue
             executed = True
             if outcome:
-                if outcome != FlextInfraTestRunner.nodes.ExitCode.TESTS_FAILED:
+                if outcome != c.Infra.PytestExitCode.TESTS_FAILED:
                     return r[int].ok(outcome)
                 if not status:
                     status = outcome
