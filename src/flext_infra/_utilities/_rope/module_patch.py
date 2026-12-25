@@ -14,7 +14,7 @@ from pathlib import Path
 
 from rope.base import simplify
 
-from flext_infra import c, m, p, r
+from flext_infra import c, m, p, r, t
 from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntime,
@@ -619,13 +619,14 @@ class FlextInfraUtilitiesRopeModulePatch:
         module: p.Infra.RopeSourceModule,
         source: str,
         *,
-        route: Callable[[str, str], tuple[str, str] | None],
+        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
     ) -> tuple[str, tuple[tuple[int, str], ...]]:
         """Bind every published name through the lazy package that publishes it.
 
         ADR-028 Decision 10 forbids a name reached through a package or module
         object (``pkg.Name``) and a name imported from a module path. ``route``
-        elects the package and name for one ``(owner, name)`` read.
+        elects the package and name for one ``(owner, name)`` and the member
+        paths read from it.
 
         Returns:
             The candidate text and the line and reason of each read that no
@@ -652,7 +653,7 @@ class FlextInfraUtilitiesRopeModulePatch:
     def _published_name_edits(
         cls,
         module: p.Infra.RopeSourceModule,
-        route: Callable[[str, str], tuple[str, str] | None],
+        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
     ) -> tuple[tuple[p.Infra.SourceRewrite, ...], tuple[tuple[int, str], ...]]:
         """Plan the first import whose names a lazy package publishes.
 
@@ -694,7 +695,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         module: p.Infra.RopeSourceModule,
         entry: p.Infra.RopeSourceImportLayout,
         selected: tuple[str, str | None, tuple[int, int]],
-        route: Callable[[str, str], tuple[str, str] | None],
+        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
     ) -> tuple[
         tuple[p.Infra.SourceRewrite, ...],
         tuple[str, ...],
@@ -713,8 +714,24 @@ class FlextInfraUtilitiesRopeModulePatch:
         local = alias or imported
         home = module.get_source_binding_index().context_at(entry.region[0]).environment
         binding = home.lookup(local)
-        named = route(entry.module_name, imported) if entry.module_name else None
+        named = (
+            route(entry.module_name, imported, frozenset())
+            if entry.module_name
+            else None
+        )
         owner = ".".join(filter(None, (entry.module_name, imported)))
+        if (
+            binding is not None
+            and entry.module_name
+            and named is not None
+            and named != (entry.module_name, imported)
+        ):
+            # Another class may serve this one: what the module reads decides.
+            paths = frozenset(
+                cls._member_path(source, end)
+                for _, end in cls._bound_reads(module, local, binding)
+            )
+            named = route(entry.module_name, imported, paths)
         if binding is None or named == (entry.module_name, imported):
             return (), (), (), True
         if named is not None and not named[1]:
@@ -722,7 +739,7 @@ class FlextInfraUtilitiesRopeModulePatch:
             return (), (), ((line, cls._missing_route(named[0], owner)),), True
         members, dot = c.Infra.IDENTIFIER_PATTERN, c.Infra.MEMBER_DOT_PATTERN
         if named is None and not any(
-            route(owner, member.group())
+            route(owner, member.group(), frozenset())
             for found in re.finditer(rf"\b{re.escape(local)}{dot.pattern}", source)
             if (member := members.match(source, found.end()))
         ):
@@ -737,6 +754,22 @@ class FlextInfraUtilitiesRopeModulePatch:
             (home, binding),
             route,
         )
+
+    @staticmethod
+    def _member_path(source: str, end: int) -> t.StrTuple:
+        """Read the dotted members that follow one read.
+
+        Returns:
+            The member names in order, empty for a read of the name itself.
+
+        """
+        path: list[str] = []
+        while (dot := c.Infra.MEMBER_DOT_PATTERN.match(source, end)) and (
+            member := c.Infra.IDENTIFIER_PATTERN.match(source, dot.end())
+        ):
+            path.append(member.group())
+            end = member.end()
+        return tuple(path)
 
     @staticmethod
     def _bound_reads(
@@ -792,7 +825,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         reads: tuple[tuple[int, int], ...],
         origin: tuple[str, tuple[str, str] | None],
         lexical: tuple[p.Infra.RopeScope, p.Infra.RopePyName],
-        route: Callable[[str, str], tuple[str, str] | None],
+        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
     ) -> tuple[
         tuple[p.Infra.SourceRewrite, ...],
         tuple[str, ...],
@@ -822,7 +855,10 @@ class FlextInfraUtilitiesRopeModulePatch:
                 if member is None:
                     retained = True
                     continue
-                target, end = route(owner, member.group()), member.end()
+                end = member.end()
+                target = route(
+                    owner, member.group(), frozenset({cls._member_path(source, end)})
+                )
             member_path = "".join(source[name_end:end].split())
             if target is None:
                 retained = True
@@ -867,7 +903,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         offset: int,
         target: tuple[str, str],
         lexical: tuple[p.Infra.RopeScope, p.Infra.RopePyName],
-        route: Callable[[str, str], tuple[str, str] | None],
+        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
     ) -> bool:
         """Report whether the published name is free, or already bound to it.
 
@@ -883,8 +919,14 @@ class FlextInfraUtilitiesRopeModulePatch:
             or bound is binding
             or (
                 isinstance(bound, p.Infra.RopeImportedName)
-                and route(bound.imported_module.module_name or "", bound.imported_name)
-                == target
+                and target
+                in {
+                    held := (
+                        bound.imported_module.module_name or "",
+                        bound.imported_name,
+                    ),
+                    route(*held, frozenset()),
+                }
             )
         )
 
