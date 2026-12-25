@@ -633,7 +633,10 @@ class FlextInfraUtilitiesImportLawPlacement(
         A class's type-parameter bounds and defaults are read by the generic
         machinery that builds it. Not covered: an instance handed on as a
         value (``register(Box())``) does not keep the import, so a reader that
-        evaluates that method's annotations fails at runtime.
+        evaluates that method's annotations fails at runtime. Nor is a read
+        through a facade (``TypeAdapter(u.Infra.run)``): the reader imports
+        ``u``, not ``run``, and the index does not link the two, with the same
+        effect.
 
         Returns:
             Whether an annotation naming ``bound`` can be evaluated at runtime.
