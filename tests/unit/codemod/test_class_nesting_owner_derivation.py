@@ -198,7 +198,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.ok(u.Cli.ensure_dir(directory))
         tm.ok(u.Cli.atomic_write_text_file(directory / "__init__.py", ""))
         module = directory / "test_semantic.py"
-        consumer = root / "consumer.py"
+        consumer = directory / "consumer.py"
         source = (
             "from typing import TYPE_CHECKING\n"
             "if TYPE_CHECKING:\n    from pathlib import Path\n\n"
@@ -253,7 +253,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
             tm.ok(u.Cli.atomic_write_text_file(path, text))
         tm.that(
             u.Tests.run_lazy_init_probe(
-                "from consumer import Consumer\n"
+                "from tests.consumer import Consumer\n"
                 "from typing import get_type_hints\n"
                 "hints = get_type_hints(Consumer.echo)\n"
                 "assert hints['value'] is hints['return']\n"
@@ -466,17 +466,17 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         updated, residue = self._plan(root, {module: source})
         nested = updated[module]
         tree = ast.parse(nested)
+        tm.that(ast.get_docstring(tree), eq="Free test module with native lifecycle.")
         tm.that(
             all(
                 isinstance(node, c.Infra.AST_IMPORT_OR_CLASS_TYPES)
-                for node in tree.body
+                for node in tree.body[1:]
             ),
             eq=True,
         )
         tm.that(
             len([node for node in tree.body if isinstance(node, ast.ClassDef)]), eq=1
         )
-        tm.that(nested, has="del pytestmark")
         tm.ok(u.Cli.atomic_write_text_file(module, nested))
         tm.that(
             u.Tests.run_lazy_init_probe(probe, python_paths=(), cwd=root), eq=before
@@ -699,18 +699,18 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        ("binding", "argument", "accepted"),
+        ("binding", "argument"),
         [
-            ("from flext_cli import cli", "Command.main()", True),
-            ("import sys as cli", "Command.main()", False),
-            ("from flext_cli import cli", "cli.main()", False),
-            ("from flext_cli import cli", "Command.main(), 0", False),
+            ("from flext_cli import cli", "Command.main()"),
+            ("import sys as cli", "Command.main()"),
+            ("from flext_cli import cli", "cli.main()"),
+            ("from flext_cli import cli", "Command.main(), 0"),
         ],
     )
-    def test_guard_propagates_only_a_local_entry_through_the_cli_facade(
-        tmp_path: Path, binding: str, argument: str, *, accepted: bool
+    def test_guard_refuses_an_imported_exit_wrapper(
+        tmp_path: Path, binding: str, argument: str
     ) -> None:
-        """An imported exit wrapper keeps its provider and its local entry point."""
+        """Only ``SystemExit`` or a local entry runs the module, never a wrapper."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         module = package / "command.py"
         source = (
@@ -729,10 +729,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 rope_workspace=rope,
                 sources={module: source},
             )
-        if accepted:
-            tm.that(tm.ok(planned), eq=())
-        else:
-            tm.fail(planned, has="unsupported module statements: If")
+        tm.fail(planned, has="unsupported module statements: If")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

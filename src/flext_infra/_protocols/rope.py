@@ -285,6 +285,10 @@ class FlextInfraProtocolsRope:
             """Advance the same session's source candidate without physical writes."""
             ...
 
+        def release_candidate(self) -> None:
+            """Restore the physical sources a bound candidate was hiding."""
+            ...
+
         def resource(
             self,
             file_path: Path,
