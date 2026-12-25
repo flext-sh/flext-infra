@@ -15,7 +15,6 @@ from pathlib import Path
 from rope.base import simplify
 
 from flext_infra import c, m, p, r
-from flext_infra._models import FlextInfraModelsTransformers
 from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntime,
@@ -142,11 +141,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource,
             source,
-            (
-                FlextInfraModelsTransformers.SourceRewrite(
-                    start=start, end=end, text=rendered
-                ),
-            ),
+            (m.Infra.SourceRewrite(start=start, end=end, text=rendered),),
         ).new_contents
 
     @staticmethod
@@ -601,7 +596,7 @@ class FlextInfraUtilitiesRopeModulePatch:
                         resource,
                         current,
                         (
-                            FlextInfraModelsTransformers.SourceRewrite(
+                            m.Infra.SourceRewrite(
                                 start=fragment.start, end=fragment.end, text=original
                             ),
                         ),
@@ -689,9 +684,7 @@ class FlextInfraUtilitiesRopeModulePatch:
                     *((f"{origin}import {kept}",) if kept else ()),
                     *clauses,
                 ))
-                statement = FlextInfraModelsTransformers.SourceRewrite(
-                    start=start, end=end, text=text
-                )
+                statement = m.Infra.SourceRewrite(start=start, end=end, text=text)
                 return (*edits, statement), ()
         return (), tuple(violations)
 
@@ -842,9 +835,7 @@ class FlextInfraUtilitiesRopeModulePatch:
             elif cls._reads_published_name(module, start, target, lexical, route):
                 clauses[target] = None
                 edits.append(
-                    FlextInfraModelsTransformers.SourceRewrite(
-                        start=start, end=end, text=target[1]
-                    )
+                    m.Infra.SourceRewrite(start=start, end=end, text=target[1])
                 )
             else:
                 line = source.count("\n", 0, start) + 1

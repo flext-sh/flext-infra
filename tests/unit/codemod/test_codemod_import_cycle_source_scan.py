@@ -10,8 +10,6 @@ import errno
 import os
 from pathlib import Path
 
-import pytest
-
 from tests import (
     FlextInfraCodemodSemanticApply,
     FlextInfraTestRunner,
@@ -422,7 +420,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
             tm.ok(result.failure)
             exception = result.exception
             if not isinstance(exception, PermissionError):
-                pytest.fail(
+                FlextInfraTestRunner.nodes.fail(
                     "Source enumeration must retain its original PermissionError"
                 )
             tm.that(exception.filename, eq=discovery_error.value.filename)
