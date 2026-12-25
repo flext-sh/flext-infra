@@ -15,7 +15,6 @@ from tests import (
     FlextInfraTestRunner,
     c,
     infra,
-    m,
     t,
     tm,
     u,
@@ -27,6 +26,7 @@ class TestsFlextInfraCodemodBatchApplyValidation:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("entry", "broken"),
         [("census", True), ("pipeline", False), ("noop", False)],
@@ -44,6 +44,7 @@ class TestsFlextInfraCodemodBatchApplyValidation:
         notice = u.Infra.copyright_notice(root)
         family = u.Infra.facade_family_declared_by(c.Infra.CONSTANTS_PY)
         owner = f"{u.derive_class_stem(root.name)}{family.suffix}"
+        reader = f"{u.derive_class_stem(root.name)}Consumer"
         parts = package / "_constants"
         tm.ok(u.Cli.ensure_dir(parts))
         consumer = package / "consumer.py"
@@ -70,24 +71,21 @@ class TestsFlextInfraCodemodBatchApplyValidation:
                 f"c = {owner}\n"
                 f'__all__ = ["{owner}", "c"]\n'
             ),
-            package / c.Infra.INIT_PY: (
-                f'"""Candidate public facade.\n\n{notice}\n"""\n\n'
-                "from __future__ import annotations\n\n"
-                "from .constants import c\n\n"
-                '__all__ = ["c"]\n'
-            ),
             consumer: (
                 (
                     f'"""Real joint cutover consumer.\n\n{notice}\n"""\n\n'
                     "from __future__ import annotations\n\n"
-                    "from flext_core import t\n"
+                    "from flext_core import u\n"
                     f"from {package.name} import c\n\n"
                     f"from {package.name}._constants.base import "
-                    f"{owner}Base as upstream_c\n"
-                    "value = t.scalar_mapping_adapter().validate_python("
+                    f"{owner}Base as upstream_c\n\n\n"
+                    f"class {reader}:\n"
+                    '    """Read the joint constant."""\n\n'
+                    "    value = u.scalar_mapping_adapter().validate_python("
                     "{'name': 'value'})\n"
-                    "constant = c.JOINT_VALUE\n"
-                    "local = c.JOINT_VALUE\n"
+                    "    constant = c.JOINT_VALUE\n"
+                    "    local = c.JOINT_VALUE\n\n\n"
+                    f'__all__ = ["{reader}"]\n'
                 )
                 + ("broken: str = 1\n" if broken else "")
             ),
@@ -101,15 +99,19 @@ class TestsFlextInfraCodemodBatchApplyValidation:
                 ),
             )
             tm.ok(u.Cli.atomic_write_text_file(path, sources[path]))
+        tm.that(u.Tests.run_lazy_init(root), eq=0)
+        for path in sources:
+            sources[path] = path.read_text(encoding=c.DEFAULT_ENCODING)
+        capsys.readouterr()
         command = (
             sys.executable,
             "-I",
             "-c",
             (
                 "import sys; sys.path.insert(0, sys.argv[1]); "
-                f"from {package.name}.consumer import value, constant, local; "
-                "assert value == {'name': 'value'}; "
-                "assert constant == local"
+                f"from {package.name}.consumer import {reader} as reader; "
+                "assert reader.value == {'name': 'value'}; "
+                "assert reader.constant == reader.local"
             ),
             str(package.parent),
         )
@@ -120,7 +122,6 @@ class TestsFlextInfraCodemodBatchApplyValidation:
                     "mod",
                     "--repository-root",
                     str(root),
-                    "--apply",
                 ]),
                 eq=0,
             )
@@ -137,16 +138,24 @@ class TestsFlextInfraCodemodBatchApplyValidation:
             else:
                 tm.ok(result)
         console = capsys.readouterr().out
-        for gate in (c.Infra.LINT, c.Infra.PYREFLY, c.Infra.FRESH_IMPORT):
-            verdict = "FAIL" if broken and gate == c.Infra.PYREFLY else "OK"
+        # The census route prints its gate verdicts; a refused gate stops the later
+        # ones. The whole pipeline reports its own fixed point instead.
+        verdicts = {
+            "census": (("OK", c.Infra.LINT), ("FAIL", c.Infra.PYREFLY)),
+            "noop": (
+                ("OK", c.Infra.LINT),
+                ("OK", c.Infra.PYREFLY),
+                ("OK", c.Infra.FRESH_IMPORT),
+            ),
+        }
+        for verdict, gate in verdicts.get(entry, ()):
             tm.that(console, has=f"[{verdict}] {gate}")
         if broken:
             tm.that(console, has="bad-assignment")
             for path, source in sources.items():
                 tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
         else:
-            output = tm.ok(u.Cli.run(command, m.Cli.RunRequest(check=False)))
-            tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
+            tm.ok(u.Cli.run(command))
         if entry == "noop":
             published = consumer.read_text(encoding=c.DEFAULT_ENCODING)
             with infra.rope_workspace(root) as rope:
