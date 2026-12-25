@@ -10,16 +10,15 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import shutil
+from importlib.util import find_spec
+from pathlib import Path
 
 import flext_infra
 from flext_infra.validate import FlextInfraValidateFreshImport
 from tests import c, m, p, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 class TestsFlextInfraFreshImport:
@@ -42,8 +41,9 @@ class TestsFlextInfraFreshImport:
     ) -> None:
         """The declared target interpreter runs the probes, not the tool's.
 
-        The tool's environment imports flext_core; the declared target's fresh
-        stdlib environment does not, so the probe must fail there.
+        The tool's environment imports every distribution the probe needs; the
+        declared target's fresh stdlib environment has none of them, so the
+        probe must fail there on the first one its prelude imports.
         """
         # The target is a real checkout: its own Git root owns the runtime.
         u.Tests.initialize_git_repo(tmp_path)
@@ -54,7 +54,7 @@ class TestsFlextInfraFreshImport:
         )
         report = tm.ok(validator.build_report(packages=("flext_core",)))
         tm.fail(report.passed)
-        tm.that(report.violations[0], has="No module named 'flext_core'")
+        tm.that(report.violations[0], has="No module named 'pydantic'")
 
     @staticmethod
     def test_declared_target_without_interpreter_fails_loudly(
@@ -73,6 +73,14 @@ class TestsFlextInfraFreshImport:
         )
         result = validator.build_report(packages=("sys",))
         tm.fail(result, has="fresh-import target interpreter is missing")
+
+    @staticmethod
+    def test_every_published_module_of_this_checkout_imports() -> None:
+        """A real package passes the acceptance a rename campaign runs."""
+        root = Path(__file__).resolve().parents[3]
+        validator = FlextInfraValidateFreshImport(repository_root=root)
+        layouts = (tm.not_none(u.Infra.layout(root)),)
+        tm.ok(validator.import_modules(layouts, layouts))
 
     @staticmethod
     def test_empty_package_list_passes(v: FlextInfraValidateFreshImport) -> None:
@@ -175,6 +183,52 @@ class TestsFlextInfraFreshImport:
             tm.that(report.violations[0], has='"timed_out":true')
 
     @staticmethod
+    def test_a_module_that_exits_on_import_fails(
+        tmp_path: Path, suite_runtime_root: Path
+    ) -> None:
+        """A clean exit during an import is not an accepted import."""
+        u.Tests.initialize_git_repo(tmp_path)
+        package_root = tmp_path / "src" / "demo_external"
+        package_root.mkdir(parents=True)
+        package_root.joinpath("__init__.py").write_text(
+            "raise SystemExit(0)\n", encoding="utf-8"
+        )
+        validator = FlextInfraValidateFreshImport(
+            repository_root=tmp_path, runtime_root=suite_runtime_root
+        )
+        layouts = (tm.not_none(u.Infra.layout(tmp_path)),)
+        tm.fail(
+            validator.import_modules(layouts, layouts),
+            has="demo_external exits on import",
+        )
+
+    @staticmethod
+    def test_packages_sharing_a_process_keep_their_own_origin(
+        tmp_path: Path, suite_runtime_root: Path
+    ) -> None:
+        """One import cannot make another candidate resolve to a foreign copy."""
+        for name in ("first", "second"):
+            package_root = tmp_path / name / "src" / f"demo_{name}"
+            package_root.mkdir(parents=True)
+            package_root.joinpath("__init__.py").write_text("", encoding="utf-8")
+            u.Tests.initialize_git_repo(tmp_path / name)
+        layouts = tuple(
+            tm.not_none(u.Infra.layout(tmp_path / name)) for name in ("first", "second")
+        )
+        validator = FlextInfraValidateFreshImport(
+            repository_root=tmp_path / "first", runtime_root=suite_runtime_root
+        )
+        tm.ok(validator.import_modules(layouts, layouts))
+        foreign = tmp_path / "foreign" / "demo_second"
+        foreign.mkdir(parents=True)
+        foreign.joinpath("__init__.py").write_text("", encoding="utf-8")
+        layouts[0].package_dir.joinpath("__init__.py").write_text(
+            f"import sys\nsys.path.insert(0, {str(foreign.parent)!r})\n",
+            encoding="utf-8",
+        )
+        tm.fail(validator.import_modules(layouts, layouts), has="demo_second: origin")
+
+    @staticmethod
     def test_flext_core_imports_cleanly(v: FlextInfraValidateFreshImport) -> None:
         """Core's lazy initializer passes its own pre-discovery snapshot.
 
@@ -194,25 +248,27 @@ class TestsFlextInfraFreshImport:
     def test_bootstrap_does_not_hide_eager_exports(
         tmp_path: Path, suite_runtime_root: Path, case: str
     ) -> None:
-        """Only the original installer outside a declared lazy map is bootstrap."""
+        """Only the original installer outside a declared lazy map is bootstrap.
+
+        The check's own owners load Core's letters after the snapshot, so each
+        case is the installed Core with one violation added to its initializer.
+        """
         root = c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE
         helper = c.Infra.LAZY_BOOTSTRAP_HELPERS[0]
         owner = c.Infra.LAZY_BOOTSTRAP_MODULE
+        installed = tm.not_none(tm.not_none(find_spec(root)).origin)
         package = tmp_path / c.Infra.DEFAULT_SRC_DIR / root
-        package.mkdir(parents=True)
-        (package / f"{owner.rsplit('.', 1)[-1]}.py").write_text(
-            f"def {helper}(): pass\n", encoding=c.DEFAULT_ENCODING
-        )
-        declaration = {
-            "missing-map": "",
-            "mapped": f"_LAZY_IMPORTS = {{{helper!r}: {owner!r}}}\n",
-            "shadow": f"_LAZY_IMPORTS = {{}}\ndef {helper}(): pass\n",
-            "extra": "_LAZY_IMPORTS = {}\nvalue = 17\n__all__ += ('value',)\n",
+        shutil.copytree(Path(installed).parent, package)
+        violation = {
+            "missing-map": "del _LAZY_IMPORTS\n",
+            "mapped": f"_LAZY_IMPORTS[{helper!r}] = {owner!r}\n",
+            "shadow": f"def {helper}(): pass\n",
+            "extra": "value = 17\n__all__ += ('value',)\n",
         }[case]
-        (package / c.Infra.INIT_PY).write_text(
-            f"from {owner} import {helper}\n__all__ = ({helper!r},)\n{declaration}",
-            encoding=c.DEFAULT_ENCODING,
-        )
+        with (package / c.Infra.INIT_PY).open(
+            "a", encoding=c.DEFAULT_ENCODING
+        ) as initializer:
+            initializer.write(violation)
         u.Tests.initialize_git_repo(tmp_path)
         report = tm.ok(
             FlextInfraValidateFreshImport(

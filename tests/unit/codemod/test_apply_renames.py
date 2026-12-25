@@ -37,7 +37,7 @@ class TestsFlextInfraApplyRenames:
         fixture = Path(__file__).parents[2] / "fixtures" / "imported_model_reference.py"
         source = fixture.read_text(encoding=c.DEFAULT_ENCODING)
         rewritten = u.Infra.retarget_imported_names(
-            source, "flext_infra", ("models.FlextInfraModels", "m")
+            source, "flext_infra", ("FlextInfraModels", "m")
         )
         tm.that(rewritten, contains="return m.Infra.WorkspaceTestsRequest.__name__")
         tm.that(rewritten, contains="return ImportedModels")
@@ -45,7 +45,7 @@ class TestsFlextInfraApplyRenames:
         tm.that(rewritten, lacks="from flext_infra.models import")
         tm.that(
             u.Infra.retarget_imported_names(
-                rewritten, "flext_infra", ("models.FlextInfraModels", "m")
+                rewritten, "flext_infra", ("FlextInfraModels", "m")
             ),
             eq=rewritten,
         )
@@ -61,7 +61,7 @@ class TestsFlextInfraApplyRenames:
             u.Infra.retarget_imported_names(
                 fixture.read_text(encoding=c.DEFAULT_ENCODING),
                 "flext_infra",
-                ("models.FlextInfraModels", "m"),
+                ("FlextInfraModels", "m"),
             )
 
     @flext_infra.FlextInfraTestRunner.nodes.fixture
@@ -255,7 +255,7 @@ class TestsFlextInfraApplyRenames:
             "    return value\n"
             'Payload = Literal["FlextProvider"]\n'
             'Tagged = Annotated[Imported, "FlextProvider"]\n'
-            'PROSE = "FlextProvider"\n',
+            'PROSE = ("FlextProvider", "owner")\n',
             encoding=c.DEFAULT_ENCODING,
         )
         (second / "transitive.py").write_text(
@@ -340,7 +340,10 @@ class TestsFlextInfraApplyRenames:
                                         " native receivers together"
                                     ),
                                 ),
-                            )
+                            ),
+                            consumer_roots=(
+                                tuple(projects[1:]) if authority == "external" else ()
+                            ),
                         ),
                     )
                 )
@@ -370,6 +373,56 @@ class TestsFlextInfraApplyRenames:
         if operation == "class":
             again = tm.ok(FlextInfraApplyRenames.run(request))
             tm.that(again.files_changed, eq=0)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_class_rename_classifies_each_string_by_position(
+        mod_workspace: Path,
+    ) -> None:
+        """Types, documentation and exports follow the class; payloads do not."""
+        source = (
+            "from typing import cast\n"
+            "class @:\n"
+            '    """The @ contract."""\n'
+            "    Part = int\n"
+            "LIMIT = 1\n"
+            '"""Attribute documentation about @."""\n'
+            '__all__ = ["@"]\n'
+            '_LAZY_IMPORTS: dict[str, str] = {"@": ".definer"}\n'
+            'def read(value: "@ | None") -> "@.Part":\n'
+            '    return cast("@.Part", value)\n'
+            'FIELDS = dict(rows=list["@.Part"], index=dict[str, "@"])\n'
+            # Python does not end a line at these two characters.
+            'BREAKS = "\x85\u2028"; ROW = {1: "LegacyType"}\n'
+            'TABLE: tuple[tuple[str, int], ...] = (("LegacyType", 1),)\n'
+            'KEPT = LIMIT == "LegacyType" or ValueError("LegacyType", ["LegacyType"])\n'
+            'TEXT = f"LegacyType {@.__name__}"  # @\n'
+        )
+        definer = mod_workspace / "definer.py"
+        definer.write_text(
+            source.replace("@", "LegacyType"), encoding=c.DEFAULT_ENCODING
+        )
+        driver = mod_workspace / "renames.csv"
+        driver.write_text(
+            "old,new\nLegacyType,ModernType\n", encoding=c.DEFAULT_ENCODING
+        )
+        tm.ok(
+            FlextInfraApplyRenames.run(
+                m.Infra.ApplyRenamesInput(
+                    csv=str(driver),
+                    roots=(str(mod_workspace),),
+                    bindings={"": ("definer",)},
+                    rename_definitions=True,
+                    apply=True,
+                )
+            )
+        )
+        renamed = definer.read_text(encoding=c.DEFAULT_ENCODING)
+        expected = source.replace("@", "ModernType")
+        # Publication formats the file: compare syntax, then names in comments too.
+        tm.that(ast.unparse(ast.parse(renamed)), eq=ast.unparse(ast.parse(expected)))
+        tm.that(renamed.count("ModernType"), eq=expected.count("ModernType"))
+        tm.ok(u.Cli.run((sys.executable, str(definer))))
 
     @staticmethod
     def _verify_renamed_consumers(
@@ -409,7 +462,7 @@ class TestsFlextInfraApplyRenames:
             "assert Transitive.value() == 17 and FlextProvider.value() == 23\n"
             "assert get_args(Payload) == ('FlextProvider',)\n"
             "assert get_args(Tagged)[1:] == ('FlextProvider',)\n"
-            "assert PROSE == 'FlextProvider'\n"
+            "assert PROSE == ('FlextProvider', 'owner')\n"
         )
         imported = tm.ok(
             u.Cli.run(
@@ -943,36 +996,36 @@ class TestsFlextInfraApplyRenames:
         self,
         mod_workspace: Path,
     ) -> None:
-        """A drifted driver refuses exposure without restoring over live gains."""
+        """A driver drifting between acceptance and the lock refuses every effect."""
         target = self._seed(mod_workspace)
         original = target.read_bytes()
-        script = (
-            "import sys\nfrom pathlib import Path\n"
-            "from flext_infra import m\n"
-            "from flext_infra.codemod import FlextInfraApplyRenames\n"
-            "root = Path(sys.argv[1])\nchanged = False\n"
-            "def interfere(event, args):\n"
-            "    global changed\n"
-            "    if event == 'os.rename' and Path(str(args[1])).name == 'guide.md'"
-            " and not changed:\n"
-            "        changed = True\n"
-            "        (root / 'renames.csv')"
-            ".write_text('old,new\\ncampaign_token,concurrent_name\\n')\n"
-            "sys.addaudithook(interfere)\n"
-            "result = FlextInfraApplyRenames.run(m.Infra.ApplyRenamesInput(\n"
-            "    csv=str(root / 'renames.csv'), roots=(str(root),), apply=True,"
-            " text_globs=('**/*.md',)))\n"
-            "assert changed\nassert result.failure\n"
-            "msg = result.error\n"
-            "assert 'rename campaign driver changed during publish' in msg, msg\n"
+        driver = mod_workspace / "renames.csv"
+        lock = str(tm.ok(u.Infra.mutation_lock_path(mod_workspace)))
+        armed = True
+
+        def drift() -> None:
+            """Rewrite the driver once, when the publication opens its lock."""
+            nonlocal armed
+            armed = False
+            driver.write_text("old,new\ncampaign_token,concurrent_name\n")
+
+        sys.addaudithook(
+            lambda event, arguments: (
+                drift()
+                if armed and event == "open" and str(arguments[0]) == lock
+                else None
+            )
         )
-        tm.ok(
-            u.Cli.run(
-                (sys.executable, "-c", script, str(mod_workspace)), m.Cli.RunRequest()
-            ).map(lambda _: True)
-        )
+        try:
+            result = FlextInfraApplyRenames.run(
+                self._request(mod_workspace, apply=True)
+            )
+            tm.fail(armed)
+        finally:
+            armed = False
+        tm.fail(result, has="rename campaign driver changed during publish")
         tm.that(target.read_bytes(), eq=original)
-        tm.that((mod_workspace / "renames.csv").read_text(), has="concurrent_name")
+        tm.that(driver.read_text(), has="concurrent_name")
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

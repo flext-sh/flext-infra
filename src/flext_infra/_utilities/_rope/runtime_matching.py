@@ -285,13 +285,14 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
 
     @classmethod
     def lexical_occurrence_finder(
-        cls, project: p.Infra.RopeProject, name: str
+        cls, project: p.Infra.RopeProject, name: str, *, docs: bool = False
     ) -> p.Infra.RopeOccurrenceFinder:
         """Find native lexical occurrences without last-binding inference.
 
         Args:
             project: The Rope project in which to search for occurrences.
             name: The name of the variable or function to find occurrences for.
+            docs: Whether strings and comments hold occurrences too.
 
         Returns:
             The native finder for occurrences of the specified name.
@@ -301,7 +302,7 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
 
         """
         finder = cls.runtime_callable("rope.refactor.occurrences", "Finder")(
-            project, name
+            project, name, docs=docs
         )
         if not isinstance(finder, p.Infra.RopeOccurrenceFinder):
             message = "Rope lexical finder does not satisfy its native contract"

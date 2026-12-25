@@ -341,7 +341,7 @@ class FlextInfraStagedPackage:
         if modes.failure:
             return result_type.from_failure(modes)
         if options.workspaces:
-            return cls._composed_scope_plan(updates, options, modes.value)
+            return cls._composed_scope_plan(workspace, updates, options, modes.value)
         if scoped:
             workspace = workspace.resolve()
         else:
@@ -488,6 +488,7 @@ class FlextInfraStagedPackage:
     @classmethod
     def _composed_scope_plan(
         cls,
+        workspace: Path,
         updates: Mapping[Path, str | None],
         options: p.Infra.StageSourceOptions,
         modes: Mapping[Path, int],
@@ -495,6 +496,7 @@ class FlextInfraStagedPackage:
         """Compose one joint plan from explicit non-overlapping scope roots.
 
         Args:
+            workspace: The declared root the composed candidate always contains.
             updates: Desired content by live path; None retires an artifact.
             options: Scopes and declared file effects.
             modes: Validated file-effect modes.
@@ -565,7 +567,14 @@ class FlextInfraStagedPackage:
                     )
         return result_type.ok(
             m.Infra.StageSourcePlan.model_validate({
-                "workspace": (Path(commonpath(plan.workspace for plan in plans))),
+                "workspace": (
+                    Path(
+                        commonpath((
+                            workspace.resolve(),
+                            *(plan.workspace for plan in plans),
+                        ))
+                    )
+                ),
                 "workspaces": (scopes),
                 "roots": (
                     tuple(dict.fromkeys(root for plan in plans for root in plan.roots))
