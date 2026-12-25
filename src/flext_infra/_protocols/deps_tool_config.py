@@ -45,13 +45,6 @@ class FlextInfraProtocolsDepsToolConfig:
             ...
 
     @runtime_checkable
-    class PytestWorkerCeiling(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        workers: int | None
-        cpu_fraction: str | None
-
-    @runtime_checkable
     class PytestFixtureConfig(
         FlextInfraProtocolsMiseToolchainBase.SchemaRecord, Protocol
     ):
@@ -118,22 +111,6 @@ class FlextInfraProtocolsDepsToolConfig:
         parallel_distribution: Literal["load", "loadscope"]
         loadscope_reorder: bool
         parallel_schedule_chunk: int
-
-        @property
-        def parallel_worker_overrides(
-            self,
-        ) -> Mapping[str, FlextInfraProtocolsDepsToolConfig.PytestWorkerCeiling]:
-            """Structural member projected from the owning model.
-
-            Per declared-project worker ceilings (``[project].name`` → absolute
-            ``workers`` or CPU ``cpu_fraction``) resolved by the runner over the
-            fleet-wide ``parallel-workers`` default: a consumer whose measured suite
-            cannot fit the single-worker process boundary declares its ceiling here,
-            inside the fleet cycle. The legacy bare-integer form still reads as an
-            absolute ``workers`` ceiling.
-            """
-            ...
-
         profile_sort: Literal[
             "calls",
             "cumulative",

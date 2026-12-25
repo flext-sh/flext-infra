@@ -10,8 +10,6 @@ from pathlib import Path
 
 from tests import (
     FlextInfraApplyRenames,
-    FlextInfraCodegenLazyInit,
-    FlextInfraCodemodLoopPhaseDomainModules,
     FlextInfraCodemodLoopPhaseFacadeComponents,
     FlextInfraRopeWorkspace,
     FlextInfraTestRunner,
@@ -22,6 +20,7 @@ from tests import (
     tm,
     u,
 )
+from tests.unit.codemod import TestsFlextInfraDomainModulesSupport
 
 
 class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):

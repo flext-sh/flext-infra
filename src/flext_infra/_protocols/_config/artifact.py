@@ -294,6 +294,36 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
     @runtime_checkable
+    class FreshImportBudgetExceptionSpec(
+        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
+    ):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def surface(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model.
+
+            Import surface as the gate names it: package, package:letter or entry
+            module.
+            """
+            ...
+
+        @property
+        def library(self) -> t.NonEmptyStr:
+            """FLEXT library whose modules exceed the budget."""
+            ...
+
+        @property
+        def max_modules(self) -> int:
+            """Budget of that library on that surface alone."""
+            ...
+
+        @property
+        def authorization(self) -> t.NonEmptyStr:
+            """Operator decision that allows it: date and quoted words."""
+            ...
+
+    @runtime_checkable
     class CodegenModesSpec(FlextInfraProtocolsConfigContract.ConfigContract, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -418,7 +448,20 @@ class FlextInfraProtocolsConfigArtifact:
 
         @property
         def fresh_import_max_modules(self) -> int:
-            """Module budget of one package import, facade letter or entry point."""
+            """Structural member projected from the owning model.
+
+            Modules one package import, facade letter or entry point may load from
+            each FLEXT library.
+            """
+            ...
+
+        @property
+        def fresh_import_budget_exceptions(
+            self,
+        ) -> tuple[
+            FlextInfraProtocolsConfigArtifact.FreshImportBudgetExceptionSpec, ...
+        ]:
+            """Import surfaces the operator allowed above the budget."""
             ...
 
         @property

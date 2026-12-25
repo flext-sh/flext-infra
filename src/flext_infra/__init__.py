@@ -14,6 +14,7 @@ from flext_core.lazy import install_lazy_exports
 if TYPE_CHECKING:
     from flext_cli import d, e, h, r, x
 
+    from flext_infra.__main__ import FlextInfraMain
     from flext_infra._config import FlextInfraConfig, config
     from flext_infra._settings import FlextInfraSettings, settings
     from flext_infra.api import FlextInfra, infra
@@ -62,6 +63,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraFlextInfraPreview": ".preview",
     "FlextInfraFlextInfraPytest": ".pytest",
     "FlextInfraGitService": ".git",
+    "FlextInfraMain": ".__main__",
     "FlextInfraModels": ".models",
     "FlextInfraProjectSelectionServiceBase": ".base_selection",
     "FlextInfraPromoted": ".promoted",
@@ -110,6 +112,7 @@ __all__ = (
     "FlextInfraFlextInfraPreview",
     "FlextInfraFlextInfraPytest",
     "FlextInfraGitService",
+    "FlextInfraMain",
     "FlextInfraModels",
     "FlextInfraProjectSelectionServiceBase",
     "FlextInfraPromoted",

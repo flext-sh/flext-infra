@@ -48,19 +48,18 @@ class FlextInfraConstantsCodegenLazy:
     "Closed set of retired root registry module and package names."
     LAZY_BOOTSTRAP_HELPERS: ClassVar[tuple[str, ...]] = ("install_lazy_exports",)
     "The one SDK helper bound and published by the bootstrap root."
-    LAZY_NAMESPACE_HELPERS: ClassVar[tuple[str, str]] = (
-        "FlextLazyNamespaceMeta",
-        "lazy_namespace",
-    )
-    "The SDK metaclass of a lazy facade and the helper that lists its parts."
     LAZY_REMOVED_NAMES: ClassVar[frozenset[str]] = frozenset({
+        "FlextLazyDecoder",
         "FlextLazyInstance",
         "FlextLazyMember",
+        "FlextLazyNamespace",
+        "FlextLazyNamespaceMeta",
         "build_lazy_import_map",
         "defer_lazy_bases",
         "defer_lazy_instances",
         "deferred_instances",
         "deferred_members",
+        "lazy_namespace",
         "merge_lazy_imports",
         "public_exports",
         "resolve_lazy_members",

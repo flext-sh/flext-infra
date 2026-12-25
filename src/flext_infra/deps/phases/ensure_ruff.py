@@ -12,7 +12,6 @@ from pathlib import Path
 from flext_infra import c, m, p, t, u
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.deps import FlextInfraExtraPathsManager
-from flext_infra.deps.phases import FlextInfraToolTablesPhase
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
@@ -217,7 +216,7 @@ class FlextInfraEnsureRuffConfigPhase:
                 self._phase(
                     path=path,
                     facts=m.Infra.RuffProjectFacts(
-                        first_party=FlextInfraToolTablesPhase.first_party_namespaces(
+                        first_party=u.Infra.first_party_namespaces(
                             path=path.parent,
                         ),
                         analysis_exclusions=analysis_exclusions,

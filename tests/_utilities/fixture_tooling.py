@@ -81,42 +81,24 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 "termination_grace_seconds": policy.termination_grace_seconds,
             })
 
-        @staticmethod
-        def declared_project_runner(
-            project_root: Path,
-            name: str,
-        ) -> FlextInfraPytestRunner:
-            """Declare the fixture identity before constructing its runner.
-
-            Returns:
-                The runner consuming the declared project identity.
-
-            """
-            pyproject = project_root / c.PYPROJECT_FILENAME
-            document = tm.ok(u.Cli.toml_read_document(pyproject))
-            project = tm.not_none(u.Cli.toml_table_child(document, "project"))
-            project["name"] = name
-            tm.ok(u.Cli.atomic_write_text_file(pyproject, u.Cli.toml_dumps(document)))
-            return TestsFlextInfraUtilitiesToolingFixture.PytestRunner.runner_for(
-                project_root,
-            )
-
         @classmethod
-        def declare_parallel_project(cls, project_root: Path) -> None:
-            """Select the fixture identity from the configured worker policy."""
-            policy = config.Infra.tooling.tools.pytest
-            parallel_project = next(
-                name
-                for name, ceiling in policy.parallel_worker_overrides.items()
-                if (isinstance(ceiling, int) and ceiling > 1)
-                or (
-                    not isinstance(ceiling, int)
-                    and ceiling.workers is not None
-                    and ceiling.workers > 1
+        def declare_worker_ceiling(cls, project_root: Path, workers: int) -> None:
+            """Declare the project's worker ceiling in its own tooling overlay.
+
+            The overlay is the single way any project changes the fleet
+            ``parallel-workers`` default.
+            """
+            overlay = project_root / "config" / "tooling.yaml"
+            overlay.parent.mkdir(parents=True, exist_ok=True)
+            tm.ok(
+                u.Cli.atomic_write_text_file(
+                    overlay,
+                    "Infra:\n  tooling:\n    tools:\n      pytest:\n"
+                    f"        parallel-workers: {workers}\n",
                 )
             )
-            runner = cls.declared_project_runner(project_root, parallel_project)
-            tm.that(runner.parallel_worker_budget(policy) > 1, truth=True)
+            policy = cls.runner_for(project_root).pytest_policy()
+            tm.that(policy.parallel_workers, eq=workers)
 
         @staticmethod
         def profile_parent(

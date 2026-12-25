@@ -8,11 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, e, tm, u
-from tests.unit.codemod.domain_modules_support import (
-    TestsFlextInfraDomainModulesSupport,
-)
+from tests import FlextInfraTestRunner, c, e, tm, u
+from tests.unit.codemod import TestsFlextInfraDomainModulesSupport
 
 
 class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
@@ -33,7 +30,7 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
             for path in root.rglob("*")
             if path.is_file() and ".git" not in path.parts
         }
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             (e.OperationError, ValueError), match=reason
         ) as refused:
             cls._planned(root)
@@ -49,8 +46,8 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("classes", "method", "reason"),
         [
             (
@@ -119,7 +116,7 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
         tm.that(cls._stopped(root, reason), lacks="Traceback")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_part_that_reads_its_facade_is_refused(cls, tmp_path: Path) -> None:
         """Composing the part would close an import cycle, so nothing moves."""
         root, family = cls._family(
@@ -141,8 +138,8 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
         cls._stopped(root, r"runtime import cycle; nothing published")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("body", "line"),
         [
             (
@@ -210,7 +207,7 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
         cls._stopped(root, rf"consumer\.py:{line}\b")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_an_authored_initializer_follows_the_move_as_a_consumer(
         cls, tmp_path: Path
     ) -> None:
@@ -236,7 +233,7 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
         tm.that(u.Tests.run_lazy_init_probe(probe, python_paths=paths), eq=before)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_an_import_of_the_module_itself_still_follows_the_move(
         cls, tmp_path: Path
     ) -> None:
@@ -262,8 +259,8 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
         tm.that(u.Tests.run_lazy_init_probe(probe, python_paths=paths), eq=before)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("place", "text", "reason"),
         [
             (
@@ -304,7 +301,7 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
         tm.fail(cls._planned(root), has=reason)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_moved_class_keeps_its_name_in_every_text(cls, tmp_path: Path) -> None:
         """Every text names the class through the package that publishes it now."""
         root, package = cls._project(tmp_path)
@@ -352,8 +349,8 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
         tm.that(cls._plan(root), eq=())
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("names", "stated"),
         [(f"({READER}, {READER}Tables)", READER), ("docx_reader", "docx_reader")],
         ids=["two-new-places", "renamed-module"],

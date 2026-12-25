@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import operator
+import re
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from functools import cache
 from importlib.util import find_spec
@@ -104,23 +105,55 @@ class FlextInfraUtilitiesCodegenNamespace:
         return r[Path].ok(owners[0]) if owners else None
 
     @staticmethod
-    def isort_member_key(name: str) -> tuple[int, str]:
-        """Order an imported member name like Ruff isort (``order-by-type``).
+    def isort_name_key(name: str) -> tuple[str, str]:
+        """Order one module or member name like Ruff isort (natural order).
 
-        Constants (all upper case) precede CamelCase classes, which precede
-        lower-case names; within a type group names compare case-insensitively
-        (``TEST_FACADE_BASES`` < ``TESTS_ROOT``). Every generated import block
-        sorts by this one key, so the `make check` generation and fix passes agree.
+        Names compare without case first and exactly on a tie. A run of digits
+        compares by its value (``mod2`` < ``mod10``); a run with a leading zero
+        precedes every other run and compares digit by digit.
 
         Returns:
-            The type group and the case-folded name.
+            The caseless name and the exact name, each with every digit run
+            encoded so that plain string comparison gives the natural order.
 
         """
-        if name.isupper():
-            return 0, name.casefold()
-        if name[:1].isupper():
-            return 1, name.casefold()
-        return 2, name.casefold()
+
+        def natural(text: str) -> str:
+            """Encode each digit run by its magnitude, then by its digits.
+
+            Returns:
+                The text whose plain comparison is the natural comparison.
+
+            """
+            return re.sub(
+                r"[0-9]+",
+                lambda run: (
+                    f"0{chr(0 if run[0].startswith('0') else len(run[0]))}{run[0]}\0"
+                ),
+                text,
+            )
+
+        return natural(name.lower()), natural(name)
+
+    @staticmethod
+    def isort_member_key(name: str) -> tuple[int, tuple[str, str]]:
+        """Order an imported member name like Ruff isort (``order-by-type``).
+
+        Constants (all upper case, longer than one letter) precede CamelCase
+        classes, which precede lower-case names; within a type group names
+        compare by ``isort_name_key`` (``TEST_FACADE_BASES`` < ``TESTS_ROOT``).
+        Every generated import block sorts by this one key, so the
+        `make check` generation and fix passes agree.
+
+        Returns:
+            The type group and the natural-order name key.
+
+        """
+        if len(name) > 1 and name.isupper():
+            group = 0
+        else:
+            group = 1 if name[:1].isupper() else 2
+        return group, FlextInfraUtilitiesCodegenNamespace.isort_name_key(name)
 
     @staticmethod
     @cache

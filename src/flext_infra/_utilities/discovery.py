@@ -349,5 +349,145 @@ class FlextInfraUtilitiesDiscovery(
             ]
         return r[Sequence[Path]].ok(all_files)
 
+    @classmethod
+    def discover_first_party_namespaces(
+        cls,
+        project_dir: Path,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> Sequence[str]:
+        """Discover live regular, namespace, and stub packages under ``src/``.
+
+        Returns:
+            The resulting ``Sequence[str]``.
+
+        """
+        return [
+            name
+            for name in cls.discover_python_dirs(
+                project_dir / c.Infra.DEFAULT_SRC_DIR,
+                workspace_excluded_top_dirs=frozenset(),
+                source_project=source_project,
+            )
+            if name.isidentifier()
+        ]
+
+    @classmethod
+    def deptry_first_party_namespaces(
+        cls,
+        *,
+        path: Path,
+        planned_sources: Sequence[Path] = (),
+        repository_namespace_packages: Sequence[str] = (),
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> Sequence[str]:
+        """Derive only packages owned by this target's production tree.
+
+        Peer distributions remain dependencies even when their source checkouts
+        share a superproject or their packages are installed in the same runtime.
+
+        Returns:
+            Target-local live and planned production namespaces.
+
+        """
+        src_dir = path / c.Infra.DEFAULT_SRC_DIR
+        planned_parts = (
+            source.relative_to(src_dir).parts
+            for source in planned_sources
+            if source.is_relative_to(src_dir)
+        )
+        planned_packages = {
+            parts[0]
+            for parts in planned_parts
+            if len(parts) > 1 and parts[0].isidentifier()
+        }
+        return sorted({
+            *cls.discover_first_party_namespaces(path, source_project=source_project),
+            *planned_packages,
+            *repository_namespace_packages,
+        })
+
+    @classmethod
+    def first_party_namespaces(
+        cls,
+        *,
+        path: Path,
+        planned_sources: Sequence[Path] = (),
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> Sequence[str]:
+        """Compose the import-order family of one project's own namespaces.
+
+        The one owner of the first-party set: the projection of Ruff's
+        ``known-first-party`` and every import sorter of this package read it, so
+        no two of them can rank the same import differently.
+
+        Auxiliary packages belong to the candidate before publication, so Ruff
+        must not wait for their physical initializers to identify local imports.
+
+        Returns:
+            The sorted namespaces in the declared import-order family.
+
+        """
+        return sorted({
+            *cls.deptry_first_party_namespaces(
+                path=path,
+                planned_sources=planned_sources,
+                source_project=source_project,
+            ),
+            *cls._workspace_project_namespaces(path, source_project=source_project),
+            *cls.declared_namespace_roots(
+                path,
+                (
+                    namespace
+                    for namespace in cls.discover_python_dirs(
+                        path,
+                        workspace_excluded_top_dirs=frozenset(),
+                        source_project=source_project,
+                    )
+                    if namespace != c.Infra.DEFAULT_SRC_DIR and namespace.isidentifier()
+                ),
+                source_project=source_project,
+            ).unwrap(),
+        })
+
+    @classmethod
+    def _workspace_project_namespaces(
+        cls,
+        project_dir: Path,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> Sequence[str]:
+        """Name the package of every project the root's ``.gitmodules`` governs.
+
+        Topology law: only a repository that declares ``.gitmodules`` composes
+        child projects; a standalone checkout has none to discover. A malformed
+        declaration raises, because Ruff settings without a child package would
+        drift from the workspace with no signal.
+
+        Returns:
+            The import package of each governed child project.
+
+        """
+        manifest = project_dir / c.Infra.GITMODULES
+        if not (
+            manifest.is_file()
+            if source_project is None
+            else source_project.source_query(manifest, "isfile")
+        ):
+            return ()
+        root = project_dir.resolve()
+        packages = (
+            cls.project_package_name(project, source_project=source_project)
+            for project in cls.discover_project_roots(
+                project_dir, source_project=source_project
+            )
+            if project != root
+        )
+        return sorted({
+            namespace
+            for package in packages
+            if (namespace := package.replace("-", "_")).isidentifier()
+        })
+
 
 __all__: list[str] = ["FlextInfraUtilitiesDiscovery"]
