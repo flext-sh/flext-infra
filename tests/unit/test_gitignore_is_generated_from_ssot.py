@@ -126,9 +126,9 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
     def test_gitignore_renders_no_beads_or_gas_city_lines() -> None:
         """flext-infra renders no Beads or Gas City ignore line.
 
-        Operator order 2026-12-17: ai-hub owns those lines and writes them to
-        ``.git/info/exclude`` per environment (ai-hub#2734). Authored skills
-        stay trackable.
+        Operator order 2026-12-17: the environment that enables Beads owns those
+        lines and writes them to ``.git/info/exclude``. Authored skills stay
+        trackable.
         """
         workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
         for profile in (

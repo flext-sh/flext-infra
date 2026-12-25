@@ -27,8 +27,8 @@
 ## Problem
 
 Facades and `__init__` files are generated, but nothing refuses a consumer that
-re-implements a concept an upstream layer owns: ai-hub redeclares `XDG_*` environment
-names, a placeholder engine, XDG fallbacks and `Path.home()` in `src/`. The per-member
+re-implements a concept an upstream layer owns: a consumer application redeclares
+`XDG_*` environment names, a placeholder engine, XDG fallbacks and `Path.home()` in `src/`. The per-member
 lazy engine (ADR-018, 2026-12-23) also still needs facade wiring from this generator.
 
 ## Goals
@@ -43,7 +43,8 @@ lazy engine (ADR-018, 2026-12-23) also still needs facade wiring from this gener
 
 ## Users and use cases
 
-Every fleet repository that runs `make check` (flext-*, ai-hub, agents).
+Every fleet repository that runs `make check` (flext-*, consumer applications, the
+governance catalog).
 
 ## Requirements
 
@@ -78,8 +79,8 @@ Functional:
 Non-functional:
 
 - NFR-1 Rules are data (YAML/TOML in `config/`), not code branches.
-- NFR-2 Gate runtime below 2 s on ai-hub, reusing the existing parse facts (one parse
-  per module).
+- NFR-2 Gate runtime below 2 s on a consumer application, reusing the existing parse
+  facts (one parse per module).
 - NFR-3 No suppression mechanism other than the existing authorized one.
 
 ## Proposed design
@@ -95,7 +96,7 @@ FlextConstants
  └ FlextCliConstants            (adds inner Cli)
     ├ FlextApiConstants         (adds Api)        └ FlextAuthConstants (adds Auth)
     └ FlextInfraConstants       (adds Infra)
-AiHubConstants(FlextAuthConstants, FlextInfraConstants)  (adds AiHub)   ; c = AiHubConstants
+ConsumerAConstants(FlextAuthConstants, FlextInfraConstants)  (adds ConsumerA)   ; c = ConsumerAConstants
 ```
 
 The same shape applies to `t`, `p`, `m` and `u` (ADR-028 Decision 10: bases by class
@@ -104,14 +105,14 @@ Consumer-authored code is only the part classes; the facade is generated.
 
 ## Migration
 
-The gate lands in fail mode once flext-core ships the owners; the ai-hub PRD removes the
-offenders in the same campaign. No allowlist of legacy offenders.
+The gate lands in fail mode once flext-core ships the owners; each consumer's adoption
+work removes the offenders in the same campaign. No allowlist of legacy offenders.
 
 ## Acceptance criteria
 
-- AC-1 On ai-hub `origin/dev` the gate reports `_settings.py`, `_constants/base.py`,
-  `_constants/config_env.py`, `_constants/hook_client.py`, `_utilities/config.py` and
-  `_config.py`.
+- AC-1 On consumer A `origin/dev` the gate reports every module that re-derives an
+  upstream-owned surface: its settings, constants, configuration and expansion-utility
+  modules (the file list lives with the consumer).
 - AC-2 On flext-core, flext-cli and flext-infra it reports zero.
 - AC-3 A facade missing an upstream base fails `make check` naming the missing base.
 - AC-4 Generated facades open in fewer than 100 modules (ADR-028) with the engine wired.
@@ -125,19 +126,20 @@ offenders in the same campaign. No allowlist of legacy offenders.
 ## Open questions
 
 - Is `Path.home()` legitimate in consumer code that targets the live user explicitly
-  (for example native acceptance isolation checks)? Proposed: use `settings.home`.
+  (for example isolation checks in acceptance runs)? Proposed: use `settings.home`.
 
 ## PRD set
 
-This PRD is one of four that organize the same capability by owning library, lowest
-layer first. Implementation order follows the table.
+This PRD is one of three that organize the same capability by owning library, lowest
+layer first. Implementation order follows the table; consumer adoption comes after and
+is specified in each consumer's repository (first consumer: delete re-derivations, keep
+declarations only).
 
 | Order | Repository           | PRD                                        | Scope                                                                              |
 | ----- | -------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------- |
 | 1     | flext-sh/flext-core  | `docs/prd/runtime-dirs-config-settings.md` | XDG directories, config layers, ingress `${…}` expansion, config/settings contract |
 | 2     | flext-sh/flext-cli   | `docs/prd/deferred-binding.md`             | Deferred binding of verbatim values to a chosen home; portability check            |
 | 3     | flext-sh/flext-infra | `docs/prd/hierarchy-enforcement.md`        | Generated MRO facades, lazy wiring, upstream-ownership and budget gates            |
-| 4     | datacosmos-br/ai-hub | `docs/prd/declare-only-runtime-config.md`  | First consumer: delete re-derivations, keep declarations only                      |
 
 The research evidence for the whole set is in `docs/prd/README.md` of each repository
 carrying a PRD of the set.
@@ -147,5 +149,6 @@ carrying a PRD of the set.
 - `src/flext_infra/codegen/lazy_init.py`,
   `src/flext_infra/_models/_codegen/lazy_init.py`, `src/flext_infra/constants.py`.
 - `docs/architecture/adr/README.md` (decision map).
-- flext-sh/flext ADR-010, ADR-014, ADR-018, ADR-028; agents ADR-0044.
+- flext-sh/flext ADR-010, ADR-014, ADR-018, ADR-028; the governance decision that
+  flext-infra generates consumer Makefile and Mise files.
 - Evidence: `docs/prd/README.md` §5, §9, §12.

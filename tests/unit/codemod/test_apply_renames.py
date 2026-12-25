@@ -852,7 +852,7 @@ class TestsFlextInfraApplyRenames:
         """A value assignment keeps its owner while facade aliases expose classes."""
         driver = mod_workspace / "renames.csv"
         driver.write_text(
-            "old,new\nc.AiHub.CLI_COMMAND_BD,c.AiHub.Base.CLI_COMMAND_BD\n",
+            "old,new\nc.SampleApp.CLI_COMMAND_BD,c.SampleApp.Base.CLI_COMMAND_BD\n",
             encoding="utf-8",
         )
         (mod_workspace / "definer.py").write_text(
@@ -862,17 +862,17 @@ class TestsFlextInfraApplyRenames:
             "    class Command(StrEnum):\n        BD = 'bd'\n"
             "    CLI_COMMAND_BD: Final[Command] = Command.BD\n"
             "class Public:\n"
-            "    class AiHub:\n        Base = OwnerBase\n",
+            "    class SampleApp:\n        Base = OwnerBase\n",
             encoding="utf-8",
         )
         consumer = mod_workspace / "external_consumer.py"
         consumer.write_text(
             "from definer import Public as c\n"
             "from typing import get_type_hints\n"
-            "def read() -> 'c.AiHub.Base.Command':\n"
-            "    return c.AiHub.CLI_COMMAND_BD\n"
+            "def read() -> 'c.SampleApp.Base.Command':\n"
+            "    return c.SampleApp.CLI_COMMAND_BD\n"
             "value = read()\n"
-            "print(value is c.AiHub.Base.Command.BD, "
+            "print(value is c.SampleApp.Base.Command.BD, "
             "type(value) is get_type_hints(read)['return'], str(value))\n",
             encoding="utf-8",
         )

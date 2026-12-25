@@ -82,7 +82,7 @@ class TestsFlextInfraCodegenHookConformance:
         self,
         infra_git_repo: Path,
     ) -> None:
-        """Conform owns generated files; AI Hub owns hook installation."""
+        """Conform owns generated files; the host owns hook installation."""
         root = infra_git_repo
         self._render_hooks(root)
 
@@ -292,10 +292,7 @@ class TestsFlextInfraCodegenHookConformance:
             ),
             "entry",
         )
-        tm.that(
-            entry,
-            has=f"unset $(git rev-parse --local-env-vars); {check.make_command}'",
-        )
+        u.Tests.assert_hook_reaches_make(tmp_path, entry, check.make_verb)
         # The verb reads prek's PREK_HOOK_STAGE; the hook passes no CI token.
         tm.that(entry, lacks=f"{make.ci.variable}=")
         tm.that(entry, lacks=['"$FLEXT"', ".venv/bin", "rumdl"])

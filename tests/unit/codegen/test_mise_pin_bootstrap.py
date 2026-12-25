@@ -455,7 +455,7 @@ class TestsFlextInfraMisePinBootstrap:
     ) -> None:
         """A fresh runner's setup rerun reaches provisioning, not the reader.
 
-        Premise (aihub-0p2ee, ai-hub CI run 44970827653): the acquired Mise is
+        Premise (a consumer's CI run 44970827653): the acquired Mise is
         present but the declared github:jdx/mise tool is not installed yet, and
         the _setup_provision rerun ran the native workspace reader first ("mise
         is not a mise bin", "Cannot resolve the physical workspace"). Offline

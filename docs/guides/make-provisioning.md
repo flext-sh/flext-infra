@@ -279,9 +279,10 @@ the job. The CI fixture exclusions in `tests/conftest.py` and
 `src/flext_infra/config/tooling.yaml` also apply to a manual CI run of
 `make tests-full`. Run the external installation case on a provisioned
 developer machine outside CI, in an isolated checkout with registry access.
+Local agents run these verbs through the command wrapper their environment declares.
 
 ```sh
-ai-hub run -- make tests TESTS='tests/unit/codegen/test_codegen_setup_submodules.py::TestsFlextInfraCodegenSetupSubmodules::test_setup_is_repeatable_without_gitmodules'
+make tests TESTS='tests/unit/codegen/test_codegen_setup_submodules.py::TestsFlextInfraCodegenSetupSubmodules::test_setup_is_repeatable_without_gitmodules'
 ```
 
 The `resolved_make_templates` fixture obtains its own dependency locks via

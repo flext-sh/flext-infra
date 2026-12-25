@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import atexit
+import shlex
 import shutil
 import tempfile
 import venv
@@ -352,6 +353,32 @@ class TestsFlextInfraUtilitiesGit:
         root.mkdir(parents=True)
         TestsFlextInfraUtilitiesGit.initialize_git_repo(root)
         return root
+
+    @staticmethod
+    def assert_hook_reaches_make(parent: Path, entry: str, verb: str) -> None:
+        """Run one generated hook entry inside a repository with real Git and Make.
+
+        Git exports its repository variables to hooks. The Make verb must receive
+        the checkout that invoked the hook, which workspace setup exempts from its
+        dirty-member refusal, and none of those variables.
+        """
+        repository = TestsFlextInfraUtilitiesGit.git_repository(parent, verb)
+        (repository / c.Infra.MAKEFILE_FILENAME).write_text(
+            f"{verb}:\n\t@printf '%s|%s' \"$$FLEXT_INVOKING_CHECKOUT\""
+            ' "$${GIT_DIR-cleared}"\n',
+            encoding="utf-8",
+        )
+        process = tm.ok(
+            u.Cli.run(
+                shlex.split(entry),
+                m.Cli.RunRequest(
+                    cwd=repository,
+                    env={"GIT_DIR": str(repository / ".git")},
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                ),
+            ),
+        )
+        tm.that(process.stdout.strip(), eq=f"{repository.resolve()}|cleared")
 
     @staticmethod
     def git_linked_lane(parent: Path, repository: Path, branch: str) -> Path:

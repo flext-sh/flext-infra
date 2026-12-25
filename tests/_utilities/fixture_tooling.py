@@ -778,6 +778,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         falls back to a byte copy elsewhere, so a fixture never duplicates the
         environments and Git objects it copies.
         """
+        destination.parent.mkdir(parents=True, exist_ok=True)
         tm.ok(
             u.Cli.run(
                 ("cp", "-a", "--reflink=auto", str(source), str(destination)),

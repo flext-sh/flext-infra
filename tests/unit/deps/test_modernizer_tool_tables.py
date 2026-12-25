@@ -509,7 +509,7 @@ class TestsFlextInfraDepsModernizerToolTables:
 
         The config list stays the SSOT; the projection filters on the
         workspace's declared analysis exclusions — order-independent across
-        the deps pass and the root-materializing gen pass (invest repro:
+        the deps pass and the root-materializing gen pass (consumer repro:
         scripts/ retired, dead-code scope kept scanning it — bead flext-x44z3).
         """
         project_dir = self._workspace_with_exclusion(tmp_path, "scripts")

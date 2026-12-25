@@ -156,7 +156,7 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
         self,
         tmp_path: Path,
     ) -> None:
-        """A divergent member ledger input is not read: Beads belongs to ai-hub.
+        """A divergent member ledger input is not read: Beads is external.
 
         Operator order 2026-12-17: flext-infra reads, routes and validates no
         Beads identity, so a member carrying its own ledger input self-loads

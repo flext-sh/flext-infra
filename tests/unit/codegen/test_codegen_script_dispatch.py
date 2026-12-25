@@ -205,7 +205,7 @@ class TestsFlextInfraScriptDispatchMakefile:
     def test_dispatch_routes_custom_what_before_allowlist(self, tmp_path: Path) -> None:
         """Custom ``_custom_<verb>`` handlers bypass the builtin allowlist.
 
-        ai-hub and other projects extend ``run`` / ``check`` via custom.mk. The
+        Consumer projects extend ``run`` / ``check`` via custom.mk. The
         continuous Makefile RUN_PUBLIC macro discovers those handlers and
         dispatches them instead of falling through to _builtin-<verb>.
         """

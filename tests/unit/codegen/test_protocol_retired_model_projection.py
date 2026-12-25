@@ -5,7 +5,7 @@ stay idempotent under deletions too: once a source model disappears, the same
 stage removes its projected contract from an authored protocol module and
 retires a generated protocol module whose models are all gone, so the protocol
 facade and the lazy exports drop it. Regression for flext-b4gw3.6, starting
-from the projection a previous run left behind (the dc-finan shape).
+from the projection a previous run left behind (a consumer application shape).
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT

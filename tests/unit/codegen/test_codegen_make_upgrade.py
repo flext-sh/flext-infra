@@ -363,7 +363,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
 
         ``mise prune`` decides from every configuration tracked on the host, so
         a project ``make upg`` deleted the ccs and otelcol-contrib installs that
-        running host units executed (flext-tprlj; ai-hub aihub-kdrjg.2.2). Host
+        running host units executed (flext-tprlj). Host
         tool retirement belongs to the host-runtime owner that knows its units.
         """
         _profile, project_root = generated_make_template

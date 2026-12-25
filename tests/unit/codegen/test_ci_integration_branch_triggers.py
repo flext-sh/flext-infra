@@ -234,8 +234,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         )
         # The hook passes no context token: the verb reads PREK_HOOK_STAGE.
         # MAKEFLAGS is preserved: it carries the capped -j the caller set
-        # (ai-hub wip runs the verb inside a CPU/memory-capped scope).
-        hook_prelude = "unset $(git rev-parse --local-env-vars);"
+        # (a host runner runs the verb inside a CPU/memory-capped scope).
         commit_steps = tuple(
             step for step in codegen.make.workflow if "pre_commit" in step.contexts
         )
@@ -250,6 +249,10 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
             hook.index(f"flext-pre-commit-{step.identity}") for step in commit_steps
         ]
         tm.that(positions, eq=sorted(positions))
+        hook_prelude = (
+            "unset $(git rev-parse --local-env-vars); "
+            'FLEXT_INVOKING_CHECKOUT="$invoking"'
+        )
         for step in commit_steps:
             tm.that(hook, has=f"{hook_prelude} {step.make_command}")
         tm.that(hook, lacks=['"$FLEXT"', ".venv/bin"])
