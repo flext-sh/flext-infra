@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import MutableSequence, Sequence
 
-from flext_infra import c, m, p, t
+from flext_infra import c, m, p
 from flext_infra._utilities import FlextInfraUtilitiesPythonModel
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 from flext_infra._utilities._rope._analysis import (
@@ -19,83 +19,6 @@ from flext_infra._utilities._rope._analysis import (
 
 class FlextInfraUtilitiesRopeAnalysisExports:
     """Rope export-name resolution, scopes, and documentation declarations."""
-
-    @staticmethod
-    def scope_definitions(
-        pymodule: t.Infra.RopePyModule,
-    ) -> Sequence[p.Infra.ScopeDefinition]:
-        """Return every def/class scope in a module via rope's semantic tree.
-
-        Uses ``PyModule.get_scope()`` and recursive ``PyScope.get_scopes()`` —
-        never ``get_ast``/``ast.walk``. Each entry carries the scope kind
-        (Function/Class/Comprehension), its 1-based start line, and whether it
-        is a direct child of the module (global) scope.
-
-        Returns:
-            Every def/class scope in a module via rope's semantic tree.
-
-        """
-        root_scope = pymodule.get_scope()
-        definitions: MutableSequence[p.Infra.ScopeDefinition] = []
-        FlextInfraUtilitiesRopeAnalysisExports._collect_scope_definitions(
-            scope=root_scope,
-            is_module_level=True,
-            definitions=definitions,
-        )
-        return tuple(definitions)
-
-    @staticmethod
-    def _collect_scope_definitions(
-        *,
-        scope: t.Infra.RopeScope,
-        is_module_level: bool,
-        definitions: MutableSequence[p.Infra.ScopeDefinition],
-    ) -> None:
-        """Recurse the rope scope tree, appending one entry per child scope."""
-        for child in scope.get_scopes():
-            start = child.get_start()
-            # RopeScope.get_start() is
-            # declared int in p.Infra; the old isinstance guard was dead code.
-            definitions.append(
-                m.Infra.ScopeDefinition(
-                    name=FlextInfraUtilitiesRopeAnalysisExports._scope_name(child),
-                    kind=FlextInfraUtilitiesRopeAnalysisExports._scope_kind(child),
-                    line=start if start > 0 else 1,
-                    is_module_level=is_module_level,
-                ),
-            )
-            FlextInfraUtilitiesRopeAnalysisExports._collect_scope_definitions(
-                scope=child,
-                is_module_level=False,
-                definitions=definitions,
-            )
-
-    @staticmethod
-    def _scope_kind(scope: t.Infra.RopeScope) -> c.Infra.RopeScopeKind:
-        """Map rope's ``get_kind()`` to the typed enum.
-
-        Rope documents ``None`` for comprehension scopes, which maps to
-        ``UNKNOWN``; any other undeclared kind raises its ``ValueError``.
-
-        Returns:
-            The resulting ``c.Infra.RopeScopeKind``.
-
-        """
-        raw_kind = scope.get_kind()
-        if raw_kind is None:
-            return c.Infra.RopeScopeKind.UNKNOWN
-        return c.Infra.RopeScopeKind(raw_kind)
-
-    @staticmethod
-    def _scope_name(scope: t.Infra.RopeScope) -> str:
-        """Return the def/class name backing one rope scope.
-
-        Returns:
-            The def/class name backing one rope scope.
-
-        """
-        name: str = scope.pyobject.get_name()
-        return name
 
     @staticmethod
     @FlextInfraUtilitiesRopeRuntime.semantic_matching_context()
@@ -115,9 +38,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
             c.Infra.DUNDER_ALL, class_metadata=True
         )
         model = FlextInfraUtilitiesPythonModel
-        derived = declared or model.python_model_exports_source(
-            source_module.source_code
-        )
+        derived = declared or model.python_model_exports_tree(source_module.get_ast())
         if derived or declared is not None:
             return tuple(dict.fromkeys(derived))
         if resolved_options.require_explicit_all:
@@ -251,7 +172,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
     @classmethod
     def main_guard_entry_names(
         cls,
-        module: t.Infra.RopeNativeParsedModule,
+        module: p.Infra.RopeParsedModule,
     ) -> frozenset[str]:
         """Return every name called inside an ``if __name__ == "__main__"`` guard.
 

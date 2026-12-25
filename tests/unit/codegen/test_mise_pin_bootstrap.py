@@ -12,18 +12,23 @@ from __future__ import annotations
 import os
 import shutil
 import sys
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
 
 from packaging.version import Version
 
-import flext_infra
-from flext_infra import config
-from tests import FlextInfraCodegenMiseToolchainProof, c, m, tm, u
+from tests import (
+    FlextInfraCodegenMiseToolchainProof,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraMisePinBootstrap:
@@ -58,31 +63,6 @@ class TestsFlextInfraMisePinBootstrap:
             tuple[str, ...],
             m.Field(description="Declared tool keys the lock stage owns"),
         ]
-
-    @staticmethod
-    def environment(root: Path) -> Mapping[str, str]:
-        """Confine native Mise configuration, installs, state and caches.
-
-        Returns:
-            The resulting ``Mapping[str, str]``.
-
-        """
-        return {
-            "HOME": str(root / "home"),
-            "XDG_CONFIG_HOME": str(root / "xdg-config"),
-            "XDG_DATA_HOME": str(root / "data"),
-            "XDG_STATE_HOME": str(root / "state"),
-            "XDG_CACHE_HOME": str(root / "cache"),
-            "MISE_CONFIG_DIR": str(root / "xdg-config/mise"),
-            "MISE_DATA_DIR": str(root / "data/mise"),
-            "MISE_STATE_DIR": str(root / "state/mise"),
-            "MISE_CACHE_DIR": str(root / "cache/mise"),
-            "MISE_TMP_DIR": str(root / "tmp/mise"),
-            "MISE_INSTALLS_DIR": str(root / "data/mise/installs"),
-            "MISE_DOWNLOADS_DIR": str(root / "data/mise/downloads"),
-            "MISE_PLUGINS_DIR": str(root / "data/mise/plugins"),
-            "MISE_SHIMS_DIR": str(root / "data/mise/shims"),
-        }
 
     @staticmethod
     def _project(
@@ -156,13 +136,11 @@ class TestsFlextInfraMisePinBootstrap:
         tm.ok(
             u.Cli.run(
                 ["mise", "trust", str(tmp_path / ".mise.toml")],
-                m.Cli.RunRequest(
-                    env=TestsFlextInfraMisePinBootstrap.environment(tmp_path)
-                ),
+                m.Cli.RunRequest(env=u.Tests.isolated_mise_environment(tmp_path)),
             ).map(lambda _: True),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture()
+    @FlextInfraTestRunner.nodes.fixture()
     def missing_mise_lock_project(self, tmp_path: Path, *, git_metadata: bool) -> Path:
         """Prepare the checkout and a warm acquisition binary without a lock.
 
@@ -176,18 +154,17 @@ class TestsFlextInfraMisePinBootstrap:
         shutil.copy2(tm.not_none(shutil.which("mise")), bootstrap / "mise")
         return tmp_path
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "git_metadata", [False, True]
-    )
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("git_metadata", [False, True])
     def test_setup_preserves_a_missing_self_pin(
-        self, missing_mise_lock_project: Path, *, git_metadata: bool
+        missing_mise_lock_project: Path, *, git_metadata: bool
     ) -> None:
         """Frozen setup cannot resolve a missing lock or start its lifecycle."""
         tmp_path = missing_mise_lock_project
         setup = tm.ok(
             u.Tests.run_isolated_make(
-                ["setup"], cwd=tmp_path, env=self.environment(tmp_path)
+                ["setup"], cwd=tmp_path, env=u.Tests.isolated_mise_environment(tmp_path)
             )
         )
         tm.fail(u.Cli.process_succeeded(setup.outcome))
@@ -226,8 +203,8 @@ class TestsFlextInfraMisePinBootstrap:
             tm.ok(report.candidate_read_exit_code != 0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("enabled", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("enabled", [False, True])
     def test_mise_settings_follow_typed_policy_without_global_locking(
         *, enabled: bool
     ) -> None:
@@ -267,7 +244,7 @@ class TestsFlextInfraMisePinBootstrap:
         tm.fail("tool_config" in document)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_http_source_options_survive_the_public_toml_consumer() -> None:
         """Typed backend inputs round-trip without table scope swallowing tools."""
         toolchain = config.Infra.codegen.toolchain
@@ -332,7 +309,7 @@ class TestsFlextInfraMisePinBootstrap:
             eq={"python", selected.mise_selector, *selected.tool_keys.values()},
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture()
+    @FlextInfraTestRunner.nodes.fixture()
     def installed_mise_with_excluded_tool(
         self,
         tmp_path: Path,
@@ -365,22 +342,26 @@ class TestsFlextInfraMisePinBootstrap:
                     config.Infra.codegen.toolchain.mise_selector,
                 ],
                 m.Cli.RunRequest(
-                    cwd=tmp_path, env={**self.environment(tmp_path), "MISE_LOCKED": "1"}
+                    cwd=tmp_path,
+                    env={
+                        **u.Tests.isolated_mise_environment(tmp_path),
+                        "MISE_LOCKED": "1",
+                    },
                 ),
             ).map(lambda _: True),
         )
         return tmp_path
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_provisions_the_pinned_release_and_runs_it(
-        self,
         installed_mise_with_excluded_tool: Path,
     ) -> None:
         """The committed lock governs the release executing the lifecycle."""
         tmp_path = installed_mise_with_excluded_tool
         setup = tm.ok(
             u.Tests.run_isolated_make(
-                ["setup"], cwd=tmp_path, env=self.environment(tmp_path)
+                ["setup"], cwd=tmp_path, env=u.Tests.isolated_mise_environment(tmp_path)
             )
         )
         tm.that(
@@ -398,9 +379,9 @@ class TestsFlextInfraMisePinBootstrap:
             eq=pin,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_trusts_the_checkout_for_the_pinned_reader(
-        self,
         installed_mise_with_excluded_tool: Path,
     ) -> None:
         """Only the pinned reader writes trust; the acquisition Mise never does.
@@ -412,7 +393,7 @@ class TestsFlextInfraMisePinBootstrap:
         setup must hand it MISE_TRUSTED_CONFIG_PATHS itself.
         """
         tmp_path = installed_mise_with_excluded_tool
-        environment = self.environment(tmp_path)
+        environment = u.Tests.isolated_mise_environment(tmp_path)
         bootstrap = tmp_path / "home" / ".local" / "bin" / "mise"
         acquired = bootstrap.with_name("mise-acquired")
         bootstrap.rename(acquired)
@@ -448,14 +429,14 @@ class TestsFlextInfraMisePinBootstrap:
         )
         tm.that(shown.stdout, has=": trusted")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fresh_setup_provisions_before_the_native_workspace_reader(
-        self,
         tmp_path: Path,
     ) -> None:
         """A fresh runner's setup rerun reaches provisioning, not the reader.
 
-        Premise (aihub-0p2ee, ai-hub CI run 44970827653): the acquired Mise is
+        Premise (a consumer's CI run 44970827653): the acquired Mise is
         present but the declared github:jdx/mise tool is not installed yet, and
         the _setup_provision rerun ran the native workspace reader first ("mise
         is not a mise bin", "Cannot resolve the physical workspace"). Offline
@@ -467,13 +448,13 @@ class TestsFlextInfraMisePinBootstrap:
             tmp_path, c.Infra.MakeProfile.STANDALONE
         )
         bootstrap_mise = (
-            Path(self.environment(tmp_path)["MISE_DATA_DIR"])
+            Path(u.Tests.isolated_mise_environment(tmp_path)["MISE_DATA_DIR"])
             / config.Infra.codegen.toolchain.mise_bootstrap_binary
         )
         bootstrap_mise.parent.mkdir(parents=True)
         bootstrap_mise.symlink_to(tm.not_none(shutil.which("mise")))
         environment = {
-            **self.environment(tmp_path),
+            **u.Tests.isolated_mise_environment(tmp_path),
             "PATH": str(u.Tests.system_path_without_mise(tmp_path)),
             config.Infra.codegen.make.ci.variable: config.Infra.codegen.make.ci.value,
             "MISE_OFFLINE": "1",
@@ -485,13 +466,13 @@ class TestsFlextInfraMisePinBootstrap:
         tm.that(output, lacks="Cannot resolve the physical workspace")
         tm.that(output, has="failed: offline mode is enabled")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("pin", "acquires"),
         [("installed", False), ("2000.1.1", False), ("9999.1.1", True)],
     )
+    @staticmethod
     def test_acquisition_raises_an_older_installed_mise_to_the_pin(
-        self,
         tmp_path: Path,
         pin: str,
         *,
@@ -512,7 +493,9 @@ class TestsFlextInfraMisePinBootstrap:
         installed = tm.ok(
             u.Cli.run(
                 [str(host_mise), "--version"],
-                m.Cli.RunRequest(check=False, env=self.environment(tmp_path)),
+                m.Cli.RunRequest(
+                    check=False, env=u.Tests.isolated_mise_environment(tmp_path)
+                ),
             ),
         ).stdout.split()[0]
         toolchain = config.Infra.codegen.toolchain.model_copy(
@@ -560,7 +543,7 @@ class TestsFlextInfraMisePinBootstrap:
                 ["--no-print-directory", "setup"],
                 cwd=tmp_path,
                 env={
-                    **self.environment(tmp_path),
+                    **u.Tests.isolated_mise_environment(tmp_path),
                     "https_proxy": "http://127.0.0.1:9",
                     "HTTPS_PROXY": "http://127.0.0.1:9",
                 },
@@ -572,7 +555,7 @@ class TestsFlextInfraMisePinBootstrap:
         tm.that("curl:" in output, eq=acquires, msg=output)
         tm.that((bin_dir / "mise").resolve(), eq=host_mise)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lock_stage_rewrites_a_foreign_entry_to_the_declared_spec(
         self,
         tmp_path: Path,
@@ -605,7 +588,7 @@ class TestsFlextInfraMisePinBootstrap:
         tm.that(checksummed, empty=False)
         upgrade = tm.ok(
             u.Tests.run_isolated_make(
-                ["upg"], cwd=tmp_path, env=self.environment(tmp_path)
+                ["upg"], cwd=tmp_path, env=u.Tests.isolated_mise_environment(tmp_path)
             )
         )
         tm.that(
@@ -627,7 +610,7 @@ class TestsFlextInfraMisePinBootstrap:
         for platform in checksummed:
             tm.that(u.Tests.toml_mapping(entry[platform]), has="checksum")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lock_stage_fills_the_checksum_of_a_current_version(
         self,
         tmp_path: Path,
@@ -641,7 +624,7 @@ class TestsFlextInfraMisePinBootstrap:
         self._writer_project(tmp_path, "taplo")
         upgrade = tm.ok(
             u.Tests.run_isolated_make(
-                ["upg"], cwd=tmp_path, env=self.environment(tmp_path)
+                ["upg"], cwd=tmp_path, env=u.Tests.isolated_mise_environment(tmp_path)
             )
         )
         tm.that(
@@ -666,7 +649,7 @@ class TestsFlextInfraMisePinBootstrap:
         )
         tm.that(u.Tests.toml_mapping(entry[host_key]), has="checksum")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lock_stage_skips_tools_the_checkout_does_not_declare(
         self,
         tmp_path: Path,
@@ -676,7 +659,7 @@ class TestsFlextInfraMisePinBootstrap:
         self._writer_project(tmp_path, extra_tools=(undeclared,))
         upgrade = tm.ok(
             u.Tests.run_isolated_make(
-                ["upg"], cwd=tmp_path, env=self.environment(tmp_path)
+                ["upg"], cwd=tmp_path, env=u.Tests.isolated_mise_environment(tmp_path)
             )
         )
         tm.that(
@@ -819,13 +802,11 @@ class TestsFlextInfraMisePinBootstrap:
         tm.ok(
             u.Cli.run(
                 ["mise", "trust", str(tmp_path / c.Infra.MISE_TOML_FILENAME)],
-                m.Cli.RunRequest(
-                    env=TestsFlextInfraMisePinBootstrap.environment(tmp_path)
-                ),
+                m.Cli.RunRequest(env=u.Tests.isolated_mise_environment(tmp_path)),
             ).map(lambda _: True),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_locked_setup_runs_without_host_mise_from_cold_and_warm_cache(
         self,
         tmp_path: Path,
@@ -839,7 +820,7 @@ class TestsFlextInfraMisePinBootstrap:
             lock, config.Infra.codegen.toolchain.mise_selector
         )
         environment = {
-            **self.environment(tmp_path),
+            **u.Tests.isolated_mise_environment(tmp_path),
             "PATH": str(u.Tests.system_path_without_mise(tmp_path)),
         }
         cold = tm.ok(
@@ -874,7 +855,7 @@ class TestsFlextInfraMisePinBootstrap:
         tm.that(lock_path.read_text(encoding=c.DEFAULT_ENCODING), eq=lock)
         tm.that((tmp_path / "recovered.txt").read_text(), eq="recovered")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_hosted_setup_publishes_the_installed_tool_directories(
         self,
         tmp_path: Path,
@@ -892,7 +873,7 @@ class TestsFlextInfraMisePinBootstrap:
         github_path = tmp_path / "github-path.txt"
         github_path.touch()
         environment = {
-            **self.environment(tmp_path),
+            **u.Tests.isolated_mise_environment(tmp_path),
             "PATH": str(u.Tests.system_path_without_mise(tmp_path)),
             "GITHUB_PATH": str(github_path),
         }
@@ -926,7 +907,7 @@ class TestsFlextInfraMisePinBootstrap:
             ),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture()
+    @FlextInfraTestRunner.nodes.fixture()
     def replaced_mise_release(
         self,
         tmp_path: Path,
@@ -944,7 +925,7 @@ class TestsFlextInfraMisePinBootstrap:
         lock = u.Tests.repo_mise_lock()
         (current / "mise.lock").write_text(lock, encoding=c.DEFAULT_ENCODING)
         pin = u.Tests.pinned_mise_version(lock, selector)
-        environment = self.environment(current)
+        environment = u.Tests.isolated_mise_environment(current)
         installed = tm.ok(
             u.Tests.run_isolated_make(["setup"], cwd=current, env=environment),
         )
@@ -998,9 +979,9 @@ class TestsFlextInfraMisePinBootstrap:
         tm.that(observed.split()[0], eq=older)
         return current, current_executable, current_bytes, pin
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_wrong_real_cached_release_is_replaced_before_lifecycle(
-        self,
         replaced_mise_release: tuple[Path, Path, bytes, str],
     ) -> None:
         """A genuine release replacing the pinned install is repaired from the lock."""
@@ -1011,7 +992,7 @@ class TestsFlextInfraMisePinBootstrap:
                 ["setup"],
                 cwd=current,
                 env={
-                    **self.environment(current),
+                    **u.Tests.isolated_mise_environment(current),
                     "PATH": str(u.Tests.system_path_without_mise(current)),
                 },
             ),
@@ -1029,7 +1010,7 @@ class TestsFlextInfraMisePinBootstrap:
         )
         tm.that((current / "mise.lock").read_text(encoding=c.DEFAULT_ENCODING), eq=lock)
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture()
+    @FlextInfraTestRunner.nodes.fixture()
     @staticmethod
     def provisioned_git_mirrors(
         tmp_path: Path,
@@ -1047,7 +1028,7 @@ class TestsFlextInfraMisePinBootstrap:
         return sources
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_git_mirrors_use_native_uv_cache(
         tmp_path: Path,
         provisioned_git_mirrors: tuple[tuple[str, str, str], ...],
@@ -1080,8 +1061,8 @@ chmod +x "$MISE_INSTALL_PATH"
 INSTALLER
 """
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "home_name", ["home", "home with spaces"]
     )
     def test_acquisition_publishes_the_staged_binary(
@@ -1138,7 +1119,7 @@ INSTALLER
             encoding=c.DEFAULT_ENCODING,
         )
         environment = {
-            **TestsFlextInfraMisePinBootstrap.environment(tmp_path),
+            **u.Tests.isolated_mise_environment(tmp_path),
             "HOME": str(home),
             "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
         }
@@ -1161,8 +1142,8 @@ INSTALLER
         tm.that(sorted(entry.name for entry in bin_dir.iterdir()), eq=["mise"])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "data_name", ["data", "data with spaces"]
     )
     def test_install_tags_the_shims_parent_as_one_path(
@@ -1205,7 +1186,7 @@ INSTALLER
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "setup"],
                 cwd=tmp_path,
-                env=TestsFlextInfraMisePinBootstrap.environment(tmp_path),
+                env=u.Tests.isolated_mise_environment(tmp_path),
             ),
         )
 
@@ -1215,3 +1196,9 @@ INSTALLER
             msg=setup.stdout + setup.stderr,
         )
         tm.that((tmp_path / data_name / "CACHEDIR.TAG").is_file(), eq=True)
+
+
+__all__: list[str] = [
+    "TestsFlextInfraMiseAcquisitionPublication",
+    "TestsFlextInfraMisePinBootstrap",
+]

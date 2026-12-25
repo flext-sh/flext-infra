@@ -1,12 +1,28 @@
 #!/usr/bin/env bash
-# Release-forge test double for `gh api --paginate --jq FILTER`: like gh it
-# rejects --slurp together with --jq, and it prints the per-page documents
-# that RELEASE_FORGE_PAGES holds, one JSON document per line.
+# Release-forge test double for `gh api`. It refuses every subcommand GitHub
+# resolves through GraphQL, as a REST-only host does, and like gh it rejects
+# --slurp together with --jq. Each call is appended to RELEASE_FORGE_CALLS and
+# answered by the first file in RELEASE_FORGE_ANSWERS whose first line occurs in
+# the arguments: line two is the exit status, the remaining bytes are the output.
 set -eu
+printf '%s\n' "$*" >> "${RELEASE_FORGE_CALLS}"
+if [ "$1" != "api" ] || [ "$2" = "graphql" ]; then
+  echo "HTTP 403: GraphQL is not available (https://api.github.com/graphql)" >&2
+  exit 1
+fi
 for argument in "$@"; do
   if [ "${argument}" = "--slurp" ]; then
     echo "the \`--slurp\` option is not supported with \`--jq\` or \`--template\`" >&2
     exit 1
   fi
 done
-cat "${RELEASE_FORGE_PAGES}"
+for answer in "${RELEASE_FORGE_ANSWERS}"/*; do
+  { IFS= read -r pattern; IFS= read -r status; } < "${answer}"
+  if [[ "$*" == *"${pattern}"* ]]; then
+    tail -n +3 "${answer}"
+    [ "${status}" -eq 0 ] || echo "gh: refused by the test double" >&2
+    exit "${status}"
+  fi
+done
+echo "gh: Not Found (HTTP 404)" >&2
+exit 1

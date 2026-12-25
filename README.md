@@ -1,5 +1,7 @@
 # flext-infra
 
+<!-- @flext-generated: full -->
+
 <!-- TOC START -->
 
 - [Purpose](#purpose)
@@ -12,9 +14,7 @@
 
 <!-- TOC END -->
 
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
-
-**Version**: `0.12.20` | **Python**: see `pyproject.toml` `requires-python` | **Project
+**Version**: `0.12.21` | **Python**: see `pyproject.toml` `requires-python` | **Project
 class**: `infra`
 
 > **Alpha (0.12.0).** This package is alpha quality. Every package in the workspace must
@@ -56,16 +56,15 @@ required validation.
 - Parent FLEXT chain: read this project's `pyproject.toml` `dependencies` array filtered
   by `flext-*`. The FLEXT cascade is encoded in the inheritance lists of the facade
   classes listed under Module Map above.
-- Public extensions exposed by this project: `FlextInfraConfig`, `FlextInfraSettings`,
-  `FlextInfra`, `FlextInfraServiceBase`, `FlextInfraProjectSelectionServiceBase`,
-  `FlextInfraCli` (+18 more).
+- Public extensions exposed by this project: `FlextInfraMain`, `FlextInfraConfig`,
+  `FlextInfraSettings`, `FlextInfra`, `FlextInfraServiceBase`,
+  `FlextInfraProjectSelectionServiceBase` (+18 more).
 - Library abstraction boundaries: see the project `AGENTS.md` and the referenced parent
   architecture rules.
 
 ## Quality Gates
 
-Consult `make help` for the current command surface. Local agents use `ai-hub run --
-COMMAND`, for example `ai-hub run -- make lints`. Keep bootstrap, internal recipes,
+Consult `make help` for the current command surface. Keep bootstrap, internal recipes,
 hooks and CI direct. `make setup` installs the committed frozen locks; only `make upg`
 resolves updates and writes locks. After source changes, run `make gen` to regenerate
 managed files and lazy exports, then `make lints` and incremental `make tests`. Commit

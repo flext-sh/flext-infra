@@ -8,8 +8,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import FlextInfraCli
-from tests import t, tm
+from tests import FlextInfraCli, t, tm
 
 
 class TestsFlextInfraFixPyreflyConfig:

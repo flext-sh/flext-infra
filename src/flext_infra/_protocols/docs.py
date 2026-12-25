@@ -6,14 +6,9 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
 
-from flext_infra._protocols import FlextInfraProtocolsBase
-
 if TYPE_CHECKING:
-    from flext_cli import p
-
     from flext_infra import t
     from flext_infra._protocols import FlextInfraProtocolsDocsGeneration
-    from flext_infra._protocols._config import FlextInfraProtocolsConfigRepository
 
 """Structural documentation contracts for exact model transport.
 
@@ -26,119 +21,6 @@ SPDX-License-Identifier: MIT
 # source models structurally; no concrete m type crosses a public interface.
 class FlextInfraProtocolsDocs:
     """Documentation model protocols exposed through ``p.Infra``."""
-
-    @runtime_checkable
-    class DocsRepositoryRef(Protocol):
-        """Repository catalog fields consumed by documentation."""
-
-        @property
-        def name(self) -> str: ...
-
-        @property
-        def distribution(self) -> str: ...
-
-        @property
-        def url(self) -> str: ...
-
-        @property
-        def provider(self) -> str: ...
-
-    @runtime_checkable
-    class DocsExportBinding(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def export_name(self) -> str:
-            """Public export name."""
-            ...
-
-        @property
-        def module_name(self) -> str:
-            """Defining module name."""
-            ...
-
-    @runtime_checkable
-    class DocsPublicContract(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def metadata(self) -> p.ProjectMetadata:
-            """Exact canonical project metadata model."""
-            ...
-
-        @property
-        def repository(
-            self,
-        ) -> FlextInfraProtocolsConfigRepository.RepositoryRef | None:
-            """Exact repository catalog model."""
-            ...
-
-        @property
-        def package_name(self) -> str:
-            """Documented package name."""
-            ...
-
-        @property
-        def doc_summary(self) -> str:
-            """Package docstring summary."""
-            ...
-
-        @property
-        def site_title(self) -> str:
-            """Resolved site title."""
-            ...
-
-        @property
-        def site_url(self) -> str:
-            """Resolved site URL."""
-            ...
-
-        @property
-        def repo_url(self) -> str:
-            """Resolved repository URL."""
-            ...
-
-        @property
-        def exports(self) -> t.StrTuple:
-            """Exports."""
-            ...
-
-        @property
-        def aliases(self) -> t.StrTuple:
-            """One-letter alias exports."""
-            ...
-
-        @property
-        def facades(self) -> t.StrTuple:
-            """Public facade exports."""
-            ...
-
-        @property
-        def module_exports(self) -> t.StrTuple:
-            """Exported module shortcuts."""
-            ...
-
-        @property
-        def public_symbols(self) -> t.StrTuple:
-            """Rope-resolved public symbols."""
-            ...
-
-        @property
-        def export_bindings(
-            self,
-        ) -> tuple[FlextInfraProtocolsDocs.DocsExportBinding, ...]:
-            """Export-to-module bindings."""
-            ...
-
-        @property
-        def modules(self) -> t.StrTuple:
-            """Generated public module pages."""
-            ...
-
-        @property
-        def source_paths(self) -> t.StrTuple:
-            """Mkdocstrings source roots."""
-            ...
 
     @runtime_checkable
     class DocsTocToken(FlextCliProtocols.BaseModel, Protocol):

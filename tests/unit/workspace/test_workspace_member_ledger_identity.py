@@ -8,24 +8,22 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, FlextInfraWorkspaceDetector, c, m, tm, u
 
 # Real workspace-ledger work dominates this module; measured up to 2.08 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorkspaceMemberLedgerIdentity:
     """Prove parent and member identities remain in their own coordinates."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "root_requires_activation", [False, True]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "member_requires_activation", [False, True]
     )
     def test_manifest_load_preserves_each_activation_requirement(
@@ -112,7 +110,7 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
         )
         return member, parent
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_parent_preserves_member_commands_and_git_coordinates(
         self,
         tmp_path: Path,
@@ -151,12 +149,12 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
         tm.that(reference.script_dispatch, eq=dispatch)
         tm.that(workspace.repository.extra_verbs, empty=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_member_ledger_input_never_reaches_the_workspace_contract(
         self,
         tmp_path: Path,
     ) -> None:
-        """A divergent member ledger input is not read: Beads belongs to ai-hub.
+        """A divergent member ledger input is not read: Beads is external.
 
         Operator order 2026-12-17: flext-infra reads, routes and validates no
         Beads identity, so a member carrying its own ledger input self-loads
@@ -175,7 +173,7 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
         tm.that(workspace.name, eq=workspace.repository.name)
         tm.fail("beads" in m.Infra.WorkspaceSpec.model_fields)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_parent_rejects_invalid_member_command_declaration(
         self,
         tmp_path: Path,

@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra.refactor import FlextInfraProjectClassifier
-from tests import c, tm, u
+from tests import FlextInfraProjectClassifier, FlextInfraTestRunner, c, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -44,7 +42,7 @@ class TestsFlextInfraRefactorInfraRefactorProjectClassifier:
         pyproject_path = project_root / c.PYPROJECT_FILENAME
         pyproject_path.write_text(content.strip() + "\n", encoding="utf-8")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_classify_reads_internal_dependencies_from_pep621(
         self,
         tmp_path: Path,
@@ -67,7 +65,7 @@ class TestsFlextInfraRefactorInfraRefactorProjectClassifier:
 
         tm.that(classification.project_kind, eq="platform")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_classify_reads_internal_dependencies_from_poetry(
         self,
         tmp_path: Path,

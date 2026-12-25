@@ -36,6 +36,8 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities.discovery import FlextInfraUtilitiesDiscovery
     from flext_infra._utilities.docs import FlextInfraUtilitiesDocs
+    from flext_infra._utilities.domain_modules import FlextInfraUtilitiesDomainModules
+    from flext_infra._utilities.domain_readers import FlextInfraUtilitiesDomainReaders
     from flext_infra._utilities.enforcement_catalog import (
         FlextInfraUtilitiesEnforcementCatalog,
     )
@@ -48,6 +50,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities.facade_forwarders import (
         FlextInfraUtilitiesFacadeForwarders,
     )
+    from flext_infra._utilities.facade_inherited_bases import (
+        FlextInfraUtilitiesFacadeInheritedBases,
+    )
     from flext_infra._utilities.facade_members import FlextInfraUtilitiesFacadeMembers
     from flext_infra._utilities.facade_namespace import (
         FlextInfraUtilitiesFacadeNamespace,
@@ -59,6 +64,7 @@ if TYPE_CHECKING:
         FlextInfraUtilitiesGenerationInventory,
     )
     from flext_infra._utilities.git import FlextInfraUtilitiesGit
+    from flext_infra._utilities.github_rest import FlextInfraUtilitiesGithubRest
     from flext_infra._utilities.import_law import FlextInfraUtilitiesImportLaw
     from flext_infra._utilities.imported_names import FlextInfraUtilitiesImportedNames
     from flext_infra._utilities.iteration import FlextInfraUtilitiesIteration
@@ -91,9 +97,6 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities.mise_binary import FlextInfraUtilitiesMiseBinary
     from flext_infra._utilities.namespace import FlextInfraUtilitiesCodegenNamespace
-    from flext_infra._utilities.namespace_analysis import (
-        FlextInfraUtilitiesRefactorNamespaceFlext,
-    )
     from flext_infra._utilities.namespace_common import (
         FlextInfraUtilitiesRefactorNamespaceCommon,
     )
@@ -110,9 +113,6 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities.private_import_facades import (
         FlextInfraUtilitiesPrivateImportFacades,
-    )
-    from flext_infra._utilities.private_import_validation import (
-        FlextInfraUtilitiesPrivateImportValidation,
     )
     from flext_infra._utilities.process import FlextInfraUtilitiesProcess
     from flext_infra._utilities.project import FlextInfraUtilitiesProject
@@ -216,15 +216,19 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesDerivationCache": ".derivation_cache",
     "FlextInfraUtilitiesDiscovery": ".discovery",
     "FlextInfraUtilitiesDocs": ".docs",
+    "FlextInfraUtilitiesDomainModules": ".domain_modules",
+    "FlextInfraUtilitiesDomainReaders": ".domain_readers",
     "FlextInfraUtilitiesEnforcementCatalog": ".enforcement_catalog",
     "FlextInfraUtilitiesExecutionBudget": ".execution_budget",
     "FlextInfraUtilitiesFacadeComponents": ".facade_components",
     "FlextInfraUtilitiesFacadeForwarders": ".facade_forwarders",
+    "FlextInfraUtilitiesFacadeInheritedBases": ".facade_inherited_bases",
     "FlextInfraUtilitiesFacadeMembers": ".facade_members",
     "FlextInfraUtilitiesFacadeNamespace": ".facade_namespace",
     "FlextInfraUtilitiesGateAdmission": ".gate_admission",
     "FlextInfraUtilitiesGenerationInventory": ".generation_inventory",
     "FlextInfraUtilitiesGit": ".git",
+    "FlextInfraUtilitiesGithubRest": ".github_rest",
     "FlextInfraUtilitiesImportLaw": ".import_law",
     "FlextInfraUtilitiesImportedNames": ".imported_names",
     "FlextInfraUtilitiesIteration": ".iteration",
@@ -248,7 +252,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesNetwork": ".network",
     "FlextInfraUtilitiesPrivateImportAncestry": ".private_import_ancestry",
     "FlextInfraUtilitiesPrivateImportFacades": ".private_import_facades",
-    "FlextInfraUtilitiesPrivateImportValidation": ".private_import_validation",
     "FlextInfraUtilitiesProcess": ".process",
     "FlextInfraUtilitiesProject": ".project",
     "FlextInfraUtilitiesProjectDiscovery": ".project_discovery",
@@ -274,7 +277,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesRefactor": ".refactor",
     "FlextInfraUtilitiesRefactorCensus": ".census",
     "FlextInfraUtilitiesRefactorNamespaceCommon": ".namespace_common",
-    "FlextInfraUtilitiesRefactorNamespaceFlext": ".namespace_analysis",
     "FlextInfraUtilitiesRefactorNamespaceMoves": ".namespace_moves",
     "FlextInfraUtilitiesRelease": ".release",
     "FlextInfraUtilitiesReleaseForge": ".release_forge",
@@ -309,15 +311,19 @@ __all__ = (
     "FlextInfraUtilitiesDerivationCache",
     "FlextInfraUtilitiesDiscovery",
     "FlextInfraUtilitiesDocs",
+    "FlextInfraUtilitiesDomainModules",
+    "FlextInfraUtilitiesDomainReaders",
     "FlextInfraUtilitiesEnforcementCatalog",
     "FlextInfraUtilitiesExecutionBudget",
     "FlextInfraUtilitiesFacadeComponents",
     "FlextInfraUtilitiesFacadeForwarders",
+    "FlextInfraUtilitiesFacadeInheritedBases",
     "FlextInfraUtilitiesFacadeMembers",
     "FlextInfraUtilitiesFacadeNamespace",
     "FlextInfraUtilitiesGateAdmission",
     "FlextInfraUtilitiesGenerationInventory",
     "FlextInfraUtilitiesGit",
+    "FlextInfraUtilitiesGithubRest",
     "FlextInfraUtilitiesImportLaw",
     "FlextInfraUtilitiesImportedNames",
     "FlextInfraUtilitiesIteration",
@@ -341,7 +347,6 @@ __all__ = (
     "FlextInfraUtilitiesNetwork",
     "FlextInfraUtilitiesPrivateImportAncestry",
     "FlextInfraUtilitiesPrivateImportFacades",
-    "FlextInfraUtilitiesPrivateImportValidation",
     "FlextInfraUtilitiesProcess",
     "FlextInfraUtilitiesProject",
     "FlextInfraUtilitiesProjectDiscovery",
@@ -367,7 +372,6 @@ __all__ = (
     "FlextInfraUtilitiesRefactor",
     "FlextInfraUtilitiesRefactorCensus",
     "FlextInfraUtilitiesRefactorNamespaceCommon",
-    "FlextInfraUtilitiesRefactorNamespaceFlext",
     "FlextInfraUtilitiesRefactorNamespaceMoves",
     "FlextInfraUtilitiesRelease",
     "FlextInfraUtilitiesReleaseForge",

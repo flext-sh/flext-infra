@@ -8,10 +8,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseFacadeComponents
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, e, tm, u
+from tests import (
+    FlextInfraCodemodLoopPhaseFacadeComponents,
+    FlextInfraRopeWorkspace,
+    FlextInfraTestRunner,
+    c,
+    e,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -20,8 +25,11 @@ if TYPE_CHECKING:
     from tests import p
 
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
+_PLAIN = ("(name: str", "(name: str")
+_RESULT = "class Result:\n    OK = 1\n\n\n"
+_TYPES = "from pathlib import Path\nfrom typing import Annotated, Literal\n\n\n"
 _READER = (
     '"""Reader part."""\n\n'
     "from __future__ import annotations\n\n\n"
@@ -397,6 +405,99 @@ class TestsFlextInfraFacadeForwarders:
             cwd=root,
         )
 
+    def test_a_method_that_declares_another_result_stays_authored(
+        self, tmp_path: Path
+    ) -> None:
+        """Callers keep the promised result type; a second run changes nothing."""
+        root, family = self._workspace(
+            tmp_path,
+            "name, strict=strict",
+            {"_sheet/reader.py": _READER.replace("-> str:", "-> object:")},
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        facade = (family / "sheet.py").read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(
+            facade, has="def sheet_read(name: str, *, strict: bool = False) -> str:"
+        )
+        tm.that(facade, lacks="def sheet_write")
+        converted = {path: path.read_bytes() for path in root.rglob("*.py")}
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.that(
+                tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)),
+                eq=False,
+            )
+        tm.that({path: path.read_bytes() for path in root.rglob("*.py")}, eq=converted)
+
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("signatures", "results", "declaration", "inherited"),
+        [
+            (("[T: str](name: T", "[T: str](name: T"), ("T", "T"), "", True),
+            (("[T](name: list[T]", "[T](name: T"), ("T", "T"), "", False),
+            (("[T](name: type[T]", "[T](name: type[object]"), ("T", "T"), "", False),
+            (_PLAIN, ('"Result"', '"Result"'), _RESULT, False),
+            (_PLAIN, ('list["Result"]', 'list["Result"]'), _RESULT, False),
+            (_PLAIN, ('"Path"', "Path"), _TYPES, True),
+            (_PLAIN, ('Literal["a b"]', 'Literal["a b"]'), _TYPES, True),
+            (
+                _PLAIN,
+                ("Literal[Result.OK]", "Literal[Result.OK]"),
+                _TYPES + _RESULT,
+                False,
+            ),
+            (
+                _PLAIN,
+                ('Annotated["Path", "a b"]', 'Annotated[Path, "a b"]'),
+                _TYPES,
+                True,
+            ),
+        ],
+        ids=[
+            "type-parameter",
+            "type-parameter-bound-by-another-argument",
+            "type-parameter-unbound-in-the-part",
+            "quoted",
+            "nested-quoted",
+            "quoted-by-one-side",
+            "literal",
+            "literal-of-another-enum",
+            "annotated-metadata",
+        ],
+    )
+    def test_a_result_is_compared_by_the_types_it_names(
+        self,
+        tmp_path: Path,
+        signatures: tuple[str, str],
+        results: tuple[str, str],
+        declaration: str,
+        *,
+        inherited: bool,
+    ) -> None:
+        """Only the same type, read where each side declares it, is inherited."""
+
+        def spelled(source: str, method: str, side: int) -> str:
+            return (
+                source
+                .replace(f"{method}(name: str", f"{method}{signatures[side]}")
+                .replace(" = False) -> str:", f" = False) -> {results[side]}:")
+                .replace("class FlextSample", f"{declaration}class FlextSample", 1)
+            )
+
+        root, family = self._workspace(
+            tmp_path,
+            "name, strict=strict",
+            {"_sheet/reader.py": spelled(_READER, "read_workbook", 1)},
+        )
+        sheet = family / "sheet.py"
+        sheet.write_text(
+            spelled(sheet.read_text(encoding=c.DEFAULT_ENCODING), "sheet_read", 0),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        facade = sheet.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that("def sheet_read" not in facade, eq=inherited)
+
     def test_a_method_that_changes_the_call_stays_authored(
         self, tmp_path: Path
     ) -> None:
@@ -468,10 +569,10 @@ class TestsFlextInfraFacadeForwarders:
             cwd=root,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("extra", "reason"),
         [
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "_sheet/extension.py": _EXTENSION.format(
                         doc="Same name.", base="Reader", name="sheet_read"
@@ -480,7 +581,7 @@ class TestsFlextInfraFacadeForwarders:
                 "FlextSampleUtilitiesSheetExtension already declares it",
                 id="name-taken",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "sheet.py": _IMPORTS
                     + "class FlextSampleUtilitiesSheet:\n"
@@ -495,7 +596,7 @@ class TestsFlextInfraFacadeForwarders:
                 "FlextSampleUtilitiesSheet also publishes it as sheet_open",
                 id="two-names",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "sheet.py": _IMPORTS
                     + "class FlextSampleUtilitiesSheet(\n"
@@ -510,7 +611,7 @@ class TestsFlextInfraFacadeForwarders:
                 "FlextSampleUtilitiesSheet also publishes it as read_workbook",
                 id="inherited-name",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "sheet.py": _IMPORTS
                     + "class FlextSampleUtilitiesSheet(\n"
@@ -525,7 +626,7 @@ class TestsFlextInfraFacadeForwarders:
                 "FlextSampleUtilitiesSheet itself declares read_workbook",
                 id="own-override",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "_sheet/reader.py": _READER.replace("read_workbook", "_read"),
                     "sheet.py": _IMPORTS
@@ -548,7 +649,7 @@ class TestsFlextInfraFacadeForwarders:
                 "FlextSampleUtilities itself declares _read",
                 id="root-override",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "_sheet/reader.py": _READER.replace(
                         "    MODES = ", "    KIND: sheet_read\n    MODES = "
@@ -557,12 +658,12 @@ class TestsFlextInfraFacadeForwarders:
                 "the body of FlextSampleUtilitiesSheetReader reads that name",
                 id="captured-name",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {"_sheet/holder.py": _NESTED},
                 "Inner already declares it",
                 id="nested-name-taken",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "other.py": _EXTENSION.format(
                         doc="Other domain.", base="Reader", name="other"
@@ -571,7 +672,7 @@ class TestsFlextInfraFacadeForwarders:
                 "FlextSampleUtilitiesSheetExtension also publishes it as read_workbook",
                 id="another-publisher",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "_sheet/user.py": _USER.format(
                         declared="unrelated",
@@ -582,7 +683,7 @@ class TestsFlextInfraFacadeForwarders:
                 r"BLOCKED-ON-ROPE-CAPABILITY: unresolved receiver at \S+user\.py:24",
                 id="unresolved-receiver",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "_sheet/user.py": _USER.format(
                         declared="read_workbook",
@@ -594,7 +695,7 @@ class TestsFlextInfraFacadeForwarders:
                 id="structural-receiver",
             ),
             *(
-                flext_infra.FlextInfraTestRunner.nodes.param(
+                FlextInfraTestRunner.nodes.param(
                     {
                         "_sheet/user.py": _USER.format(
                             declared="unrelated", annotation="type", call=call
@@ -638,9 +739,7 @@ class TestsFlextInfraFacadeForwarders:
         before = {path: path.read_bytes() for path in family.rglob("*.py")}
         with (
             FlextInfraRopeWorkspace.open_workspace(root) as rope,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
-                e.OperationError, match=reason
-            ),
+            FlextInfraTestRunner.nodes.raises(e.OperationError, match=reason),
         ):
             FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
         tm.that({path: path.read_bytes() for path in family.rglob("*.py")}, eq=before)

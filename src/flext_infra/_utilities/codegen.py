@@ -11,7 +11,7 @@ from typing import NoReturn
 
 from flext_cli import u
 
-from flext_infra import c, config, e, m, p
+from flext_infra import FlextInfraConfigMakeContract, c, e, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
     FlextInfraUtilitiesCodegenFacades,
@@ -36,7 +36,6 @@ from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisWorkspace,
 )
-from flext_infra.make_contract import FlextInfraConfigMakeContract
 
 
 class FlextInfraUtilitiesCodegen(
@@ -112,23 +111,6 @@ class FlextInfraUtilitiesCodegen(
         message = f"{failure.error}: {scope}"
         raise e.OperationError(
             message, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(scope)}
-        )
-
-    @staticmethod
-    def envrc_render_spec() -> p.Infra.EnvrcRenderSpec:
-        """Return the sole typed context every generated ``.envrc`` renders from.
-
-        Returns:
-            The sole typed context every generated ``.envrc`` renders from.
-
-        """
-        return m.Infra.EnvrcRenderSpec(
-            native_environment_unset=config.Infra.codegen.make.native_environment_unset,
-            toolchain=config.Infra.codegen.toolchain,
-            environment_path_prepends=(
-                config.Infra.codegen.toolchain.environment_path_prepends
-            ),
-            bootstrap_bin_dir=config.Infra.codegen.make.bootstrap_bin_dir,
         )
 
     @staticmethod

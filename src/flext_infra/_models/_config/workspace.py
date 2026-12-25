@@ -10,12 +10,10 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Annotated, ClassVar, Literal, Self
-from warnings import warn
 
 from flext_cli import m
 
 from flext_infra import c, p, t
-from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._models._config import (
     FlextInfraModelsConfigContexts,
     FlextInfraModelsConfigContract,
@@ -56,7 +54,7 @@ class FlextInfraModelsConfigWorkspace:
             ),
         ]
         layer: Annotated[
-            FlextInfraConstantsConfig.MemberArchitectureLayer | None,
+            c.Infra.MemberArchitectureLayer | None,
             m.Field(
                 description=(
                     "Declared architecture layer (domain or platform); "
@@ -208,37 +206,6 @@ class FlextInfraModelsConfigWorkspace:
             use_enum_values=False, extra="forbid"
         )
 
-        deferred_instances: Annotated[
-            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
-            m.Field(
-                deprecated=True,
-                description=(
-                    "Deprecated for at most one week from 2026-12-13: the "
-                    "removed stand-in declaration is accepted so older "
-                    "checkouts validate; it has no effect"
-                ),
-            ),
-        ] = ()
-
-        @m.field_validator("deferred_instances")
-        @classmethod
-        def _warn_deferred_instances(cls, values: tuple[str, ...]) -> tuple[str, ...]:
-            """Report the removed key once per declaration.
-
-            Returns:
-                The accepted values, unchanged and inert.
-
-            """
-            if values:
-                warn(
-                    "deferred_instances is removed and ignored; delete it from "
-                    "the configuration (compat window ends one week after "
-                    "2026-12-13)",
-                    DeprecationWarning,
-                    stacklevel=2,
-                )
-            return values
-
         ci_enabled: Annotated[
             bool,
             m.Field(description="Repository projects its canonical CI surface"),
@@ -248,13 +215,13 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Repository enables automatic CI matrix execution"),
         ] = False
         codegen: Annotated[
-            t.DocumentInput[FlextInfraConstantsConfig.CodegenKind],
+            t.DocumentInput[c.Infra.CodegenKind],
             m.Field(description="Own canonical generation policy"),
-        ] = FlextInfraConstantsConfig.CodegenKind.CONFORM
+        ] = c.Infra.CodegenKind.CONFORM
         state: Annotated[
-            t.DocumentInput[FlextInfraConstantsConfig.RepositoryState],
+            t.DocumentInput[c.Infra.RepositoryState],
             m.Field(description="Own lifecycle participation policy"),
-        ] = FlextInfraConstantsConfig.RepositoryState.ACTIVE
+        ] = c.Infra.RepositoryState.ACTIVE
         read_only: Annotated[
             bool,
             m.Field(description="Repository rejects generated mutations"),
@@ -365,7 +332,7 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Relative candidate worktree path"),
         ]
         what: Annotated[
-            t.DocumentInput[FlextInfraConstantsConfig.CodegenConformSurface],
+            t.DocumentInput[c.Infra.CodegenConformSurface],
             m.Field(description="Canonical generator surface for this target"),
         ]
 
@@ -788,7 +755,7 @@ class FlextInfraModelsConfigWorkspace:
             t.NonEmptyStr, m.Field(description="Project's governing checkout identity")
         ]
         project_profile: Annotated[
-            FlextInfraConstantsConfig.ProjectKind | Literal["unclassified"],
+            c.Infra.ProjectKind | Literal["unclassified"],
             m.Field(description="Host's declared governance and architecture profile"),
         ]
         upstream_project_id: Annotated[

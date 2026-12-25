@@ -15,7 +15,6 @@ from pathlib import Path
 from rope.base import simplify
 
 from flext_infra import c, m, p, r
-from flext_infra._models import FlextInfraModelsTransformers
 from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntime,
@@ -142,11 +141,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource,
             source,
-            (
-                FlextInfraModelsTransformers.SourceRewrite(
-                    start=start, end=end, text=rendered
-                ),
-            ),
+            (m.Infra.SourceRewrite(start=start, end=end, text=rendered),),
         ).new_contents
 
     @staticmethod
@@ -495,6 +490,22 @@ class FlextInfraUtilitiesRopeModulePatch:
                 f"import alias rename raced its source epoch: {resource.real_path}"
             )
         index = candidate.get_source_binding_index()
+        # Rope's rename also rewrites the matching ``__all__`` entry, so an
+        # alias the module publishes would vanish from its public contract.
+        declarations = index.assignment_layouts(name="__all__")
+        if any(layout.string_sequence is None for layout in declarations) or (
+            not declarations and "__all__" in candidate.get_scope().get_defined_names()
+        ):
+            return r[str].fail(
+                f"import alias rename needs a literal __all__ to prove the "
+                f"public names: {alias} (original {original}) in "
+                f"{resource.real_path}"
+            )
+        if any(alias in (layout.string_sequence or ()) for layout in declarations):
+            return r[str].fail(
+                f"import alias is published in __all__ and stays a public "
+                f"name: {alias} (original {original}) in {resource.real_path}"
+            )
         imported = index.context_at(fragment.start).environment.lookup(alias)
         offset = words.get_word_range(fragment.end - 1)[0]
         # Every reference the rename rewrites must still reach the import:
@@ -585,7 +596,7 @@ class FlextInfraUtilitiesRopeModulePatch:
                         resource,
                         current,
                         (
-                            FlextInfraModelsTransformers.SourceRewrite(
+                            m.Infra.SourceRewrite(
                                 start=fragment.start, end=fragment.end, text=original
                             ),
                         ),
@@ -673,9 +684,7 @@ class FlextInfraUtilitiesRopeModulePatch:
                     *((f"{origin}import {kept}",) if kept else ()),
                     *clauses,
                 ))
-                statement = FlextInfraModelsTransformers.SourceRewrite(
-                    start=start, end=end, text=text
-                )
+                statement = m.Infra.SourceRewrite(start=start, end=end, text=text)
                 return (*edits, statement), ()
         return (), tuple(violations)
 
@@ -711,28 +720,69 @@ class FlextInfraUtilitiesRopeModulePatch:
         if named is not None and not named[1]:
             line = source.count("\n", 0, entry.region[0]) + 1
             return (), (), ((line, f"{named[0]} does not publish {owner}"),), True
-        members = c.Infra.IDENTIFIER_PATTERN
+        members, dot = c.Infra.IDENTIFIER_PATTERN, c.Infra.MEMBER_DOT_PATTERN
         if named is None and not any(
             route(owner, member.group())
-            for found in re.finditer(rf"\b{re.escape(local)}\.", source)
+            for found in re.finditer(rf"\b{re.escape(local)}{dot.pattern}", source)
             if (member := members.match(source, found.end()))
         ):
             return (), (), (), True
         if named is not None and alias:
             clause = f"from {named[0]} import {named[1]} as {alias}"
             return (), (clause,), (), False
-        finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
-            module.pycore.project, local, binding, imports=False
-        )
         return cls._routed_reads(
             module,
-            tuple(
-                read.get_word_range()
-                for read in finder.find_occurrences(pymodule=module)
-            ),
+            cls._bound_reads(module, local, binding),
             (owner, named),
             (home, binding),
             route,
+        )
+
+    @staticmethod
+    def _bound_reads(
+        module: p.Infra.RopeSourceModule, local: str, binding: p.Infra.RopePyName
+    ) -> tuple[tuple[int, int], ...]:
+        """Locate the reads of one import binding by lexical scope alone.
+
+        An import binds its name lexically, so the syntax tree and the scope of
+        each read decide it. Only a quoted annotation naming the import needs the
+        native finder, which infers every call of the module.
+
+        Returns:
+            The source range of every read of the binding.
+
+        """
+        index = module.get_source_binding_index()
+        nodes = tuple(ast.walk(module.get_ast()))
+        if any(
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and local in node.value
+            for node in nodes
+        ) and index.quoted_annotation_references(local):
+            finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
+                module.pycore.project, local, binding, imports=False
+            )
+            return tuple(
+                read.get_word_range()
+                for read in finder.find_occurrences(pymodule=module)
+            )
+        source = module.source_code
+        starts = (0, *(found.end() for found in re.finditer(r"\n", source)))
+        return tuple(
+            (start, start + len(local))
+            for node in nodes
+            if isinstance(node, ast.Name) and node.id == local
+            for line in (starts[node.lineno - 1],)
+            for start in (
+                line
+                + len(
+                    source[line : line + node.col_offset]
+                    .encode(c.DEFAULT_ENCODING)[: node.col_offset]
+                    .decode(c.DEFAULT_ENCODING)
+                ),
+            )
+            if index.context_at(start).environment.lookup(local) is binding
         )
 
     @classmethod
@@ -765,24 +815,33 @@ class FlextInfraUtilitiesRopeModulePatch:
         for start, name_end in reads:
             target, end = named, name_end
             if named is None:
-                member = c.Infra.IDENTIFIER_PATTERN.match(source, end + 1)
-                if source[end : end + 1] != "." or member is None:
+                dot = c.Infra.MEMBER_DOT_PATTERN.match(source, end)
+                member = (
+                    c.Infra.IDENTIFIER_PATTERN.match(source, dot.end()) if dot else None
+                )
+                if member is None:
                     retained = True
                     continue
                 target, end = route(owner, member.group()), member.end()
+            member_path = "".join(source[name_end:end].split())
             if target is None:
                 retained = True
+            elif not target[1]:
+                line = source.count("\n", 0, start) + 1
+                blocked.append((
+                    line,
+                    f"{target[0]} does not publish {owner}{member_path}",
+                ))
             elif cls._reads_published_name(module, start, target, lexical, route):
                 clauses[target] = None
                 edits.append(
-                    FlextInfraModelsTransformers.SourceRewrite(
-                        start=start, end=end, text=target[1]
-                    )
+                    m.Infra.SourceRewrite(start=start, end=end, text=target[1])
                 )
             else:
                 line = source.count("\n", 0, start) + 1
                 taken = f"name {target[1]} of {target[0]} is already taken"
-                blocked.append((line, f"{source[start:end]}: {taken}"))
+                read = f"{source[start:name_end]}{member_path}"
+                blocked.append((line, f"{read}: {taken}"))
         return (
             tuple(edits),
             tuple(f"from {package} import {name}" for package, name in clauses),

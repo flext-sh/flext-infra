@@ -10,9 +10,7 @@ from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
-from flext_infra.refactor import FlextInfraRefactorCensus
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import m, p, tm
+from tests import FlextInfraRefactorCensus, FlextInfraRopeWorkspace, m, p, tm
 
 
 class TestsFlextInfraCensusExtermination:

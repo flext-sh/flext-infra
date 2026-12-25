@@ -10,8 +10,7 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
-import flext_infra
-from tests import c, m, t, tm, u
+from tests import FlextInfraTestRunner, c, m, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,7 +20,7 @@ class TestsFlextInfraRopeContractDocumentIngress:
     """Separate source values from validated operational provenance."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_document_origin_is_separate_from_json_values(tmp_path: Path) -> None:
         """Typed catalog ownership never becomes a node in the parsed document."""
         document: t.JsonMapping = {
@@ -56,7 +55,7 @@ class TestsFlextInfraRopeContractDocumentIngress:
         tm.that(type(rows[0]["phase"]), eq=str)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_document_requires_its_elected_origin() -> None:
         """A document cannot elect its own root or omit operational provenance."""
         document: t.JsonMapping = {
@@ -70,7 +69,7 @@ class TestsFlextInfraRopeContractDocumentIngress:
             ]
         }
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             TypeError, match="validated catalog origin"
         ):
             u.Cli.config_decode(document, m.Infra.RopeContractRules)
@@ -86,7 +85,7 @@ class TestsFlextInfraRopeContractDocumentIngress:
                 }
             ]
         }
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="operational owner root"
         ):
             u.Cli.config_decode(
@@ -96,7 +95,7 @@ class TestsFlextInfraRopeContractDocumentIngress:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ordinary_json_keeps_its_declared_path_contract(tmp_path: Path) -> None:
         """The document context does not alter ordinary JSON/Python model APIs."""
         document: dict[str, t.JsonValue] = {

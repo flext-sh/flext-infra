@@ -8,10 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenPyTyped
-from tests import c, tm
+from tests import FlextInfraCodegenPyTyped, FlextInfraTestRunner, c, config, tm
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,7 +18,7 @@ class TestsFlextInfraCodegenPyTyped:
     """Tests for ``FlextInfraCodegenPyTyped``."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_creates_marker_in_dir_with_py_files(tmp_path: Path) -> None:
         """Test creates marker in dir with py files."""
         pkg = tmp_path / "src" / "mypkg"
@@ -35,7 +32,7 @@ class TestsFlextInfraCodegenPyTyped:
         tm.ok((pkg / c.Infra.PY_TYPED).exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_removes_stale_marker_when_no_py_files(tmp_path: Path) -> None:
         """Test removes stale marker when no py files."""
         pkg = tmp_path / "src" / "emptypkg"
@@ -49,7 +46,7 @@ class TestsFlextInfraCodegenPyTyped:
         tm.fail((pkg / c.Infra.PY_TYPED).exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_only_does_not_write_marker(tmp_path: Path) -> None:
         """Test check only does not write marker."""
         pkg = tmp_path / "src" / "mypkg"
@@ -63,7 +60,7 @@ class TestsFlextInfraCodegenPyTyped:
         tm.fail((pkg / c.Infra.PY_TYPED).exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_only_does_not_remove_marker(tmp_path: Path) -> None:
         """Test check only does not remove marker."""
         pkg = tmp_path / "src" / "emptypkg"
@@ -77,8 +74,8 @@ class TestsFlextInfraCodegenPyTyped:
         tm.ok((pkg / c.Infra.PY_TYPED).exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "skip_dir",
         [".hidden", *config.Infra.codegen.analysis_excluded_dirs],
     )
@@ -98,7 +95,7 @@ class TestsFlextInfraCodegenPyTyped:
         tm.fail((skipped_pkg / c.Infra.PY_TYPED).exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_no_change_when_marker_already_exists(tmp_path: Path) -> None:
         """Test no change when marker already exists."""
         pkg = tmp_path / "src" / "mypkg"
@@ -112,7 +109,7 @@ class TestsFlextInfraCodegenPyTyped:
         tm.that(count, eq=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_execute_returns_success(tmp_path: Path) -> None:
         """Test execute returns success."""
         pkg = tmp_path / "src" / "mypkg"
@@ -125,7 +122,7 @@ class TestsFlextInfraCodegenPyTyped:
         tm.ok(result)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_tests_dir_packages_also_scanned(tmp_path: Path) -> None:
         """Test tests dir packages also scanned."""
         test_pkg = tmp_path / "tests" / "unit"
@@ -139,7 +136,7 @@ class TestsFlextInfraCodegenPyTyped:
         tm.ok((test_pkg / c.Infra.PY_TYPED).exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_skips_nested_hidden_virtualenv_directories(tmp_path: Path) -> None:
         """Test skips nested hidden virtualenv directories."""
         venv_pkg = tmp_path / "src" / ".cache" / ".venv" / "mypkg"
@@ -152,7 +149,7 @@ class TestsFlextInfraCodegenPyTyped:
         tm.that(count, eq=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_only_expected_namespace_marker_is_created(tmp_path: Path) -> None:
         """Test only expected namespace marker is created."""
         pkg = tmp_path / "src" / "mypkg"
@@ -171,7 +168,7 @@ class TestsFlextInfraCodegenPyTyped:
             tm.fail((pkg / namespace_file).exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_multiple_packages_all_get_markers(tmp_path: Path) -> None:
         """Test multiple packages all get markers."""
         for name in ("pkga", "pkgb", "pkgc"):

@@ -12,9 +12,8 @@ from __future__ import annotations
 import os as _os
 from typing import ClassVar
 
-from flext_core import FlextSettings, FlextSettingsConfig
+from flext_core import FlextSettings, FlextSettingsConfig, m, t
 
-from flext_infra import m, t
 from flext_infra._models import FlextInfraModelsSettings
 
 

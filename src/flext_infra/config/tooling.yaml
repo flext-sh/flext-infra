@@ -331,6 +331,14 @@ Infra:
           # check/repair contract. Projection verifies that owner's election.
           rule-owners:
             missing-trailing-comma: format
+          # Operator authorization 2026-12-24, verbatim: "autorizo o import dentro
+          # de método só nas subfachadas geradas em
+          # _utilities|models|constants|typings|protocls|qualquer_outra_oicsa/*.py,
+          # no ruff e na receita do codemod para as suas facades usando lazy
+          # import do init da pasta". The projection lists the exact path of each
+          # generated subfacade, because a Ruff `*` also crosses "/" and would reach the
+          # subfolder. A subfacade with any other inline import gets no row.
+          subfacade-rules: [ import-outside-top-level ]
           # Enforcement law ids each Ruff rule claims; the enforcement catalog
           # is derived from these claims and the other owners' declarations.
           enforce:
@@ -505,46 +513,15 @@ Infra:
         progress-args: [ --verbose, --failed-first ]
         report-args: [ -ra, --durations=25, --durations-min=2.0, --tb=short ]
         diagnostic-args: [ -rA, --durations=0, --tb=long, --showlocals ]
-        # One worker makes maxfail exact: no second in-flight case can fail
-        # after the first failure has stopped the invocation.
-        parallel-workers: 1
-        # Per declared-project worker ceilings ([project].name → workers),
-        # resolved by the runner over the default above: a consumer whose
-        # measured suite cannot fit the single-worker process boundary
-        # declares its ceiling here, inside the fleet cycle, instead of
-        # patching projections. With workers > 1 maxfail still stops the
-        # invocation; in-flight cases may report after the stop, which the
-        # declaring consumer accepts by declaring. Any other project declares
-        # its own parallel-workers in its config/tooling.yaml overlay (same
-        # nesting as this file), so this map never has to name it.
-        parallel-worker-overrides:
-          merges:
-            workers: 4
-          cosmos-docgen:
-            workers: 4
-          # dc-finan measured 2026-11-13 (20 cores, shared host): cold suite,
-          # 528 passed + 104 subtests, -n 8 289 s, -n 16 183 s. Operator order
-          # 2026-12-10 caps every run at execution_budget.max_parallel, so the
-          # ceiling is that cap; the in-process cure of the two suites that
-          # still spawn `python -m` is what lowers the run now.
-          dc-finan:
-            workers: 4
-          # Two workers on the 2-vCPU agent execution budget (operator
-          # decision 2026-12-12 to reduce runner parallelism from 4; heavy
-          # cases carry slow). Serial execution exceeds the member suite clock.
-          flext-infra:
-            workers: 2
-          # flext-tests slow phase measured 2026-10-02 (load ~7, 20 cores):
-          # 34 slow items, 89.4s of call time across 32 of them; every item
-          # passes, but each pytester case boots a child pytest with the full
-          # facade stack, so the serial phase reached the 120s entry clock at
-          # its 33rd item. The cases are host-lock and namespace isolated.
-          flext-tests:
-            workers: 1
-          # CPU-fraction ceilings (cpu_fraction: "n/d") resolve at runtime
-          # against the process CPU count.
-          # Reserve physical memory for each xdist worker and its child process
-          # tree; this bound may reduce the tested ceiling on smaller hosts.
+        # pytest-xdist worker ceiling of every project (operator order
+        # 2026-12-24: one way to configure it, default 2). A project changes it
+        # only in its own config/tooling.yaml overlay, same nesting as this
+        # file; this file never names a project. With workers > 1 maxfail
+        # still stops the invocation; in-flight cases may report after the
+        # stop.
+        parallel-workers: 2
+        # Reserve physical memory for each xdist worker and its child process
+        # tree; this bound may reduce the declared ceiling on smaller hosts.
         parallel-worker-memory-gb: 4
         # Keep scheduling centralized within the measured worker budget.
         parallel-distribution: load
@@ -603,7 +580,7 @@ Infra:
         # superseding the unconditional local run of 2026-11-05).
         external-gate-markers: [ remote, docker ]
         # Harness gates run only under the harness that provides their inputs
-        # (ai-hub `make runtime-acceptance` names its remote suite). Local
+        # (a consumer's harness verb names its remote suite). Local
         # `make tests` and `make tests-full` deselect them and report them NOT
         # EXECUTED exactly as CI does; a named file still selects them.
         # `make tests-harness` selects only them (MARKER=<one of them> narrows

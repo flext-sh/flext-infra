@@ -8,13 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.check import FlextInfraWorkspaceChecker
-from flext_infra.gates import FlextInfraGatesCodemod
-from tests import c, tm, u
+from tests import (
+    FlextInfraGatesCodemod,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceChecker,
+    c,
+    tm,
+    u,
+)
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
 class TestsFlextInfraCodemodGate:
     """Exercise the gate with a provisioned checkout per case."""
 
@@ -27,7 +32,7 @@ class TestsFlextInfraCodemodGate:
         tm.ok(u.Cli.atomic_write_text_file(source, f"{header}VALUE = repr(1)\n"))
         return source
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pending_contract_rewrite_blocks_the_gate(
         self,
         mod_workspace: Path,
@@ -53,7 +58,7 @@ class TestsFlextInfraCodemodGate:
         )
         tm.that(source.read_text(encoding="utf-8"), eq=before)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_clean_project_has_no_findings(
         self,
         mod_workspace: Path,
@@ -69,7 +74,7 @@ class TestsFlextInfraCodemodGate:
         tm.that(execution.issues, empty=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_requested_file_cannot_be_deselected(
         mod_workspace: Path,
     ) -> None:
@@ -79,10 +84,10 @@ class TestsFlextInfraCodemodGate:
         gate = FlextInfraGatesCodemod(project)
         context = u.Tests.gate_context(project)
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(FileNotFoundError):
+        with FlextInfraTestRunner.nodes.raises(FileNotFoundError):
             gate.check_files((missing,), project, context)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_prerequisite_ends_check_before_later_phases(
         self,
         mod_workspace: Path,
@@ -90,6 +95,7 @@ class TestsFlextInfraCodemodGate:
         """A prerequisite finding ends the verb; later gates are not executed."""
         project = mod_workspace
         self._pending_source(project, "import os\n")
+        u.Tests.initialize_git_repo(project.parent)
 
         results = tm.ok(
             FlextInfraWorkspaceChecker(repository_root=project.parent).run_projects(
@@ -102,7 +108,7 @@ class TestsFlextInfraCodemodGate:
         tm.fail(results[0].passed)
         tm.that(set(results[0].gates), eq={"lint"})
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_contract_overlay_escapes_the_gate(
         self,
         mod_workspace: Path,
@@ -115,5 +121,5 @@ class TestsFlextInfraCodemodGate:
         )
         gate = FlextInfraGatesCodemod(project)
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(RuntimeError):
+        with FlextInfraTestRunner.nodes.raises(RuntimeError):
             gate.check(project, u.Tests.gate_context(project))

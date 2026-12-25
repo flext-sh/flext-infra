@@ -10,8 +10,7 @@ import sys
 from itertools import permutations
 from pathlib import Path
 
-import flext_infra
-from tests import c, config, infra, m, t, tm, u
+from tests import FlextInfraTestRunner, c, config, infra, m, t, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenCiMatrix
 
 
@@ -19,8 +18,8 @@ class TestsFlextInfraRuntimeModuleOwners:
     """Resolve declarations through the same strict layers as generation."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "roles",
         [
             {"unknown": "configuration"},
@@ -48,7 +47,7 @@ class TestsFlextInfraRuntimeModuleOwners:
                 directory / "codegen.yaml",
                 {
                     "Infra": {
-                        "codegen": {"runtime_module_overrides": {"ai-hub": roles}}
+                        "codegen": {"runtime_module_overrides": {"sample-app": roles}}
                     },
                 },
             )
@@ -59,7 +58,7 @@ class TestsFlextInfraRuntimeModuleOwners:
         tm.fail((tmp_path / "src").exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_override_does_not_change_other_fleet_owners(
         tmp_path: Path,
     ) -> None:
@@ -73,7 +72,7 @@ class TestsFlextInfraRuntimeModuleOwners:
                     "Infra": {
                         "codegen": {
                             "runtime_module_overrides": {
-                                "ai-hub": {
+                                "sample-app": {
                                     "config": "configuration",
                                     "settings": "runtime_settings",
                                 },
@@ -85,8 +84,8 @@ class TestsFlextInfraRuntimeModuleOwners:
         )
         u.Tests.initialize_git_repo(tmp_path)
         declared = tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec
-        expected = declared.runtime_module_overrides["ai-hub"]
-        for project_name in ("ai-hub", "flext-core", "flext-infra", "flext-demo"):
+        expected = declared.runtime_module_overrides["sample-app"]
+        for project_name in ("sample-app", "flext-core", "flext-infra", "flext-demo"):
             names = u.Infra.runtime_module_names(
                 project_name=project_name, codegen=declared
             )
@@ -94,7 +93,7 @@ class TestsFlextInfraRuntimeModuleOwners:
                 Path(filename).stem.removeprefix("_"): Path(filename).stem
                 for filename, *_ in c.Infra.RUNTIME_MODULES
             }
-            tm.that(names, eq=expected if project_name == "ai-hub" else defaults)
+            tm.that(names, eq=expected if project_name == "sample-app" else defaults)
             for role, stem in names.items():
                 tm.that(
                     u.Infra.runtime_singleton_export(
@@ -102,7 +101,7 @@ class TestsFlextInfraRuntimeModuleOwners:
                     ),
                     eq=role,
                 )
-            if project_name == "ai-hub":
+            if project_name == "sample-app":
                 for stem in defaults.values():
                     tm.that(
                         u.Infra.runtime_singleton_export(
@@ -112,8 +111,8 @@ class TestsFlextInfraRuntimeModuleOwners:
                     )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         c.MergeStrategy.OVERRIDE, [False, True]
     )
     def test_generated_owners_keep_lazy_singletons_for_every_import_order(

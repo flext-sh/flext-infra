@@ -21,7 +21,7 @@ from collections.abc import Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
-from flext_core.config_sources import FlextStrictYamlConfigSource
+from flext_core import FlextStrictYamlConfigSource
 
 from flext_infra import c, m, p, r, t, u
 
@@ -205,7 +205,16 @@ class FlextInfraCodegenVscode:
         serialized = u.Cli.json_dumps(dict(settings), indent=2, sort_keys=True)
         if serialized.failure:
             return r[str].from_failure(serialized)
-        return r[str].ok(serialized.value + "\n")
+        # VS Code reads its settings as JSON with comments, and an unknown member
+        # would show as an invalid setting.
+        return r[str].ok(
+            u.Infra.stamp_governed(
+                codegen,
+                f"{c.Infra.VSCODE_DIRNAME}/{c.Infra.VSCODE_SETTINGS_FILENAME}",
+                serialized.value + "\n",
+                suffix=".jsonc",
+            )
+        )
 
     @classmethod
     def _read_existing_settings(cls, settings_path: Path) -> p.Result[t.JsonMapping]:

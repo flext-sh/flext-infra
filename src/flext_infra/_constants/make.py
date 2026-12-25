@@ -104,7 +104,6 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     "Make variable the workspace orchestrator passes to attached members."
     VERB_CLEAN: ClassVar[str] = "clean"
     VERB_VALIDATE: ClassVar[str] = "validate"
-    VERB_PUBLISH: ClassVar[str] = "publish"
     VERB_RUN: ClassVar[str] = "run"
     VERB_CHECKS: ClassVar[str] = "checks"
     VERB_SONARCLOUD_SYNC: ClassVar[str] = "sonarcloud-sync"
@@ -130,9 +129,7 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     CLI_GROUP_MAINTENANCE: ClassVar[str] = "maintenance"
     CLI_GROUP_REFACTOR: ClassVar[str] = "refactor"
     CLI_GROUP_RELEASE: ClassVar[str] = "release"
-    CLI_ROUTE_RELEASE: ClassVar[str] = "release run"
     CLI_GROUP_VALIDATE: ClassVar[str] = "validate"
-    CLI_ROUTE_MAINTENANCE: ClassVar[str] = "maintenance run"
     CLI_GROUP_WORKSPACE: ClassVar[str] = "workspace"
 
     # Host-wide heavy-gate admission (FLEXT ADR-032).
@@ -154,6 +151,9 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     GATE_ADMISSION_TICKET_SUFFIX: ClassVar[str] = ".json"
     GATE_ADMISSION_WARNED_FILE: ClassVar[str] = "pressure-warned"
     GATE_ADMISSION_LIVENESS_SUFFIX: ClassVar[str] = ".lock"
+    # A reserved turn. Its suffix is not a ticket's, so an owner that predates
+    # turns ignores the file and keeps deciding by tickets alone.
+    GATE_ADMISSION_TURN_SUFFIX: ClassVar[str] = ".turn"
     GATE_ADMISSION_HEARTBEAT_DIVISOR: ClassVar[int] = 4
     # Field 22 (starttime) of /proc/<pid>/stat, counted from field 3 after comm.
     PROC_STAT_START_INDEX: ClassVar[int] = 19

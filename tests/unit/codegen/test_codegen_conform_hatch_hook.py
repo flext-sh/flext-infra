@@ -8,12 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, p, tm, u
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, m, p, tm, u
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
-pytestmark = [flext_infra.FlextInfraTestRunner.nodes.mark.slow]
+pytestmark = [FlextInfraTestRunner.nodes.mark.slow]
 
 
 class TestsFlextInfraCodegenConformHatchHook:
@@ -74,7 +72,7 @@ class TestsFlextInfraCodegenConformHatchHook:
 
     # NOTE (multi-agent, flext-get3j): these tests exercise the public conform
     # owner so no test-only template path can mask declaration or propagation drift.
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_hatch_build_hook_renders_before_wheel_target(
         self,
         tmp_path: Path,
@@ -103,7 +101,7 @@ class TestsFlextInfraCodegenConformHatchHook:
             eq=True,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_absent_hatch_build_hook_emits_no_custom_hook_table(
         self,
         tmp_path: Path,
@@ -117,8 +115,8 @@ class TestsFlextInfraCodegenConformHatchHook:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "unsafe_path",
         [
             "/scripts/hatch_build.py",
@@ -136,12 +134,12 @@ class TestsFlextInfraCodegenConformHatchHook:
         payload = u.Tests.project_spec("unsafe-hook").model_dump()
         payload["hatch_build_hook_path"] = unsafe_path
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="safe project-relative path"
         ):
             m.Infra.ProjectSpec.model_validate(payload)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_hatch_build_hook_conform_reaches_pyproject_fixed_point(
         self,
         tmp_path: Path,

@@ -56,17 +56,23 @@ class FlextInfraConstantsRelease:
         r"^Merge [0-9a-f]+ into [0-9a-f]+$",
     )
     "The synthetic merge CI checks out for a pull request; it lands nothing."
-    TAG_FORMAT: ClassVar[str] = "v{version}"
+    TAG_PREFIX: ClassVar[str] = "v"
+    "Literal prefix of every version tag; ``TAG_FORMAT`` appends the version."
+    TAG_FORMAT: ClassVar[str] = f"{TAG_PREFIX}{{version}}"
     RELEASE_BRANCH: ClassVar[str] = "release/next"
     "One bot-owned lane per repository; the open release pull request lives here."
-    RELEASE_COMMIT_SUBJECT: ClassVar[str] = "chore(release): v{version}"
+    RELEASE_COMMIT_SUBJECT_PREFIX: ClassVar[str] = f"chore(release): {TAG_PREFIX}"
+    "Literal prefix of every release commit subject; the version follows it."
+    RELEASE_COMMIT_SUBJECT: ClassVar[str] = (
+        f"{RELEASE_COMMIT_SUBJECT_PREFIX}{{version}}"
+    )
     PULL_REQUEST_SUFFIX_PATTERN: ClassVar[str] = r" \(#\d+\)"
     "GitHub's pull-request number at the end of a merged title."
     PULL_REQUEST_SUFFIX_RE: ClassVar[t.RegexPattern] = re.compile(
         rf"{PULL_REQUEST_SUFFIX_PATTERN}$",
     )
     RELEASE_COMMIT_SUBJECT_RE: ClassVar[t.RegexPattern] = re.compile(
-        rf"^chore\(release\): v(?P<version>\S+?)(?:{PULL_REQUEST_SUFFIX_PATTERN})?$",
+        rf"^{re.escape(RELEASE_COMMIT_SUBJECT_PREFIX)}(?P<version>\S+?)(?:{PULL_REQUEST_SUFFIX_PATTERN})?$",
     )
     "The release commit as Git carries it: GitHub appends ` (#N)` when merging."
     RELEASE_PLAN_FILENAME: ClassVar[str] = "plan.json"
@@ -85,6 +91,18 @@ class FlextInfraConstantsRelease:
     PYPI_UPLOAD_URL: ClassVar[str] = "https://upload.pypi.org/legacy/"
     "Canonical verified-artifact upload endpoint."
     GH: ClassVar[str] = "gh"
+    GH_REPOSITORY_ENDPOINT: ClassVar[str] = "repos/{owner}/{repo}"
+    "REST path of the checkout's repository; ``gh api`` fills the placeholders."
+    GH_UPLOADS_ENDPOINT: ClassVar[str] = (
+        f"https://uploads.github.com/{GH_REPOSITORY_ENDPOINT}/releases"
+    )
+    "Releases on the host GitHub reserves for asset uploads."
+    GH_HTTP_STATUS_RE: ClassVar[t.RegexPattern] = re.compile(r"^HTTP/\S+ (\d{3})\b")
+    "Status line that ``gh api --include`` prints before an answer."
+    GH_REFUSED_STATUSES: ClassVar[frozenset[int]] = frozenset({401, 403, 407})
+    "Answers that deny the caller, or that a network policy gives for the host."
+    GH_SERVER_ERROR_STATUS: ClassVar[int] = 500
+    "First HTTP status that reports a server unable to serve."
     GH_PULL_REQUEST_BODY_MAX_CHARS: ClassVar[int] = 65536
     "GitHub's pull-request body ceiling; a longer body fails ``Body is too long``."
     GH_RELEASE_BODY_MAX_CHARS: ClassVar[int] = 125000

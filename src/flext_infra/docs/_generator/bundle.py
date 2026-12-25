@@ -79,12 +79,17 @@ class FlextInfraDocsGeneratorBundle:
             )
             if projected.failure:
                 return result_type.from_failure(projected)
+            desired = u.Infra.stamp_generated(
+                projected.value,
+                ownership.value.policy,
+                suffix=source.value.path.suffix,
+            )
             plans.append(
                 m.Infra.CodegenFilePlan(
                     project=root,
                     path=source.value.path,
                     before=source.value,
-                    desired_content=projected.value.encode(c.DEFAULT_ENCODING),
+                    desired_content=desired.encode(c.DEFAULT_ENCODING),
                     desired_mode=(
                         previous.desired_mode
                         if previous is not None
@@ -539,7 +544,8 @@ class FlextInfraDocsGeneratorBundle:
         """
         result_type = r[str]
         identity = u.Infra.git_identity(
-            m.Infra.GitRepoRequest(repo_root=repository_root)
+            m.Infra.GitRepoRequest(repo_root=repository_root),
+            include_status=False,
         )
         if identity.failure:
             return result_type.from_failure(identity)

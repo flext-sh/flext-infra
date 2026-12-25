@@ -10,9 +10,9 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, ClassVar, Self
 
-from flext_cli import m, t
+from flext_cli import m
 
-from flext_infra import c
+from flext_infra import c, t
 
 
 class FlextInfraModelsBase:
@@ -279,24 +279,6 @@ class FlextInfraModelsBase:
                     msg = "unsuccessful lint execution requires its failure receipt"
                     raise ValueError(msg)
             return self
-
-    class TransformStep(m.ContractModel):
-        """Declarative step for enforcement pipeline."""
-
-        detector: Annotated[str, m.Field(description="Detector rule_id to run")]
-        transformer: Annotated[
-            str,
-            m.Field(description="Transformer class name to apply"),
-        ]
-        gates: Annotated[
-            str,
-            m.Field(
-                description=(
-                    "Comma-separated gate names for post-validation; empty selects"
-                    " the SSOT snapshot gates (make.check_gates_ci)."
-                ),
-            ),
-        ] = ""
 
 
 __all__ = ["FlextInfraModelsBase"]

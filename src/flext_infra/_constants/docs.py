@@ -63,8 +63,7 @@ class FlextInfraConstantsDocs:
         QUALITY_GATES = ("Quality Gates", "Verificações de qualidade")
         QUALITY_BODY = (
             (
-                "Consult `make help` for the current command surface. Local agents "
-                "use `ai-hub run -- COMMAND`, for example `ai-hub run -- make lints`. "
+                "Consult `make help` for the current command surface. "
                 "Keep bootstrap, internal recipes, hooks and CI direct. "
                 "`make setup` installs the committed "
                 "frozen locks; only `make upg` resolves updates and writes locks. "
@@ -83,8 +82,7 @@ class FlextInfraConstantsDocs:
                 "precedes installation."
             ),
             (
-                "Consulte `make help` para conhecer os comandos atuais. Agentes "
-                "locais usam `ai-hub run -- COMANDO`, como `ai-hub run -- make lints`. "
+                "Consulte `make help` para conhecer os comandos atuais. "
                 "A instalação inicial, as receitas internas, os hooks e a CI "
                 "continuam diretos. `make setup` instala os locks "
                 "congelados e versionados; somente `make upg` resolve atualizações "
@@ -470,8 +468,6 @@ class FlextInfraConstantsDocs:
     """File mode every rendered documentation artifact is published with."""
     DOCS_OWNED_HEADER_LINES: ClassVar[int] = 2
     """Lines an owned member guide carries before its body: marker + source."""
-    DOCS_BARE_NOTEST_TOKENS: ClassVar[int] = 2
-    """Token count of a bare ``<lang> notest`` fence info string."""
     DOCS_NOTEST_ATTR_INFO_FORMAT: ClassVar[str] = "{{.{} .notest}}"
     """``attr_list`` fence info that superfences renders and the code gates skip."""
     DOCS_INLINE_COMMAND_DIRECTIVE_RE: ClassVar[t.RegexPattern] = re.compile(
@@ -479,10 +475,6 @@ class FlextInfraConstantsDocs:
         re.IGNORECASE,
     )
     """Recognize an instruction preceding a shell command in inline code."""
-    STRING_LITERAL_RE: ClassVar[t.RegexPattern] = re.compile(
-        r"""["']([a-zA-Z0-9_\.]+)["']""",
-    )
-    """Match quoted string literals, capturing the content."""
 
     DOCS_MAKE_COMMAND_RE: ClassVar[t.RegexPattern] = re.compile(
         r"^\s*(?:\$\s*)?make\s+(?P<verb>[a-z][a-z0-9_-]*)(?P<args>.*)$",
@@ -520,8 +512,6 @@ class FlextInfraConstantsDocs:
         re.IGNORECASE,
     )
     """Match tool and script commands that bypass the root Make dispatcher."""
-    ISO_DATE_STRING_LENGTH: ClassVar[int] = 10
-    """Length of an ISO date string ``YYYY-MM-DD``."""
     DOCS_TEST_DOUBLE_CODE_RE: ClassVar[t.RegexPattern] = re.compile(
         r"(?:from\s+unittest(?:\.mock)?\s+import|import\s+unittest\.mock|"
         r"(?:^|\W)(?:MagicMock|Mock|patch)\s*\(|mock\.patch\s*\(|"
