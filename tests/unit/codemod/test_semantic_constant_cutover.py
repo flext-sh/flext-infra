@@ -10,10 +10,8 @@ import sys
 from functools import partial
 from pathlib import Path
 from textwrap import indent
-from typing import TYPE_CHECKING
 
 from tests import (
-    FlextInfra,
     FlextInfraCodemodSemanticApply,
     FlextInfraTestRunner,
     c,
@@ -24,9 +22,6 @@ from tests import (
 )
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
-
-if TYPE_CHECKING:
-    from tests import p
 
 
 class TestsFlextInfraSemanticConstantCutover:
@@ -497,19 +492,8 @@ class TestsFlextInfraSemanticConstantCutover:
         )
         path.write_text(source, encoding="utf-8")
 
-        def checked_workspace(
-            view: Path, structural_root: Path | None = None
-        ) -> p.Infra.RopeWorkspaceDsl:
-            workspace = infra.rope_workspace(view, structural_root)
-            workspace.model_envelope_checker = partial(
-                FlextInfra.model_envelope_diagnostics,
-                view,
-                runtime_root=Path(sys.prefix).parent,
-                storage_root=root,
-            )
-            return workspace
-
-        with checked_workspace(root) as rope:
+        checked_workspace = u.Tests.checked_rope_workspaces(root)
+        with checked_workspace(root, None) as rope:
             tm.ok(
                 FlextInfraCodemodSemanticApply.apply(
                     root,
@@ -519,7 +503,7 @@ class TestsFlextInfraSemanticConstantCutover:
             )
         published = path.read_text(encoding="utf-8")
         tm.that(published, has=f"    class {owner}Member")
-        with checked_workspace(root) as rope:
+        with checked_workspace(root, None) as rope:
             tm.ok(
                 FlextInfraCodemodSemanticApply.apply(
                     root,
