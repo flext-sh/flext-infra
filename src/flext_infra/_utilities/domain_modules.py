@@ -145,14 +145,12 @@ class FlextInfraUtilitiesDomainModules:
             for node in ast.walk(module.get_ast()):
                 if isinstance(node, ast.Name) and node.id in location:
                     yield path, f"{path.name}:{node.lineno} reads {node.id}"
-            holder = module.get_name().split(".")
-            if path.name != c.Infra.INIT_PY:
-                holder.pop()
             for layout in module.get_source_binding_index().import_layouts():
-                above = len(holder) - layout.level + 1 if layout.level else 0
-                provider = (*holder[:above], *filter(None, (layout.module_name,)))
+                provider = FlextInfraUtilitiesRopeAnalysis.import_provider(
+                    module, layout
+                )
                 for name, _alias, _span in layout.aliases:
-                    package = packages.get(".".join((*provider, name)))
+                    package = packages.get(f"{provider}.{name}" if provider else name)
                     if package is not None:
                         line = text.count("\n", 0, layout.region[0]) + 1
                         place = f"{path.relative_to(root)}:{line}"
@@ -305,16 +303,15 @@ class FlextInfraUtilitiesDomainModules:
         }
         if not retired:
             return {}, ()
+        spellings = frozenset(retired)
         holders = "|".join(
-            sorted({re.escape(holder) for holder, _name in retired}, reverse=True)
+            sorted({re.escape(holder) for holder, _name in spellings}, reverse=True)
         )
-        item = r"\w+(?:[ \t]+as[ \t]+\w+)?"
         pattern = re.compile(
             cls._mentioned(
-                holder + mark + name for holder, name in retired for mark in ".:"
+                holder + mark + name for holder, name in spellings for mark in ".:"
             )
-            + rf"|\bfrom(?P<gap>\s+)(?P<holder>{holders})(?P<verb>\s+import)"
-            rf"(?P<names>\s*\([^()]*\)|\s+{item}(?:[ \t]*,[ \t]*{item})*)"
+            + rf"|\bfrom(?P<gap>[\s\\]+)(?P<holder>{holders})(?P<verb>[\s\\]+import\b)"
         )
         refused: list[tuple[Path, int, str]] = []
 
@@ -328,16 +325,11 @@ class FlextInfraUtilitiesDomainModules:
             holder = match["holder"]
             if holder is None:
                 holder, mark, name = re.split(r"([.:])(?=\w+$)", match[0])
-                names = [name]
+                names: tuple[str, ...] = (name,)
                 before, after = "", mark + name
             else:
-                names = [
-                    words[0]
-                    for part in match["names"].strip("() \t\n").split(",")
-                    if (words := part.split())
-                ]
-                before = f"from{match['gap']}"
-                after = match["verb"] + match["names"]
+                names = cls._quoted_import_names(match.string[match.end() :])
+                before, after = f"from{match['gap']}", match["verb"]
             stated = [name for name in names if (holder, name) in retired]
             if not stated:
                 return match[0]
@@ -360,12 +352,41 @@ class FlextInfraUtilitiesDomainModules:
         texts = {
             path: text
             for path, source, regions in cls._texts(
-                project, root, {name for _holder, name in retired}
+                project, root, {name for _holder, name in spellings}
             )
             if (text := cls._rewritten(source, regions, pattern, partial(final, path)))
             != source
         }
         return texts, tuple(sorted(refused))
+
+    @staticmethod
+    def _quoted_import_names(text: str) -> tuple[str, ...]:
+        """Read the names of an import statement that a text spells.
+
+        The text may hold the statement as code, or escaped inside a literal: a
+        comment and a continued line stand between two names in both forms.
+
+        Returns:
+            The imported names, up to the first word outside the statement.
+
+        """
+        joined = re.sub(r"\\{1,8}\r?\n|\\{3}n", " ", text)
+        lines = re.sub(r"\\{1,8}n", "\n", joined)
+        body = re.sub(r"#[^\n]*", "", lines).lstrip(" \t")
+        body = (
+            body[1:].partition(")")[0]
+            if body.startswith("(")
+            else body.partition("\n")[0]
+        )
+        names: list[str] = []
+        for part in body.split(","):
+            item = re.match(r"\s*(\w+)(?:\s+as\s+\w+)?\s*", part)
+            if item is None:
+                break
+            names.append(item[1])
+            if item.end() != len(part):
+                break
+        return tuple(names)
 
     @staticmethod
     def _mentioned(names: Iterable[str]) -> str:

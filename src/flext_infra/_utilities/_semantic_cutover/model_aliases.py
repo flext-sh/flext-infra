@@ -567,11 +567,12 @@ class FlextInfraUtilitiesSemanticModelAliases:
                 f"value: {path}:{occurrence.lineno}"
             )
             raise ValueError(msg)
-        # The next member token is obtained from Rope's native lexer.
+        # The next member token is obtained from Rope's native lexer, which must
+        # also read inside quoted annotations: Rope reports occurrences there.
         words = FlextInfraUtilitiesRopeRuntimeRefactors.runtime_callable(
             "rope.base.worder",
             "Worder",
-        )(source)
+        )(source, handle_ignores=True)
         if not isinstance(words, p.Infra.RopeWorder):
             msg = "model alias proof requires native Rope Worder"
             raise TypeError(msg)

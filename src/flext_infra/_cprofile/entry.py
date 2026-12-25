@@ -38,7 +38,10 @@ class FlextInfraCprofileEntry:
 
         output = settings.Infra.profile_output
         if output is None:
-            msg = "FLEXT_INFRA_PROFILE requires FLEXT_INFRA_PROFILE_OUTPUT"
+            msg = (
+                "a profiled run requires FLEXT_INFRA_PROFILE_OUTPUT; if none was "
+                "requested, this installed command is outdated: run make setup"
+            )
             raise ValueError(msg)
         return FlextInfraPytestClock.profile_command(
             dispatch,
