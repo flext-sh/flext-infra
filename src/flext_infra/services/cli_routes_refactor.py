@@ -16,7 +16,7 @@ from flext_infra._utilities._rope import FlextInfraUtilitiesRopeMissingImports
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from flext_infra.refactor import FlextInfraWrapperRootNamespaceRefactor
 from flext_infra.services import FlextInfraCliModProgress
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 
 
 class FlextInfraRefactorRoutes:
@@ -147,7 +147,7 @@ class FlextInfraRefactorRoutes:
                 return r[t.Cli.ResultValue].fail(
                     "module move effects escape the declared repository"
                 )
-            publication = FlextInfraTransformersSemanticPublication
+            publication = FlextInfraTransformersSemantic
             published = publication.publish_semantic_artifact_plans(
                 plans.value,
                 repository_root=root,

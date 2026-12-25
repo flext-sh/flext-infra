@@ -10,7 +10,7 @@ from flext_infra import t
 from flext_infra._protocols import FlextInfraProtocolsBase, FlextInfraProtocolsMixins
 
 if TYPE_CHECKING:
-    from collections.abc import MutableMapping
+    from collections.abc import Callable, MutableMapping
 
     from flext_infra import c
     from flext_infra._protocols import (
@@ -395,7 +395,18 @@ class FlextInfraProtocolsRope:
             ...
 
         @property
-        def match_filter(self) -> t.Infra.RopeMatchFilter | None:
+        def match_filter(
+            self,
+        ) -> (
+            Callable[
+                [
+                    FlextInfraProtocolsRopeRuntime.RopePyModule,
+                    FlextInfraProtocolsRopeRuntime.RopeContractMatch,
+                ],
+                bool,
+            ]
+            | None
+        ):
             """Domain proof admitting each native source occurrence."""
             ...
 
@@ -647,7 +658,7 @@ class FlextInfraProtocolsRope:
         """Structural data contract projected from the owning model."""
 
         @property
-        def project(self) -> t.Infra.RopeProject:
+        def project(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
             """Open Rope project scoped to the analysis roots."""
             ...
 
@@ -720,7 +731,7 @@ class FlextInfraProtocolsRope:
         """Structural data contract projected from the owning model."""
 
         @property
-        def project(self) -> t.Infra.RopeProject:
+        def project(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
             """Rope snapshot project resolving every consumer."""
             ...
 
@@ -735,7 +746,7 @@ class FlextInfraProtocolsRope:
             ...
 
         @property
-        def wrapper(self) -> t.Infra.RopePyName:
+        def wrapper(self) -> FlextInfraProtocolsRopeRuntime.RopePyName:
             """Rope identity of the flattened namespace wrapper."""
             ...
 
@@ -763,7 +774,7 @@ class FlextInfraProtocolsRope:
         """Structural data contract projected from the owning model."""
 
         @property
-        def resource(self) -> t.Infra.RopeResource:
+        def resource(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeResource:
             """Rope resource of the scanned module."""
             ...
 
@@ -862,7 +873,12 @@ class FlextInfraProtocolsRope:
             ...
 
         @property
-        def claims(self) -> t.Infra.FacadeComponentClaims:
+        def claims(
+            self,
+        ) -> Mapping[
+            tuple[FlextInfraProtocolsRopeRuntime.RopeClassObject, str],
+            Sequence[tuple[str, str, FlextInfraProtocolsRopeRuntime.RopeClassObject]],
+        ]:
             """Component methods with their composing facade targets."""
             ...
 
@@ -899,13 +915,13 @@ class FlextInfraProtocolsRope:
     class RopeInventoryRecordInput(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        rope_project: t.Infra.RopeProject
-        resource: t.Infra.RopeResource
+        rope_project: FlextInfraProtocolsWorkspaceSnapshot.RopeProject
+        resource: FlextInfraProtocolsWorkspaceSnapshot.RopeResource
         source: str
         parameter_lines: Mapping[tuple[int, str], int]
         constant_bindings: frozenset[tuple[int, str]]
         name: str
-        pyname: t.Infra.RopePyName
+        pyname: FlextInfraProtocolsRopeRuntime.RopePyName
         module_name: str
         project_name: str
 

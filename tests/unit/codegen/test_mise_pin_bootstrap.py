@@ -1219,3 +1219,9 @@ INSTALLER
             msg=setup.stdout + setup.stderr,
         )
         tm.that((tmp_path / data_name / "CACHEDIR.TAG").is_file(), eq=True)
+
+
+__all__: list[str] = [
+    "TestsFlextInfraMiseAcquisitionPublication",
+    "TestsFlextInfraMisePinBootstrap",
+]

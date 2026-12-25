@@ -15,6 +15,10 @@ from flext_infra._protocols import FlextInfraProtocolsBase, FlextInfraProtocolsM
 
 if TYPE_CHECKING:
     from flext_infra import t
+    from flext_infra._protocols import (
+        FlextInfraProtocolsRopeRuntime,
+        FlextInfraProtocolsWorkspaceSnapshot,
+    )
 
 
 class FlextInfraProtocolsRopeMove:
@@ -24,7 +28,7 @@ class FlextInfraProtocolsRopeMove:
     class ClassMoveRequest(FlextInfraProtocolsMixins.PositiveLineMixin, Protocol):
         """Structural data contract projected from the owning model."""
 
-        rope_project: t.Infra.RopeProject
+        rope_project: FlextInfraProtocolsWorkspaceSnapshot.RopeProject
         source_file: Path
         target_file: Path
         class_name: t.NonEmptyStr
@@ -40,7 +44,7 @@ class FlextInfraProtocolsRopeMove:
             ...
 
         @property
-        def declaration(self) -> t.Infra.RopePyName:
+        def declaration(self) -> FlextInfraProtocolsRopeRuntime.RopePyName:
             """Original Rope identity of the moved declaration."""
             ...
 

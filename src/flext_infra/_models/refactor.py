@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Annotated, Self
@@ -85,7 +85,7 @@ class FlextInfraModelsRefactor(
         """Declared search scope and hierarchy policy for one semantic rename."""
 
         resources: Annotated[
-            Sequence[t.Port[t.Infra.RopeResource]],
+            Sequence[t.Port[p.Infra.RopeResource]],
             m.Field(description="Resources included in the semantic rename scope"),
         ]
         in_hierarchy: Annotated[
@@ -105,7 +105,7 @@ class FlextInfraModelsRefactor(
         """Declared search scope and filter policy for one semantic move."""
 
         resources: Annotated[
-            Sequence[t.Port[t.Infra.RopeResource]],
+            Sequence[t.Port[p.Infra.RopeResource]],
             m.Field(description="Resources included in the semantic move scope"),
         ] = m.Field(default_factory=tuple)
         destination_offset: Annotated[
@@ -113,7 +113,7 @@ class FlextInfraModelsRefactor(
             m.Field(description="Optional offset within the destination resource"),
         ] = None
         match_filter: Annotated[
-            t.Port[t.Infra.RopeOccurrenceFilter] | None,
+            t.Port[Callable[[p.Infra.RopeOccurrence], bool]] | None,
             m.Field(description="Optional predicate to filter moved occurrences"),
         ] = None
 
@@ -731,7 +731,7 @@ class FlextInfraModelsRefactor(
             m.Field(description="Captured sources used by this normalization pass"),
         ] = None
         source_project: Annotated[
-            t.Port[t.Infra.RopeProject] | None,
+            t.Port[p.Infra.RopeProject] | None,
             m.Field(description="Native source view owning this pass"),
         ] = None
         deferred_class_lines: Annotated[

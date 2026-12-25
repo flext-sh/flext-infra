@@ -990,3 +990,6 @@ class UtilityFacadeOwnerPublication:
         )
         if root is not None:
             u.Tests.git_bootstrap(root, ("add", "--", str(path.relative_to(root))))
+
+
+__all__: list[str] = ["UtilityFacadeOwnerPublication"]

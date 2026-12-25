@@ -23,7 +23,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.codegen import test_mise_pin_bootstrap
+from tests.unit.codegen import TestsFlextInfraMisePinBootstrap
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -320,11 +320,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             encoding=c.DEFAULT_ENCODING,
         )
         isolation = tmp_path / "native-tools"
-        native_env = (
-            test_mise_pin_bootstrap.TestsFlextInfraMisePinBootstrap.environment(
-                isolation
-            )
-        )
+        native_env = TestsFlextInfraMisePinBootstrap.environment(isolation)
         for project in (root, member):
             tm.ok(
                 u.Cli.run(

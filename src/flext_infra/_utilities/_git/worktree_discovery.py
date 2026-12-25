@@ -13,7 +13,6 @@ from urllib.parse import urlparse
 from git import GitCommandError
 
 from flext_infra import c, p, r
-from flext_infra._constants import FlextInfraConstantsCodegenProject
 from flext_infra._utilities import FlextInfraUtilitiesBase
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
@@ -47,9 +46,7 @@ class FlextInfraUtilitiesGitWorktreeDiscovery(FlextInfraUtilitiesGitRepo):
                 remote_path = parsed.path.lstrip("/")
             else:
                 remote_path = value
-        remote_path = remote_path.rstrip("/").removesuffix(
-            FlextInfraConstantsCodegenProject.GIT_URL_SUFFIX
-        )
+        remote_path = remote_path.rstrip("/").removesuffix(c.Infra.GIT_URL_SUFFIX)
         parts = [part for part in remote_path.split("/") if part]
         match parts:
             case [*_, owner, repo]:
