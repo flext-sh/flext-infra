@@ -469,6 +469,11 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
+        def fresh_import_letter_forbidden(self) -> tuple[str, ...]:
+            """Top-level libraries that opening a facade letter never loads."""
+            ...
+
+        @property
         def lint_snapshot_workers(self) -> int:
             """Concurrent protected-edit lint snapshot threads."""
             ...
