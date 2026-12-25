@@ -9,7 +9,7 @@ from __future__ import annotations
 import ast
 import difflib
 import itertools
-from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Collection, Mapping, MutableMapping, Sequence
 from contextlib import ExitStack
 from functools import cache, partial
 from pathlib import Path
@@ -172,19 +172,9 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
             stack.callback(source_project.close)
             stack.enter_context(source_project.frozen_layout())
-            # One population owns the exclusion: the source inventory the run
-            # captured. The workspace inventory also lists tracked modules the
-            # scan targets exclude (scenario data), and the source view can
-            # only witness the captured ones; reading the others would demand
-            # an observation this run never took.
-            owned = {
-                path
-                for path in FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
-                    snapshot, root, project=source_project
-                )
-                if path in sources or path in initializer_effects
-            }
-            sources = {path: source_project.source_text(path) for path in owned}
+            owned, sources = cls._import_law_populations(
+                source_project, snapshot, root, sources.keys() | initializer_effects
+            )
             selected = tuple(sorted(owned.intersection(files)))
             resources = cls._import_law_import_resources(
                 source_project, tuple(sorted(owned))
@@ -231,6 +221,43 @@ class FlextInfraUtilitiesImportLawNormalization(
             ):
                 return result_type.fail(message)
             return result_type.ok((*initializer_effects.values(), *plans.value))
+
+    @staticmethod
+    def _import_law_populations(
+        project: p.Infra.RopeProject,
+        snapshot: p.Infra.WorkspaceSnapshot,
+        root: Path,
+        captured: Collection[Path],
+    ) -> tuple[frozenset[Path], Mapping[Path, str]]:
+        """Separate the modules a pass plans from those it can read.
+
+        The captured inventory owns the planned population. The workspace
+        inventory also lists tracked modules the scan targets exclude (scenario
+        data); reading those would demand an observation this run never took.
+        A governed module the caller does not plan (a quarantined one) still
+        declares what the others import. Every read uses the candidate view, so
+        a retired or moved provider stays absent.
+
+        Returns:
+            The planned modules, and the text of every readable one.
+
+        """
+        listed = frozenset(
+            FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
+                snapshot, root, project=project
+            )
+        )
+        owned = listed.intersection(captured)
+        readable = owned
+        # Only an unplanned module needs the second inventory walk.
+        if unplanned := listed - owned:
+            readable |= unplanned.intersection(
+                root / target
+                for target in FlextInfraUtilitiesProjectDiscovery.governed_scan_targets(
+                    root, source_project=project
+                )
+            )
+        return owned, {path: project.source_text(path) for path in readable}
 
     @classmethod
     def _import_law_cycle_message(
