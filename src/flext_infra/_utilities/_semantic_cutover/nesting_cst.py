@@ -133,6 +133,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         bindings: tuple[
             Mapping[str, Mapping[str, str]],
             Mapping[str, p.Infra.RopeResource],
+            frozenset[str],
         ],
         selection: tuple[Mapping[str, str], bool],
         sources: Mapping[Path, str],
@@ -515,16 +516,11 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         facts: Sequence[p.Infra.LogicalStatement],
         owner_name: str,
         definitions: Mapping[str, str],
-        *,
-        is_pytest: bool = False,
     ) -> Sequence[p.Infra.SourceRewrite]:
         """Rewrite the actual top-level export statements after nesting the owner.
 
         Returns:
             Exact native source edits preserving existing export statement order.
-            A pytest module never keeps a loose module-level ``__all__``: the
-            canonical registration owner publishes the exports from its own
-            body, so the loose statements are only removed here.
 
         """
         exports = [
@@ -534,8 +530,6 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             and FlextInfraUtilitiesRopeStructure.target_name(item) == "__all__"
         ]
         if not exports:
-            if is_pytest:
-                return ()
             return (
                 m.Infra.SourceRewrite(
                     start=len(source),
@@ -545,15 +539,6 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             )
         edits: list[p.Infra.SourceRewrite] = []
         for item in exports:
-            if is_pytest:
-                edits.append(
-                    m.Infra.SourceRewrite(
-                        start=item.start_offset,
-                        end=min(item.end_offset + 1, len(source)),
-                        text="",
-                    )
-                )
-                continue
             parts = FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_segments(
                 item.text, 0, len(item.text), "="
             )
@@ -665,11 +650,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             (owner_name, nested, indentation),
             edits,
         )
-        edits.extend(
-            cls._nesting_export_edits(
-                source, facts, owner_name, definitions, is_pytest=is_pytest
-            )
-        )
+        edits.extend(cls._nesting_export_edits(source, facts, owner_name, definitions))
         nested_source = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource, source, edits
         ).new_contents
@@ -730,11 +711,8 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         bindings, metadata, registrations = cls._test_publication_members(
             owner, tree, native, (original_bindings, composition)
         )
-        bindings["__all__"] = repr([owner_name])
         if not registrations:
-            return cls._publish_owner_exports(
-                native, source, owner, bindings["__all__"]
-            )
+            return source
         return cls._render_test_publication(
             native, source, owner_name, (bindings, metadata, composition)
         )
@@ -846,46 +824,6 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             )
             raise ValueError(msg)
         return selected
-
-    @staticmethod
-    def _publish_owner_exports(
-        native: tuple[p.Infra.RopeProject, p.Infra.RopeResource],
-        source: str,
-        owner: ast.ClassDef,
-        exports: str,
-    ) -> str:
-        project, resource = native
-        if any(
-            isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES)
-            and any(
-                isinstance(target, ast.Name) and target.id == "__all__"
-                for target in (
-                    node.targets if isinstance(node, ast.Assign) else [node.target]
-                )
-            )
-            for node in owner.body
-        ):
-            return source
-        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
-            project, source, resource=resource
-        )
-        scope = next(
-            scope
-            for scope in module.get_scope().get_scopes()
-            if scope.pyobject.get_name() == owner.name
-        )
-        insertion = min(module.lines.get_line_end(scope.get_end()) + 1, len(source))
-        return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
-            resource,
-            source,
-            (
-                m.Infra.SourceRewrite(
-                    start=insertion,
-                    end=insertion,
-                    text=f"\n    __all__: list[str] = {exports}\n",
-                ),
-            ),
-        ).new_contents
 
     @staticmethod
     def _render_test_publication(

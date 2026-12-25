@@ -272,7 +272,120 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 continue
             msg = f"invalid native canonical singleton: {module.get_name()}.{target.id}"
             raise ValueError(msg)
-        return frozenset(aliases)
+        return frozenset(aliases) | cls._lazy_singleton_names(
+            tree, policy, singleton if singleton in exports else None
+        )
+
+    @classmethod
+    def _lazy_singleton_names(
+        cls,
+        tree: ast.Module,
+        policy: p.Infra.NamespaceModulePolicy,
+        singleton: str | None,
+    ) -> frozenset[str]:
+        """Recognize the runtime singleton its module hook resolves on use.
+
+        The module annotates the singleton with its own class, and the PEP 562
+        ``__getattr__``, which Python only calls at module level, does nothing
+        but return ``fetch_global()`` of that class for that one name.
+
+        Returns:
+            The singleton and its hook, or nothing when either is missing.
+
+        """
+        hook = "__getattr__"
+        classes = {node.name for node in tree.body if isinstance(node, ast.ClassDef)}
+        annotated = [
+            (node.target.id, node.annotation.id)
+            for node in tree.body
+            if isinstance(node, ast.AnnAssign)
+            and node.value is None
+            and isinstance(node.target, ast.Name)
+            and node.target.id == singleton
+            and isinstance(node.annotation, ast.Name)
+            and node.annotation.id in classes
+            and cls._canonical_family_matches(policy, node.annotation.id)
+        ]
+        resolved = [
+            cls._hook_resolution(node)
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == hook
+        ]
+        if len(annotated) != 1 or resolved != annotated:
+            return frozenset()
+        return frozenset({annotated[0][0], hook})
+
+    @staticmethod
+    def _hook_resolution(hook: ast.FunctionDef) -> tuple[str, str] | None:
+        """Read the one name a module hook resolves and the class it fetches.
+
+        Returns:
+            The (singleton, class) pair, or ``None`` when the hook does more.
+
+        """
+        body = hook.body[1:] if ast.get_docstring(hook) is not None else hook.body
+        match hook.args, body:
+            case (
+                ast.arguments(
+                    posonlyargs=[],
+                    args=[ast.arg(arg=parameter)],
+                    vararg=None,
+                    kwonlyargs=[],
+                    kwarg=None,
+                    defaults=[],
+                ),
+                [
+                    ast.If(
+                        test=ast.Compare(
+                            left=ast.Name(id=compared),
+                            ops=[ast.Eq()],
+                            comparators=[ast.Constant(value=str(singleton))],
+                        ),
+                        body=[
+                            ast.Return(
+                                value=ast.Call(
+                                    func=ast.Attribute(
+                                        value=ast.Name(id=owner), attr="fetch_global"
+                                    ),
+                                    args=[],
+                                    keywords=[],
+                                )
+                            )
+                        ],
+                        orelse=[],
+                    ),
+                    ast.Raise(
+                        exc=ast.Call(
+                            func=ast.Name(id="AttributeError"),
+                            args=[ast.Name(id=missing)],
+                            keywords=[],
+                        )
+                    ),
+                ],
+            ) if compared == missing == parameter and not hook.decorator_list:
+                return singleton, owner
+            case _:
+                return None
+
+    @staticmethod
+    def _module_singleton(
+        convention: p.Infra.RopeModuleConvention, codegen: p.Infra.CodegenConfigSpec
+    ) -> str | None:
+        """Name the process-wide singleton the module publishes.
+
+        Returns:
+            The package alias for the root ``api`` module, the declared role for
+            a runtime module, or ``None`` for any other module.
+
+        """
+        layout = convention.project_layout
+        if layout and convention.file_path == layout.package_dir / c.Infra.API_PY:
+            return layout.package_alias
+        return FlextInfraUtilitiesCodegenNamespace.runtime_singleton_export(
+            convention.file_path.name,
+            project_name=layout.project_name if layout else "",
+            codegen=codegen,
+        )
 
     @staticmethod
     def _canonical_family_matches(
@@ -287,7 +400,10 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         tree: ast.Module,
         patterns: tuple[t.StrTuple, t.StrTuple, t.StrTuple],
     ) -> bool:
-        """Use native collection configuration or real pytest decorator identity.
+        """Use native collection configuration or real pytest registration identity.
+
+        A module-level function named after a declared pytest hook registers that
+        hook with any manager that loads the module, without any decorator.
 
         Returns:
             Whether the module is a natively collected pytest module.
@@ -295,6 +411,18 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         """
         if file_path.name == "conftest.py" or any(
             fnmatch(file_path.name, pattern) for pattern in patterns[0]
+        ):
+            return True
+        hooks = {
+            node.name
+            for node in tree.body
+            if isinstance(node, c.Infra.AST_FUNCTION_TYPES)
+            and node.name.startswith("pytest_")
+        }
+        if hooks and not hooks.isdisjoint(
+            FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+                project.get_module("_pytest.hookspec"),
+            ).get_attributes()
         ):
             return True
         runtime = FlextInfraUtilitiesRopeRuntimeModules
@@ -408,9 +536,38 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             ):
                 return False
             call = call.args[0]
+        elif cls._facade_exit(project, module.get_scope(), call):
+            call = call.args[0]
         if not isinstance(call, ast.Call):
             return False
-        target = runtime.expression_name(module.get_scope(), ast.unparse(call.func))
+        return cls._guard_target(project, module, ast.unparse(call.func))
+
+    @classmethod
+    def _guard_target(
+        cls,
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopeParsedModule,
+        expression: str,
+    ) -> bool:
+        """Admit a guard that runs a local function or the promoted entrypoint.
+
+        Returns:
+            Whether the called expression is one of the two.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        entrypoint = FlextInfraUtilitiesPromotedWorkspace.promoted_main
+        root, _, member = expression.partition(".")
+        match runtime.expression_name(module.get_scope(), root):
+            case p.Infra.RopeImportedName(imported_name="u") as letter if (
+                letter.imported_module.module_name
+                == entrypoint.__module__.partition(".")[0]
+            ):
+                # The engine's own facade letter names its members by itself.
+                return member == f"Infra.{entrypoint.__name__}"
+            case _:
+                pass
+        target = runtime.expression_name(module.get_scope(), expression)
         if target is None:
             return False
         holder, line = target.get_definition_location()
@@ -419,6 +576,30 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             if holder is module
             else cls._promoted_entrypoint(project, holder, line)
         )
+
+    @staticmethod
+    def _facade_exit(
+        project: p.Infra.RopeProject, scope: p.Infra.RopeScope, call: ast.Call
+    ) -> bool:
+        """Recognize ``cli.exit(<status>)``, the CLI facade's exit wrapper.
+
+        Returns:
+            Whether the call hands one status to the imported CLI singleton.
+
+        """
+        match call:
+            case ast.Call(
+                func=ast.Attribute(value=ast.Name(id=root), attr="exit"),
+                args=[_],
+                keywords=[],
+            ) if project.find_module("flext_cli") is not None:
+                runtime = FlextInfraUtilitiesRopeRuntimeModules
+                facade = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+                    project.get_module("flext_cli")
+                ).get_attribute("cli")
+                return runtime.same_name(facade, runtime.expression_name(scope, root))
+            case _:
+                return False
 
     @staticmethod
     def _promoted_entrypoint(
@@ -672,15 +853,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             file_path,
             tree,
             convention.module_policy,
-            singleton=FlextInfraUtilitiesCodegenNamespace.runtime_singleton_export(
-                file_path.name,
-                project_name=(
-                    convention.project_layout.project_name
-                    if convention.project_layout is not None
-                    else ""
-                ),
-                codegen=codegen,
-            ),
+            singleton=cls._module_singleton(convention, codegen),
         )
         # Collect syntax before admitting canonical native bindings.
         relocated = cls._family_relocated_names(tree, file_path)
@@ -1163,13 +1336,15 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         path: Path,
         rename: tuple[ast.ClassDef, str],
     ) -> None:
-        # A test class is visible only inside its own internal tier: the
-        # public package never imports tests, so the overlay, the rename and
-        # its quoted spellings are resolved over that tier, not the repository.
+        # The overlay, the rename and its quoted spellings are resolved over the
+        # class's own tier plus any file outside it that spells the name: a file
+        # without that text can hold no reference the rename would rewrite.
         live_root = Path(workspace.rope_project.root.real_path)
         tier = live_root / path.relative_to(live_root).parts[0]
         scope = {
-            item: text for item, text in working.items() if item.is_relative_to(tier)
+            item: text
+            for item, text in working.items()
+            if item.is_relative_to(tier) or rename[0].name in text
         }
         project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
             workspace.rope_project, scope
@@ -1281,7 +1456,16 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 (project, candidate), text, quoted_replacement
             )
             if quotes:
-                rewrites.setdefault(consumer, []).extend(quotes)
+                # A quote edit rewrites its whole literal, including what the
+                # native rename already changed inside that annotation.
+                rewrites[consumer] = [
+                    edit
+                    for edit in rewrites.get(consumer, ())
+                    if not any(
+                        quote.start <= edit.start and edit.end <= quote.end
+                        for quote in quotes
+                    )
+                ] + list(quotes)
 
     @staticmethod
     def _apply_test_prefix_rewrites(
@@ -1622,15 +1806,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                     path,
                     final_tree,
                     convention.module_policy,
-                    singleton=FlextInfraUtilitiesCodegenNamespace.runtime_singleton_export(
-                        path.name,
-                        project_name=(
-                            convention.project_layout.project_name
-                            if convention.project_layout is not None
-                            else ""
-                        ),
-                        codegen=codegen,
-                    ),
+                    singleton=cls._module_singleton(convention, codegen),
                 )
                 outside = tuple(
                     type(node).__name__
@@ -2475,12 +2651,15 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             lifetime.close()
             return planned_edits.from_failure(bindings)
         bindings_by_module = bindings.value
-        nested_names = frozenset(
-            name
-            for module_bindings in bindings_by_module.values()
-            for name in module_bindings
+        spellings = cls._moved_spellings(
+            frozenset(
+                name
+                for module_bindings in bindings_by_module.values()
+                for name in module_bindings
+            ),
+            sources,
         )
-        if not nested_names:
+        if not spellings:
             lifetime.close()
             return planned_edits.ok(())
         providers_by_module = {
@@ -2501,7 +2680,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                             path.relative_to(Path(project.root.real_path)).as_posix(),
                         ),
                     ),
-                    bindings=(bindings_by_module, providers_by_module),
+                    bindings=(bindings_by_module, providers_by_module, spellings),
                     sources=sources,
                     selection=(
                         definitions,

@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import sys
 import time
@@ -93,6 +94,35 @@ class TestsFlextInfraClassNestingSuiteScope:
         return published
 
     @staticmethod
+    def _sole_owner(published: str) -> str:
+        """Require one top-level class and its ``__all__`` (ADR-028 Decision 3).
+
+        Returns:
+            The name of the module's only owner.
+
+        """
+        declared = [
+            node
+            for node in ast.parse(published).body
+            if not isinstance(node, c.Infra.AST_IMPORT_TYPES)
+        ]
+        tm.that(len(declared), eq=2)
+        owner = tm.instance(declared[0], ast.ClassDef).name
+        exports = tm.instance(declared[1], ast.AnnAssign)
+        tm.that(ast.unparse(exports), eq=f"__all__: list[str] = [{owner!r}]")
+        return owner
+
+    @staticmethod
+    def _node_ids(collected: str) -> list[str]:
+        """Return the node ids one collect-only run prints, in its order.
+
+        Returns:
+            The collected node ids.
+
+        """
+        return [line for line in collected.splitlines() if "::" in line]
+
+    @staticmethod
     def _cold_pytest(root: Path, path: Path, *arguments: str) -> str:
         """Exercise real native collection/execution in a fresh interpreter.
 
@@ -108,9 +138,13 @@ class TestsFlextInfraClassNestingSuiteScope:
                     "pytest",
                     "-c",
                     str(root / c.PYPROJECT_FILENAME),
-                    "-p",
-                    "testmon.pytest_testmon",
-                    "--testmon",
+                    # Testmon reorders by measured duration; a collection
+                    # reads the module's own order.
+                    *(
+                        ()
+                        if "--collect-only" in arguments
+                        else ("-p", "testmon.pytest_testmon", "--testmon")
+                    ),
                     "-p",
                     "pytest_asyncio.plugin",
                     *arguments,
@@ -198,27 +232,17 @@ class TestsFlextInfraClassNestingSuiteScope:
             "--collect-only",
             "-q",
         )
-        old_nodes = [line for line in before.splitlines() if "::" in line]
-        new_nodes = [line for line in after.splitlines() if "::" in line]
+        # Free tests keep their module-level ids; the suite only gains its prefix.
+        suite = f"Tests{u.derive_class_stem(root.name)}Existing"
+        tm.that(published.count(f"class {suite}:"), eq=int(existing))
         tm.that(
-            [node.rsplit("::", 1)[-1] for node in new_nodes],
-            eq=[node.rsplit("::", 1)[-1] for node in old_nodes],
+            TestsFlextInfraClassNestingSuiteScope._node_ids(after),
+            eq=[
+                node.replace("::TestsExisting::", f"::{suite}::")
+                for node in TestsFlextInfraClassNestingSuiteScope._node_ids(before)
+            ],
         )
-        if existing:
-            tm.that(published.count("class TestsExisting:"), eq=1)
-            tm.that(
-                new_nodes,
-                eq=[
-                    node
-                    if "::TestsExisting::" in node
-                    else node.replace("::", "::TestsExisting::", 1)
-                    for node in old_nodes
-                ],
-            )
-        else:
-            tm.ok(all("::Tests" in node for node in new_nodes))
-        tm.ok("\npytestmark =" in published)
-        tm.ok("\npytest_plugins =" in published)
+        TestsFlextInfraClassNestingSuiteScope._sole_owner(published)
         TestsFlextInfraClassNestingSuiteScope._cold_pytest(root, path, "-q")
         tm.that(
             (path.parent / "session.log").read_text().splitlines(),
@@ -228,38 +252,57 @@ class TestsFlextInfraClassNestingSuiteScope:
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        "declaration",
+        "declarations",
         [
-            "@pytest.fixture\ndef injected():\n    return 1\n",
-            "from pytest import fixture as fx\n@fx\ndef injected():\n    return 1\n",
-            "def pytest_generate_tests(metafunc):\n    pass\n",
-            "def setup_function(function):\n    pass\n",
+            (
+                "@pytest.fixture\ndef injected():\n    return 1\n\n"
+                "def test_native(injected):\n    assert injected == 1\n"
+            ),
+            (
+                "from pytest import fixture as fx\n"
+                "@fx\ndef injected():\n    return 1\n\n"
+                "def test_native(injected):\n    assert injected == 1\n"
+            ),
+            (
+                "def pytest_generate_tests(metafunc):\n"
+                "    metafunc.parametrize('value', [1, 2])\n\n"
+                "def test_native(value):\n    assert value in {1, 2}\n"
+            ),
+            (
+                "def setup_function(function):\n    function.ready = True\n\n"
+                "def test_native(request):\n    assert request.function.ready\n"
+            ),
         ],
     )
-    def test_unmigrated_framework_registration_fails_loudly(
+    def test_framework_registration_keeps_working_from_the_owner(
         tmp_path: Path,
-        declaration: str,
+        declarations: str,
     ) -> None:
-        """Admitting native tests never admits unresolved hooks, fixtures or xunit."""
-        source = "import pytest\n\n" + declaration + "\ndef test_native():\n    pass\n"
+        """Nested fixtures, hooks and xunit functions still serve the free test."""
+        source = "import pytest\n\n" + declarations
         root, path = TestsFlextInfraClassNestingSuiteScope._test_workspace(
             tmp_path, source
         )
-        with infra.rope_workspace(root) as rope:
-            planned = u.Infra.plan_semantic_cutover(
-                c.Infra.SemanticCutoverPhase.CLASS_NESTING,
-                rope_workspace=rope,
-                sources={path: source},
-            )
-        tm.fail(planned, has="framework registration contract")
-        tm.that(path.read_text(encoding=c.Infra.ENCODING_DEFAULT), eq=source)
+        before = TestsFlextInfraClassNestingSuiteScope._cold_pytest(
+            root, path, "--collect-only", "-q"
+        )
+        published = TestsFlextInfraClassNestingSuiteScope._plan_test(root, path, source)
+        TestsFlextInfraClassNestingSuiteScope._sole_owner(published)
+        after = TestsFlextInfraClassNestingSuiteScope._cold_pytest(
+            root, path, "--collect-only", "-q"
+        )
+        tm.that(
+            TestsFlextInfraClassNestingSuiteScope._node_ids(after),
+            eq=TestsFlextInfraClassNestingSuiteScope._node_ids(before),
+        )
+        TestsFlextInfraClassNestingSuiteScope._cold_pytest(root, path, "-q")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_existing_suite_retains_native_class_fixture_lifecycle(
         tmp_path: Path,
     ) -> None:
-        """Helper nesting keeps the actual suite and its class-scoped finalizer."""
+        """The nested suite keeps its tests, request class and one finalizer."""
         source = (
             "from pathlib import Path\nimport pytest\n\n"
             "class _Payload:\n    value = 7\n\n"
@@ -296,11 +339,18 @@ class TestsFlextInfraClassNestingSuiteScope:
             "--collect-only",
             "-q",
         )
+        # Without free tests nothing is republished: pytest collects the suite
+        # through the module's one owner.
+        owner = TestsFlextInfraClassNestingSuiteScope._sole_owner(published)
+        suite = f"Tests{u.derive_class_stem(root.name)}Lifecycle"
+        tm.that(published.count(f"class {suite}:"), eq=1)
         tm.that(
-            [line for line in after.splitlines() if "::" in line],
-            eq=[line for line in before.splitlines() if "::" in line],
+            TestsFlextInfraClassNestingSuiteScope._node_ids(after),
+            eq=[
+                node.replace("::TestsLifecycle::", f"::{owner}::{suite}::")
+                for node in TestsFlextInfraClassNestingSuiteScope._node_ids(before)
+            ],
         )
-        tm.that(published.count("class TestsLifecycle:"), eq=1)
         TestsFlextInfraClassNestingSuiteScope._cold_pytest(root, path, "-q")
         tm.that(
             (path.parent / "class.log").read_text().splitlines(),
@@ -312,12 +362,12 @@ class TestsFlextInfraClassNestingSuiteScope:
     @FlextInfraTestRunner.nodes.mark.parametrize(
         "member",
         [
-            "    def setup_method(self):\n        pass\n",
+            "    def setup_method(self):\n        raise AssertionError\n",
             "    pytestmark = pytest.mark.usefixtures('injected')\n",
             (
-                "    @pytest.fixture(scope='class')\n"
+                "    @pytest.fixture(scope='class', autouse=True)\n"
                 "    def injected(self):\n"
-                "        return 1\n"
+                "        raise AssertionError\n"
             ),
             "    __test__ = False\n",
         ],
@@ -326,9 +376,9 @@ class TestsFlextInfraClassNestingSuiteScope:
         tmp_path: Path,
         member: str,
     ) -> None:
-        """Changed fixture, xunit or mark inheritance fails instead of applying.
+        """A free test runs beside the suite, outside its fixtures, xunit and marks.
 
-        Silent inheritance changes are rejected.
+        Every suite member fails or deselects a test that acquires it.
         """
         source = (
             "import pytest\n\nclass TestsExisting:\n"
@@ -338,13 +388,19 @@ class TestsFlextInfraClassNestingSuiteScope:
         root, path = TestsFlextInfraClassNestingSuiteScope._test_workspace(
             tmp_path, source
         )
-        with infra.rope_workspace(root) as rope:
-            planned = u.Infra.plan_semantic_cutover(
-                c.Infra.SemanticCutoverPhase.CLASS_NESTING,
-                rope_workspace=rope,
-                sources={path: source},
-            )
-        tm.fail(planned, has="registration or lifecycle would change")
+        before = TestsFlextInfraClassNestingSuiteScope._cold_pytest(
+            root, path, "--collect-only", "-q"
+        )
+        published = TestsFlextInfraClassNestingSuiteScope._plan_test(root, path, source)
+        TestsFlextInfraClassNestingSuiteScope._sole_owner(published)
+        after = TestsFlextInfraClassNestingSuiteScope._cold_pytest(
+            root, path, "--collect-only", "-q"
+        )
+        tm.that(
+            TestsFlextInfraClassNestingSuiteScope._node_ids(after),
+            eq=TestsFlextInfraClassNestingSuiteScope._node_ids(before),
+        )
+        TestsFlextInfraClassNestingSuiteScope._cold_pytest(root, path, "-q")
 
     @staticmethod
     def _models_owner() -> tuple[str, str, str]:
@@ -367,16 +423,17 @@ class TestsFlextInfraClassNestingSuiteScope:
         return alias, module_name, owner_name
 
     @classmethod
-    def _publish(cls, tmp_path: Path, source: str) -> str:
+    def _publish(cls, tmp_path: Path, source: str, *, stem: str | None = None) -> str:
         """Plan class nesting and return the source a later publish would write.
+
+        ``stem`` names an ordinary module; the models module is the default.
 
         Returns:
             The updated source, or ``source`` when the plan moves nothing.
 
         """
         repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
-        _alias, module_name, _owner_name = cls._models_owner()
-        module_path = package_root / f"{module_name}.py"
+        module_path = package_root / f"{stem or cls._models_owner()[1]}.py"
         module_path.write_text(source, encoding=c.Infra.ENCODING_DEFAULT)
         with infra.rope_workspace(repository_root) as rope:
             planned = u.Infra.plan_semantic_cutover(
@@ -386,6 +443,22 @@ class TestsFlextInfraClassNestingSuiteScope:
             )
         edits = tm.ok(planned)
         return edits[0].updated_source if edits else source
+
+    @classmethod
+    def _refuse_pinned(
+        cls, tmp_path: Path, source: str, pinned: tuple[str, ...]
+    ) -> None:
+        """Require a refusal that names every pinned member (ADR-028 Decision 21)."""
+        repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
+        module_path = package_root / f"{cls._models_owner()[1]}.py"
+        module_path.write_text(source, encoding=c.Infra.ENCODING_DEFAULT)
+        with infra.rope_workspace(repository_root) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.CLASS_NESTING,
+                rope_workspace=rope,
+                sources={module_path: source},
+            )
+        tm.fail(planned, has=f"definition-time dependencies pin {', '.join(pinned)}")
 
     @staticmethod
     def _load(published: str, tmp_path: Path) -> ModuleType:
@@ -409,11 +482,11 @@ class TestsFlextInfraClassNestingSuiteScope:
         return module
 
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_immediate_suite_reference_stays_at_module_level(
+    def test_immediate_suite_reference_refuses_the_module(
         self,
         tmp_path: Path,
     ) -> None:
-        """A default factory that names a sibling stays a module global."""
+        """A suite that names a sibling while the owner builds cannot be nested."""
         alias, _module_name, owner_name = self._models_owner()
         payload = f"{owner_name}Payload"
         holder = f"{owner_name}Holder"
@@ -430,15 +503,7 @@ class TestsFlextInfraClassNestingSuiteScope:
             '    """Holder."""\n\n'
             f"    payload = {payload}\n"
         )
-        published = self._publish(tmp_path, source)
-        loaded = self._load(published, tmp_path)
-        holder_cls = getattr(loaded, holder)
-        payload_cls = getattr(loaded, payload)
-        tm.ok(isinstance(holder_cls, type))
-        tm.ok(isinstance(payload_cls, type))
-        tm.that(holder_cls.payload, eq=payload_cls)
-        tm.ok(f"\nclass {holder}:" in published)
-        tm.ok(f"\nclass {payload}:" in published)
+        self._refuse_pinned(tmp_path, source, (holder, payload))
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_inherited_siblings_still_nest_and_import(
@@ -470,11 +535,11 @@ class TestsFlextInfraClassNestingSuiteScope:
         tm.ok(issubclass(nested_child, nested_base))
 
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_nested_view_keeps_a_module_level_base_importable(
+    def test_nested_view_of_a_module_level_class_refuses_the_module(
         self,
         tmp_path: Path,
     ) -> None:
-        """A class already inside the owner does not pull its target's base in."""
+        """A nested suite pins the class it names together with that class's base."""
         alias, _module_name, owner_name = self._models_owner()
         payload = f"{owner_name}Payload"
         holder = f"{owner_name}Holder"
@@ -493,14 +558,7 @@ class TestsFlextInfraClassNestingSuiteScope:
             f"        item = {holder}\n\n"
             f"{alias} = {owner_name}\n"
         )
-        published = self._publish(tmp_path, source)
-        loaded = self._load(published, tmp_path)
-        owner = getattr(loaded, owner_name)
-        holder_cls = getattr(loaded, holder)
-        payload_cls = getattr(loaded, payload)
-        tm.that(owner.View.item, eq=holder_cls)
-        tm.ok(issubclass(holder_cls, payload_cls))
-        tm.ok(f"\nclass {holder}({payload}):" in published)
+        self._refuse_pinned(tmp_path, source, (holder, payload))
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_class_decorator_keeps_a_moved_helper_bare(
@@ -508,12 +566,11 @@ class TestsFlextInfraClassNestingSuiteScope:
         tmp_path: Path,
     ) -> None:
         """A field specifier named by a nested model's decorator stays bare."""
-        alias, _module_name, owner_name = self._models_owner()
+        owner_name = "Processor"
         source = (
-            '"""Models."""\n\n'
+            '"""Processor."""\n\n'
             "from __future__ import annotations\n\n"
             "from typing import dataclass_transform\n\n"
-            f'__all__: list[str] = ["{owner_name}", "{alias}"]\n\n'
             "def _field(default: int = 0) -> int:\n"
             '    """Field."""\n'
             "    return default\n\n"
@@ -521,10 +578,9 @@ class TestsFlextInfraClassNestingSuiteScope:
             '    """Owner."""\n\n'
             "    @dataclass_transform(field_specifiers=(_field,))\n"
             "    class BaseModel:\n"
-            '        """Model."""\n\n'
-            f"{alias} = {owner_name}\n"
+            '        """Model."""\n'
         )
-        published = self._publish(tmp_path, source)
+        published = self._publish(tmp_path, source, stem="processor")
         tm.fail(f"{owner_name}._field" in published)
         tm.that(u.Infra.definition_time_name_errors(published), eq=())
         owner = getattr(self._load(published, tmp_path), owner_name)
@@ -533,11 +589,11 @@ class TestsFlextInfraClassNestingSuiteScope:
         tm.ok(specifiers[0] is vars(owner)["_field"])
 
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_method_decorator_reference_stays_at_module_level(
+    def test_method_decorator_keeps_reading_an_unmoved_layer_function(
         self,
         tmp_path: Path,
     ) -> None:
-        """A sibling suite whose method decorator reads a helper keeps both."""
+        """A declaration-layer function belongs to ``u``: only its reader nests."""
         alias, _module_name, owner_name = self._models_owner()
         holder = f"{owner_name}Holder"
         source = (
@@ -562,17 +618,51 @@ class TestsFlextInfraClassNestingSuiteScope:
         published = self._publish(tmp_path, source)
         tm.that(u.Infra.definition_time_name_errors(published), eq=())
         loaded = self._load(published, tmp_path)
-        tm.that(getattr(loaded, holder).value(), eq=1)
-        tm.ok(f"\nclass {holder}:" in published)
+        nested = getattr(getattr(loaded, owner_name), holder)
+        tm.that(nested.value(), eq=1)
+        tm.that(nested.value.cache_parameters()["maxsize"], eq=2)
+        tm.fail(hasattr(loaded, holder))
         tm.ok("\ndef _size() -> int:" in published)
 
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_semantic_apply_refuses_a_plan_that_breaks_import(
+    def test_moved_builtin_alias_leaves_other_uses_of_the_builtin(
         self,
         tmp_path: Path,
     ) -> None:
-        """A moved default that reads a later module binding publishes nothing."""
+        """Moving ``LIMIT = len`` rewires its own readers, not every ``len`` call."""
+        source = (
+            '"""Processor."""\n\n'
+            "from __future__ import annotations\n\n"
+            "LIMIT = len\n\n"
+            "Number = int\n\n"
+            "class Processor:\n"
+            '    """Owner."""\n\n'
+            "    @staticmethod\n"
+            '    def quoted(value: "Number") -> "Number":\n'
+            '        """Quoted."""\n'
+            "        return LIMIT(str(value))\n\n"
+            "    @staticmethod\n"
+            "    def size(value: str) -> int:\n"
+            '        """Size."""\n'
+            "        return len(value)\n"
+        )
+        published = self._publish(tmp_path, source, stem="processor")
+        tm.that(published, has="return len(value)")
+        owner = self._load(published, tmp_path).Processor
+        tm.ok(vars(owner)["LIMIT"] is len)
+        tm.that(owner.size("ab"), eq=2)
+        tm.that(owner.quoted(123), eq=3)
+        tm.that(published, lacks='"Number"')
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_semantic_apply_publishes_nothing_for_a_refused_module(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A pinned suite fails the whole apply, names its members, writes nothing."""
         alias, module_name, owner_name = self._models_owner()
+        payload = f"{owner_name}Payload"
+        holder = f"{owner_name}Holder"
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         path = package / f"{module_name}.py"
         source = (
@@ -582,10 +672,11 @@ class TestsFlextInfraClassNestingSuiteScope:
             f"class {owner_name}:\n"
             '    """Owner."""\n\n'
             f"{alias} = {owner_name}\n\n"
-            "LIMIT = len\n\n"
-            "def _helper(measure: object = LIMIT) -> object:\n"
-            '    """Helper."""\n'
-            "    return measure\n"
+            f"class {payload}:\n"
+            '    """Payload."""\n\n'
+            f"class {holder}:\n"
+            '    """Holder."""\n\n'
+            f"    payload = {payload}\n"
         )
         path.write_text(source, encoding=c.Infra.ENCODING_DEFAULT)
         u.Tests.initialize_git_repo(root)
@@ -595,7 +686,7 @@ class TestsFlextInfraClassNestingSuiteScope:
                 rope,
                 workspace_factory=infra.rope_workspace,
             )
-        tm.fail(applied, has=f"{owner_name}: LIMIT")
+        tm.fail(applied, has=f"definition-time dependencies pin {holder}, {payload}")
         tm.that(path.read_text(encoding=c.Infra.ENCODING_DEFAULT), eq=source)
 
     @staticmethod

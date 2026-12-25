@@ -79,24 +79,30 @@ class TestsFlextInfraSharedHelperPromotion:
         (suite / "quoted.py").write_text(
             "from typing import Annotated, Literal\n"
             f"from {module} import {helper} as Shared\n\n"
-            "ORDINARY = 'Shared'\n\n"
-            f"ORDINARY_IMPORT = '''\n"
+            "class Quoted:\n"
+            "    ORDINARY = 'Shared'\n"
+            f"    ORDINARY_IMPORT = '''\n"
             f"from tests.unit._fixtures.behavior import {helper} as Shared\n"
             f"'''\n\n"
-            "def echo(value: 'Shared') -> 'Shared':\n"
-            "    return value\n\n"
-            "def annotated(value: \"Annotated[Shared, 'Shared']\")"
+            "    @staticmethod\n"
+            "    def echo(value: 'Shared') -> 'Shared':\n"
+            "        return value\n\n"
+            "    @staticmethod\n"
+            "    def annotated(value: \"Annotated[Shared, 'Shared']\")"
             " -> \"Literal['Shared']\":\n"
-            "    return 'Shared'\n",
+            "        return 'Shared'\n",
             encoding="utf-8",
         )
         (suite / "unrelated.py").write_text(
             f"class {helper}:\n"
             "    def value(self) -> str:\n"
             "        return 'homonym'\n\n"
-            f"VALUE = {helper}().value()\n\n"
-            f"def echo(value: '{helper}') -> '{helper}':\n"
-            "    return value\n",
+            "    @staticmethod\n"
+            "    def read() -> str:\n"
+            f"        return {helper}().value()\n\n"
+            "    @staticmethod\n"
+            f"    def echo(value: '{helper}') -> '{helper}':\n"
+            "        return value\n",
             encoding="utf-8",
         )
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
@@ -141,7 +147,7 @@ class TestsFlextInfraSharedHelperPromotion:
         name = cast("ast.Name", primary)
         quoted.write_text(
             quoted.read_text(encoding="utf-8")
-            + f"\nclass Local:\n    {name.id} = str\n    value: 'Shared'\n",
+            + f"\n    class Local:\n        {name.id} = str\n        value: 'Shared'\n",
             encoding="utf-8",
         )
 
@@ -165,19 +171,20 @@ class TestsFlextInfraSharedHelperPromotion:
             self._seed_quoted_collision(root, helper)
         probe = (
             "from typing import get_args, get_type_hints\n"
-            "from tests.unit.quoted import ORDINARY, ORDINARY_IMPORT, annotated, echo\n"
+            "from tests.unit.quoted import Quoted\n"
             "from tests.unit import unrelated\n"
-            "Helper = get_type_hints(echo)['value']\n"
-            "assert get_type_hints(echo)['return'] is Helper\n"
-            "assert echo(Helper()).value() == 'shared behavior'\n"
-            "hints = get_type_hints(annotated, include_extras=True)\n"
+            "Helper = get_type_hints(Quoted.echo)['value']\n"
+            "assert get_type_hints(Quoted.echo)['return'] is Helper\n"
+            "assert Quoted.echo(Helper()).value() == 'shared behavior'\n"
+            "hints = get_type_hints(Quoted.annotated, include_extras=True)\n"
             "assert get_args(hints['value']) == (Helper, 'Shared')\n"
             "assert get_args(hints['return']) == ('Shared',)\n"
-            "assert ORDINARY == 'Shared'\n"
-            f"assert ORDINARY_IMPORT == '\\n"
+            "assert Quoted.ORDINARY == 'Shared'\n"
+            f"assert Quoted.ORDINARY_IMPORT == '\\n"
             f"from tests.unit._fixtures.behavior import {helper} as Shared\\n'\n"
-            f"assert get_type_hints(unrelated.echo)['value'] is unrelated.{helper}\n"
-            "print(Helper().value(), unrelated.VALUE)\n"
+            f"Homonym = unrelated.{helper}\n"
+            "assert get_type_hints(Homonym.echo)['value'] is Homonym\n"
+            "print(Helper().value(), Homonym.read())\n"
             "print(repr(Helper().payload()), repr(Helper.__doc__))\n"
         )
         if not quoted_only:
@@ -189,10 +196,7 @@ class TestsFlextInfraSharedHelperPromotion:
                 "assert Consumer().echo(Helper()).value() == Consumer().read()\n"
             )
         if lexical_collision:
-            probe += (
-                "from tests.unit.quoted import Local\n"
-                "assert get_type_hints(Local)['value'] is Helper\n"
-            )
+            probe += "assert get_type_hints(Quoted.Local)['value'] is Helper\n"
         before = self._run(root, probe)
         sources = {
             path: path.read_text(encoding="utf-8") for path in root.rglob("*.py")
@@ -264,9 +268,9 @@ class TestsFlextInfraSharedHelperPromotion:
         identity = (
             "from typing import get_type_hints\n"
             "from tests import c, r, u\n"
-            "from tests.unit.quoted import echo\n"
+            "from tests.unit.quoted import Quoted\n"
             "from tests.unit._fixtures import behavior\n"
-            f"assert get_type_hints(echo)['value'] is u.{helper}\n"
+            f"assert get_type_hints(Quoted.echo)['value'] is u.{helper}\n"
             f"assert not hasattr(behavior, '{helper}')\n"
             f"print(u.{helper}().value())\n"
         )
@@ -332,7 +336,8 @@ class TestsFlextInfraSharedHelperPromotion:
         consumer = root / c.Infra.DIR_TESTS / "unit" / "consumer.py"
         consumer.write_text(
             f"from tests.unit._support import {helper}\n\n"
-            f"VALUE = {helper}.Nested.value()\n",
+            "class Consumer:\n"
+            f"    VALUE = {helper}.Nested.value()\n",
             encoding="utf-8",
         )
         (root / c.Infra.DIR_TESTS / "unit" / "quoted.py").unlink()
@@ -376,9 +381,9 @@ class TestsFlextInfraSharedHelperPromotion:
             self._run(
                 root,
                 "from tests import c, r, u\n"
-                "from tests.unit.consumer import VALUE\n"
-                f"assert VALUE == u.{helper}.Nested.value()\n"
-                "print(VALUE)\n",
+                "from tests.unit.consumer import Consumer\n"
+                f"assert Consumer.VALUE == u.{helper}.Nested.value()\n"
+                "print(Consumer.VALUE)\n",
             ),
             eq="shared behavior",
         )
@@ -402,7 +407,7 @@ class TestsFlextInfraSharedHelperPromotion:
         with (
             infra.rope_workspace(root) as rope,
             FlextInfraTestRunner.nodes.raises(
-                ValueError, match="requires one utilities facade"
+                ValueError, match="shared test helper requires one u facade"
             ),
         ):
             u.Infra.plan_semantic_cutover(
