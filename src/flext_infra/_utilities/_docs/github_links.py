@@ -232,46 +232,21 @@ class FlextInfraUtilitiesDocsGithubLinks:
         )
 
     @staticmethod
-    def docs_github_commit_path(refpath: str) -> str | None:
-        """Split a commit-pinned refpath into the path after its commit ref.
+    def _github_ref_admitted(refpath: str, repo: p.Infra.DocsGithubRepoSpec) -> bool:
+        """Whether a governed URL names the declared branch or one commit.
 
-        A ref may contain ``/``, so only a ref that is itself a commit identity
-        (hex abbreviated or full object id) has a decidable boundary.
-
-        Returns:
-            The path after the leading commit ref, or ``None`` when the first
-            segment is not a commit identity.
-
-        """
-        ref, separator, path = refpath.partition("/")
-        if not separator or not path or not c.Infra.GIT_COMMIT_REF_RE.match(ref):
-            return None
-        return path
-
-    @staticmethod
-    def _github_pinned_path(
-        refpath: str,
-        repo: p.Infra.DocsGithubRepoSpec,
-    ) -> str | None:
-        """Return a commit-pinned path that still exists in the local checkout.
+        A ref may contain ``/``, so only the governed branch and a commit
+        identity (hex abbreviated or full object id) have a decidable boundary.
 
         Returns:
-            The path, or ``None`` when it is not commit-pinned or has moved.
+            Whether the URL's ref is one documentation may cite.
 
         """
-        path = FlextInfraUtilitiesDocsGithubLinks.docs_github_commit_path(refpath)
-        checkout = FlextInfraUtilitiesDocsGithubLinks.docs_expand_local_checkout(
-            repo.local_checkout,
-        )
-        if (
-            path is None
-            or checkout is None
-            or not FlextInfraUtilitiesDocsGithubLinks._github_member_path(
-                checkout, path
-            ).exists()
-        ):
-            return None
-        return path
+        ref, _, path = refpath.partition("/")
+        return FlextInfraUtilitiesDocsGithubLinks.docs_github_governed_path(
+            refpath,
+            repo.branch,
+        ) is not None or bool(path and c.Infra.GIT_COMMIT_REF_RE.match(ref))
 
     @staticmethod
     def docs_rewrite_github_url(
@@ -279,63 +254,40 @@ class FlextInfraUtilitiesDocsGithubLinks:
         *,
         repository_root: Path,
     ) -> str | None:
-        """Rewrite one governed GitHub URL onto its declared form.
+        """Rewrite a placeholder organization onto the one the repository declares.
 
-        A stale org placeholder is rewritten when the ref is the governed
-        branch. A governed URL pinned to a commit ref is rewritten onto that
-        branch only when its target path still exists in the local checkout;
-        a moved path keeps its pinned evidence until its text is corrected.
-        Any other ref is never rewritten: refs may contain ``/``, so its extent
-        (and thus the path) is undecidable from the URL alone. Any
-        ``?query``/``#fragment`` suffix is carried over unchanged.
+        The ref and path stay as written: the governed branch follows current
+        content, and a commit ref is evidence of what its author read. Any other
+        ref is never rewritten, because refs may contain ``/`` and its extent is
+        undecidable from the URL alone. Any ``?query``/``#fragment`` suffix is
+        carried over unchanged.
 
         Returns:
-            The resulting ``str | None``.
+            The rewritten URL, or ``None`` when the URL is kept.
 
         """
         match = FlextInfraUtilitiesDocsGithubLinks.docs_parse_github_doc_url(target)
         if match is None:
             return None
-        org = match.group("org")
-        repository = match.group("repo")
-        refpath = match.group("refpath")
-        suffix = match.group("suffix") or ""
-        kind = match.group("kind")
         stale = FlextInfraUtilitiesDocsGithubLinks.docs_stale_github_organizations()
-        lookup_org = org
-        if org in stale:
-            matches = tuple(
-                repo
-                for repo in FlextInfraUtilitiesDocsGithubLinks.docs_github_repos(
-                    repository_root,
-                )
-                if repo.repository == repository
+        if match.group("org") not in stale:
+            return None
+        matches = tuple(
+            repo
+            for repo in FlextInfraUtilitiesDocsGithubLinks.docs_github_repos(
+                repository_root,
             )
-            if len(matches) != 1:
-                return None
-            lookup_org = matches[0].organization
-        repo = FlextInfraUtilitiesDocsGithubLinks.docs_github_repo_lookup(
-            lookup_org,
-            repository,
-            repository_root=repository_root,
+            if repo.repository == match.group("repo")
         )
-        if repo is None:
+        if len(matches) != 1:
             return None
-        path = FlextInfraUtilitiesDocsGithubLinks.docs_github_governed_path(
-            refpath,
-            repo.branch,
-        )
-        if path is None:
-            path = FlextInfraUtilitiesDocsGithubLinks._github_pinned_path(refpath, repo)
-        elif org == repo.organization:
-            return None
-        if path is None:
-            # A foreign ref has no decidable ref/path boundary: the audit reports
-            # it as a wrong branch, and no rewrite is guessed.
+        repo = matches[0]
+        refpath = match.group("refpath")
+        if not FlextInfraUtilitiesDocsGithubLinks._github_ref_admitted(refpath, repo):
             return None
         return (
             f"https://github.com/{repo.organization}/{repo.repository}/"
-            f"{kind}/{repo.branch}/{path}{suffix}"
+            f"{match.group('kind')}/{refpath}{match.group('suffix') or ''}"
         )
 
     @staticmethod
@@ -475,11 +427,10 @@ class FlextInfraUtilitiesDocsGithubLinks:
         )
         if (
             repo is not None
-            and FlextInfraUtilitiesDocsGithubLinks.docs_github_governed_path(
+            and not FlextInfraUtilitiesDocsGithubLinks._github_ref_admitted(
                 match.group("refpath"),
-                repo.branch,
+                repo,
             )
-            is None
         ):
             issues.append(
                 m.Infra.AuditIssue(
@@ -487,8 +438,8 @@ class FlextInfraUtilitiesDocsGithubLinks:
                     issue_type="wrong_github_branch",
                     severity="high",
                     message=(
-                        f"line {line_number}: GitHub branch must be "
-                        f"{repo.branch} -> {raw}"
+                        f"line {line_number}: GitHub ref must be "
+                        f"{repo.branch} or a commit -> {raw}"
                     ),
                 ),
             )

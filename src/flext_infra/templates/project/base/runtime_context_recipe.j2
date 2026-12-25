@@ -116,6 +116,11 @@ MISE_CEILING_PATHS="{{ d }}(dirname "{{ d }}{reader_root}")"; \
 MISE_AUTO_INSTALL=0; \
 MISE_OVERRIDE_CONFIG_FILENAMES="{{ mise_config_filename }}"; \
 export MISE_CONFIG_DIR MISE_SYSTEM_CONFIG_DIR MISE_GLOBAL_CONFIG_FILE MISE_CEILING_PATHS MISE_AUTO_INSTALL MISE_OVERRIDE_CONFIG_FILENAMES; \
+{# GNU Make before 4.4 hands exported variables to recipes only, never to
+   $(shell): this read names the trust Make declares for its own checkout. #}
+{%- if make_syntax -%}
+export MISE_TRUSTED_CONFIG_PATHS="$(MISE_TRUSTED_CONFIG_PATHS)"; \
+{% endif -%}
 reader_mise={{ reader_mise }}; \
 reader_mise="{{ d }}(MISE_LOCKED=1 "{{ d }}{reader_mise}" -C "{{ d }}{reader_root}" which mise)"; \
 if [ "{{ d }}{OS:-}" = Windows_NT ]; then reader_mise="{{ d }}(cygpath --unix "{{ d }}{reader_mise}")"; fi; \
