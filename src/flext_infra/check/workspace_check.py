@@ -803,7 +803,10 @@ class FlextInfraWorkspaceChecker(
             with u.Infra.bounded_pool(len(targets), items=len(targets)) as pool:
                 futures = tuple(
                     pool.submit(
-                        copy_context().run, u.Infra.exact_worktree_root, target.path
+                        copy_context().run,
+                        u.Infra.exact_worktree_root,
+                        target.path,
+                        include_status=True,
                     )
                     for target in targets
                 )

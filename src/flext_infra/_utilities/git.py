@@ -405,6 +405,8 @@ class _FlextInfraUtilitiesGitSemanticIdentity:
     @staticmethod
     def exact_worktree_root(
         requested: Path,
+        *,
+        include_status: bool = False,
     ) -> p.Result[p.Infra.GitIdentityReport]:
         """Reject Git parent discovery and unregistered nesting under a root.
 
@@ -415,7 +417,7 @@ class _FlextInfraUtilitiesGitSemanticIdentity:
         from flext_infra._utilities._git import FlextInfraUtilitiesGitSemanticIdentity
 
         part = FlextInfraUtilitiesGitSemanticIdentity
-        return part.exact_worktree_root(requested)
+        return part.exact_worktree_root(requested, include_status=include_status)
 
     @staticmethod
     def git_identity(
