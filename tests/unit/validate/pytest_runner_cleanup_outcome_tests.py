@@ -13,17 +13,15 @@ import sys
 import time
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import m, t, tm, u
+from tests import FlextInfraTestRunner, config, m, t, tm, u
 
 
 class TestsFlextInfraPytestRunnerCleanupOutcome:
     """The runner preserves timeout evidence across process cleanup."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.skipif(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.skipif(
         sys.platform != "linux", reason="prctl child subreaper"
     )
     def test_timed_out_suite_with_an_unreaped_member_keeps_its_receipt(

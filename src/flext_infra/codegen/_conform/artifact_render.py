@@ -13,10 +13,7 @@ from pathlib import Path
 from flext_infra import c, config, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformContextRender
 from flext_infra.deps import FlextInfraExtraPathsManager, FlextInfraPyprojectModernizer
-from flext_infra.deps.phases import (
-    FlextInfraEnsurePyreflyConfigPhase,
-    FlextInfraToolTablesPhase,
-)
+from flext_infra.deps.phases import FlextInfraEnsurePyreflyConfigPhase
 
 
 class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRender):
@@ -72,6 +69,8 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
     ) -> p.Result[p.Cli.AuthenticatedTemplateRender]:
         """Retain the original resource or Jinja observations with its text.
 
+        The text names its own declared policy, so no template types it.
+
         Returns:
             The native authenticated payload, or the first read/render failure.
 
@@ -91,13 +90,22 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 return result_type.fail(
                     f"authenticated resource has no bytes: {source}"
                 )
-            return result_type.create_from_callable(
+            loaded = result_type.create_from_callable(
                 lambda: m.Cli.AuthenticatedTemplateRender(
                     rendered=content.decode(c.DEFAULT_ENCODING),
                     source_states=(captured.value,),
                 )
             )
-        return u.Cli.template_render_authenticated(source, context)
+        else:
+            loaded = u.Cli.template_render_authenticated(source, context)
+        return loaded.map(
+            lambda render: m.Cli.AuthenticatedTemplateRender(
+                rendered=u.Infra.stamp_governed(
+                    codegen, entry.destination, render.rendered
+                ),
+                source_states=render.source_states,
+            )
+        )
 
     @staticmethod
     def _artifact_dependency_plans(
@@ -188,7 +196,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             source_project=source_project,
         )
         first_party: list[t.JsonValue] = list(
-            FlextInfraToolTablesPhase.first_party_namespaces(
+            u.Infra.first_party_namespaces(
                 path=root,
                 planned_sources=tuple(sources),
                 source_project=source_project,
@@ -199,7 +207,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         )
         project = render_inputs.target.project
         production: list[t.JsonValue] = list(
-            FlextInfraToolTablesPhase.deptry_first_party_namespaces(
+            u.Infra.deptry_first_party_namespaces(
                 path=root,
                 planned_sources=tuple(sources),
                 repository_namespace_packages=(
@@ -394,7 +402,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         )
         # The render-provenance line names the running generator's version:
         # drift reports can then state both sides (rendered-by vs consumed)
-        # instead of a bare byte diff (aihub-l42it.11 consolidation postmortem).
+        # instead of a bare byte diff.
         return formatted.map(cls.published_pyproject_source)
 
     @classmethod
@@ -437,7 +445,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         cls,
         repository_root: Path,
         rendered: str,
-        _render_inputs: p.Infra.CodegenRenderInputs | None,
+        render_inputs: p.Infra.CodegenRenderInputs | None,
     ) -> p.Result[str]:
         """Replace only the declared closure keys, retaining authored YAML.
 
@@ -465,7 +473,15 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         if overlay.failure:
             return r[str].from_failure(overlay)
         u.Cli.yaml_overlay_preserving_order(parsed.value, overlay.value)
-        return u.Cli.yaml_roundtrip_dump_text(parsed.value)
+        codegen = (
+            config.Infra.codegen if render_inputs is None else render_inputs.codegen
+        )
+        # Parsing the render dropped its header; the live document may lack one.
+        return u.Cli.yaml_roundtrip_dump_text(parsed.value).map(
+            lambda text: u.Infra.stamp_governed(
+                codegen, f"config/{c.Infra.INFRA_CONFIG_FILENAME}", text
+            )
+        )
 
     @staticmethod
     def _release_declaration(
@@ -833,6 +849,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             spec = m.Infra.MakeWorkflowRenderSpec.model_validate({
                 "dist": (dist),
                 "make": (codegen.make),
+                "docs_only_globs": (codegen.docs_only_globs),
             })
         elif destination == c.Infra.MARKDOWN_CONFIG_FILENAME:
             tooling = render_inputs.tooling_runtime
@@ -1110,7 +1127,9 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 "workspace_subprojects": (
                     tuple(item.path.as_posix() for item in workspace.subprojects)
                 ),
-                "uv_link_mode": (self.link_mode(target.repository, codegen.toolchain)),
+                "uv_link_mode": (
+                    u.Infra.link_mode(target.repository, codegen.toolchain)
+                ),
                 "provision_lock_path": "/".join((
                     *c.Infra.GATE_ADMISSION_STATE_PARTS,
                     c.Infra.GATE_ADMISSION_PROVISION_LOCK,

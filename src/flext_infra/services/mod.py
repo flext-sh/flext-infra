@@ -15,6 +15,7 @@ from flext_infra import c, m, p, r, t, u
 from flext_infra.codegen import FlextInfraStagedPackage
 from flext_infra.codemod import (
     FlextInfraApplyRenames,
+    FlextInfraCodemodAmbiguousLiterals,
     FlextInfraCodemodBatchApply,
     FlextInfraCodemodSemanticApply,
     FlextInfraModTextGateEngine,
@@ -23,11 +24,12 @@ from flext_infra.codemod.loop import (
     FlextInfraCodemodLoopPhaseAccessorRename,
     FlextInfraCodemodLoopPhaseCensusInline,
     FlextInfraCodemodLoopPhaseCliRuntimeMigration,
+    FlextInfraCodemodLoopPhaseDomainModules,
     FlextInfraCodemodLoopPhaseDuplicateApply,
     FlextInfraCodemodLoopPhaseFacadeComponents,
     FlextInfraCodemodLoopPhaseImportNormalization,
 )
-from flext_infra.codemod.loop.phase_production_usage import (
+from flext_infra.codemod.loop.production_usage import (
     FlextInfraCodemodLoopPhaseProductionUsage,
 )
 from flext_infra.gates import FlextInfraGatesPyrefly
@@ -397,6 +399,7 @@ class FlextInfraModHandlers:
                 FlextInfraCodemodLoopPhaseProductionUsage, consumer_roots
             ),
             "import-normalization": FlextInfraCodemodLoopPhaseImportNormalization,
+            "domain-modules": FlextInfraCodemodLoopPhaseDomainModules,
             "facade-components": FlextInfraCodemodLoopPhaseFacadeComponents,
             "duplicate-apply": FlextInfraCodemodLoopPhaseDuplicateApply,
             "census-inline": FlextInfraCodemodLoopPhaseCensusInline,
@@ -644,9 +647,9 @@ class FlextInfraModHandlers:
                 FlextInfraModHandlers._run_declared_owner,
                 context,
                 request,
-                owner,
-                campaigns.rewire_directory,
+                (owner, campaigns.rewire_directory),
                 tuple(catalogue_inputs),
+                progress,
             )
         )
 
@@ -654,9 +657,9 @@ class FlextInfraModHandlers:
     def _run_declared_owner(
         context: p.Infra.ModExecutionContext,
         request: p.Infra.ModCommand,
-        owner: p.Infra.ModOwnerSpec,
-        rewire_directory: Path,
+        elected: tuple[p.Infra.ModOwnerSpec, Path],
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
+        progress: p.Infra.ModProgress,
     ) -> p.Result[t.Cli.ResultValue]:
         """Run the elected semantic phase or callback in its Rope workspace.
 
@@ -664,20 +667,25 @@ class FlextInfraModHandlers:
             The selected owner's result.
 
         """
+        owner, rewire_directory = elected
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
         structural_root = u.Infra.import_project_roots(root)[0].resolve()
         with context.rope_workspace(root, structural_root) as rope:
             if owner.kind == "semantic":
-                return FlextInfraModHandlers._focused_semantic(
-                    rope=rope,
-                    convergence=m.Infra.ModConvergenceRequest(
-                        apply=request.apply,
-                    ),
-                    catalogue_inputs=catalogue_inputs,
-                    phase=(
-                        c.Infra.SemanticCutoverPhase(owner.phase)
-                        if owner.phase is not None
-                        else None
+                return FlextInfraCodemodAmbiguousLiterals(root, progress).run(
+                    rope,
+                    partial(
+                        FlextInfraModHandlers._focused_semantic,
+                        rope=rope,
+                        convergence=m.Infra.ModConvergenceRequest(
+                            apply=request.apply,
+                        ),
+                        catalogue_inputs=catalogue_inputs,
+                        phase=(
+                            c.Infra.SemanticCutoverPhase(owner.phase)
+                            if owner.phase is not None
+                            else None
+                        ),
                     ),
                 )
             if owner.callback is None:

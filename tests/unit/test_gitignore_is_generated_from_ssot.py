@@ -13,13 +13,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, config, tm, u
 
 # Real ignore-policy verification dominates this module; measured 2.058 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitignoreIsGeneratedFromSsot:
@@ -45,7 +43,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         """
         return u.Tests.is_tracked_under(rendered, relative_path)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_every_managed_file_survives_the_ignore_policy(self) -> None:
         """No committed managed artifact is ignored by the shipped policy.
 
@@ -67,7 +65,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         tm.that(blocked, eq=())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_openmoat_host_policy_is_ignored_in_infra_and_consumers(
         infra_project_root: Path,
     ) -> None:
@@ -92,7 +90,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         tm.that(u.Tests.is_tracked_under(consumer, policy), eq=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_session_plugin_state_is_ignored_in_every_profile() -> None:
         """State a session plugin writes beside the sources is never trackable."""
         state_files = (
@@ -122,7 +120,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
             tm.that(trackable, eq=())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_gitignore_renders_no_beads_or_gas_city_lines() -> None:
         """flext-infra renders no Beads or Gas City ignore line.
 
@@ -154,7 +152,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_vendored_package_directory_is_trackable() -> None:
         """A vendored tree inside the package stays tracked and therefore packaged.
 
@@ -180,7 +178,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         tm.fail(u.Tests.is_tracked_under(rendered, "vendor/module.go"))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_projects_are_trackable_under_the_rendered_policy() -> None:
         """A project declared in the manifest is trackable in the rendered body.
 

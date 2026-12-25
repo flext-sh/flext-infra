@@ -155,13 +155,6 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                     # A config class also satisfies the structural model protocol;
                     # its own fetch_global() publishes and returns the instance.
                     singleton = singleton.fetch_global()
-                elif (
-                    singleton is not None
-                    and not isinstance(singleton, type)
-                    and not isinstance(singleton, p.BaseModel)
-                ):
-                    # Lazy stand-ins resolve through their existing public owner.
-                    singleton = singleton.fetch_global()
                 if singleton is not None:
                     if isinstance(singleton, type) or not isinstance(
                         singleton, p.BaseModel

@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from enum import StrEnum, unique
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, config
+from tests import FlextInfraConfig, config
 from tests import c, m, u
 
 
@@ -48,13 +48,16 @@ class TestsFlextInfraGateAdmissionHolder:
     HANG_SECONDS = 600
 
     @staticmethod
-    def declare_load(root: Path, load_per_cpu: float) -> dict[str, str]:
+    def declare_load(
+        root: Path, load_per_cpu: float, *, poll_seconds: int | None = None
+    ) -> dict[str, str]:
         """Declare the host load through the real config overlay.
 
         Writes a load-average file under ``root`` and an operator overlay that
         names it as ``execution_budget.load_source`` through the config owner's
         environment seam, so capacity cases never depend on the real host load.
-        Calling it again only rewrites the load.
+        Calling it again only rewrites the load. ``poll_seconds`` also fixes the
+        waiters' poll interval, without backoff.
 
         Returns:
             The environment entry that selects the overlay.
@@ -65,8 +68,16 @@ class TestsFlextInfraGateAdmissionHolder:
             f"{load_per_cpu * u.Infra.host_cpus()} 0.00 0.00 1/1 1\n",
             encoding="utf-8",
         )
-        delta = json.dumps({"execution_budget": {"load_source": str(loadavg)}})
-        return {f"{FlextInfraConfig.model_config.get('env_prefix')}Infra": delta}
+        delta: dict[str, dict[str, str | int]] = {
+            "execution_budget": {"load_source": str(loadavg)}
+        }
+        if poll_seconds is not None:
+            delta["gate_admission"] = {
+                "poll_seconds": poll_seconds,
+                "poll_seconds_max": poll_seconds,
+            }
+        overlay = f"{FlextInfraConfig.model_config.get('env_prefix')}Infra"
+        return {overlay: json.dumps(delta)}
 
     @staticmethod
     def plant(
@@ -129,6 +140,27 @@ class TestsFlextInfraGateAdmissionHolder:
             return repeat, Path(arguments[arguments.index("--repository") + 1])
         return repeat, root
 
+    @staticmethod
+    def _record_test_admissions(root: Path, budget: m.Infra.RouteBudgetSpec) -> None:
+        """Record which nested test runs start without a ticket and which inherit."""
+        variable = c.Infra.GATE_ADMISSION_TICKET_ENV
+        ancestor = os.environ[variable]
+        for verb in (
+            c.Infra.VERB_TEST,
+            c.Infra.VERB_TEST_FULL,
+            c.Infra.VERB_TEST_HARNESS,
+        ):
+            with u.Infra.gate_admitted_tests(
+                verb, root, budget, selection=True
+            ) as selected:
+                if selected is None and variable not in os.environ:
+                    (root / f"{verb}.light").touch()
+            with u.Infra.gate_admitted_tests(
+                verb, root, budget, selection=False
+            ) as unselected:
+                if unselected is not None and os.environ.get(variable) == ancestor:
+                    (root / f"{verb}.inherited").touch()
+
     @classmethod
     def main(cls, arguments: Sequence[str]) -> int:
         """Admit, hold until released, and leave with the mode's status.
@@ -171,6 +203,7 @@ class TestsFlextInfraGateAdmissionHolder:
             while not (root / f"{name}.release").exists():
                 time.sleep(0.1)
             if mode is cls.Mode.NESTED:
+                cls._record_test_admissions(root, budget)
                 with u.Infra.gate_admitted(f"{name}-inner", root, budget):
                     (root / f"{name}.nested").write_text("", encoding="utf-8")
             (root / f"{name}.ended").write_text(str(time.time()), encoding="utf-8")

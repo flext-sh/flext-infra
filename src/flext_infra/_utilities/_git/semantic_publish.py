@@ -76,7 +76,8 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         """List the paths an open merge brings from its merged-in side.
 
         The merged-in side changed these paths since its merge base with
-        ``HEAD`` (``HEAD...MERGE_HEAD``).
+        ``HEAD`` (``HEAD...MERGE_HEAD``). A moved file counts on both sides: the
+        merge also removes it from where it was.
 
         Returns:
             The merged-in paths, empty when no merge is in progress.
@@ -90,7 +91,13 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
             )
             if not marker.is_file():
                 return r[tuple[str, ...]].ok(())
-            listed = repo.git.diff("--name-only", "-z", "HEAD...MERGE_HEAD", "--")
+            listed = repo.git.diff(
+                "--name-only",
+                "--no-renames",
+                "-z",
+                "HEAD...MERGE_HEAD",
+                "--",
+            )
         except GitCommandError as exc:
             return r[tuple[str, ...]].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:

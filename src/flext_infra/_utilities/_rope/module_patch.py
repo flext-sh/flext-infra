@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Set as AbstractSet
 from contextlib import contextmanager
 from pathlib import Path
+
+from rope.base import simplify
 
 from flext_infra import c, m, p, r
 from flext_infra._models import FlextInfraModelsTransformers
@@ -163,6 +165,115 @@ class FlextInfraUtilitiesRopeModulePatch:
         )
         imports.add_import(runtime.from_import(module, 0, ((name, None),)))
         return imports.get_changed_source()
+
+    @classmethod
+    def prune_released_imports(
+        cls,
+        original: p.Infra.RopeSourceModule,
+        updated: str,
+        *,
+        retired: AbstractSet[str] = frozenset(),
+    ) -> str:
+        """Remove only the imports whose last reference an edit removed.
+
+        A typing guard that imports nothing but released names goes whole, and
+        with it the last reference to the name it tests.
+
+        Returns:
+            Rope's rewritten module, preserving previously unused imports.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        project = original.pycore.project
+        resource = original.get_resource()
+        candidate = runtime.build_string_module(project, updated, resource=resource)
+        before = runtime.module_imports_for_pymodule(project, original)
+        after = runtime.module_imports_for_pymodule(project, candidate)
+        released = (before.get_used_names(original) | retired) - after.get_used_names(
+            candidate
+        )
+        if not released:
+            return updated
+        branches = [
+            node
+            for node in candidate.get_ast().body
+            if cls._released_guard(node, released)
+        ]
+        if not branches:
+            after.filter_names(lambda name: name not in released)
+            return after.get_changed_source()
+        return cls.prune_released_imports(
+            original,
+            FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+                FlextInfraUtilitiesRopeRuntime.require_file_resource(
+                    resource, original.get_name()
+                ),
+                updated,
+                [cls.statement_removal(candidate, node) for node in branches],
+            ).new_contents,
+            retired=retired,
+        )
+
+    @staticmethod
+    def _released_guard(statement: ast.stmt, released: AbstractSet[str]) -> bool:
+        """Whether a statement is a typing guard over released imports alone.
+
+        Returns:
+            True when nothing in the guard is read any longer.
+
+        """
+        match statement:
+            case ast.If(
+                test=ast.Name(id=c.Infra.TYPING_GUARD_NAME)
+                | ast.Attribute(attr=c.Infra.TYPING_GUARD_NAME),
+                orelse=[],
+            ):
+                return all(
+                    isinstance(item, ast.Import | ast.ImportFrom)
+                    and {
+                        alias.asname or alias.name.partition(".")[0]
+                        for alias in item.names
+                    }
+                    <= released
+                    for item in statement.body
+                )
+            case _:
+                return False
+
+    @staticmethod
+    def statement_removal(
+        module: p.Infra.RopeSourceModule, statement: ast.stmt, *, text: str = ""
+    ) -> p.Infra.SourceRewrite:
+        """Replace whole lines of one statement with its decorators and comments.
+
+        A comment belongs to the statement it sits on, without a blank between.
+
+        Returns:
+            The edit in Rope's own line coordinates.
+
+        """
+        lines = module.lines
+        decorators = (
+            statement.decorator_list
+            if isinstance(statement, c.Infra.AST_DEFINITION_TYPES)
+            else []
+        )
+        first = min(item.lineno for item in (statement, *decorators))
+        comments = {
+            lines.get_line_number(start)
+            for start, _end, _groups in simplify.ignored_regions(module.source_code)
+            if module.source_code[start] == "#"
+        }
+        while first - 1 in comments and lines.get_line(first - 1).lstrip().startswith(
+            "#"
+        ):
+            first -= 1
+        last = statement.end_lineno or statement.lineno
+        return m.Infra.SourceRewrite(
+            start=lines.get_line_start(first),
+            end=min(lines.get_line_end(last) + 1, len(module.source_code)),
+            text=text,
+        )
 
     @staticmethod
     @contextmanager
@@ -610,18 +721,59 @@ class FlextInfraUtilitiesRopeModulePatch:
         if named is not None and alias:
             clause = f"from {named[0]} import {named[1]} as {alias}"
             return (), (clause,), (), False
-        finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
-            module.pycore.project, local, binding, imports=False
-        )
         return cls._routed_reads(
             module,
-            tuple(
-                read.get_word_range()
-                for read in finder.find_occurrences(pymodule=module)
-            ),
+            cls._bound_reads(module, local, binding),
             (owner, named),
             (home, binding),
             route,
+        )
+
+    @staticmethod
+    def _bound_reads(
+        module: p.Infra.RopeSourceModule, local: str, binding: p.Infra.RopePyName
+    ) -> tuple[tuple[int, int], ...]:
+        """Locate the reads of one import binding by lexical scope alone.
+
+        An import binds its name lexically, so the syntax tree and the scope of
+        each read decide it. Only a quoted annotation naming the import needs the
+        native finder, which infers every call of the module.
+
+        Returns:
+            The source range of every read of the binding.
+
+        """
+        index = module.get_source_binding_index()
+        nodes = tuple(ast.walk(module.get_ast()))
+        if any(
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and local in node.value
+            for node in nodes
+        ) and index.quoted_annotation_references(local):
+            finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
+                module.pycore.project, local, binding, imports=False
+            )
+            return tuple(
+                read.get_word_range()
+                for read in finder.find_occurrences(pymodule=module)
+            )
+        source = module.source_code
+        starts = (0, *(found.end() for found in re.finditer(r"\n", source)))
+        return tuple(
+            (start, start + len(local))
+            for node in nodes
+            if isinstance(node, ast.Name) and node.id == local
+            for line in (starts[node.lineno - 1],)
+            for start in (
+                line
+                + len(
+                    source[line : line + node.col_offset]
+                    .encode(c.DEFAULT_ENCODING)[: node.col_offset]
+                    .decode(c.DEFAULT_ENCODING)
+                ),
+            )
+            if index.context_at(start).environment.lookup(local) is binding
         )
 
     @classmethod
@@ -661,6 +813,12 @@ class FlextInfraUtilitiesRopeModulePatch:
                 target, end = route(owner, member.group()), member.end()
             if target is None:
                 retained = True
+            elif not target[1]:
+                line = source.count("\n", 0, start) + 1
+                blocked.append((
+                    line,
+                    f"{target[0]} does not publish {owner}{source[name_end:end]}",
+                ))
             elif cls._reads_published_name(module, start, target, lexical, route):
                 clauses[target] = None
                 edits.append(

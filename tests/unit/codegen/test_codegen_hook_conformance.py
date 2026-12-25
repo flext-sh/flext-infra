@@ -10,13 +10,20 @@ import re
 import shlex
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, infra
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 _HOOK_TEMPLATE = (
@@ -67,6 +74,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="flext-demo",
                     make=config.Infra.codegen.make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -77,7 +85,7 @@ class TestsFlextInfraCodegenHookConformance:
     def _check(root: Path) -> p.Result[p.Infra.CodegenResult]:
         return _conform(root, c.Infra.CodegenConformMode.CHECK)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_never_requires_runtime_hook_installation(
         self,
         infra_git_repo: Path,
@@ -92,7 +100,7 @@ class TestsFlextInfraCodegenHookConformance:
             tm.that(result.error or "", lacks="git hook is not installed")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_apply_does_not_install_hook_shims(infra_git_repo: Path) -> None:
         """Apply materializes files only and never provisions hook shims."""
         root = infra_git_repo
@@ -106,7 +114,7 @@ class TestsFlextInfraCodegenHookConformance:
                 tm.that(hook.read_text(encoding="utf-8"), lacks=f"--hook-type={stage}")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_hooks_use_one_strict_shell_per_workflow_step(
         infra_git_repo: Path,
     ) -> None:
@@ -125,6 +133,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="flext-demo",
                     make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -141,10 +150,8 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(rendered, lacks=".local")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "inherited", ["ci", "local"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("inherited", ["ci", "local"])
     def test_pre_push_refuses_when_the_make_runtime_is_unprovisioned(
         plain_checkout: Path,
         inherited: str,
@@ -162,6 +169,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="fixture-project",
                     make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -206,7 +214,7 @@ class TestsFlextInfraCodegenHookConformance:
             root, process.stderr, in_ci=inherited == "ci"
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_and_apply_never_overwrite_foreign_hook_shims(
         self,
         infra_git_repo: Path,
@@ -226,7 +234,7 @@ class TestsFlextInfraCodegenHookConformance:
             tm.that((hooks_dir / stage).read_text(encoding="utf-8"), eq=foreign)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_commit_context_selects_only_the_commit_stage_gates() -> None:
         """The declared commit token selects only commit-stage validators."""
         make = config.Infra.codegen.make
@@ -246,7 +254,7 @@ class TestsFlextInfraCodegenHookConformance:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_commit_hook_checks_through_the_make_runtime_route(
         tmp_path: Path,
     ) -> None:
@@ -267,6 +275,7 @@ class TestsFlextInfraCodegenHookConformance:
                         m.Infra.MakeWorkflowRenderSpec(
                             dist="flext-demo",
                             make=make,
+                            docs_only_globs=config.Infra.codegen.docs_only_globs,
                         ),
                     ),
                 ),
@@ -301,15 +310,18 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(entry, lacks=['"$FLEXT"', ".venv/bin", "rumdl"])
 
     @staticmethod
-    def test_empty_workflow_renders_a_valid_empty_hook_list(
+    def test_no_enabled_hook_stage_renders_a_valid_empty_hook_list(
         tmp_path: Path,
     ) -> None:
-        """An empty workflow renders ``hooks: []``, never a null hook list.
+        """A contract without hook rows renders ``hooks: []``, never a null list.
 
         pre-commit rejects a null ``hooks`` value, which blocked every consumer
-        commit when no workflow step targeted the enabled stage.
+        commit when no workflow step targeted an enabled stage. The Make contract
+        rejects an empty workflow, so both hook stages off is its empty case.
         """
-        make = config.Infra.codegen.make.model_copy(update={"workflow": ()})
+        make = config.Infra.codegen.make.model_copy(
+            update={"pre_commit": False, "pre_push": False},
+        )
         hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME
         tm.ok(
             u.Cli.atomic_write_text_file(
@@ -320,6 +332,7 @@ class TestsFlextInfraCodegenHookConformance:
                         m.Infra.MakeWorkflowRenderSpec(
                             dist="flext-demo",
                             make=make,
+                            docs_only_globs=config.Infra.codegen.docs_only_globs,
                         ),
                     ),
                 ),
@@ -334,7 +347,7 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(hooks, eq=())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_commit_hook_runs_setup_only_for_dependency_inputs(
         tmp_path: Path,
     ) -> None:
@@ -347,7 +360,11 @@ class TestsFlextInfraCodegenHookConformance:
         rendered = tm.ok(
             u.Cli.template_render(
                 _HOOK_TEMPLATE,
-                m.Infra.MakeWorkflowRenderSpec(dist="flext-demo", make=make),
+                m.Infra.MakeWorkflowRenderSpec(
+                    dist="flext-demo",
+                    make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
+                ),
             ),
         )
         hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME
@@ -375,11 +392,12 @@ class TestsFlextInfraCodegenHookConformance:
                 tm.that("always_run" in hook, eq=False)
             else:
                 tm.that("files" in hook, eq=False)
-                tm.that(hook["always_run"], eq=True)
+                tm.that("always_run" in hook, eq=not step.skip_docs_only)
+                tm.that("exclude" in hook, eq=step.skip_docs_only)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("path", "expected"),
         [
             ("uv.lock", True),
@@ -413,7 +431,11 @@ class TestsFlextInfraCodegenHookConformance:
         rendered = tm.ok(
             u.Cli.template_render(
                 _HOOK_TEMPLATE,
-                m.Infra.MakeWorkflowRenderSpec(dist="flext-demo", make=make),
+                m.Infra.MakeWorkflowRenderSpec(
+                    dist="flext-demo",
+                    make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
+                ),
             ),
         )
         hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME
@@ -437,7 +459,7 @@ class TestsFlextInfraCodegenHookConformance:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_hook_stages_follow_configuration() -> None:
         """The projection follows the current typed configuration."""
         make = config.Infra.codegen.make
@@ -447,6 +469,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="flext-demo",
                     make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -454,7 +477,7 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that("flext-pre-push-" in rendered, eq=make.pre_push)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_disabled_gates_render_no_hook_stages() -> None:
         """With both gates off the generated config carries zero hook steps."""
         rendered = tm.ok(
@@ -465,6 +488,7 @@ class TestsFlextInfraCodegenHookConformance:
                     make=config.Infra.codegen.make.model_copy(
                         update={"pre_commit": False, "pre_push": False},
                     ),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -478,7 +502,7 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(rendered, lacks="Pre-push rows")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pre_push_runs_the_incremental_tests_after_the_primary_check() -> None:
         """Pre-push runs the primary check, then the incremental tests.
 
@@ -494,6 +518,7 @@ class TestsFlextInfraCodegenHookConformance:
                     make=config.Infra.codegen.make.model_copy(
                         update={"pre_push": True},
                     ),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -503,7 +528,7 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(tests > check, truth=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pre_commit_runs_the_incremental_tests_after_the_primary_check() -> None:
         """The commit hook proves the index tree with check, then tests.
 
@@ -518,6 +543,7 @@ class TestsFlextInfraCodegenHookConformance:
                     make=config.Infra.codegen.make.model_copy(
                         update={"pre_commit": True},
                     ),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -527,7 +553,7 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(tests > check, truth=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_enabled_gates_render_exactly_the_declared_stages() -> None:
         """Each gate renders exactly its configured workflow rows, no more."""
         make = config.Infra.codegen.make
@@ -538,6 +564,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="flext-demo",
                     make=make.model_copy(update={"pre_commit": True, "pre_push": True}),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -557,6 +584,7 @@ class TestsFlextInfraCodegenHookConformance:
                     make=make.model_copy(
                         update={"pre_commit": True, "pre_push": False},
                     ),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -564,7 +592,7 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(commit_only, lacks="stages: [pre-push]")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_standalone_hook_config_is_not_retired(tmp_path: Path) -> None:
         """Keep a generated projection whose template declares standalone."""
         root = tmp_path / "flext-member"
@@ -586,7 +614,7 @@ class TestsFlextInfraCodegenHookConformance:
         tm.fail(hook_config in retired)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_standalone_retires_workspace_only_generated_projection(
         tmp_path: Path,
     ) -> None:

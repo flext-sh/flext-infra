@@ -18,9 +18,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
 from flext_infra import r, u
-from flext_infra.validate import FlextInfraPytestRunner
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, config, m, p, t, tm
+from tests import (
+    FlextInfraPytestRunner,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+)
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
     TestsFlextInfraUtilitiesHermeticGit,
@@ -74,42 +81,24 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 "termination_grace_seconds": policy.termination_grace_seconds,
             })
 
-        @staticmethod
-        def declared_project_runner(
-            project_root: Path,
-            name: str,
-        ) -> FlextInfraPytestRunner:
-            """Declare the fixture identity before constructing its runner.
-
-            Returns:
-                The runner consuming the declared project identity.
-
-            """
-            pyproject = project_root / c.PYPROJECT_FILENAME
-            document = tm.ok(u.Cli.toml_read_document(pyproject))
-            project = tm.not_none(u.Cli.toml_table_child(document, "project"))
-            project["name"] = name
-            tm.ok(u.Cli.atomic_write_text_file(pyproject, u.Cli.toml_dumps(document)))
-            return TestsFlextInfraUtilitiesToolingFixture.PytestRunner.runner_for(
-                project_root,
-            )
-
         @classmethod
-        def declare_parallel_project(cls, project_root: Path) -> None:
-            """Select the fixture identity from the configured worker policy."""
-            policy = config.Infra.tooling.tools.pytest
-            parallel_project = next(
-                name
-                for name, ceiling in policy.parallel_worker_overrides.items()
-                if (isinstance(ceiling, int) and ceiling > 1)
-                or (
-                    not isinstance(ceiling, int)
-                    and ceiling.workers is not None
-                    and ceiling.workers > 1
+        def declare_worker_ceiling(cls, project_root: Path, workers: int) -> None:
+            """Declare the project's worker ceiling in its own tooling overlay.
+
+            The overlay is the single way any project changes the fleet
+            ``parallel-workers`` default.
+            """
+            overlay = project_root / "config" / "tooling.yaml"
+            overlay.parent.mkdir(parents=True, exist_ok=True)
+            tm.ok(
+                u.Cli.atomic_write_text_file(
+                    overlay,
+                    "Infra:\n  tooling:\n    tools:\n      pytest:\n"
+                    f"        parallel-workers: {workers}\n",
                 )
             )
-            runner = cls.declared_project_runner(project_root, parallel_project)
-            tm.that(runner.parallel_worker_budget(policy) > 1, truth=True)
+            policy = cls.runner_for(project_root).pytest_policy()
+            tm.that(policy.parallel_workers, eq=workers)
 
         @staticmethod
         def profile_parent(
@@ -588,9 +577,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
             The binding result.
 
         """
-        fixture_site = next(environment.glob("lib/python*/site-packages"), None)
-        closure_site = next(closure.glob("lib/python*/site-packages"), None)
-        if fixture_site is None or closure_site is None:
+        binding = TestsFlextInfraUtilitiesToolingFixture._closure_binding(
+            environment, closure
+        )
+        if binding is None:
             return r[bool].fail(
                 f"fixture environment has no site-packages: {environment}"
             )
@@ -600,9 +590,44 @@ class TestsFlextInfraUtilitiesToolingFixture:
             destination = fixture_bin / executable.name
             if not destination.exists() and not destination.is_symlink():
                 destination.symlink_to(executable)
-        return u.Cli.files_write_text(
+        return u.Cli.files_write_text(*binding)
+
+    @staticmethod
+    def _closure_binding(environment: Path, closure: Path) -> tuple[Path, str] | None:
+        """Return the site file that binds ``closure`` and its exact text.
+
+        Returns:
+            The path and content, or absence when either has no site-packages.
+
+        """
+        fixture_site = next(environment.glob("lib/python*/site-packages"), None)
+        closure_site = next(closure.glob("lib/python*/site-packages"), None)
+        if fixture_site is None or closure_site is None:
+            return None
+        return (
             fixture_site / "flext-fixture-dependencies.pth",
             f"import site; site.addsitedir({str(closure_site)!r})\n",
+        )
+
+    @staticmethod
+    def _linked_by_bound_closure(environment: Path, destination: Path) -> bool:
+        """Return whether ``destination`` is the link its bound closure received.
+
+        Returns:
+            True only for the same executable of the closure this environment
+            binds; another session's or another digest's closure is foreign.
+
+        """
+        directory = destination.readlink().parent
+        binding = TestsFlextInfraUtilitiesToolingFixture._closure_binding(
+            environment, directory.parent
+        )
+        return (
+            binding is not None
+            and binding[0].is_file()
+            and binding[0].read_text(encoding=c.DEFAULT_ENCODING) == binding[1]
+            and destination.readlink()
+            == directory.parent / destination.parent.name / destination.name
         )
 
     @classmethod
@@ -716,7 +741,11 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 raise FileNotFoundError(msg)
             destination = bin_dir / name
             if destination.is_symlink():
-                if destination.resolve(strict=True) == source.resolve(strict=True):
+                if destination.resolve(strict=True) == source.resolve(
+                    strict=True
+                ) or TestsFlextInfraUtilitiesToolingFixture._linked_by_bound_closure(
+                    environment, destination
+                ):
                     continue
                 msg = (
                     f"fixture tool conflicts with provisioned executable: {destination}"

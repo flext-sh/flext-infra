@@ -10,12 +10,10 @@ import re
 from collections.abc import MutableMapping
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, t, tm, u
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraScriptDispatchMakefile:
     """Prove per-repo extra verbs and script-dispatch WHAT normalization."""
 
@@ -84,7 +82,7 @@ class TestsFlextInfraScriptDispatchMakefile:
             "aliases": [*aliases],
         }
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_header_declared_verbs_and_aliases_get_public_targets(
         self,
         tmp_path: Path,
@@ -130,7 +128,7 @@ class TestsFlextInfraScriptDispatchMakefile:
             ],
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_script_dispatch_repo_routes_extra_verbs_and_normalizes_what(
         self,
         tmp_path: Path,
@@ -166,7 +164,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         # Selectors reach the dispatcher as literal environment data.
         tm.that(rendered, has="override export WHAT := $(value WHAT)")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_extra_verb_dispatch_target_is_emitted_exactly_once(
         self,
         tmp_path: Path,
@@ -201,7 +199,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         tm.that(len(deploy_entries), eq=1)
         tm.that(observed.stderr, lacks="overriding recipe for target")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dispatch_routes_custom_what_before_allowlist(self, tmp_path: Path) -> None:
         """Custom ``_custom_<verb>`` handlers bypass the builtin allowlist.
 
@@ -220,7 +218,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         tm.ok("_custom-$(1)" in rendered)
         tm.ok("_builtin-$(1)" in rendered)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_repo_without_script_dispatch_omits_script_routing(
         self,
         tmp_path: Path,
@@ -235,7 +233,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         tm.fail("tr '-' '_'" in rendered)
         tm.fail("scripts.dispatch" in rendered)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_gen_and_check_share_generation(
         self,
         tmp_path: Path,
@@ -298,7 +296,7 @@ class TestsFlextInfraScriptDispatchMakefile:
                 "docs generate",
             ],
         )
-        tm.ok("# @flext-regenerate: make gen" in rendered)
+        tm.ok("# @flext-regenerate: make check" in rendered)
         handler_policies: MutableMapping[str, p.Infra.CustomHandlerPolicy] = dict(
             make_config.custom_handler_policies,
         )
@@ -308,7 +306,7 @@ class TestsFlextInfraScriptDispatchMakefile:
             for target in ("pre-check", "_custom-check", "post-check"):
                 tm.ok(re.fullmatch(policy.target_pattern, target) is not None)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_convergence_preserves_gitlinks_and_staging(
         self,
         tmp_path: Path,
@@ -382,7 +380,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         tm.that(u.Tests.git_capture(root, "ls-files", "--stage"), eq=staged)
         tm.that(u.Tests.git_capture(member, "ls-files", "--stage"), eq=member_staged)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_work_lifecycle_is_not_projected(self, tmp_path: Path) -> None:
         """Gas City owns lanes; generated repositories expose no second lifecycle."""
         make_config = config.Infra.codegen.make
@@ -402,7 +400,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         tm.that(rendered, lacks="_builtin_work_")
         tm.that(rendered, lacks="workspace work")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_mod_profile_is_bound_to_the_selected_project(self, tmp_path: Path) -> None:
         """The public mod route passes its configured profile path to Infra."""
         rendered = self._render_root_makefile(
@@ -423,7 +421,7 @@ class TestsFlextInfraScriptDispatchMakefile:
             lacks="_builtin-profile-mod-report:",
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_test_verbs_share_the_persistent_testmon_database(
         self,
         tmp_path: Path,
@@ -474,8 +472,8 @@ class TestsFlextInfraScriptDispatchMakefile:
     # engine's catalog was removed. The engine is consumer-agnostic: a consumer
     # declares extra_verbs/script_dispatch in its own typed repository input. The
     # generic capability stays covered by the fixture-driven cases below.
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "script_dispatch",
         [
             None,
@@ -507,7 +505,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         env_dirs = " ".join(config.Infra.tooling.tools.pyrefly.path_rules.env_dirs)
         tm.ok(f"for directory in {env_dirs}; do" in rendered)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pytest_verbs_leave_basetemp_to_pytest(
         self,
         tmp_path: Path,

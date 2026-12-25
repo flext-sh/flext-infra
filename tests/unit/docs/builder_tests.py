@@ -11,13 +11,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-import flext_infra
-from flext_infra.docs import FlextInfraDocBuilder
-from tests import m, p, tm, u
+from tests import FlextInfraDocBuilder, FlextInfraTestRunner, m, p, tm, u
 
 # Real docs-builder work dominates this module; measured up to 2.08 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -26,7 +24,7 @@ if TYPE_CHECKING:
 class TestsFlextInfraBuilder:
     """Core build invocation tests."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def builder() -> FlextInfraDocBuilder:
         """Provide the public documentation builder service.
@@ -52,7 +50,7 @@ class TestsFlextInfraBuilder:
         tm.that(m.Infra.DocsPhaseReport.model_config.get("frozen"), eq=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "kwargs",
         [
             {"projects": ["test-project"]},
@@ -92,9 +90,7 @@ class TestsFlextInfraBuilder:
                     pytest.fail(f"invalid projects test case: {invalid_projects!r}")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "status", ["OK", "FAIL", "SKIP"]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("status", ["OK", "FAIL", "SKIP"])
     def test_build_report_result_field_values(
         status: str,
         tmp_path: Path,

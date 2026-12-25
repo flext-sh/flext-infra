@@ -36,6 +36,8 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
     """Native Rope project whose reads see planned sources before the disk."""
 
     _source_view_lock: RLock
+    _python_inventory: tuple[File, ...] | None = None
+    _source_epoch: int = 0
 
     @override
     @contextmanager
@@ -752,7 +754,10 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         Captures renew and the resolver epoch restarts as for a source-view
         transition; Rope's own validation then reports the changed resources.
         """
-        # Scope inventories are physical facts: a new epoch reads them again.
+        # Module and scope inventories are physical facts: a new epoch reads
+        # them again.
+        self._python_inventory = None
+        self._source_epoch += 1
         if self._frozen_scope_inventories is not None:
             self._frozen_scope_inventories.clear()
         files = self.fscommands
@@ -806,6 +811,24 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             )
         return files.source_owned(path)
 
+    @override
+    def get_python_files(self) -> list[File]:
+        """Serve the inventory of the bound source view without walking it again.
+
+        The overlay is a closed observation: only a view transition or a new
+        physical epoch changes its membership, and each retires the list. A
+        project without an overlay reads the live tree on every call.
+
+        Returns:
+            The native Python files the current view elects.
+
+        """
+        if not isinstance(self.fscommands, self.OverlayFiles):
+            return super().get_python_files()
+        if self._python_inventory is None:
+            self._python_inventory = tuple(super().get_python_files())
+        return list(self._python_inventory)
+
     @contextmanager
     def source_view(
         self,
@@ -844,6 +867,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         previous_analysis = files.analysis
         folders = tuple(self._custom_source_folders)
         frozen = self._frozen_folders
+        inventory, epoch = self._python_inventory, self._source_epoch
         try:
             self._set_source_view(
                 previous if declared_files is None else declared_files,
@@ -868,6 +892,11 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     previous_analysis,
                 )
                 self._custom_source_folders = list(folders)
+                # The restored view lists what it listed before, unless a new
+                # physical epoch began inside this one.
+                self._python_inventory = (
+                    inventory if epoch == self._source_epoch else None
+                )
                 self._frozen_folders = frozen
             except BaseException as restore_failure:
                 if primary is None or (
@@ -920,6 +949,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             before != after for _, before, after in changed
         )
         if changed_epoch:
+            self._python_inventory = None
             FlextInfraUtilitiesRopeRuntime.invalidate_annotation_alias_indices()
         self._notify_source_changes(changed, previous_directories)
         if changed_epoch:
@@ -1170,6 +1200,48 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     names.add(".".join(parts))
         return tuple(sorted(names))
 
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def require_declared_rope() -> None:
+        """Refuse a Rope revision other than the one flext-infra declares.
+
+        A consumer's stale ``[tool.uv] override-dependencies`` replaces the
+        Rope pin flext-infra was built against; the generator would then fail
+        on a missing native API before it could render the fresh override.
+        The installed revision is compared to the declared one once per
+        process. A Rope installed without VCS provenance (a local path or an
+        editable checkout) carries no revision and is accepted as declared.
+
+        Raises:
+            RuntimeError: The installed Rope revision differs from the pin.
+
+        """
+        requirement = next(
+            (
+                spelled.split(";", 1)[0].strip()
+                for spelled in metadata.requires("flext-infra") or ()
+                if spelled.split(" ", 1)[0] == "rope" and "@" in spelled
+            ),
+            None,
+        )
+        provenance = metadata.distribution("rope").read_text("direct_url.json")
+        if requirement is None or provenance is None:
+            return
+        declared = requirement.rpartition("@")[2]
+        document = u.Cli.json_as_mapping(u.Cli.json_parse(provenance).unwrap_or({}))
+        vcs = document.get("vcs_info")
+        installed = vcs.get("commit_id") if isinstance(vcs, dict) else None
+        if installed is None or installed == declared:
+            return
+        message = (
+            f"installed rope {installed} differs from the rope {declared} that "
+            "flext-infra declares; a stale [tool.uv] override-dependencies "
+            "pinned it. Bootstrap the declared revision with `uv pip install "
+            f"--reinstall-package rope '{requirement}'`, then run `make upg` "
+            "to render the fresh override."
+        )
+        raise RuntimeError(message)
+
     def __init__(
         self,
         projectroot: str | PathLike[str],
@@ -1190,6 +1262,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             TypeError: The ``python_path`` preference is not a folder sequence.
 
         """
+        self.require_declared_rope()
         root = (
             fscommands.realpath(str(projectroot))
             if fscommands is not None

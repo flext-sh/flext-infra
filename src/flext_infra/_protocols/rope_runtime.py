@@ -7,7 +7,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping, Sequence, Set as AbstractSet
+from collections.abc import (
+    Callable,
+    Iterator,
+    Mapping,
+    Sequence,
+    Set as AbstractSet,
+    Sized,
+)
 from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, runtime_checkable
 
 from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
@@ -17,7 +24,8 @@ if TYPE_CHECKING:
 
     from flext_core import p as core_p
 
-    from flext_infra import p, t
+    from flext_infra import t
+    from flext_infra._protocols import FlextInfraProtocolsRope
 
 
 class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
@@ -54,14 +62,6 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         ) -> None: ...
 
         def resource_removed(
-            self, resource: FlextInfraProtocolsRopeRuntime.RopeResource
-        ) -> None: ...
-
-    @runtime_checkable
-    class RopeResourceObserver(Protocol):
-        """Native observer registration without claiming a semantic payload read."""
-
-        def add_resource(
             self, resource: FlextInfraProtocolsRopeRuntime.RopeResource
         ) -> None: ...
 
@@ -398,6 +398,13 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             self, offset: int
         ) -> FlextInfraProtocolsRopeRuntime.RopePyName | None: ...
 
+        def get_primary_and_pyname_at(
+            self, offset: int
+        ) -> tuple[
+            FlextInfraProtocolsRopeRuntime.RopePyName | None,
+            FlextInfraProtocolsRopeRuntime.RopePyName | None,
+        ]: ...
+
     @runtime_checkable
     class RopeSourceFragment(Protocol):
         """Native cached source region, without exposing syntax nodes."""
@@ -565,6 +572,8 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             self, package: str
         ) -> tuple[frozenset[str], frozenset[str]]: ...
 
+        def quoted_annotation_references(self, name: str) -> Sized: ...
+
         def import_layouts(
             self, *, scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None
         ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceImportLayout, ...]: ...
@@ -597,6 +606,12 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
 
         def accessed_names(self) -> frozenset[str]: ...
 
+        def name_references(
+            self,
+            name: str,
+            scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None,
+        ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopeSourceFragment]: ...
+
         def import_bindings(
             self, scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None
         ) -> dict[
@@ -622,21 +637,21 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         """Member lookup and class ordering bound to one captured source view."""
 
         def __call__(
-            self, qualified: str | p.Infra.SourceClassReference, /
+            self, qualified: str | FlextInfraProtocolsRope.SourceClassReference, /
         ) -> FlextInfraProtocolsRopeRuntime.RopePyName: ...
 
         def class_order(
-            self, declarations: Sequence[p.Infra.SourceClassReference]
+            self, declarations: Sequence[FlextInfraProtocolsRope.SourceClassReference]
         ) -> t.StrTuple: ...
 
         def class_reaches(
             self,
-            declarations: Sequence[p.Infra.SourceClassReference],
-            anchors: Sequence[p.Infra.SourceClassReference],
+            declarations: Sequence[FlextInfraProtocolsRope.SourceClassReference],
+            anchors: Sequence[FlextInfraProtocolsRope.SourceClassReference],
         ) -> tuple[frozenset[str], ...]: ...
 
         def class_defers_annotations(
-            self, qualified: p.Infra.SourceClassReference
+            self, qualified: FlextInfraProtocolsRope.SourceClassReference
         ) -> bool: ...
 
     @runtime_checkable
@@ -787,8 +802,6 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
 
         def find_function_offset(self, offset: int) -> int: ...
 
-        def get_function_and_args_in_header(self, offset: int) -> str: ...
-
     @runtime_checkable
     class RopeInlineVariable(Protocol):
         """Native assigned-name inlining without publishing its changes."""
@@ -915,8 +928,6 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         def remove_duplicates(self) -> None: ...
 
         def filter_names(self, can_select: Callable[[str], bool]) -> None: ...
-
-        def remove_unused_imports(self) -> None: ...
 
         def sort_imports(self) -> None: ...
 

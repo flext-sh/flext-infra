@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra.check import FlextInfraWorkspaceChecker
-from tests import tm, u
+from tests import FlextInfraTestRunner, FlextInfraWorkspaceChecker, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,7 +20,7 @@ class TestsFlextInfraExtendedProjectRunners:
     # Why (suite budget): full-suite xdist can stall durable atomic report writes
     # beyond the default case timeout while the nested checker publishes reports.
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_run_projects_records_requested_gates(
         analyzer_ready_package: Path,
     ) -> None:
@@ -43,10 +41,8 @@ class TestsFlextInfraExtendedProjectRunners:
         tm.fail("format" in set(result.value[0].gates))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "gate_method", ["lint", "format"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("gate_method", ["lint", "format"])
     def test_public_method_returns_gate_result(
         gate_method: str,
         analyzer_ready_package: Path,
@@ -64,7 +60,7 @@ class TestsFlextInfraExtendedProjectRunners:
         tm.that(result.value.gate, eq=gate_method)
 
 
-@flext_infra.FlextInfraTestRunner.nodes.fixture
+@FlextInfraTestRunner.nodes.fixture
 def analyzer_ready_package(real_python_package: Path) -> Path:
     """Prepare the target-owned runtime that the checker invokes.
 
