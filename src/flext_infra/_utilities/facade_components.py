@@ -866,13 +866,17 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         """Plan the facade source edits that precede composition.
 
         Returns:
-            The awaited family barrel, else the upstream facade-base import
-            edits, else the retired foreign publications, else no edit.
+            The awaited family barrel, else the generated facade without its
+            covered bases, else the upstream facade-base import edits, else the
+            retired foreign publications, else no edit.
 
         """
         awaited = cls._facade_awaited_barrel(project, path, directory)
         if awaited is not None:
             return r[Mapping[Path, str]].ok({directory / c.Infra.INIT_PY: awaited})
+        uncovered = cls._facade_without_covered_bases(project, path)
+        if uncovered is not None:
+            return r[Mapping[Path, str]].ok({path: uncovered})
         headers = (
             FlextInfraUtilitiesSemanticCutoverFacadeBases.facade_import_base_edits(
                 Path(project.root.real_path),
@@ -901,6 +905,36 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
             indent_step=cls._facade_indent_step(project),
         )
         return r[Mapping[Path, str]].ok({} if nested is None else {path: nested})
+
+    @classmethod
+    def _facade_without_covered_bases(
+        cls, project: p.Infra.RopeProject, path: Path
+    ) -> str | None:
+        """Drop from a generated facade each part its other bases inherit.
+
+        A generated base list is the previous projection. When a part it names
+        moves under a sibling listed after it, the old order puts an ancestor
+        before its heir, which Python cannot build. The heir still supplies the
+        part, so the composition starts without it. An authored facade keeps
+        its list and its refusal.
+
+        Returns:
+            The facade source without those bases and their unused imports, or
+            ``None`` when it is authored or lists none.
+
+        """
+        if not project.source_text(path).startswith(c.Infra.AUTOGEN_MARKER):
+            return None
+        return cls._without_inherited_bases(
+            FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                project.get_pymodule(
+                    FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+                        project, path
+                    )
+                )
+            ),
+            path,
+        )
 
     @classmethod
     def _facade_awaited_barrel(
@@ -2098,24 +2132,6 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 )
                 return r[bool].fail(message)
         return r[bool].ok(value=True)
-
-    @staticmethod
-    def _facade_base_origin(base: p.Infra.RopePyObject) -> p.Infra.RopePyObject:
-        """Return the class a base declares.
-
-        Returns:
-            The origin class of a parameterized base (``Part[T]``), otherwise
-            the base itself.
-
-        """
-        if not isinstance(
-            base,
-            FlextInfraUtilitiesRopeRuntimeTypes.runtime_type(
-                "rope.base.builtins", "GenericAlias"
-            ),
-        ):
-            return base
-        return base.get_attributes()["__origin__"].get_object()
 
     @staticmethod
     def _facade_namespace_bases(

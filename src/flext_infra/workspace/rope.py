@@ -580,11 +580,37 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                     ),
                 )
                 if path.parent != domain
-                or not project.source_query(domain / f"_{path.stem}", "isdir")
+                or not (
+                    project.source_query(domain / f"_{path.stem}", "isdir")
+                    or self._projection_part_stays(domain, (path, name), domains)
+                )
             ]
             for domain in sorted(domains)
             if project.source_query(domain, "isdir")
         }
+
+    def _projection_part_stays(
+        self, domain: Path, part: tuple[Path, str], domains: AbstractSet[Path]
+    ) -> bool:
+        """Whether the only part of a utility domain must not become its facade.
+
+        The facade of a direct utility domain holds generated calls and nothing an
+        author wrote. Beside a nested domain it has calls to publish, so a part
+        that writes its own operations stays a part and the facade is created.
+
+        Returns:
+            True for such a part.
+
+        """
+        family = u.Infra.facade_families()[c.Infra.FacadeFamily.U]
+        return (
+            domain.parent.name == family.directory
+            and any(nested.parent == domain for nested in domains)
+            and FlextInfraUtilitiesFacadeOperations.subfacade_form(
+                self.rope_project, part[0], domain, part[1]
+            )
+            == "own"
+        )
 
     def _projection_family(
         self,
