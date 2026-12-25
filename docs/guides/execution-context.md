@@ -2109,9 +2109,40 @@ Recursive private domains use the same composition owner for every declared
 canonical sibling module: `_utilities/rope.py` composes `_utilities/_rope/`,
 and `_rope/analysis.py` composes `_rope/_analysis/`. Existing public class
 identities survive module relocation. Native source ancestry elects meaningful
-providers; generated inheritance exposes their behavior without delegation
-wrappers or duplicated entities. Opposing base precedence and competing owners
-remain errors.
+providers. The families `c`, `t`, `p` and `m` expose them by generated
+inheritance, without delegation wrappers or duplicated entities. Opposing base
+precedence and competing owners remain errors.
+
+A direct module of `_utilities/` does not inherit the parts of its private
+domain (operator order 2026-12-25). It publishes generated calls: each static
+method imports its part inside the body, through the domain package, and passes
+its arguments on. Opening `u` therefore loads no part through these calls. The
+part resolves members in its own order, so generation refuses an operation that
+a call cannot answer for, and an heir whose override the part would never see.
+It also refuses to drop a name that the subfacade offered, or one that another
+module reads. A subfacade publishes only the parts it inherits or already calls;
+an author publishes one more part by inheriting it, and the next run converts it.
+A subfacade that holds nothing but generated calls starts with the generated header;
+the first statement or comment that an author writes there takes it off. A class of
+calls belongs to the generator: it refuses a statement, comment or decorator that an
+author adds there, and writes each signature and summary again from the part. To rename
+one operation, a campaign binds the part and its generated class of calls. A
+subfacade that writes its own operations keeps them, and never opens a part: only a
+generated call imports one inside its body, and the import law moves any other inline
+import to the top. Generation reports each part imported anywhere else, whatever way
+the import is spelled, and each private folder read as a module object; the code that
+uses the part moves to a part. An operation that uses the class itself, by passing it
+on, comparing it or reading its `__name__`, has no call form. A refused domain keeps
+its source, or inherits its parts when nothing offered them, while the other domains
+convert. Generation sees one project: a class of another package that reads a private
+member of `u` is found only by searching the consumers, and a member read by a name
+that the code computes, or a cache cleared through another name of its operation, is
+never found. Once nothing else is
+pending, generation and `make mod` fail with the file, line and reason of every
+refusal (ADR-028 Decision 21). A domain that already publishes calls fails at
+once, because its old calls would hide the change.
+The import law keeps an import inside a method only in such a generated call.
+Domains inside a private folder still compose by inheritance.
 
 `plan_component_facades` stages domains deepest-first, their dependent
 initializers, all root family facades, and the final package exports in one
@@ -3123,8 +3154,8 @@ lock without dependency upgrades. The release regenerates its manifest using
 the freshly installed version and refuses other lockfile or gitlink changes.
 CI refuses `make upg`; the generated Makefile admits only this mode, and only in
 the `version` job of the repository's own Release workflow.
-External consumer propagation runs its
-declared generation and repair verbs; dependency resolution requires a separate,
+External consumer propagation runs only
+the consumer's own `make check`; dependency resolution requires a separate,
 explicit `make upg` at the selected workspace or standalone owner.
 Git dependencies follow their declared integration branches, and `APPLY` stays removed.
 

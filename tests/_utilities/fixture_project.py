@@ -369,6 +369,35 @@ class TestsFlextInfraUtilitiesProjectFixture:
         tm.ok(u.Cli.yaml_dump(path, {**current, "Infra": infra}))
 
     @staticmethod
+    def declare_host_inventory(repository: Path, checkouts: Mapping[Path, str]) -> None:
+        """Declare a host inventory of governing checkouts and their branches."""
+        inventory = m.Infra.HostWorkspaceInventory(
+            entries=tuple(
+                m.Infra.HostWorkspaceInventoryEntry(
+                    project_id=checkout.name,
+                    owner="fixture",
+                    path=checkout,
+                    checkout_id=str(checkout),
+                    governing_checkout_id=str(checkout),
+                    project_profile=c.Infra.ProjectKind.INTERNAL_FLEXT,
+                    upstream_project_id=None,
+                    effective_ref=branch,
+                )
+                for checkout, branch in checkouts.items()
+            )
+        )
+        TestsFlextInfraUtilitiesProjectFixture.override_repository_declaration(
+            repository,
+            {
+                "workspace_inventory_command": [
+                    "printf",
+                    "%s",
+                    inventory.model_dump_json(),
+                ]
+            },
+        )
+
+    @staticmethod
     def declare_workspace_projects(repository: Path, projects: Sequence[str]) -> Path:
         """Declare the exact governed projects in this root's ``.gitmodules``.
 
