@@ -62,35 +62,16 @@ class FlextInfraUtilitiesGateAdmission:
     """Admit heavy gates through one per-host FIFO queue."""
 
     @staticmethod
-    def _state_home() -> Path:
-        """Resolve the per-user state home.
-
-        Returns:
-            ``$XDG_STATE_HOME`` or its ``$HOME`` default.
-
-        Raises:
-            ValueError: If neither state root is an absolute path.
-
-        """
-        env = u.Cli.process_env()
-        state = env.get("XDG_STATE_HOME") or (
-            str(Path(env["HOME"], ".local", "state")) if env.get("HOME") else ""
-        )
-        home = Path(state)
-        if not state or not home.is_absolute():
-            msg = "gate admission requires an absolute XDG_STATE_HOME or HOME"
-            raise ValueError(msg)
-        return home
-
-    @classmethod
-    def gate_admission_root(cls) -> Path:
+    def gate_admission_root() -> Path:
         """Derive the per-user, per-host queue directory.
 
         Returns:
-            The versioned queue directory below the state home.
+            The versioned queue directory below the platform state root.
 
         """
-        return cls._state_home().joinpath(*c.Infra.GATE_ADMISSION_STATE_PARTS)
+        return settings.platform_state_root().joinpath(
+            *c.Infra.GATE_ADMISSION_STATE_PARTS
+        )
 
     @classmethod
     def gate_admission_hot(
@@ -137,7 +118,10 @@ class FlextInfraUtilitiesGateAdmission:
         if override is None and cls._ci_runner():
             return load_reason
         if override is None:
-            path = cls._state_home() / config.Infra.codegen.make.admission.pressure_file
+            path = (
+                settings.platform_state_root()
+                / config.Infra.codegen.make.admission.pressure_file
+            )
         else:
             path = Path(override)
             if not override.strip() or not path.is_absolute():
