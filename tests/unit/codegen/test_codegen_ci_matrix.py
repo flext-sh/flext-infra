@@ -142,51 +142,22 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         expected = tuple(
             step.make_command for step in make.workflow if "ci" in step.contexts
         )
-        observed = tuple(
-            command
+        verbs = tuple(
+            step
             for step in steps
             if isinstance(command := step.get("run"), str)
             and command.startswith(prefix)
         )
-        tm.that(observed, eq=expected)
+        tm.that(tuple(step["run"] for step in verbs), eq=expected)
+        # The first red verb ends the run: no status function in the condition.
+        # No verb overrides the environment that its job declares.
+        for step in verbs:
+            tm.that(step.get("if"), eq="steps.changes.outputs.code == 'true'")
+            tm.that(step.get("env"), eq=None)
         tm.that(workflow.get("permissions"), eq=None)
         permissions = u.Cli.JSON_MAPPING_ADAPTER.validate_python(ci_job["permissions"])
         tm.that(permissions["contents"], eq="read")
         tm.fail("merge-guard" in jobs)
-
-    @staticmethod
-    @FlextInfraTestRunner.nodes.mark.slow
-    def test_every_approval_verb_blocks_on_pull_request(
-        rendered_project: Path,
-    ) -> None:
-        """CI runs each approval verb as its own blocking step on pull requests.
-
-        The former single ``make pre-commit`` step failed unattended runs
-        because setup refused a stale lock; setup now provisions whatever the
-        locks state (operator-ruling-2026-10-09-setup-resilient), so the gates
-        run on pull request instead of only on manual dispatch; the integration
-        push triggers no CI. After
-        setup, every verb reports even when an earlier one is red.
-        """
-        workflow = (rendered_project / ".github" / "workflows" / "ci.yml").read_text(
-            encoding="utf-8",
-        )
-        phases = tuple(
-            step for step in config.Infra.codegen.make.workflow if "ci" in step.contexts
-        )
-        for index, phase in enumerate(phases):
-            block = workflow.split(
-                f"- name: {phase.make_command} (blocking)", maxsplit=1
-            )[1]
-            block = block.split("\n      - name:", maxsplit=1)[0]
-            tm.that(block, lacks="workflow_dispatch")
-            tm.that(block, has=phase.make_command)
-            if index:
-                tm.that(
-                    block,
-                    has=f"steps.approval-{phases[0].identity}.outcome == 'success'",
-                )
-        tm.that(workflow, lacks="- name: Approval (blocking)")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -200,7 +171,6 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         )
 
         tm.that(workflow, lacks="- name: Configure GitHub authentication")
-        tm.that(workflow, lacks="GH_TOKEN: ${{ github.token }}")
         tm.that(workflow, lacks="run: gh auth setup-git")
         steps_index = workflow.index("    steps:")
         setup_index = workflow.index("run: make setup")

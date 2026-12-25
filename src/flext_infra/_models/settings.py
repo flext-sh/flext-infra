@@ -23,7 +23,7 @@ class FlextInfraModelsSettings:
         """Validated process-start settings owned by flext-infra."""
 
         # Validate every external alias before singleton export.
-        model_config: ClassVar[t.SettingsConfigDict] = (
+        model_config: ClassVar[FlextSettingsConfig.SettingsConfigDict] = (
             FlextSettingsConfig.SettingsConfigDict(
                 env_prefix="",
                 env_ignore_empty=True,
