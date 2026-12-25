@@ -10,13 +10,20 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-import flext_infra
-from flext_infra import infra
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, m, r, t, tm, u
+from tests import (
+    FlextInfraCodemodSemanticApply,
+    FlextInfraRopeWorkspace,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    r,
+    t,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -26,8 +33,8 @@ class TestsFlextInfraSemanticLoggingTransfer:
     """Native receivers, old owners and generated exports cut over together."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "case",
         [
             "complete",
@@ -68,7 +75,7 @@ class TestsFlextInfraSemanticLoggingTransfer:
             )
         }
         if case == "source-drift":
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match=r"source|directory|identity"
             ):
                 TestsFlextInfraSemanticLoggingTransfer._plan_logging_source_drift(
@@ -92,9 +99,7 @@ class TestsFlextInfraSemanticLoggingTransfer:
             }
             with (
                 infra.rope_workspace(root) as workspace,
-                flext_infra.FlextInfraTestRunner.nodes.raises(
-                    ValueError, match=messages[case]
-                ),
+                FlextInfraTestRunner.nodes.raises(ValueError, match=messages[case]),
             ):
                 FlextInfraCodemodSemanticApply.apply(
                     root,

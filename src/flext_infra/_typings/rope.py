@@ -9,11 +9,13 @@ from __future__ import annotations
 from ast import ClassDef, Import, ImportFrom
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
-from typing import Literal, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 from flext_infra import c
-from flext_infra._protocols import FlextInfraProtocolsRopeRuntime
 from flext_infra._typings import FlextInfraTypesRopeNative
+
+if TYPE_CHECKING:
+    from flext_infra._protocols import FlextInfraProtocolsRopeRuntime
 
 
 class FlextInfraTypesRope(FlextInfraTypesRopeNative):

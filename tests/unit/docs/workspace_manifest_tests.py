@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, t, tm, u
+from tests import FlextInfraTestRunner, c, config, t, tm, u
 
 _PROBE = "flext-probe"
 
@@ -19,7 +17,7 @@ class TestsFlextInfraWorkspaceManifest:
     """Classification of a checkout as a fleet umbrella."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("target_path", "valid"),
         [
             (".", True),
@@ -71,7 +69,7 @@ class TestsFlextInfraWorkspaceManifest:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "payload", ["version: invalid\n", "{}\n"]
     )
     def test_invalid_legacy_manifest_does_not_own_discovery(
@@ -119,7 +117,7 @@ class TestsFlextInfraWorkspaceManifest:
         tm.fail(u.Infra.fleet_umbrella(tmp_path))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("declared", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("declared", [False, True])
     def test_git_members_declare_a_fleet_umbrella(
         tmp_path: Path,
         *,
@@ -150,7 +148,7 @@ class TestsFlextInfraWorkspaceManifest:
         tm.fail(u.Infra.fleet_umbrella(tmp_path))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("scan_dirs", [None, [""]])
+    @FlextInfraTestRunner.nodes.mark.parametrize("scan_dirs", [None, [""]])
     def test_invalid_codegen_cannot_supply_default_refactor_settings(
         tmp_path: Path,
         scan_dirs: t.JsonValue,
@@ -179,7 +177,7 @@ class TestsFlextInfraWorkspaceManifest:
         tm.ok(isinstance(error, ValueError))
         tm.that(str(error), has=str(tmp_path))
         tm.ok(isinstance(error.__cause__, c.ValidationError))
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="project_scan_dirs"
         ) as raised:
             u.Infra.load_refactor_config(tmp_path)

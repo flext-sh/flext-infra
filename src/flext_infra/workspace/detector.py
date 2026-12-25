@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 from typing import override
 
@@ -221,14 +222,13 @@ class FlextInfraWorkspaceDetector(
         cls,
         repository_root: Path,
         *,
-        kind: c.Infra.ProjectKind,
         path: Path = Path(),
         composed: bool = False,
         declared_url: str | None = None,
     ) -> p.Result[p.Infra.RepositoryRef]:
         """Build identity from validated checkout metadata and native Git inputs.
 
-        ``kind`` comes from the shared native project-fact detector. The role
+        The kind comes from the shared native project-fact detector. The role
         reflects only the checkout's own topology (ADR-038 decision 9), so no
         per-repository identity query runs here.
 
@@ -288,34 +288,40 @@ class FlextInfraWorkspaceDetector(
         # just reconciled against the live origin, so no catalog may override
         # either. Native packaging declarations own participation; source
         # exports remain independently accountable to their actual check owner.
-        return r[p.Infra.RepositoryRef].ok(
-            m.Infra.RepositoryRef(
-                inputs=() if native_metadata is None else (native_metadata.source,),
-                name=repository_name,
-                distribution=project_name,
-                url=remote.value,
-                path=path,
-                role=role,
-                provider=provider_name,
-                kind=kind,
-                codegen=c.Infra.CodegenKind.CONFORM,
-                package=package,
-                # The checkout's own root package is its environment's
-                # editable install by the uv contract — the lock records
-                # `editable = "."` for the project root in every standalone
-                # checkout, and the provenance law compares this flag
-                # against that record. Workspace-attached members carry
-                # their attachment; the self root carries the contract.
-                editable=composed or path == Path(),
-                # A composed tree is attached by its declared gitlink; the
-                # immutable provenance gate binds its HEAD to that gitlink.
-                checkout=(
-                    c.Infra.CheckoutKind.SUBMODULE.value
-                    if composed
-                    else c.Infra.CheckoutKind.ROOT.value
-                ),
-                read_only=False,
-            ),
+        return (
+            r[c.Infra.ProjectKind]
+            .create_from_callable(
+                partial(u.Infra.detected_project_kind, repository_root)
+            )
+            .map(
+                lambda kind: m.Infra.RepositoryRef(
+                    inputs=() if native_metadata is None else (native_metadata.source,),
+                    name=repository_name,
+                    distribution=project_name,
+                    url=remote.value,
+                    path=path,
+                    role=role,
+                    provider=provider_name,
+                    kind=kind,
+                    codegen=c.Infra.CodegenKind.CONFORM,
+                    package=package,
+                    # The checkout's own root package is its environment's
+                    # editable install by the uv contract — the lock records
+                    # `editable = "."` for the project root in every standalone
+                    # checkout, and the provenance law compares this flag
+                    # against that record. Workspace-attached members carry
+                    # their attachment; the self root carries the contract.
+                    editable=composed or path == Path(),
+                    # A composed tree is attached by its declared gitlink; the
+                    # immutable provenance gate binds its HEAD to that gitlink.
+                    checkout=(
+                        c.Infra.CheckoutKind.SUBMODULE.value
+                        if composed
+                        else c.Infra.CheckoutKind.ROOT.value
+                    ),
+                    read_only=False,
+                )
+            )
         )
 
     @classmethod
@@ -661,7 +667,6 @@ class FlextInfraWorkspaceDetector(
             return result_type.from_failure(inputs)
         repository = cls._local_repository_ref(
             subproject_root,
-            kind=inputs.value.kind,
             path=path,
             composed=True,
             declared_url=declared_url,
@@ -951,7 +956,6 @@ class FlextInfraWorkspaceDetector(
         ]
         repository = cls._local_repository_ref(
             resolved_root,
-            kind=inputs.kind,
             composed=composed,
         )
         if repository.failure:

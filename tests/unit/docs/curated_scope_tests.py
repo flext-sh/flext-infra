@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
 from tests import (
     FlextInfraDocAuditor,
     FlextInfraDocBuilder,
     FlextInfraDocGenerator,
     FlextInfraDocValidator,
+    FlextInfraTestRunner,
     c,
     m,
     tm,
@@ -29,7 +29,7 @@ class TestsFlextInfraCuratedDocsScope:
     """Keep native site validation separate from governed package generation."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "config_name", ("mkdocs.yml", "mkdocs.yaml")
     )
     def test_explicit_path_owns_one_scope_without_python_metadata(
@@ -98,9 +98,7 @@ class TestsFlextInfraCuratedDocsScope:
         tm.that("flext-managed = false" in manifest.read_text(), eq=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "metadata", ("", "[project]\n")
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("metadata", ("", "[project]\n"))
     def test_present_invalid_metadata_is_not_a_curated_fallback(
         tmp_path: Path,
         metadata: str,
@@ -118,7 +116,7 @@ class TestsFlextInfraCuratedDocsScope:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("dangling", (False, True))
+    @FlextInfraTestRunner.nodes.mark.parametrize("dangling", (False, True))
     def test_aliased_site_configuration_is_rejected(
         tmp_path: Path,
         *,
@@ -143,7 +141,7 @@ class TestsFlextInfraCuratedDocsScope:
         tm.fail((repository / c.Infra.DEFAULT_DOCS_OUTPUT_DIR).exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("dangling", (False, True))
+    @FlextInfraTestRunner.nodes.mark.parametrize("dangling", (False, True))
     def test_aliased_repository_root_is_rejected(
         tmp_path: Path,
         *,
@@ -179,8 +177,8 @@ class TestsFlextInfraCuratedDocsScope:
         tm.fail((repository / c.Infra.DEFAULT_DOCS_OUTPUT_DIR).exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("dangling", (False, True))
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize("dangling", (False, True))
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "alias_path",
         (
             ".reports",
@@ -189,7 +187,7 @@ class TestsFlextInfraCuratedDocsScope:
             ".reports/docs/site-product",
         ),
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_aliased_output_chain_is_rejected_without_external_effects(
         tmp_path: Path,
         alias_path: str,
@@ -228,9 +226,9 @@ class TestsFlextInfraCuratedDocsScope:
         tm.that(external.exists(), eq=not dangling)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("dangling", (False, True))
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("dangling", (False, True))
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "report_name",
         (c.Infra.DOCS_VALIDATE_SUMMARY_FILENAME, c.Infra.DOCS_VALIDATE_REPORT_FILENAME),
     )
@@ -265,8 +263,8 @@ class TestsFlextInfraCuratedDocsScope:
             tm.that(external.read_bytes(), eq=b"authored external report\n")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "config_name", ("mkdocs.yml", "mkdocs.yaml")
     )
     def test_native_build_and_validation_preserve_all_sources(
@@ -306,10 +304,8 @@ class TestsFlextInfraCuratedDocsScope:
         tm.fail((repository / "docs/api-reference").exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "state_exists", (False, True)
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("state_exists", (False, True))
     def test_native_file_scope_preserves_sources_and_existing_state(
         tmp_path: Path,
         *,
@@ -347,7 +343,7 @@ class TestsFlextInfraCuratedDocsScope:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("dangling", (False, True))
+    @FlextInfraTestRunner.nodes.mark.parametrize("dangling", (False, True))
     def test_aliased_file_scope_state_is_rejected_before_report_effects(
         tmp_path: Path,
         *,
@@ -380,8 +376,8 @@ class TestsFlextInfraCuratedDocsScope:
         tm.fail((repository / c.Infra.DEFAULT_DOCS_OUTPUT_DIR).exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "settings",
         (
             "plugins: []\n",
@@ -409,7 +405,7 @@ class TestsFlextInfraCuratedDocsScope:
         tm.that(u.Tests.curated_docs_source_bytes(repository), eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_audit_keeps_broken_links_as_failures(tmp_path: Path) -> None:
         """Selecting a curated site does not remove content audit detectors."""
         repository = u.Tests.create_curated_docs_repository(tmp_path)

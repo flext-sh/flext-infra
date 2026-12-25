@@ -12,9 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra.docs import FlextInfraDocAuditor
-from tests import c, m, p, tm, u
+from tests import FlextInfraDocAuditor, FlextInfraTestRunner, c, m, p, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -97,9 +95,7 @@ __all__ = ["documented_fn", "undocumented_fn"]
 
         tm.that(coverage.checked, eq=0)
         tm.that(coverage.documented, eq=0)
-        tm.that(
-            coverage.percent, eq=flext_infra.FlextInfraTestRunner.nodes.approx(100.0)
-        )
+        tm.that(coverage.percent, eq=FlextInfraTestRunner.nodes.approx(100.0))
 
     @staticmethod
     def test_root_scope_has_no_coverage_metric(tmp_path: Path) -> None:
@@ -219,7 +215,7 @@ __all__ = ["documented_fn", "undocumented_fn"]
         self._assert_verdict(result)
         tm.that(result.error, has="issues:")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_no_threshold_still_reports_missing_docstrings(
         self,
         tmp_path: Path,
@@ -235,7 +231,7 @@ __all__ = ["documented_fn", "undocumented_fn"]
         self._assert_verdict(result)
         tm.that(result.error, has="issues:")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_coverage_floor_applies_with_other_selected_checks(
         self,
         tmp_path: Path,

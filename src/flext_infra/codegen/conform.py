@@ -11,8 +11,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import c, m, p, r, t, u, workspace as workspace_services
+from flext_infra import c, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformExecute
+from flext_infra.workspace import FlextInfraWorkspaceNativeReference
 
 
 class FlextInfraCodegenConform:
@@ -49,11 +50,11 @@ class FlextInfraCodegenConform:
             )
             if bootstrap.failure:
                 return r[p.Infra.CodegenResult].from_failure(bootstrap)
-        kind_admission = u.Infra.load_codegen_inputs(
+        config_admission = u.Infra.load_codegen_inputs(
             admitted.root.expanduser().resolve(),
         )
-        if kind_admission.failure:
-            return r[p.Infra.CodegenResult].from_failure(kind_admission)
+        if config_admission.failure:
+            return r[p.Infra.CodegenResult].from_failure(config_admission)
         return None
 
     @classmethod
@@ -92,7 +93,7 @@ class FlextInfraCodegenConform:
         executor: FlextInfraCodegenConformExecute,
     ) -> p.Result[p.Infra.CodegenResult]:
         if admitted.mode is c.Infra.CodegenConformMode.CHECK:
-            native = workspace_services.FlextInfraWorkspaceNativeReference
+            native = FlextInfraWorkspaceNativeReference
             with native.compilation_scope():
                 return executor.check_managed(admitted)
         governed = cls._migrate_governed_declarations(executor, admitted)
