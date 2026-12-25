@@ -8,16 +8,14 @@ from __future__ import annotations
 
 from collections.abc import MutableMapping
 
-import flext_infra
-from flext_infra import config
-from tests import c, t, tm, u
+from tests import FlextInfraTestRunner, c, config, t, tm, u
 
 
 class TestsFlextInfraCiToolCacheReuse:
     """A cold tool cache must not be recomputed on every run."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_reuses_and_saves_the_declared_tool_caches() -> None:
         """Test ci reuses and saves the declared tool caches."""
         spec = u.Tests.Ci.workflow_spec(
@@ -92,7 +90,7 @@ class TestsFlextInfraCiToolCacheReuse:
         tm.that(steps[-1], eq=named["Prune superseded caches"])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_only_manual_base_ci_writes_tool_caches() -> None:
         """Only a manual CI run on the base saves the tool caches.
 
@@ -153,8 +151,8 @@ class TestsFlextInfraCiToolCacheReuse:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "workflow",
         ["docs.yml.j2", "release-plan.yml.j2", "release.yml.j2"],
     )

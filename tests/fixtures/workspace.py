@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from flext_infra import config, infra
-from flext_infra.services import FlextInfraModHandlers
+from tests import config, infra
+from tests import FlextInfra
 from tests import c, m, p, t, tm, u
 
 
@@ -114,7 +114,7 @@ def rope_contract_consumer(
         # The fixture runtime carries no checker: the envelope gate runs on the
         # generator's own runtime, injected through the workspace's checker port.
         workspace.model_envelope_checker = partial(
-            FlextInfraModHandlers.model_envelope_diagnostics,
+            FlextInfra.model_envelope_diagnostics,
             workspace.repository_root,
             runtime_root=Path(sys.prefix).parent,
         )

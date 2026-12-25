@@ -11,19 +11,26 @@ import sys
 from inspect import getfile
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraCli
-from flext_infra.gates import FlextInfraGatesPyrefly
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraGatesPyrefly,
+    FlextInfraTestRunner,
+    c,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraModelEnvelopeContracts:
     """Prove analyzer admission, native transformation and retained model identity."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_declaration_records_match_loaded_public_owners(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -61,7 +68,7 @@ class TestsFlextInfraModelEnvelopeContracts:
                 )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_public_nested_namespace_envelopes_retain_native_references(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -221,8 +228,8 @@ class TestsFlextInfraModelEnvelopeContracts:
         tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=migrated)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "case",
         [
             ("()", 0, None, "()", "p.Cli.AtomicFileState"),
@@ -450,7 +457,7 @@ class TestsFlextInfraModelEnvelopeContracts:
                 ),
             )
         if case[1] is None:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
+            with FlextInfraTestRunner.nodes.raises(m.ValidationError):
                 runpy.run_path(str(path))
             if changes:
                 path.write_text(
@@ -462,7 +469,7 @@ class TestsFlextInfraModelEnvelopeContracts:
                     ).unwrap(),
                     encoding=c.DEFAULT_ENCODING,
                 )
-                with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
+                with FlextInfraTestRunner.nodes.raises(m.ValidationError):
                     runpy.run_path(str(path))
             return
         path.write_text(
@@ -505,7 +512,7 @@ class TestsFlextInfraModelEnvelopeContracts:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_supplier_internal_tier_is_not_projected_into_consumer(
         tmp_path: Path,
         monkeypatch: t.Tests.MonkeyPatch,

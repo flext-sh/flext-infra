@@ -127,10 +127,16 @@ Infra:
     # One probe imports a whole package; a project whose import is slower
     # declares its own deadline under the same key.
     fresh_import_timeout_seconds: 60
-    # A package import loads its own modules only; the budget bounds the
-    # modules one probe import may add, so an eager part or a heavy library
-    # pulled at import time fails the gate instead of hiding.
-    fresh_import_max_modules: 400
+    # Fewer modules than this from each FLEXT library, for the package import,
+    # for the first access to each facade letter and for each entry point
+    # (ADR-028 R6). An excess, a forbidden library or a letter that is not its
+    # facade class is a warning until the facades fit (operator decisions
+    # 2026-12-25), repaired at its import, never by raising the budget.
+    fresh_import_max_modules: 200
+    # The few surfaces the operator allowed above it. A project declares its own
+    # in its committed config/codegen.yaml, each with surface, library,
+    # max_modules and authorization: the operator's decision, dated and quoted.
+    fresh_import_budget_exceptions: []
     # Protected-edit lint snapshots request this many threads (paths, then
     # gates per level); the execution_budget caps the request, and the nested
     # level gets only what the outer level leaves of max_parallel. Pyrefly

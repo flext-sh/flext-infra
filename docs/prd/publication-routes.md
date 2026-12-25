@@ -4,12 +4,12 @@
 - **Owner:** FLEXT operator
 - **Decision date:** pending
 - **Target phase:** 0.12.x (integration `0.12.0-dev`)
-- **Parent PRD:** [root publication and import routes](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/plans/2026-12-24-root-publication/plan.md),
+- **Parent PRD:** [root publication and import routes](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/prd/platform/root-publication.md),
   owner of the publication forms (P-02) and of the consumers
 - **Owning documents this PRD does not repeat:**
-  - [hierarchical reuse](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/plans/2026-12-24-hierarchical-reuse/plan.md):
+  - [hierarchical reuse](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/prd/platform/hierarchical-reuse.md):
     owner of each capability, loading, and the `settings` and `config` hook;
-  - [flext-infra with less code](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/plans/2026-12-24-infra-least-code/plan.md):
+  - [flext-infra with less code](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/prd/infra/infra-least-code.md):
     destination of the 366 laws of the old catalog, the `production-usage` phase,
     test-only code, large fixtures and the Git runtime owner;
   - [codegen and gates that enforce reuse](hierarchy-enforcement.md): generated facades,
@@ -25,6 +25,8 @@
 - [Non-goals](#non-goals)
 - [Users](#users)
 - [Requirements](#requirements)
+  - [Functional](#functional)
+  - [Non-functional](#non-functional)
 - [Architecture](#architecture)
 - [Migration and rollout](#migration-and-rollout)
 - [Acceptance criteria](#acceptance-criteria)

@@ -13,10 +13,7 @@ from operator import itemgetter
 from pathlib import Path
 
 from flext_infra import c, m, p, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesDiscovery,
-    FlextInfraUtilitiesProjectManagedArtifacts,
-)
+from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntime,
     FlextInfraUtilitiesRopeRuntimeBase,
@@ -66,29 +63,6 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
                 if inner != "equal"
             )
         return tuple(rewrites)
-
-    @staticmethod
-    def discover_first_party_namespaces(
-        project_dir: Path,
-        *,
-        source_project: p.Infra.RopeProject | None = None,
-    ) -> Sequence[str]:
-        """Discover live regular, namespace, and stub packages under ``src/``.
-
-        Returns:
-            The resulting ``Sequence[str]``.
-
-        """
-        src_dir = project_dir / c.Infra.DEFAULT_SRC_DIR
-        return [
-            name
-            for name in FlextInfraUtilitiesDiscovery.discover_python_dirs(
-                src_dir,
-                workspace_excluded_top_dirs=frozenset(),
-                source_project=source_project,
-            )
-            if name.isidentifier()
-        ]
 
     @staticmethod
     def find_import_insert_position(
