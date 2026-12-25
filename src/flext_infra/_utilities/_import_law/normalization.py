@@ -487,7 +487,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             Mapping[str, frozenset[str]] | None,
             Mapping[Path, str] | None,
             p.Infra.RopeProject | None,
-            Callable[[str, str, str], tuple[str, str] | None],
+            Callable[[str, str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
         ],
         member_resolver: p.Infra.RopeSourceMemberResolver | None = None,
         runtime_diagnostics: MutableMapping[str, t.StrTuple] | None = None,
@@ -595,7 +595,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             Mapping[str, frozenset[str]] | None,
             Mapping[Path, str] | None,
             p.Infra.RopeProject | None,
-            Callable[[str, str, str], tuple[str, str] | None],
+            Callable[[str, str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
         ],
         *,
         member_resolver: p.Infra.RopeSourceMemberResolver | None,
@@ -738,7 +738,8 @@ class FlextInfraUtilitiesImportLawNormalization(
         source: str,
         namespace: str,
         *,
-        route: Callable[[str, str], tuple[str, str] | None] | None,
+        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None]
+        | None,
     ) -> p.Result[str]:
         """Authenticate the candidate against its native module and clean it.
 
@@ -781,6 +782,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         reader: str,
         owner: str,
         name: str,
+        reads: frozenset[t.StrTuple] = frozenset(),
     ) -> tuple[str, str] | None:
         """Elect the lazy package and name that publish ``owner.name``.
 
@@ -790,6 +792,10 @@ class FlextInfraUtilitiesImportLawNormalization(
         the root facade whose MRO composes the class. Only the project that
         owns the package may read a name its root does not serve, through the
         nearest public package that publishes it (ADR-028 Decision 10 item 1).
+
+        A facade stands for the class only where it answers every read as the
+        class does. ``reads`` holds the member path of each read, empty for the
+        class itself. Without ``reads`` the MRO alone decides.
 
         Returns:
             The package and the published name, an empty name when the reader
@@ -826,7 +832,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         if project.find_module(owner) is None:
             home = cls._published_module_home(resolve(*owner.rsplit(".", 1)))
             return (
-                cls._import_law_published_route(native, reader, home, name)
+                cls._import_law_published_route(native, reader, home, name, reads)
                 if home
                 else None
             ) or (root, "")
@@ -842,6 +848,10 @@ class FlextInfraUtilitiesImportLawNormalization(
             if (binding := resolve(root, export)) is not None
             and isinstance(facade := binding.get_object(), p.Infra.RopeSourceClass)
             and wanted.get_object() in facade.get_mro()
+            and all(
+                cls._facade_keeps_member(wanted.get_object(), facade, path)
+                for path in reads
+            )
         }
         composer = next(
             (
@@ -866,6 +876,51 @@ class FlextInfraUtilitiesImportLawNormalization(
         )
         published = next(nearest, None)
         return (published, name) if published else (root, composer)
+
+    @classmethod
+    def _facade_keeps_member(
+        cls,
+        composed: p.Infra.RopePyObject,
+        facade: p.Infra.RopeSourceClass,
+        path: t.StrTuple,
+    ) -> bool:
+        """Report whether ``facade`` answers one read as ``composed`` does.
+
+        A subclass is another object, so a read of the class itself (a call, a
+        base, an annotation, a value) never moves to it. A class method reaches
+        the whole class, so it moves only when the facade overrides nothing. A
+        nested class that the facade extends is followed along the path.
+
+        Returns:
+            Whether the read reaches the same declaration through the facade.
+
+        """
+        before, after = composed.get_attributes(), facade.get_attributes()
+        source, target = (
+            members.get(path[0]) if path else None for members in (before, after)
+        )
+        if source is None or target is None:
+            return False
+        same = FlextInfraUtilitiesRopeRuntime.same_name
+        member, extended = source.get_object(), target.get_object()
+        if same(source, target):
+            return not (
+                isinstance(member, p.Infra.RopeSourceFunction)
+                and member.get_kind() == "classmethod"
+            ) or all(
+                before.get(name) is after.get(name)
+                or (
+                    (held := before.get(name)) is not None
+                    and same(held, after.get(name))
+                )
+                for name in (*before, *c.Infra.CONSTRUCTOR_MEMBERS)
+            )
+        return (
+            isinstance(member, p.Infra.RopeSourceClass)
+            and isinstance(extended, p.Infra.RopeSourceClass)
+            and member in extended.get_mro()
+            and cls._facade_keeps_member(member, extended, path[1:])
+        )
 
     @staticmethod
     def _published_module_home(bound: p.Infra.RopePyName | None) -> str:

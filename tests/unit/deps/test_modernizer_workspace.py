@@ -418,6 +418,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
                 '[project]\nname = "shared-name"\nversion = "0.1.0"\n',
                 encoding="utf-8",
             )
+        u.Tests.initialize_git_repo(workspace)
 
         u.Tests.initialize_git_repo(workspace)
         ambiguous = FlextInfraPyprojectModernizer(
