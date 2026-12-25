@@ -166,6 +166,105 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         )
 
     @staticmethod
+    def subfacade_subfolder(module: str) -> str | None:
+        """Name the private subfolder a subfacade module may own.
+
+        A subfacade is a direct module of a family folder: ``pkg._utilities.xlsx``
+        may own ``pkg._utilities._xlsx``. A module inside a subfolder never is one.
+
+        Returns:
+            The dotted subfolder, or ``None`` when the module is no subfacade.
+
+        """
+        *packages, family, stem = ("", *module.split("."))
+        return (
+            f"{module.rpartition('.')[0]}._{stem}"
+            if any(packages)
+            and family.startswith("_")
+            and not any(part.startswith("_") for part in (*packages, stem))
+            else None
+        )
+
+    @classmethod
+    def subfacade_modules(
+        cls,
+        project_root: Path,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> tuple[Path, ...]:
+        """List the generated subfacades that import only their subfolder inline.
+
+        Ruff lifts a rule for a whole file, so one import outside the authorized
+        form keeps the module out of the list and every finding visible. A
+        candidate project answers with its planned sources, so a subfacade
+        counts before its publication and a retired one no longer does.
+
+        Returns:
+            Each module path relative to the project root, in path order.
+
+        """
+        source_dir = project_root / c.Infra.DEFAULT_SRC_DIR
+        modules = {
+            directory / name
+            for directory, _, names in (
+                source_dir.walk()
+                if source_project is None
+                else source_project.source_walk(source_dir)
+                if source_project.source_query(source_dir, "isdir")
+                else ()
+            )
+            for name in names
+            if name.endswith(c.Infra.EXT_PYTHON)
+        }
+        return tuple(
+            sorted(
+                module.relative_to(project_root)
+                for module in modules
+                if module.with_name(f"_{module.stem}") / c.Infra.INIT_PY in modules
+                and (
+                    subfolder := cls.subfacade_subfolder(
+                        ".".join(module.relative_to(source_dir).with_suffix("").parts)
+                    )
+                )
+                and (
+                    source := module.read_text(encoding=c.DEFAULT_ENCODING)
+                    if source_project is None
+                    else source_project.source_text(module)
+                ).startswith(c.Infra.AUTOGEN_MARKER)
+                and cls._imports_only_inline_from(
+                    ast.parse(source, filename=str(module)), subfolder
+                )
+            )
+        )
+
+    @staticmethod
+    def _imports_only_inline_from(tree: ast.Module, package: str) -> bool:
+        """Return whether functions import, and only from one absolute package.
+
+        Returns:
+            Whether every import below module level belongs directly to a
+            function and names the package.
+
+        """
+        authorized: list[bool] = []
+        pending: list[tuple[ast.AST, ast.AST | None]] = [(tree, None)]
+        while pending:
+            parent, scope = pending.pop()
+            for node in ast.iter_child_nodes(parent):
+                if scope and isinstance(node, c.Infra.AST_IMPORT_TYPES):
+                    authorized.append(
+                        isinstance(scope, c.Infra.AST_FUNCTION_TYPES)
+                        and isinstance(node, ast.ImportFrom)
+                        and not node.level
+                        and node.module == package
+                    )
+                pending.append((
+                    node,
+                    node if isinstance(node, c.Infra.AST_DEFINITION_TYPES) else scope,
+                ))
+        return bool(authorized) and all(authorized)
+
+    @staticmethod
     @cache
     def _layer_alias_modules() -> Mapping[str, str]:
         """Derive the module stem of every declared layer alias.
