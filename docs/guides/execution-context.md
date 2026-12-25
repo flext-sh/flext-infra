@@ -2109,9 +2109,38 @@ Recursive private domains use the same composition owner for every declared
 canonical sibling module: `_utilities/rope.py` composes `_utilities/_rope/`,
 and `_rope/analysis.py` composes `_rope/_analysis/`. Existing public class
 identities survive module relocation. Native source ancestry elects meaningful
-providers; generated inheritance exposes their behavior without delegation
-wrappers or duplicated entities. Opposing base precedence and competing owners
-remain errors.
+providers. The families `c`, `t`, `p` and `m` expose them by generated
+inheritance, without delegation wrappers or duplicated entities. Opposing base
+precedence and competing owners remain errors.
+
+A direct module of `_utilities/` does not inherit the parts of its private
+domain (operator order 2026-12-25). It publishes generated calls: each static
+method imports its part inside the body, through the domain package, and passes
+its arguments on. Opening `u` therefore loads no part through these calls. The
+part resolves members in its own order, so generation refuses an operation that
+a call cannot answer for, and an heir whose override the part would never see.
+It also refuses to drop a name that the subfacade offered, or one that another
+module reads. A subfacade publishes only the parts it inherits or already calls;
+an author publishes one more part by inheriting it, and the next run converts it.
+A subfacade with calls holds nothing else and starts with the generated header: the
+import law and Ruff admit an import inside a method only under that header. Generation
+refuses, at its line, whatever an author writes beside the calls; the code moves to a
+part. It writes each signature and summary again from the part. To rename one operation,
+a campaign binds the part and its generated class of calls. A subfacade that only
+writes its own operations keeps them, and never opens a part. Generation reports each part imported anywhere else, whatever way
+the import is spelled, and each private folder read as a module object; the code that
+uses the part moves to a part. An operation that uses the class itself, by passing it
+on, comparing it or reading its `__name__`, has no call form. A refused domain keeps
+its source, or inherits its parts when nothing offered them, while the other domains
+convert. Generation sees one project: a class of another package that reads a private
+member of `u` is found only by searching the consumers, and a member read by a name
+that the code computes, a cache cleared through another name of its operation, or an
+operation that a module replaces on the subfacade, is never found. A class that stands
+before the subfacade among the bases of an heir does not change what a call reads. Once nothing else is
+pending, generation and `make mod` fail with the file, line and reason of every
+refusal (ADR-028 Decision 21). A domain that already publishes calls fails at
+once, because its old calls would hide the change.
+Domains inside a private folder still compose by inheritance.
 
 `plan_component_facades` stages domains deepest-first, their dependent
 initializers, all root family facades, and the final package exports in one
@@ -3123,8 +3152,8 @@ lock without dependency upgrades. The release regenerates its manifest using
 the freshly installed version and refuses other lockfile or gitlink changes.
 CI refuses `make upg`; the generated Makefile admits only this mode, and only in
 the `version` job of the repository's own Release workflow.
-External consumer propagation runs its
-declared generation and repair verbs; dependency resolution requires a separate,
+External consumer propagation runs only
+the consumer's own `make check`; dependency resolution requires a separate,
 explicit `make upg` at the selected workspace or standalone owner.
 Git dependencies follow their declared integration branches, and `APPLY` stays removed.
 
@@ -3611,7 +3640,11 @@ prefix for these verbs.
   publishes a current normal pressure reading. A commit-hook run does not hold it.
   FIFO order, class capacity and workspace conflicts still apply.
   A missing, expired or future reading cannot authorize progress over the
-  ceiling. High or critical pressure always holds batch work.
+  ceiling. High or critical pressure holds batch work, with one exception: the first
+  batch waiter, once it waited `overdue_seconds`, starts between two commits above
+  the ceiling and under high pressure, never under critical pressure or without a
+  current reading. While a commit runs, it reserves the next gap for itself, in every
+  other `overdue_seconds` period.
   The snapshot path resolves from `make.admission.pressure_file` under
   `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
   Makefile exports it only when the file exists. An expired or missing snapshot never
@@ -3660,6 +3693,12 @@ prefix for these verbs.
   under the marker fails loud. Workspace conflicts still read every holder.
   Projected commit hooks are exempt from the host-load and pressure-snapshot
   wait. Their FIFO, capacity and workspace conflict checks still apply.
+- One commit takes one turn. Its check and its tests are two processes of one hook
+  runner, so a passed check reserves the interactive slot for that runner, and the
+  tests enter ahead of the FIFO. A reservation (a `.turn` file in the queue
+  directory) ends when it is used, when its process ends, or after `turn_seconds`.
+  An owner that predates turns ignores the file: it can enter first, the tests then
+  wait for it, and the capacity still holds.
 - The classes never raise the host total. Each admitted run is a Make verb whose
   pools and xdist workers are bounded by the CPUs the admission prelude exports
   (`make.admission.max_processes`, or a verb override), and the configuration load

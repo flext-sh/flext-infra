@@ -137,6 +137,8 @@ class FlextInfraConstantsBase(
     "Mise selector key whose locked release formats managed TOML."
     KNOWN_FIRST_PARTY_HYPHEN: ClassVar[str] = "known-first-party"
     "Ruff isort known-first-party key (hyphenated)."
+    PER_FILE_IGNORES: ClassVar[str] = "per-file-ignores"
+    "Ruff lint table lifting rules by path."
     KNOWN_FIRST_PARTY_UNDERSCORE: ClassVar[str] = "known_first_party"
     "Ruff isort known_first_party key (underscored)."
     FLEXT_SLOW_TIMEOUT_SECONDS: ClassVar[str] = "flext_slow_timeout_seconds"

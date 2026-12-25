@@ -16,11 +16,13 @@ from typing import TYPE_CHECKING, ClassVar, override
 from flext_infra import c, m, p, r, s, t, u
 from flext_infra._conform import FlextInfraConformWiring
 from flext_infra._preview import FlextInfraPreviewWiring
-from flext_infra._utilities import FlextInfraUtilitiesReleaseForge
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.codegen import FlextInfraCodegenConform, FlextInfraCodegenFixer
-from flext_infra.codemod import FlextInfraApplyRenames, FlextInfraModTextGateEngine
-from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
+from flext_infra.codemod import (
+    FlextInfraApplyRenames,
+    FlextInfraCodemodRename,
+    FlextInfraModTextGateEngine,
+)
 from flext_infra.release import FlextInfraReleaseOrchestrator
 from flext_infra.services import (
     FlextInfraCandidateBootstrapService,
@@ -104,7 +106,7 @@ class FlextInfra(
         session = FlextInfraRopeWorkspace.open_workspace(
             resolved_root, rope_repository_root=rope_repository_root
         )
-        session.semantic_rename_planner = FlextInfraCodemodRenameSymbols
+        session.semantic_rename_planner = FlextInfraCodemodRename
         session.model_envelope_checker = partial(
             FlextInfraModHandlers.model_envelope_diagnostics, session.repository_root
         )
@@ -187,7 +189,7 @@ class FlextInfra(
             index=request.index,
             pr_title=request.pr_title,
             conform_collaborators=self.codegen_conform_collaborators(),
-            release_forge=FlextInfraUtilitiesReleaseForge,
+            release_forge=u.Infra,
         ).execute()
 
     def workspace_propagate(

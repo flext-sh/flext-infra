@@ -11,7 +11,7 @@ from collections.abc import MutableSequence
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from flext_infra import t
+    from flext_infra import p, t
 
 
 class FlextInfraRopeTransformer:
@@ -36,8 +36,8 @@ class FlextInfraRopeTransformer:
 
     def transform(
         self,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
     ) -> t.Infra.TransformResult:
         """Read → apply_to_source → write if changed. Override for custom logic.
 

@@ -10,7 +10,7 @@ from collections.abc import Callable
 from importlib import import_module
 from typing import TypeIs, get_protocol_members
 
-from flext_infra import c, p, t
+from flext_infra import c, p
 
 
 class FlextInfraUtilitiesRopeRuntimeBase:
@@ -179,8 +179,17 @@ class FlextInfraUtilitiesRopeRuntimeBase:
     @classmethod
     def import_organizer(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
     ) -> p.Infra.RopeImportOrganizer:
+        """Open Rope's import organizer for one project.
+
+        Returns:
+            The native organizer.
+
+        Raises:
+            TypeError: If the native organizer lacks the declared contract.
+
+        """
         organizer_factory = cls.runtime_callable(
             c.Infra.ROPE_IMPORTUTILS_MODULE,
             "ImportOrganizer",
@@ -210,6 +219,15 @@ class FlextInfraUtilitiesRopeRuntimeBase:
 
     @classmethod
     def runtime_type(cls, module_name: str, attribute: str) -> type[p.AttributeProbe]:
+        """Load one Rope class by module and name.
+
+        Returns:
+            The native class.
+
+        Raises:
+            TypeError: If the attribute is not a class.
+
+        """
         candidate: type[p.AttributeProbe] | p.AttributeProbe = getattr(
             import_module(module_name),
             attribute,
@@ -225,6 +243,15 @@ class FlextInfraUtilitiesRopeRuntimeBase:
         module_name: str,
         attribute: str,
     ) -> Callable[..., p.AttributeProbe]:
+        """Load one Rope callable by module and name.
+
+        Returns:
+            The native callable.
+
+        Raises:
+            TypeError: If the attribute is not callable.
+
+        """
         candidate: Callable[..., p.AttributeProbe] | p.AttributeProbe = getattr(
             import_module(module_name),
             attribute,
@@ -236,6 +263,15 @@ class FlextInfraUtilitiesRopeRuntimeBase:
 
     @classmethod
     def exception_type(cls, module_name: str, attribute: str) -> type[BaseException]:
+        """Load one Rope exception class by module and name.
+
+        Returns:
+            The native exception class.
+
+        Raises:
+            TypeError: If the attribute is not an exception class.
+
+        """
         candidate = cls.runtime_type(module_name, attribute)
         if not issubclass(candidate, BaseException):
             msg = f"rope attribute is not an exception type: {module_name}.{attribute}"
