@@ -503,6 +503,9 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         @property
         def type_parameters(self) -> tuple[tuple[str, tuple[int, int]], ...]: ...
 
+        @property
+        def string_tokens(self) -> tuple[tuple[str, tuple[int, int]], ...] | None: ...
+
     @runtime_checkable
     class RopeSourceImportLayout(Protocol):
         """Native import statement, provider and alias source regions."""
@@ -595,11 +598,14 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             *,
             name: str | None = None,
             resolve_values: bool = False,
+            include_string_tokens: bool = False,
         ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceAssignmentLayout, ...]: ...
 
         def direct_definition_names(self) -> frozenset[str]: ...
 
         def accessed_names(self) -> frozenset[str]: ...
+
+        def name_offsets(self, name: str) -> Sequence[int]: ...
 
         def name_references(
             self,

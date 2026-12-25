@@ -14,14 +14,11 @@ from contextlib import ExitStack
 from difflib import SequenceMatcher
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import override
 
-import libcst as cst
 from flext_cli import u
-from libcst.metadata import CodeRange, MetadataWrapper, PositionProvider
 from rope.base.fscommands import file_data_to_unicode
 
-from flext_infra import FlextInfraSyntaxTree, c, m, p, r, t
+from flext_infra import c, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesPrivateImportFacades,
@@ -1013,7 +1010,18 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                     # The prefix would make pytest collect a helper: the helper
                     # first owns the non-suite contract pytest honors, then the
                     # next iteration renames it like any other test class.
-                    working[path] = cls._declare_non_suite(previous_source, declaration)
+                    working[path] = cls._declare_non_suite(
+                        (
+                            workspace.rope_project,
+                            workspace.rope_project.get_resource(
+                                path.relative_to(
+                                    Path(workspace.rope_project.root.real_path)
+                                ).as_posix()
+                            ),
+                        ),
+                        previous_source,
+                        declaration.lineno,
+                    )
                     if working[path] == previous_source:
                         msg = (
                             f"test class prefix rename would newly collect "
@@ -1236,18 +1244,6 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         cls._test_prefix_quote_edits(
             project, scope, (declaration.name, expected, replacement), rewrites
         )
-        exports = cls._test_export_rename_edits(
-            project,
-            resource,
-            offset,
-            replacement,
-            # An export literal spells the name: a file without that text
-            # can hold neither the literal nor a reference the rename
-            # would rewrite, so it stays out of the native rename scope.
-            {path: text for path, text in scope.items() if declaration.name in text},
-        )
-        for consumer, edits in exports.items():
-            rewrites.setdefault(consumer, []).extend(edits)
         renamed = dict(scope)
         cls._apply_test_prefix_rewrites(project, renamed, rewrites)
         return renamed
@@ -1315,57 +1311,53 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 candidate, working[consumer], edits
             ).new_contents
 
-    class _NonSuiteContract(cst.CSTTransformer):
-        """Declare ``__test__ = False`` first in one positioned class body."""
-
-        def __init__(
-            self,
-            target: tuple[str, int],
-            positions: Mapping[t.Infra.SyntaxTree.CSTNode, CodeRange],
-        ) -> None:
-            super().__init__()
-            self.name, self.line = target
-            self.positions = positions
-
-        @override
-        def leave_ClassDef(
-            self,
-            original_node: t.Infra.SyntaxTree.ClassDef,
-            updated_node: t.Infra.SyntaxTree.ClassDef,
-        ) -> t.Infra.SyntaxTree.ClassDef:
-            body = updated_node.body
-            if (
-                original_node.name.value != self.name
-                or self.positions[original_node].start.line != self.line
-                or not isinstance(body, FlextInfraSyntaxTree.nodes.IndentedBlock)
-            ):
-                return updated_node
-            # The contract follows the class docstring, which stays first.
-            index = int(updated_node.get_docstring(clean=False) is not None)
-            statements = list(body.body)
-            statements.insert(index, cst.parse_statement("__test__ = False\n"))
-            return updated_node.with_changes(
-                body=body.with_changes(body=tuple(statements))
-            )
-
     @classmethod
-    def _declare_non_suite(cls, source: str, declaration: ast.ClassDef) -> str:
+    def _declare_non_suite(
+        cls,
+        native: tuple[p.Infra.RopeProject, p.Infra.RopeResource],
+        source: str,
+        line: int,
+    ) -> str:
         """Give a helper class the class-owned non-suite contract pytest honors.
 
         A class whose ``__test__`` is ``False`` is never collected, so a test
-        tier prefix can rename it without inventing a suite.
+        tier prefix can rename it without inventing a suite. The contract
+        follows the class docstring, which stays first, and enters through
+        Rope's change machinery; a single-line class body is left unchanged.
+        Rope's class documentation decides the docstring: only a plain text
+        literal is one, never a bytes or formatted string.
 
         Returns:
             The source with ``__test__ = False`` in the declaration's body.
 
         """
-        wrapper = MetadataWrapper(cst.parse_module(source))
-        return wrapper.visit(
-            cls._NonSuiteContract(
-                (declaration.name, declaration.lineno),
-                wrapper.resolve(PositionProvider),
-            )
-        ).code
+        project, resource = native
+        facts = FlextInfraUtilitiesRopeStructure.logical_statements(source)
+        header = next(item for item in facts if item.line == line)
+        first = next((item for item in facts if item.line > header.end_line), None)
+        if first is None or first.indent <= header.indent:
+            return source
+        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            project, source, resource=resource
+        )
+        declaration = module.get_scope().get_inner_scope_for_line(line).pyobject
+        documented = (
+            isinstance(declaration, p.Infra.RopeNamedObject)
+            and declaration.get_doc() is not None
+        )
+        anchor = first.end_line + 1 if documented else first.line
+        lines = source.splitlines(keepends=True)
+        offset = sum(len(text) for text in lines[: anchor - 1])
+        if anchor > len(lines):
+            offset = len(source)
+        contract = f"{' ' * first.indent}__test__ = False\n"
+        if offset == len(source) and not source.endswith("\n"):
+            contract = f"\n{contract}"
+        return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+            resource,
+            source,
+            (m.Infra.SourceRewrite(start=offset, end=offset, text=contract),),
+        ).new_contents
 
     @classmethod
     def _new_suite_collection_risk(
@@ -1409,87 +1401,6 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             )
             for member in declaration.body
         )
-
-    @classmethod
-    def _test_export_rename_edits(
-        cls,
-        project: p.Infra.RopeProject,
-        resource: p.Infra.RopeResource,
-        offset: int,
-        replacement: str,
-        sources: Mapping[Path, str],
-    ) -> Mapping[Path, tuple[p.Infra.SourceRewrite, ...]]:
-        """Retain native string renames only inside declared export literals.
-
-        ``sources`` is the rename scope: the caller passes only files that
-        spell the renamed name, since an export literal spells it.
-
-        Returns:
-            Source rewrites keyed by path for the declared export literals.
-
-        Raises:
-            TypeError: When a declared export literal has an unsupported shape.
-            ValueError: When a rename cannot be proven natively.
-
-        """
-        root = Path(project.root.real_path)
-        changes = FlextInfraUtilitiesRopeRuntimeRefactors.rename_changes(
-            project,
-            resource,
-            offset,
-            replacement,
-            options=m.Infra.RopeRenameOptions(
-                resources=tuple(
-                    project.get_resource(path.relative_to(root).as_posix())
-                    for path in sources
-                ),
-                in_hierarchy=True,
-                docs=True,
-            ),
-        )
-        planned: MutableMapping[Path, tuple[p.Infra.SourceRewrite, ...]] = {}
-        for change in changes.changes:
-            if not isinstance(change, p.Infra.RopeChangeContents):
-                msg = "native export rename produced a non-content effect"
-                raise TypeError(msg)
-            path = Path(change.resource.real_path).resolve()
-            if path not in sources:
-                msg = f"native export rename escaped source inventory: {path}"
-                raise ValueError(msg)
-            source = sources[path]
-            exports = tuple(
-                item
-                for item in FlextInfraUtilitiesRopeStructure.logical_statements(source)
-                if cls._native_member_name(item) == "__all__"
-            )
-            regions = tuple(
-                (begin, end)
-                for begin, end, _kind in (
-                    FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(source)
-                )
-                if any(
-                    item.start_offset <= begin < end <= item.end_offset + 1
-                    for item in exports
-                )
-                and not source[begin:end].startswith("#")
-                and FlextInfraUtilitiesRopeRuntimeRefactors.literal_string(
-                    source[begin:end]
-                )
-                is not None
-            )
-            edits = tuple(
-                m.Infra.SourceRewrite(
-                    start=begin, end=end, text=change.new_contents[first:last]
-                )
-                for kind, begin, end, first, last in (
-                    cls._refined_opcodes(source, change.new_contents)
-                )
-                if kind != "equal"
-                and any(start <= begin <= end <= stop for start, stop in regions)
-            )
-            if edits:
-                planned[path] = edits
-        return planned
 
     @staticmethod
     def _report_nesting_step(step: str, edits: int, started: float) -> float:
