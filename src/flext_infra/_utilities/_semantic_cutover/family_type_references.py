@@ -483,8 +483,6 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
     ) -> tuple[tuple[int, int], ...]:
         """Split a native region using Rope-owned literal and delimiter ranges.
 
-        A foreign runtime Worder product fails the split.
-
         Returns:
             Whitespace-trimmed sub-region pairs for every separator-delimited part.
 
@@ -493,7 +491,6 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
 
         """
         refactors = FlextInfraUtilitiesRopeRuntimeRefactors
-        cls._require_worder(source, "type references require native Rope word regions")
         opaque = {
             start: stop for start, stop, _metadata in refactors.ignored_regions(source)
         }

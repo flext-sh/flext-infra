@@ -2741,6 +2741,21 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         )
 
     @staticmethod
+    def node_bound_names(node: ast.AST) -> frozenset[str]:
+        """Name every binding one syntax node declares.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._rope import (
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
+        )
+
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.node_bound_names(node)
+
+    @staticmethod
     def normal_import(
         names_and_aliases: Sequence[tuple[str, str | None]],
     ) -> t.Infra.RopeNormalImport:
@@ -2801,6 +2816,23 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         return part.project_core(project)
 
     @staticmethod
+    def reading_scope(
+        module: p.Infra.RopePyModule, offset: int, name: str
+    ) -> p.Infra.RopeScope | None:
+        """Name the scope a source position reads one name from.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._rope import (
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
+        )
+
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.reading_scope(module, offset, name)
+
+    @staticmethod
     def runtime_find_occurrences(
         rope_project: t.Infra.RopeProject,
         resource: t.Infra.RopeResource,
@@ -2823,6 +2855,25 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         return part.runtime_find_occurrences(
             rope_project, resource, offset, resources=resources, options=options
         )
+
+    @staticmethod
+    def scope_at(
+        pymodule: p.Infra.RopeParsedModule,
+        offset: int,
+        *,
+        declaration_line: int | None = None,
+    ) -> p.Infra.RopeScope:
+        """Return Rope's lexical scope for a source position.
+
+        The part documents the rest.
+
+        """
+        from flext_infra._utilities._rope import (
+            FlextInfraUtilitiesRopeRuntimeModuleQueries,
+        )
+
+        part = FlextInfraUtilitiesRopeRuntimeModuleQueries
+        return part.scope_at(pymodule, offset, declaration_line=declaration_line)
 
     @staticmethod
     def snapshot_project(
@@ -3207,23 +3258,6 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
 
         part = FlextInfraUtilitiesRopeRuntimeModules
         return part.same_name(expected, actual)
-
-    @staticmethod
-    def scope_at(
-        pymodule: p.Infra.RopeParsedModule,
-        offset: int,
-        *,
-        declaration_line: int | None = None,
-    ) -> p.Infra.RopeScope:
-        """Return Rope's lexical scope for a source position.
-
-        The part documents the rest.
-
-        """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
-
-        part = FlextInfraUtilitiesRopeRuntimeModules
-        return part.scope_at(pymodule, offset, declaration_line=declaration_line)
 
 
 class _FlextInfraUtilitiesRopeRuntimeRefactors:

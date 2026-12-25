@@ -571,13 +571,8 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                 None]], ...]``.
 
         """
-        adapter: t.ValueAdapter[Sequence[tuple[int, int, Mapping[str, str | None]]]] = (
-            u.type_adapter(
-                Sequence[tuple[int, int, dict[str, str | None]]],
-            )
-        )
         return tuple(
-            adapter.validate_python(
+            t.Infra.IGNORED_REGIONS_ADAPTER.validate_python(
                 cls.runtime_callable("rope.base.simplify", "ignored_regions")(source),
                 strict=True,
             ),
