@@ -21,6 +21,7 @@ from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenFilePlan,
     FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesPrivateImportFacades,
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
@@ -789,7 +790,8 @@ class FlextInfraUtilitiesImportLawNormalization(
         its root, also when the same project owns both: by the same name, or by
         the root facade whose MRO composes the class. A name the root does not
         serve enters through the nearest public package that publishes it
-        (ADR-028 Decision 10 item 1).
+        (ADR-028 Decision 10 item 1). The ``fetch_global`` of a lazy singleton
+        enters through the class that owns it (ADR-016 item 6).
 
         Returns:
             The package and the published name, an empty name when no
@@ -804,6 +806,14 @@ class FlextInfraUtilitiesImportLawNormalization(
             sources=sources,
             source_project=project,
         )
+        if name == c.Infra.SINGLETON_ACCESSOR:
+            package, _, singleton = owner.rpartition(".")
+            holder = cls._singleton_holder(project, exports, (package, singleton))
+            return (
+                cls._import_law_published_route(native, reader, package, holder)
+                if holder
+                else None
+            )
         root = owner.partition(".")[0]
         if root == reader:
             surface = exports(owner)
@@ -863,6 +873,40 @@ class FlextInfraUtilitiesImportLawNormalization(
         )
         published = None if composer else next(nearest, None)
         return (published, name) if published else (root, composer)
+
+    @staticmethod
+    def _singleton_holder(
+        project: p.Infra.RopeProject,
+        exports: Callable[[str], Mapping[str, str] | None],
+        entry: tuple[str, str],
+    ) -> str:
+        """Name the class whose instance one published lazy entry builds.
+
+        Returns:
+            The class whose ``fetch_global()`` serves the entry, or an empty name.
+
+        """
+        module, name = entry
+        while (surface := exports(module)) is not None:
+            if surface.get(name, module) == module:
+                return ""
+            module = surface[name]
+        resource = project.find_module(module)
+        if resource is None:
+            return ""
+        tree = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource).get_ast()
+        return next(
+            (
+                found[1]
+                for node in tree.body
+                if isinstance(node, ast.FunctionDef) and node.name == "__getattr__"
+                for found in (
+                    FlextInfraUtilitiesPrivateImportFacades.lazy_singleton_entry(node),
+                )
+                if found is not None and found[0] == name
+            ),
+            "",
+        )
 
     @staticmethod
     def _published_module_home(bound: p.Infra.RopePyName | None) -> str:

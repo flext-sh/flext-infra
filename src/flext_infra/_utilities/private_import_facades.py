@@ -669,5 +669,57 @@ class FlextInfraUtilitiesPrivateImportFacades:
             ):
                 references.add(f"{public_path}.{target.id}")
 
+    @staticmethod
+    def lazy_singleton_entry(hook: ast.FunctionDef) -> tuple[str, str] | None:
+        """Read the one name a module hook resolves and the class it fetches.
+
+        Returns:
+            The (singleton, class) pair, or ``None`` when the hook does more.
+
+        """
+        body = hook.body[1:] if ast.get_docstring(hook) is not None else hook.body
+        match hook.args, body:
+            case (
+                ast.arguments(
+                    posonlyargs=[],
+                    args=[ast.arg(arg=parameter)],
+                    vararg=None,
+                    kwonlyargs=[],
+                    kwarg=None,
+                    defaults=[],
+                ),
+                [
+                    ast.If(
+                        test=ast.Compare(
+                            left=ast.Name(id=compared),
+                            ops=[ast.Eq()],
+                            comparators=[ast.Constant(value=str(singleton))],
+                        ),
+                        body=[
+                            ast.Return(
+                                value=ast.Call(
+                                    func=ast.Attribute(
+                                        value=ast.Name(id=owner), attr=c.Infra.SINGLETON_ACCESSOR
+                                    ),
+                                    args=[],
+                                    keywords=[],
+                                )
+                            )
+                        ],
+                        orelse=[],
+                    ),
+                    ast.Raise(
+                        exc=ast.Call(
+                            func=ast.Name(id="AttributeError"),
+                            args=[ast.Name(id=missing)],
+                            keywords=[],
+                        )
+                    ),
+                ],
+            ) if compared == missing == parameter and not hook.decorator_list:
+                return singleton, owner
+            case _:
+                return None
+
 
 __all__: list[str] = ["FlextInfraUtilitiesPrivateImportFacades"]

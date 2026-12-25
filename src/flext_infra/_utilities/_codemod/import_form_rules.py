@@ -269,7 +269,7 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
         return bool(returned) and all(
             isinstance(node.value, ast.Call)
             and isinstance(node.value.func, ast.Attribute)
-            and node.value.func.attr == "fetch_global"
+            and node.value.func.attr == c.Infra.SINGLETON_ACCESSOR
             for node in returned
         )
 

@@ -625,7 +625,9 @@ class FlextInfraUtilitiesRopeModulePatch:
 
         ADR-028 Decision 10 forbids a name reached through a package or module
         object (``pkg.Name``) and a name imported from a module path. ``route``
-        elects the package and name for one ``(owner, name)`` read.
+        elects the package and name for one ``(owner, name)`` read. A package
+        read of a lazy singleton becomes ``Class.fetch_global()``, so it stays
+        as late as it was: nothing is instantiated at import (ADR-016 item 6).
 
         Returns:
             The candidate text and the line and reason of each read that no
@@ -813,7 +815,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         blocked: list[tuple[int, str]] = []
         retained = False
         for start, name_end in reads:
-            target, end = named, name_end
+            target, end, text = named, name_end, ""
             if named is None:
                 dot = c.Infra.MEMBER_DOT_PATTERN.match(source, end)
                 member = (
@@ -823,6 +825,11 @@ class FlextInfraUtilitiesRopeModulePatch:
                     retained = True
                     continue
                 target, end = route(owner, member.group()), member.end()
+                accessor = c.Infra.SINGLETON_ACCESSOR
+                holder = route(".".join(target), accessor) if target else None
+                if holder and holder[1]:
+                    # Importing the lazy singleton by name would build it on import.
+                    target, text = holder, f"{holder[1]}.{accessor}()"
             member_path = "".join(source[name_end:end].split())
             if target is None:
                 retained = True
@@ -835,7 +842,7 @@ class FlextInfraUtilitiesRopeModulePatch:
             elif cls._reads_published_name(module, start, target, lexical, route):
                 clauses[target] = None
                 edits.append(
-                    m.Infra.SourceRewrite(start=start, end=end, text=target[1])
+                    m.Infra.SourceRewrite(start=start, end=end, text=text or target[1])
                 )
             else:
                 line = source.count("\n", 0, start) + 1
