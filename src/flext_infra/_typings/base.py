@@ -306,7 +306,8 @@ class FlextInfraTypesBase:
     ]
     "Lowercase Git SHA-1 or SHA-256 commit object identifier."
     # ── Git type aliases ────────────────────────────────────────────
-
+    type GitLaneReplay = Mapping[str, Callable[[bytes], p.Result[bytes]]]
+    "How to reproduce each path of a published lane from its merged bytes."
     type PydanticClassFacts = Mapping[str, tuple[str, int]]
     "Class name to declared base name and logical line."
     type PydanticLiteralFact = tuple[str, t.StrTuple, c.Infra.PydanticLiteralKind, int]

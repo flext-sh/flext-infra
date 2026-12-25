@@ -134,7 +134,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
         return False
 
     @classmethod
-    def _is_linked_worktree(cls, path: Path) -> bool:
+    def is_linked_worktree(cls, path: Path) -> bool:
         """Return whether a checkout is a linked worktree, never a project root.
 
         A linked worktree shares one repository's storage with its primary
@@ -156,7 +156,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
         return identity.is_worktree
 
     @classmethod
-    def _is_nonparticipant(
+    def is_nonparticipant(
         cls,
         candidate: Path,
         repository_root: Path,

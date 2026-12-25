@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
-import threading
-from collections.abc import MutableMapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 from flext_cli import u
@@ -87,54 +86,6 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
             )
 
         return result.ok(sorted(path for path in candidates if selected(path)))
-
-    class ScopeFacts:
-        """One invocation's Git scope facts, read from Git once and shared.
-
-        The composition root of a read-only invocation builds one instance and
-        injects it as ``p.Infra.GitScopeFacts``; every consumer then shares each
-        repository's worktree root and tracked inventory. The instance holds no
-        fact beyond the invocation that owns it.
-        """
-
-        def __init__(self) -> None:
-            """Start with no fact read; each one is read on first request."""
-            self._lock = threading.Lock()
-            self._repo_roots: MutableMapping[str, str | None] = {}
-            self._repo_paths: MutableMapping[str, Sequence[str]] = {}
-            self._scopes: MutableMapping[str, Sequence[str] | None] = {}
-
-        def tracked_scope_relative_paths(
-            self,
-            scope_root: Path,
-        ) -> Sequence[str] | None:
-            """Return tracked scope-relative paths, read once per scope.
-
-            Returns:
-                Tracked paths relative to ``scope_root`` or ``None`` outside Git.
-
-            """
-            scope = str(scope_root.resolve())
-            mixin = FlextInfraUtilitiesGitScope
-            with self._lock:
-                if scope in self._scopes:
-                    return self._scopes[scope]
-                if scope not in self._repo_roots:
-                    self._repo_roots[scope] = mixin.git_repo_root(scope)
-                repo_root = self._repo_roots[scope]
-                scoped: Sequence[str] | None = None
-                if repo_root is not None:
-                    if repo_root not in self._repo_paths:
-                        self._repo_paths[repo_root] = (
-                            mixin.git_tracked_repo_relative_paths(repo_root)
-                        )
-                    scoped = mixin.scope_relative_paths(
-                        scope,
-                        repo_root,
-                        self._repo_paths[repo_root],
-                    )
-                self._scopes[scope] = scoped
-                return scoped
 
     @classmethod
     def git_repo_root(cls, scope_root: str) -> str | None:
@@ -236,7 +187,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
         return tuple(sorted(scope_paths))
 
     @classmethod
-    def _git_tracked_scope_relative_paths(cls, scope_root: str) -> Sequence[str] | None:
+    def git_tracked_scope_relative_paths(cls, scope_root: str) -> Sequence[str] | None:
         """Return tracked paths relative to ``scope_root``; ``None`` outside Git.
 
         The index and status union is the sole tracked authority: a git-ignored
@@ -304,7 +255,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
 
         """
         resolved_root = scope_root.resolve()
-        relative_paths = cls._git_tracked_scope_relative_paths(str(resolved_root))
+        relative_paths = cls.git_tracked_scope_relative_paths(str(resolved_root))
         if relative_paths is None:
             return None
         return [
@@ -321,7 +272,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
             Tracked top-level directory names under one scope when Git is active.
 
         """
-        relative_paths = cls._git_tracked_scope_relative_paths(
+        relative_paths = cls.git_tracked_scope_relative_paths(
             str(scope_root.resolve()),
         )
         if relative_paths is None:

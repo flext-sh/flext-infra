@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from flext_infra import p
 
 
-class FlextInfraUtilitiesIterationMatching(FlextInfraUtilitiesGitScope):
+class FlextInfraUtilitiesIterationMatching:
     """Static helpers for matching files by include/exclude glob patterns."""
 
     @classmethod
@@ -46,7 +46,7 @@ class FlextInfraUtilitiesIterationMatching(FlextInfraUtilitiesGitScope):
         root = root.resolve()
         return cls._select_matching(
             root,
-            cls._git_tracked_scope_relative_paths(str(root)),
+            FlextInfraUtilitiesGitScope.git_tracked_scope_relative_paths(str(root)),
             includes,
             excludes,
         )

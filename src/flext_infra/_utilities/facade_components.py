@@ -3467,7 +3467,13 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
             Consumer plans with their original CAS and ownership witnesses.
 
         """
-        claims = cls._component_claims(root, source_project=source_project)
+        claims = cls._component_claims(
+            root,
+            source_project=source_project,
+            written="\n".join(
+                resource.read() for resource in source_project.get_python_files()
+            ),
+        )
         if not claims:
             return ()
         components = cls._component_methods(claims)
@@ -3563,7 +3569,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         letters: Sequence[str],
         holder: p.Infra.RopeClassObject,
         *,
-        selection: tuple[str, frozenset[str] | None],
+        selection: tuple[str, frozenset[str] | None, str | None],
         source_project: p.Infra.RopeProject,
     ) -> Sequence[tuple[p.Infra.RopeClassObject, str]]:
         """Keep component receivers only when their effective method is identical.
@@ -3573,19 +3579,26 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
 
         """
         members = FlextInfraUtilitiesFacadeMembers
-        target, referenced_paths = selection
+        target, referenced_paths, written = selection
         facades = tuple(
             members.facade_source_classes(
                 root, letters, source_project=source_project
             ).values()
         )
+        bases = tuple(
+            base
+            for base in cls._component_ancestors(holder)
+            if base not in facades and (written is None or base.get_name() in written)
+        )
+        if not bases:
+            return ()
         holder_members = members.facade_source_members(
             holder, source_project=source_project
         )
         composed: list[tuple[p.Infra.RopeClassObject, str]] = []
-        for base in cls._component_ancestors(holder):
+        for base in bases:
             module = base.get_module()
-            if module is None or base in facades:
+            if module is None:
                 continue
             name = FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
                 module, source_project=source_project
@@ -3623,8 +3636,12 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         *,
         source_project: p.Infra.RopeProject,
         referenced_paths: frozenset[str] | None = None,
+        written: str | None = None,
     ) -> t.Infra.FacadeComponentClaims:
         """Retain native receiver identities while discovering public composition.
+
+        A receiver spells its component class, so a component that ``written``,
+        the text of the consumers, never names has no call to claim.
 
         Returns:
             Each claimed component method with its composing facade targets.
@@ -3651,7 +3668,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                     root,
                     letters,
                     holder,
-                    selection=(target, referenced_paths),
+                    selection=(target, referenced_paths, written),
                     source_project=source_project,
                 ):
                     claims.setdefault(identity, []).append((root, target, holder))

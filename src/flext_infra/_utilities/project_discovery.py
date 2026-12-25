@@ -195,8 +195,8 @@ class FlextInfraUtilitiesProjectDiscovery(
                 if source_project is None
                 else source_project.source_query(child / c.PYPROJECT_FILENAME, "isfile")
             )
-            and not cls._is_nonparticipant(child, resolved_root, nonparticipants)
-            and not cls._is_linked_worktree(child)
+            and not cls.is_nonparticipant(child, resolved_root, nonparticipants)
+            and not cls.is_linked_worktree(child)
         )
         return tuple(
             sorted(
@@ -265,7 +265,7 @@ class FlextInfraUtilitiesProjectDiscovery(
                 source_project=source_project,
                 owned_path_admission=True,
             )
-            if not cls._is_nonparticipant(path, resolved_root, nonparticipants)
+            if not cls.is_nonparticipant(path, resolved_root, nonparticipants)
             and not cls._scenario_data_tree(path.relative_to(resolved_root))
         }
         if source_files is not None:
@@ -364,7 +364,7 @@ class FlextInfraUtilitiesProjectDiscovery(
             if not subdir.name.startswith(".")
             and subdir.name not in effective_skip
             and subdir.name not in workspace_excluded_top_dirs
-            and not cls._is_nonparticipant(subdir, project_dir, nonparticipants)
+            and not cls.is_nonparticipant(subdir, project_dir, nonparticipants)
             and (
                 subdir.is_dir()
                 if source_project is None
