@@ -10,9 +10,9 @@ from collections.abc import Hashable, Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal
 
-from flext_cli import m, t
+from flext_cli import m
 
-from flext_infra import c
+from flext_infra import c, t
 from flext_infra._models import FlextInfraModelsMixins
 from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
 from flext_infra._protocols._codegen import FlextInfraProtocolsCodegenLazyInit
