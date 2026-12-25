@@ -87,6 +87,34 @@ class TestsFlextInfraRefactorImportNormalizationOrder(
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("scenario", "expected"),
+        [
+            ("repeated-package", "formatter-sorted"),
+            ("repeated-package-commented", "repeated-package-commented"),
+        ],
+    )
+    def test_one_package_keeps_one_import_statement(
+        cls,
+        fixture_tree: p.Tests.FixtureTree,
+        tmp_path: Path,
+        scenario: str,
+        expected: str,
+    ) -> None:
+        """Imports of one package merge; a commented statement stays apart."""
+        project, package = cls._project(tmp_path)
+        sources = cls._scenario_sources(fixture_tree, tmp_path)
+
+        normalized = u.Infra.normalize_import_source(
+            project_root=project,
+            file_path=package / "services" / "worker.py",
+            source=sources[scenario],
+        )
+
+        tm.ok(normalized, eq=sources[expected])
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_sibling_source_package_ranks_as_first_party(
         cls, fixture_tree: p.Tests.FixtureTree, tmp_path: Path
     ) -> None:

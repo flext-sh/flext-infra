@@ -133,6 +133,8 @@ class FlextInfraUtilitiesImportLawPlacement(
         the formatter's ``known-first-party``, with the module's own root
         package), and inside each section every ``import x`` before every
         ``from x import y``, each by module path in natural order without case.
+        From-imports of one module become one statement, as the formatter merges
+        them; scenario data has no formatter, so the law merges them itself.
         A module the formatter already sorted is therefore never rewritten: an
         order the formatter would undo is churn that published untouched
         authored modules, never a law.
@@ -162,17 +164,63 @@ class FlextInfraUtilitiesImportLawPlacement(
             statements,
             key=lambda node: cls._import_law_import_sort_key(node, first_party),
         )
-        if [id(node) for node in ordered] == [id(node) for node in statements]:
+        groups: list[list[ast.Import | ast.ImportFrom]] = []
+        for node in ordered:
+            if groups and cls._import_law_same_provider(groups[-1][-1], node, lines):
+                groups[-1].append(node)
+            else:
+                groups.append([node])
+        if len(groups) == len(statements) and all(
+            left is right for left, right in zip(ordered, statements, strict=True)
+        ):
             return ()
         replacement: list[str] = []
         previous_section: int | None = None
-        for node in ordered:
+        for group in groups:
+            node = group[0]
             section = cls._import_law_import_section(node, first_party)
             if previous_section is not None and section != previous_section:
                 replacement.append("")
-            replacement.extend(lines[node.lineno - 1 : cls._import_law_end_line(node)])
+            if len(group) == 1:
+                replacement.extend(
+                    lines[node.lineno - 1 : cls._import_law_end_line(node)]
+                )
+            else:
+                names = {
+                    cls._import_law_clause(alias): alias
+                    for member in group
+                    for alias in member.names
+                }
+                replacement.append(cls._import_law_render(node, tuple(names.values())))
             previous_section = section
         return [(start, end, tuple(replacement))]
+
+    @classmethod
+    def _import_law_same_provider(
+        cls,
+        left: ast.Import | ast.ImportFrom,
+        right: ast.Import | ast.ImportFrom,
+        lines: Sequence[str],
+    ) -> bool:
+        """Return whether two from-imports of one module merge without loss.
+
+        A commented statement never merges, because its comment belongs to the
+        names that the statement binds.
+
+        Returns:
+            Whether both statements import from one module and hold no comment.
+
+        """
+        return (
+            isinstance(left, ast.ImportFrom)
+            and isinstance(right, ast.ImportFrom)
+            and (left.level, left.module) == (right.level, right.module)
+            and not any(
+                "#" in line
+                for node in (left, right)
+                for line in lines[node.lineno - 1 : cls._import_law_end_line(node)]
+            )
+        )
 
     @classmethod
     def _import_law_first_party(cls, state: p.Infra.ImportLawPass) -> frozenset[str]:

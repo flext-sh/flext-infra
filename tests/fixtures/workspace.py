@@ -13,8 +13,7 @@ from collections.abc import Iterator, Mapping
 from functools import partial
 from pathlib import Path
 
-from tests import FlextInfraTestRunner
-from tests import FlextInfra, c, config, infra, m, p, t, tm, u
+from tests import FlextInfra, FlextInfraTestRunner, c, config, infra, m, p, t, tm, u
 
 
 @FlextInfraTestRunner.nodes.fixture
