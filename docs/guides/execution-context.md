@@ -3428,10 +3428,14 @@ with the interpreter hosting the tool. Without a declaration, the owner derives 
 checkout's Git root; a declaration without an interpreter fails.
 
 Each probe grades only the code under test. Its prelude imports the standard
-library and the third-party validators but no FLEXT package; every probed package
-(or entry point) is imported first, and its import-weight budget
-(`fresh_import_max_modules`) and ADR-018 no-pre-discovery snapshot (no declared
-export bound before its first access) are taken at that point. Only then do the
+library and no FLEXT package; every probed package (or entry point) is imported
+first, and its import-weight budget (`fresh_import_max_modules`) and ADR-018
+no-pre-discovery snapshot (no declared export bound before its first access) are
+taken at that point, before the third-party validators load. The same budget holds
+for the first access to each facade letter and for each entry module, each in its own
+process. A letter must be the class its facade module binds to that name, and opening
+it loads none of its parts. Only `m` may load Pydantic uncounted, `u` never loads it,
+and only `flext_tests` and a pytest plugin load pytest. Only then do the
 check owners load — their `from flext_core import c, p, r, t, u` resolves Core's
 letters, which binds names on `flext_core` — followed by the origin gate and the
 export resolution. A package whose own import binds a declared export still fails;

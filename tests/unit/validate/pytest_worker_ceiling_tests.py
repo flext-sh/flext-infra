@@ -1,7 +1,9 @@
-"""Behavioral tests for the tagged per-project pytest worker ceiling.
+"""Behavioral tests for the pytest worker ceiling.
 
-Every expected value is derived from the typed SSOT (the PytestWorkerCeiling
-model and the live process CPU count) — no hardcoded worker counts.
+One way configures it for every project: the fleet default
+``parallel-workers`` (2), which a project changes only in its own
+``config/tooling.yaml`` overlay. Expected budgets are bounded by the live
+machine capacity, never by hardcoded counts.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT.
@@ -11,35 +13,26 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from flext_infra.validate import FlextInfraPytestRunner
-from tests import c, m, tm, u
+from tests import FlextInfraPytestRunner, FlextInfraTestRunner, c, config, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.unit
+@FlextInfraTestRunner.nodes.mark.unit
 class TestsFlextInfraPytestWorkerCeiling:
-    """Public contract of the tagged worker ceiling and its resolution."""
+    """Public contract of the worker ceiling and its single overlay."""
 
     @staticmethod
-    def test_legacy_integer_coerces_to_absolute_workers() -> None:
-        """The legacy bare-integer YAML form still reads as workers."""
-        ceiling = m.Infra.PytestWorkerCeiling.model_validate(4)
-        tm.that(ceiling.workers, eq=4)
-        tm.that(ceiling.cpu_fraction, eq=None)
+    def test_fleet_default_is_two_workers() -> None:
+        """The packaged tooling document declares the generic default."""
+        tm.that(config.Infra.tooling.tools.pytest.parallel_workers, eq=2)
 
     @staticmethod
     def test_exactly_one_form_is_required() -> None:
         """Both or neither form set is rejected."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="exactly one"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="exactly one"):
             m.Infra.PytestWorkerCeiling.model_validate({})
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="exactly one"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="exactly one"):
             m.Infra.PytestWorkerCeiling.model_validate({
                 "workers": 4,
                 "cpu_fraction": "1/4",
@@ -48,9 +41,7 @@ class TestsFlextInfraPytestWorkerCeiling:
     @staticmethod
     def test_cpu_fraction_shape_is_validated() -> None:
         """Non-fraction strings are rejected at validation."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="cpu_fraction"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="cpu_fraction"):
             m.Infra.PytestWorkerCeiling.model_validate({"cpu_fraction": "quarter"})
 
     @staticmethod
@@ -100,37 +91,25 @@ class TestsFlextInfraPytestWorkerCeiling:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declared_name",
         (None, *config.Infra.tooling.tools.pytest.parallel_worker_overrides),
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "serialize", (False, True), ids=("budget", "serial")
     )
-    def test_project_budget_respects_declared_and_machine_capacity(
+    def test_project_without_overlay_receives_the_default(
         cached_runner_project: Path,
-        declared_name: str | None,
         *,
         serialize: bool,
     ) -> None:
-        """Elect incremental and coverage workers from declared and machine budgets."""
-        runner = (
-            u.Tests.PytestRunner.runner_for(cached_runner_project)
-            if declared_name is None
-            else u.Tests.PytestRunner.declared_project_runner(
-                cached_runner_project, declared_name
-            )
-        )
+        """A project that declares nothing runs with the fleet default."""
+        runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
         policy = runner.pytest_policy()
-        declared = runner.resolve_worker_ceiling(
-            policy.parallel_workers
-            if declared_name is None
-            else policy.parallel_worker_overrides[declared_name],
-            u.Infra.process_cpus(),
-        )
+        tm.that(policy.parallel_workers, eq=2)
         capacity = u.Infra.machine_worker_capacity(policy.parallel_worker_memory_gb)
         budget = runner.parallel_worker_budget(policy)
-        tm.that(budget, eq=min(declared, capacity))
+        tm.that(budget, eq=min(2, capacity))
         report = (
             cached_runner_project
             / config.Infra.codegen.make.testmon_cache.reports_directory
@@ -143,20 +122,15 @@ class TestsFlextInfraPytestWorkerCeiling:
             tm.that(workers, eq=str(budget) if budget > 1 and not serialize else "0")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("workers", (1, 3))
+    @FlextInfraTestRunner.nodes.mark.parametrize("workers", (1, 3))
     def test_project_overlay_declares_its_own_ceiling(
         cached_runner_project: Path,
         workers: int,
     ) -> None:
         """A project's tooling overlay sets its ceiling without flext naming it."""
-        overlay = cached_runner_project / "config" / "tooling.yaml"
-        overlay.parent.mkdir(parents=True, exist_ok=True)
-        overlay.write_text(
-            "Infra:\n  tooling:\n    tools:\n      pytest:\n"
-            f"        parallel-workers: {workers}\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        policy = config.Infra.tooling.tools.pytest
+        u.Tests.PytestRunner.declare_worker_ceiling(cached_runner_project, workers)
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
+        policy = runner.pytest_policy()
+        tm.that(policy.parallel_workers, eq=workers)
         capacity = u.Infra.machine_worker_capacity(policy.parallel_worker_memory_gb)
         tm.that(runner.parallel_worker_budget(policy), eq=min(workers, capacity))

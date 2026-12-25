@@ -13,11 +13,9 @@ import signal
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraFlextInfraPytest
-from tests import c, m, tm, u
+from tests import FlextInfraFlextInfraPytest, FlextInfraTestRunner, c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCProfileInterruption:
@@ -70,7 +68,7 @@ class TestsFlextInfraCProfileInterruption:
         tm.ok(u.Cli.process_succeeded(result.outcome), msg=result.stderr)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("status", [0, 7])
+    @FlextInfraTestRunner.nodes.mark.parametrize("status", [0, 7])
     def test_public_command_retains_status_and_profile(
         tmp_path: Path, status: int
     ) -> None:
@@ -98,7 +96,7 @@ class TestsFlextInfraCProfileInterruption:
         def command() -> int:
             raise failure
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(RuntimeError) as raised:
+        with FlextInfraTestRunner.nodes.raises(RuntimeError) as raised:
             FlextInfraFlextInfraPytest.profile_command(command, occupied)
         tm.ok(raised.value is failure)
         tm.that(
@@ -111,8 +109,8 @@ class TestsFlextInfraCProfileInterruption:
         tm.ok(occupied.is_dir())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "handler", ["default", "raise", "return", "ignore", "module"]
     )
     def test_cli_termination_replaces_stale_report_and_preserves_previous_run(

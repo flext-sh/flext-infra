@@ -8,14 +8,22 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, infra
-from flext_infra.codemod import FlextInfraApplyRenames, FlextInfraCodemodBatchApply
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseAccessorRename
-from flext_infra.refactor import FlextInfraAccessorMigrationOrchestrator
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraAccessorMigrationOrchestrator,
+    FlextInfraApplyRenames,
+    FlextInfraCodemodBatchApply,
+    FlextInfraCodemodLoopPhaseAccessorRename,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _FIRST_RENAME = FlextInfraAccessorMigrationOrchestrator.automated_rules()[0]
 _SOURCE_NAME = _FIRST_RENAME.source_name
@@ -134,7 +142,7 @@ class TestsFlextInfraCodemodLoopPhases:
     """Behavior contract for test_mod_loop_phases."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_accessor_phase_renames_only_origin_owned_occurrences(
         tmp_path: Path,
     ) -> None:
@@ -156,8 +164,8 @@ class TestsFlextInfraCodemodLoopPhases:
         tm.that(foreign_source, has=f"def {_SOURCE_NAME}(")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("callback", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("callback", [False, True])
     def test_accessor_candidate_closes_declaration_and_consumer(
         tmp_path: Path,
         *,
@@ -183,8 +191,8 @@ class TestsFlextInfraCodemodLoopPhases:
         tm.that(foreign.read_bytes(), eq=foreign_before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("callback", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("callback", [False, True])
     def test_accessor_rejection_precedes_both_shared_mutations(
         tmp_path: Path,
         *,
@@ -213,8 +221,8 @@ class TestsFlextInfraCodemodLoopPhases:
             tm.that(path.read_bytes(), eq=content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("body", "refused_line"),
         [
             ("def {new}():\n    pass\n", 1),
@@ -347,7 +355,7 @@ class TestsFlextInfraCodemodLoopPhases:
         tm.that(consumer.read_text(encoding="utf-8"), lacks=_SOURCE_NAME)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_method_rename_ignores_an_unrelated_module_function(
         tmp_path: Path,
     ) -> None:
@@ -365,12 +373,11 @@ class TestsFlextInfraCodemodLoopPhases:
         tm.that(owner.read_text(encoding="utf-8"), lacks=_SOURCE_NAME)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("callback", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("callback", [False, True])
     def test_protected_accessor_publication_returns_failure(
         tmp_path: Path,
-        *,
-        callback: bool,
+        route: str,
     ) -> None:
         """Generated-owner refusal is a real failure, never an advisory success."""
         _workspace, project, _service, legacy, _foreign = _phase_fixture(tmp_path)
@@ -387,36 +394,30 @@ class TestsFlextInfraCodemodLoopPhases:
         )
         before = {path: path.read_bytes() for path in (legacy, consumer)}
 
-        result = _apply_accessor(project, callback=callback)
-
-        tm.ok(result.failure)
-        tm.that(
-            result.error, has="generated findings require canonical generator repair"
-        )
-        if not callback:
-            output = tm.ok(
-                u.Cli.run(
-                    [
-                        "flext-infra",
-                        "refactor",
-                        "accessor-migrate",
-                        "--repository-root",
-                        str(project),
-                        "--apply",
-                    ],
-                    m.Cli.RunRequest(check=False),
-                )
+        if route == "cli":
+            output = u.Tests.cli_in_process(
+                flext_infra.FlextInfraCli.infra_main,
+                [
+                    "refactor",
+                    "accessor-migrate",
+                    "--repository-root",
+                    str(project),
+                    "--apply",
+                ],
             )
             tm.that(output.outcome.raw_return_code, eq=c.Cli.EXIT_CODE_FAILURE)
-            tm.that(
-                output.stdout + output.stderr,
-                has="generated findings require canonical generator repair",
-            )
+            refusal = output.stdout + output.stderr
+        else:
+            result = _apply_accessor(project, callback=route == "loop")
+            tm.ok(result.failure)
+            refusal = result.error or ""
+
+        tm.that(refusal, has="generated findings require canonical generator repair")
         for path, content in before.items():
             tm.that(path.read_bytes(), eq=content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_batch_loop_runs_callback_phases_to_the_fixed_point(
         tmp_path: Path,
     ) -> None:
@@ -451,5 +452,5 @@ class TestsFlextInfraCodemodLoopPhases:
         )
         tm.that(
             progress.messages,
-            has="mod: phase accessor-rename changed sources",
+            has="mod: plan phase accessor-rename",
         )
