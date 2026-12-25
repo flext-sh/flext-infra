@@ -199,14 +199,21 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
             return r[p.Infra.ReleasePlan].from_failure(superseded)
         # Work landed after the untagged release commit: that version never
         # shipped, so the next release steps past it. Otherwise the release
-        # commit awaits its tag and nothing is bumped.
+        # commit awaits its tag and nothing is bumped. Its notes already list
+        # the merges it contains, so only the later ones are reported.
         merges: tuple[str, ...] = ()
         bump = c.Infra.VersionBump.NONE
         if superseded.value:
-            subjects = cls._subjects(root, latest, merges_only=True)
+            subjects = cls._release_commit(root, latest, current).flat_map(
+                lambda commit: cls._subjects(root, commit, merges_only=True)
+            )
             if subjects.failure:
                 return r[p.Infra.ReleasePlan].from_failure(subjects)
-            merges = subjects.value
+            merges = tuple(
+                subject
+                for subject in subjects.value
+                if not u.Infra.release_subject(subject, current)
+            )
             bump = c.Infra.VersionBump.PATCH
         return u.Infra.bump_version(current, bump).map(
             lambda next_version: m.Infra.ReleasePlan(
@@ -217,6 +224,37 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 merges=merges,
             ),
         )
+
+    @staticmethod
+    def _release_commit(root: Path, latest: str, current: str) -> p.Result[str]:
+        """Find the commit that wrote ``current`` and its notes.
+
+        The oldest match is the lane's own commit, not the merge that landed it:
+        a pull request merged while the release lane was open is outside that
+        commit, so the next notes still report it.
+
+        Returns:
+            The commit id, or the failure when no commit carries the subject.
+
+        """
+        log = u.Cli.run(
+            [
+                c.Infra.GIT,
+                "log",
+                "--topo-order",
+                "--reverse",
+                "--format=%H %s",
+                f"{latest}..{c.Infra.GIT_HEAD}" if latest else c.Infra.GIT_HEAD,
+            ],
+            m.Cli.RunRequest(cwd=root),
+        )
+        if log.failure:
+            return r[str].from_failure(log)
+        for line in log.value.stdout.splitlines():
+            commit, _, subject = line.partition(" ")
+            if u.Infra.release_subject(subject, current):
+                return r[str].ok(commit)
+        return r[str].fail(f"no commit in {root} carries the release of {current}")
 
     @classmethod
     def _release_superseded(
