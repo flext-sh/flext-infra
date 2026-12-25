@@ -304,6 +304,8 @@ class TestsFlextInfraRopeAnalysis:
             "",
             "first = 1\n\f\n",
             "# one\u2028two\n",
+            "first = 1\rsecond = 2\r",
+            "first = 1\rsecond = 2\r\n",
             "text = 'é'; ",
             "if first:\n\t",
             "\ufeff",

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from flext_cli import u
-from rope.base.codeanalyze import SourceLinesAdapter
+from rope.base.codeanalyze import ASTLinesAdapter
 
 from flext_infra import c, p, settings
 from flext_infra._utilities._rope import (
@@ -223,35 +223,17 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
     ) -> tuple[int, int] | None:
         """Resolve one AST node's start and end character offsets in source.
 
-        Rope's line reader counts the lines as the parser does: a form feed or a
-        Unicode separator ends none. The parser drops a leading byte order mark,
-        so the columns of the first line start after it.
+        Rope's adapter splits the lines as the parser does and converts the UTF-8
+        columns. The parser drops a leading byte order mark, so the adapter reads
+        the text after it.
 
         Returns:
             The start and end character offsets, or ``None`` without a span.
 
         """
-        span = FlextInfraUtilitiesRopeAnalysisAstHelpers.line_col_range(node)
-        if span is None:
-            return None
-        start_line, start_column, end_line, end_column = span
-        lines = SourceLinesAdapter(source)
         header = FlextInfraUtilitiesRopeAnalysisAstHelpers.text_start(source)
-
-        def offset(line: int, column: int) -> int:
-            """Convert one parsed position to a character offset.
-
-            Returns:
-                The offset of the UTF-8 column in the source text.
-
-            """
-            start = max(lines.get_line_start(line), header)
-            encoded = source[start : lines.get_line_end(line)].encode(
-                c.DEFAULT_ENCODING
-            )
-            return start + len(encoded[:column].decode(c.DEFAULT_ENCODING))
-
-        return offset(start_line, start_column), offset(end_line, end_column)
+        start, end = ASTLinesAdapter(source[header:])[node]
+        return None if start is None or end is None else (header + start, header + end)
 
     @staticmethod
     def text_start(source: str) -> int:
