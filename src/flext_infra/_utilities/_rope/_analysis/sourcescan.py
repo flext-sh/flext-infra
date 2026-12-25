@@ -110,7 +110,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
             return tree.body
 
         @staticmethod
-        def unparse(node: t.Infra.RopeAstNode) -> str:
+        def unparse(node: p.Infra.RopeAstNode) -> str:
             """Unparse one rope-owned tree node through rope's surface.
 
             Returns:
@@ -126,7 +126,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
             return ast.unparse(node)
 
         @staticmethod
-        def dump(node: t.Infra.RopeAstNode) -> str:
+        def dump(node: p.Infra.RopeAstNode) -> str:
             """Return the canonical structural digest of one rope-owned node.
 
             Returns:
@@ -152,7 +152,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
             return ast.fix_missing_locations(module)
 
         @staticmethod
-        def docstring(node: t.Infra.RopeAstNode) -> str | None:
+        def docstring(node: p.Infra.RopeAstNode) -> str | None:
             """Return the docstring of one definition node, rope's reader.
 
             Returns:
@@ -168,7 +168,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
             return ast.get_docstring(node)
 
         @staticmethod
-        def child_nodes(node: t.Infra.RopeAstNode) -> Sequence[t.Infra.RopeAstNode]:
+        def child_nodes(node: p.Infra.RopeAstNode) -> Sequence[p.Infra.RopeAstNode]:
             """Return the direct children of one rope-owned tree node.
 
             Returns:
@@ -234,7 +234,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
         return tuple(found)
 
     @staticmethod
-    def literal_string_sequence(node: t.Infra.RopeAstNode | None) -> Sequence[str]:
+    def literal_string_sequence(node: p.Infra.RopeAstNode | None) -> Sequence[str]:
         """Return string entries from a parsed literal sequence node.
 
         Returns:
@@ -578,7 +578,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
 
     @staticmethod
     def mapping_entries_refs(
-        node: t.Infra.RopeAstNode | None,
+        node: p.Infra.RopeAstNode | None,
     ) -> tuple[tuple[tuple[str, Sequence[str]], ...], Sequence[str]]:
         """Return literal mapping entries plus variable references.
 
@@ -601,7 +601,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
     @classmethod
     def _call_entries_refs(
         cls,
-        node: t.Infra.RopeAstNode,
+        node: p.Infra.RopeAstNode,
     ) -> tuple[tuple[tuple[str, Sequence[str]], ...], Sequence[str]]:
         """Return entries and references of one mapping-producing call.
 
@@ -627,7 +627,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
 
     @staticmethod
     def _dict_entries_refs(
-        node: t.Infra.RopeAstNode,
+        node: p.Infra.RopeAstNode,
     ) -> tuple[tuple[tuple[str, Sequence[str]], ...], Sequence[str]]:
         """Return string-sequence dict entries and unpack references.
 

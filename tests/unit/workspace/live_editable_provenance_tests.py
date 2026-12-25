@@ -25,9 +25,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.codegen.test_make_bootstrap_publication import (
-    TestsMakeBootstrapPublication,
-)
+from tests.unit.codegen import TestsMakeBootstrapPublication
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

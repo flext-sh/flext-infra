@@ -6,15 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import t
-from flext_infra._protocols import FlextInfraProtocolsBase
+from flext_infra import p, t
 
 
 class FlextInfraBasePayload:
     """Private FLEXT payload builder for shared command services."""
 
     def command_payload(
-        self: FlextInfraProtocolsBase.CommandPayloadContext,
+        self: p.Infra.CommandPayloadContext,
     ) -> t.JsonMapping:
         """Return the normalized shared command payload once.
 

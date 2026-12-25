@@ -110,7 +110,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 tuple[
                     Mapping[str, p.Infra.SourceClassReference | None],
                     Mapping[str, p.Infra.SourceClassDefinition],
-                    t.Infra.RopeSourceModule,
+                    p.Infra.RopeSourceModule,
                 ],
             ],
         ]
@@ -277,11 +277,11 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 str,
                 Mapping[str, p.Infra.SourceClassReference | None],
             ] = {}
-            self._providers: MutableMapping[str, t.Infra.RopeSourceModule] = {}
-            self._provider_names: dict[int, tuple[t.Infra.RopeSemanticModule, str]] = {}
+            self._providers: MutableMapping[str, p.Infra.RopeSourceModule] = {}
+            self._provider_names: dict[int, tuple[p.Infra.RopeSemanticModule, str]] = {}
             self._namespaces: set[str] = set()
             self._module_aliases: MutableMapping[str, p.Infra.SourceClassReference] = {}
-            self._external: MutableMapping[str, t.Infra.RopePyObject] = {}
+            self._external: MutableMapping[str, p.Infra.RopePyObject] = {}
             self._class_bindings: MutableMapping[str, p.Infra.RopePyName] = {}
             self._linearizations: MutableMapping[str, t.StrTuple] = {}
             self._active: set[str] = set()
@@ -560,7 +560,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             *,
             required_line: int | None = None,
             allow_conditional: bool = False,
-            provider: t.Infra.RopePyModule | None = None,
+            provider: p.Infra.RopePyModule | None = None,
         ) -> Mapping[str, p.Infra.SourceClassReference | None]:
             """Index lexical bindings without installing a cross-module overlay.
 
@@ -650,7 +650,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         def _ensure_single_provider(
             self,
             module: str,
-            provider: t.Infra.RopeSourceModule,
+            provider: p.Infra.RopeSourceModule,
         ) -> None:
             """Reject a second, different provider for one module.
 
@@ -666,7 +666,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 message = f"Ambiguous source provider: {module}"
                 raise ValueError(message)
 
-        def _external_identity(self, value: t.Infra.RopePyObject) -> str:
+        def _external_identity(self, value: p.Infra.RopePyObject) -> str:
             """Return the declaration identity of one external Rope object.
 
             Raises:
@@ -685,7 +685,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         @staticmethod
         def _function_object_identity(
-            value: t.Infra.RopePyObject,
+            value: p.Infra.RopePyObject,
         ) -> str | None:
             """Return the constructed class identity of a TypedDict/NamedTuple.
 
@@ -757,7 +757,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         def _declared_pyclass_identity(
             self,
             value: p.Infra.RopeNamedObject,
-            module: t.Infra.RopePyModule,
+            module: p.Infra.RopePyModule,
             name: str,
             line: int,
         ) -> str:
@@ -795,7 +795,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         def _inventory_pyclass_identity(
             self,
             name: str,
-            module: t.Infra.RopePyModule,
+            module: p.Infra.RopePyModule,
             line: int,
         ) -> str:
             """Index the completed provider namespace and find its declaration.
@@ -845,7 +845,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 None,
             )
 
-        def _deduplicated_external_identity(self, value: t.Infra.RopePyObject) -> str:
+        def _deduplicated_external_identity(self, value: p.Infra.RopePyObject) -> str:
             """Return a stable shared identity for one external runtime object."""
             for identity, known in self._external.items():
                 if known == value or (
@@ -861,7 +861,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         def _provider_module(
             self,
             imported: p.Infra.RopeImportedModule,
-        ) -> t.Infra.RopeSemanticModule:
+        ) -> p.Infra.RopeSemanticModule:
             """Return the Rope module object one import points at.
 
             Returns:
@@ -896,7 +896,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         @staticmethod
         def _provider_attribute_binding(
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             name: str,
             target: str,
         ) -> p.Infra.RopePyName:
@@ -990,7 +990,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _declared_source_reference(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             attributes: t.StrTuple,
             visiting: frozenset[str],
             depth: int,
@@ -1141,7 +1141,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _provider_reference(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             attributes: t.StrTuple,
             visiting: frozenset[str] = frozenset(),
             depth: int = 0,
@@ -1218,7 +1218,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _cyclic_provider_failure(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             attributes: t.StrTuple,
             target: str,
             visiting: frozenset[str],
@@ -1254,7 +1254,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _undeclared_provider_reference(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             attributes: t.StrTuple,
             target: str,
             visiting: frozenset[str],
@@ -1298,7 +1298,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _native_provider_reference(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             binding: p.Infra.RopePyName,
             attributes: t.StrTuple,
             visiting: frozenset[str],
@@ -1372,7 +1372,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _missing_provider_reference(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             attributes: t.StrTuple,
             visiting: frozenset[str],
             depth: int,
@@ -1408,7 +1408,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _pep562_declared_import(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             name: str,
         ) -> p.Infra.SourceClassReference | None:
             """Read a module-level ``__getattr__`` import for a declared name.
@@ -1450,7 +1450,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _pep562_source(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
         ) -> tuple[str, Path, ast.Module] | None:
             """Return the provider's name, source path and parsed tree.
 
@@ -1528,7 +1528,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _provider_name(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
         ) -> str:
             """Return a provider's authenticated complete import identity.
 
@@ -1562,7 +1562,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _captured_provider_modules(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
         ) -> t.StrTuple:
             """Read captured module owners from the fixed exact-path index.
 
@@ -1583,7 +1583,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _source_import_override(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             binding: p.Infra.RopeImportedName,
             attributes: t.StrTuple,
         ) -> p.Infra.SourceClassReference | None:
@@ -1659,7 +1659,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _provider_lazy_bindings(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
         ) -> Mapping[str, p.Infra.SourceClassReference]:
             """Read lazy aliases from the provider's authenticated native candidate.
 
@@ -1694,9 +1694,9 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
         def _star_reexporter(
             self,
-            module: t.Infra.RopeSemanticModule,
+            module: p.Infra.RopeSemanticModule,
             name: str,
-        ) -> t.Infra.RopeSemanticModule | None:
+        ) -> p.Infra.RopeSemanticModule | None:
             """Return the module a provider star re-export binds ``name`` from.
 
             ``from .reader import *`` binds every public name of ``.reader`` in
@@ -2409,7 +2409,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         @staticmethod
         def _builtin_base_identity(
             value: p.AttributeProbe,
-        ) -> t.Infra.RopePyObject:
+        ) -> p.Infra.RopePyObject:
             """Narrow one constructed Rope builtin base to its object shape.
 
             Returns:

@@ -34,8 +34,6 @@ from flext_infra._models._config import (
     FlextInfraModelsConfigTemplates,
     FlextInfraModelsConfigWorkspace,
 )
-from flext_infra._protocols._codegen import FlextInfraProtocolsCodegenPipeline
-from flext_infra._typings import FlextInfraTypesAdapters
 
 
 class FlextInfraModelsConfigArtifact(
@@ -535,9 +533,7 @@ class FlextInfraModelsConfigArtifact(
             """
             for project, roles in value.items():
                 if project != (
-                    FlextInfraTypesAdapters.DISTRIBUTION_NAME_ADAPTER.validate_python(
-                        project
-                    )
+                    t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python(project)
                 ):
                     msg = f"runtime module project identity is not canonical: {project}"
                     raise ValueError(msg)
@@ -1255,15 +1251,6 @@ class FlextInfraModelsConfigArtifact(
             FlextInfraModelsConfigWorkspace.RepositoryDeltaSpec,
             m.Field(description="Validated repository declaration subsection"),
         ]
-        kind: Annotated[
-            c.Infra.ProjectKind,
-            m.Field(
-                description=(
-                    "Governance kind the repository declares, validated once "
-                    "when the declaration is loaded"
-                ),
-            ),
-        ]
         sources: Annotated[
             tuple[t.Port[p.Cli.AtomicFileState], ...],
             m.Field(
@@ -1277,15 +1264,6 @@ class FlextInfraModelsConfigArtifact(
         spec: Annotated[
             FlextInfraModelsConfigArtifact.CodegenConfigSpec,
             m.Field(description="Validated effective repository codegen declaration"),
-        ]
-        kind: Annotated[
-            c.Infra.ProjectKind,
-            m.Field(
-                description=(
-                    "Governance kind the repository declares, validated once "
-                    "when the declaration is loaded"
-                ),
-            ),
         ]
         sources: Annotated[
             tuple[t.Port[p.Cli.AtomicFileState], ...],
@@ -1463,7 +1441,7 @@ class FlextInfraModelsConfigArtifact(
         """One repository's read-only planning inputs sent to a fleet worker."""
 
         ports: Annotated[
-            t.Port[FlextInfraProtocolsCodegenPipeline.CodegenConformPorts] | None,
+            t.Port[p.Infra.CodegenConformPorts] | None,
             m.Field(
                 description="Caller-bound capabilities shared by repository phases",
             ),
