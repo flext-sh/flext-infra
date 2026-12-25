@@ -63,8 +63,11 @@ class FlextInfraCodemodRenameSources:
         Returns:
             The candidate carrying every phase effect over the union of the
             original observations, or the first effect planned on other bytes.
+            A phase without effects keeps the candidate it received.
 
         """
+        if not plans:
+            return r[p.Infra.SemanticSourcePlan].ok(candidate)
         known = {state.path: state for state in candidate.candidate.inputs}
         updates = dict(candidate.candidate.updates)
         modes = dict(candidate.candidate.modes)
