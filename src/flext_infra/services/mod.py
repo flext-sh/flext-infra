@@ -142,8 +142,8 @@ class FlextInfraModHandlers:
                     "method_transfers": (selected.method_transfers),
                 }),
             )
-            if planned.failure:
-                return outcome.from_failure(planned)
+            if planned.failure or not planned.value:
+                return planned.flat_map(lambda _: outcome.ok(value=True))
             staged = FlextInfraStagedPackage.plan_sources(
                 candidate.workspace,
                 {edit.file_path: edit.updated_source for edit in planned.value},

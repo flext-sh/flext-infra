@@ -109,6 +109,7 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     VERB_SONARCLOUD_SYNC: ClassVar[str] = "sonarcloud-sync"
     VERB_SONARCLOUD_ISSUES: ClassVar[str] = "sonarcloud-issues"
     VERB_SETUP: ClassVar[str] = "setup"
+    VERB_GEN: ClassVar[str] = "gen"
     VERB_CHECK: ClassVar[str] = "check"
     VERB_CHECK_FULL: ClassVar[str] = "check-full"
     VERB_TEST: ClassVar[str] = "tests"
@@ -163,7 +164,7 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     PROC_STAT_GROUP_INDEX: ClassVar[int] = 2
     PROC_ROOT: ClassVar[str] = "/proc"
     GATE_ADMISSION_TICKET_ENV: ClassVar[str] = "FLEXT_GATE_ADMISSION_TICKET"
-    GATE_ADMISSION_GENERATION: ClassVar[str] = "gen"
+    GATE_ADMISSION_GENERATION: ClassVar[str] = VERB_GEN
     GATE_ADMISSION_MODIFICATION: ClassVar[str] = "mod"
     GATE_ADMISSION_MODIFICATION_FULL: ClassVar[str] = "mod-full"
     GATE_ADMISSION_CHECK_CONVERGING: ClassVar[str] = "check-converge"

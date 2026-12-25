@@ -10,9 +10,7 @@ import ast
 from typing import TYPE_CHECKING
 
 from tests import FlextInfraTestRunner, c, infra, m, p, t, tm, u
-from tests.unit.codemod.class_nesting_owner_support import (
-    TestsFlextInfraClassNestingSupport,
-)
+from tests.unit.codemod import TestsFlextInfraClassNestingSupport
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

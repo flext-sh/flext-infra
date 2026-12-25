@@ -113,6 +113,193 @@ class TestsFlextInfraProtocolNamespaceProjection:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_protocol_marker_beside_a_subscripted_concrete_part_is_refused(
+        native_consumer: p.Tests.NativeConsumer, tmp_path: Path
+    ) -> None:
+        """Refuse a parameterized concrete part composed beside Protocol."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        family = u.Infra.facade_family_declared_by(c.Infra.PROTOCOLS_PY)
+        facade = package / c.Infra.PROTOCOLS_PY
+        files = {
+            package / c.Infra.INIT_PY: "",
+            package / family.directory / "first.py": (
+                "from typing import Protocol\n"
+                "class FirstPart[T]:\n"
+                "    class Payload(Protocol):\n"
+                "        value: str\n"
+                "__all__ = ['FirstPart']\n"
+            ),
+            facade: (
+                "from typing import Protocol\n"
+                f"from {package.name}.{family.directory}.first import FirstPart\n"
+                "class Facade:\n"
+                "    class Namespace[ItemT](FirstPart[ItemT], Protocol[ItemT]):\n"
+                "        pass\n"
+                "p = Facade\n"
+                "__all__ = ['Facade', 'p']\n"
+            ),
+        }
+        for path, source in files.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tm.ok(
+                u.Cli.atomic_write_text_file(
+                    path, source, durability=c.Cli.WriteDurability.SCRATCH
+                )
+            )
+            u.Tests.git_bootstrap(root, ("add", "--", str(path.relative_to(root))))
+        service = u.Tests.create_lazy_init_service(root)
+        service.module = f"{package.name}.{family.directory}"
+        tm.ok(u.Tests.materialize_lazy_init(service))
+        native_consumer(
+            f"sys.path.insert(0, {str(package.parent)!r})\n"
+            "import pytest\n"
+            "with pytest.raises(TypeError, match="
+            "'Protocols can only inherit from other protocols'):\n"
+            f"    from {package.name}.protocols import p\n",
+            cwd=root,
+        )
+        error = tm.fail(
+            tm.not_none(u.Infra.render_utility_facade(package, family="p")),
+            has="declares Protocol beside non-protocol parts",
+        )
+        tm.that(error, has="FirstPart")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("generated", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("child", "declared"),
+        [
+            ("class SecondPart(FirstPart[str], Protocol):", "FirstPart[int]"),
+            ("class SecondPart[T](FirstPart[T], Protocol):", "FirstPart[ItemT]"),
+            # ``IntPart`` is a module alias of ``FirstPart[int]``.
+            ("class SecondPart(FirstPart[str], Protocol):", "IntPart"),
+        ],
+        ids=["specialized", "generic", "alias"],
+    )
+    def test_parameterized_base_covered_by_a_provider_is_refused(
+        native_consumer: p.Tests.NativeConsumer,
+        tmp_path: Path,
+        child: str,
+        declared: str,
+        *,
+        generated: bool,
+    ) -> None:
+        """Never drop the type arguments of a base a provider also inherits."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        directory = u.Infra.facade_family_declared_by(c.Infra.PROTOCOLS_PY).directory
+        facade = package / c.Infra.PROTOCOLS_PY
+        imports = "from typing import Protocol\n"
+        member = "(Protocol):\n        value: str\n"
+        sources = {
+            package / c.Infra.INIT_PY: "",
+            package / directory / "first.py": (
+                imports + f"class FirstPart[T](Protocol):\n    class Payload{member}"
+                "__all__ = ['FirstPart']\n"
+            ),
+            package / directory / "second.py": (
+                imports
+                + f"from {package.name}.{directory}.first import FirstPart\n"
+                + f"{child}\n    class Reply{member}"
+                + "__all__ = ['SecondPart']\n"
+            ),
+            facade: (
+                (f"{c.Infra.AUTOGEN_HEADER}\n" if generated else "")
+                + f"from {package.name}.{directory}.first import FirstPart\n"
+                + ("IntPart = FirstPart[int]\n" if declared == "IntPart" else "")
+                + f"class Facade[ItemT]({declared}):\n    pass\n"
+                + "p = Facade\n__all__ = ['Facade', 'p']\n"
+            ),
+        }
+        for path, source in sources.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tm.ok(
+                u.Cli.atomic_write_text_file(
+                    path, source, durability=c.Cli.WriteDurability.SCRATCH
+                )
+            )
+            u.Tests.git_bootstrap(root, ("add", "--", str(path.relative_to(root))))
+        service = u.Tests.create_lazy_init_service(root)
+        service.module = f"{package.name}.{directory}"
+        tm.ok(u.Tests.materialize_lazy_init(service))
+        native_consumer(
+            f"sys.path.insert(0, {str(package.parent)!r})\n"
+            f"from {package.name}.{facade.stem} import Facade\n"
+            "assert Facade.__orig_bases__\n",
+            cwd=root,
+        )
+        error = tm.fail(
+            tm.not_none(u.Infra.render_utility_facade(package, family="p")),
+            has=f"{facade}: {declared} is inherited by SecondPart",
+        )
+        tm.that(error, has="declare SecondPart before it")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_parameterized_base_declared_after_its_heir_is_kept(
+        native_consumer: p.Tests.NativeConsumer, tmp_path: Path
+    ) -> None:
+        """Keep a covered base with its arguments behind the part inheriting it."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        directory = u.Infra.facade_family_declared_by(c.Infra.PROTOCOLS_PY).directory
+        facade = package / c.Infra.PROTOCOLS_PY
+        imports = "from typing import Protocol\n"
+        sources = {
+            package / c.Infra.INIT_PY: "",
+            package / directory / "first.py": (
+                imports + "class FirstPart[T](Protocol):\n    first: str\n"
+                "__all__ = ['FirstPart']\n"
+            ),
+            package / directory / "second.py": (
+                imports
+                + f"from {package.name}.{directory}.first import FirstPart\n"
+                + "class SecondPart(FirstPart[str], Protocol):\n    second: str\n"
+                "__all__ = ['SecondPart']\n"
+            ),
+            facade: (
+                f"from {package.name}.{directory}.first import FirstPart\n"
+                f"from {package.name}.{directory}.second import SecondPart\n"
+                "class Facade(SecondPart, FirstPart[int]):\n    pass\n"
+                "p = Facade\n__all__ = ['Facade', 'p']\n"
+            ),
+        }
+        for path, source in sources.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tm.ok(
+                u.Cli.atomic_write_text_file(
+                    path, source, durability=c.Cli.WriteDurability.SCRATCH
+                )
+            )
+            u.Tests.git_bootstrap(root, ("add", "--", str(path.relative_to(root))))
+        service = u.Tests.create_lazy_init_service(root)
+        service.module = f"{package.name}.{directory}"
+        tm.ok(u.Tests.materialize_lazy_init(service))
+        consumer = (
+            f"sys.path.insert(0, {str(package.parent)!r})\n"
+            "from typing import get_args\n"
+            f"from {package.name}.{facade.stem} import Facade\n"
+            "assert [\n"
+            "    (base.__name__, get_args(base)) for base in Facade.__orig_bases__\n"
+            "] == [('SecondPart', ()), ('FirstPart', (int,))]\n"
+        )
+        native_consumer(consumer, cwd=root)
+        rendered = tm.ok(
+            tm.not_none(u.Infra.render_utility_facade(package, family="p"))
+        )
+        tm.that(rendered, has="FirstPart[int]")
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                facade, rendered, durability=c.Cli.WriteDurability.SCRATCH
+            )
+        )
+        tm.ok(
+            tm.not_none(u.Infra.render_utility_facade(package, family="p")), eq=rendered
+        )
+        tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
+        native_consumer(consumer, cwd=root)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize("family", ["p", "m"])
     @FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
     def test_class_aliases_project_native_owners_for_typed_consumers(
@@ -300,7 +487,11 @@ class TestsFlextInfraProtocolNamespaceProjection:
         projected = tm.not_none(u.Infra.render_utility_facade(package, family=family))
         if conflict == "renamed":
             # Unrelated parts both declaring an unbound member collide (7099d8c516).
-            tm.fail(projected, has="declares 'Payload' in unrelated parts")
+            tm.fail(
+                projected,
+                match=r"/\w+\.py:\d+ Facade composition declares 'Payload' in "
+                r"unrelated parts \['\w+', '\w+'\]",
+            )
         else:
             # A member the namespace binds itself shadows the parts and survives.
             declared = (
@@ -450,3 +641,101 @@ class TestsFlextInfraProtocolNamespaceProjection:
             tm.not_none(u.Infra.render_utility_facade(package, family="m"))
         )
         tm.that(rendered, has="Member = RootPart.Member")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("generated", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("family", ["p", "m"])
+    def test_subscripted_namespace_bases_survive_projection(
+        native_consumer: p.Tests.NativeConsumer,
+        tmp_path: Path,
+        family: Literal["p", "m"],
+        *,
+        generated: bool,
+    ) -> None:
+        """Keep every parameterized base of a valid namespace, stable twice."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        module = c.Infra.PROTOCOLS_PY if family == "p" else c.Infra.MODELS_PY
+        directory = u.Infra.facade_family_declared_by(module).directory
+        facade = package / module
+        protocol = family == "p"
+        imports = "from typing import Protocol\n" if protocol else ""
+        first = "class FirstPart(Protocol):" if protocol else "class FirstPart[T]:"
+        second = "class SecondPart(Protocol):" if protocol else "class SecondPart:"
+        declared = (
+            "FirstPart, SecondPart, Protocol[ItemT]"
+            if protocol
+            else "FirstPart[ItemT], SecondPart"
+        )
+        member = "(Protocol):\n        value: str" if protocol else ":\n        pass"
+        sources = {
+            package / c.Infra.INIT_PY: "",
+            package / directory / "first.py": (
+                imports
+                + f"{first}\n    class Payload{member}\n__all__ = ['FirstPart']\n"
+            ),
+            package / directory / "second.py": (
+                imports
+                + f"{second}\n    class Reply{member}\n__all__ = ['SecondPart']\n"
+            ),
+            facade: (
+                (f"{c.Infra.AUTOGEN_HEADER}\n" if generated else "")
+                + imports
+                + f"from {package.name}.{directory}.first import FirstPart\n"
+                + f"from {package.name}.{directory}.second import SecondPart\n"
+                # A Protocol facade composes on its owner, a model one nested.
+                + (
+                    f"class Facade[ItemT]({declared}):\n    pass\n"
+                    if protocol
+                    else f"class Facade:\n    class Namespace[ItemT]({declared}):\n"
+                    "        pass\n"
+                )
+                + f"{family} = Facade\n__all__ = ['Facade', '{family}']\n"
+            ),
+        }
+        for path, source in sources.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tm.ok(
+                u.Cli.atomic_write_text_file(
+                    path, source, durability=c.Cli.WriteDurability.SCRATCH
+                )
+            )
+            u.Tests.git_bootstrap(root, ("add", "--", str(path.relative_to(root))))
+        service = u.Tests.create_lazy_init_service(root)
+        service.module = f"{package.name}.{directory}"
+        tm.ok(u.Tests.materialize_lazy_init(service))
+        consumer = (
+            f"sys.path.insert(0, {str(package.parent)!r})\n"
+            "from typing import get_args\n"
+            f"from {package.name}.{facade.stem} import Facade\n"
+            f"namespace = Facade{'' if protocol else '.Namespace'}\n"
+            "bases = [\n"
+            "    (base.__name__, ''.join(arg.__name__ for arg in get_args(base)))\n"
+            "    for base in namespace.__orig_bases__\n"
+            "]\n"
+            "mro = [base.__name__ for base in namespace.__mro__]\n"
+            # Each declared base with its type arguments, by name.
+            f"declared = [('FirstPart', {'' if protocol else 'ItemT'!r}),"
+            " ('SecondPart', '')]\n"
+            f"declared += [('Protocol', 'ItemT')] * {protocol}\n"
+            "for name, arguments in declared:\n"
+            "    assert (name, arguments) in bases, (name, arguments, bases)\n"
+            "    assert name in mro, (name, mro)\n"
+        )
+        # The authored class is valid Python before any projection.
+        native_consumer(consumer, cwd=root)
+        rendered = tm.ok(
+            tm.not_none(u.Infra.render_utility_facade(package, family=family))
+        )
+        tm.that(rendered, has="Protocol[ItemT]" if protocol else "FirstPart[ItemT]")
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                facade, rendered, durability=c.Cli.WriteDurability.SCRATCH
+            )
+        )
+        tm.ok(
+            tm.not_none(u.Infra.render_utility_facade(package, family=family)),
+            eq=rendered,
+        )
+        tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
+        native_consumer(consumer, cwd=root)

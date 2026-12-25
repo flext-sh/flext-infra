@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, u
+from tests import FlextInfraTestRunner, c, u
 from tests.unit.codegen import TestsFlextInfraConformSupport
 
 
@@ -33,16 +32,3 @@ def _plain_template(
 def plain_checkout(tmp_path: Path, _plain_template: Path) -> Path:
     """Return an independent checkout declaring only the standard verbs."""
     return TestsFlextInfraConformSupport.activation_checkout(tmp_path, _plain_template)
-
-
-@FlextInfraTestRunner.nodes.fixture
-def isolated_gate_admission(
-    tmp_path: Path, monkeypatch: FlextInfraTestRunner.nodes.MonkeyPatch
-) -> None:
-    """Point the per-host admission queue at the test's own state root.
-
-    Generation routes queue through ``$XDG_STATE_HOME/flext/gate-admission``.
-    A test that runs a real generation route requests this fixture so it never
-    waits on other sessions' holders of the host queue.
-    """
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "gate-state"))
