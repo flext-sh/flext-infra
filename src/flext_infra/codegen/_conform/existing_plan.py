@@ -1258,10 +1258,34 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         )
 
     @staticmethod
+    def _entry_applies(
+        entry: p.Infra.TemplateEntrySpec,
+        target: p.Infra.RepositoryConformTarget,
+        codegen: p.Infra.CodegenConfigSpec,
+    ) -> bool:
+        """Whether one entry serves this profile and its declared capabilities.
+
+        Returns:
+            True when the profile consumes the entry and the repository declares
+            every capability the entry requires.
+
+        """
+        return (
+            target.make_profile in entry.profiles
+            and (not entry.requires_release_protocol or target.publishes_release)
+            and (
+                not entry.requires_ci_maintenance
+                or target.repository.distribution in codegen.ci_infra_maintenance
+            )
+        )
+
+    @classmethod
     def _scaffold_entry_available(
+        cls,
         entry: p.Infra.TemplateEntrySpec,
         target: p.Infra.RepositoryConformTarget,
         workspace: p.Infra.WorkspaceSpec,
+        codegen: p.Infra.CodegenConfigSpec,
     ) -> bool:
         """Whether the scaffold of this target can render one template entry.
 
@@ -1272,9 +1296,8 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         """
         return (
             entry.source is not None
-            and target.make_profile in entry.profiles
+            and cls._entry_applies(entry, target, codegen)
             and u.Infra.codegen_bootstrap_provider_available(entry, workspace)
-            and (not entry.requires_release_protocol or target.publishes_release)
             and (not entry.requires_package or target.repository.package)
         )
 
@@ -1321,7 +1344,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             self._scaffold_entry_destination(entry, target, project, codegen)
             for entry in codegen.templates.entries
             if entry.destination in required
-            and self._scaffold_entry_available(entry, target, workspace)
+            and self._scaffold_entry_available(entry, target, workspace, codegen)
         )
 
     def _control_bootstrap_outcome(
@@ -1619,7 +1642,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         codegen = render_inputs.codegen
         root = target.root
         u.Cli.info(f"  stage=templates repository={target.repository.name}")
-        profile = target.make_profile
         planned: list[p.Infra.CodegenFilePlan] = []
         # The pyproject plans first: renders that derive from its requirements
         # (the Renovate cooldown exemption) read the planned bytes.
@@ -1639,10 +1661,9 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             (entry, path), present = resolved.value
             if not present or entry is None or path is None:
                 continue
-            if (
-                profile not in entry.profiles
-                or (entry.requires_release_protocol and not target.publishes_release)
-                or not u.Infra.codegen_bootstrap_provider_available(entry, workspace)
+            if not (
+                self._entry_applies(entry, target, codegen)
+                and u.Infra.codegen_bootstrap_provider_available(entry, workspace)
             ):
                 if managed.policy != c.Infra.MANAGED_FILE_POLICY_FULL:
                     continue
@@ -1788,12 +1809,10 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 f"artifact retirement requires full template ownership: {path}",
             )
         target = render_inputs.target
-        if (
-            target.make_profile in entry.profiles
-            and (not entry.requires_release_protocol or target.publishes_release)
-            and u.Infra.codegen_bootstrap_provider_available(
-                entry, render_inputs.workspace
-            )
+        if FlextInfraCodegenConformExistingPlan._entry_applies(
+            entry, target, render_inputs.codegen
+        ) and u.Infra.codegen_bootstrap_provider_available(
+            entry, render_inputs.workspace
         ):
             return result_type.fail(
                 f"applicable catalog artifact cannot be retired: {path}",
@@ -2142,8 +2161,9 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             return False
         return any(
             entry.destination == relative.as_posix()
-            and target.make_profile in entry.profiles
-            and (not entry.requires_release_protocol or target.publishes_release)
+            and FlextInfraCodegenConformExistingPlan._entry_applies(
+                entry, target, codegen
+            )
             for entry in codegen.templates.entries
         )
 
