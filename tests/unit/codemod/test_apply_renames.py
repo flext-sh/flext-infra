@@ -133,7 +133,7 @@ class TestsFlextInfraApplyRenames:
     def test_an_imported_name_moves_by_the_class_that_it_reaches(
         mod_workspace: Path,
     ) -> None:
-        """A re-export moves; a namesake and another public name stay."""
+        """A re-export moves with its comments; a namesake and another name stay."""
         _consumer, request = TestsFlextInfraApplyRenames._imported_model_campaign(
             mod_workspace, "imported_model_reference.py"
         )
@@ -159,8 +159,20 @@ class TestsFlextInfraApplyRenames:
             "print(Exported.Infra.__name__, Other.KIND)\n",
             encoding=c.DEFAULT_ENCODING,
         )
+        noted = mod_workspace / "noted_consumer.py"
+        noted.write_text(
+            '"""Read models.FlextInfraModels."""\n'
+            "from provider.models import FlextInfraModels  # models.FlextInfraModels\n"
+            "# models.FlextInfraModels\n"
+            "print(FlextInfraModels.Infra.__name__)  # models.FlextInfraModels\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
 
-        tm.ok(FlextInfraApplyRenames.run(request))
+        tm.ok(
+            FlextInfraApplyRenames.run(
+                request.model_copy(update={"python_documentation": True})
+            )
+        )
 
         rewritten = mixed.read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(rewritten, contains="assert m is Renamed\n")
@@ -171,7 +183,13 @@ class TestsFlextInfraApplyRenames:
             contains="from provider.other import FlextInfraModels as Other\n",
         )
         tm.that(rewritten, lacks="Exported")
-        tm.ok(u.Cli.run((sys.executable, str(mixed))))
+        documented = noted.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(documented, contains='"""Read m."""\n')
+        tm.that(documented, contains="from provider import m")
+        tm.that(documented, contains="print(m.Infra.__name__)  # m\n")
+        tm.that(documented, lacks="FlextInfraModels")
+        for path in (mixed, noted):
+            tm.ok(u.Cli.run((sys.executable, str(path))))
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
