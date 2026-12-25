@@ -6,29 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import override
 
-import libcst as cst
-from libcst.codemod import CodemodContext
-from libcst.codemod.visitors import AddImportsVisitor, ImportItem
-from libcst.metadata import (
-    Assignment,
-    CodePosition,
-    CodeRange,
-    ImportAssignment,
-    MetadataWrapper,
-    ParentNodeProvider,
-    PositionProvider,
-    ScopeProvider,
-)
-
-from flext_infra import FlextInfraSyntaxTree, c, p, t
-from flext_infra._utilities import FlextInfraUtilitiesQualifiedNames
+from flext_infra import c, m, p, t
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
     FlextInfraUtilitiesRopeStructure,
 )
@@ -43,14 +28,33 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
 ):
     """Rewrite imports and usages of classes moved below a module owner."""
 
-    class _NestingTransformer(cst.CSTTransformer):
-        """Rewrite one module's imports and references to the nested owners."""
+    class _NestingReferences:
+        """Plan one module's import and reference rewrites to the nested owners.
 
-        METADATA_DEPENDENCIES = (
-            ParentNodeProvider,
-            ScopeProvider,
-            PositionProvider,
-        )
+        Rope owns every fact: the source binding index supplies reference
+        roles, structural scopes and import layouts, the occurrence finder
+        supplies primary ranges, and rope scopes resolve each binding.
+        """
+
+        _ANNOTATION_ROLES = frozenset({
+            "parameter-annotation",
+            "return-annotation",
+            "variable-annotation",
+            "type-alias-value",
+        })
+        _FUNCTION_HEADER_ROLES = frozenset({"type-parameter-expression"})
+        _CLASS_HEADER_ROLES = frozenset({
+            "class-base",
+            "class-keyword",
+            "type-parameter-expression",
+        })
+        _FUNCTION_ROLES = frozenset({
+            "lambda-body",
+            "comprehension-first-iter",
+            "comprehension-inner",
+            "comprehension-store",
+        })
+        _SKIPPED_ROLES = frozenset({"formal-token", "lambda-formal", "type-alias-name"})
 
         def __init__(
             self,
@@ -64,7 +68,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             inventory: tuple[str, Mapping[Path, str]],
             resolvers: tuple[
                 Callable[..., str],
-                Callable[[t.Infra.SyntaxTree.BaseStatement], str | None],
+                Callable[[p.Infra.LogicalStatement], str],
                 Callable[..., tuple[str, str]],
             ],
         ) -> None:
@@ -84,10 +88,14 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             if source != self.original.source_code:
                 msg = "nesting reference proof requires the immutable original source"
                 raise ValueError(msg)
-            self.line_offsets = [0]
-            for line in source.splitlines(keepends=True):
-                self.line_offsets.append(self.line_offsets[-1] + len(line))
-            self.quoted: MutableMapping[tuple[int, int], p.Infra.SourceRewrite] = {}
+            self.index = self.original.get_source_binding_index()
+            self.top_level = tuple(
+                statement
+                for statement in FlextInfraUtilitiesRopeStructure.logical_statements(
+                    source
+                )
+                if statement.indent == 0
+            )
             self.elected_source = source
             self.identities: list[
                 tuple[p.Infra.RopePyName, p.Infra.RopeSemanticModule, str]
@@ -270,89 +278,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         ) -> str | None:
             return self._replacement(scope, expression, len(self.original.source_code))
 
-        def _span(self, node: t.Infra.SyntaxTree.CSTNode) -> CodeRange:
-            """Read the total position metadata through an explicit default.
-
-            The sentinel default in libcst's ``get_metadata`` binds the return
-            to the sentinel class for solvers that ignore the provider's
-            element type; the explicit default restores the typed range and
-            the guard keeps a missing resolution loud instead of silent.
-
-            Returns:
-                The resolved original source range.
-
-            Raises:
-                ValueError: The declared position dependency did not resolve.
-
-            """
-            span = self.get_metadata(
-                PositionProvider,
-                node,
-                CodeRange(CodePosition(-1, -1), CodePosition(-1, -1)),
-            )
-            if span.start.line < 1 or span.end.line < 1:
-                msg = "position metadata is declared and must resolve"
-                raise ValueError(msg)
-            return span
-
-        def _quoted_literal(
-            self,
-            original_node: t.Infra.SyntaxTree.BaseExpression,
-            updated_node: t.Infra.SyntaxTree.BaseExpression,
-        ) -> t.Infra.SyntaxTree.BaseExpression:
-            position = self._span(original_node)
-            start = self.line_offsets[position.start.line - 1] + position.start.column
-            end = self.line_offsets[position.end.line - 1] + position.end.column
-            edit = self.quoted.pop((start, end), None)
-            return cst.parse_expression(edit.text) if edit is not None else updated_node
-
-        @override
-        def leave_SimpleString(
-            self,
-            original_node: t.Infra.SyntaxTree.SimpleString,
-            updated_node: t.Infra.SyntaxTree.SimpleString,
-        ) -> t.Infra.SyntaxTree.BaseExpression:
-            return self._quoted_literal(original_node, updated_node)
-
-        @override
-        def leave_ConcatenatedString(
-            self,
-            original_node: t.Infra.SyntaxTree.ConcatenatedString,
-            updated_node: t.Infra.SyntaxTree.ConcatenatedString,
-        ) -> t.Infra.SyntaxTree.BaseExpression:
-            return self._quoted_literal(original_node, updated_node)
-
-        @staticmethod
-        def _alias_name(asname: t.Infra.SyntaxTree.AsName) -> str:
-            """Return the bound alias identifier, rejecting impossible shapes.
-
-            libcst types ``AsName.name`` as ``Name | Tuple | List``, but import
-            aliases parsed from valid Python can only carry a ``Name``
-            (``import x as (a, b)`` is a SyntaxError); Tuple/List belong to
-            ``WithItem``/``ExceptHandler`` clauses only.
-
-            Returns:
-                The bound alias identifier, rejecting impossible shapes.
-
-            Raises:
-                TypeError: If unsupported import alias target.
-
-            """
-            if not isinstance(asname.name, FlextInfraSyntaxTree.nodes.Name):
-                msg = f"unsupported import alias target: {type(asname.name).__name__}"
-                raise TypeError(msg)
-            return asname.name.value
-
-        def _import_module(self, node: t.Infra.SyntaxTree.ImportFrom) -> str:
-            return self.imported_module(
-                node,
-                module_name=self.module_name,
-                is_package_init=self.is_package_init,
-            )
-
-        def _import_owner(
-            self, node: t.Infra.SyntaxTree.ImportFrom, name: str
-        ) -> str | None:
+        def _import_owner(self, statement: str, name: str, local: str) -> str | None:
             """Admit an import only through its original native declaration.
 
             Returns:
@@ -360,26 +286,15 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 provenance match.
 
             Raises:
-                ValueError: When the import is a star import, has no
-                    imported-name provenance, or is ambiguous.
+                ValueError: When the import has no imported-name provenance or
+                    is ambiguous.
 
             """
             runtime = FlextInfraUtilitiesRopeRuntimeModules
             imported = runtime.build_string_module(
                 self.project,
-                cst.Module([]).code_for_node(node),
+                statement,
                 resource=self.resource,
-            )
-            match node.names:
-                case cst.ImportStar():
-                    msg = "star import binding requires its native reference occurrence"
-                    raise ValueError(msg)
-                case _:
-                    pass
-            local = next(
-                self._alias_name(alias.asname) if alias.asname else name
-                for alias in node.names
-                if FlextInfraUtilitiesQualifiedNames.dotted_name(alias.name) == name
             )
             actual = imported.get_scope().get_names().get(local)
             matches = [
@@ -416,33 +331,41 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             self._destination(module, prefix, self.original.get_scope())
             return owner
 
-        @override
-        def visit_ImportFrom(self, node: t.Infra.SyntaxTree.ImportFrom) -> None:
-
-            if (
-                isinstance(node.module, FlextInfraSyntaxTree.nodes.Name)
-                and node.module.value == "__future__"
-                and not isinstance(node.names, FlextInfraSyntaxTree.nodes.ImportStar)
-                and any(
-                    isinstance(alias.name, FlextInfraSyntaxTree.nodes.Name)
-                    and alias.name.value == "annotations"
-                    for alias in node.names
+        def _survey_imports(self) -> None:
+            """Record future annotations, wildcard names and retired imports."""
+            source = self.original.source_code
+            for layout in self.index.import_layouts():
+                if layout.module_region is None:
+                    continue
+                if layout.module_name == "__future__" and any(
+                    name == "annotations" for name, _alias, _region in layout.aliases
+                ):
+                    self.future_annotations = True
+                bindings = self.bindings_by_module.get(
+                    self.imported_module(
+                        layout.module_name,
+                        layout.level,
+                        module_name=self.module_name,
+                        is_package_init=self.is_package_init,
+                    ),
+                    {},
                 )
-            ):
-                self.future_annotations = True
-            bindings = self.bindings_by_module.get(self._import_module(node), {})
-            if not bindings:
-                return
-            if isinstance(node.names, FlextInfraSyntaxTree.nodes.ImportStar):
-                self.wildcard_names.update(bindings)
+                if any(name == "*" for name, _alias, _region in layout.aliases):
+                    self.wildcard_names.update(bindings)
+                    continue
+                statement = source[layout.region[0] : layout.region[1]]
+                for name, alias, _region in layout.aliases:
+                    local = alias or name
+                    if self._import_owner(statement, name, local) is not None:
+                        self.retired_imports.add(local)
 
         def _resolves_bare_after_nesting(
-            self, node: t.Infra.SyntaxTree.CSTNode
+            self, context: p.Infra.RopeSourceBindingContext, offset: int
         ) -> bool:
             """Report whether a moved class stays reachable by its bare name here.
 
             References are rewritten before the structural move, so the current
-            tree cannot answer this; the plan can. A nested class suite looks
+            source cannot answer this; the plan can. A nested class suite looks
             names up in the module globals, and the owner name is not bound
             until that class statement finishes, so the planner leaves both
             ends of an immediate suite reference at module level. A method body
@@ -450,343 +373,304 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             the one that resolves when the method later runs. A class header
             belongs to the suite around the class, so only a class body decides
             the name; a nested model's decorator in the owner body keeps the
-            bare name of a member that moved above it. An annotation
-            inside a class that is itself being nested does not resolve as a
-            bare name: the undefined-name gate rejects it, including the
-            class's own annotations. An annotation directly on the owner still
-            sees those siblings. Walking outward, a function body therefore
-            means qualify, an annotation inside a moved class means qualify,
-            and any other reference that lands in the owner body keeps the
-            bare name. Lazy alias values see their immediate class namespace;
-            aliases inside a moved child qualify references to the outer owner.
+            bare name of a member that moved above it. An annotation inside a
+            class that is itself being nested does not resolve as a bare name:
+            the undefined-name gate rejects it, including the class's own
+            annotations. An annotation directly on the owner still sees those
+            siblings. Walking the rope structural scopes outward, a function
+            body therefore means qualify, an annotation inside a moved class
+            means qualify, and any other reference that lands in the owner body
+            keeps the bare name.
 
             Returns:
                 The resulting ``bool``.
 
             """
-            child: t.Infra.SyntaxTree.CSTNode = node
-            in_annotation = False
-            current: t.Infra.SyntaxTree.CSTNode | None = self.get_metadata(
-                ParentNodeProvider,
-                node,
-                None,
-            )
-            nodes = FlextInfraSyntaxTree.nodes
+            role = context.role
+            if role in self._FUNCTION_ROLES:
+                return False
+            in_annotation = role in self._ANNOTATION_ROLES
+            current: p.Infra.RopeScope | None = context.structural_scope
+            header = True
             while current is not None:
-                if isinstance(current, nodes.Annotation | nodes.TypeAlias):
-                    in_annotation = True
-                else:
-                    verdict = self._enclosing_scope_verdict(
-                        current, child, in_annotation=in_annotation
+                kind = current.get_kind()
+                if kind == c.Infra.RopeScopeKind.MODULE:
+                    return self._module_keeps_bare_name(offset)
+                if kind == c.Infra.RopeScopeKind.CLASS:
+                    if not (header and role in self._CLASS_HEADER_ROLES):
+                        return self._class_body_keeps_bare_name(
+                            current, in_annotation=in_annotation
+                        )
+                elif kind == c.Infra.RopeScopeKind.FUNCTION:
+                    # Decorators and defaults already belong to the enclosing
+                    # scope; only the header annotations and type parameters
+                    # of this function reach it without being its body.
+                    header_annotation = (
+                        role in {"parameter-annotation", "return-annotation"}
+                        and not self.future_annotations
                     )
-                    if verdict is not None:
-                        return verdict
-                child = current
-                current = self.get_metadata(ParentNodeProvider, current, None)
+                    if not (
+                        header
+                        and (header_annotation or role in self._FUNCTION_HEADER_ROLES)
+                    ):
+                        return False
+                else:
+                    return False
+                header = False
+                current = current.parent
             return False
 
-        def _enclosing_scope_verdict(
-            self,
-            current: t.Infra.SyntaxTree.CSTNode,
-            child: t.Infra.SyntaxTree.CSTNode,
-            *,
-            in_annotation: bool,
-        ) -> bool | None:
-            """Decide the bare-name verdict at one enclosing node of the walk.
+        def _module_keeps_bare_name(self, offset: int) -> bool:
+            """Decide a reference that lands in one module-level statement.
+
+            A moved module binding executes in the owner body, unless its
+            dotted destination is a generic scope of its own: that class hides
+            the owner namespace from the value it encloses.
 
             Returns:
-                The verdict when ``current`` decides the scope of the
-                reference that reached it through ``child``, else ``None`` to
-                keep walking outward.
+                Whether the enclosing top-level member keeps the bare name.
 
             """
-            nodes = FlextInfraSyntaxTree.nodes
-            if isinstance(current, nodes.FunctionDef | nodes.Lambda):
-                # Decorators and defaults run in the enclosing scope; only the
-                # body is a function scope. Annotations are tracked separately
-                # because a nested class does not bind its name for the
-                # undefined-name gate.
-                function_scope = child is current.body or (
-                    in_annotation and self.future_annotations
-                )
-                return False if function_scope else None
-            if isinstance(
-                current,
-                nodes.ListComp | nodes.SetComp | nodes.DictComp | nodes.GeneratorExp,
-            ):
+            enclosing = [
+                statement
+                for statement in self.top_level
+                if statement.start_offset <= offset
+            ]
+            if not enclosing:
                 return False
-            if isinstance(current, nodes.ClassDef) and child is current.body:
-                return self._class_body_keeps_bare_name(
-                    current.name.value, in_annotation=in_annotation
-                )
-            if isinstance(current, nodes.Module):
-                # A moved module binding executes in the owner body, unless its
-                # dotted destination is a generic scope of its own: that class
-                # hides the owner namespace from the value it encloses.
-                if not isinstance(child, nodes.BaseStatement):
+            statement = enclosing[-1]
+            if statement.text.lstrip().startswith("@"):
+                following = [
+                    item
+                    for item in self.top_level
+                    if item.start_offset > statement.start_offset
+                    and not item.text.lstrip().startswith("@")
+                ]
+                if not following:
                     return False
-                destination = self.definitions.get(self.member_name(child) or "")
-                return destination is not None and "." not in destination
-            return None
+                statement = following[0]
+            if statement.category not in {
+                c.Infra.StatementCategory.CLASS_DEF,
+                c.Infra.StatementCategory.FUNC_DEF,
+                c.Infra.StatementCategory.TYPE_ALIAS,
+                c.Infra.StatementCategory.ASSIGN,
+                c.Infra.StatementCategory.ANN_ASSIGN,
+            }:
+                return False
+            destination = self.definitions.get(self.member_name(statement))
+            return destination is not None and "." not in destination
 
         def _class_body_keeps_bare_name(
-            self, name: str, *, in_annotation: bool
+            self, scope: p.Infra.RopeScope, *, in_annotation: bool
         ) -> bool:
-            """Decide a reference that lands in the body of class ``name``.
+            """Decide a reference that lands in the body of one class scope.
 
             Returns:
                 ``True`` when the class is the owner or a moved member and the
                 reference is not an annotation inside a class being nested.
 
             """
+            name = scope.pyobject.get_name()
             if in_annotation and name in self.definitions:
                 return False
             return name in self.definitions or name in set(self.definitions.values())
 
-        def _single_binding(
-            self,
-            original_node: t.Infra.SyntaxTree.CSTNode,
-        ) -> str | None:
-            """Authorize one reference in the immutable original native scope.
-
-            Returns:
-                The binding root identifier, or ``None`` when the reference
-                resolves to a type parameter or a non-binding shape.
-
-            """
-            if not isinstance(original_node, FlextInfraSyntaxTree.nodes.BaseExpression):
-                return None
-            root = original_node
-            while isinstance(root, FlextInfraSyntaxTree.nodes.Attribute):
-                root = root.value
-            if self._type_parameter_root(root):
-                return None
-            current = self.get_metadata(ParentNodeProvider, original_node, None)
-            while isinstance(
-                current,
-                FlextInfraSyntaxTree.nodes.Attribute
-                | FlextInfraSyntaxTree.nodes.ImportAlias
-                | FlextInfraSyntaxTree.nodes.AsName,
-            ):
-                current = self.get_metadata(ParentNodeProvider, current, None)
-            if isinstance(current, FlextInfraSyntaxTree.IMPORT_TYPES):
-                return None
-            expression = FlextInfraUtilitiesQualifiedNames.dotted_name(original_node)
-            if expression is None:
-                return None
-            position = self._span(original_node).start
-            runtime = FlextInfraUtilitiesRopeRuntimeModules
-            offset = self.line_offsets[position.line - 1] + position.column
-            scope = runtime.scope_at(
-                self.original,
-                offset,
-            )
-            actual = runtime.expression_name(scope, expression)
-            self._validate_wildcard_binding(original_node, root, expression, actual)
-            return self._replacement(scope, expression, offset)
-
         def _validate_wildcard_binding(
             self,
-            original_node: t.Infra.SyntaxTree.CSTNode,
-            root: t.Infra.SyntaxTree.BaseExpression,
+            context: p.Infra.RopeSourceBindingContext,
             expression: str,
             actual: p.Infra.RopePyName | None,
         ) -> None:
-            if actual is None and expression in self.wildcard_names:
-                lexical = self.get_metadata(ScopeProvider, original_node, None)
-                if lexical is None or not lexical[expression]:
+            if actual is not None or expression not in self.wildcard_names:
+                return
+            match context.environment.lookup(expression):
+                case None:
                     msg = f"unresolved native wildcard nesting reference: {expression}"
                     raise ValueError(msg)
-            if actual is None and isinstance(root, FlextInfraSyntaxTree.nodes.Name):
-                lexical = self.get_metadata(ScopeProvider, root, None)
-                if (
-                    lexical is not None
-                    and any(
-                        isinstance(binding, ImportAssignment)
-                        for binding in lexical[root.value]
-                    )
-                    and expression in self.wildcard_names
-                ):
+                case p.Infra.RopeImportedName():
                     msg = f"unresolved native nesting import reference: {expression}"
                     raise ValueError(msg)
+                case _:
+                    pass
 
-        def _type_parameter_root(self, root: t.Infra.SyntaxTree.CSTNode) -> bool:
-            if not isinstance(root, FlextInfraSyntaxTree.nodes.Name):
-                return False
-            scope = self.get_metadata(ScopeProvider, root, None)
-            # Native assignments distinguish type parameters from module aliases.
-            return scope is not None and any(
-                isinstance(binding, Assignment)
-                and isinstance(
-                    binding.node,
-                    FlextInfraSyntaxTree.nodes.TypeVar
-                    | FlextInfraSyntaxTree.nodes.TypeVarTuple
-                    | FlextInfraSyntaxTree.nodes.ParamSpec,
-                )
-                for binding in scope[root.value]
-            )
-
-        @override
-        def leave_Name(
-            self,
-            original_node: t.Infra.SyntaxTree.Name,
-            updated_node: t.Infra.SyntaxTree.Name,
-        ) -> t.Infra.SyntaxTree.BaseExpression:
-
-            parent = self.get_metadata(ParentNodeProvider, original_node)
-            if FlextInfraUtilitiesQualifiedNames.rebinds_name_in_place(
-                parent,
-                original_node,
-            ):
-                return updated_node
-            if (
-                isinstance(
-                    parent,
-                    FlextInfraSyntaxTree.nodes.ClassDef
-                    | FlextInfraSyntaxTree.nodes.FunctionDef
-                    | FlextInfraSyntaxTree.nodes.TypeAlias
-                    | FlextInfraSyntaxTree.nodes.TypeVar
-                    | FlextInfraSyntaxTree.nodes.TypeVarTuple
-                    | FlextInfraSyntaxTree.nodes.ParamSpec,
-                )
-                and parent.name is original_node
-            ) or (
-                isinstance(
-                    parent,
-                    FlextInfraSyntaxTree.nodes.AssignTarget
-                    | FlextInfraSyntaxTree.nodes.AnnAssign,
-                )
-                and parent.target is original_node
-            ):
-                return updated_node
-            if original_node.value in self.definitions and (
-                self._resolves_bare_after_nesting(original_node)
-            ):
-                return updated_node
-            bound = self._single_binding(original_node)
-            return cst.parse_expression(bound) if bound is not None else updated_node
-
-        @override
-        def leave_Attribute(
-            self,
-            original_node: t.Infra.SyntaxTree.Attribute,
-            updated_node: t.Infra.SyntaxTree.Attribute,
-        ) -> t.Infra.SyntaxTree.BaseExpression:
-            bound = self._single_binding(original_node)
-            if bound is None:
-                return updated_node
-            return cst.parse_expression(bound)
-
-        @override
-        def leave_ImportFrom(
-            self,
-            original_node: t.Infra.SyntaxTree.ImportFrom,
-            updated_node: t.Infra.SyntaxTree.ImportFrom,
-        ) -> t.Infra.SyntaxTree.BaseSmallStatement | t.Infra.SyntaxTree.RemovalSentinel:
-
-            if isinstance(updated_node.names, FlextInfraSyntaxTree.nodes.ImportStar):
-                return updated_node
-            aliases: list[t.Infra.SyntaxTree.ImportAlias] = []
-            seen: set[tuple[str, str]] = set()
-            for imported in updated_node.names:
-                name = (
-                    FlextInfraUtilitiesQualifiedNames.dotted_name(imported.name) or ""
-                )
-                owner = self._import_owner(original_node, name)
-                if owner is not None:
-                    self.retired_imports.add(
-                        self._alias_name(imported.asname) if imported.asname else name,
-                    )
-                    continue
-                rewritten = imported
-                identity = (
-                    FlextInfraUtilitiesQualifiedNames.dotted_name(rewritten.name) or "",
-                    self._alias_name(rewritten.asname) if rewritten.asname else "",
-                )
-                if identity not in seen:
-                    seen.add(identity)
-                    aliases.append(rewritten)
-            if not aliases:
-                return cst.RemoveFromParent()
-            return updated_node.with_changes(
-                names=FlextInfraUtilitiesQualifiedNames.normalized_import_aliases(
-                    aliases,
-                    parenthesized=bool(updated_node.lpar),
+        @staticmethod
+        def _type_parameter_root(
+            context: p.Infra.RopeSourceBindingContext, root: str
+        ) -> bool:
+            # Native type-parameter bindings distinguish them from module aliases.
+            return isinstance(
+                context.environment.lookup(root),
+                FlextInfraUtilitiesRopeRuntimeModules.runtime_type(
+                    "rope.base.sourcebindings", "TypeParameterName"
                 ),
             )
 
-        @override
-        def leave_Assign(
-            self,
-            original_node: t.Infra.SyntaxTree.Assign,
-            updated_node: t.Infra.SyntaxTree.Assign,
-        ) -> t.Infra.SyntaxTree.BaseSmallStatement:
+        @classmethod
+        def _binds_in_place(
+            cls,
+            occurrence: p.Infra.RopeOccurrence,
+            context: p.Infra.RopeSourceBindingContext,
+        ) -> bool:
+            """Return whether the occurrence spells a binding, not a reference.
 
-            del original_node
-            return FlextInfraUtilitiesQualifiedNames.filter_exports(
-                updated_node,
-                self.definitions.keys() | self.retired_imports,
+            Definitions, assignment and deletion targets, keyword argument
+            names and formal parameters are written by their own syntax, so a
+            rewrite must leave them exactly as they are.
+
+            Returns:
+                Whether the occurrence keeps its spelling.
+
+            """
+            return (
+                occurrence.is_defined()
+                or occurrence.is_written()
+                or occurrence.is_function_keyword_parameter()
+                or context.role in cls._SKIPPED_ROLES
+                or context.access in {"write", "delete"}
             )
 
-        @override
-        def leave_AnnAssign(
+        def _reference_edit(
             self,
-            original_node: t.Infra.SyntaxTree.AnnAssign,
-            updated_node: t.Infra.SyntaxTree.AnnAssign,
-        ) -> t.Infra.SyntaxTree.BaseSmallStatement:
+            occurrence: p.Infra.RopeOccurrence,
+        ) -> m.Infra.SourceRewrite | None:
+            """Authorize one reference in the immutable original native scope.
 
-            del original_node
-            return FlextInfraUtilitiesQualifiedNames.filter_exports(
-                updated_node,
-                self.definitions.keys() | self.retired_imports,
+            Returns:
+                The rewrite of the reference's dotted primary, or ``None`` when
+                it keeps its spelling.
+
+            """
+            context = self.index.context_at(occurrence.offset)
+            start, end = occurrence.get_primary_range()
+            expression = "".join(self.original.source_code[start:end].split())
+            if (
+                self._binds_in_place(occurrence, context)
+                or not all(part.isidentifier() for part in expression.split("."))
+                or self._type_parameter_root(context, expression.partition(".")[0])
+                or (
+                    expression in self.definitions
+                    and self._resolves_bare_after_nesting(context, start)
+                )
+            ):
+                return None
+            runtime = FlextInfraUtilitiesRopeRuntimeModules
+            scope = runtime.scope_at(self.original, start)
+            actual = runtime.expression_name(scope, expression)
+            self._validate_wildcard_binding(context, expression, actual)
+            bound = self._replacement(scope, expression, start)
+            if bound is None:
+                return None
+            return m.Infra.SourceRewrite(start=start, end=end, text=bound)
+
+        def _reference_edits(self) -> Sequence[m.Infra.SourceRewrite]:
+            """Collect the outermost rewrite of every proven reference.
+
+            Returns:
+                Disjoint reference rewrites in source order.
+
+            """
+            import_regions = tuple(
+                layout.region for layout in self.index.import_layouts()
             )
+            finder = FlextInfraUtilitiesRopeRuntimeRefactors.lexical_occurrence_finder
+            occurrences = sorted(
+                (
+                    occurrence
+                    for name in self.index.accessed_names()
+                    for code in (frozenset(self.index.name_offsets(name)),)
+                    for occurrence in finder(self.project, name).find_occurrences(
+                        pymodule=self.original
+                    )
+                    if occurrence.offset in code
+                    and not any(
+                        first <= occurrence.offset < last
+                        for first, last in import_regions
+                    )
+                ),
+                key=lambda occurrence: occurrence.offset,
+            )
+            edits = [
+                edit
+                for occurrence in occurrences
+                if (edit := self._reference_edit(occurrence)) is not None
+            ]
+            return [
+                edit
+                for edit in edits
+                if not any(
+                    other is not edit
+                    and other.start <= edit.start
+                    and edit.end <= other.end
+                    for other in edits
+                )
+            ]
+
+        def _export_edits(self) -> Sequence[m.Infra.SourceRewrite]:
+            """Drop retired names from literal ``__all__`` sequences.
+
+            Returns:
+                Rewrites removing each retired string and its separator.
+
+            """
+            retired = self.definitions.keys() | self.retired_imports
+            source = self.original.source_code
+            edits: list[m.Infra.SourceRewrite] = []
+            for layout in self.index.assignment_layouts(
+                name="__all__", include_string_tokens=True
+            ):
+                if (
+                    layout.kind not in {"Assign", "AnnAssign"}
+                    or len(layout.targets) != 1
+                    or layout.string_tokens is None
+                ):
+                    continue
+                for value, (start, end) in layout.string_tokens:
+                    if value not in retired:
+                        continue
+                    stop = end
+                    following = source[end:].lstrip(" \t")
+                    if following.startswith(","):
+                        stop = len(source) - len(following) + 1
+                        stop = len(source) - len(source[stop:].lstrip())
+                    edits.append(m.Infra.SourceRewrite(start=start, end=stop, text=""))
+            return edits
+
+        def rewritten(self, quoted: Sequence[p.Infra.SourceRewrite]) -> str:
+            """Return the module source with every proven rewrite applied.
+
+            Returns:
+                The rewritten source, retired imports filtered by rope.
+
+            """
+            self._survey_imports()
+            edits = [*quoted, *self._reference_edits(), *self._export_edits()]
+            updated = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+                self.resource, self.original.source_code, edits
+            ).new_contents
+            if not self.retired_imports:
+                return updated
+            runtime = FlextInfraUtilitiesRopeRuntimeModules
+            imports = runtime.module_imports_for_pymodule(
+                self.project,
+                runtime.build_string_module(
+                    self.project, updated, resource=self.resource
+                ),
+            )
+            imports.filter_names(lambda name: name not in self.retired_imports)
+            return imports.get_changed_source()
 
     @staticmethod
-    def _assignment_targets(
-        statement: t.Infra.SyntaxTree.BaseSmallStatement,
-    ) -> tuple[t.Infra.SyntaxTree.BaseAssignTargetExpression, ...]:
-        """Return the targets one assignment statement binds.
-
-        Returns:
-            The bound targets, or an empty tuple for other statements.
-
-        """
-        targets: Sequence[t.Infra.SyntaxTree.BaseAssignTargetExpression] = ()
-        if isinstance(statement, FlextInfraSyntaxTree.nodes.AnnAssign):
-            targets = [statement.target]
-        elif isinstance(statement, FlextInfraSyntaxTree.nodes.Assign):
-            targets = [item.target for item in statement.targets]
-        return tuple(targets)
-
-    @classmethod
-    def _member_name(cls, node: t.Infra.SyntaxTree.BaseStatement) -> str | None:
-        """Return the name one module-level member statement defines.
-
-        Returns:
-            The class, function or single-target binding name, else ``None``.
-
-        """
-        if isinstance(node, FlextInfraSyntaxTree.DEFINITION_TYPES):
-            return node.name.value
-        if (
-            not isinstance(node, FlextInfraSyntaxTree.nodes.SimpleStatementLine)
-            or len(node.body) != 1
-        ):
-            return None
-        statement = node.body[0]
-        if isinstance(statement, FlextInfraSyntaxTree.nodes.TypeAlias):
-            return statement.name.value
-        targets = cls._assignment_targets(statement)
-        if (
-            len(targets) != 1
-            or not isinstance(targets[0], FlextInfraSyntaxTree.nodes.Name)
-            or (
-                isinstance(statement, FlextInfraSyntaxTree.nodes.AnnAssign)
-                and statement.value is None
+    def _native_member_name(statement: p.Infra.LogicalStatement) -> str:
+        if statement.category == c.Infra.StatementCategory.TYPE_ALIAS:
+            return FlextInfraUtilitiesRopeStructure.header_name(
+                statement.text.partition("=")[0],
             )
-        ):
-            return None
-        return targets[0].value
+        if statement.category in {
+            c.Infra.StatementCategory.CLASS_DEF,
+            c.Infra.StatementCategory.FUNC_DEF,
+        }:
+            return FlextInfraUtilitiesRopeStructure.header_name(statement.text)
+        return FlextInfraUtilitiesRopeStructure.target_name(statement)
 
     @classmethod
     def _rewrite_class_nesting_references(
@@ -806,45 +690,35 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         Returns:
             Binding-proven import and usage rewrites without effects.
 
-        Raises:
-            ValueError: When a native nesting quote range is left unmatched.
-
         """
-        transformer = cls._NestingTransformer(
+        planner = cls._NestingReferences(
             module_bindings=bindings,
             definitions=definitions,
             native=native,
             inventory=(source, sources),
             resolvers=(
                 cls._imported_module,
-                cls._member_name,
+                cls._native_member_name,
                 cls._nesting_import_route,
             ),
         )
-        edits = FlextInfraUtilitiesTypesSemanticNesting.quoted_type_edits(
+        quoted = FlextInfraUtilitiesTypesSemanticNesting.quoted_type_edits(
             native,
             source,
-            transformer.type_reference,
+            planner.type_reference,
         )
-        transformer.quoted.update(((edit.start, edit.end), edit) for edit in edits)
-        updated = MetadataWrapper(
-            cst.parse_module(source),
-            unsafe_skip_copy=True,
-        ).visit(transformer)
-        if transformer.quoted:
-            msg = f"unmatched native nesting quote ranges: {sorted(transformer.quoted)}"
-            raise ValueError(msg)
+        updated = planner.rewritten(quoted)
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        original = runtime.module_imports_for_pymodule(native[0], transformer.original)
+        original = runtime.module_imports_for_pymodule(native[0], planner.original)
         elected = runtime.module_imports_for_pymodule(
             native[0],
             runtime.build_string_module(
                 native[0],
-                transformer.elected_source,
+                planner.elected_source,
                 resource=native[1],
             ),
         )
-        insertions: list[ImportItem] = []
+        insertions: list[t.Infra.RopeFromImport | t.Infra.RopeNormalImport] = []
         for statement in elected.imports:
             info = statement.import_info
             previous = [
@@ -866,24 +740,20 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 if not any(pair in old.names_and_aliases for old in previous)
             ]
             if added:
-                insertions.extend(
-                    ImportItem(
-                        module_name=info.module_name,
-                        obj_name=name,
-                        alias=alias,
-                        relative=info.level,
-                    )
+                insertions.append(
+                    runtime.from_import(info.module_name, info.level, added)
                     if isinstance(info, p.Infra.RopeFromImport)
-                    else ImportItem(module_name=name, alias=alias)
-                    for name, alias in added
+                    else runtime.normal_import(added)
                 )
         if not insertions:
-            return updated.code
-        return (
-            AddImportsVisitor(CodemodContext(), imports=insertions)
-            .transform_module(updated)
-            .code
+            return updated
+        imports = runtime.module_imports_for_pymodule(
+            native[0],
+            runtime.build_string_module(native[0], updated, resource=native[1]),
         )
+        for insertion in insertions:
+            imports.add_import(insertion)
+        return imports.get_changed_source()
 
 
 __all__: list[str] = ["FlextInfraUtilitiesSemanticCutoverNestingReferences"]

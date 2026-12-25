@@ -174,23 +174,28 @@ class FlextInfraUtilitiesLazyInitRender:
         return (0 if name.isupper() else 1 if name[:1].isupper() else 2, name)
 
     @staticmethod
-    def _lazy_init_section(module: str, first_party: frozenset[str]) -> tuple[int, str]:
+    def _lazy_init_section(
+        module: str, first_party: frozenset[str]
+    ) -> tuple[int, tuple[str, str]]:
         """Rank an import by Ruff isort section, then by module.
 
         Returns:
             Third-party, then first-party, then relative imports.
 
         """
-        if module.startswith("."):
-            return (2, module.lower())
-        return (int(module.split(".", 1)[0] in first_party), module.lower())
+        section = (
+            2 if module.startswith(".") else int(module.split(".", 1)[0] in first_party)
+        )
+        return section, FlextInfraUtilitiesCodegenNamespace.isort_name_key(module)
 
     @staticmethod
-    def _lazy_init_item_key(item: tuple[str, str]) -> tuple[tuple[int, str], bool]:
+    def _lazy_init_item_key(
+        item: tuple[str, str],
+    ) -> tuple[tuple[int, tuple[str, str]], bool]:
         """Order an imported member like Ruff isort ``order-by-type``.
 
         Returns:
-            The member's type group and case-folded name, then its alias flag.
+            The member's type group and natural-order name, then its alias flag.
 
         """
         export, imported = item

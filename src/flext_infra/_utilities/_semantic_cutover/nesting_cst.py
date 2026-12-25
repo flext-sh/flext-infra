@@ -7,19 +7,12 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+import bisect
+import itertools
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
-import libcst as cst
-from libcst.codemod import CodemodContext
-from libcst.codemod.visitors import AddImportsVisitor, ImportItem
-from libcst.metadata import (
-    MetadataWrapper,
-    PositionProvider,
-    WhitespaceInclusivePositionProvider,
-)
-
-from flext_infra import FlextInfraSyntaxTree, c, m, p, t
+from flext_infra import c, m, p, t
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -95,21 +88,6 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             A header edit retaining the payload body and its lexical references.
 
         """
-        wrapper = MetadataWrapper(cst.parse_module(source), unsafe_skip_copy=True)
-        declaration = next(
-            node
-            for node, span in wrapper.resolve(PositionProvider).items()
-            if isinstance(node, FlextInfraSyntaxTree.nodes.ClassDef)
-            and span.start.line == owner.get_scope().get_start()
-        ).with_changes(leading_lines=())
-        block = wrapper.module.code_for_node(declaration)
-        bare = wrapper.module.code_for_node(
-            declaration.with_changes(
-                bases=(),
-                lpar=cst.MaybeSentinel.DEFAULT,
-                rpar=cst.MaybeSentinel.DEFAULT,
-            )
-        )
         header = next(
             item
             for item in FlextInfraUtilitiesRopeStructure.logical_statements(source)
@@ -118,10 +96,22 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         lines = source.splitlines(keepends=True)
         start = sum(len(line) for line in lines[: header.line - 1])
         end = sum(len(line) for line in lines[: header.end_line])
+        text = source[start:end]
+        name = owner.get_name()
+        name_end = text.index(name, text.index("class")) + len(name)
+        if not text[name_end:].lstrip().startswith("("):
+            return m.Infra.SourceRewrite(start=start, end=end, text=text)
+        opening = text.index("(", name_end)
+        # The header ends at its first top-level colon; the base list closes
+        # at the last parenthesis before it.
+        head = FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_segments(
+            text, 0, len(text), ":"
+        )[0]
+        closing = text.rindex(")", opening, head[1])
         return m.Infra.SourceRewrite(
             start=start,
             end=end,
-            text=bare[: end - start + len(bare) - len(block)],
+            text=text[:opening] + text[closing + 1 :],
         )
 
     @classmethod
@@ -259,10 +249,81 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         return body
 
     @classmethod
+    def _member_statement_regions(
+        cls,
+        module: p.Infra.RopePyModule,
+        source: str,
+        facts: Sequence[p.Infra.LogicalStatement],
+    ) -> Mapping[int, tuple[int, int, int]]:
+        """Return every module statement's owned region from Rope's logical lines.
+
+        Decorators are their own logical lines, so a statement starts at its
+        first decorator. The region owns the blank and comment lines after the
+        previous statement and ends after its last nested logical line. One
+        ordered pass serves every member, so a long module plans in linear time.
+
+        Returns:
+            The region start, code start and region end keyed by statement line.
+
+        """
+        ordered = sorted(facts, key=lambda item: item.line)
+        starts = [item.line for item in ordered]
+        reached = list(
+            itertools.accumulate((item.end_line for item in ordered), max, initial=0)
+        )
+        tops = [item for item in ordered if item.indent == 0]
+        extent = (source, len(source.splitlines()))
+        regions: dict[int, tuple[int, int, int]] = {}
+        group = 0
+        for index, top in enumerate(tops):
+            if not index or not tops[index - 1].text.lstrip().startswith("@"):
+                group = index
+            if top.text.lstrip().startswith("@"):
+                continue
+            low = bisect.bisect_left(starts, tops[group].line)
+            high = (
+                bisect.bisect_left(starts, tops[index + 1].line)
+                if index + 1 < len(tops)
+                else len(ordered)
+            )
+            region = cls._owned_member_region(
+                module,
+                extent,
+                (ordered[low:high], reached[low], tops[group].line),
+            )
+            regions.update(
+                dict.fromkeys(
+                    (member.line for member in tops[group : index + 1]), region
+                )
+            )
+        return regions
+
+    @staticmethod
+    def _owned_member_region(
+        module: p.Infra.RopePyModule,
+        extent: tuple[str, int],
+        member: tuple[Sequence[p.Infra.LogicalStatement], int, int],
+    ) -> tuple[int, int, int]:
+        """Return one member's region from its own logical lines.
+
+        Returns:
+            The region start after the previous statement, the code start, and
+            the region end after the member's last logical line.
+
+        """
+        source, total = extent
+        statements, previous, first = member
+        last = max(statement.end_line for statement in statements)
+        lines = module.lines
+        begin = lines.get_line_start(previous + 1 if previous else first)
+        end = lines.get_line_start(last + 1) if last < total else len(source)
+        return begin, lines.get_line_start(first), end
+
+    @classmethod
     def _nested_member_edits(
         cls,
         source: str,
-        native: tuple[p.Infra.RopePyModule, MetadataWrapper],
+        native: tuple[p.Infra.RopePyModule, Sequence[p.Infra.LogicalStatement]],
         typing: p.Infra.RopeSemanticModule,
         selection: tuple[
             Sequence[p.Infra.LogicalStatement],
@@ -276,26 +337,20 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         Returns:
             Actual source-removal edits and their ordered reindented member bodies.
 
+        Raises:
+            ValueError: No module statement starts at a selected member's line.
+
         """
-        module, wrapper = native
+        module, facts = native
         selected = selection[0]
+        regions = cls._member_statement_regions(module, source, facts)
         edits: list[p.Infra.SourceRewrite] = []
         members: list[str] = []
-        positions = wrapper.resolve(PositionProvider)
-        inclusive = wrapper.resolve(WhitespaceInclusivePositionProvider)
-        statements = {positions[node].start.line: node for node in wrapper.module.body}
         for item in selected:
-            node = statements[item.line]
-            region = inclusive[node]
-            begin = module.lines.get_line_start(region.start.line) + region.start.column
-            end = module.lines.get_line_start(region.end.line) + region.end.column
-            code = (
-                node.decorators[0]
-                if isinstance(node, FlextInfraSyntaxTree.DEFINITION_TYPES)
-                and node.decorators
-                else node
-            )
-            code_start = module.lines.get_line_start(positions[code].start.line)
+            if item.line not in regions:
+                msg = f"no module statement starts at line {item.line}"
+                raise ValueError(msg)
+            begin, code_start, end = regions[item.line]
             members.append(
                 FlextInfraUtilitiesRopeRuntimeRefactors.reindent_source(
                     (
@@ -354,10 +409,13 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
 
     @staticmethod
     def _owner_body_start(
-        native: tuple[p.Infra.RopePyModule, MetadataWrapper],
+        module: p.Infra.RopePyModule,
+        facts: Sequence[p.Infra.LogicalStatement],
         owner: p.Infra.RopeScope,
     ) -> tuple[int, int]:
         """Elect the first owned member, including its native decorator region.
+
+        The member owns the blank and comment lines after the class header.
 
         Returns:
             The complete owned prefix and code line offsets of the first member.
@@ -366,30 +424,32 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             ValueError: The elected owner is not a nonempty source class.
 
         """
-        module, wrapper = native
-        node = owner.pyobject.get_ast()
-        if not isinstance(node, ast.ClassDef) or not node.body:
+        header = next((item for item in facts if item.line == owner.get_start()), None)
+        member = (
+            None
+            if header is None
+            else next(
+                (
+                    item
+                    for item in facts
+                    if header.end_line < item.line <= owner.get_end()
+                ),
+                None,
+            )
+        )
+        if header is None or member is None:
             msg = "native nesting owner is not a nonempty source class"
             raise ValueError(msg)
-        positions = wrapper.resolve(PositionProvider)
-        declaration = next(
-            item
-            for item in wrapper.module.body
-            if isinstance(item, FlextInfraSyntaxTree.nodes.ClassDef)
-            and positions[item].start.line == node.lineno
-        )
-        member = declaration.body.body[0]
-        region = wrapper.resolve(WhitespaceInclusivePositionProvider)[member]
         return (
-            module.lines.get_line_start(region.start.line) + region.start.column,
-            module.lines.get_line_start(positions[member].start.line),
+            module.lines.get_line_start(header.end_line + 1),
+            module.lines.get_line_start(member.line),
         )
 
     @classmethod
     def _existing_owner_edits(
         cls,
         source: str,
-        native: tuple[p.Infra.RopePyModule, MetadataWrapper],
+        module: p.Infra.RopePyModule,
         facts: Sequence[p.Infra.LogicalStatement],
         owner: p.Infra.RopeScope,
         contents: tuple[str, int],
@@ -404,9 +464,8 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
 
         """
         nested, indentation = contents
-        module = native[0]
         header = next(item for item in facts if item.line == owner.get_start())
-        first, code_start = cls._owner_body_start(native, owner)
+        first, code_start = cls._owner_body_start(module, facts, owner)
         last = min(module.lines.get_line_end(owner.get_end()) + 1, len(source))
         if owner.get_body_start() == owner.get_start():
             regions = (
@@ -458,7 +517,6 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         structure: tuple[
             Sequence[p.Infra.LogicalStatement],
             Mapping[str, p.Infra.RopeScope],
-            MetadataWrapper,
         ],
         contents: tuple[str, str, int],
         edits: Sequence[p.Infra.SourceRewrite],
@@ -476,7 +534,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             *edits,
             *cls._existing_owner_edits(
                 source,
-                (module, structure[2]),
+                module,
                 structure[0],
                 owner,
                 (contents[1], contents[2]),
@@ -596,7 +654,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             project.get_module("typing")
         )
         selection = cls._nesting_selection(module, facts, definitions)
-        wrapper = MetadataWrapper(cst.parse_module(source), unsafe_skip_copy=True)
+        composition = owner_name not in selection[1]
         if any(
             item.category
             in {c.Infra.StatementCategory.ASSIGN, c.Infra.StatementCategory.ANN_ASSIGN}
@@ -604,21 +662,11 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             for selected in selection[0]
             for item in cls._nesting_statement_parts(selected)
         ):
-            classvar_name = FlextInfraUtilitiesRopeRuntimeModules.import_binding(
-                project, module, "typing", "ClassVar"
-            )[1]
-            wrapper = MetadataWrapper(
-                AddImportsVisitor(
-                    CodemodContext(),
-                    imports=(
-                        ImportItem(
-                            "typing", None if "." in classvar_name else "ClassVar"
-                        ),
-                    ),
-                ).transform_module(wrapper.module),
-                unsafe_skip_copy=True,
+            source, classvar_name = (
+                FlextInfraUtilitiesRopeRuntimeModules.import_binding(
+                    project, module, "typing", "ClassVar"
+                )
             )
-            source = wrapper.module.code
             module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
                 project, source, resource=resource
             )
@@ -645,7 +693,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             raise TypeError(msg)
         edits, nested = cls._nested_member_edits(
             source,
-            (module, wrapper),
+            (module, facts),
             typing,
             (selection[0], definitions, classvar_name),
             indentation,
@@ -660,7 +708,6 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
                     for name, scope in selection[1].items()
                     if name not in definitions
                 },
-                wrapper,
             ),
             (owner_name, nested, indentation),
             edits,
@@ -682,11 +729,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             original_bindings=None
             if Path(resource.real_path).name == "conftest.py"
             else frozenset(definitions),
-            composition=not any(
-                isinstance(node, FlextInfraSyntaxTree.nodes.ClassDef)
-                and node.name.value == owner_name
-                for node in wrapper.module.body
-            ),
+            composition=composition,
         )
 
     @classmethod
@@ -984,19 +1027,6 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             )
             for first, last in regions
         )
-
-    @staticmethod
-    def _native_member_name(statement: p.Infra.LogicalStatement) -> str:
-        if statement.category == c.Infra.StatementCategory.TYPE_ALIAS:
-            return FlextInfraUtilitiesRopeStructure.header_name(
-                statement.text.partition("=")[0],
-            )
-        if statement.category in {
-            c.Infra.StatementCategory.CLASS_DEF,
-            c.Infra.StatementCategory.FUNC_DEF,
-        }:
-            return FlextInfraUtilitiesRopeStructure.header_name(statement.text)
-        return FlextInfraUtilitiesRopeStructure.target_name(statement)
 
     @staticmethod
     def _member_annotation(

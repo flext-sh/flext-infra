@@ -217,18 +217,15 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             analysis_files=None,
         ):
             authored, before = sources(), u.Infra.domain_lineages(project)
+        moves = {
+            plan.move_source: plan.path
+            for plan in self._candidate_files
+            if plan.move_source is not None
+        }
         self._projection_refused_sites(
-            u.Infra.domain_lineage_changes(
-                before,
-                after,
-                {
-                    plan.move_source: plan.path
-                    for plan in self._candidate_files
-                    if plan.move_source is not None
-                },
-            )
+            u.Infra.domain_lineage_changes(before, after, moves)
         )
-        u.Infra.preflight_semantic_import_graph(self, authored, settled)
+        u.Infra.preflight_semantic_import_graph(self, authored, settled, moves=moves)
 
     def _projection_readers(self) -> bool:
         """Move every reader outside a domain from its parts to its facade.
@@ -624,16 +621,8 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         family is rendered.
         """
         directory, destination, selected = item
-        current = self.rope_project.source_text(destination)
-        composed = u.Infra.facade_composed_source(current)
-        if composed != current:
-            self._projection_sources({destination: composed})
         rendered = u.Infra.facade_component_source(
             self.rope_project, destination, directory, family=selected
-        ).flat_map(
-            lambda text: u.Infra.facade_published_source(
-                Path(self.rope_project.root.real_path), destination, text
-            )
         )
         if rendered.failure:
             u.Infra.codegen_raise_failure(destination, rendered)

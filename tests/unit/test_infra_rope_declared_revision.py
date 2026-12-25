@@ -49,12 +49,22 @@ class TestsFlextInfraRopeDeclaredRevision:
         monkeypatch.setattr(metadata, "requires", requires)
         monkeypatch.setattr(metadata, "distribution", distribution)
 
+    @pytest.mark.parametrize(
+        "provenance",
+        [
+            '{"vcs_info": {"commit_id": "' + "b" * 40 + '"}}',
+            '{"vcs_info": {"commit_id": "'
+            + "b" * 40
+            + '", "requested_revision": "other-branch"}}',
+        ],
+        ids=["without-requested-revision", "another-branch"],
+    )
     def test_stale_revision_names_the_bootstrap(
-        self, tmp_path: Path, monkeypatch: t.Tests.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: t.Tests.MonkeyPatch, provenance: str
     ) -> None:
-        """A revision other than the declared one names the bootstrap."""
+        """A commit or branch other than the declared one names the bootstrap."""
         guard = self._guard(tmp_path)
-        self._patch(monkeypatch, '{"vcs_info": {"commit_id": "' + "b" * 40 + '"}}')
+        self._patch(monkeypatch, provenance)
         guard.require_declared_rope.cache_clear()
         try:
             with pytest.raises(RuntimeError, match="uv pip install"):
@@ -64,7 +74,14 @@ class TestsFlextInfraRopeDeclaredRevision:
 
     @pytest.mark.parametrize(
         "provenance",
-        [f'{{"vcs_info": {{"commit_id": "{_DECLARED}"}}}}', None, '{"url": "x"}'],
+        [
+            f'{{"vcs_info": {{"commit_id": "{_DECLARED}"}}}}',
+            '{"vcs_info": {"commit_id": "'
+            + "b" * 40
+            + f'", "requested_revision": "{_DECLARED}"}}}}',
+            None,
+            '{"url": "x"}',
+        ],
     )
     def test_declared_or_unversioned_rope_is_accepted(
         self,
