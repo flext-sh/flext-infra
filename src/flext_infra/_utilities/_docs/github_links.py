@@ -237,16 +237,18 @@ class FlextInfraUtilitiesDocsGithubLinks:
 
         A ref may contain ``/``, so only the governed branch and a commit
         identity (hex abbreviated or full object id) have a decidable boundary.
+        A branch whose first segment looks like a commit reads as one: the URL
+        carries nothing that tells them apart.
 
         Returns:
             Whether the URL's ref is one documentation may cite.
 
         """
-        ref, _, path = refpath.partition("/")
+        ref = refpath.partition("/")[0]
         return FlextInfraUtilitiesDocsGithubLinks.docs_github_governed_path(
             refpath,
             repo.branch,
-        ) is not None or bool(path and c.Infra.GIT_COMMIT_REF_RE.match(ref))
+        ) is not None or bool(c.Infra.GIT_COMMIT_REF_RE.match(ref))
 
     @staticmethod
     def docs_rewrite_github_url(

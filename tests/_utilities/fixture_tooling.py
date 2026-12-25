@@ -953,8 +953,6 @@ class TestsFlextInfraUtilitiesToolingFixture:
                     env={
                         "GH_CONFIG_DIR": gh_config,
                         "DBUS_SESSION_BUS_ADDRESS": "disabled:",
-                        # Make translates its messages to the host language.
-                        "LC_ALL": "C",
                         **(env or {}),
                         **{
                             key: value.get_secret_value()

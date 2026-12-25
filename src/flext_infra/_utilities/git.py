@@ -888,6 +888,21 @@ class _FlextInfraUtilitiesGitSemanticPublish:
         return part.git_fetch_remote(request)
 
     @staticmethod
+    def git_fetch_remote_branch(
+        request: p.Infra.GitRemoteBranchRequest,
+    ) -> p.Result[p.Infra.GitBoolReport]:
+        """Fetch one branch of one named remote; a branch it lacks is a failure.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._git import FlextInfraUtilitiesGitSemanticPublish
+
+        part = FlextInfraUtilitiesGitSemanticPublish
+        return part.git_fetch_remote_branch(request)
+
+    @staticmethod
     def git_merge_abort(
         request: p.Infra.GitRepoRequest,
     ) -> p.Result[p.Infra.GitBoolReport]:
