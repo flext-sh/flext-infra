@@ -160,7 +160,9 @@ class TestsFlextInfraClassNestingRetirements(TestsFlextInfraClassNestingSupport)
         )
         tm.that(residue, eq={})
 
-    def _retire_compute(self, tmp_path: Path, reader: str) -> tuple[str, Path, Path]:
+    def _retire_compute(
+        self, tmp_path: Path, reader: str, *, helpers: str = ""
+    ) -> tuple[str, Path, Path]:
         """Plan the nesting that retires ``compute`` from one reader module.
 
         Returns:
@@ -175,6 +177,7 @@ class TestsFlextInfraClassNestingRetirements(TestsFlextInfraClassNestingSupport)
             package / "__init__.py": "",
             package / "shared.py": (
                 "class Left:\n    pass\n\ndef compute() -> int:\n    return 11\n"
+                + helpers
             ),
             source_root / "reader.py": reader,
         }
@@ -242,6 +245,35 @@ class TestsFlextInfraClassNestingRetirements(TestsFlextInfraClassNestingSupport)
         )
         tm.that(planned, has="    # about Left\n    Left,  # stays\n")
         tm.that(planned, lacks="# goes")
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "names",
+        [
+            "    Left,\n    compute as operation\n    ,\n",
+            "    Left,\n    compute as operation,\n    other, third\n",
+            "    compute as operation, other,\n    third,\n    Left,\n",
+        ],
+    )
+    def test_retired_aliases_sharing_lines_keep_valid_syntax(
+        self, tmp_path: Path, names: str
+    ) -> None:
+        """Whole-line removal applies only when every alias owns its line."""
+        planned, _source_root, _root = self._retire_compute(
+            tmp_path,
+            f"from left.shared import (\n{names})\n\n\n"
+            "class Reader:\n"
+            "    @staticmethod\n"
+            "    def run() -> int:\n"
+            "        values = (operation, other, third)\n"
+            "        return len(values) + len(Left.__name__)\n",
+            helpers=(
+                "\ndef other() -> int:\n    return 1\n"
+                "\ndef third() -> int:\n    return 1\n"
+            ),
+        )
+        tm.that(planned, lacks="compute as")
+        tm.that(planned, has="Left")
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_retired_import_after_a_statement_on_its_line_keeps_the_statement(

@@ -770,11 +770,12 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         ) -> Sequence[m.Infra.SourceRewrite]:
             """Remove each retired alias with its own separator and comment.
 
-            Inside parentheses an alias alone on its line leaves with that
-            whole line and its comment; the comment lines that follow stay.
-            Without parentheses, where a line break is a backslash, an alias
-            before the last surviving one leaves up to the next alias, and the
-            aliases after it leave from the end of that surviving name.
+            When every alias of a parenthesized import stands alone on its
+            line with its own comma (the last may omit it), a retired alias
+            leaves with that whole line and its comment, and the comment lines
+            that follow stay. Otherwise an alias before the last surviving one
+            leaves up to the next alias, and the aliases after it leave from
+            the end of that surviving name to the end of the last one.
 
             Returns:
                 One removal per retired alias or trailing run.
@@ -785,12 +786,24 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             last_kept = max(
                 position for position in range(len(spans)) if position not in retired
             )
-            grouped = "(" in source[layout.region[0] : spans[0][0]]
+            lines_removal = [
+                self._own_alias_line(span, last=position == len(spans) - 1)
+                for position, span in enumerate(spans)
+            ]
+            closing = "".join(
+                line.partition("#")[0]
+                for line in source[spans[-1][1] : layout.region[1]].splitlines()
+            ).split()
+            per_line = (
+                "(" in source[layout.region[0] : spans[0][0]]
+                and all(removal is not None for removal in lines_removal)
+                and (closing == [")"] or self._comma_on_own_line(spans[-1]))
+            )
             edits: list[m.Infra.SourceRewrite] = []
             for position in (item for item in range(len(spans)) if item in retired):
-                own_line = self._own_alias_line(spans[position]) if grouped else None
-                if own_line is not None:
-                    edits.append(own_line)
+                removal = lines_removal[position]
+                if per_line and removal is not None:
+                    edits.append(removal)
                 elif position < last_kept:
                     edits.append(
                         m.Infra.SourceRewrite(
@@ -799,26 +812,32 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                             text="",
                         )
                     )
-                elif not grouped and position == len(spans) - 1:
-                    edits.append(
-                        m.Infra.SourceRewrite(
-                            start=spans[last_kept][1], end=spans[position][1], text=""
-                        )
+            if not per_line and last_kept < len(spans) - 1:
+                edits.append(
+                    m.Infra.SourceRewrite(
+                        start=spans[last_kept][1], end=spans[-1][1], text=""
                     )
-                elif grouped:
-                    edits.append(
-                        m.Infra.SourceRewrite(
-                            start=spans[position - 1][1],
-                            end=spans[position][1],
-                            text="",
-                        )
-                    )
+                )
             return edits
 
+        def _comma_on_own_line(self, span: tuple[int, int]) -> bool:
+            """Return whether an alias's comma follows it on the same line.
+
+            Returns:
+                Whether the comma sits on the alias's own line.
+
+            """
+            lines = self.original.lines
+            close = lines.get_line_end(lines.get_line_number(span[0]))
+            after = self.original.source_code[span[1] : close].lstrip(" \t")
+            return after.startswith(",")
+
         def _own_alias_line(
-            self, span: tuple[int, int]
+            self, span: tuple[int, int], *, last: bool
         ) -> m.Infra.SourceRewrite | None:
             """Return the removal of an alias's whole line when it stands alone.
+
+            The alias must be followed by its own comma unless it is the last.
 
             Returns:
                 The line removal with its trailing comment, or no removal when
@@ -831,7 +850,10 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             line = lines.get_line_number(start)
             head = lines.get_line_start(line)
             close = lines.get_line_end(line)
-            rest = source[end:close].lstrip(" \t").removeprefix(",").strip()
+            after = source[end:close].lstrip(" \t")
+            if not last and not after.startswith(","):
+                return None
+            rest = after.removeprefix(",").strip()
             if source[head:start].strip() or (rest and not rest.startswith("#")):
                 return None
             return m.Infra.SourceRewrite(
