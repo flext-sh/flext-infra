@@ -225,8 +225,20 @@ class TestsFlextInfraRefactorImportHeavyDeferral(
                 "    def run(self, value: Thing) -> None:\n        return None\n\n"
                 "    def bind(self) -> object:\n        return self.run\n"
             ),
+            (
+                "from demo_pkg._utilities.other import register\n\n"
+                "@register\nclass Box:\n"
+                "    def run(self, value: Thing) -> None:\n        return None\n"
+            ),
         ],
-        ids=["validate-call", "type-adapter", "signature", "register", "method"],
+        ids=[
+            "validate-call",
+            "type-adapter",
+            "signature",
+            "register",
+            "method",
+            "decorated-class",
+        ],
     )
     def test_function_handed_on_as_a_value_keeps_its_place(
         cls, tmp_path: Path, tail: str
@@ -251,8 +263,13 @@ class TestsFlextInfraRefactorImportHeavyDeferral(
             "from demo_pkg._utilities.worker import *\n",
             "from demo_pkg._utilities import worker\n\nVALUE = worker.Thing\n",
             "import demo_pkg._utilities.worker as w\n\nVALUE = w.Thing\n",
+            (
+                "from pydantic import TypeAdapter\n\n"
+                "from demo_pkg._utilities.worker import run\n\n"
+                "ADAPTER = TypeAdapter(run)\n"
+            ),
         ],
-        ids=["relative", "star", "module-name", "module-alias"],
+        ids=["relative", "star", "module-name", "module-alias", "evaluated-elsewhere"],
     )
     def test_any_read_through_the_module_keeps_its_place(
         cls, tmp_path: Path, reader: str
@@ -282,3 +299,17 @@ class TestsFlextInfraRefactorImportHeavyDeferral(
             project, module, f"{cls.FUTURE}{cls.HEAVY}\n\n{cls.SIGNATURE}"
         )
         tm.fail(cls._deferred(normalized, cls.HEAVY.strip()))
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_function_only_called_elsewhere_is_deferred(cls, tmp_path: Path) -> None:
+        """Another module importing the function only to call it moves nothing."""
+        project, module = cls._workspace(tmp_path)
+        (module.parent / "reader.py").write_text(
+            "from demo_pkg._utilities.worker import run\n\nrun(None)\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        normalized = cls._placed(
+            project, module, f"{cls.FUTURE}{cls.HEAVY}\n\n{cls.SIGNATURE}"
+        )
+        tm.ok(cls._deferred(normalized, cls.HEAVY.strip()))
