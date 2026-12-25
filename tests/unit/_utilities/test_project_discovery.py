@@ -8,12 +8,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 
 class TestsFlextInfraUtilitiesProjectDiscovery:
@@ -49,7 +47,7 @@ class TestsFlextInfraUtilitiesProjectDiscovery:
     @staticmethod
     def test_python_discovery_reads_one_git_inventory_under_a_ceiling(
         tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
+        monkeypatch: FlextInfraTestRunner.nodes.MonkeyPatch,
     ) -> None:
         """A ceiling-bounded checkout never probes Git below its root."""
         tm.ok(

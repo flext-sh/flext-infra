@@ -1,11 +1,14 @@
 """The flext-infra facades compose no heavy capability (FLEXT ADR-018).
 
-The syntax tree (libcst) is a heavy capability: its runtime classes are the
-separate lazy entry ``FlextInfraSyntaxTree`` and the ``t.Infra.SyntaxTree``
-aliases read it only when a value is evaluated. Testmon is read only inside
-the recorder operation that needs it. Each observation runs in a fresh
-interpreter, so it is the real import closure of the public facades and never
-this test process, which already holds every library.
+Rope and pytest are heavy capabilities. Only the private adapters name Rope, so
+``p`` describes its objects by shape; the ``t.Infra`` aliases name the pytest
+classes for the type checker only, and runtime operands read their owner.
+Rope is the only syntax engine (FLEXT ADR-028 Decision 17, no LibCST
+carve-out): the retired engine is neither declared, imported nor loaded.
+Testmon is read only inside the recorder operation that needs it. Each
+observation runs in a fresh interpreter, so it is the real import closure of
+the public facades and never this test process, which already holds every
+library.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -16,9 +19,12 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, c, m, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
+
+RETIRED_ENGINE = "libcst"
+"The syntax engine ADR-028 Decision 17 retired; it must never return."
 
 
 class TestsFlextInfraFacadesDeferHeavyCapabilities:
@@ -41,14 +47,58 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         return output.stdout
 
-    @FlextInfraTestRunner.nodes.mark.parametrize("letter", ["c", "t", "p", "m"])
-    def test_facade_letter_loads_no_libcst(self, letter: str) -> None:
-        """A fresh import of one facade letter imports no libcst module."""
+    @FlextInfraTestRunner.nodes.mark.parametrize("name", ["c", "t", "p", "m", "config"])
+    def test_a_light_facade_loads_no_heavy_library(self, name: str) -> None:
+        """A fresh import of one light facade imports none of them."""
         script = (
             "import sys\n"
-            f"from flext_infra import {letter}\n"
+            f"from flext_infra import {name}\n"
+            f"heavy = {{{RETIRED_ENGINE!r}, 'rope', 'pytest', '_pytest'}}\n"
+            "print(sorted(heavy & sys.modules.keys()))\n"
+        )
+        tm.that(self._run(script), eq="[]\n")
+
+    @staticmethod
+    def test_no_source_or_test_imports_the_retired_engine() -> None:
+        """Rope's import inventory of src and tests names no LibCST module."""
+        root = Path(__file__).resolve().parents[2]
+        scopes = tuple(root / scope for scope in ("src", "tests"))
+        importers: list[str] = []
+        with infra.rope_workspace(root) as rope:
+            project = rope.rope_project
+            for resource in project.get_python_files():
+                path = Path(resource.real_path)
+                if not any(path.is_relative_to(scope) for scope in scopes):
+                    continue
+                for module, names in u.Infra.source_import_targets(
+                    project, resource.read(), resource=resource
+                ):
+                    imported = (module,) if module is not None else tuple(names)
+                    if any(
+                        name.partition(".")[0] == RETIRED_ENGINE for name in imported
+                    ):
+                        importers.append(str(path.relative_to(root)))
+        tm.that(importers, eq=[])
+
+    def test_retired_engine_is_not_a_declared_dependency(self) -> None:
+        """No requirement declared by the installed distribution names LibCST."""
+        script = (
+            "from importlib.metadata import requires\n"
+            "from packaging.requirements import Requirement\n"
+            "print(sorted(Requirement(item).name"
+            " for item in requires('flext-infra') or ()"
+            f" if Requirement(item).name == {RETIRED_ENGINE!r}))\n"
+        )
+        tm.that(self._run(script), eq="[]\n")
+
+    def test_utilities_infra_loads_no_retired_engine(self) -> None:
+        """Opening ``u.Infra`` loads no module of the retired engine."""
+        script = (
+            "import sys\n"
+            "from flext_infra import u\n"
+            "u.Infra\n"
             "print(sorted(name for name in sys.modules"
-            " if name.partition('.')[0] == 'libcst'))\n"
+            f" if name.partition('.')[0] == {RETIRED_ENGINE!r}))\n"
         )
         tm.that(self._run(script), eq="[]\n")
 
@@ -74,19 +124,3 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
             "print('flext_infra.utilities' in sys.modules)\n"
         )
         tm.that(self._run(script), eq="False\n")
-
-    def test_libcst_lazy_entry_resolves_the_library_objects(self) -> None:
-        """First access loads libcst; aliases and operands are its own classes."""
-        script = (
-            "import sys\n"
-            "from flext_infra import c, t\n"
-            "before = 'libcst' in sys.modules\n"
-            "from flext_infra import FlextInfraSyntaxTree\n"
-            "import libcst\n"
-            "print(before, FlextInfraSyntaxTree.nodes.Name is libcst.Name,\n"
-            "      t.Infra.SyntaxTree.Name.__value__ is libcst.Name,\n"
-            "      FlextInfraSyntaxTree.DEFINITION_TYPES"
-            " == (libcst.ClassDef, libcst.FunctionDef),\n"
-            "      hasattr(c.Infra, 'Cst') or hasattr(c.Infra, 'SyntaxTree'))\n"
-        )
-        tm.that(self._run(script), eq="False True True True False\n")

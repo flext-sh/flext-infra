@@ -11,8 +11,6 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-import pytest
-
 from tests import (
     FlextInfraCodegenConform,
     FlextInfraTestRunner,
@@ -25,7 +23,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 
 def _write_candidate_targets(
@@ -97,7 +95,7 @@ def _declared_candidate_campaign(
     return source, candidate
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def pyproject_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     """Render the provider and target for the pyproject recovery scenarios.
 
@@ -110,7 +108,7 @@ def pyproject_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     )
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def docs_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     """Render the provider and target for docs configuration recovery.
 
@@ -123,7 +121,7 @@ def docs_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     )
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def candidate_campaign(tmp_path: Path) -> tuple[Path, Path, Path]:
     """Render the source and both target checkouts before exercising recovery.
 

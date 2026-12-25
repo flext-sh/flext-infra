@@ -55,14 +55,15 @@ class FlextInfraModelsRelease:
         """Open, reviewable release request from the current repository."""
 
         title: t.NonEmptyStr
-        head: t.Infra.ReleaseCommitOid = m.Field(validation_alias="headRefOid")
-        state: Literal["OPEN"]
-        draft: Literal[False] = m.Field(validation_alias="isDraft")
-        external: Literal[False] = m.Field(validation_alias="isCrossRepository")
+        head: t.Infra.ReleaseCommitOid
+        state: Literal["open"]
+        draft: Literal[False]
+        external: Literal[False]
 
     class GithubReleaseAsset(m.StrictBoundaryModel):
         """Selected native GitHub asset metadata, before publication effects."""
 
+        id: Annotated[t.PositiveInt, m.Field(description="Native asset identifier")]
         name: Annotated[t.NonEmptyStr, m.Field(description="Native asset filename")]
         digest: str | None = m.Field(
             default=None,

@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 from typing import override
 
@@ -219,14 +220,13 @@ class FlextInfraWorkspaceDetector(
         cls,
         repository_root: Path,
         *,
-        kind: c.Infra.ProjectKind,
         path: Path = Path(),
         composed: bool = False,
         declared_url: str | None = None,
     ) -> p.Result[p.Infra.RepositoryRef]:
         """Build identity from validated checkout metadata and native Git inputs.
 
-        ``kind`` comes from the shared native project-fact detector. The role
+        The kind comes from the shared native project-fact detector. The role
         reflects only the checkout's own topology (ADR-038 decision 9), so no
         per-repository identity query runs here.
 
@@ -264,8 +264,13 @@ class FlextInfraWorkspaceDetector(
         project_paths = remote.map(
             lambda _: u.Infra.workspace_project_paths(repository_root)
         )
-        if project_paths.failure:
-            return r[p.Infra.RepositoryRef].from_failure(project_paths)
+        kind = project_paths.flat_map(
+            lambda _: r[c.Infra.ProjectKind].create_from_callable(
+                partial(u.Infra.detected_project_kind, repository_root)
+            )
+        )
+        if kind.failure:
+            return r[p.Infra.RepositoryRef].from_failure(kind)
         # Only a governed member makes a workspace: a checkout whose
         # .gitmodules declares just flext-managed = false submodules stays
         # standalone.
@@ -274,10 +279,8 @@ class FlextInfraWorkspaceDetector(
             if project_paths.value
             else c.Infra.MakeProfile.STANDALONE
         )
-        _, separator, repository_name = u.Infra.git_remote_identity(
-            origin_url,
-        ).partition("/")
-        if not separator or not repository_name:
+        _, _, repository_name = u.Infra.git_remote_identity(origin_url).partition("/")
+        if not repository_name:
             return r[p.Infra.RepositoryRef].fail(
                 f"Git origin does not identify a repository: {origin_url}",
             )
@@ -295,7 +298,7 @@ class FlextInfraWorkspaceDetector(
                 path=path,
                 role=role,
                 provider=provider_name,
-                kind=kind,
+                kind=kind.value,
                 codegen=c.Infra.CodegenKind.CONFORM,
                 package=package,
                 # The checkout's own root package is its environment's
@@ -659,7 +662,6 @@ class FlextInfraWorkspaceDetector(
             return result_type.from_failure(inputs)
         repository = cls._local_repository_ref(
             subproject_root,
-            kind=inputs.value.kind,
             path=path,
             composed=True,
             declared_url=declared_url,
@@ -949,7 +951,6 @@ class FlextInfraWorkspaceDetector(
         ]
         repository = cls._local_repository_ref(
             resolved_root,
-            kind=inputs.kind,
             composed=composed,
         )
         if repository.failure:

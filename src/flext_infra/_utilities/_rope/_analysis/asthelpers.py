@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Mapping, Sequence
+from io import StringIO
 from pathlib import Path
 from typing import ClassVar
 
 from flext_cli import u
 
-from flext_infra import c, p, settings, t
+from flext_infra import c, p, settings
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeCore,
@@ -24,7 +25,7 @@ from flext_infra._utilities._rope import (
 class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
     """Shared rope parsing and AST traversal primitives."""
 
-    _parse_project: ClassVar[t.Infra.RopeProject | None] = None
+    _parse_project: ClassVar[p.Infra.RopeProject | None] = None
 
     @staticmethod
     def resource_cache_key(
@@ -51,7 +52,7 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
         return (rope_project.root.real_path, resource.path, digest)
 
     @staticmethod
-    def local_name(pyname: t.Infra.RopePyName, resource: t.Infra.RopeResource) -> bool:
+    def local_name(pyname: p.Infra.RopePyName, resource: p.Infra.RopeResource) -> bool:
         """Return whether one Rope name is defined in ``resource``.
 
         Returns:
@@ -68,7 +69,7 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
         return line is not None and origin is not None and origin.path == resource.path
 
     @staticmethod
-    def statement_target_names(statement: t.Infra.RopeAstNode) -> list[str]:
+    def statement_target_names(statement: p.Infra.RopeAstNode) -> list[str]:
         """Extract target names from an Assign/AnnAssign/PEP-695 TypeAlias.
 
         Returns:
@@ -93,7 +94,7 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
         return names
 
     @staticmethod
-    def parse_string_module(source: str) -> t.Infra.RopeSourceModule:
+    def parse_string_module(source: str) -> p.Infra.RopeSourceModule:
         """Parse ``source`` to a rope ``PyModule`` via a shared parsing project.
 
         Uses rope's ``libutils.get_string_module`` so callers don't need to
@@ -101,17 +102,17 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
         escape — the function never returns ``None``.
 
         Returns:
-            The resulting ``t.Infra.RopeSourceModule``.
+            The resulting ``p.Infra.RopeSourceModule``.
 
         """
         rope_project = FlextInfraUtilitiesRopeAnalysisAstHelpers._shared_parse_project()
-        result: t.Infra.RopeSourceModule = (
+        result: p.Infra.RopeSourceModule = (
             FlextInfraUtilitiesRopeRuntime.build_string_module(rope_project, source)
         )
         return result
 
     @staticmethod
-    def _shared_parse_project() -> t.Infra.RopeProject:
+    def _shared_parse_project() -> p.Infra.RopeProject:
         """Return a process-wide rope project usable for string parsing.
 
         Returns:
@@ -133,7 +134,7 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
         return cached
 
     @staticmethod
-    def walk_ast_nodes(root: t.Infra.RopeAstNode) -> Sequence[t.Infra.RopeAstNode]:
+    def walk_ast_nodes(root: p.Infra.RopeAstNode) -> Sequence[p.Infra.RopeAstNode]:
         """Return every AST node reachable from ``root``, ``root`` included.
 
         Returns:
@@ -147,8 +148,8 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
     @classmethod
     def module_level_node(
         cls,
-        node: t.Infra.RopeAstNode,
-        parent_map: Mapping[int, t.Infra.RopeAstNode],
+        node: p.Infra.RopeAstNode,
+        parent_map: Mapping[int, p.Infra.RopeAstNode],
     ) -> bool:
         """Return True when ``node`` is a direct child of the module body.
 
@@ -229,7 +230,8 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
         if span is None:
             return None
         start_line, start_column, end_line, end_column = span
-        lines = source.splitlines(keepends=True)
+        # Python ends a line only at \n, \r\n and \r; str.splitlines knows more.
+        lines = StringIO(source, newline="").readlines()
         prefix = lines[start_line - 1].encode(c.DEFAULT_ENCODING)[:start_column]
         suffix = lines[end_line - 1].encode(c.DEFAULT_ENCODING)[:end_column]
         start = sum(len(line) for line in lines[: start_line - 1]) + len(

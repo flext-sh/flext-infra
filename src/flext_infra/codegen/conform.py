@@ -50,11 +50,11 @@ class FlextInfraCodegenConform:
             )
             if bootstrap.failure:
                 return r[p.Infra.CodegenResult].from_failure(bootstrap)
-        kind_admission = u.Infra.load_codegen_inputs(
+        policy_admission = u.Infra.load_codegen_inputs(
             admitted.root.expanduser().resolve(),
         )
-        if kind_admission.failure:
-            return r[p.Infra.CodegenResult].from_failure(kind_admission)
+        if policy_admission.failure:
+            return r[p.Infra.CodegenResult].from_failure(policy_admission)
         return None
 
     @classmethod

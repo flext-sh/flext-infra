@@ -31,8 +31,6 @@ from flext_infra.refactor._accessor import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from flext_infra import t
-
 
 class FlextInfraRefactorAccessorRewrite(
     FlextInfraRefactorAccessorExpression,
@@ -47,7 +45,7 @@ class FlextInfraRefactorAccessorRewrite(
 
     def _apply_automated_rewrites(
         self,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         py_file: Path,
         source: str,
         *,

@@ -14,8 +14,6 @@ from collections.abc import Callable
 from pathlib import Path
 from time import monotonic
 
-import pytest
-
 from tests import (
     FlextInfraCProfileReport,
     FlextInfraPytestRunner,
@@ -881,7 +879,7 @@ class TestsFlextInfraPytestProfile:
         )
         directory = receipt.report_directory
         if directory is None:
-            pytest.fail("profile did not bind its run directory")
+            FlextInfraTestRunner.nodes.fail("profile did not bind its run directory")
         processes = directory / policy.profile_process_directory
         profiles = list(processes.glob("*.pstats"))
         tm.that(len(profiles), gte=2)

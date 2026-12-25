@@ -10,14 +10,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import shutil
+from importlib.util import find_spec
+from pathlib import Path
 
 from tests import FlextInfraTestRunner, FlextInfraValidateFreshImport, c, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 class TestsFlextInfraFreshImport:
@@ -173,6 +172,26 @@ class TestsFlextInfraFreshImport:
             tm.that(report.violations[0], has='"timed_out":true')
 
     @staticmethod
+    def test_a_receiver_that_exits_on_import_is_refused(
+        tmp_path: Path, suite_runtime_root: Path
+    ) -> None:
+        """A clean exit during an import is not an accepted import."""
+        u.Tests.initialize_git_repo(tmp_path)
+        package_root = tmp_path / "src" / "demo_external"
+        package_root.mkdir(parents=True)
+        package_root.joinpath("__init__.py").write_text("", encoding="utf-8")
+        package_root.joinpath("leaving.py").write_text(
+            "raise SystemExit(0)\n", encoding="utf-8"
+        )
+        validator = FlextInfraValidateFreshImport(
+            repository_root=tmp_path, runtime_root=suite_runtime_root
+        )
+        tm.fail(
+            validator.accept_receivers((tmp_path,), ("demo_external.leaving",)),
+            has="demo_external exits on import",
+        )
+
+    @staticmethod
     def test_flext_core_imports_cleanly(v: FlextInfraValidateFreshImport) -> None:
         """Core's lazy initializer passes its own pre-discovery snapshot.
 
@@ -192,25 +211,27 @@ class TestsFlextInfraFreshImport:
     def test_bootstrap_does_not_hide_eager_exports(
         tmp_path: Path, suite_runtime_root: Path, case: str
     ) -> None:
-        """Only the original installer outside a declared lazy map is bootstrap."""
+        """Only the original installer outside a declared lazy map is bootstrap.
+
+        The check's own owners load Core's letters after the snapshot, so each
+        case is the installed Core with one violation added to its initializer.
+        """
         root = c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE
         helper = c.Infra.LAZY_BOOTSTRAP_HELPERS[0]
         owner = c.Infra.LAZY_BOOTSTRAP_MODULE
+        installed = tm.not_none(tm.not_none(find_spec(root)).origin)
         package = tmp_path / c.Infra.DEFAULT_SRC_DIR / root
-        package.mkdir(parents=True)
-        (package / f"{owner.rsplit('.', 1)[-1]}.py").write_text(
-            f"def {helper}(): pass\n", encoding=c.DEFAULT_ENCODING
-        )
-        declaration = {
-            "missing-map": "",
-            "mapped": f"_LAZY_IMPORTS = {{{helper!r}: {owner!r}}}\n",
-            "shadow": f"_LAZY_IMPORTS = {{}}\ndef {helper}(): pass\n",
-            "extra": "_LAZY_IMPORTS = {}\nvalue = 17\n__all__ += ('value',)\n",
+        shutil.copytree(Path(installed).parent, package)
+        violation = {
+            "missing-map": "del _LAZY_IMPORTS\n",
+            "mapped": f"_LAZY_IMPORTS[{helper!r}] = {owner!r}\n",
+            "shadow": f"def {helper}(): pass\n",
+            "extra": "value = 17\n__all__ += ('value',)\n",
         }[case]
-        (package / c.Infra.INIT_PY).write_text(
-            f"from {owner} import {helper}\n__all__ = ({helper!r},)\n{declaration}",
-            encoding=c.DEFAULT_ENCODING,
-        )
+        with (package / c.Infra.INIT_PY).open(
+            "a", encoding=c.DEFAULT_ENCODING
+        ) as initializer:
+            initializer.write(violation)
         u.Tests.initialize_git_repo(tmp_path)
         report = tm.ok(
             FlextInfraValidateFreshImport(

@@ -12,7 +12,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 
-from flext_infra import c, m, p, t, u
+from flext_infra import c, m, p, u
 
 
 class FlextInfraCodemodRenameSymbols:
@@ -156,6 +156,51 @@ class FlextInfraCodemodRenameSymbols:
             updates[target] = updates.get(origin, sources[origin])
             updates[origin] = None
         return dict(sorted(updates.items())), tuple(sorted(moves.items()))
+
+    @classmethod
+    def _refuse_dotted_references(
+        cls,
+        projects: Sequence[p.Infra.RopeProject],
+        sources: Mapping[Path, str],
+        retired: tuple[Sequence[str], str],
+        planned: Mapping[Path, Sequence[p.Infra.SourceRewrite]],
+    ) -> None:
+        """Refuse a rename that leaves the retired dotted path in a string.
+
+        A string such as the argument of ``import_module`` or ``patch`` may be read
+        at run time. Each parent package may export the name, so it counts too.
+
+        Raises:
+            ValueError: If a string that no planned edit reaches names the target.
+
+        """
+        modules, scope = retired
+        names = tuple(
+            f"{module.rsplit('.', depth)[0]}.{scope}".rstrip(".") + "."
+            for module in modules
+            for depth in range(module.count(".") + 1 if scope else 1)
+        )
+        last = (scope or modules[0]).rpartition(".")[2]
+        references = tuple(
+            f"{path}:{node.lineno}: {node.value!r}"
+            for path, _project, module in cls._owned_modules(
+                projects,
+                {path: text for path, text in sources.items() if last in text},
+                c.Infra.EXT_PYTHON,
+            )
+            for node in ast.walk(module.get_ast())
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and f"{node.value.replace(':', '.')}.".startswith(names)
+            and (span := u.Infra.node_span_offsets(module.source_code, node))
+            and not any(
+                edit.start < span[1] and span[0] < edit.end
+                for edit in planned.get(path, ())
+            )
+        )
+        if references:
+            msg = "rename leaves dynamic references: " + "; ".join(references)
+            raise ValueError(msg)
 
     @staticmethod
     def _reject_overlapping_packages(
@@ -402,6 +447,10 @@ class FlextInfraCodemodRenameSymbols:
             cls._plan_module_publications(
                 projects, sources, item, replacement, effects[0]
             )
+        scope = "" if item.kind == "module" else item.scope_path
+        cls._refuse_dotted_references(
+            projects, sources, ((item.module_name,), scope), effects[0]
+        )
 
     @classmethod
     def _plan_module_publications(
@@ -415,7 +464,7 @@ class FlextInfraCodemodRenameSymbols:
         """Retarget every lazy publication that names the renamed module."""
         parent, _, name = item.module_name.rpartition(".")
         moves = {item.module_name: f"{parent}.{replacement}".lstrip(".")}
-        for path, project, module in cls._publication_modules(
+        for path, project, module in cls._owned_modules(
             projects, {path: text for path, text in sources.items() if name in text}
         ):
             cls._record_publication(
@@ -430,20 +479,23 @@ class FlextInfraCodemodRenameSymbols:
             )
 
     @classmethod
-    def _publication_modules(
-        cls, projects: Sequence[p.Infra.RopeProject], sources: Mapping[Path, str]
+    def _owned_modules(
+        cls,
+        projects: Sequence[p.Infra.RopeProject],
+        sources: Mapping[Path, str],
+        ending: str = c.Infra.INIT_PY,
     ) -> Iterator[tuple[Path, p.Infra.RopeProject, p.Infra.RopeSourceModule]]:
-        """Read every owned package initializer through its producing project.
+        """Read every owned source with a name ending through its project.
 
         Yields:
-            The initializer path, its project and its native module.
+            The source path, its project and its native module.
 
         Raises:
-            ValueError: If an initializer differs from its source snapshot.
+            ValueError: If a module differs from its source snapshot.
 
         """
         for path in sources:
-            if path.name != c.Infra.INIT_PY:
+            if not path.name.endswith(ending):
                 continue
             owners = tuple(
                 project
@@ -521,7 +573,7 @@ class FlextInfraCodemodRenameSymbols:
         if not identity:
             msg = f"native publication declaration has no identity: {item.scope_path}"
             raise ValueError(msg)
-        for path, project, module in cls._publication_modules(projects, sources):
+        for path, project, module in cls._owned_modules(projects, sources):
             cls._record_publication(
                 (path, project, module),
                 u.Infra.class_rename_publication_edits(
@@ -1045,7 +1097,7 @@ class FlextInfraCodemodRenameSymbols:
         sources: Mapping[Path, str],
         ordered_paths: Sequence[Path],
         root: Path,
-    ) -> Mapping[Path, t.Infra.RopeFile]:
+    ) -> Mapping[Path, p.Infra.RopeFile]:
         """Authenticate every planned source against its live Rope resource.
 
         Returns:
@@ -1056,7 +1108,7 @@ class FlextInfraCodemodRenameSymbols:
             ValueError: If Rope input changed after authentication.
 
         """
-        resources: MutableMapping[Path, t.Infra.RopeFile] = {}
+        resources: MutableMapping[Path, p.Infra.RopeFile] = {}
         for path in ordered_paths:
             resource = project.get_resource(path.relative_to(root).as_posix())
             if not u.Infra.file_resource(resource):
@@ -1090,7 +1142,7 @@ class FlextInfraCodemodRenameSymbols:
             Mapping[Path, str],
             Mapping[Path, frozenset[tuple[str, ...]]],
         ],
-        inventory: tuple[Sequence[Path], Mapping[Path, t.Infra.RopeResource]],
+        inventory: tuple[Sequence[Path], Mapping[Path, p.Infra.RopeResource]],
         plan: tuple[
             MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
             bool,
@@ -1189,7 +1241,7 @@ class FlextInfraCodemodRenameSymbols:
         project: p.Infra.RopeProject,
         identity: tuple[str, str, str],
         sources: Mapping[Path, str],
-        inventory: tuple[Sequence[Path], Mapping[Path, t.Infra.RopeResource]],
+        inventory: tuple[Sequence[Path], Mapping[Path, p.Infra.RopeResource]],
         planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
     ) -> None:
         """Extend the existing campaign to bare imports of its native source owner."""
@@ -1215,14 +1267,17 @@ class FlextInfraCodemodRenameSymbols:
                 inventory[1][path], source, planned.get(path, ())
             ).new_contents
             updated = u.Infra.retarget_imported_names(
-                current,
-                owner,
-                (old, new),
+                u.Infra.build_string_module(
+                    project, current, resource=inventory[1][path]
+                ),
+                expected,
+                (owner, new),
                 member_target=(
                     partial(
                         cls._declaring_member_target,
                         u.Infra.source_member_resolver(project, sources={}),
                         (path, package_path),
+                        f"{owner}.{old}",
                     )
                 )
                 if package_path is not None
@@ -1250,7 +1305,8 @@ class FlextInfraCodemodRenameSymbols:
     def _declaring_member_target(
         resolver: p.Infra.RopeSourceMemberResolver,
         location: tuple[Path, Path],
-        qualified: str,
+        identity: str,
+        member: str,
     ) -> tuple[str, str] | None:
         """Elect a member's actual source class and nearest package export.
 
@@ -1261,14 +1317,14 @@ class FlextInfraCodemodRenameSymbols:
             ValueError: If the native declaration lacks a source namespace.
 
         """
+        qualified = f"{identity}.{member}"
         binding = resolver(qualified)
         if not u.Infra.py_class(binding.get_object()):
             return None
-        module, _line = binding.get_definition_location()
-        resource = module.get_resource() if module is not None else None
+        value = u.Infra.require_source_object(binding.get_object(), qualified)
+        resource = value.get_module().get_resource()
         if resource is None or not Path(resource.real_path).is_relative_to(location[1]):
             return None
-        value = u.Infra.require_source_object(binding.get_object(), qualified)
         scope = value.get_scope()
         names: list[str] = []
         while scope.get_kind() == "Class":
@@ -1294,7 +1350,7 @@ class FlextInfraCodemodRenameSymbols:
         identity: tuple[str, str, str],
         corpus: tuple[
             Mapping[Path, str],
-            Mapping[Path, t.Infra.RopeResource],
+            Mapping[Path, p.Infra.RopeResource],
         ],
         planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
         *,
@@ -1352,7 +1408,7 @@ class FlextInfraCodemodRenameSymbols:
                     }.values()
                 ),
                 in_hierarchy=True,
-                docs=True,
+                docs=False,
             ),
         )
         for change in changes.changes:
@@ -1363,6 +1419,12 @@ class FlextInfraCodemodRenameSymbols:
                 planned=planned,
                 rename_definitions=True,
             )
+        cls._refuse_dotted_references(
+            (project,),
+            sources,
+            ((owner, u.Infra.require_source_module(module).get_name()), old_suffix),
+            planned,
+        )
         return True
 
     @classmethod

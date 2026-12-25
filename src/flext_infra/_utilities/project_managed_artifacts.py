@@ -70,19 +70,16 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         )
         if document.failure:
             return result_type.from_failure(document)
-        loaded = r[
-            tuple[p.Infra.CodegenConfigSpec, c.Infra.ProjectKind]
-        ].create_from_callable(
+        loaded = r[p.Infra.CodegenConfigSpec].create_from_callable(
             partial(
-                cls._repository_codegen_spec,
+                cls._validated_codegen_policy,
                 document.value.values,
                 repository_root.resolve(),
-                source_project=source_project,
             ),
         )
         if loaded.failure:
             return result_type.from_failure(loaded)
-        spec, kind = loaded.value
+        spec = loaded.value
         ceiling = config.Infra.execution_budget.max_parallel
         admission = spec.make.admission
         workers = {
@@ -101,7 +98,6 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         return result_type.ok(
             m.Infra.CodegenInputs.model_validate({
                 "spec": (spec),
-                "kind": (kind),
                 "sources": (document.value.sources),
             }),
         )
@@ -270,15 +266,6 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         if section.failure:
             return result_type.from_failure(section)
         repository = section.value.get("repository", {})
-        detected = r[c.Infra.ProjectKind].create_from_callable(
-            partial(
-                FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind,
-                repository_root,
-                source_project=source_project,
-            )
-        )
-        if detected.failure:
-            return result_type.from_failure(detected)
         loaded = FlextInfraUtilitiesWorkspaceManifest.decode_repository_declaration(
             repository,
             f"{repository_root} repository declaration",
@@ -288,7 +275,6 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         return result_type.ok(
             m.Infra.RepositoryDeclarationInputs(
                 spec=m.Infra.RepositoryDeltaSpec.model_validate(loaded.value),
-                kind=detected.value,
                 sources=document.value.sources,
             ),
         )
@@ -466,69 +452,42 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
                 "projected codegen declaration is outside elected layers"
             )
             return result_type.fail(str(error), exception=error)
-        loaded = r[
-            tuple[p.Infra.CodegenConfigSpec, c.Infra.ProjectKind]
-        ].create_from_callable(
-            lambda: cls._repository_codegen_spec(
-                cls._repository_config_document(
-                    selected, captured.sources, projections
+        return (
+            r[p.Infra.CodegenConfigSpec]
+            .create_from_callable(
+                lambda: cls._validated_codegen_policy(
+                    cls._repository_config_document(
+                        selected, captured.sources, projections
+                    ),
+                    repository_root,
                 ),
-                repository_root,
-            ),
+            )
+            .map(
+                lambda spec: m.Infra.CodegenInputs.model_validate({
+                    "spec": spec,
+                    "sources": captured.sources,
+                })
+            )
         )
-
-        def codegen_inputs(
-            validated: tuple[p.Infra.CodegenConfigSpec, c.Infra.ProjectKind],
-        ) -> p.Infra.CodegenInputs:
-            spec, kind = validated
-            return m.Infra.CodegenInputs.model_validate({
-                "spec": (spec),
-                "kind": (kind),
-                "sources": (captured.sources),
-            })
-
-        return loaded.map(codegen_inputs)
 
     @staticmethod
     def read_codegen_config_document(content: bytes) -> p.Result[t.JsonMapping]:
         """Parse captured YAML bytes through the single strict config transport.
 
         Returns:
-            A mapping, including the source's defined empty-document representation.
+            A mapping the caller owns, including the source's defined
+            empty-document representation.
 
         """
-        return r[t.JsonMapping].create_from_callable(
-            partial(
-                FlextInfraUtilitiesProjectManagedArtifacts._parse_codegen_config_document,
-                content,
-            ),
-        )
-
-    @staticmethod
-    def _parse_codegen_config_document(content: bytes) -> t.JsonMapping:
-        """Apply the strict source's mapping and empty-document contracts.
-
-        Returns:
-            Validated configuration values from immutable source bytes.
-
-        """
-        return FlextInfraUtilitiesProjectManagedArtifacts._copied_config_content(
-            content
-        )
-
-    @staticmethod
-    def _copied_config_content(content: bytes) -> t.JsonMapping:
-        """Copy the memoized parse into a document the caller owns.
-
-        The parse is memoized per exact immutable source bytes; each caller
-        receives a fresh copy, so no consumer can alter another's view.
-
-        Returns:
-            A configuration document owned by this caller.
-
-        """
-        return deepcopy(
-            FlextInfraUtilitiesProjectManagedArtifacts._parsed_config_content(content),
+        return (
+            r[t.JsonMapping]
+            .create_from_callable(
+                partial(
+                    FlextInfraUtilitiesProjectManagedArtifacts._parsed_config_content,
+                    content,
+                ),
+            )
+            .map(deepcopy)
         )
 
     @staticmethod
@@ -536,8 +495,9 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
     def _parsed_config_content(content: bytes) -> t.JsonMapping:
         """Memoize successful strict parsing of exact immutable source bytes.
 
-        Exceptions leave unchanged and are never cached. The admission owner
-        copies each successful value before exposing it to consumers.
+        Exceptions leave unchanged and are never cached. No consumer receives
+        this value: a single document is copied, and a composed one is rebuilt
+        by the validation of the model that carries it.
 
         Returns:
             The validated document owned by this content memo.
@@ -549,29 +509,6 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         return (
             {} if parsed is None else u.json_mapping_adapter().validate_python(parsed)
         )
-
-    @staticmethod
-    def _repository_codegen_spec(
-        document: t.JsonMapping,
-        repository_root: Path,
-        *,
-        source_project: p.Infra.RopeProject | None = None,
-    ) -> tuple[p.Infra.CodegenConfigSpec, c.Infra.ProjectKind]:
-        """Validate composed policy with its model's already-compiled schema.
-
-        Returns:
-            The validated full repository codegen policy and the governance
-            kind detected from native project facts.
-
-        """
-        spec = FlextInfraUtilitiesProjectManagedArtifacts._validated_codegen_policy(
-            document, repository_root
-        )
-        kind = FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind(
-            repository_root,
-            source_project=source_project,
-        )
-        return spec, kind
 
     @staticmethod
     def _validated_codegen_policy(
@@ -635,7 +572,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             if content is None:
                 payload: t.JsonMapping = {}
             else:
-                payload = cls._parse_codegen_config_document(content)
+                payload = cls._parsed_config_content(content)
             projected = next(
                 (item for item in projections if item.path == path),
                 None,

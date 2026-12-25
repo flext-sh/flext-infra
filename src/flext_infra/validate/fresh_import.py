@@ -24,9 +24,7 @@ from pydantic.warnings import UnsupportedFieldAttributeWarning
 from typing_extensions import TypeForm
 
 from flext_infra import c, config, m, p, r, s, settings, t, u
-from flext_infra.workspace._environment import (
-    FlextInfraWorkspaceEnvironmentProvenanceModuleSource,
-)
+from flext_infra.workspace import FlextInfraWorkspaceEnvironment
 
 
 class FlextInfraValidateFreshImport(s[bool]):
@@ -93,12 +91,15 @@ class FlextInfraValidateFreshImport(s[bool]):
     ) -> p.Result[Mapping[str, Mapping[str, int]]]:
         """Collect the authorized limits that every validated repository declares.
 
+        A root that the run does not validate keeps its exceptions to itself: no
+        probe measures its surfaces, so they would be refused as unknown.
+
         Returns:
             The limit of each library, by the surface that may load it.
 
         """
         limits: MutableMapping[str, dict[str, int]] = defaultdict(dict)
-        for root in dict.fromkeys((self.repository_root, *repository_roots)):
+        for root in dict.fromkeys(repository_roots or (self.repository_root,)):
             policy = u.Infra.load_codegen_inputs(root)
             if policy.failure:
                 return r[Mapping[str, Mapping[str, int]]].from_failure(policy)
@@ -110,6 +111,70 @@ class FlextInfraValidateFreshImport(s[bool]):
                     f"{allowed.authorization}"
                 )
         return r[Mapping[str, Mapping[str, int]]].ok(limits)
+
+    def accept(self, repository_roots: Sequence[Path]) -> p.Result[bool]:
+        """Accept repositories whose packages hold every fresh-import law.
+
+        Returns:
+            Acceptance, or the failure carrying the refused probe's own output.
+
+        """
+        return self.build_report(repository_roots=repository_roots).flat_map(
+            self._verdict
+        )
+
+    def accept_receivers(
+        self, repository_roots: Sequence[Path], receivers: Sequence[str]
+    ) -> p.Result[bool]:
+        """Accept a source change whose receivers import in a fresh process.
+
+        Each package resolves its public names and then imports its modules
+        among ``receivers``. The laws of the import are not graded, because the
+        change did not write them.
+
+        Returns:
+            Acceptance, or the failure carrying the refused probe's own output.
+
+        """
+        projected = self._project_layouts(repository_roots)
+        if projected.failure:
+            return r[bool].from_failure(projected)
+        layouts = projected.value
+        if not layouts:
+            return r[bool].ok(value=True)
+        origins = self._origins(layouts)
+        probes = tuple(
+            m.Infra.FreshImportProbe(
+                subject=package,
+                code=(
+                    self._probe_prelude()
+                    + c.Infra.FRESH_IMPORT_RECEIVERS_CODE.format(
+                        package=package,
+                        receivers=tuple(
+                            name
+                            for name in receivers
+                            if name.partition(".")[0] == package
+                        ),
+                    )
+                    + self._probe_owners()
+                    + self._origin_code(origins)
+                ),
+            )
+            for package, _directory in origins
+        )
+        return self._execute_probes(probes, layouts, {}).flat_map(self._verdict)
+
+    @staticmethod
+    def _verdict(report: p.Infra.ValidationReport) -> p.Result[bool]:
+        """Turn one gate report into an acceptance.
+
+        Returns:
+            Acceptance, or a failure with the report's findings.
+
+        """
+        if report.passed:
+            return r[bool].ok(value=True)
+        return r[bool].fail("\n".join((report.summary, *report.violations)))
 
     @staticmethod
     def _project_layouts(
@@ -244,9 +309,11 @@ class FlextInfraValidateFreshImport(s[bool]):
                     owners=owners,
                     families=families,
                     prefix=c.Infra.PKG_PREFIX_UNDERSCORE,
+                    pending=letter in c.Infra.FRESH_IMPORT_PENDING_FACADES,
                     warning=c.Infra.FRESH_IMPORT_WARNING,
                 ),
                 runner | c.Infra.FRESH_IMPORT_LETTER_FORBIDDEN.get(letter, nothing),
+                c.Infra.FRESH_IMPORT_PENDING_LIBRARIES.get(letter, nothing),
             )
             for letter, owners in letter_owners.items()
         ]
@@ -269,6 +336,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                     module=module, objects=sorted(objects)
                 ),
                 nothing if host else runner,
+                c.Infra.FRESH_IMPORT_PENDING_ENTRY_LIBRARIES,
             )
             for (module, host), objects in sorted(opened.items())
         )
@@ -280,14 +348,15 @@ class FlextInfraValidateFreshImport(s[bool]):
                     load=load,
                     package=package,
                     prefix=c.Infra.PKG_PREFIX_UNDERSCORE,
-                    forbidden=forbidden,
+                    forbidden=forbidden - pending,
+                    pending=forbidden & pending,
                     subject=subject,
                     max_modules=config.Infra.codegen.fresh_import_max_modules,
                     limits=limits.get(subject, {}),
                     warning=c.Infra.FRESH_IMPORT_WARNING,
                 ),
             )
-            for subject, host, load, forbidden in surfaces
+            for subject, host, load, forbidden, pending in surfaces
         )
 
     @staticmethod
@@ -632,11 +701,16 @@ class FlextInfraValidateFreshImport(s[bool]):
             The runtime imports and the unchanged validation definitions.
 
         """
+        origin = next(
+            owner
+            for owner in FlextInfraWorkspaceEnvironment.__mro__
+            if "module_source" in vars(owner)
+        )
         return (
             "from pydantic.warnings import UnsupportedFieldAttributeWarning\n"
             "from typing_extensions import TypeForm\n"
             "from flext_core import c, p, r, t, u\n"
-            + getsource(FlextInfraWorkspaceEnvironmentProvenanceModuleSource)
+            + getsource(origin)
             + "\nclass FlextInfraValidateFreshImport:\n"
             + "\n".join(
                 indent(dedent(getsource(method)), "    ")
@@ -762,7 +836,17 @@ class FlextInfraValidateFreshImport(s[bool]):
                     # names the offending field and raises with its note; the
                     # inheritance error is kept only when no field is to blame.
                     inheritance_error = exc
-                fields: Mapping[str, t.FieldInfo] = vars(klass)["__pydantic_fields__"]
+                # The build above generated every field under the model's own
+                # configuration: only one that admits arbitrary types can hide
+                # a field without a schema.
+                admitted = getattr(klass, "model_config", {}).get(
+                    "arbitrary_types_allowed", not hasattr(klass, "model_config")
+                )
+                fields: Mapping[str, t.FieldInfo] = (
+                    vars(klass)["__pydantic_fields__"]
+                    if admitted or inheritance_error is not None
+                    else {}
+                )
                 for name, info in fields.items():
                     if info.annotation is None:
                         continue
@@ -930,15 +1014,7 @@ class FlextInfraValidateFreshImport(s[bool]):
             The resulting ``p.Result[bool]``.
 
         """
-        result = self.build_report(packages=self.packages)
-        if result.failure:
-            return r[bool].from_failure(result)
-        report = result.value
-        return (
-            r[bool].ok(value=True)
-            if report.passed
-            else r[bool].fail("\n".join((report.summary, *report.violations)))
-        )
+        return self.build_report(packages=self.packages).flat_map(self._verdict)
 
 
 __all__: Sequence[str] = ("FlextInfraValidateFreshImport",)

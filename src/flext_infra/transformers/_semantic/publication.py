@@ -52,11 +52,7 @@ class FlextInfraTransformersSemanticPublication:
         changes = u.Infra.normalized_codegen_changes(composed.value)
         if changes.failure:
             return r[tuple[Path, ...]].from_failure(changes)
-        accepted = (
-            selected.plan_validator(changes.value)
-            if selected.plan_validator is not None
-            else cls._previewed_acceptance(changes.value, repository_root, selected)
-        )
+        accepted = cls._acceptance(changes.value, repository_root, selected)
         if accepted.failure:
             return r[tuple[Path, ...]].from_failure(accepted)
         if not publish:
@@ -66,18 +62,24 @@ class FlextInfraTransformersSemanticPublication:
         )
 
     @staticmethod
-    def _previewed_acceptance(
+    def _acceptance(
         changes: tuple[p.Cli.FileChange, ...],
         repository_root: Path,
         options: p.Infra.SemanticPublicationOptions,
     ) -> p.Result[bool]:
-        """Run the view-root validator on the previewed candidate tree.
+        """Run the plan validator, then the view-root one on the previewed tree.
+
+        Neither runs inside a Result callback, so its own exception propagates.
 
         Returns:
-            Acceptance of the previewed candidate, or the first preview or
-            validator failure.
+            Acceptance of the candidate, or the first preview or validator
+            failure.
 
         """
+        if options.plan_validator is not None:
+            admitted = options.plan_validator(changes)
+            if admitted.failure:
+                return admitted
         validator = options.validator
         if validator is None:
             return r[bool].ok(value=True)
@@ -87,18 +89,40 @@ class FlextInfraTransformersSemanticPublication:
                 for root in options.projection_roots
             )
         )
-        scope = (
-            r[Path].ok(Path(commonpath(workspaces)))
-            if len(workspaces) > 1
-            else FlextInfraStagedPackage.workspace_root(
-                workspaces[0] if workspaces else repository_root.resolve()
-            )
+        publication_root = repository_root.resolve()
+        containing = FlextInfraStagedPackage.workspace_root(
+            workspaces[0] if workspaces else publication_root
         )
-        if scope.failure:
-            return r[bool].from_failure(scope)
-        relative = repository_root.resolve().relative_to(scope.value)
+        if containing.failure:
+            return r[bool].from_failure(containing)
+        # A publication root above its changed checkouts is staged as their parent.
+        composed = len(workspaces) > 1 or not publication_root.is_relative_to(
+            containing.value
+        )
+        if composed:
+            # A changed checkout without any package is staged beside them.
+            for change in changes:
+                if any(change.path.is_relative_to(root) for root in workspaces):
+                    continue
+                checkout = FlextInfraStagedPackage.workspace_root(change.path.parent)
+                if checkout.failure:
+                    return r[bool].from_failure(checkout)
+                workspaces = (
+                    *(
+                        root
+                        for root in workspaces
+                        if not root.is_relative_to(checkout.value)
+                    ),
+                    checkout.value,
+                )
+        scope = (
+            Path(commonpath((publication_root, *workspaces)))
+            if composed
+            else containing.value
+        )
+        relative = publication_root.relative_to(scope)
         previewed = FlextInfraStagedPackage().preview_sources(
-            repository_root,
+            publication_root,
             {
                 change.path: None
                 if change.desired_content is None
@@ -107,7 +131,7 @@ class FlextInfraTransformersSemanticPublication:
             },
             lambda view_root, _paths: validator(view_root / relative),
             options=m.Infra.StageSourceOptions(
-                workspaces=workspaces if len(workspaces) > 1 else (),
+                workspaces=workspaces if composed else (),
                 modes={
                     change.path: change.desired_mode
                     for change in changes
