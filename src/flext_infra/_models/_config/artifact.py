@@ -1550,12 +1550,6 @@ class FlextInfraModelsConfigArtifact(
                 description="Selected repository HEAD; absent without a Git candidate",
             ),
         ]
-        candidate_dirty: Annotated[
-            bool | None,
-            m.Field(
-                description=("Candidate worktree state; absent without Git ownership")
-            ),
-        ]
         files: Annotated[
             tuple[
                 (FlextInfraModelsConfigArtifact.CodegenPlanningFileEvidence),
