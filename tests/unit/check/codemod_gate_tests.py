@@ -13,14 +13,16 @@ from tests import (
     FlextInfraTestRunner,
     FlextInfraWorkspaceChecker,
     c,
+    p,
     tm,
     u,
 )
+from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
 
 @FlextInfraTestRunner.nodes.mark.slow
 @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
-class TestsFlextInfraCodemodGate:
+class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSupport):
     """Exercise the gate with a provisioned checkout per case."""
 
     _RULE_ID = "gate-demo"
@@ -146,7 +148,7 @@ class TestsFlextInfraCodemodGate:
         return f'"""Handler."""\n\n{cls._DEEP_IMPORT}\nVALUE = DemoRecord\n'
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_requested_file_reports_the_canonical_import(cls, tmp_path: Path) -> None:
         """A rewritable import is reported on its line and the file is untouched."""
         source = cls._deep_source()
@@ -172,7 +174,7 @@ class TestsFlextInfraCodemodGate:
         tm.that(module.read_text(encoding="utf-8"), eq=source)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_requested_canonical_file_has_no_findings(cls, tmp_path: Path) -> None:
         """A module already in canonical form passes the per-file check."""
         project, module = cls._importing_module(tmp_path, '"""Handler."""\n')
@@ -183,7 +185,7 @@ class TestsFlextInfraCodemodGate:
         tm.that(execution.issues, empty=True)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_applying_the_normalized_source_clears_the_findings(
         cls, tmp_path: Path
     ) -> None:
@@ -222,7 +224,7 @@ class TestsFlextInfraCodemodGate:
         return project, module, module.with_name("alpha.py")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_requested_file_in_a_cycle_fails(cls, tmp_path: Path) -> None:
         """A module that belongs to a runtime cycle is refused with its members."""
         project, _unrelated, cyclic = cls._cyclic_project(tmp_path)
@@ -236,7 +238,7 @@ class TestsFlextInfraCodemodGate:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_cycle_elsewhere_does_not_fail_the_requested_file(
         cls, tmp_path: Path
     ) -> None:
@@ -249,7 +251,7 @@ class TestsFlextInfraCodemodGate:
         tm.that(execution.issues, empty=True)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unreachable_module_is_not_read(cls, tmp_path: Path) -> None:
         """A module no import reaches cannot change the requested verdict."""
         project, module = cls._importing_module(tmp_path, '"""Handler."""\n')
@@ -262,7 +264,7 @@ class TestsFlextInfraCodemodGate:
         tm.that(execution.result.passed, eq=True, msg=execution.raw_output)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rewrite_that_closes_a_cycle_fails(cls, tmp_path: Path) -> None:
         """The canonical import is refused when it makes the module cyclic."""
         project, module = cls._importing_module(tmp_path, cls._deep_source())
