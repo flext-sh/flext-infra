@@ -244,7 +244,7 @@ class TestsFlextInfraLazyInitGeneration:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_numbered_names_take_the_order_ruff_itself_gives(tmp_path: Path) -> None:
         """Numbered modules and members, and one-letter classes, stay as rendered."""
         repository, package = u.Tests.demo_lazy_init_workspace(tmp_path)
@@ -265,7 +265,7 @@ class TestsFlextInfraLazyInitGeneration:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_overlong_mapping_entry_keeps_its_trailing_comma(tmp_path: Path) -> None:
         """An exploded mapping entry carries the comma COM812 requires."""
         repository, package = u.Tests.demo_lazy_init_workspace(tmp_path)

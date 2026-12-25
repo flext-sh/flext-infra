@@ -13,7 +13,6 @@ from tests import (
     FlextInfraConfig,
     FlextInfraPyprojectModernizer,
     FlextInfraTestRunner,
-    FlextInfraToolTablesPhase,
     FlextInfraWorkspaceDetector,
     c,
     config,
