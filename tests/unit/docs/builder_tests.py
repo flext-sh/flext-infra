@@ -9,8 +9,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
-import pytest
-
 from tests import FlextInfraDocBuilder, FlextInfraTestRunner, m, p, tm, u
 
 # Real docs-builder work dominates this module; measured up to 2.08 s at
@@ -74,7 +72,9 @@ class TestsFlextInfraBuilder:
                     tm.that([report.scope for report in reports], eq=["workspace"])
                     tm.ok((workspace / output_dir / "build-report.md").exists())
                 case invalid:
-                    pytest.fail(f"invalid output_dir test case: {invalid!r}")
+                    FlextInfraTestRunner.nodes.fail(
+                        f"invalid output_dir test case: {invalid!r}"
+                    )
         else:
             match kwargs.get("projects"):
                 case list() as projects:
@@ -87,7 +87,9 @@ class TestsFlextInfraBuilder:
                         [report.scope for report in reports], eq=["root", *projects]
                     )
                 case invalid_projects:
-                    pytest.fail(f"invalid projects test case: {invalid_projects!r}")
+                    FlextInfraTestRunner.nodes.fail(
+                        f"invalid projects test case: {invalid_projects!r}"
+                    )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize("status", ["OK", "FAIL", "SKIP"])

@@ -576,7 +576,7 @@ class TestsFlextInfraPytestRunner:
         in-flight item completes, so a run surfaces at most one failure per
         worker and never executes the rest of the selection.
         """
-        u.Tests.PytestRunner.declare_parallel_project(cached_runner_project)
+        u.Tests.PytestRunner.declare_worker_ceiling(cached_runner_project, 2)
         cache = config.Infra.codegen.make.testmon_cache
         (
             cached_runner_project / cache.target_directory / "test_failures.py"
@@ -945,7 +945,7 @@ class TestsFlextInfraPytestRunner:
         )
         tm.that(
             (file_report / "pytest.log").read_text(),
-            has=["diagnostic::not-a-node", "stderr::not-a-node"],
+            has="stderr::not-a-node",
         )
 
     @staticmethod

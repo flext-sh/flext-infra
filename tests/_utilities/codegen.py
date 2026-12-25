@@ -10,11 +10,13 @@ import os
 import sys
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
+from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
 
-from flext_infra import r, u
+from flext_infra import u
 from tests import (
+    FlextInfra,
     FlextInfraCodegenLazyInit,
     FlextInfraRopeWorkspace,
     FlextInfraWorkspaceDetector,
@@ -22,6 +24,7 @@ from tests import (
     config,
     m,
     p,
+    r,
     t,
     tm,
 )
@@ -235,6 +238,34 @@ class TestsFlextInfraUtilitiesCodegen(
             ) as rope_workspace,
         ):
             yield rope_workspace
+
+    @staticmethod
+    def checked_rope_workspaces(
+        repository_root: Path,
+    ) -> Callable[[Path, Path | None], p.Infra.RopeWorkspaceDsl]:
+        """Return a workspace factory whose envelope gate can run.
+
+        A fixture environment carries no checker, so the gate runs on the
+        suite's own runtime and keeps its reports in ``repository_root``.
+
+        Returns:
+            The factory a gated semantic apply receives.
+
+        """
+
+        def open_checked(
+            view: Path, structural_root: Path | None = None
+        ) -> p.Infra.RopeWorkspaceDsl:
+            workspace = FlextInfra().rope_workspace(view, structural_root)
+            workspace.model_envelope_checker = partial(
+                FlextInfra.model_envelope_diagnostics,
+                view,
+                runtime_root=Path(sys.prefix).parent,
+                storage_root=repository_root,
+            )
+            return workspace
+
+        return open_checked
 
     @staticmethod
     def create_lazy_init_workspace(

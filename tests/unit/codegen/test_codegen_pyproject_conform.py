@@ -21,9 +21,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.codegen.pyproject_conform_support import (
-    TestsFlextInfraPyprojectConformSupport,
-)
+from tests.unit.codegen import TestsFlextInfraPyprojectConformSupport
 
 # Real pyproject composition and TOML formatting dominate this module; measured
 # up to 2.09 s at load5 38 against the 2 s ordinary budget (flext-0eqr6).

@@ -8,10 +8,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra.codegen import FlextInfraCodegenLazyInit
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseDomainModules
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, p, tm, u
+from tests import (
+    FlextInfraCodegenLazyInit,
+    FlextInfraCodemodLoopPhaseDomainModules,
+    FlextInfraRopeWorkspace,
+    c,
+    p,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraDomainModulesSupport:
@@ -173,6 +178,22 @@ class TestsFlextInfraDomainModulesSupport:
         )
         tm.that(u.Tests.run_lazy_init(root), eq=0)
         return root, family
+
+    @staticmethod
+    def _operations(family: Path, *names: str) -> tuple[str, ...]:
+        """Call the public operations in a fresh interpreter.
+
+        Returns:
+            What each operation answers.
+
+        """
+        return tuple(
+            u.Tests.run_lazy_init_probe(
+                "from flext_sample import u\n"
+                + "".join(f"print(u.{name}())\n" for name in names),
+                python_paths=(str(family.parent.parent),),
+            )
+        )
 
 
 __all__: list[str] = ["TestsFlextInfraDomainModulesSupport"]
