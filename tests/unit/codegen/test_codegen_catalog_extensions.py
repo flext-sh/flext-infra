@@ -8,17 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import (
-    FlextInfraCodegenConform,
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
-    c,
-    config,
-    m,
-    p,
-    tm,
-    u,
-)
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -763,9 +753,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
         )
         # Planning consumes the detector's authenticated workspace, never a
         # hand-built specification without its observed inputs.
-        detected = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(repository_root)
-        )
+        detected = tm.ok(u.Infra.load_workspace_spec(repository_root))
         result = u.Tests.conform_plan_result(
             repository_root, request, workspace=detected
         )

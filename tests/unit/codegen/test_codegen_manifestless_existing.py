@@ -9,19 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 
-from tests import (
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
-    c,
-    config,
-    e,
-    infra,
-    m,
-    p,
-    t,
-    tm,
-    u,
-)
+from tests import FlextInfraTestRunner, c, config, e, infra, m, p, t, tm, u
 
 
 # Exemplar: conform materializes a full managed tree on disk, so the render
@@ -171,7 +159,7 @@ class TestsFlextInfraCodegenManifestlessExisting:
         manifestless.seed_declared_entry_targets(root, pyproject_source)
         manifestless.seed_existing_tree(root, seeded)
 
-        derived = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        derived = tm.ok(u.Infra.load_workspace_spec(root))
         tm.that(derived.repository.name, eq=repository.name)
         tm.that(derived.repository.distribution, eq=repository.distribution)
         tm.that(derived.repository.path, eq=Path())
