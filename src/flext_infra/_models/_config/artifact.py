@@ -13,9 +13,9 @@ from keyword import iskeyword
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal, Self
 
-from flext_cli import m, t
+from flext_cli import m
 
-from flext_infra import c, p
+from flext_infra import c, p, t
 from flext_infra._models import (
     FlextInfraModelsDepsToolConfig,
     FlextInfraModelsLayout,
