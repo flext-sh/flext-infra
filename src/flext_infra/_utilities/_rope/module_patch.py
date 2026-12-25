@@ -625,7 +625,9 @@ class FlextInfraUtilitiesRopeModulePatch:
 
         ADR-028 Decision 10 forbids a name reached through a package or module
         object (``pkg.Name``) and a name imported from a module path. ``route``
-        elects the package and name for one ``(owner, name)`` read.
+        elects the package and name for one ``(owner, name)`` read. A package
+        read of a lazy singleton becomes ``Class.fetch_global()``, so it stays
+        as late as it was: nothing is instantiated at import (ADR-016 item 6).
 
         Returns:
             The candidate text and the line and reason of each read that no
@@ -719,7 +721,7 @@ class FlextInfraUtilitiesRopeModulePatch:
             return (), (), (), True
         if named is not None and not named[1]:
             line = source.count("\n", 0, entry.region[0]) + 1
-            return (), (), ((line, f"{named[0]} does not publish {owner}"),), True
+            return (), (), ((line, cls._missing_route(named[0], owner)),), True
         members, dot = c.Infra.IDENTIFIER_PATTERN, c.Infra.MEMBER_DOT_PATTERN
         if named is None and not any(
             route(owner, member.group())
@@ -813,7 +815,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         blocked: list[tuple[int, str]] = []
         retained = False
         for start, name_end in reads:
-            target, end = named, name_end
+            target, end, text = named, name_end, ""
             if named is None:
                 dot = c.Infra.MEMBER_DOT_PATTERN.match(source, end)
                 member = (
@@ -822,7 +824,8 @@ class FlextInfraUtilitiesRopeModulePatch:
                 if member is None:
                     retained = True
                     continue
-                target, end = route(owner, member.group()), member.end()
+                end = member.end()
+                target, text = cls._late_target(route(owner, member.group()), route)
             member_path = "".join(source[name_end:end].split())
             if target is None:
                 retained = True
@@ -830,23 +833,63 @@ class FlextInfraUtilitiesRopeModulePatch:
                 line = source.count("\n", 0, start) + 1
                 blocked.append((
                     line,
-                    f"{target[0]} does not publish {owner}{member_path}",
+                    cls._missing_route(target[0], f"{owner}{member_path}", text),
                 ))
             elif cls._reads_published_name(module, start, target, lexical, route):
                 clauses[target] = None
                 edits.append(
-                    m.Infra.SourceRewrite(start=start, end=end, text=target[1])
+                    m.Infra.SourceRewrite(start=start, end=end, text=text or target[1])
                 )
             else:
                 line = source.count("\n", 0, start) + 1
-                taken = f"name {target[1]} of {target[0]} is already taken"
                 read = f"{source[start:name_end]}{member_path}"
-                blocked.append((line, f"{read}: {taken}"))
+                blocked.append((
+                    line,
+                    f"{read}: name {target[1]} of {target[0]} is already taken",
+                ))
         return (
             tuple(edits),
             tuple(f"from {package} import {name}" for package, name in clauses),
             tuple(blocked),
             retained or bool(blocked),
+        )
+
+    @staticmethod
+    def _late_target(
+        target: tuple[str, str] | None,
+        route: Callable[[str, str], tuple[str, str] | None],
+    ) -> tuple[tuple[str, str] | None, str]:
+        """Serve a lazy singleton by its class, so that no import builds it.
+
+        Returns:
+            The published name to import, and the text that reads the instance
+            at the point of use. Without a published class, an empty name and
+            what is missing. An empty text for a name that is not lazy.
+
+        """
+        accessor = c.Infra.SINGLETON_ACCESSOR
+        holder = route(".".join(target), accessor) if target and target[1] else None
+        if holder is None:
+            return target, ""
+        return holder, (
+            f"{holder[1]}.{accessor}()" if holder[1] else "the class that builds "
+        )
+
+    @staticmethod
+    def _missing_route(package: str, read: str, builder: str = "") -> str:
+        """Name the owner, the name and the forms that would publish it.
+
+        A lazy read misses the class that builds it, which ``builder`` says.
+
+        Returns:
+            The reason of a read that no route binds.
+
+        """
+        name = "it" if builder else read.rpartition(".")[2]
+        forms = "; ".join(c.Infra.PUBLICATION_FORMS)
+        return (
+            f"{package} does not publish {builder}{read}: "
+            f"publish {name} there as {forms}"
         )
 
     @staticmethod

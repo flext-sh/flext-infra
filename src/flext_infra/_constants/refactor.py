@@ -72,6 +72,8 @@ class FlextInfraConstantsRefactor:
         "settings",
     })
     "Root singletons and import layers of the config/settings law (ADR-005)."
+    SINGLETON_ACCESSOR: ClassVar[str] = "fetch_global"
+    "Classmethod that builds the one instance of a lazy singleton (ADR-016)."
     IMPORT_LAW_PYTEST_PLUGIN_GROUP: ClassVar[str] = "pytest11"
     "Entry-point group naming the plugin modules pytest loads by itself."
     IMPORT_LAW_GUARD_ERRORS: ClassVar[frozenset[str]] = frozenset({
@@ -343,6 +345,12 @@ class FlextInfraConstantsRefactor:
     "Regex: Python identifier word boundary match."
     MEMBER_DOT_PATTERN: ClassVar[t.RegexPattern] = re.compile(r"\s*\.\s*")
     "Regex: the dot of a member read, which brackets may put on another line."
+    PUBLICATION_FORMS: ClassVar[tuple[str, ...]] = (
+        "an operation of the root facade, composed by its MRO",
+        "a class declared in a root module",
+        "a port of the root protocols",
+    )
+    "The forms, in election order, by which a package root publishes a capability."
 
 
 __all__: list[str] = ["FlextInfraConstantsRefactor"]

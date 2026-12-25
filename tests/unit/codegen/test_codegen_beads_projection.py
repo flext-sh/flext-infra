@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, FlextInfraWorkspaceDetector, c, config, p, tm, u
+from tests import FlextInfraTestRunner, c, config, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -64,7 +64,7 @@ def governed_beads_project(
     )
     inputs = tm.ok(u.Infra.load_codegen_inputs(root))
     declared = tm.ok(
-        FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs),
+        u.Infra.load_workspace_spec(root, inputs=inputs),
     )
     return root, project, inputs, declared
 

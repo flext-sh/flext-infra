@@ -110,6 +110,10 @@ and track the complete owner census in Bead `flext-43iz8`.
 - Test laws become one group of `contracts.yaml` rows in one call, not a second engine:
   [plan][test-law-plan]. Forms that Rope silently does not match are listed in the
   [Rope rules README](src/flext_infra/config/rules/rope/README.md#patterns-that-never-match).
+- The laws on import form, loaders, module places, names and composition follow the
+  [import-law PRD][import-law-prd] and its [plan][import-law-plan], which starts after
+  task 4 of the test-law plan. Until then `ban-noncanonical-import` only warns, and its
+  report is not a list of violations: the PRD measured its false and missing verdicts.
 - Family-wrapper flattening preserves the domain prefix in every promoted name.
   Semantic rewrites use the native workspace symbol identity for executable references
   and quoted type positions, including generic bases and deferred annotations. Ordinary
@@ -236,3 +240,5 @@ make build
 [agents-adr-0043]: https://github.com/datacosmos-br/agents/blob/dev/docs/adr/ADR-0043-expected-errors-and-fatal-abort.md
 [codemod-one-rule-per-law]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/guides/codemod-rules.md#one-rule-per-law
 [test-law-plan]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/plans/2026-12-25-test-law-codemod.md
+[import-law-prd]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/prd/infra/import-law-codemod.md
+[import-law-plan]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/plans/2026-12-25-import-law-codemod.md

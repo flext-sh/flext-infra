@@ -10,7 +10,6 @@ from pathlib import Path
 
 from tests import (
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironmentProvenance,
     c,
     config,
@@ -37,7 +36,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
                 m.Infra.GitRepoRequest(repo_root=Path(__file__).parent),
             ),
         ).repository_root
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(runtime))
+        workspace = tm.ok(u.Infra.load_workspace_spec(runtime))
         repositories = tuple(
             repository
             for repository in (workspace.repository, *workspace.subprojects)
