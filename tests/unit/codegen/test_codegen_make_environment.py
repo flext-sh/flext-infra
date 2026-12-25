@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from tests import FlextInfraTestRunner, c, config, m, p, t, tm, u
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -373,6 +373,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         recipe's child process.
         """
         foreign = tmp_path / "foreign"
+        foreign.mkdir()
         names = (
             "MAKEFILE_ROOT",
             "PROJECT_ROOT",
@@ -985,7 +986,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 makefile,
                 has=(
                     "$(PROJECT_FLEXT_INFRA) check run --repository-root "
-                    f'"$(PROJECT_ROOT)" --gate-set {gate_set.value} --apply'
+                    f'"$(PROJECT_ROOT)" --gate-set {gate_set.value} '
+                    "--scope self --apply"
                 ),
             )
         tm.fail("$(UV_RUN) actionlint" in makefile)
@@ -1202,4 +1204,5 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 .strip()
             )
             tm.that(Path(resolved).name, eq=tool)
-            tm.that(str(Path(resolved).parent.parent), has=["/mise/"], msg=resolved)
+            tm.that(str(Path(resolved).parent), has=["/mise/"], msg=resolved)
+            tm.that(Path(resolved).parent, eq=Path(resolved_gc).parent)

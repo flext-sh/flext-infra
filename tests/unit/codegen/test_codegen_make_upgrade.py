@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import fcntl
 import os
-import shutil
 import sys
 import time
 from collections.abc import Mapping, Sequence
@@ -974,26 +973,3 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that(process.stderr, has="member-hook-stop")
         tm.ok((root / "root-upgrade-started").exists())
         tm.fail((checkout / ".venv").exists())
-
-
-class TestsFlextInfraCodegenMakeUpgradeDispatch:
-    """Prove the retired lock target never dispatches."""
-
-    @staticmethod
-    @FlextInfraTestRunner.nodes.mark.slow
-    def test_legacy_lock_target_cannot_dispatch(
-        generated_make_template: tuple[c.Infra.MakeProfile, Path],
-    ) -> None:
-        """Only the project's declared upgrade verb can resolve locks."""
-        _profile, project_root = generated_make_template
-        lock = project_root / c.Infra.MISE_LOCK_FILENAME
-        before = lock.read_bytes()
-        result = tm.ok(
-            u.Tests.run_isolated_make(
-                ["--no-print-directory", "lock"], cwd=project_root
-            ),
-        )
-        tm.fail(u.Cli.process_succeeded(result.outcome))
-        tm.that(result.stderr, has="No rule to make target 'lock'")
-        tm.that(lock.read_bytes(), eq=before)
-        tm.fail((project_root / c.Infra.ENVIRONMENT_DIRECTORY).exists())

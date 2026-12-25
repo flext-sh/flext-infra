@@ -90,6 +90,19 @@ def suite_lazy_exports_resolved() -> None:
 
 
 @FlextInfraTestRunner.nodes.fixture
+def isolated_gate_admission(
+    tmp_path: Path, monkeypatch: FlextInfraTestRunner.nodes.MonkeyPatch
+) -> None:
+    """Point the per-host admission queue at the test's own state root.
+
+    Heavy routes queue through ``$XDG_STATE_HOME/flext/gate-admission``. A test
+    that runs a real heavy route requests this fixture so it never waits on
+    other sessions' holders of the host queue.
+    """
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "gate-state"))
+
+
+@FlextInfraTestRunner.nodes.fixture
 def codegen_admission_cohort(
     infra_git_repo: Path,
 ) -> tuple[tuple[p.Infra.CodegenFilePlan, ...], p.Cli.AtomicFileState]:

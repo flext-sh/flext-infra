@@ -180,7 +180,7 @@ class FlextInfraUtilitiesProjectDiscoveryCandidates(
         return tuple(
             root
             for root in roots
-            if not cls._is_nonparticipant(
+            if not cls.is_nonparticipant(
                 root, resolved_repository_root, nonparticipants
             )
         )

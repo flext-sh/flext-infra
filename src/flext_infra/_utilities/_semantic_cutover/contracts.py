@@ -3120,7 +3120,7 @@ class FlextInfraUtilitiesSemanticContracts(
     ) -> tuple[
         Mapping[str, p.Infra.RopePyName],
         tuple[p.Infra.RopePyName, ...],
-        t.Infra.RopeNativeObject,
+        p.Infra.RopePyObject,
     ]:
         builtin_module = project.get_module("__builtin__")
         names = FlextInfraUtilitiesSemanticContracts._deferred_builtin_names(
@@ -3162,7 +3162,7 @@ class FlextInfraUtilitiesSemanticContracts(
             tuple[
                 Mapping[str, p.Infra.RopePyName],
                 tuple[p.Infra.RopePyName, ...],
-                t.Infra.RopeNativeObject,
+                p.Infra.RopePyObject,
             ],
         ],
         metadata: list[tuple[ast.expr, p.Infra.RopeScope]],
@@ -3276,7 +3276,7 @@ class FlextInfraUtilitiesSemanticContracts(
             tuple[
                 Mapping[str, p.Infra.RopePyName],
                 tuple[p.Infra.RopePyName, ...],
-                t.Infra.RopeNativeObject,
+                p.Infra.RopePyObject,
             ],
         ],
         state: tuple[
@@ -3317,7 +3317,7 @@ class FlextInfraUtilitiesSemanticContracts(
             tuple[
                 Mapping[str, p.Infra.RopePyName],
                 tuple[p.Infra.RopePyName, ...],
-                t.Infra.RopeNativeObject,
+                p.Infra.RopePyObject,
             ],
         ],
     ) -> tuple[ast.TypeAlias, p.Infra.RopeScope] | None:
@@ -3371,7 +3371,7 @@ class FlextInfraUtilitiesSemanticContracts(
     @staticmethod
     def _is_unknown_native_object(
         value: p.AttributeProbe,
-        unknown: t.Infra.RopeNativeObject,
+        unknown: p.Infra.RopePyObject,
     ) -> bool:
         if not isinstance(
             value,

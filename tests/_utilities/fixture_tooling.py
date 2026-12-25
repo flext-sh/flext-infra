@@ -938,7 +938,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
 
         An isolated CLI configuration and session bus keep the operator's
         stored credentials out of test subprocesses. Tests can explicitly
-        provide private values at the child-process boundary.
+        provide private values at the child-process boundary. The C locale keeps
+        native diagnostics independent of the operator's language.
 
         Returns:
             The resulting ``p.Result[p.Cli.CommandOutput]``.
@@ -950,6 +951,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 m.Cli.RunRequest(
                     cwd=cwd,
                     env={
+                        "LC_ALL": "C",
                         "GH_CONFIG_DIR": gh_config,
                         "DBUS_SESSION_BUS_ADDRESS": "disabled:",
                         # Make translates its messages to the host language.
