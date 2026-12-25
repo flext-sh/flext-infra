@@ -186,5 +186,9 @@ Infra:
       - id: callback:facade-components
         kind: callback
         callback: facade-components
+      - id: callback:production-usage
+        kind: callback
+        callback: production-usage
+        max_passes: 64
     rewire_directory: config/rewires
     campaigns: []

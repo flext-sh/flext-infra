@@ -12,7 +12,6 @@ from typing import ClassVar, override
 from flext_infra import c, m, p, r, t, u
 from flext_infra._conform import FlextInfraConformWiring
 from flext_infra.codegen import FlextInfraCodegenConform, FlextInfraCodegenExecution
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraCodegenMakeBootstrap(
@@ -31,7 +30,7 @@ class FlextInfraCodegenMakeBootstrap(
             Success, or the admission failure or kind conflict.
 
         """
-        admitted = FlextInfraWorkspaceDetector.load_workspace_spec(requested)
+        admitted = u.Infra.load_workspace_spec(requested)
         if admitted.failure:
             return r[bool].from_failure(admitted)
         return r[bool].ok(value=True)
