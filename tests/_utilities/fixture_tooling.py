@@ -941,6 +941,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 m.Cli.RunRequest(
                     cwd=cwd,
                     env={
+                        # Make translates its messages to the host language.
+                        "LC_ALL": "C",
                         "GH_CONFIG_DIR": gh_config,
                         "DBUS_SESSION_BUS_ADDRESS": "disabled:",
                         **(env or {}),
