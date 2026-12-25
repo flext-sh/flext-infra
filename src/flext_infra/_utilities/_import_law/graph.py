@@ -10,8 +10,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
-from functools import partial
+from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import ClassVar
 from weakref import WeakKeyDictionary
@@ -69,9 +68,10 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                 str]]``.
 
         """
+        raw: MutableMapping[str, set[str]] = {}
+        modules: MutableMapping[Path, str] = {}
+        aliases: MutableMapping[str, str] = {}
         cls.codemod_progress("import graph start")
-        edges, modules = cls.requested_import_graph(project, resources=resources)
-        graph: MutableMapping[str, frozenset[str]] = {}
         due = 0.0
         for path, name in modules.items():
             due = cls.codemod_progress(
@@ -110,6 +110,10 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
             if resources is None
             else resources
         ):
+            due = cls.codemod_progress(
+                f"import graph modules={len(modules)} file={resource.path}",
+                due,
+            )
             path = Path(resource.real_path).resolve()
             root = Path(project.root.real_path)
             pymodule = (
@@ -177,57 +181,13 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                             self._provider(imported), self._known
                         )
                     )
-                    is not None
-                    and target != name
                 )
-            return self._edges[name]
-
-        def __iter__(self) -> Iterator[str]:
-            """Iterate the module names without reading a source.
-
-            Returns:
-                The names in inventory order.
-
-            """
-            return iter(self._inventory)
-
-        def __len__(self) -> int:
-            """Count the named modules.
-
-            Returns:
-                The number of modules.
-
-            """
-            return len(self._inventory)
-
-        def _module_facts(
-            self, name: str
-        ) -> tuple[p.Infra.ImportGraphModuleFacts, ...]:
-            """Read every file that declares one module name, in inventory order.
-
-            Returns:
-                The facts of each file; the last one owns the module's imports.
-
-            """
-            if name not in self._facts:
-                self._facts[name] = tuple(
-                    self._read(resource, name) for resource in self._inventory[name]
-                )
-            return self._facts[name]
-
-        def _provider(self, imported: str) -> str:
-            """Follow one imported path through its owner's lazy exports.
-
-            Returns:
-                The provider module of a lazy export, or the path itself.
-
-            """
-            owner, _, export = imported.rpartition(".")
-            if owner in self._known:
-                for facts in reversed(self._module_facts(owner)):
-                    if export in facts.aliases:
-                        return facts.aliases[export]
-            return imported
+                is not None
+                and target != name
+            )
+            for name, targets in raw.items()
+        }
+        return graph, modules
 
     @classmethod
     def _module_import_facts(

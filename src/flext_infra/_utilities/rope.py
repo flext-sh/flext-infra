@@ -95,22 +95,6 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
         return part.name_of(node)
 
     @staticmethod
-    def node_span_offsets(
-        source: str,
-        node: p.AttributeProbe,
-    ) -> tuple[int, int] | None:
-        """Resolve one AST node's start and end character offsets in source.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
-
-        part = FlextInfraUtilitiesRopeAnalysis
-        return part.node_span_offsets(source, node)
-
-    @staticmethod
     def parse_string_module(source: str) -> p.Infra.RopeSourceModule:
         """Parse ``source`` to a rope ``PyModule`` via a shared parsing project.
 
