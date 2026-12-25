@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from copy import deepcopy
 from pathlib import Path
 from traceback import walk_tb
 
@@ -269,6 +270,33 @@ class TestsFlextInfraVscodeOwnerMerge:
             )
         )
         tm.that(corrected, eq={"Infra": {"values": {"nested": ["second"]}}})
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_composed_document_values_belong_to_their_caller(tmp_path: Path) -> None:
+        """A caller that edits nested values changes no later document."""
+        u.Tests.initialize_git_repo(tmp_path)
+        layer = tmp_path / c.CONFIG_DIR_NAME / "infra.yaml"
+        layer.parent.mkdir()
+        layer.write_text(
+            "Infra:\n  release:\n    maintenance_line: [7, 4]\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        def load() -> t.JsonMapping:
+            return tm.ok(
+                u.Infra.load_config_document_inputs(tmp_path, filename=layer.name)
+            ).values
+
+        edited = load()
+        expected = deepcopy(edited)
+        section = edited["Infra"]
+        release = section["release"] if isinstance(section, dict) else None
+        line = release["maintenance_line"] if isinstance(release, dict) else None
+        tm.not_none(line if isinstance(line, list) else None).clear()
+        tm.not_none(section if isinstance(section, dict) else None).clear()
+        tm.that(edited, ne=expected)
+        tm.that(load(), eq=expected)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

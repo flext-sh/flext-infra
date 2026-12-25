@@ -341,7 +341,7 @@ class FlextInfraStagedPackage:
         if modes.failure:
             return result_type.from_failure(modes)
         if options.workspaces:
-            return cls._composed_scope_plan(updates, options, modes.value)
+            return cls._composed_scope_plan(workspace, updates, options, modes.value)
         if scoped:
             workspace = workspace.resolve()
         else:
@@ -350,7 +350,7 @@ class FlextInfraStagedPackage:
                 return result_type.from_failure(containing)
             workspace = containing.value
         # No broad catch: the first exception escapes with its traceback.
-        with u.Infra.facade_source_project(
+        with u.Infra.workspace_candidate_project(
             workspace,
             declared_files=options.declared_files,
             planned_sources=updates,
@@ -362,7 +362,7 @@ class FlextInfraStagedPackage:
                 )
             ),
             source_project=u.Infra.snapshot_engine(options.snapshot, workspace),
-        ) as (source_project, _):
+        ) as source_project:
             return cls._source_plan_project(
                 workspace,
                 updates,
@@ -488,6 +488,7 @@ class FlextInfraStagedPackage:
     @classmethod
     def _composed_scope_plan(
         cls,
+        workspace: Path,
         updates: Mapping[Path, str | None],
         options: p.Infra.StageSourceOptions,
         modes: Mapping[Path, int],
@@ -495,6 +496,7 @@ class FlextInfraStagedPackage:
         """Compose one joint plan from explicit non-overlapping scope roots.
 
         Args:
+            workspace: The declared root the composed candidate always contains.
             updates: Desired content by live path; None retires an artifact.
             options: Scopes and declared file effects.
             modes: Validated file-effect modes.
@@ -565,7 +567,14 @@ class FlextInfraStagedPackage:
                     )
         return result_type.ok(
             m.Infra.StageSourcePlan.model_validate({
-                "workspace": (Path(commonpath(plan.workspace for plan in plans))),
+                "workspace": (
+                    Path(
+                        commonpath((
+                            workspace.resolve(),
+                            *(plan.workspace for plan in plans),
+                        ))
+                    )
+                ),
                 "workspaces": (scopes),
                 "roots": (
                     tuple(dict.fromkeys(root for plan in plans for root in plan.roots))
@@ -934,7 +943,7 @@ class FlextInfraStagedPackage:
     def workspace_layouts(
         workspace: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.RopeProject,
     ) -> p.Result[MutableMapping[str, p.Infra.RopeProjectLayout]]:
         """Retain Python providers independently of their generation participation.
 
@@ -952,14 +961,12 @@ class FlextInfraStagedPackage:
             return result_type.from_failure(targets)
         layouts: MutableMapping[str, p.Infra.RopeProjectLayout] = {}
         for target in targets.value:
-            repository = target.root
             applicability = u.Infra.repository_operation_applicability(
-                target,
-                mutating=False,
+                target, mutating=False
             )
             if applicability.failure:
                 return result_type.from_failure(applicability)
-            layout = u.Infra.layout(repository, rope_project=source_project)
+            layout = u.Infra.layout(target.root, rope_project=source_project)
             if layout is not None:
                 if layout.package_name in layouts:
                     return result_type.fail(

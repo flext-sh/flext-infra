@@ -111,6 +111,57 @@ class FlextInfraValidateFreshImport(s[bool]):
                 )
         return r[Mapping[str, Mapping[str, int]]].ok(limits)
 
+    def import_modules(
+        self,
+        owned: Sequence[p.Infra.RopeProjectLayout],
+        candidates: Sequence[p.Infra.RopeProjectLayout],
+    ) -> p.Result[bool]:
+        """Import every module the owned packages publish, in one fresh process.
+
+        Imports resolve to the joint candidates ahead of any installed copy.
+
+        Returns:
+            Success, or the first import or origin failure.
+
+        """
+        modules = tuple(
+            ".".join(
+                (path.parent if path.name == c.Infra.INIT_PY else path.with_suffix(""))
+                .relative_to(layout.src_dir)
+                .parts
+            )
+            for layout in owned
+            for path in sorted(layout.package_dir.rglob(f"*{c.Infra.EXT_PYTHON}"))
+        )
+        packages = ", ".join(layout.package_name for layout in owned)
+        probe = m.Infra.FreshImportProbe(
+            subject=f"{packages}: {len(modules)} published modules",
+            code=(
+                self._probe_prelude() + f"for name in {modules!r}:\n"
+                "    try:\n        import_module(name)\n"
+                "    except SystemExit as stop:\n"
+                "        raise ImportError(f'{name} exits on import') from stop\n"
+                + self._probe_owners()
+                + self._origin_code(self._origins(candidates))
+            ),
+        )
+        # This probe measures no import budget, so no exception applies to it.
+        return self._execute_probes((probe,), candidates, {}).flat_map(self._verdict)
+
+    @staticmethod
+    def _verdict(report: p.Infra.ValidationReport) -> p.Result[bool]:
+        """Grade one completed report.
+
+        Returns:
+            Success, or a failure carrying the report's violations.
+
+        """
+        return (
+            r[bool].ok(value=True)
+            if report.passed
+            else r[bool].fail("\n".join((report.summary, *report.violations)))
+        )
+
     @staticmethod
     def _project_layouts(
         repository_roots: Sequence[Path],
@@ -762,7 +813,17 @@ class FlextInfraValidateFreshImport(s[bool]):
                     # names the offending field and raises with its note; the
                     # inheritance error is kept only when no field is to blame.
                     inheritance_error = exc
-                fields: Mapping[str, t.FieldInfo] = vars(klass)["__pydantic_fields__"]
+                # The build above generated every field under the model's own
+                # configuration: only one that admits arbitrary types can hide
+                # a field without a schema.
+                admitted = getattr(klass, "model_config", {}).get(
+                    "arbitrary_types_allowed", not hasattr(klass, "model_config")
+                )
+                fields: Mapping[str, t.FieldInfo] = (
+                    vars(klass)["__pydantic_fields__"]
+                    if admitted or inheritance_error is not None
+                    else {}
+                )
                 for name, info in fields.items():
                     if info.annotation is None:
                         continue
@@ -930,15 +991,7 @@ class FlextInfraValidateFreshImport(s[bool]):
             The resulting ``p.Result[bool]``.
 
         """
-        result = self.build_report(packages=self.packages)
-        if result.failure:
-            return r[bool].from_failure(result)
-        report = result.value
-        return (
-            r[bool].ok(value=True)
-            if report.passed
-            else r[bool].fail("\n".join((report.summary, *report.violations)))
-        )
+        return self.build_report(packages=self.packages).flat_map(self._verdict)
 
 
 __all__: Sequence[str] = ("FlextInfraValidateFreshImport",)
