@@ -260,7 +260,7 @@ class FlextInfraModelsRelease:
             default=None, description="Latest release tag, if any"
         )
         merges: tuple[str, ...] = m.Field(
-            default=(), description="Merged PR subjects since previous_tag"
+            default=(), description="Merged PR subjects no earlier release lists"
         )
         declared: bool = m.Field(
             default=False,
