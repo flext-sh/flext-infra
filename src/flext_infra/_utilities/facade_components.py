@@ -185,14 +185,29 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
 
     @staticmethod
     def _facade_family_modules(
-        project: p.Infra.RopeProject, directory: Path
+        project: p.Infra.RopeProject, directory: Path, *, nested: bool = False
     ) -> tuple[tuple[Path, p.Infra.RopeSourceModule], ...]:
-        """Read the immediate modules of one family package, without its barrel.
+        """Read the modules of one family package, without its barrels.
+
+        Args:
+            project: Project that owns the family.
+            directory: Family package.
+            nested: Read the packages inside the family too, and not only its
+                immediate modules.
 
         Returns:
             Each module path with its native module, in path order.
 
         """
+        paths = (
+            (
+                parent / name
+                for parent, _packages, names in project.source_walk(directory)
+                for name in names
+            )
+            if nested
+            else project.source_children(directory)
+        )
         return tuple(
             (
                 path,
@@ -204,7 +219,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                     )
                 ),
             )
-            for path in sorted(project.source_children(directory))
+            for path in sorted(paths)
             if path.name != c.Infra.INIT_PY
             and path.suffix == c.Infra.EXT_PYTHON
             and project.source_query(path, "isfile")
@@ -1027,7 +1042,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                     *(
                         part.get_scope().get_names()
                         for _path, part in cls._facade_family_modules(
-                            project, directory
+                            project, directory, nested=True
                         )
                     )
                 )
