@@ -65,7 +65,8 @@ class FlextInfraModelsGitWorktreeState:
             m.Field(
                 description=(
                     "Accept ignored bytes proven in surviving copies: true reads the "
-                    "primary checkout, a tuple names the retention roots to read"
+                    "source repository of the request, a tuple names the retention "
+                    "roots to read"
                 )
             ),
         ] = False

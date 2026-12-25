@@ -69,8 +69,8 @@ class FlextInfraProtocolsGitWorktreeState:
         def accept_retained_ignored(self) -> bool | tuple[Path, ...]:
             """Structural member projected from the owning model.
 
-            Accept ignored bytes proven in surviving copies: true reads the primary
-            checkout, a tuple names the retention roots to read.
+            Accept ignored bytes proven in surviving copies: true reads the source
+            repository of the request, a tuple names the retention roots to read.
             """
             ...
 
