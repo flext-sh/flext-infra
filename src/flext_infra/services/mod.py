@@ -394,7 +394,7 @@ class FlextInfraModHandlers:
 
     @staticmethod
     def _callback(
-        name: str,
+        name: c.Infra.ModCallback,
         rope_project: p.Infra.RopeProject,
         consumer_roots: tuple[Path, ...],
     ) -> p.Infra.ModRuleOwnerRunner:
@@ -404,19 +404,22 @@ class FlextInfraModHandlers:
             The configured native owner bound to the elected project.
 
         """
-        callbacks: dict[str, Callable[[], p.Infra.ModRuleOwnerRunner]] = {
-            "production-usage": partial(
+        owner = c.Infra.ModCallback
+        callbacks: dict[
+            c.Infra.ModCallback, Callable[[], p.Infra.ModRuleOwnerRunner]
+        ] = {
+            owner.PRODUCTION_USAGE: partial(
                 FlextInfraCodemodLoopPhaseProductionUsage, consumer_roots
             ),
-            "import-normalization": FlextInfraCodemodLoopPhaseImportNormalization,
-            "domain-modules": FlextInfraCodemodLoopPhaseDomainModules,
-            "facade-components": FlextInfraCodemodLoopPhaseFacadeComponents,
-            "duplicate-apply": FlextInfraCodemodLoopPhaseDuplicateApply,
-            "census-inline": FlextInfraCodemodLoopPhaseCensusInline,
-            "accessor-rename": partial(
+            owner.IMPORT_NORMALIZATION: FlextInfraCodemodLoopPhaseImportNormalization,
+            owner.DOMAIN_MODULES: FlextInfraCodemodLoopPhaseDomainModules,
+            owner.FACADE_COMPONENTS: FlextInfraCodemodLoopPhaseFacadeComponents,
+            owner.DUPLICATE_APPLY: FlextInfraCodemodLoopPhaseDuplicateApply,
+            owner.CENSUS_INLINE: FlextInfraCodemodLoopPhaseCensusInline,
+            owner.ACCESSOR_RENAME: partial(
                 FlextInfraCodemodLoopPhaseAccessorRename, rope_project
             ),
-            "cli-runtime-migration": FlextInfraCodemodLoopPhaseCliRuntimeMigration,
+            owner.CLI_RUNTIME_MIGRATION: FlextInfraCodemodLoopPhaseCliRuntimeMigration,
         }
         return callbacks[name]()
 
@@ -667,11 +670,7 @@ class FlextInfraModHandlers:
                             apply=request.apply,
                         ),
                         catalogue_inputs=catalogue_inputs,
-                        phase=(
-                            c.Infra.SemanticCutoverPhase(owner.phase)
-                            if owner.phase is not None
-                            else None
-                        ),
+                        phase=owner.phase,
                     ),
                 )
             if owner.callback is None:
