@@ -1047,7 +1047,8 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             """Remove one statement, with its own line when it is alone on it.
 
             A statement that is the one-line body of a compound header, as in
-            ``if c: import x``, becomes ``pass`` so the header keeps a body.
+            ``if c: import x``, becomes ``pass`` so the header keeps a body. The
+            semicolon before a statement that follows on the line leaves too.
 
             Returns:
                 The removal rewrite.
@@ -1059,6 +1060,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             source = self.original.source_code
             if source[first:start].rstrip().endswith(":"):
                 return m.Infra.SourceRewrite(start=start, end=end, text="pass")
+            rest = source[end:last].lstrip()
+            if rest.startswith(";"):
+                end = last - len(rest.removeprefix(";").lstrip())
             if source[first:start].strip() or source[end:last].strip():
                 return m.Infra.SourceRewrite(start=start, end=end, text="")
             return m.Infra.SourceRewrite(

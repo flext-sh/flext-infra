@@ -276,16 +276,24 @@ class TestsFlextInfraClassNestingRetirements(TestsFlextInfraClassNestingSupport)
         tm.that(planned, has="Left")
 
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_retired_import_after_a_statement_on_its_line_keeps_the_statement(
-        self, tmp_path: Path
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "line",
+        [
+            "value = 1; from left.shared import compute",
+            "from left.shared import compute; value = 1",
+        ],
+        ids=["statement-first", "import-first"],
+    )
+    def test_retired_import_beside_a_statement_on_its_line_keeps_the_statement(
+        self, tmp_path: Path, line: str
     ) -> None:
-        """``a = 1; import x`` keeps ``a = 1`` when the import leaves."""
+        """A statement that shares the import's line stays valid when it leaves."""
         planned, source_root, root = self._retire_compute(
             tmp_path,
             "class Reader:\n"
             "    @staticmethod\n"
             "    def run() -> int:\n"
-            "        value = 1; from left.shared import compute\n"
+            f"        {line}\n"
             "        return value\n",
         )
         tm.that(planned, lacks="import compute")
