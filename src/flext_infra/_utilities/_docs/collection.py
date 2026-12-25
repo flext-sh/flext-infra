@@ -15,7 +15,10 @@ from typing import TYPE_CHECKING
 from flext_cli import u
 
 from flext_infra import c, m
-from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenFilePlan,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+)
 from flext_infra._utilities._docs import (
     FlextInfraUtilitiesDocsCollectionSources,
     FlextInfraUtilitiesDocsContract,
@@ -447,6 +450,8 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
         lines = [
             "# Collected plans",
             "",
+            c.Infra.GENERATED_HEADER,
+            "",
             "Source order only; execution status and closure belong to Beads.",
             "",
         ]
@@ -532,13 +537,19 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
             if owner is None:
                 msg = f"undeclared collection destination: {path}"
                 raise ValueError(msg)
-            planned = FlextInfraUtilitiesDocsContract.docs_file_plan(
-                owner,
-                path,
-                content,
+            # Plans, attachments and receipts are digest-attested copies: their
+            # bytes belong to their source, so no policy governs them.
+            planned = m.Infra.CodegenFilePlan(
+                project=owner,
+                path=path,
+                before=FlextInfraUtilitiesCodegenFilePlan.codegen_target_snapshot(
+                    path
+                ).unwrap(),
+                desired_content=content,
                 desired_mode=c.Infra.DOCS_ARTIFACT_MODE,
+                owner="docs",
                 inputs=inputs,
-            ).unwrap()
+            )
             if path in state.states and planned.before != state.states[path]:
                 msg = f"collection publication target changed after capture: {path}"
                 raise ValueError(msg)

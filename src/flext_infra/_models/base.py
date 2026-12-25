@@ -280,23 +280,5 @@ class FlextInfraModelsBase:
                     raise ValueError(msg)
             return self
 
-    class TransformStep(m.ContractModel):
-        """Declarative step for enforcement pipeline."""
-
-        detector: Annotated[str, m.Field(description="Detector rule_id to run")]
-        transformer: Annotated[
-            str,
-            m.Field(description="Transformer class name to apply"),
-        ]
-        gates: Annotated[
-            str,
-            m.Field(
-                description=(
-                    "Comma-separated gate names for post-validation; empty selects"
-                    " the SSOT snapshot gates (make.check_gates_ci)."
-                ),
-            ),
-        ] = ""
-
 
 __all__ = ["FlextInfraModelsBase"]

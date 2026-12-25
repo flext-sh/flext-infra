@@ -112,7 +112,7 @@ Infra:
       evidence: ['"proseWrap"']
     - path: .prettierignore
       evidence: ["# @flext-ssot: flext-infra/config/tooling.yaml"]
-    # Agent configuration never lives in projects (ai-hub store memory
+    # Agent configuration never lives in projects (operator ruling
     # operator-ruling-2026-10-09-no-agent-config-in-projects; only
     # CLAUDE.md -> AGENTS.md stays). These projections carried no generated
     # marker, so each declares the rendered bytes that prove provenance.
@@ -127,10 +127,10 @@ Infra:
     # One probe imports a whole package; a project whose import is slower
     # declares its own deadline under the same key.
     fresh_import_timeout_seconds: 60
-    # A package import loads its own modules only; the budget bounds the
-    # modules one probe import may add, so an eager part or a heavy library
-    # pulled at import time fails the gate instead of hiding.
-    fresh_import_max_modules: 400
+    # Fewer new modules than this for the package import, for the first access
+    # to each facade letter and for each entry point (ADR-028 R6). An excess is
+    # repaired at its import, never by raising the budget.
+    fresh_import_max_modules: 100
     # Protected-edit lint snapshots request this many threads (paths, then
     # gates per level); the execution_budget caps the request, and the nested
     # level gets only what the outer level leaves of max_parallel. Pyrefly
@@ -232,7 +232,7 @@ Infra:
       # override-dependencies bind only this project's own resolution, never
       # the metadata an installer of this distribution resolves.
       uv_override_dependencies:
-      - rope @ git+https://github.com/marlon-costa-dc/rope.git@8de14ffe4873b407a7ce29be789c03a7d7ff50aa
+      - rope @ git+https://github.com/marlon-costa-dc/rope.git@94d01ea9803ab81c0322622f91a29bdd72000993
       # Moving selectors consumed by generated .mise.toml and CI. Only
       # `make upg` resolves them to the newest release and writes mise.lock;
       # setup installs exactly what the committed lock pins, and only these
@@ -251,8 +251,8 @@ Infra:
       # from the artifact when the upstream registry publishes none.
       # Base toolchain: only what this generator's own verbs run (python, the
       # self-managed mise, uv, direnv, taplo, gitleaks, scc, qlty,
-      # jscpd, waza, prek, gh, rtk). bd and gc are AI Hub runtime components
-      # (operator order 2026-12-17, ai-hub#2734), never listed here. A project that needs more
+      # jscpd, waza, prek, gh, rtk). Tools owned by the agent environment are
+      # never listed here (operator order 2026-12-17). A project that needs more
       # (kubectl, helm, kind, kubeconform, go, ...) declares them as additions
       # in its own config/codegen.yaml under Infra.codegen.toolchain.tools;
       # the config loader concatenates them onto this base. The library never
@@ -394,7 +394,7 @@ Infra:
       # 2026.11.11 enters before the 10-day dependency cooldown by operator
       # decision 2026-11-22 (cooldown exception): the host registry already
       # runs it and lockfile_version 4 written by it must be readable by every
-      # governed shell (ai-hub aihub-vkb1j.14).
+      # governed shell.
       mise_selector: github:jdx/mise
       # 2026.12.1 enters before the 10-day dependency cooldown by operator
       # decision 2026-12-03 (cooldown exception, then "move to 2026.12.1"):
@@ -404,7 +404,7 @@ Infra:
       # Generated verbs execute the pinned release from Mise's own data dir
       # (MISE_DATA_DIR, else XDG_DATA_HOME or HOME/posix_data_home, joined
       # with data_dir_name; %LOCALAPPDATA%\\mise on Windows). ~/.local/bin/mise
-      # belongs to ai-hub and is never written (flext-s2ugf.2.5).
+      # belongs to the host environment and is never written (flext-s2ugf.2.5).
       mise_bootstrap:
         posix_data_home: .local/share
         data_dir_name: mise
@@ -429,9 +429,11 @@ Infra:
     # Org repositories declare themselves in their own config/codegen.yaml.
     ci_package_registry_read: []
     # Only these distributions admit explicitly requested native maintenance.
-    ci_infra_maintenance: [flext-infra, ai-hub, agents-governance]
+    # Other repositories declare themselves in their own config/codegen.yaml.
+    ci_infra_maintenance: [flext-infra, agents-governance]
     # A pull request changing only these paths (git glob pathspecs) skips the
-    # make steps of the generated ci job, which still reports its result.
+    # make steps of the generated ci job, which still reports its result. The
+    # generated commit hook skips its skip_docs_only rows for the same paths.
     docs_only_globs: ["docs/**", "**/*.md", "mkdocs.yml"]
     # Distributions whose docs must stay private: the generated Docs workflow
     # builds and checks the site but never uploads or deploys it to Pages.
@@ -589,8 +591,8 @@ Infra:
       # Host admission and run limits of every public verb (ADR-032): no verb
       # refuses on load. Heavy routes wait in the per-host FIFO gate queue
       # (Infra.gate_admission, bounded by Infra.execution_budget), whose width
-      # follows the ADR-0044 host pressure snapshot that ai-hub's host budget
-      # owner writes; the verb exports it when the file exists and the queue
+      # follows the host pressure snapshot that the host budget owner writes
+      # at pressure_file; the verb exports it when the file exists and the queue
       # resolves the same pressure_file under the state home otherwise (a
       # missing snapshot logs one WARNING and admits). max_processes sizes each
       # recipe's Python worker pools and is bounded by
@@ -603,11 +605,15 @@ Infra:
         # Operator 2026-11-19 (flext-lgbai): every real checkout keeps the
         # wait; only the test fabric renders fixture projects with false.
         host_load_gate: true
+        # ADR-032: only this route accepts a light explicit test selection.
+        light_test_verb: tests
         # Operator order 2026-12-13: one process per run; uv and Mise run
         # serially too (Makefile.j2 host admission section).
         max_processes: 1
         # Operator 2026-12-10: the queue waits on pressure, nothing refuses.
-        pressure_file: ai-hub/host-pressure.json
+        # A repository whose host publisher writes elsewhere declares its path
+        # in its own config/codegen.yaml.
+        pressure_file: flext/host-pressure.json
         # ADR-032 amendment 2026-12-11 item 3: the generated commit hook passes
         # variable=value to each of its rows, so its commit-stage check and
         # tests admit in the interactive class; every other caller is batch.
@@ -774,9 +780,12 @@ Infra:
       # A project that opts into the pre-push stage runs them there too.
       # The commit hook runs them on the index tree and records their receipt
       # (ADR-038 decision 7, attestation amendment 2026-12-04).
+      # A commit that changes only docs_only_globs paths runs no tests in the hook
+      # (ADR-032 amendment 2026-12-12); the CI job reads the same globs.
       - identity: tests-primary
         verb: tests
         contexts: [ local, ci, pre_commit, pre_push ]
+        skip_docs_only: true
         requires:
         - { step: check-primary, contexts: [ local, ci, pre_commit, pre_push ] }
       - identity: check-complete
@@ -913,8 +922,8 @@ Infra:
     # Governance content (.agents/.claude/.codex) and direnv runtime state stay
     # visible to the editor and watcher; source_scan keeps its dotdir skip.
     - { name: .agents, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
-    # Read-side skip only: ai-hub owns the .beads ignore lines and writes them
-    # to .git/info/exclude when the environment enables Beads (ai-hub#2734).
+    # Read-side skip only: the environment that enables Beads owns the .beads
+    # ignore lines and writes them to .git/info/exclude.
     - { name: .beads, gitignore: false, source_scan_ignore: true }
     - { name: .benchmarks, analysis_exclude: true }
     # Historical evidence trees (AGENTS.md law: archives are evidence only,
@@ -1030,7 +1039,7 @@ Infra:
       - docs/projects/generated/**
       # Collected plan artifacts are immutable evidence with digests recorded in
       # their own manifest; a formatter rewrite invalidates provenance and
-      # blocks generation (incident 2026-11-04, ai-hub `formats` commits).
+      # blocks generation (incident 2026-11-04).
       - docs/plans/collected/**
       # Frozen historical evidence; formatting must not rewrite the source record.
       - docs/plans/2026-09-14-stabilization-handoff/previous-handoff-source.md
@@ -1710,8 +1719,8 @@ Infra:
         - "*/.hooks.json.agents-governance.json"
         - ".claude/*.agents-governance.json"
         - ".gemini/*.agents-governance.json"
-        # AI Hub declares these per-machine agent wiring, never source
-        # (ai-hub config/managed-artifacts.yaml, ADR-0018 file ownership).
+        # Per-machine agent wiring that the agent environment writes; never
+        # source.
         - ".gemini/settings.json"
         - ".gemini/hooks/"
         - ".claude/settings.local.json"
@@ -1728,7 +1737,8 @@ Infra:
         - "/.moat/policy.yaml"
       # Lane checkouts nested under `<repository>/worktrees/<lane>` are
       # per-machine runtime state carrying machine-absolute paths. Gas City
-      # ignore lines belong to ai-hub (ai-hub#2734, .git/info/exclude).
+      # ignore lines belong to the environment that enables it
+      # (.git/info/exclude).
       - name: "Nested lane worktrees (runtime state, never source)"
         patterns:
         - "/worktrees/"
@@ -1965,9 +1975,9 @@ Infra:
       - name: "--- codegen conform: tracked owner inputs ---"
         patterns:
         - "!base.mk"
-      # Beads and Gas City ignore lines belong to ai-hub, which writes them to
-      # .git/info/exclude per environment (operator order 2026-12-17,
-      # ai-hub#2734); flext-infra renders none.
+      # Beads and Gas City ignore lines belong to the environment that enables
+      # them, which writes them to .git/info/exclude (operator order
+      # 2026-12-17); flext-infra renders none.
       - name: "Local databases, hidden worktrees and legacy trees"
         patterns:
         - "*.db"
@@ -2152,9 +2162,10 @@ Infra:
           ownership:
             owner: codegen
             policy: full
-        # No .beads/* artifact: Beads and Gas City projections belong to
-        # ai-hub only (operator order 2026-12-17). Existing ledger files stay
-        # as committed; they are deliberately absent from retired_projections.
+        # No .beads/* artifact: Beads and Gas City projections belong to the
+        # environment that enables them (operator order 2026-12-17). Existing
+        # ledger files stay as committed; they are deliberately absent from
+        # retired_projections.
         .envrc:
           source: base/.envrc.j2
           profiles: [ workspace, standalone ]
@@ -2463,6 +2474,7 @@ Infra:
             owner: codegen
             policy: merge
             mode: 384 # 0600: operator overrides may contain credentials.
+            tracking: runtime-local # Authored by the operator, never generated.
         .vscode/settings.json:
           profiles: [ workspace, standalone ]
           ownership:

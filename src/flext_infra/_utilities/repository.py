@@ -41,6 +41,18 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
     """Resolve detected identity and branch policy for one governed repository."""
 
     @staticmethod
+    def link_mode(
+        repository: p.Infra.RepositoryRef, toolchain: p.Infra.ToolchainSpec
+    ) -> str:
+        """Resolve the install link mode: the repository's own, else the toolchain's.
+
+        Returns:
+            The declared link mode.
+
+        """
+        return repository.uv_link_mode or toolchain.uv_link_mode
+
+    @staticmethod
     def invocation_runtime_root(project_root: Path) -> p.Result[Path]:
         """Elect the runtime of one invocation: declared, else the checkout's owner.
 
@@ -436,33 +448,6 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
                 else None
             ),
         )
-
-    @classmethod
-    def _manifest_infra_source(
-        cls,
-        *,
-        repository_root: Path,
-        distribution: str,
-        policy_branch: str,
-    ) -> p.Result[tuple[str, str]] | None:
-        """Resolve the manifest-declared infrastructure source, when present.
-
-        Returns:
-            The resolved source, or ``None`` when the manifest declares none.
-
-        """
-        manifest = cls._git_declared_distribution_url(
-            repository_root=repository_root,
-            distribution=distribution,
-        )
-        if manifest.failure:
-            return r[tuple[str, str]].from_failure(manifest)
-        if not manifest.value:
-            return None
-        return cls.resolve_integration_branch(
-            repository_root,
-            policy_branch=policy_branch,
-        ).map(lambda branch: (manifest.value, branch))
 
     @classmethod
     def _detected_infra_source(
@@ -920,33 +905,6 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
                 base_url=url.removesuffix(c.GIT_DIR_NAME).rsplit("/", 1)[0],
             ),
         )
-
-    @classmethod
-    def repository_page_url(cls, repository: p.Infra.RepositoryRef) -> p.Result[str]:
-        """Return the provider HTTPS page of one repository, whatever its transport.
-
-        CI rewrites member origins to SSH deploy-key URLs, so the clone URL is
-        never a page URL: the page is the declared provider base URL plus the
-        repository segment of the transport-stable ``owner/repository`` identity.
-
-        Returns:
-            The provider HTTPS page of one repository, whatever its transport.
-
-        """
-        provider = cls.repository_provider(repository)
-        if provider.failure:
-            return r[str].from_failure(provider)
-        owner, separator, name = (
-            FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity(
-                repository.url,
-            ).partition("/")
-        )
-        if not separator or not name or owner != provider.value.organization.casefold():
-            return r[str].fail(
-                "repository URL does not identify a repository of provider "
-                f"{provider.value.name}: {repository.name}",
-            )
-        return r[str].ok(f"{provider.value.base_url.rstrip('/')}/{name}")
 
     @staticmethod
     def _captured_branch_declarations(

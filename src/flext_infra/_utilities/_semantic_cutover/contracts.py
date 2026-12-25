@@ -1419,8 +1419,9 @@ class FlextInfraUtilitiesSemanticContracts(
             raise ValueError(message)
         return package_root
 
-    @staticmethod
+    @classmethod
     def _contract_scope_resources(
+        cls,
         project: p.Infra.RopeProject,
         rule: p.Infra.RopeContractRule,
         paths: Sequence[Path],
@@ -1432,6 +1433,7 @@ class FlextInfraUtilitiesSemanticContracts(
         for one package from leaking into another package with an alike source shape.
         Declared file globs then admit the repository-relative POSIX path, and a path
         matching an ignore is excluded even when it matches a file glob.
+        Declared facade families keep only the modules those families own.
 
         Returns:
             Every candidate resource for an unscoped rule, or its admitted subset.
@@ -1441,6 +1443,17 @@ class FlextInfraUtilitiesSemanticContracts(
         resources = tuple(
             project.get_resource(path.relative_to(root).as_posix()) for path in paths
         )
+        if rule.families:
+            # Family membership is a fact of the module, so it is settled before
+            # Rope infers the type of any occurrence inside it.
+            resources = tuple(
+                resource
+                for resource in resources
+                if cls._admitted_family(
+                    rule,
+                    FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource),
+                )
+            )
         if rule.scope is None:
             return resources
         targets = {(item.distribution, item.module) for item in rule.scope.targets}
@@ -3674,7 +3687,7 @@ class FlextInfraUtilitiesSemanticContracts(
     @staticmethod
     def _admitted_family(
         rule: p.Infra.RopeContractRule,
-        module: p.Infra.RopePyModule,
+        module: p.Infra.RopeParsedModule,
     ) -> bool:
         """Elect a physical source's family from its native qualified identity.
 

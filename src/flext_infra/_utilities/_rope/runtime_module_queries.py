@@ -401,26 +401,6 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         return cls.native_class(base)
 
     @classmethod
-    def parse_rope_module(cls, source: str, *, filename: str) -> t.Infra.RopeAstNode:
-        """Parse one source snapshot through Rope's canonical syntax boundary.
-
-        Returns:
-            The resulting ``t.Infra.RopeAstNode``.
-
-        Raises:
-            TypeError: If rope parser returned an invalid module node.
-
-        """
-        parsed = cls.runtime_callable("rope.base.ast", "parse")(
-            source,
-            filename=filename,
-        )
-        if not isinstance(parsed, p.Infra.RopeAstNode):
-            msg = "rope parser returned an invalid module node"
-            raise TypeError(msg)
-        return parsed
-
-    @classmethod
     def snapshot_project(
         cls,
         project: p.Infra.RopeProject,

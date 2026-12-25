@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING
 
 import flext_infra
 from tests import (
-    FlextInfraCli,
     FlextInfraCProfileReport,
+    FlextInfraFlextInfraCprofile,
     FlextInfraFlextInfraPytest,
     FlextInfraSettings,
     c,
@@ -54,7 +54,7 @@ class TestsFlextInfraProfileDestinationAdmission:
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             ValueError, match="cProfile path must stay under"
         ):
-            u.Tests.cli_in_process(FlextInfraCli.infra_main, ["--help"])
+            u.Tests.cli_in_process(FlextInfraFlextInfraCprofile.infra_main, ["--help"])
         for path, content in artifacts.items():
             tm.that(path.read_bytes(), eq=content)
         tm.that(frozenset(root.iterdir()), eq=entries)
@@ -77,7 +77,9 @@ class TestsFlextInfraProfileDestinationAdmission:
             Infra={"profile": True, "profile_output": str(output)}
         )
 
-        result = u.Tests.cli_in_process(FlextInfraCli.infra_main, ["--help"])
+        result = u.Tests.cli_in_process(
+            FlextInfraFlextInfraCprofile.infra_main, ["--help"]
+        )
 
         tm.ok(u.Cli.process_succeeded(result.outcome), msg=result.stderr)
         captures = tuple(output.parent.glob(f"{output.stem}-*.pstats"))
@@ -112,7 +114,9 @@ class TestsFlextInfraProfileDestinationAdmission:
             return not u.Cli.process_succeeded(captured.outcome)
 
         result = FlextInfraFlextInfraPytest.profile_operation(
-            lambda: u.Tests.cli_in_process(FlextInfraCli.infra_main, ["--help"]),
+            lambda: u.Tests.cli_in_process(
+                FlextInfraFlextInfraCprofile.infra_main, ["--help"]
+            ),
             output,
             is_failure=is_failure,
         )

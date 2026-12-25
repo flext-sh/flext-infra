@@ -68,7 +68,7 @@ class FlextInfraToolTablesPhase:
                     if namespace != c.Infra.DEFAULT_SRC_DIR and namespace.isidentifier()
                 ),
                 source_project=source_project,
-            ),
+            ).unwrap(),
         })
 
     @staticmethod

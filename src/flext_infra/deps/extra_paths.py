@@ -56,11 +56,6 @@ class FlextInfraExtraPathsManager(
         )
 
     @property
-    def workspace_project_names(self) -> Sequence[str]:
-        """Managed workspace project names backing dependency resolution."""
-        return tuple(sorted(self._workspace_project_names))
-
-    @property
     def analysis_excluded_top_dirs(self) -> frozenset[str]:
         """First path segments from the caller's validated topology."""
         return frozenset(

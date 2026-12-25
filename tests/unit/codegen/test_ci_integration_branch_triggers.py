@@ -229,13 +229,18 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist=spec.dist,
                     make=codegen.make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
         # The hook passes no context token: the verb reads PREK_HOOK_STAGE.
         # MAKEFLAGS is preserved: it carries the capped -j the caller set
         # (ai-hub wip runs the verb inside a CPU/memory-capped scope).
-        hook_prelude = "unset $(git rev-parse --local-env-vars);"
+        # The invoking checkout is read before the Git variables are unset.
+        hook_prelude = (
+            "unset $(git rev-parse --local-env-vars); "
+            'FLEXT_INVOKING_CHECKOUT="$invoking"'
+        )
         commit_steps = tuple(
             step for step in codegen.make.workflow if "pre_commit" in step.contexts
         )
