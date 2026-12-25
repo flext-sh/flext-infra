@@ -678,10 +678,12 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
     def _planning_sources(
         self, candidate: p.Infra.StageSourcePlan
     ) -> MutableMapping[Path, str]:
-        """Compose the planner's source view without quarantined modules.
+        """Compose the sources to plan, without quarantined modules.
+
+        A quarantined module stays readable through the bound candidate.
 
         Returns:
-            The candidate source view every planner receives in this run.
+            The candidate sources every planner may rewrite in this run.
 
         """
         sources = self._candidate_sources(candidate)

@@ -13,7 +13,6 @@ from tests import (
     FlextInfraGatesMarkdownFormat,
     FlextInfraReleaseRelease,
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     c,
     m,
     p,
@@ -706,9 +705,7 @@ class TestsFlextInfraReleaseHelpers:
                 The resulting ``Path``.
 
             """
-            lock = tm.ok(
-                FlextInfraWorkspaceDetector.resolution_context(workspace)
-            ).lock_path
+            lock = tm.ok(u.Infra.resolution_context(workspace)).lock_path
             lock.parent.mkdir(parents=True, exist_ok=True)
             lock.write_text(body, encoding="utf-8")
             return lock

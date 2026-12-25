@@ -21,7 +21,6 @@ from types import MappingProxyType
 from flext_cli import settings
 
 from flext_infra import c, config, m, p, r, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraStagedPackage:
@@ -1302,7 +1301,7 @@ class FlextInfraStagedPackage:
             return r[tuple[Path, ...]].from_failure(inside)
         if not inside.value.value:
             return r[tuple[Path, ...]].ok(())
-        context = FlextInfraWorkspaceDetector.resolution_context(workspace)
+        context = u.Infra.resolution_context(workspace)
         if context.failure:
             return r[tuple[Path, ...]].from_failure(context)
         inputs = u.Infra.load_codegen_inputs(context.value.runtime_root)
