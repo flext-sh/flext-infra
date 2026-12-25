@@ -65,7 +65,9 @@ chooses a winner and reports the conflict as a warning.
 Ruff rule selection and native conventions come from the typed tooling owner.
 Authorized `ruff.lint.per-file-ignores` are declared in `Infra.tooling.settings`;
 the renderer retains that complete native policy and removes stale project-table
-overrides. Project-local managed artifacts cannot introduce a second exemption
+overrides. The rules in `subfacade-rules` are lifted by exact path, only in a
+generated subfacade whose functions import nothing but its own subfolder; the
+renderer computes those rows from the published or planned sources. Project-local managed artifacts cannot introduce a second exemption
 catalog or informative-only rule map. The required
 `rule-owners` mapping declares rules enforced by another canonical checking gate.
 The existing gate registry rejects self-owned, unknown, missing, non-repairing, or
@@ -146,6 +148,12 @@ dependencies, without selecting facade generation or requiring environment activ
 The approved native cutover retires copied Python setup helpers and their dependency
 edges; it must not retain a generated admission resource as a cold-start prerequisite.
 Undeclared extra destinations and missing required outputs remain publication failures.
+
+A seed declares every seed that it composes. The `models.py` and `protocols.py`
+seeds compose a ping part, so each one requires its own `ping.py`; generation then
+completes an existing repository that has no facade yet. A seed exists only in the
+run that creates it, so another seed may require it and a generated or merged
+artifact may not. An artifact that needs no package may not require one that does.
 
 New-project generation consumes the destination's own project, integration, kind
 and dependency-provenance declarations. Its Git checkout is prepared separately;

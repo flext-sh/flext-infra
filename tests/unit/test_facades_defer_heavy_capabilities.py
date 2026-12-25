@@ -1,6 +1,7 @@
 """The flext-infra facades compose no heavy capability (FLEXT ADR-018).
 
-Rope and pytest are heavy capabilities: the ``t.Infra`` aliases name their
+Rope and pytest are heavy capabilities. Only the private adapters name Rope, so
+``p`` describes its objects by shape; the ``t.Infra`` aliases name the pytest
 classes for the type checker only, and runtime operands read their owner.
 Rope is the only syntax engine (FLEXT ADR-028 Decision 17, no LibCST
 carve-out): the retired engine is neither declared, imported nor loaded.

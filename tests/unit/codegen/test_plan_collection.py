@@ -384,6 +384,38 @@ class TestsFlextInfraPlanCollection:
             tm.ok(item.path.is_relative_to(projection))
         tm.fail(projection.exists())
 
+    def _require_source_reobservation(
+        self,
+        root: Path,
+        config: p.Infra.PlanCollectionConfig,
+        source: p.Infra.PlanCollectionBundle,
+        amended: p.Infra.PlanCollectionBundle,
+    ) -> None:
+        """Require the source as current again once its projection is published.
+
+        Publication restores the edited projection, so the next pass observes
+        the source alone: it is current with its original provenance, the
+        amendment stays as immutable evidence, and a further pass is a no-op.
+        """
+        reobserved = u.Infra.docs_collect_plan_files(root, config)
+        tm.that(reobserved.revisions, eq=source.revisions)
+        for plan in reobserved.files:
+            self._write(plan.path, tm.not_none(plan.desired_content).decode())
+        revision = amended.revisions[0]
+        incoming = (
+            root
+            / config.canonical_dir
+            / revision.canonical_path.with_suffix("")
+            / "incoming"
+            / revision.digest
+        )
+        tm.that((incoming / "plan.md").is_file(), eq=True)
+        tm.that((incoming / "provenance.json").is_file(), eq=True)
+        settled = u.Infra.docs_collect_plan_files(root, config)
+        tm.that(settled.revisions, eq=source.revisions)
+        for plan in settled.files:
+            tm.fail(u.Infra.codegen_file_requires_effect(plan))
+
     @FlextInfraTestRunner.nodes.mark.slow
     def test_second_collection_ignores_unchanged_projection_but_detects_home_edit(
         self,
@@ -422,10 +454,7 @@ class TestsFlextInfraPlanCollection:
         )
         for plan in third.files:
             self._write(plan.path, tm.not_none(plan.desired_content).decode())
-        fourth = u.Infra.docs_collect_plan_files(tmp_path, config)
-        tm.that(fourth.revisions, eq=third.revisions)
-        for plan in fourth.files:
-            tm.fail(u.Infra.codegen_file_requires_effect(plan))
+        self._require_source_reobservation(tmp_path, config, first, third)
 
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
@@ -502,10 +531,7 @@ class TestsFlextInfraPlanCollection:
         )
         for plan in changed.files:
             self._write(plan.path, tm.not_none(plan.desired_content).decode())
-        stable = u.Infra.docs_collect_plan_files(tmp_path, config)
-        tm.that(stable.revisions, eq=changed.revisions)
-        for plan in stable.files:
-            tm.fail(u.Infra.codegen_file_requires_effect(plan))
+        self._require_source_reobservation(tmp_path, config, initial, changed)
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_corpus_relocation_preserves_identity_and_exact_revisions(

@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 from tests import (
     FlextInfraGatesRuffFormat,
@@ -19,9 +19,6 @@ from tests import (
     tm,
     u,
 )
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 class TestsFlextInfraRealGateRunners:
@@ -50,6 +47,41 @@ class TestsFlextInfraRealGateRunners:
 
         tm.ok(not result.result.passed)
         tm.that(len(result.issues), gte=1)
+
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("name", "source"),
+        [
+            ("argparse", "import argparse\n"),
+            ("click", "from click import echo\n"),
+            ("rich", "from rich.console import Console\n"),
+            ("tabulate", "import tabulate\n"),
+            ("typer", "import typer\n"),
+            (
+                "sys.dont_write_bytecode",
+                "import sys\n\nsys.dont_write_bytecode = True\n",
+            ),
+        ],
+    )
+    def test_each_banned_name_blocks_the_generated_policy(
+        self, tmp_path: Path, name: str, source: str
+    ) -> None:
+        """The policy every project receives refuses each name the ledger assigns."""
+        policy = Path(__file__).resolve().parents[3] / c.PYPROJECT_FILENAME
+        project_dir = u.Tests.mk_project(
+            tmp_path,
+            "banned-name",
+            with_src=True,
+            pyproject=policy.read_text(encoding=c.DEFAULT_ENCODING),
+        )
+        (project_dir / "src" / "demo.py").write_text(source, encoding="utf-8")
+
+        result = FlextInfraGatesRuffLint(tmp_path).check(
+            project_dir, self.make_ctx(tmp_path)
+        )
+
+        tm.ok(not result.result.passed)
+        banned = [i.message for i in result.issues if i.code == "banned-api"]
+        tm.that(" ".join(banned), has=f"`{name}` is banned")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
