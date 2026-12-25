@@ -22,7 +22,7 @@ from tests import (
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _BUDGET = config.Infra.codegen.fresh_import_max_modules
-_HEAVIEST = "each: [('flext_heavy', "
+_HEAVIEST = "too many modules of one library: flext_heavy "
 _NESTED = "first access loaded nested parts"
 _FORBIDDEN = "first access loaded ['"
 _NOT_A_FACADE = "not to the class that u names"
@@ -256,18 +256,26 @@ class TestsFlextInfraFreshImportBudget:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        ("surface", "accepted"),
-        [("{package}:u", True), ("{package}:s", False)],
-        ids=["declared", "other-surface"],
+        ("surface", "modules", "limit"),
+        [
+            ("{package}:u", _BUDGET, None),
+            ("{package}:u", _BUDGET + 20, _BUDGET + 20),
+            ("{package}:s", _BUDGET, _BUDGET),
+        ],
+        ids=["declared", "above-declared", "other-surface"],
     )
     def test_an_authorized_exception_covers_its_own_surface_only(
-        tmp_path: Path, suite_runtime_root: Path, surface: str, *, accepted: bool
+        tmp_path: Path,
+        suite_runtime_root: Path,
+        surface: str,
+        modules: int,
+        limit: int | None,
     ) -> None:
-        """A project declares the few surfaces the operator allowed."""
+        """The declared surface has its own limit, and a finding names it."""
         repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         _write_facades(package, opened="u", effect="from . import heavy")
         (package / "heavy.py").write_text(
-            _weight("flext_heavy", _BUDGET), encoding=c.DEFAULT_ENCODING
+            _weight("flext_heavy", modules), encoding=c.DEFAULT_ENCODING
         )
         declared = repository_root / "config" / "codegen.yaml"
         declared.parent.mkdir(exist_ok=True)
@@ -292,7 +300,10 @@ class TestsFlextInfraFreshImportBudget:
 
         report = _report(repository_root, suite_runtime_root)
 
-        _expect(report, "" if accepted else _HEAVIEST)
+        if limit is None:
+            _expect(report, "")
+            return
+        _expect(report, _HEAVIEST, f"flext_heavy {modules} (fewer than {limit})")
 
     @staticmethod
     def test_an_exception_without_the_operator_authorization_is_refused() -> None:
