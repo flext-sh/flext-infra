@@ -994,6 +994,10 @@ Deptry retains explicitly declared repository namespaces and admits a production
 package before its files exist on disk; auxiliary packages stay outside its
 production set. Reuse the existing namespace owner at both public context ingress
 and final scaffold projection, preserving the unchanged context on a repeated pass.
+`u.Infra.first_party_namespaces` is that owner for import order. The projection of
+Ruff's `known-first-party`, the import codemod and the initializer renderer all read
+it, and every module or member name sorts by `isort_name_key`, Ruff's natural order.
+A module that Ruff accepts is therefore never reordered by the codemod.
 `--isolated` controls configuration discovery, not filesystem package discovery;
 derive the explicit namespace list in the existing tooling owner instead of
 changing import order by hand or creating another normalization pass.
@@ -6855,9 +6859,9 @@ Namespace discovery prunes hidden and excluded directories before descending
 into them, including a provisioned checkout runtime.
 Physical checkout discovery continues to use Git's inventory.
 The lazy-initializer orchestrator binds its existing planning, rendering, source-view
-and snapshot owners directly. Its first-party namespace phase likewise binds the
-consumed utilities directly and loads runtime detector and dependency services only
-when their operations need them. Neither initializer planning nor source-view
+and snapshot owners directly. It likewise reads the first-party set from the discovery
+utility, which needs no runtime detector and no dependency service. Neither
+initializer planning nor source-view
 namespace discovery composes the generated root utility facade that it may need to
 repair. Publication remains with the same conformance publisher; these dependency
 boundaries introduce no alternate generator or initializer writer.

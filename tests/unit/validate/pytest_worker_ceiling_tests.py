@@ -1,7 +1,9 @@
-"""Behavioral tests for the tagged per-project pytest worker ceiling.
+"""Behavioral tests for the pytest worker ceiling.
 
-Every expected value is derived from the typed SSOT (the PytestWorkerCeiling
-model and the live process CPU count) — no hardcoded worker counts.
+One way configures it for every project: the fleet default
+``parallel-workers`` (2), which a project changes only in its own
+``config/tooling.yaml`` overlay. Expected budgets are bounded by the live
+machine capacity, never by hardcoded counts.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT.
@@ -18,14 +20,12 @@ pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 @FlextInfraTestRunner.nodes.mark.unit
 class TestsFlextInfraPytestWorkerCeiling:
-    """Public contract of the tagged worker ceiling and its resolution."""
+    """Public contract of the worker ceiling and its single overlay."""
 
     @staticmethod
-    def test_legacy_integer_coerces_to_absolute_workers() -> None:
-        """The legacy bare-integer YAML form still reads as workers."""
-        ceiling = m.Infra.PytestWorkerCeiling.model_validate(4)
-        tm.that(ceiling.workers, eq=4)
-        tm.that(ceiling.cpu_fraction, eq=None)
+    def test_fleet_default_is_two_workers() -> None:
+        """The packaged tooling document declares the generic default."""
+        tm.that(config.Infra.tooling.tools.pytest.parallel_workers, eq=2)
 
     @staticmethod
     def test_exactly_one_form_is_required() -> None:
@@ -98,30 +98,18 @@ class TestsFlextInfraPytestWorkerCeiling:
     @FlextInfraTestRunner.nodes.mark.parametrize(
         "serialize", (False, True), ids=("budget", "serial")
     )
-    def test_project_budget_respects_declared_and_machine_capacity(
+    def test_project_without_overlay_receives_the_default(
         cached_runner_project: Path,
-        declared_name: str | None,
         *,
         serialize: bool,
     ) -> None:
-        """Elect incremental and coverage workers from declared and machine budgets."""
-        runner = (
-            u.Tests.PytestRunner.runner_for(cached_runner_project)
-            if declared_name is None
-            else u.Tests.PytestRunner.declared_project_runner(
-                cached_runner_project, declared_name
-            )
-        )
+        """A project that declares nothing runs with the fleet default."""
+        runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
         policy = runner.pytest_policy()
-        declared = runner.resolve_worker_ceiling(
-            policy.parallel_workers
-            if declared_name is None
-            else policy.parallel_worker_overrides[declared_name],
-            u.Infra.process_cpus(),
-        )
+        tm.that(policy.parallel_workers, eq=2)
         capacity = u.Infra.machine_worker_capacity(policy.parallel_worker_memory_gb)
         budget = runner.parallel_worker_budget(policy)
-        tm.that(budget, eq=min(declared, capacity))
+        tm.that(budget, eq=min(2, capacity))
         report = (
             cached_runner_project
             / config.Infra.codegen.make.testmon_cache.reports_directory
@@ -140,14 +128,9 @@ class TestsFlextInfraPytestWorkerCeiling:
         workers: int,
     ) -> None:
         """A project's tooling overlay sets its ceiling without flext naming it."""
-        overlay = cached_runner_project / "config" / "tooling.yaml"
-        overlay.parent.mkdir(parents=True, exist_ok=True)
-        overlay.write_text(
-            "Infra:\n  tooling:\n    tools:\n      pytest:\n"
-            f"        parallel-workers: {workers}\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        policy = config.Infra.tooling.tools.pytest
+        u.Tests.PytestRunner.declare_worker_ceiling(cached_runner_project, workers)
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
+        policy = runner.pytest_policy()
+        tm.that(policy.parallel_workers, eq=workers)
         capacity = u.Infra.machine_worker_capacity(policy.parallel_worker_memory_gb)
         tm.that(runner.parallel_worker_budget(policy), eq=min(workers, capacity))
