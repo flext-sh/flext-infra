@@ -654,14 +654,14 @@ class FlextInfraCodemodSemanticApply(
             project,
             origin,
             destination_file=target,
-            inputs=u.Infra.NativeSourceView(
+            inputs=(
                 {
                     path: source
                     for path, source in sources.items()
                     if source is not None
                 },
                 tuple(originals.values()),
-                declared_files=declared,
+                declared,
             ),
         ).unwrap()
 
@@ -2901,7 +2901,9 @@ class FlextInfraCodemodSemanticApply(
         """
         if not updated:
             accepted = r[bool].ok(value=True) if validator is None else validator(root)
-            return accepted.map(lambda _: False)
+            return FlextInfraTransformersSemantic.require_acceptance(accepted).map(
+                lambda _: False
+            )
         plans: list[p.Infra.CodegenFilePlan] = []
         for path in sorted(updated, key=cls._path_key):
             project_root = u.Infra.project_root(path)

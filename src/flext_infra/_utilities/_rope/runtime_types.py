@@ -60,6 +60,12 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
 
     @classmethod
     def file_resource(cls, value: p.AttributeProbe) -> TypeGuard[p.Infra.RopeFile]:
+        """Recognize the SDK's file resource.
+
+        Returns:
+            Whether the value is a file rather than a folder or another object.
+
+        """
         return isinstance(value, cls.runtime_type("rope.base.resources", "File"))
 
     @classmethod
@@ -196,6 +202,12 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
         cls,
         value: p.AttributeProbe,
     ) -> TypeGuard[p.Infra.RopeFromImport]:
+        """Recognize the SDK's ``from x import y`` statement.
+
+        Returns:
+            Whether the value describes an import of names from a module.
+
+        """
         return isinstance(
             value,
             cls.runtime_type("rope.refactor.importutils.importinfo", "FromImport"),
@@ -206,6 +218,12 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
         cls,
         value: p.AttributeProbe,
     ) -> TypeGuard[p.Infra.RopeNormalImport]:
+        """Recognize the SDK's ``import x`` statement.
+
+        Returns:
+            Whether the value describes an import of whole modules.
+
+        """
         return isinstance(
             value,
             cls.runtime_type("rope.refactor.importutils.importinfo", "NormalImport"),
@@ -216,6 +234,12 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
         cls,
         value: p.AttributeProbe,
     ) -> TypeGuard[p.Infra.RopeAssignedName]:
+        """Recognize the SDK's name bound by an assignment.
+
+        Returns:
+            Whether an assignment binds the name.
+
+        """
         return isinstance(
             value,
             cls.runtime_type("rope.base.pynamesdef", "AssignedName"),
