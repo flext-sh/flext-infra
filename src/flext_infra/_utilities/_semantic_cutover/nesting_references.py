@@ -6,7 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from io import StringIO
 from pathlib import Path
 from typing import override
 
@@ -58,6 +60,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             module_bindings: tuple[
                 Mapping[str, Mapping[str, str]],
                 Mapping[str, p.Infra.RopeResource],
+                frozenset[str],
             ],
             definitions: Mapping[str, str],
             native: tuple[p.Infra.RopeProject, p.Infra.RopeFile],
@@ -69,7 +72,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             ],
         ) -> None:
             source, sources = inventory
-            bindings_by_module, providers_by_module = module_bindings
+            bindings_by_module, providers_by_module, self.spellings = module_bindings
             self.imported_module, self.member_name, self.import_route = resolvers
             self.bindings_by_module = bindings_by_module
             self.definitions = definitions
@@ -85,7 +88,8 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 msg = "nesting reference proof requires the immutable original source"
                 raise ValueError(msg)
             self.line_offsets = [0]
-            for line in source.splitlines(keepends=True):
+            # Python ends a line only at a newline, never at a form feed.
+            for line in StringIO(source, newline=""):
                 self.line_offsets.append(self.line_offsets[-1] + len(line))
             self.quoted: MutableMapping[tuple[int, int], p.Infra.SourceRewrite] = {}
             self.elected_source = source
@@ -106,6 +110,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             self.future_annotations = False
             self.wildcard_names: set[str] = set()
             self.retired_imports: set[str] = set()
+            # Imports are known by their source order, the same in both trees.
+            self.proven_imports: set[tuple[int, str]] = set()
+            self.import_ordinal = 0
 
         def _destination(
             self, module: str, prefix: str, scope: p.Infra.RopeScope
@@ -150,20 +157,58 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 selected,
             )
 
+        def _moved_matches(
+            self, actual: p.Infra.RopePyName | None
+        ) -> list[tuple[p.Infra.RopeSemanticModule, str]]:
+            """Match one binding to the moved members it is declared by.
+
+            Native name comparison equates bindings by their builtin value, so
+            ``LIMIT = len`` alone would claim every ``len``. A moved member is
+            the binding itself: its declaration site must be the same too.
+
+            Returns:
+                The provider and destination of every matching moved member.
+
+            """
+            if actual is None:
+                return []
+            site = self._declaration_site(actual)
+            return [
+                (origin, bound)
+                for identity, origin, bound in self.identities
+                if FlextInfraUtilitiesRopeRuntimeModules.same_name(identity, actual)
+                and self._declaration_site(identity) == site
+            ]
+
+        @staticmethod
+        def _declaration_site(
+            name: p.Infra.RopePyName,
+        ) -> tuple[str | None, int | None]:
+            """Locate one declaration by file and line.
+
+            A quoted annotation is resolved over a second parse of its module,
+            so the module object itself does not identify the declaration.
+
+            Returns:
+                The declaring file, when it has one, and the line.
+
+            """
+            holder, line = name.get_definition_location()
+            resource = None if holder is None else holder.get_resource()
+            return (None if resource is None else resource.path), line
+
         def _replacement(
             self,
             scope: p.Infra.RopeScope,
             expression: str,
             offset: int,
         ) -> str | None:
+            if expression.rpartition(".")[-1] not in self.spellings:
+                return None
             runtime = FlextInfraUtilitiesRopeRuntimeModules
             root = expression.partition(".")[0]
             actual = runtime.expression_name(scope, expression)
-            matches = [
-                (origin, bound)
-                for identity, origin, bound in self.identities
-                if runtime.same_name(identity, actual)
-            ]
+            matches = self._moved_matches(actual)
             root_binding = runtime.expression_name(scope, root)
             if not matches and not isinstance(root_binding, p.Infra.RopeAssignedName):
                 return None
@@ -215,10 +260,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                     candidate = runtime.expression_name(
                         imported.get_scope(), expression
                     )
-                    if any(
-                        runtime.same_name(identity, candidate)
-                        for identity, _origin, _bound in self.identities
-                    ):
+                    if self._moved_matches(candidate):
                         msg = (
                             "ambiguous or reassigned native "
                             f"nesting alias: {expression}"
@@ -268,7 +310,80 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             scope: p.Infra.RopeScope,
             expression: str,
         ) -> str | None:
-            return self._replacement(scope, expression, len(self.original.source_code))
+            """Rewrite a quoted reference through its longest moved prefix.
+
+            Returns:
+                The rewritten reference, or ``None`` when no prefix of the
+                dotted expression names a moved member.
+
+            """
+            offset = len(self.original.source_code)
+            parts = expression.split(".")
+            for size in range(len(parts), 0, -1):
+                moved = self._replacement(scope, ".".join(parts[:size]), offset)
+                if moved is not None:
+                    return ".".join((moved, *parts[size:]))
+            return None
+
+        def prove_imports(self) -> None:
+            """Prove every member import before any reference reads it.
+
+            The proof that retires an import also admits its local spelling, so
+            the import and its uses are always rewritten together.
+            """
+            imports = sorted(
+                (
+                    node
+                    for node in ast.walk(self.original.get_ast())
+                    if isinstance(node, ast.ImportFrom)
+                ),
+                key=lambda node: (node.lineno, node.col_offset),
+            )
+            for ordinal, node in enumerate(imports, start=1):
+                for alias in node.names:
+                    if alias.name == "*" or not self._imports_moved(node, alias):
+                        continue
+                    self.proven_imports.add((ordinal, alias.name))
+                    self.spellings |= {alias.asname or alias.name}
+
+        def rewrites_module(self) -> bool:
+            """Report whether any occurrence here can reach a moved member.
+
+            A plain name assigned here declares a member instead of reading it,
+            so a module that only declares members needs no reference rewrite.
+
+            Returns:
+                Whether the module holds a quoted edit, a retired import, a
+                wildcard, an export list or a spelling of a moved member.
+
+            """
+            if self.quoted or self.proven_imports:
+                return True
+            declared: set[ast.expr] = set()
+            for node in ast.walk(self.original.get_ast()):
+                match node:
+                    case ast.Assign(targets=targets):
+                        declared.update(
+                            target for target in targets if isinstance(target, ast.Name)
+                        )
+                    case ast.AnnAssign(target=ast.Name() as target):
+                        declared.add(target)
+                    case (
+                        ast.Name(id="__all__")
+                        | ast.ImportFrom(names=[ast.alias(name="*")])
+                    ):
+                        return True
+                    case ast.Name(id=name) | ast.Attribute(attr=name) if (
+                        name in self.spellings and node not in declared
+                    ):
+                        return True
+                    case ast.Global(names=names) | ast.Nonlocal(names=names) if (
+                        not self.spellings.isdisjoint(names)
+                    ):
+                        return True
+                    case _:
+                        pass
+            return False
 
         def _span(self, node: t.Infra.SyntaxTree.CSTNode) -> CodeRange:
             """Read the total position metadata through an explicit default.
@@ -350,45 +465,28 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 is_package_init=self.is_package_init,
             )
 
-        def _import_owner(
-            self, node: t.Infra.SyntaxTree.ImportFrom, name: str
-        ) -> str | None:
+        def _imports_moved(self, node: ast.ImportFrom, alias: ast.alias) -> bool:
             """Admit an import only through its original native declaration.
 
             Returns:
-                The original owner name, or ``None`` when the import has no
-                provenance match.
+                Whether the import binds a moved member.
 
             Raises:
-                ValueError: When the import is a star import, has no
-                    imported-name provenance, or is ambiguous.
+                ValueError: When the import has no imported-name provenance or
+                    is ambiguous.
 
             """
             runtime = FlextInfraUtilitiesRopeRuntimeModules
+            name = alias.name
             imported = runtime.build_string_module(
                 self.project,
-                cst.Module([]).code_for_node(node),
+                ast.unparse(node),
                 resource=self.resource,
             )
-            match node.names:
-                case cst.ImportStar():
-                    msg = "star import binding requires its native reference occurrence"
-                    raise ValueError(msg)
-                case _:
-                    pass
-            local = next(
-                self._alias_name(alias.asname) if alias.asname else name
-                for alias in node.names
-                if FlextInfraUtilitiesQualifiedNames.dotted_name(alias.name) == name
-            )
-            actual = imported.get_scope().get_names().get(local)
-            matches = [
-                (origin, bound)
-                for identity, origin, bound in self.identities
-                if runtime.same_name(identity, actual)
-            ]
+            actual = imported.get_scope().get_names().get(alias.asname or name)
+            matches = self._moved_matches(actual)
             if not matches:
-                return None
+                return False
             match actual:
                 case p.Infra.RopeImportedName():
                     provider = (
@@ -414,11 +512,12 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 consumer=self.original.get_name(),
             )
             self._destination(module, prefix, self.original.get_scope())
-            return owner
+            return True
 
         @override
         def visit_ImportFrom(self, node: t.Infra.SyntaxTree.ImportFrom) -> None:
 
+            self.import_ordinal += 1
             if (
                 isinstance(node.module, FlextInfraSyntaxTree.nodes.Name)
                 and node.module.value == "__future__"
@@ -553,6 +652,10 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 The binding root identifier, or ``None`` when the reference
                 resolves to a type parameter or a non-binding shape.
 
+            Raises:
+                ValueError: When a lambda parameter or a comprehension target
+                    hides the destination.
+
             """
             if not isinstance(original_node, FlextInfraSyntaxTree.nodes.BaseExpression):
                 return None
@@ -572,18 +675,28 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             if isinstance(current, FlextInfraSyntaxTree.IMPORT_TYPES):
                 return None
             expression = FlextInfraUtilitiesQualifiedNames.dotted_name(original_node)
-            if expression is None:
+            if (
+                expression is None
+                or expression.rpartition(".")[-1] not in self.spellings
+            ):
                 return None
             position = self._span(original_node).start
             runtime = FlextInfraUtilitiesRopeRuntimeModules
             offset = self.line_offsets[position.line - 1] + position.column
-            scope = runtime.scope_at(
-                self.original,
-                offset,
+            scope = runtime.reading_scope(
+                self.original, offset, expression.partition(".")[0]
             )
+            if scope is None:
+                return None
             actual = runtime.expression_name(scope, expression)
             self._validate_wildcard_binding(original_node, root, expression, actual)
-            return self._replacement(scope, expression, offset)
+            replacement = self._replacement(scope, expression, offset)
+            if replacement is not None:
+                destination = replacement.partition(".")[0]
+                if runtime.reading_scope(self.original, offset, destination) is None:
+                    msg = f"shadowed native nesting destination: {replacement}"
+                    raise ValueError(msg)
+            return replacement
 
         def _validate_wildcard_binding(
             self,
@@ -686,14 +799,14 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
 
             if isinstance(updated_node.names, FlextInfraSyntaxTree.nodes.ImportStar):
                 return updated_node
+            del original_node
             aliases: list[t.Infra.SyntaxTree.ImportAlias] = []
             seen: set[tuple[str, str]] = set()
             for imported in updated_node.names:
                 name = (
                     FlextInfraUtilitiesQualifiedNames.dotted_name(imported.name) or ""
                 )
-                owner = self._import_owner(original_node, name)
-                if owner is not None:
+                if (self.import_ordinal, name) in self.proven_imports:
                     self.retired_imports.add(
                         self._alias_name(imported.asname) if imported.asname else name,
                     )
@@ -740,6 +853,35 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 updated_node,
                 self.definitions.keys() | self.retired_imports,
             )
+
+    @staticmethod
+    def _moved_spellings(
+        names: frozenset[str], sources: Mapping[Path, str]
+    ) -> frozenset[str]:
+        """Collect every spelling that can name one of the moved members.
+
+        A reference ends in the member's own name or in the alias an import
+        gave it, in any planned module it was republished through; each module
+        adds the local names of the imports it proves. Any other spelling
+        needs no native resolution.
+
+        Returns:
+            The member names and all their import aliases.
+
+        """
+        aliases = {
+            (alias.name, alias.asname)
+            for source in sources.values()
+            for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.ImportFrom)
+            for alias in node.names
+            if alias.asname is not None
+        }
+        spellings: frozenset[str] = frozenset()
+        while spellings != names:
+            spellings = names
+            names |= {local for name, local in aliases if name in names}
+        return spellings
 
     @staticmethod
     def _assignment_targets(
@@ -797,6 +939,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         bindings: tuple[
             Mapping[str, Mapping[str, str]],
             Mapping[str, p.Infra.RopeResource],
+            frozenset[str],
         ],
         definitions: Mapping[str, str],
         sources: Mapping[Path, str],
@@ -821,12 +964,15 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 cls._nesting_import_route,
             ),
         )
+        transformer.prove_imports()
         edits = FlextInfraUtilitiesTypesSemanticNesting.quoted_type_edits(
             native,
             source,
             transformer.type_reference,
         )
         transformer.quoted.update(((edit.start, edit.end), edit) for edit in edits)
+        if not transformer.rewrites_module():
+            return source
         updated = MetadataWrapper(
             cst.parse_module(source),
             unsafe_skip_copy=True,
