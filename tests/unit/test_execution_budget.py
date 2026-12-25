@@ -24,19 +24,20 @@ class TestsFlextInfraExecutionBudget:
 
     @staticmethod
     def test_declared_budget_is_valid() -> None:
-        """The packaged block carries positive limits and an absolute load source."""
+        """The packaged block carries positive limits and an absolute pressure root."""
         budget = FlextInfraConfig.fetch_global().Infra.execution_budget
         tm.that(budget.memory_gib, gt=0)
         tm.that(budget.max_parallel, gt=0)
-        tm.that(budget.load_per_cpu_ceiling, gt=0)
-        tm.that(Path(budget.load_source).is_absolute(), eq=True)
+        tm.that(budget.cpu_pressure_ceiling, gt=0)
+        tm.that(budget.io_pressure_ceiling, gt=0)
+        tm.that(Path(budget.kernel_pressure_root).is_absolute(), eq=True)
 
     @staticmethod
-    def test_a_relative_load_source_is_refused() -> None:
-        """The load source is validated as an absolute path."""
+    def test_a_relative_pressure_root_is_refused() -> None:
+        """The kernel pressure root is validated as an absolute path."""
         infra = FlextInfraConfig.fetch_global().Infra
         payload = infra.model_dump(by_alias=True, exclude_computed_fields=True)
-        payload["execution_budget"]["load_source"] = "loadavg"
+        payload["execution_budget"]["kernel_pressure_root"] = "pressure"
         with FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="absolute"
         ):

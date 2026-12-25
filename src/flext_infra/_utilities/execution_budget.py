@@ -132,38 +132,31 @@ class FlextInfraUtilitiesExecutionBudget:
         return os.process_cpu_count() or 1
 
     @staticmethod
-    def host_cpus() -> int:
-        """Count the CPUs of the whole host, whatever this process may use.
+    def host_hot_resource() -> str | None:
+        """Name the kernel pressure above its declared ceiling.
 
-        ``PYTHON_CPU_COUNT`` overrides ``os.cpu_count`` too, so the kernel's own
-        processor list is the source.
-
-        Returns:
-            The host CPU count, at least one.
-
-        """
-        lines = Path(c.Infra.PROC_CPUINFO).read_text(encoding=c.DEFAULT_ENCODING)
-        return (
-            sum(
-                line.startswith(c.Infra.PROC_CPUINFO_PROCESSOR)
-                for line in lines.splitlines()
-            )
-            or 1
-        )
-
-    @classmethod
-    def host_load_per_cpu(cls) -> float:
-        """Read the host's 1-minute load average per CPU of the whole host.
-
-        The load comes from the declared ``execution_budget.load_source`` file.
+        Each resource file of ``execution_budget.kernel_pressure_root`` starts with
+        the ``some`` line, whose ``avg10`` is the percentage of the last ten seconds
+        in which at least one task waited for that resource (ADR-032 Decision 9).
 
         Returns:
-            The 1-minute load average divided by the host CPU count.
+            The first resource above its ceiling with both values, or ``None``.
 
         """
-        source = Path(config.Infra.execution_budget.load_source)
-        load = float(source.read_text(encoding=c.DEFAULT_ENCODING).split()[0])
-        return load / cls.host_cpus()
+        budget = config.Infra.execution_budget
+        root = Path(budget.kernel_pressure_root)
+        for resource, ceiling in (
+            ("cpu", budget.cpu_pressure_ceiling),
+            ("io", budget.io_pressure_ceiling),
+        ):
+            some = (root / resource).read_text(encoding=c.DEFAULT_ENCODING).split()
+            pressure = float(some[1].removeprefix("avg10="))
+            if pressure > ceiling:
+                return (
+                    f"host {resource} pressure {pressure:.0f}%"
+                    f" above its {ceiling:.0f}% ceiling"
+                )
+        return None
 
     @staticmethod
     def physical_memory_gib() -> int:

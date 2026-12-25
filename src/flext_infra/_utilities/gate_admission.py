@@ -9,9 +9,9 @@ waiter expires and sweeps. Admission is FIFO within a workspace within each admi
 class: ``batch`` (every route but the commit hook's) and ``interactive`` (the
 commit hook's commit-stage check and its tests), each with its own declared
 capacity, so batch convergence never occupies a commit-hook slot and a batch
-route never takes one (ADR-032 amendment 2026-12-11). Above the load ceiling,
-the first eligible batch waiter may start only when no batch run is admitted
-and the host-budget owner reports current normal pressure.
+route never takes one (ADR-032 amendment 2026-12-11). Above the CPU or disk
+pressure ceiling, the first eligible batch waiter may start only when no batch run is
+admitted and the host-budget owner reports current normal pressure.
 High or critical pressure holds all batch work. Commit hooks are exempt from the
 hot-host wait and still honor their class and workspace limits (ADR-032
 amendment 2026-12-12). A waiter obeys the queue with no deadline of its own
@@ -93,15 +93,15 @@ class FlextInfraUtilitiesGateAdmission:
     def gate_admission_hot(cls, root: Path, *, idle: bool = False) -> str | None:
         """Name why the host is too hot to admit a run, or ``None`` when it is not.
 
-        The host is hot while the load per host CPU, read from the declared
-        ``load_source`` file, is above the execution budget ceiling, or while
-        the published host-pressure level is not normal. The snapshot is the
+        The host is hot while the kernel's CPU or disk pressure is above its
+        execution budget ceiling, or while the published host-pressure level,
+        which carries the memory limit, is not normal. The snapshot is the
         declared ``make.admission.pressure_file`` under the state home;
         ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` only overrides that path.
         A current normal snapshot allows the caller to start one gate
-        under load while ``idle`` holds: no batch run is admitted for a batch
+        on a hot host while ``idle`` holds: no batch run is admitted for a batch
         gate, no run at all for an interactive one. Without that evidence the
-        load ceiling still applies.
+        CPU and disk ceilings still apply.
         Projected pre-commit hooks remain subject to capacity and workspace
         conflicts even when exempt from pressure checks (2026-12-12).
         An expired or missing snapshot never blocks (operator decision
@@ -109,7 +109,7 @@ class FlextInfraUtilitiesGateAdmission:
         recorded in ``root``), never with an exception traceback. A CI runner
         has no host-budget owner: without an explicit snapshot override the
         snapshot is not consulted there, so its absence logs nothing (ADR-032
-        amendment 2026-12-12); the load ceiling still applies.
+        amendment 2026-12-12); the CPU and disk ceilings still apply.
 
         Returns:
             The reason the host is hot, or ``None``.
@@ -120,15 +120,10 @@ class FlextInfraUtilitiesGateAdmission:
                 loud, naming the snapshot path, instead of admitting blindly.
 
         """
-        load = FlextInfraUtilitiesBase.host_load_per_cpu()
-        load_reason = (
-            f"host load {load:.2f} per CPU"
-            if load > config.Infra.execution_budget.load_per_cpu_ceiling
-            else None
-        )
+        hot_resource = FlextInfraUtilitiesBase.host_hot_resource()
         override = u.Cli.process_env().get(c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV)
         if override is None and cls._ci_runner():
-            return load_reason
+            return hot_resource
         if override is None:
             path = cls._state_home() / config.Infra.codegen.make.admission.pressure_file
         else:
@@ -148,7 +143,7 @@ class FlextInfraUtilitiesGateAdmission:
             cls._warn_once(
                 root, f"{path} {stamp}", f"host pressure snapshot {path} is missing"
             )
-            return load_reason
+            return hot_resource
         try:
             snapshot = m.Infra.HostPressureSnapshot.model_validate_json(raw)
         except m.ValidationError as error:
@@ -162,9 +157,9 @@ class FlextInfraUtilitiesGateAdmission:
                 f"host pressure snapshot {path} is {age:.0f}s old, "
                 f"valid for {snapshot.valid_seconds}s",
             )
-            return load_reason
+            return hot_resource
         if snapshot.level is c.Infra.HostPressureLevel.NORMAL:
-            return None if idle and age >= 0 else load_reason
+            return None if idle and age >= 0 else hot_resource
         return f"host pressure {snapshot.level}"
 
     @staticmethod
@@ -322,11 +317,11 @@ class FlextInfraUtilitiesGateAdmission:
         *,
         selection: bool,
     ) -> Generator[p.Infra.GateTicket | None]:
-        """Run an explicit test selection without a ticket or a load wait.
+        """Run an explicit test selection without a ticket or a hot-host wait.
 
         A selection of the declared light verb never enters either admission
         class and never inherits an ancestor's ticket (ADR-032 amendment
-        2026-12-12, light verbs never wait on host load).
+        2026-12-12, light verbs never wait for a hot host).
 
         Yields:
             No ticket for a light run, otherwise the ordinary gate ticket.
@@ -812,7 +807,7 @@ class FlextInfraUtilitiesGateAdmission:
                 f"in the {kind} class, capacity {capacity}, "
                 "holders: "
                 + ", ".join(cls._holder_label(record) for record in holders)
-                + ("" if hot is None else f"; {hot} above the admission ceiling")
+                + ("" if hot is None else f"; {hot}")
                 + (
                     ""
                     if blocked is None
