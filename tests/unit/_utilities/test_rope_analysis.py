@@ -298,6 +298,35 @@ class TestsFlextInfraRopeAnalysis:
                 u.Infra.resolve_declared_module_imports(rope_project, resource)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "header",
+        [
+            "",
+            "first = 1\n\f\n",
+            "# one\u2028two\n",
+            "text = 'é'; ",
+            "if first:\n\t",
+            "\ufeff",
+            "\ufeff# note\n",
+        ],
+    )
+    def test_node_offsets_follow_the_lines_of_the_parser(header: str) -> None:
+        """Slice the very text of a node after every line the parser counts."""
+        statement = "target: 'ção' = value"
+        source = f"{header}{statement}\n"
+        node = u.Infra.ensure_ast_node(
+            next(
+                node
+                for node in ast.walk(ast.parse(source.encode(c.DEFAULT_ENCODING)))
+                if isinstance(node, ast.AnnAssign)
+            )
+        )
+        span = u.Infra.node_span_offsets(source, node)
+        assert span is not None
+        start, end = span
+        tm.that(source[start:end], eq=statement)
+
+    @staticmethod
     def test_ast_boundary_validates_before_traversal() -> None:
         """Accept actual ASTs and reject unrelated external runtime objects."""
         source_tree = ast.parse("value = 1")
