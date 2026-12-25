@@ -527,8 +527,9 @@ class FlextInfraUtilitiesGateAdmission:
 
         Missing records are allowed (first-run grace). Exempt contexts (CI,
         remote, pre-push, the generation inside ``make check``) bypass.
-        Generation names only ``check``: it projects files and never depends on
-        a green test run (operator 2026-11-22). A Makefile without the
+        Generation is a remediation for the files that made a check fail, so it
+        never calls this: like ``mod``, it precedes the check (operator
+        2026-11-22). A Makefile without the
         converge variable is a stale projection whose check cannot mark its own
         generation; regenerating it is the only remediation, so it is admitted
         and the regenerated check binds from then on.
