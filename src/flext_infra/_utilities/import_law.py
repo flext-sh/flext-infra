@@ -103,7 +103,7 @@ class _FlextInfraUtilitiesImportLawGraph:
     def requested_import_graph(
         project: p.Infra.RopeProject,
         *,
-        resources: Sequence[t.Infra.RopeFile] | None = None,
+        resources: Sequence[p.Infra.RopeFile] | None = None,
     ) -> tuple[Mapping[str, frozenset[str]], Mapping[Path, str]]:
         """Name every module and read the imports of the requested ones only.
 
