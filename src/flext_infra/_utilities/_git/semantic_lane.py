@@ -148,10 +148,9 @@ class FlextInfraUtilitiesGitSemanticLane:
             [c.Infra.GIT, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
             m.Cli.RunRequest(cwd=root),
         ).map(lambda output: output.stdout.strip())
-        fetched = u.Cli.run(
-            [c.Infra.GIT, "fetch", c.Infra.GIT_ORIGIN, branch],
-            m.Cli.RunRequest(cwd=root),
-        ).map(lambda _: True)
+        fetched = FlextInfraUtilitiesGitSemanticPublish.git_fetch_remote_branch(
+            m.Infra.GitRemoteBranchRequest(repo_root=root, branch=branch),
+        )
         if local.success:
             switched = u.Cli.run(
                 [c.Infra.GIT, "switch", branch], m.Cli.RunRequest(cwd=root)
