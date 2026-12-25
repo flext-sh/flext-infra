@@ -26,7 +26,6 @@ dependencies = [
   "flext-core @ git+https://github.com/flext-sh/flext-core.git@0.12.0-dev",
   "gitdb>=4.0.12",
   "GitPython>=3.2.1",
-  "jinja2>=3.1.6",
   "libcst>=1.9.0",
   "Markdown>=3.11.1",
   "packaging>=26.3",
@@ -59,7 +58,7 @@ name = "FLEXT Team"
 
 [project.scripts]
 flext-docs = "flext_infra.cli:FlextInfraCli.docs_main"
-flext-infra = "flext_infra.cprofile:FlextInfraFlextInfraCprofile.infra_main"
+flext-infra = "flext_infra.__main__:FlextInfraMain.main"
 
 [project.urls]
 Documentation = "https://github.com/flext-sh/flext-infra/blob/main/README.md"

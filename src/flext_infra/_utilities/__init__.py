@@ -53,6 +53,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities.facade_inherited_bases import (
         FlextInfraUtilitiesFacadeInheritedBases,
     )
+    from flext_infra._utilities.facade_lazy_form import (
+        FlextInfraUtilitiesFacadeLazyForm,
+    )
     from flext_infra._utilities.facade_members import FlextInfraUtilitiesFacadeMembers
     from flext_infra._utilities.facade_namespace import (
         FlextInfraUtilitiesFacadeNamespace,
@@ -222,6 +225,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesFacadeComponents": ".facade_components",
     "FlextInfraUtilitiesFacadeForwarders": ".facade_forwarders",
     "FlextInfraUtilitiesFacadeInheritedBases": ".facade_inherited_bases",
+    "FlextInfraUtilitiesFacadeLazyForm": ".facade_lazy_form",
     "FlextInfraUtilitiesFacadeMembers": ".facade_members",
     "FlextInfraUtilitiesFacadeNamespace": ".facade_namespace",
     "FlextInfraUtilitiesGateAdmission": ".gate_admission",
@@ -316,6 +320,7 @@ __all__ = (
     "FlextInfraUtilitiesFacadeComponents",
     "FlextInfraUtilitiesFacadeForwarders",
     "FlextInfraUtilitiesFacadeInheritedBases",
+    "FlextInfraUtilitiesFacadeLazyForm",
     "FlextInfraUtilitiesFacadeMembers",
     "FlextInfraUtilitiesFacadeNamespace",
     "FlextInfraUtilitiesGateAdmission",

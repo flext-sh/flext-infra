@@ -8,11 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.validate import FlextInfraValidateFreshImport
-from tests import c, config, m, p, tm, u
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraValidateFreshImport,
+    c,
+    config,
+    m,
+    p,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _BUDGET = config.Infra.codegen.fresh_import_max_modules
 _HEAVIEST = "heaviest: [('heavylib', "
@@ -86,7 +93,7 @@ class TestsFlextInfraFreshImportBudget:
     """Verify what each letter and entry may load on first use."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("letter", "loaded", "reason"),
         [
             ("u", ("heavylib", _BUDGET), _HEAVIEST),
@@ -119,7 +126,7 @@ class TestsFlextInfraFreshImportBudget:
             tm.that(report.violations[0], has=reason)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("declared", "library", "reason"),
         [
             (("scripts", "{package}.console:main"), "heavylib", _HEAVIEST),
@@ -176,7 +183,7 @@ class TestsFlextInfraFreshImportBudget:
             tm.that(report.passed, eq=accepted, msg=str(report.violations))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("effect", "accepted"),
         [
             ("return type('Deferred', (), {})()", False),
@@ -211,7 +218,7 @@ class TestsFlextInfraFreshImportBudget:
             tm.that(report.violations[0], has="not to the class that u names")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("part", "letter"),
         [
             ("_utilities/early.py", "u"),
@@ -260,7 +267,7 @@ class TestsFlextInfraFreshImportBudget:
     def test_the_budget_never_rises_above_the_decided_ceiling() -> None:
         """A raised budget is refused where it is declared."""
         declared = config.Infra.codegen
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="fresh_import_max_modules"
         ):
             type(declared).model_validate({

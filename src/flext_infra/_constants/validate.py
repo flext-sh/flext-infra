@@ -19,8 +19,6 @@ from flext_infra._constants import FlextInfraConstantsCheck
 from flext_infra._pytest import FlextInfraPytestProfileChild
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from flext_infra import t
 
 
@@ -83,7 +81,13 @@ class FlextInfraConstantsSharedInfra:
         "value": "flext_infra.cli:FlextInfraCli.infra_main",
         "group": "flext_infra.profile",
     })
-    "The CLI the profiling launcher loads inside an admitted capture."
+    "The CLI a plain run loads, and the launcher loads inside an admitted capture."
+    PROFILE_LAUNCHER: ClassVar[Mapping[str, str]] = MappingProxyType({
+        "name": "launcher",
+        "value": "flext_infra.cprofile:FlextInfraFlextInfraCprofile.infra_main",
+        "group": "flext_infra.profile",
+    })
+    "The capture around the CLI, loaded only when profiling is requested."
     CPROFILE_RECEIPT_ARGUMENT_COUNT: ClassVar[int] = 3
     "``argv`` length when an explicit run receipt accompanies the profile path."
     PYTHON_IMPORT_NAME_RE: ClassVar[t.RegexPattern] = re.compile(

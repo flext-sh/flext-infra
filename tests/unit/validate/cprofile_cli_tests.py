@@ -20,6 +20,40 @@ class TestsFlextInfraCProfileCli:
     """Exercise native CLI processes independently of report rendering."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "launch",
+        [
+            "import runpy\nrunpy.run_module('flext_infra', run_name='__main__')\n",
+            (
+                "from importlib.metadata import distribution\n"
+                "scripts = distribution('flext-infra').entry_points\n"
+                "sys.exit(scripts['flext-infra'].load()())\n"
+            ),
+        ],
+        ids=["module", "console-script"],
+    )
+    def test_a_plain_run_never_loads_the_profiling_launcher(
+        profile_cli_project: Path, launch: str
+    ) -> None:
+        """Without the setting, each public entry serves the CLI and no launcher."""
+        consumer = (
+            "import atexit, sys\n"
+            "atexit.register(lambda: print(*sys.modules, sep='\\n', file=sys.stderr))\n"
+            f"sys.argv = ['flext_infra', '--help']\n{launch}"
+        )
+        completed = tm.ok(
+            u.Cli.run(
+                (sys.executable, "-c", consumer),
+                m.Cli.RunRequest(
+                    cwd=profile_cli_project, env={"FLEXT_INFRA_PROFILE": "false"}
+                ),
+            )
+        )
+        loaded = completed.stderr.splitlines()
+        tm.that("flext_infra.cli" in loaded, eq=True)
+        tm.that("flext_infra._cprofile.entry" in loaded, eq=False)
+
+    @staticmethod
     @FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
     def test_cli_profiles_retain_each_run_and_measure_startup(
         profile_cli_project: Path,

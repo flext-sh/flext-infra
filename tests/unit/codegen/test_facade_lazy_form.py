@@ -9,8 +9,6 @@ from __future__ import annotations
 import ast
 from typing import TYPE_CHECKING
 
-from rope.base.project import Project
-
 from tests import tm, u
 
 if TYPE_CHECKING:
@@ -119,12 +117,26 @@ class TestsFlextInfraFacadeLazyForm:
         (package / "facade.py").write_text(
             tm.ok(u.Infra.facade_lazy_source(composed)), encoding="utf-8"
         )
-        project = Project(str(tmp_path), ropefolder=None)
-        try:
+        u.Tests.initialize_git_repo(tmp_path)
+        with u.Infra.facade_source_project(tmp_path, project_roots=(tmp_path,)) as (
+            project,
+            _sources,
+        ):
             published = project.get_module("sample.facade").get_attributes()
             tm.that("LIMIT" in published["u"].get_object().get_attributes(), eq=True)
-        finally:
-            project.close()
+            resolver = u.Infra.source_member_resolver(
+                project,
+                sources={
+                    f"sample.{path.stem}": (path, path.read_text(encoding="utf-8"))
+                    for path in (package / "parts.py", package / "facade.py")
+                },
+            )
+            inherited = resolver("sample.facade.Facade.LIMIT")
+            part = project.get_module("sample.parts").get_attribute("Part").get_object()
+            tm.that(
+                inherited.get_definition_location(),
+                eq=part.get_attribute("LIMIT").get_definition_location(),
+            )
 
     @staticmethod
     def test_facade_outside_the_importable_package_stays_composed(

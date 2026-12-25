@@ -65,7 +65,7 @@ class FlextInfraUtilitiesFacadeLazyForm:
         owners = [
             node
             for node in tree.body
-            if isinstance(node, ast.ClassDef) and cls._composes(node)
+            if isinstance(node, ast.ClassDef) and cls._inherits_part(node)
         ]
         if not owners:
             return r[str].ok(composed)
@@ -141,7 +141,7 @@ class FlextInfraUtilitiesFacadeLazyForm:
         return source
 
     @staticmethod
-    def _composes(owner: ast.ClassDef) -> bool:
+    def _inherits_part(owner: ast.ClassDef) -> bool:
         """Return whether ``owner`` or a namespace in it inherits a class."""
         return any(
             isinstance(node, ast.ClassDef) and node.bases for node in ast.walk(owner)

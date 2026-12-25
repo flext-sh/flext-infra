@@ -23,6 +23,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesDomainReaders,
     FlextInfraUtilitiesEnforcementCatalog,
     FlextInfraUtilitiesFacadeForwarders,
+    FlextInfraUtilitiesFacadeLazyForm,
     FlextInfraUtilitiesFacadeMembers,
     FlextInfraUtilitiesFacadeNamespace,
     FlextInfraUtilitiesGateAdmission,
@@ -130,6 +131,7 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraUtilitiesDerivationCache,
         FlextInfraUtilitiesQualityLedger,
         FlextInfraUtilitiesRefactorNamespaceCommon,
+        FlextInfraUtilitiesFacadeLazyForm,
     ):
         """Infrastructure-domain utilities - all methods exposed directly."""
 

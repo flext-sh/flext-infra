@@ -829,6 +829,9 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
         scope: str,
     ) -> None:
         """Select a proven branch or conservatively merge unknown alternatives."""
+        if cls._opens_lazy_facade(node):
+            cls.collect(spec, node.orelse, bindings, scope)
+            return
         selected = cls._runtime_guard(spec, node.test, bindings)
         if selected is None:
             cls._bind_conditional_branches(spec, node, bindings, scope)
@@ -838,6 +841,26 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             node.body if selected else node.orelse,
             bindings,
             scope,
+        )
+
+    @classmethod
+    def _opens_lazy_facade(cls, node: ast.If) -> bool:
+        """Return whether ``node`` holds the two views of one lazy facade.
+
+        The running view lists its parts for the lazy engine and names no base,
+        so the lineage is declared by the typed view alone.
+        """
+        return (
+            isinstance(node.test, ast.UnaryOp)
+            and isinstance(node.test.op, ast.Not)
+            and cls.type_checking_test(node.test.operand)
+            and bool(node.orelse)
+            and any(
+                isinstance(statement, ast.ImportFrom)
+                and {alias.name for alias in statement.names}
+                >= {*c.Infra.LAZY_NAMESPACE_HELPERS}
+                for statement in node.body
+            )
         )
 
     @classmethod
