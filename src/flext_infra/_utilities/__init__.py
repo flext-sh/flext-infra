@@ -141,9 +141,6 @@ if TYPE_CHECKING:
         FlextInfraUtilitiesModelsProtocolContracts,
     )
     from flext_infra._utilities.protocol_models import FlextInfraUtilitiesModelsProtocol
-    from flext_infra._utilities.protocol_publication import (
-        FlextInfraUtilitiesProtocolPublication,
-    )
     from flext_infra._utilities.protocol_retirement import (
         FlextInfraUtilitiesModelsProtocolRetirement,
     )
@@ -263,7 +260,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesProtectedEditLinting": ".protected_edit_linting",
     "FlextInfraUtilitiesProtectedEditPreview": ".protected_edit_preview",
     "FlextInfraUtilitiesProtectedEditWrites": ".protected_edit_writes",
-    "FlextInfraUtilitiesProtocolPublication": ".protocol_publication",
     "FlextInfraUtilitiesPydanticCensus": ".pydantic_census",
     "FlextInfraUtilitiesPyrefly": ".pyrefly",
     "FlextInfraUtilitiesPytest": ".pytest_surface",
@@ -358,7 +354,6 @@ __all__ = (
     "FlextInfraUtilitiesProtectedEditLinting",
     "FlextInfraUtilitiesProtectedEditPreview",
     "FlextInfraUtilitiesProtectedEditWrites",
-    "FlextInfraUtilitiesProtocolPublication",
     "FlextInfraUtilitiesPydanticCensus",
     "FlextInfraUtilitiesPyrefly",
     "FlextInfraUtilitiesPytest",

@@ -1358,10 +1358,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 namespace,
                 path,
                 declared_names=frozenset(
-                    provider.get_name()
-                    for _path, provider in cls._facade_protocol_bootstrap_declarations(
-                        directory, family, namespace, resolved.value[2]
-                    )
+                    provider.get_name() for _path, provider in resolved.value[2]
                 ),
             )
         )
@@ -1415,11 +1412,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 namespace,
                 tuple(
                     (origin, provider)
-                    for origin, provider in (
-                        cls._facade_protocol_bootstrap_declarations(
-                            directory, family, namespace, resolved.value[2]
-                        )
-                    )
+                    for origin, provider in resolved.value[2]
                     if provider not in wrappers
                 ),
                 resolved.value[3],
@@ -1521,53 +1514,6 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 composed.value[1],
             ),
         ))
-
-    @staticmethod
-    def _facade_protocol_bootstrap_declarations(
-        directory: Path,
-        family: c.Infra.FacadeFamily,
-        namespace: p.Infra.RopeSourceClass,
-        declarations: tuple[tuple[Path, p.Infra.RopeSourceClass], ...],
-    ) -> tuple[tuple[Path, p.Infra.RopeSourceClass], ...]:
-        """Use persisted source-bootstrap protocol owners instead of rediscovery.
-
-        The bootstrap facade has already authenticated and linearized its direct
-        protocol holders. Re-enumerating ``_protocols`` here reintroduces legacy
-        aggregate holders alongside their canonical replacements, which creates
-        duplicate nested contract declarations before the regular planner can
-        render the same reduced MRO.
-
-        Returns:
-            Direct canonical holders from the persisted protocol facade, or the
-            normal family declarations when the facade is authored.
-
-        """
-        module = namespace.get_module()
-        source = module.source_code
-        if (
-            family is not c.Infra.FacadeFamily.P
-            or directory.name != "_protocols"
-            or not source.startswith(
-                "# AUTO-GENERATED FILE - Source bootstrap protocol facade."
-            )
-        ):
-            return declarations
-        declared = {}
-        for path, provider in declarations:
-            module = provider.get_module()
-            declared[module.get_name(), provider.get_name()] = (path, provider)
-        selected = []
-        for provider in namespace.get_superclasses():
-            if not isinstance(provider, p.Infra.RopeNamedObject):
-                continue
-            module = provider.get_module()
-            if module is None:
-                continue
-            key = (module.get_name(), provider.get_name())
-            if key in declared:
-                selected.append(declared[key])
-        selected = tuple(selected)
-        return selected or declarations
 
     @classmethod
     def _facade_namespace_owner(

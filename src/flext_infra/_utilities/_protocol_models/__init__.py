@@ -12,14 +12,8 @@ from typing import TYPE_CHECKING
 from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
-    from flext_infra._utilities._protocol_models.bootstrap_admission import (
-        FlextInfraUtilitiesModelsProtocolBootstrapAdmission,
-    )
-    from flext_infra._utilities._protocol_models.bootstrap_package import (
-        FlextInfraUtilitiesModelsProtocolBootstrapPackage,
-    )
-    from flext_infra._utilities._protocol_models.bootstrap_sources import (
-        FlextInfraUtilitiesModelsProtocolBootstrapSources,
+    from flext_infra._utilities._protocol_models.normalization import (
+        FlextInfraUtilitiesModelsProtocolNormalization,
     )
     from flext_infra._utilities._protocol_models.projection_cache import (
         FlextInfraUtilitiesModelsProtocolProjectionCache,
@@ -27,15 +21,11 @@ if TYPE_CHECKING:
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
-    "FlextInfraUtilitiesModelsProtocolBootstrapAdmission": ".bootstrap_admission",
-    "FlextInfraUtilitiesModelsProtocolBootstrapPackage": ".bootstrap_package",
-    "FlextInfraUtilitiesModelsProtocolBootstrapSources": ".bootstrap_sources",
+    "FlextInfraUtilitiesModelsProtocolNormalization": ".normalization",
     "FlextInfraUtilitiesModelsProtocolProjectionCache": ".projection_cache",
 }
 __all__ = (
-    "FlextInfraUtilitiesModelsProtocolBootstrapAdmission",
-    "FlextInfraUtilitiesModelsProtocolBootstrapPackage",
-    "FlextInfraUtilitiesModelsProtocolBootstrapSources",
+    "FlextInfraUtilitiesModelsProtocolNormalization",
     "FlextInfraUtilitiesModelsProtocolProjectionCache",
 )
 
