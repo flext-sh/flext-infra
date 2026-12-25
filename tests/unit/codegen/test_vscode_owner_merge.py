@@ -297,7 +297,12 @@ class TestsFlextInfraVscodeOwnerMerge:
                 tmp_path, spec=composed
             )
         )
-        tm.that(u.Tests.json_payload(rendered)[key], eq=replacement)
+        tm.that(
+            tm.ok(FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered))[
+                key
+            ],
+            eq=replacement,
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -415,7 +420,9 @@ class TestsFlextInfraVscodeOwnerMerge:
         rendered = tm.ok(
             FlextInfraCodegenConform.Generate.render_vscode_settings(root, spec=elected)
         )
-        document = u.Tests.json_payload(rendered)
+        document = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         for name, value in values.items():
             tm.that(
                 FlextInfraCodegenConform.Generate.vscode_settings(elected)[name],
@@ -453,7 +460,9 @@ class TestsFlextInfraVscodeOwnerMerge:
                 tmp_path, spec=composed
             )
         )
-        document = u.Tests.json_payload(rendered)
+        document = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         for key, value in values.items():
             tm.that(document[key], eq=value)
 
@@ -701,7 +710,9 @@ class TestsFlextInfraVscodeOwnerMergePublication:
                 spec=spec,
             ),
         )
-        settings = u.Cli.JSON_MAPPING_ADAPTER.validate_json(rendered)
+        settings = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         tm.that(settings["editor.fontLigatures"], eq=True)
         tm.that(settings["workbench.colorTheme"], eq="operator-theme")
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
@@ -724,7 +735,9 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         result = FlextInfraCodegenConform.Generate.render_vscode_settings(root)
 
         tm.ok(result)
-        doc = u.Cli.JSON_MAPPING_ADAPTER.validate_json(result.value)
+        doc = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(result.value)
+        )
         for key, expected_value in FlextInfraCodegenConform.Generate.vscode_settings(
             config.Infra.codegen.vscode
         ).items():
@@ -798,7 +811,9 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         result = FlextInfraCodegenConform.Generate.render_vscode_settings(root)
 
         tm.ok(result)
-        doc = u.Cli.JSON_MAPPING_ADAPTER.validate_json(result.value)
+        doc = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(result.value)
+        )
         tm.that(
             doc["files.exclude"],
             eq=dict(config.Infra.codegen.vscode_files_exclude_map),
@@ -828,7 +843,9 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         result = FlextInfraCodegenConform.Generate.render_vscode_settings(root)
 
         tm.ok(result)
-        doc = u.Cli.JSON_MAPPING_ADAPTER.validate_json(result.value)
+        doc = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(result.value)
+        )
         tm.fail("python.analysis.typeCheckingMode" in doc)
         tm.fail("python.analysis.diagnosticSeverityOverrides" in doc)
         tm.fail("ruff.nativeServer" in doc)
@@ -877,7 +894,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         rendered = tm.ok(
             FlextInfraCodegenConform.Generate.render_vscode_settings(member)
         )
-        doc = u.Cli.JSON_MAPPING_ADAPTER.validate_json(rendered)
+        doc = tm.ok(FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered))
         declared = dict(
             FlextInfraCodegenConform.Generate.vscode_settings(
                 config.Infra.codegen.vscode
@@ -935,7 +952,9 @@ class TestsFlextInfraVscodeOwnerMergePublication:
                 standalone,
             ),
         )
-        standalone_doc = u.Cli.JSON_MAPPING_ADAPTER.validate_json(standalone_rendered)
+        standalone_doc = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(standalone_rendered)
+        )
         standalone_expected = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
             TestsFlextInfraVscodeOwnerMergePublication._bound_declaration(
                 standalone, declared
@@ -1025,7 +1044,9 @@ class TestsFlextInfraMarkdownEditorRetirement:
         )
 
         rendered = tm.ok(FlextInfraCodegenConform.Generate.render_vscode_settings(root))
-        document = u.Tests.json_payload(rendered)
+        document = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
 
         tm.that(set(retirement.RETIRED) & document.keys(), eq=set())
         tm.that(document[retirement.APPLIES_TO], eq="noFiles")

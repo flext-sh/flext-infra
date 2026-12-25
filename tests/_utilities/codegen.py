@@ -257,7 +257,7 @@ class TestsFlextInfraUtilitiesCodegen(
                 f'email = "{project.author_email}"}}]\n\n'
                 "[tool.hatch.build.targets.wheel]\n"
                 f'packages = ["{c.Infra.DEFAULT_SRC_DIR}/{package_name}"]\n\n'
-                + TestsFlextInfraUtilitiesCodegen.ruff_policy_toml()
+                + TestsFlextInfraUtilitiesCodegen.ruff_policy_toml(package_name)
             ),
             encoding=c.Infra.ENCODING_DEFAULT,
         )

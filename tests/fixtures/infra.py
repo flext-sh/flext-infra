@@ -26,18 +26,14 @@ from tests import c, infra, m, p, t, tm, u
 _PROJECT_ROOT = tm.not_none(u.Infra.project_root(Path(__file__)))
 
 
-@FlextInfraTestRunner.nodes.fixture(scope="session")
-def semantic_cutover_runtime(
-    tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
-) -> None:
-    """Load the semantic-cutover runtime once per worker, at session setup.
+@pytest.fixture(scope="session")
+def rope_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Open one rope workspace per worker, at session setup.
 
-    The first read of the libcst-backed cutover members loads
-    ``libcst.codemod`` (~1.3 s cold) and the first rope workspace costs
-    ~0.5 s. Session setup belongs to the suite deadline, so no ordinary item
-    budget pays that one-time cost (docs/guides/testing.md, execution budgets).
+    The first rope workspace costs ~0.5 s. Session setup belongs to the suite
+    deadline, so no ordinary item budget pays that one-time cost
+    (docs/guides/testing.md, execution budgets).
     """
-    _ = u.Infra.relocate_declared_exports
     with infra.rope_workspace(tmp_path_factory.mktemp("rope-runtime")):
         pass
 

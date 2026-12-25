@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Sequence
 
-from flext_infra import FlextInfraFlextInfraCprofile, c
+from flext_infra import c
 from flext_infra.services import FlextInfraCliDispatchService
 
 
@@ -29,13 +29,16 @@ class FlextInfraCli(FlextInfraCliDispatchService):
 
     @staticmethod
     def infra_main(args: Sequence[str] | None = None) -> int:
-        """Run the canonical flext-infra CLI (console script ``flext-infra``).
+        """Run the canonical flext-infra CLI without profiling admission.
+
+        The console script starts at ``FlextInfraFlextInfraCprofile``, which
+        loads this command after it admits the optional capture.
 
         Returns:
             The resulting ``int``.
 
         """
-        return FlextInfraFlextInfraCprofile.capture(lambda: FlextInfraCli().main(args))
+        return FlextInfraCli().main(args)
 
 
 __all__: list[str] = ["FlextInfraCli"]

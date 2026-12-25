@@ -42,6 +42,11 @@ class FlextInfraConstantsRefactor:
         "``error_data`` key a mod planner sets to attribute its failure to one"
         " source module; the loop quarantines that module and continues."
     )
+    MOD_FAILURE_CAUSES_KEY: ClassVar[str] = "module_causes"
+    (
+        "``error_data`` key a mod planner sets to attribute one failure to"
+        " several source modules, each mapped to its own cause."
+    )
     MOD_WRITTEN_FILES_KEY: ClassVar[str] = "written_files"
     (
         "``error_data`` key the shared publisher sets when its failure follows"
@@ -55,6 +60,12 @@ class FlextInfraConstantsRefactor:
         / "accessor-migration.json"
     )
     "Canonical single-file evidence snapshot for the latest accessor migration."
+    AMBIGUOUS_LITERALS_REPORT_RELATIVE_PATH: ClassVar[Path] = (
+        Path(FlextInfraConstantsSourceCode.REPORTS_DIR_NAME)
+        / "refactor"
+        / "ambiguous-literals.json"
+    )
+    "Literals the latest mod run kept because no rule proves their constant."
     LINT_REPORT_COUNT_LINE: ClassVar[t.RegexPattern] = re.compile(
         r"^- lint: (?:PASS|FAIL) \((\d+) issues\)$",
         re.MULTILINE,

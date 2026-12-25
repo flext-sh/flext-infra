@@ -18,6 +18,8 @@ import sys
 import tokenize
 from collections.abc import Generator, Mapping, MutableMapping, Sequence
 from functools import partial
+from graphlib import CycleError, TopologicalSorter
+from itertools import pairwise
 from pathlib import Path
 from typing import ClassVar
 from weakref import WeakKeyDictionary
@@ -30,6 +32,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
     FlextInfraUtilitiesCodegenFilePlan,
     FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesFacadeInheritedBases,
     FlextInfraUtilitiesFacadeMembers,
     FlextInfraUtilitiesFacadeNamespace,
     FlextInfraUtilitiesProjectDiscovery,
@@ -62,7 +65,7 @@ from flext_infra._utilities._semantic_cutover import (
 )
 
 
-class FlextInfraUtilitiesFacadeComponents:
+class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBases):
     """Derive component-to-namespace references and render their relocation."""
 
     _declarations: ClassVar[
@@ -335,8 +338,9 @@ class FlextInfraUtilitiesFacadeComponents:
         declares; else the one class of ``_x`` that no other class declared
         in ``_x`` extends (native superclasses); else a family declaration
         that extends every such maximal part, which ``make mod`` moves to the
-        canonical sibling. A domain with none of them has no owner yet, and
-        ``make mod`` creates it.
+        canonical sibling. A declaration that already is the facade of another
+        domain keeps it: it reads this domain as an heir. A domain with none of
+        them has no owner yet, and ``make mod`` creates it.
 
         Returns:
             The observed owner, or no owner when the domain declares none.
@@ -365,7 +369,9 @@ class FlextInfraUtilitiesFacadeComponents:
         composers = [
             (path, owner, ancestors)
             for path, owner, ancestors in composers
-            if maximal and required <= ancestors
+            if maximal
+            and required <= ancestors
+            and not project.source_query(path.with_name(f"_{path.stem}"), "isdir")
         ]
         return [
             (path, owner.get_name())
@@ -421,27 +427,6 @@ class FlextInfraUtilitiesFacadeComponents:
             elected[domain] = owners
         return elected
 
-    @staticmethod
-    def _native_ancestors(
-        owner: p.Infra.RopeSourceClass,
-    ) -> tuple[p.Infra.RopePyObject, ...]:
-        """Return every native ancestor class of ``owner`` (excluding itself).
-
-        Returns:
-            The transitive native superclasses.
-
-        """
-        seen: dict[int, p.Infra.RopePyObject] = {}
-        pending = list(owner.get_superclasses())
-        while pending:
-            ancestor = pending.pop()
-            if id(ancestor) in seen:
-                continue
-            seen[id(ancestor)] = ancestor
-            if FlextInfraUtilitiesRopeRuntimeTypes.py_class(ancestor):
-                pending.extend(ancestor.get_superclasses())
-        return tuple(seen.values())
-
     @classmethod
     def _facade_project_classes(
         cls,
@@ -482,7 +467,7 @@ class FlextInfraUtilitiesFacadeComponents:
         Method resolution would silently pick one of them for every caller that
         reaches the member through the composed facade. Only classes declared
         in this project count; a part that extends another overrides it, and
-        parts that bind the same object (one re-export) agree. The
+        parts that bind the same declaration (one re-export) agree. The
         facade's own ``namespace`` class is composed from every part that
         declares it, so its homonyms are the composition, not a collision; a
         member the namespace binds itself shadows every part.
@@ -516,8 +501,7 @@ class FlextInfraUtilitiesFacadeComponents:
                 if not any(other in lineage and key in lineage[other] for other in keys)
             ]
             bound = {
-                id(classes[key].get_scope().get_defined_names()[member].get_object())
-                for key in roots
+                cls._facade_member_declaration(classes[key], member) for key in roots
             }
             if len(roots) > 1 and len(bound) > 1:
                 names = sorted(classes[key].get_name() for key in roots)
@@ -529,6 +513,41 @@ class FlextInfraUtilitiesFacadeComponents:
         if collisions:
             return r[bool].fail("\n".join(collisions))
         return r[bool].ok(value=True)
+
+    @staticmethod
+    def _facade_member_declaration(
+        klass: p.Infra.RopeSourceClass, member: str
+    ) -> int | t.StrTuple:
+        """Identify what one part binds to a member name.
+
+        A class or a function is itself, however many parts re-export it. The
+        native engine answers every value it cannot infer with one shared
+        object, so any other member is the value its assignment declares.
+
+        Returns:
+            The object identity, or the declared value of each assignment.
+
+        """
+        value = klass.get_scope().get_defined_names()[member].get_object()
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        if types.py_class(value) or types.py_function(value):
+            return id(value)
+        module = klass.get_module()
+        declared: list[str] = []
+        for layout in module.get_source_binding_index().assignment_layouts(
+            klass.get_scope(), name=member, resolve_values=True
+        ):
+            supplier, line = (
+                (None, None)
+                if layout.value_binding is None
+                else layout.value_binding.get_definition_location()
+            )
+            region = layout.value or layout.annotation
+            if supplier is not None and line is not None:
+                declared.append(f"{supplier.get_name()}:{line}")
+            elif region is not None:
+                declared.append(module.source_code[slice(*region)])
+        return tuple(declared) or id(klass)
 
     @staticmethod
     def _facade_type_checking_guard(
@@ -773,7 +792,7 @@ class FlextInfraUtilitiesFacadeComponents:
         )
         return rendered.flat_map(
             lambda text: cls._facade_rendered_order(
-                project, (path, directory), owner, (text, owner_name is not None)
+                project, path, owner, (text, owner_name is not None)
             )
         )
 
@@ -784,10 +803,13 @@ class FlextInfraUtilitiesFacadeComponents:
         """Plan the facade source edits that precede composition.
 
         Returns:
-            The upstream facade-base import edits, else the retired foreign
-            publications, else no edit.
+            The awaited family barrel, else the upstream facade-base import
+            edits, else the retired foreign publications, else no edit.
 
         """
+        awaited = cls._facade_awaited_barrel(project, path, directory)
+        if awaited is not None:
+            return r[Mapping[Path, str]].ok({directory / c.Infra.INIT_PY: awaited})
         headers = (
             FlextInfraUtilitiesSemanticCutoverFacadeBases.facade_import_base_edits(
                 Path(project.root.real_path),
@@ -818,15 +840,81 @@ class FlextInfraUtilitiesFacadeComponents:
         return r[Mapping[Path, str]].ok({} if nested is None else {path: nested})
 
     @classmethod
+    def _facade_awaited_barrel(
+        cls, project: p.Infra.RopeProject, path: Path, directory: Path
+    ) -> str | None:
+        """Bind the family names a facade awaits from its generated barrel.
+
+        A facade may read a declared family name from a barrel that the same
+        generation still has to publish. The initializer ownership rule elects
+        that barrel: an existing one that is empty or carries the generated
+        marker. Planning then sees the binding the published barrel provides,
+        so every projection equals the next one whether or not the barrel was
+        published between them (ADR-028 Decision 8). A name no family module
+        declares stays unbound. The text only feeds the planning view; the
+        lazy generator remains the barrel's sole publisher.
+
+        Returns:
+            The barrel source with each awaited name bound to its declaring
+            module, or ``None`` when the facade awaits none.
+
+        """
+        barrel = directory / c.Infra.INIT_PY
+        if not project.source_query(
+            barrel, "isfile"
+        ) or FlextInfraUtilitiesCodegenFilePlan.codegen_initializer_is_authored(
+            project.source_text(barrel).encode(c.DEFAULT_ENCODING)
+        ):
+            return None
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        module = types.require_source_module(
+            project.get_pymodule(
+                FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
+            )
+        )
+        awaited = {
+            binding.imported_name
+            for binding in module.get_scope().get_names().values()
+            if types.imported_name(binding)
+            and binding.get_definition_location()[0] is None
+            and (
+                provider := r[Path].create_from_callable(
+                    partial(
+                        FlextInfraUtilitiesRopeRuntimeModules.imported_module_path,
+                        project,
+                        binding,
+                    )
+                )
+            ).success
+            and provider.value in {directory.resolve(), barrel.resolve()}
+        }
+        bindings = [
+            f"from {owner} import {declaration.get_name()}\n"
+            for _origin, declaration in cls.facade_component_declarations(
+                project, directory
+            )
+            if declaration.get_name() in awaited
+            for owner in (
+                FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
+                    declaration.get_module(), source_project=project
+                ),
+            )
+        ]
+        if not bindings:
+            return None
+        source = project.source_text(barrel) or f"{c.Infra.AUTOGEN_HEADER}\n"
+        return "".join((source, *bindings))
+
+    @classmethod
     def _facade_foreign_publications(
         cls,
         project: p.Infra.RopeProject,
         resource: p.Infra.RopeFile,
         directory: Path,
     ) -> str | None:
-        """Retire generated re-exports of own classes declared outside the family.
+        """Retire facade re-exports of own classes declared outside the family.
 
-        A generated family facade publishes its owner, its letter and the parts
+        A family facade publishes its owner, its letter and the parts
         of its family package. An own-package class it only imports from
         another package (one moved out of the family, for example) already has
         that package as its single publisher; re-exporting it from the facade
@@ -866,7 +954,12 @@ class FlextInfraUtilitiesFacadeComponents:
         directory: Path,
         target: p.Infra.RopePyObject,
     ) -> bool:
-        """Whether a generated family facade names an own class from outside it.
+        """Whether a family facade names an own class from outside its family.
+
+        The rule reads the facade before its first projection as it reads a
+        generated one: every projection carries the generated marker, so a
+        first render that kept the class would lose it on the next (ADR-028
+        Decision 8, fixed point).
 
         Its family package, the facade module itself, every other distribution
         and every class named with the family suffix (a family part kept in a
@@ -876,13 +969,12 @@ class FlextInfraUtilitiesFacadeComponents:
         the family.
 
         Returns:
-            Whether ``target`` is such a class of the generated facade ``module``.
+            Whether ``target`` is such a class of the facade ``module``.
 
         """
         resource = module.get_resource()
         if not (
-            module.source_code.startswith(c.Infra.AUTOGEN_MARKER)
-            and resource is not None
+            resource is not None
             and Path(resource.real_path).parent == directory.parent
             and FlextInfraUtilitiesRopeRuntimeTypes.py_class(target)
         ):
@@ -905,6 +997,132 @@ class FlextInfraUtilitiesFacadeComponents:
             and origin not in {own, family}
             and not origin.startswith(f"{family}.")
         )
+
+    @staticmethod
+    def _facade_receiver(
+        scope: p.Infra.RopeScope,
+        receiver: ast.expr,
+        namespace: p.Infra.RopeSourceClass,
+    ) -> bool | None:
+        """Classify how one attribute receiver reaches the namespace class.
+
+        The first parameter of a namespace method is a receiver whatever its
+        name, also from a class or function nested in that method; a static
+        method has none, and a nested class owns its own. Every other
+        expression counts only when Rope binds it to the namespace.
+
+        Returns:
+            True through ``super()``, False through the namespace itself or its
+            instance, or None for any other object.
+
+        """
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        method, nested = scope, False
+        while method.parent is not None and method.parent.pyobject is not namespace:
+            method = method.parent
+            nested = nested or method.get_kind() == "Class"
+        function = method.pyobject
+        first = (
+            next(iter(function.get_param_names()), None)
+            if method.parent is not None
+            and types.py_function(function)
+            and function.get_kind() != "staticmethod"
+            else None
+        )
+        if first and isinstance(receiver, ast.Name) and receiver.id == first:
+            return False if scope.lookup(first) is method.lookup(first) else None
+        inherited = (
+            isinstance(receiver, ast.Call)
+            and isinstance(receiver.func, ast.Name)
+            and receiver.func.id == "super"
+        )
+        if isinstance(receiver, ast.Call):
+            if not inherited:
+                return None
+            if not receiver.args:
+                return None if first is None or nested else True
+            receiver = receiver.args[0]
+        binding = FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(scope, receiver)
+        if binding is None or binding.get_object() is not namespace:
+            return None
+        return inherited
+
+    @classmethod
+    def _facade_foreign_member_uses(
+        cls,
+        path: Path,
+        namespace: p.Infra.RopeSourceClass,
+        authored: Sequence[tuple[str, p.Infra.RopePyObject]],
+        foreign: Sequence[tuple[str, p.Infra.RopePyObject]],
+        retained: Sequence[tuple[str, p.Infra.RopePyObject]],
+    ) -> p.Result[bool]:
+        """Refuse to retire a foreign base whose member the namespace body reads.
+
+        Composition drops a foreign base (``_facade_foreign_class``). A body
+        that reaches one of its members (``_facade_receiver``) would then fail
+        when it runs, or silently reach another definition. The read is settled
+        when a ``retained`` base supplies the member and the ``authored`` order,
+        followed as Python resolves it, either reached another base first or
+        reached that same definition.
+        ``super()`` skips the namespace's own members, and a member every object
+        has is no use of the base.
+
+        Not detected: a use from the enclosing owner class or another module,
+        and a receiver reached through a value, such as ``type(self).make()``,
+        ``self.__class__.make()`` or ``args[0].make()``. A lambda or
+        comprehension that rebinds the receiver's name is refused as a use.
+
+        Returns:
+            True, or the first foreign base with the members the body reads.
+
+        """
+        lines = namespace.get_module().get_scope()
+        own = namespace.get_scope().get_defined_names()
+        read = {
+            node.attr
+            for node in (ast.walk(namespace.get_ast()) if foreign else ())
+            if isinstance(node, ast.Attribute)
+            for inherited in (
+                cls._facade_receiver(
+                    lines.get_inner_scope_for_line(node.lineno), node.value, namespace
+                ),
+            )
+            if inherited is not None and (inherited or node.attr not in own)
+        }
+
+        def definition(
+            bases: Sequence[tuple[str, p.Infra.RopePyObject]], name: str
+        ) -> tuple[p.Infra.RopeParsedModule | None, int | None] | None:
+            order = pyobjects.linearize(
+                namespace, [base for _, base in bases], strict=False
+            )
+            for ancestor in (order or ())[1:]:
+                member = ancestor.get_attributes().get(name)
+                if member is None or any(
+                    member is parent.get_attributes().get(name)
+                    for parent in ancestor.get_mro()[1:]
+                ):
+                    continue
+                location = member.get_definition_location()
+                if location[0] is not None or not hasattr(object, name):
+                    return location
+            return None
+
+        for expression, base in foreign:
+            used = [
+                name
+                for name in sorted(read)
+                if (lost := definition(((expression, base),), name)) is not None
+                and (kept := definition(retained, name)) != lost
+                and (kept is None or definition(authored, name) == lost)
+            ]
+            if used:
+                return r[bool].fail(
+                    f"Foreign facade base is still in use: {path}:{expression}: "
+                    f"{namespace.get_name()} reads {used}; move the base into the "
+                    "family package or call its owner directly"
+                )
+        return r[bool].ok(value=True)
 
     @staticmethod
     def _facade_settled_initializers(
@@ -937,7 +1155,7 @@ class FlextInfraUtilitiesFacadeComponents:
     def _facade_rendered_order(
         cls,
         project: p.Infra.RopeProject,
-        location: tuple[Path, Path],
+        path: Path,
         owner: p.Infra.RopeSourceClass,
         rendering: tuple[str, bool],
     ) -> p.Result[str]:
@@ -958,7 +1176,6 @@ class FlextInfraUtilitiesFacadeComponents:
             The rendered text, or the owner's linearization failure.
 
         """
-        path, directory = location
         text, recomposed = rendering
         if (
             not recomposed
@@ -985,7 +1202,7 @@ class FlextInfraUtilitiesFacadeComponents:
                 )
             ordered = cls._facade_class_bases(
                 project,
-                (path, directory, module, rendered),
+                (path, module, rendered),
                 FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver_factory(
                     project,
                     sources={
@@ -1011,7 +1228,9 @@ class FlextInfraUtilitiesFacadeComponents:
         A recomposed owner gains providers that existing classes of the
         enclosing packages (below the top-level package) may already list
         explicitly, in an order the old
-        ancestry permitted. Linearizing every declaration of the owner's
+        ancestry permitted. A base the recomposed owner now inherits leaves
+        their lists, as the projection publishes them. Linearizing every
+        declaration of the owner's
         enclosing packages over the candidate proves the existing ancestry
         still holds; a contradiction refuses the recomposition and names the
         owner, before any plan can publish it.
@@ -1053,7 +1272,22 @@ class FlextInfraUtilitiesFacadeComponents:
                 {
                     discovery.module_name_for_provider(
                         owner.get_module(), source_project=project
-                    ): (path, text)
+                    ): (path, text),
+                    **{
+                        discovery.module_name_for_provider(
+                            FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                                project.get_pymodule(
+                                    FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+                                        project, consumer
+                                    )
+                                )
+                            ),
+                            source_project=project,
+                        ): (consumer, source)
+                        for consumer, source in cls.facade_inherited_base_sources(
+                            project, path, owner.get_name()
+                        ).items()
+                    },
                 },
                 references,
             )
@@ -1150,11 +1384,16 @@ class FlextInfraUtilitiesFacadeComponents:
             and provider.get_attributes()[namespace.get_name()].get_object()
             in namespace.get_mro()[1:]
         )
+        foreign = [
+            (expression, base)
+            for expression, base in bases
+            if cls._facade_foreign_class(project, module, directory, base)
+        ]
         bases = [
             (expression, base)
             for expression, base in bases
             if base not in wrappers
-            and not cls._facade_foreign_class(project, module, directory, base)
+            and (expression, base) not in foreign
             and not any(
                 cls._same_facade_target(base, provider)
                 and cls._facade_alias_reaches(
@@ -1201,14 +1440,30 @@ class FlextInfraUtilitiesFacadeComponents:
             providers.value[0],
             (
                 bases,
-                cls._facade_root_precedence(project, directory, family)
+                cls._facade_declared_precedence(
+                    project,
+                    directory,
+                    family,
+                    parts=frozenset(
+                        provider.get_name() for _origin, provider in providers.value[0]
+                    ),
+                )
                 if owner_name is not None
                 else (),
             ),
         ).flat_map(
-            lambda retained: cls._facade_member_collisions(
-                project, retained[0], namespace
-            ).map(lambda _settled: retained)
+            lambda retained: (
+                cls
+                ._facade_foreign_member_uses(
+                    path, namespace, framed.value[1], foreign, retained[0]
+                )
+                .flat_map(
+                    lambda _unused: cls._facade_member_collisions(
+                        project, retained[0], namespace
+                    )
+                )
+                .map(lambda _settled: retained)
+            )
         )
         if composed.failure:
             return r[
@@ -1399,7 +1654,7 @@ class FlextInfraUtilitiesFacadeComponents:
         )
         proven = cls._facade_class_bases(
             project,
-            (path, directory, module, owner),
+            (path, module, owner),
             resolver_factory,
         )
         if proven.failure:
@@ -1502,36 +1757,29 @@ class FlextInfraUtilitiesFacadeComponents:
     def _facade_class_bases(
         cls,
         project: p.Infra.RopeProject,
-        facade: tuple[Path, Path, p.Infra.RopeSourceModule, p.Infra.RopeSourceClass],
+        facade: tuple[Path, p.Infra.RopeSourceModule, p.Infra.RopeSourceClass],
         resolver_factory: t.Infra.RopeSourceMemberResolverFactory,
     ) -> p.Result[tuple[t.StrTuple, ...]]:
         """Prove every facade class base before any source is rendered.
 
-        A base whose import names no source binding is admitted only when its
-        provider is this family's generated barrel (the facade is re-rendered
-        from the family declarations in the same generation: a declared name is
-        republished, a name no family module declares is a retired domain) or
-        when it is an upstream module outside the project. Every other class
-        is linearized by the source-bases owner, which rejects unresolved,
-        module, ambiguous and inconsistent bases.
+        A base whose import names no source binding is admitted only in a
+        generated facade (its base list is re-rendered from the family
+        declarations, so a name no family module declares is a retired domain)
+        or when its provider is an upstream module outside the project. An
+        authored facade reads each declared name it imports from its generated
+        barrel with ``from <family package> import Name``
+        (``_facade_awaited_barrel``). A star import or the family package object
+        awaits nothing, so a base the published barrel does not bind is refused.
+        Every other class is linearized by the source-bases owner, which
+        rejects unresolved, module, ambiguous and inconsistent bases.
 
         Returns:
             The source C3 order of every proven class, or the first base the
             facade cannot compose.
 
         """
-        path, directory, module, owner = facade
+        path, module, owner = facade
         result_type = r[tuple[t.StrTuple, ...]]
-        barrel = directory / c.Infra.INIT_PY
-        generated = project.source_query(barrel, "isfile") and project.source_text(
-            barrel
-        ).startswith(c.Infra.AUTOGEN_MARKER)
-        admitted = (
-            frozenset({directory.resolve(), barrel.resolve()})
-            if generated
-            else frozenset[Path](),
-            Path(project.root.real_path).resolve(),
-        )
         # A generated facade's own base list is the previous projection, which
         # this run re-derives from the family declarations: a base it no longer
         # resolves awaits that re-render instead of blocking it. A facade the
@@ -1559,7 +1807,7 @@ class FlextInfraUtilitiesFacadeComponents:
                 deferred_holders.add(reference.attributes)
                 continue
             deferred = cls._facade_class_deferred(
-                project, (path, module, holder), admitted, rendered=rendered
+                project, (path, module, holder), rendered=rendered
             )
             if deferred.failure:
                 return result_type.from_failure(deferred)
@@ -1581,24 +1829,21 @@ class FlextInfraUtilitiesFacadeComponents:
     def _facade_class_deferred(
         project: p.Infra.RopeProject,
         facade: tuple[Path, p.Infra.RopeSourceModule, p.Infra.RopeSourceClass],
-        admitted: tuple[frozenset[Path], Path],
         *,
         rendered: bool,
     ) -> p.Result[bool]:
         """Classify one facade class by the provenance of its unresolved bases.
 
-        ``admitted`` holds the generated family barrel identities (empty when
-        the barrel is authored) and the project root. In a ``rendered``
-        (generated) facade an unresolved base belongs to the stale projection
-        the run re-derives, so it defers instead of failing.
+        In a ``rendered`` (generated) facade an unresolved base belongs to the
+        stale projection the run re-derives, so it defers instead of failing.
 
         Returns:
-            Whether a base awaits its generated barrel republication, or the
-            first base whose import names no admissible owner.
+            Whether a base awaits that re-render, or the first base whose
+            import names no admissible owner.
 
         """
         path, module, holder = facade
-        family, root = admitted
+        root = Path(project.root.real_path).resolve()
         types = FlextInfraUtilitiesRopeRuntimeTypes
         deferred = False
         layout = module.get_source_binding_index().class_layout(holder.get_scope())
@@ -1628,12 +1873,11 @@ class FlextInfraUtilitiesFacadeComponents:
                     f"Unresolved facade base: {path}:{expression}: {provider.error}",
                     exception=provider.exception,
                 )
-            if provider.value in family or (
-                rendered and provider.value.is_relative_to(root)
-            ):
-                deferred = True
-            elif provider.value.is_relative_to(root):
+            if not provider.value.is_relative_to(root):
+                continue
+            if not rendered:
                 return r[bool].fail(f"Unresolved facade base: {path}:{expression}")
+            deferred = True
         return r[bool].ok(value=deferred)
 
     @staticmethod
@@ -1873,8 +2117,15 @@ class FlextInfraUtilitiesFacadeComponents:
                         list[tuple[str, p.Infra.RopePyObject]],
                     ]
                 ].fail(message)
-            if rendered and not types.abstract_class(base):
-                continue
+            if not types.abstract_class(base):
+                if rendered:
+                    continue
+                return r[
+                    tuple[
+                        p.Infra.RopeSourceClassLayout,
+                        list[tuple[str, p.Infra.RopePyObject]],
+                    ]
+                ].fail(f"Unresolved facade base: {path}:{source[start:end]}")
             bases.append((source[start:end], base))
         return FlextInfraUtilitiesFacadeComponents._facade_namespace_bindings(
             module, index, namespace, path
@@ -2356,6 +2607,78 @@ class FlextInfraUtilitiesFacadeComponents:
         ))
 
     @classmethod
+    def _facade_declared_precedence(
+        cls,
+        project: p.Infra.RopeProject,
+        directory: Path,
+        family: c.Infra.FacadeFamily,
+        *,
+        parts: frozenset[str],
+    ) -> tuple[str, ...]:
+        """Read the base precedence the published declarations already hold.
+
+        The family root facade speaks first. A class of a package around the
+        domain may also inherit several of its parts, and one facade later
+        composes that class beside the domain owner, so the order the class
+        wrote binds the owner too. Classes that contradict each other bind
+        nothing here: ``_facade_consumer_orders`` refuses them by name.
+
+        Returns:
+            Every ordered base class name, the root facade's names first.
+
+        """
+        order = TopologicalSorter[str]()
+        family_directory = FlextInfraUtilitiesCodegenNamespace.facade_families()[
+            family
+        ].directory
+        for enclosing in directory.parents:
+            if family_directory not in enclosing.parts:
+                break
+            for _origin, declaration in cls.facade_component_declarations(
+                project, enclosing
+            ):
+                names = [
+                    name
+                    for name in cls._facade_declared_bases(
+                        FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                            declaration.get_module()
+                        ),
+                        declaration.get_scope(),
+                    )
+                    if name in parts
+                ]
+                for before, after in pairwise(names):
+                    order.add(after, before)
+        try:
+            declared = tuple(order.static_order())
+        except CycleError:
+            declared = ()
+        root = cls._facade_root_precedence(project, directory, family)
+        return tuple(dict.fromkeys((*root, *declared)))
+
+    @staticmethod
+    def _facade_declared_bases(
+        module: p.Infra.RopeSourceModule, scope: p.Infra.RopeScope
+    ) -> tuple[str, ...]:
+        """Name the resolved bases of one class in the order it declares them.
+
+        Returns:
+            The base class names.
+
+        """
+        return tuple(
+            base.get_name()
+            for _region, binding in module
+            .get_source_binding_index()
+            .class_layout(scope)
+            .base_bindings
+            if binding is not None
+            and FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(
+                base := binding.get_object()
+            )
+        )
+
+    @classmethod
     def _facade_root_precedence(
         cls,
         project: p.Infra.RopeProject,
@@ -2398,7 +2721,6 @@ class FlextInfraUtilitiesFacadeComponents:
             )
         )
         types = FlextInfraUtilitiesRopeRuntimeTypes
-        index = module.get_source_binding_index()
         names: dict[str, None] = {}
         pending = [
             scope
@@ -2407,10 +2729,7 @@ class FlextInfraUtilitiesFacadeComponents:
         ]
         while pending:
             scope = pending.pop(0)
-            for _region, binding in index.class_layout(scope).base_bindings:
-                base = None if binding is None else binding.get_object()
-                if types.abstract_class(base):
-                    names.setdefault(base.get_name())
+            names.update(dict.fromkeys(cls._facade_declared_bases(module, scope)))
             pending.extend(
                 child for child in scope.get_scopes() if types.py_class(child.pyobject)
             )
@@ -2761,32 +3080,6 @@ class FlextInfraUtilitiesFacadeComponents:
         return prefix, removed
 
     @staticmethod
-    def _facade_without_base(source: str, span: tuple[int, int]) -> str:
-        """Remove one base expression with its separator, and its emptied line.
-
-        Returns:
-            The source without that base.
-
-        """
-        blanks = " \t"
-        first, last = span
-        while last < len(source) and source[last] in blanks:
-            last += 1
-        if last < len(source) and source[last] == ",":
-            last += 1
-            while last < len(source) and source[last] in blanks:
-                last += 1
-        else:
-            while first > 0 and source[first - 1] in blanks:
-                first -= 1
-            if first > 0 and source[first - 1] == ",":
-                first -= 1
-        line_start = source.rfind("\n", 0, first) + 1
-        if not source[line_start:first].strip() and source[last : last + 1] == "\n":
-            first, last = line_start, last + 1
-        return source[:first] + source[last:]
-
-    @staticmethod
     def _facade_without_empty_bases(source: str, opening: int) -> str:
         """Remove the parentheses a class header keeps once every base is gone.
 
@@ -2888,61 +3181,6 @@ class FlextInfraUtilitiesFacadeComponents:
             managed_header=c.Infra.AUTOGEN_HEADER,
         )
         return cls.generate_module_skeleton(context=context)
-
-    @staticmethod
-    def _facade_prune_dropped_imports(
-        prefix: str, dropped: frozenset[str], remainder: str
-    ) -> str:
-        """Remove the header imports of bases the composition no longer lists.
-
-        A base dropped from the class header (redundant through another base's
-        MRO) leaves its import unused; an import that the rest of the module
-        still reads stays. Only plain names imported by ``from x import ...``
-        are pruned, by their own source segment, so the remaining statement
-        keeps its authored layout.
-
-        Returns:
-            The module prefix without the dropped bases' unused imports.
-
-        """
-        # Usage outside the import statements: the rest of the module plus the
-        # prefix itself (an enclosing facade header lives before the layout).
-        usage = (
-            re.sub(
-                r"(?ms)^(?:from [\w.]+ import \(.*?\)|(?:from|import) [^\n]*)$",
-                "",
-                prefix,
-            )
-            + remainder
-        )
-        names = {
-            name
-            for name in dropped
-            if name.isidentifier()
-            and re.search(rf"\b{re.escape(name)}\b", usage) is None
-        }
-        for name in sorted(names):
-            # One alias per line inside a parenthesized ``from`` import.
-            prefix = re.sub(
-                rf"(?m)^[ \t]+{re.escape(name)},?[ \t]*\n(?=(?:[ \t]+\w[^\n]*\n)*\))",
-                "",
-                prefix,
-            )
-            # An alias inside a single-line ``from`` import.
-            prefix = re.sub(
-                rf"(?m)^(from [\w.]+ import [^\n(]*?)\b{re.escape(name)}\b, ",
-                r"\1",
-                prefix,
-            )
-            prefix = re.sub(
-                rf"(?m)^(from [\w.]+ import [^\n(]*?), {re.escape(name)}\b(?=[ \t]*$)",
-                r"\1",
-                prefix,
-            )
-            prefix = re.sub(
-                rf"(?m)^from [\w.]+ import {re.escape(name)}[ \t]*\n", "", prefix
-            )
-        return re.sub(r"(?m)^from [\w.]+ import \(\s*\)[ \t]*\n", "", prefix)
 
     @classmethod
     def _facade_body_source(
