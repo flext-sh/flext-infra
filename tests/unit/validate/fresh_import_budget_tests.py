@@ -336,6 +336,25 @@ class TestsFlextInfraFreshImportBudget:
         _expect(report, "")
 
     @staticmethod
+    def test_an_exception_of_a_repository_not_validated_is_not_judged(
+        tmp_path: Path, suite_runtime_root: Path
+    ) -> None:
+        """A run over one member leaves the root's own exception alone."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        member, _ = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-member", package_name="flext_member"
+        )
+        _allow(root, f"{package.name}:u")
+
+        report = tm.ok(
+            FlextInfraValidateFreshImport(
+                repository_root=root, runtime_root=suite_runtime_root
+            ).build_report(repository_roots=(member,))
+        )
+
+        _expect(report, "")
+
+    @staticmethod
     def test_a_subpackage_counts_the_modules_of_its_own_library(
         tmp_path: Path, suite_runtime_root: Path
     ) -> None:

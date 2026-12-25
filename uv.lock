@@ -31,7 +31,7 @@ overrides = [
     { name = "flext-cli", git = "https://github.com/flext-sh/flext-cli.git?rev=0.12.0-dev" },
     { name = "flext-core", git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev" },
     { name = "flext-tests", git = "https://github.com/flext-sh/flext-tests.git?rev=0.12.0-dev" },
-    { name = "rope", git = "https://github.com/marlon-costa-dc/rope.git?rev=94d01ea9803ab81c0322622f91a29bdd72000993" },
+    { name = "rope", git = "https://github.com/marlon-costa-dc/rope.git?rev=dc-use" },
 ]
 excludes = [
     { package = { name = "flext-cli" }, dependencies = ["flext-infra"] },
@@ -418,7 +418,7 @@ dependencies = [
 [[package]]
 name = "flext-core"
 version = "0.12.13"
-source = { git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev#d02b19c2de17bccdffa96dd42c0badc78db263b1" }
+source = { git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev#8e9ba7ef34376c7644a93b69ebfdd774bad48499" }
 dependencies = [
     { name = "annotated-types" },
     { name = "packaging" },
@@ -536,7 +536,7 @@ requires-dist = [
     { name = "pytest-markdown-docs", specifier = ">=0.9.2" },
     { name = "pytest-testmon", specifier = ">=2.4.1,<2.5" },
     { name = "pytest-xdist" },
-    { name = "rope", git = "https://github.com/marlon-costa-dc/rope.git?rev=94d01ea9803ab81c0322622f91a29bdd72000993" },
+    { name = "rope", git = "https://github.com/marlon-costa-dc/rope.git?rev=dc-use" },
     { name = "typing-extensions", specifier = ">=4.16.0" },
 ]
 
@@ -1734,8 +1734,8 @@ wheels = [
 
 [[package]]
 name = "rope"
-version = "1.15.2+dc.13"
-source = { git = "https://github.com/marlon-costa-dc/rope.git?rev=94d01ea9803ab81c0322622f91a29bdd72000993#94d01ea9803ab81c0322622f91a29bdd72000993" }
+version = "1.15.2+dc.14"
+source = { git = "https://github.com/marlon-costa-dc/rope.git?rev=dc-use#6aafd28115cfb5ac0af005c6f188c1185c6fcd8b" }
 dependencies = [
     { name = "pytoolconfig", extra = ["global"] },
 ]

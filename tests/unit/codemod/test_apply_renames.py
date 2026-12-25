@@ -35,38 +35,213 @@ class TestsFlextInfraApplyRenames:
     """Campaigns change declared sources, preserve drivers, and prove convergence."""
 
     @staticmethod
-    @FlextInfraTestRunner.nodes.mark.slow
-    def test_imported_model_reference_keeps_lexical_bindings() -> None:
-        """Native metadata rewires imported reads without rewriting local names."""
-        fixture = Path(__file__).parents[2] / "fixtures" / "imported_model_reference.py"
-        source = fixture.read_text(encoding=c.DEFAULT_ENCODING)
-        rewritten = u.Infra.retarget_imported_names(
-            source, "flext_infra", ("models.FlextInfraModels", "m")
+    def _imported_model_campaign(
+        root: Path, fixture: str
+    ) -> tuple[Path, p.Infra.ApplyRenamesInput]:
+        """Place one fixture beside a provider that publishes its imported class.
+
+        Returns:
+            The consumer path and the campaign that retargets it.
+
+        """
+        provider = root / "provider"
+        provider.mkdir()
+        (provider / c.Infra.INIT_PY).write_text(
+            "from provider.models import FlextInfraModels, m\n"
+            '__all__ = ["FlextInfraModels", "m"]\n',
+            encoding=c.DEFAULT_ENCODING,
         )
-        tm.that(rewritten, contains="return m.Infra.WorkspaceTestsRequest.__name__")
-        tm.that(rewritten, contains="return ImportedModels")
-        tm.that(rewritten, contains="from flext_infra import m")
-        tm.that(rewritten, lacks="from flext_infra.models import")
-        tm.that(
-            u.Infra.retarget_imported_names(
-                rewritten, "flext_infra", ("models.FlextInfraModels", "m")
+        (provider / "models.py").write_text(
+            "class FlextInfraModels:\n"
+            "    class Infra:\n"
+            "        class WorkspaceTestsRequest:\n            pass\n"
+            "m = FlextInfraModels\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        source = Path(__file__).parents[2] / "fixtures" / fixture
+        consumer = root / fixture
+        consumer.write_text(
+            source.read_text(encoding=c.DEFAULT_ENCODING).replace(
+                "from flext_infra import", "from provider.models import"
             ),
-            eq=rewritten,
+            encoding=c.DEFAULT_ENCODING,
+        )
+        driver = root / "renames.csv"
+        driver.write_text(
+            "old,new\nmodels.FlextInfraModels,m\n", encoding=c.DEFAULT_ENCODING
+        )
+        return consumer, m.Infra.ApplyRenamesInput(
+            csv=str(driver),
+            roots=(str(root),),
+            apply=True,
+            bindings={"": ("provider",)},
         )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_imported_model_reference_rejects_receiver_collision() -> None:
+    def test_imported_model_reference_keeps_lexical_bindings(
+        mod_workspace: Path,
+    ) -> None:
+        """Rope rewires imported reads without rewriting local names."""
+        consumer, request = TestsFlextInfraApplyRenames._imported_model_campaign(
+            mod_workspace, "imported_model_reference.py"
+        )
+        guarded = mod_workspace / "guarded_consumer.py"
+        guarded.write_text(
+            "from __future__ import annotations\n"
+            "from typing import TYPE_CHECKING\n"
+            "if TYPE_CHECKING:\n"
+            "    from provider.models import FlextInfraModels\n"
+            'def read(value: FlextInfraModels) -> "FlextInfraModels.Infra":\n'
+            "    return value.Infra\n"
+            "def scoped() -> str:\n"
+            "    from provider import FlextInfraModels as Chosen\n"
+            "    return Chosen.Infra.__name__\n"
+            "print(scoped())\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        paired = mod_workspace / "paired_consumer.py"
+        paired.write_text(
+            "from provider import m\n"
+            "from provider.models import FlextInfraModels\n"
+            "print(m is FlextInfraModels)\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        tm.ok(FlextInfraApplyRenames.run(request))
+        rewritten = consumer.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(rewritten, contains="return m.Infra.WorkspaceTestsRequest.__name__")
+        tm.that(rewritten, contains="return ImportedModels")
+        tm.that(rewritten, contains="from provider import m")
+        tm.that(rewritten, lacks="from provider.models import")
+        tm.that(
+            rewritten,
+            contains="type ImportedRequest = m.Infra.WorkspaceTestsRequest",
+        )
+        tm.that(rewritten, contains="[T: m.Infra.WorkspaceTestsRequest]")
+        typed = guarded.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(typed, contains="if TYPE_CHECKING:\n    from provider import m\n")
+        tm.that(typed, contains='def read(value: m) -> "m.Infra":')
+        tm.that(typed, contains="    from provider import m\n\n    return m.Infra")
+        tm.that(typed, lacks="FlextInfraModels")
+        tm.that(paired.read_text(encoding=c.DEFAULT_ENCODING).count("import"), eq=1)
+        for path in (consumer, guarded, paired):
+            tm.ok(u.Cli.run((sys.executable, str(path))))
+        tm.that(tm.ok(FlextInfraApplyRenames.run(request)).files_changed, eq=0)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_an_imported_name_moves_by_the_class_that_it_reaches(
+        mod_workspace: Path,
+    ) -> None:
+        """A re-export moves; a namesake and another public name stay."""
+        _consumer, request = TestsFlextInfraApplyRenames._imported_model_campaign(
+            mod_workspace, "imported_model_reference.py"
+        )
+        provider = mod_workspace / "provider"
+        (provider / "other.py").write_text(
+            "class FlextInfraModels:\n    KIND = 'other'\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (provider / c.Infra.INIT_PY).write_text(
+            "from provider.models import FlextInfraModels, m\n"
+            "from provider.models import FlextInfraModels as Renamed\n"
+            "from provider.other import FlextInfraModels as Namesake\n"
+            '__all__ = ["FlextInfraModels", "Namesake", "Renamed", "m"]\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        mixed = mod_workspace / "mixed_consumer.py"
+        mixed.write_text(
+            "from provider import FlextInfraModels as Exported\n"
+            "from provider import Namesake, Renamed\n"
+            "from provider.other import FlextInfraModels as Other\n"
+            "assert Exported is Renamed\n"
+            "assert Other is Namesake\n"
+            "print(Exported.Infra.__name__, Other.KIND)\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        tm.ok(FlextInfraApplyRenames.run(request))
+
+        rewritten = mixed.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(rewritten, contains="assert m is Renamed\n")
+        tm.that(rewritten, contains="print(m.Infra.__name__, Other.KIND)\n")
+        tm.that(rewritten, contains="assert Other is Namesake\n")
+        tm.that(
+            rewritten,
+            contains="from provider.other import FlextInfraModels as Other\n",
+        )
+        tm.that(rewritten, lacks="Exported")
+        tm.ok(u.Cli.run((sys.executable, str(mixed))))
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_imported_model_reference_rejects_receiver_collision(
+        mod_workspace: Path,
+    ) -> None:
         """A locally bound public receiver rejects the complete rewrite."""
-        fixture = Path(__file__).parents[2] / "fixtures" / "imported_model_collision.py"
+        consumer, request = TestsFlextInfraApplyRenames._imported_model_campaign(
+            mod_workspace, "imported_model_collision.py"
+        )
+        original = consumer.read_bytes()
         with FlextInfraTestRunner.nodes.raises(
             ValueError, match="public import receiver is shadowed"
         ):
-            u.Infra.retarget_imported_names(
-                fixture.read_text(encoding=c.DEFAULT_ENCODING),
-                "flext_infra",
-                ("models.FlextInfraModels", "m"),
+            FlextInfraApplyRenames.run(request)
+        tm.that(consumer.read_bytes(), eq=original)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_imported_members_follow_their_own_package_exports(
+        tmp_path: Path,
+    ) -> None:
+        """A package destination routes each member to its declaring class."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        u.Tests.provision_checkout(root)
+        u.Tests.provision_runtime_environment(root)
+        family = package / "family"
+        family.mkdir()
+        name = package.name
+        consumer = family / "second.py"
+        sources = {
+            family / c.Infra.INIT_PY: (
+                f"from {name}.family.first import First\n"
+                f"from {name}.family.second import Second\n"
+                '__all__ = ["First", "Second"]\n'
+            ),
+            family / "first.py": "class First:\n    VALUE = 17\n",
+            consumer: (
+                "class Second:\n    VALUE = 23\n"
+                "def read() -> tuple[int, int]:\n"
+                f"    from {name}.legacy import Legacy\n"
+                "    return Legacy.First.VALUE, Legacy.Second.VALUE\n"
+            ),
+            package / "legacy.py": (
+                f"from {name}.family.first import First as _First\n"
+                f"from {name}.family.second import Second as _Second\n"
+                "class Legacy:\n    First = _First\n    Second = _Second\n"
+            ),
+        }
+        for path, source in sources.items():
+            path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        driver = root / "renames.csv"
+        driver.write_text(
+            "old,new\nlegacy.Legacy,family\n", encoding=c.DEFAULT_ENCODING
+        )
+        tm.ok(
+            FlextInfraApplyRenames.run(
+                m.Infra.ApplyRenamesInput(
+                    repository_root=root,
+                    csv=str(driver),
+                    roots=(str(root),),
+                    bindings={"": (name,)},
+                    apply=True,
+                )
             )
+        )
+        rewritten = consumer.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(rewritten, contains=f"    from {name}.family import First\n")
+        tm.that(rewritten, contains="    return First.VALUE, Second.VALUE\n")
+        tm.that(rewritten, lacks="Legacy")
 
     @FlextInfraTestRunner.nodes.fixture
     @staticmethod
@@ -957,7 +1132,7 @@ class TestsFlextInfraApplyRenames:
             "root = Path(sys.argv[1])\nchanged = False\n"
             "def interfere(event, args):\n"
             "    global changed\n"
-            "    if event == 'os.rename' and Path(str(args[1])).name == 'guide.md'"
+            "    if event == 'open' and Path(str(args[0])).name == 'guide.md'"
             " and not changed:\n"
             "        changed = True\n"
             "        (root / 'renames.csv')"

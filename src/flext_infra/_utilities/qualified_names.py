@@ -12,7 +12,6 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 import libcst as cst
-from libcst.metadata import QualifiedName
 
 from flext_infra import FlextInfraSyntaxTree, p, t
 
@@ -22,37 +21,6 @@ if TYPE_CHECKING:
 
 class FlextInfraUtilitiesQualifiedNames:
     """Resolve lazy LibCST qualified-name metadata through its public visitor API."""
-
-    @staticmethod
-    def lexical_root(node: t.Infra.SyntaxTree.CSTNode) -> t.Infra.SyntaxTree.CSTNode:
-        """Return the lexical receiver underlying a dotted attribute expression.
-
-        Returns:
-            The leftmost receiver node.
-
-        """
-        while isinstance(node, FlextInfraSyntaxTree.nodes.Attribute):
-            node = node.value
-        return node
-
-    @staticmethod
-    def prove_import_root(
-        names: tuple[QualifiedName, ...],
-        roots: tuple[QualifiedName, ...],
-    ) -> frozenset[QualifiedName]:
-        """Require imported attribute identities to agree with lexical root bindings.
-
-        Returns:
-            Identities compatible with the lexical root, excluding shadowed imports.
-
-        """
-        by_identity = {(name.name, name.source.name): name for name in names}
-        native = FlextInfraUtilitiesQualifiedNames.NativeQualifiedNames
-        proven = native.prove_import_root(
-            tuple((name.name, name.source.name) for name in names),
-            tuple((root.name, root.source.name) for root in roots),
-        )
-        return frozenset(by_identity[identity] for identity in proven)
 
     @staticmethod
     def dotted_name(node: t.Infra.SyntaxTree.BaseExpression | None) -> str | None:
