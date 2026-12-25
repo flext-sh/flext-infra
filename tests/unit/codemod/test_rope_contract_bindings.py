@@ -703,11 +703,9 @@ class TestsFlextInfraRopeContractBindings:
             "evidence = (missing, not hasattr(second, '_history'), "
             "first._history, descriptor.get_default() is descriptor.default)\n"
         )
-        # Native private handling is already canonical: the cutover plans no
-        # edit, and the descriptors must keep behaving exactly as authored.
-        u.Tests.prove_contract_migration(
-            rope_contract_consumer, source, expect_change=False
-        )
+        # An empty ``PrivateAttr()`` adds nothing to the annotation: the cutover
+        # drops it, and the descriptors keep behaving exactly as authored.
+        u.Tests.prove_contract_migration(rope_contract_consumer, source)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

@@ -107,10 +107,15 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
         if owner is None or line is None:
             return False
         field_scope = owner.get_scope().get_inner_scope_for_line(line)
-        expressions = tuple(
-            runtime.build_string_module(project, value).get_ast().body[0]
-            for value in types
-        )
+        try:
+            expressions = tuple(
+                runtime.build_string_module(project, value).get_ast().body[0]
+                for value in types
+            )
+        except runtime.exception_type("rope.base.exceptions", "ModuleSyntaxError"):
+            # The checker prints an unsolved type variable as ``@_``: such a
+            # type names no source declaration, so it has no protocol twin.
+            return False
         if not all(isinstance(value, ast.Expr) for value in expressions):
             return False
         supplied, requested = (
