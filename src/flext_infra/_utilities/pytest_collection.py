@@ -13,6 +13,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import gc
 from collections.abc import Generator, MutableMapping, Sequence
 from hashlib import sha256
 from importlib.metadata import version
@@ -547,12 +548,17 @@ class FlextInfraUtilitiesPytestCollection:
                 raise ValueError(msg)
             session.items.sort(key=lambda item: order[item.nodeid])
         yield
+        collect_only = session.config.getoption("collectonly")
+        if not collect_only:
+            # The collected suite lives until the end: out of the collector's
+            # reach, no test's time budget pays to scan it.
+            gc.collect()
+            gc.freeze()
         target: str | None = session.config.getoption(
             c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION,
         )
         if target is None:
             return
-        collect_only = session.config.getoption("collectonly")
         if not collect_only and session.testsfailed:
             return
         if (
