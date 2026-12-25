@@ -226,6 +226,15 @@ class FlextInfraProtocolsConfigTemplates:
             ...
 
         @property
+        def requires_ci_maintenance(self) -> bool:
+            """Structural member projected from the owning model.
+
+            Whether this projection requires the distribution's declared native CI
+            maintenance.
+            """
+            ...
+
+        @property
         def requires_package(self) -> bool:
             """Structural member projected from the owning model.
 

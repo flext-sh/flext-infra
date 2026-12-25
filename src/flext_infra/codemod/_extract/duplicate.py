@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from flext_infra import c, m, p, r, t, u
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
 
 class FlextInfraCodemodExtractDuplicate:
@@ -215,7 +216,7 @@ class FlextInfraCodemodExtractDuplicate:
             The rewritten source, or ``None`` when no reported span is safe.
 
         """
-        tree = u.Infra.Tree.parse_module_source(source)
+        tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
         parents = u.Infra.ast_parent_map(tree)
         for span in spans:
             rewritten = cls._plan_span(source, tree, parents, span)
@@ -298,7 +299,9 @@ class FlextInfraCodemodExtractDuplicate:
             if not isinstance(raw, list) or not raw:
                 continue
             statements = [
-                child for child in raw if isinstance(child, u.Infra.Tree.Statement)
+                child
+                for child in raw
+                if isinstance(child, FlextInfraUtilitiesRopeAnalysis.Tree.Statement)
             ]
             if len(statements) != len(raw):
                 continue
@@ -321,7 +324,11 @@ class FlextInfraCodemodExtractDuplicate:
             The statement list's canonical structural digest.
 
         """
-        return u.Infra.Tree.dump(u.Infra.Tree.Module(body=list(block), type_ignores=[]))
+        return FlextInfraUtilitiesRopeAnalysis.Tree.dump(
+            FlextInfraUtilitiesRopeAnalysis.Tree.Module(
+                body=list(block), type_ignores=[]
+            )
+        )
 
     @classmethod
     def _block_is_safe(cls, block: Sequence[t.Infra.AstStatement]) -> bool:
@@ -332,35 +339,38 @@ class FlextInfraCodemodExtractDuplicate:
 
         """
         unsafe = (
-            u.Infra.Tree.Return,
-            u.Infra.Tree.Yield,
-            u.Infra.Tree.YieldFrom,
-            u.Infra.Tree.Break,
-            u.Infra.Tree.Continue,
-            u.Infra.Tree.Nonlocal,
-            u.Infra.Tree.Global,
-            u.Infra.Tree.Await,
-            u.Infra.Tree.NamedExpr,
-            u.Infra.Tree.Import,
-            u.Infra.Tree.ImportFrom,
-            u.Infra.Tree.FunctionDef,
-            u.Infra.Tree.AsyncFunctionDef,
-            u.Infra.Tree.ClassDef,
-            u.Infra.Tree.Lambda,
+            FlextInfraUtilitiesRopeAnalysis.Tree.Return,
+            FlextInfraUtilitiesRopeAnalysis.Tree.Yield,
+            FlextInfraUtilitiesRopeAnalysis.Tree.YieldFrom,
+            FlextInfraUtilitiesRopeAnalysis.Tree.Break,
+            FlextInfraUtilitiesRopeAnalysis.Tree.Continue,
+            FlextInfraUtilitiesRopeAnalysis.Tree.Nonlocal,
+            FlextInfraUtilitiesRopeAnalysis.Tree.Global,
+            FlextInfraUtilitiesRopeAnalysis.Tree.Await,
+            FlextInfraUtilitiesRopeAnalysis.Tree.NamedExpr,
+            FlextInfraUtilitiesRopeAnalysis.Tree.Import,
+            FlextInfraUtilitiesRopeAnalysis.Tree.ImportFrom,
+            FlextInfraUtilitiesRopeAnalysis.Tree.FunctionDef,
+            FlextInfraUtilitiesRopeAnalysis.Tree.AsyncFunctionDef,
+            FlextInfraUtilitiesRopeAnalysis.Tree.ClassDef,
+            FlextInfraUtilitiesRopeAnalysis.Tree.Lambda,
         )
         for statement in block:
             for node in u.Infra.walk_ast_nodes(statement):
                 if isinstance(node, unsafe):
                     return False
-                if isinstance(node, u.Infra.Tree.Starred) and isinstance(
-                    node.ctx, u.Infra.Tree.Store
-                ):
-                    return False
-                if isinstance(node, u.Infra.Tree.Name) and node.id == "__class__":
+                if isinstance(
+                    node, FlextInfraUtilitiesRopeAnalysis.Tree.Starred
+                ) and isinstance(node.ctx, FlextInfraUtilitiesRopeAnalysis.Tree.Store):
                     return False
                 if (
-                    isinstance(node, u.Infra.Tree.Call)
-                    and isinstance(node.func, u.Infra.Tree.Name)
+                    isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.Name)
+                    and node.id == "__class__"
+                ):
+                    return False
+                if (
+                    isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.Call)
+                    and isinstance(node.func, FlextInfraUtilitiesRopeAnalysis.Tree.Name)
                     and node.func.id == "super"
                     and not node.args
                     and not node.keywords
@@ -379,15 +389,18 @@ class FlextInfraCodemodExtractDuplicate:
         bound: set[str] = set()
         for statement in block:
             for node in u.Infra.walk_ast_nodes(statement):
-                if isinstance(node, u.Infra.Tree.Name) and isinstance(
-                    node.ctx, u.Infra.Tree.Store
-                ):
+                if isinstance(
+                    node, FlextInfraUtilitiesRopeAnalysis.Tree.Name
+                ) and isinstance(node.ctx, FlextInfraUtilitiesRopeAnalysis.Tree.Store):
                     bound.add(node.id)
-                elif isinstance(node, u.Infra.Tree.Argument):
+                elif isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.Argument):
                     bound.add(node.arg)
-                elif isinstance(node, u.Infra.Tree.ExceptHandler) and node.name:
+                elif (
+                    isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.ExceptHandler)
+                    and node.name
+                ):
                     bound.add(node.name)
-                elif isinstance(node, u.Infra.Tree.Alias):
+                elif isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.Alias):
                     bound.add((node.asname or node.name).split(".")[0])
         return frozenset(bound)
 
@@ -412,8 +425,8 @@ class FlextInfraCodemodExtractDuplicate:
             for node in u.Infra.walk_ast_nodes(statement)
         }
         return any(
-            isinstance(node, u.Infra.Tree.Name)
-            and isinstance(node.ctx, u.Infra.Tree.Load)
+            isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.Name)
+            and isinstance(node.ctx, FlextInfraUtilitiesRopeAnalysis.Tree.Load)
             and node.id in bound
             and id(node) not in inside
             for node in u.Infra.walk_ast_nodes(tree)
@@ -432,7 +445,7 @@ class FlextInfraCodemodExtractDuplicate:
         """
         current = parents.get(id(node))
         while current is not None:
-            if isinstance(current, u.Infra.Tree.ClassDef):
+            if isinstance(current, FlextInfraUtilitiesRopeAnalysis.Tree.ClassDef):
                 return current
             current = parents.get(id(current))
         return None
@@ -502,8 +515,8 @@ class FlextInfraCodemodExtractDuplicate:
             loaded.update(
                 node.id
                 for node in u.Infra.walk_ast_nodes(statement)
-                if isinstance(node, u.Infra.Tree.Name)
-                and isinstance(node.ctx, u.Infra.Tree.Load)
+                if isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.Name)
+                and isinstance(node.ctx, FlextInfraUtilitiesRopeAnalysis.Tree.Load)
             )
         free = sorted(loaded - cls._block_bindings(block) - cls._BUILTIN_NAMES)
         chain = cls._enclosing_functions(parents, block[0])
@@ -542,12 +555,12 @@ class FlextInfraCodemodExtractDuplicate:
         used = {
             node.id
             for node in u.Infra.walk_ast_nodes(tree)
-            if isinstance(node, u.Infra.Tree.Name)
+            if isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.Name)
         }
         used.update(
             node.name
             for node in u.Infra.walk_ast_nodes(tree)
-            if isinstance(node, u.Infra.Tree.FunctionDef)
+            if isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.FunctionDef)
         )
         for width in (10, 16, 32):
             candidate = f"{cls._HELPER_PREFIX}{digest[:width]}"
@@ -614,7 +627,7 @@ class FlextInfraCodemodExtractDuplicate:
         ):
             lines[start:end] = replacement
         rendered = "".join(lines)
-        u.Infra.Tree.parse_module_source(rendered)
+        FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(rendered)
         return rendered
 
     @staticmethod
@@ -630,7 +643,7 @@ class FlextInfraCodemodExtractDuplicate:
 
         """
         return any(
-            isinstance(node, u.Infra.Tree.Constant)
+            isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.Constant)
             and isinstance(node.value, str)
             and "\n" in node.value
             for statement in block
@@ -719,8 +732,10 @@ class FlextInfraCodemodExtractDuplicate:
         members: list[t.Infra.AstStatement] = list(owner.body)
         if (
             members
-            and isinstance(members[0], u.Infra.Tree.Expr)
-            and isinstance(members[0].value, u.Infra.Tree.Constant)
+            and isinstance(members[0], FlextInfraUtilitiesRopeAnalysis.Tree.Expr)
+            and isinstance(
+                members[0].value, FlextInfraUtilitiesRopeAnalysis.Tree.Constant
+            )
             and isinstance(members[0].value.value, str)
         ):
             members = members[1:]
@@ -752,13 +767,16 @@ class FlextInfraCodemodExtractDuplicate:
         """
         bound: set[str] = {arg.arg for arg in cls._function_arguments(func)}
         for node in u.Infra.walk_ast_nodes(func):
-            if isinstance(node, u.Infra.Tree.Name) and isinstance(
-                node.ctx, u.Infra.Tree.Store
-            ):
+            if isinstance(
+                node, FlextInfraUtilitiesRopeAnalysis.Tree.Name
+            ) and isinstance(node.ctx, FlextInfraUtilitiesRopeAnalysis.Tree.Store):
                 bound.add(node.id)
-            elif isinstance(node, u.Infra.Tree.Alias):
+            elif isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.Alias):
                 bound.add((node.asname or node.name).split(".")[0])
-            elif isinstance(node, u.Infra.Tree.ExceptHandler) and node.name:
+            elif (
+                isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.ExceptHandler)
+                and node.name
+            ):
                 bound.add(node.name)
         return frozenset(bound)
 
@@ -796,14 +814,16 @@ class FlextInfraCodemodExtractDuplicate:
         for func in locals_of:
             for arg in cls._function_arguments(func):
                 if arg.arg == name and arg.annotation is not None:
-                    return u.Infra.Tree.unparse(arg.annotation)
+                    return FlextInfraUtilitiesRopeAnalysis.Tree.unparse(arg.annotation)
             for node in u.Infra.walk_ast_nodes(func):
                 if (
-                    isinstance(node, u.Infra.Tree.AnnAssign)
-                    and isinstance(node.target, u.Infra.Tree.Name)
+                    isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.AnnAssign)
+                    and isinstance(
+                        node.target, FlextInfraUtilitiesRopeAnalysis.Tree.Name
+                    )
                     and node.target.id == name
                 ):
-                    return u.Infra.Tree.unparse(node.annotation)
+                    return FlextInfraUtilitiesRopeAnalysis.Tree.unparse(node.annotation)
         return None
 
     @classmethod
@@ -818,11 +838,13 @@ class FlextInfraCodemodExtractDuplicate:
             Whether every name in an annotation resolves at module scope.
 
         """
-        parsed = u.Infra.Tree.parse_expression_source(annotation)
+        parsed = FlextInfraUtilitiesRopeAnalysis.Tree.parse_expression_source(
+            annotation
+        )
         return all(
             node.id in module_bound or node.id in cls._BUILTIN_NAMES
             for node in u.Infra.walk_ast_nodes(parsed)
-            if isinstance(node, u.Infra.Tree.Name)
+            if isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.Name)
         )
 
     @classmethod
@@ -869,12 +891,14 @@ class FlextInfraCodemodExtractDuplicate:
 
         """
         bodies: list[tuple[t.Infra.AstStatement, ...]] = []
-        for child in u.Infra.Tree.child_nodes(statement):
+        for child in FlextInfraUtilitiesRopeAnalysis.Tree.child_nodes(statement):
             raw: Sequence[p.Infra.RopeAstNode] | None = getattr(child, "body", None)
             if not isinstance(raw, list) or not raw:
                 continue
             candidate = tuple(
-                item for item in raw if isinstance(item, u.Infra.Tree.Statement)
+                item
+                for item in raw
+                if isinstance(item, FlextInfraUtilitiesRopeAnalysis.Tree.Statement)
             )
             if len(candidate) != len(raw):
                 continue
@@ -890,15 +914,15 @@ class FlextInfraCodemodExtractDuplicate:
 
         """
         targets: list[p.Infra.RopeAstNode] = []
-        if isinstance(statement, u.Infra.Tree.Assign):
+        if isinstance(statement, FlextInfraUtilitiesRopeAnalysis.Tree.Assign):
             targets = list(statement.targets)
         elif isinstance(
             statement,
             (
-                u.Infra.Tree.AnnAssign,
-                u.Infra.Tree.AugAssign,
-                u.Infra.Tree.For,
-                u.Infra.Tree.AsyncFor,
+                FlextInfraUtilitiesRopeAnalysis.Tree.AnnAssign,
+                FlextInfraUtilitiesRopeAnalysis.Tree.AugAssign,
+                FlextInfraUtilitiesRopeAnalysis.Tree.For,
+                FlextInfraUtilitiesRopeAnalysis.Tree.AsyncFor,
             ),
         ):
             targets = [statement.target]
@@ -913,7 +937,7 @@ class FlextInfraCodemodExtractDuplicate:
             names.extend(
                 node.id
                 for node in u.Infra.walk_ast_nodes(target)
-                if isinstance(node, u.Infra.Tree.Name)
+                if isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.Name)
             )
         return tuple(names)
 
