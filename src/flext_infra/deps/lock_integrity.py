@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import override
 
 from flext_infra import c, m, p, r, s, t, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraLockIntegrityVerifier(s[bool]):
@@ -41,9 +40,7 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
             Success after every native check, or the first original failure.
 
         """
-        resolved = FlextInfraWorkspaceDetector.resolution_context(
-            request.repository_root
-        )
+        resolved = u.Infra.resolution_context(request.repository_root)
         if resolved.failure:
             return r[bool].from_failure(resolved)
         options = u.Infra.managed_mise_process_options(resolved.value.runtime_root)
@@ -83,9 +80,7 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
             Success when every shared Git pin converges, or the first drift.
 
         """
-        resolved = FlextInfraWorkspaceDetector.resolution_context(
-            request.repository_root
-        )
+        resolved = u.Infra.resolution_context(request.repository_root)
         if resolved.failure:
             return r.from_failure(resolved)
         runtime_root = resolved.value.runtime_root
@@ -174,7 +169,7 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
             Success, or the first lock's failure.
 
         """
-        return FlextInfraWorkspaceDetector.resolution_context(
+        return u.Infra.resolution_context(
             self.repository_root,
         ).flat_map(
             lambda selected: self._verify_lock(

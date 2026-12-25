@@ -145,8 +145,7 @@ class TestsFlextInfraCodegenCheckActivation:
         )
         invalid.write_text("import os\n", encoding=c.DEFAULT_ENCODING)
         (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
-            (root / c.Infra.CUSTOM_MAKE_FILENAME).read_text(encoding=c.DEFAULT_ENCODING)
-            + "\n.PHONY: pre-check _custom-check post-check\n"
+            ".PHONY: pre-check _custom-check post-check\n"
             "pre-check:\n"
             "\t@printf 'pre:%s\\n' \"$$CHECK_PHASE\" >> check-full.log\n"
             "_custom-check:\n"

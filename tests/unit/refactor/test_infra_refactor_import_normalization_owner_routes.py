@@ -13,6 +13,8 @@ from tests import (
     FlextInfraTestRunner,
     c,
     config,
+    m,
+    p,
     tm,
     u,
 )
@@ -154,6 +156,41 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         tm.that(normalized, has=f"    {call}()\n")
         tm.that(normalized, lacks="tools\n")
         tm.that(normalized, lacks="import tools")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_reader_outside_the_owner_has_only_the_root_route(
+        cls, tmp_path: Path, monkeypatch: FlextInfraTestRunner.nodes.MonkeyPatch
+    ) -> None:
+        """A subpackage of another project names what its root must publish."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {})
+        supplier = tmp_path / "installed" / "supplier_pkg"
+        monkeypatch.syspath_prepend(supplier.parent)
+        cls._lazy_init(supplier, {"SupplierApi": ".api"})
+        cls._lazy_init(supplier / "tools", {"Runner": ".runner"})
+        for path, name in (("api.py", "SupplierApi"), ("tools/runner.py", "Runner")):
+            (supplier / path).write_text(
+                f"class {name}:\n    pass\n\n\n__all__: list[str] = ['{name}']\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        consumer = package / "consumer.py"
+
+        refused = u.Infra.normalize_import_source(
+            project_root=project,
+            file_path=consumer,
+            source=(
+                "from __future__ import annotations\n\n"
+                "from supplier_pkg.tools import Runner\n\n\n"
+                "class Consumer(Runner):\n    pass\n\n\n"
+                "__all__: list[str] = ['Consumer']\n"
+            ),
+        )
+
+        reason = "supplier_pkg does not publish supplier_pkg.tools.Runner"
+        tm.fail(refused, has=f"{consumer}:3: {reason}")
+        for form in c.Infra.PUBLICATION_FORMS:
+            tm.fail(refused, has=form)
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -368,3 +405,182 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             consumer.read_text(encoding="utf-8"),
             has="from flext_core import FlextConstants",
         )
+
+    @classmethod
+    def _plan_without_provider(
+        cls, tmp_path: Path, *, retired: bool
+    ) -> tuple[Path, p.Result[tuple[p.Infra.CodegenFilePlan, ...]]]:
+        """Plan a consumer whose class is declared in a module left out of scope.
+
+        Returns:
+            The consumer path and the planning outcome.
+
+        """
+        project, package = cls._project(tmp_path)
+        services = package / "services"
+        provider = services / "runner.py"
+        provider.write_text(
+            "class DemoRunner:\n    pass\n\n\n__all__: list[str] = ['DemoRunner']\n",
+            encoding="utf-8",
+        )
+        (services / "surface.py").write_text(
+            "from demo_pkg.services.runner import DemoRunner\n\n"
+            "__all__: list[str] = ['DemoRunner']\n",
+            encoding="utf-8",
+        )
+        cls._lazy_init(services, {"DemoRunner": ".surface"})
+        consumer = package / "consumer.py"
+        consumer.write_text(
+            "from demo_pkg.services.surface import DemoRunner\n\n\n"
+            "class DemoConsumer:\n    RUNNER = DemoRunner\n\n\n"
+            "__all__: list[str] = ['DemoConsumer']\n",
+            encoding="utf-8",
+        )
+        return consumer, cls._plan_without(project, provider, retired=retired)
+
+    @staticmethod
+    def _plan_without(
+        project: Path, unplanned: Path, *, retired: bool = False
+    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+        """Plan every module of a project except one, as a quarantine does.
+
+        Returns:
+            The planning outcome.
+
+        """
+        with u.Infra.workspace_snapshot(project, (project,)) as snapshot:
+            captured = u.Infra.workspace_sources(snapshot)
+            tombstone = m.Infra.CodegenFilePlan(
+                project=project,
+                path=unplanned,
+                before=captured[unplanned].state,
+                desired_content=None,
+                desired_mode=None,
+            )
+            return u.Infra.plan_import_normalization(
+                project,
+                tuple(captured),
+                sources={
+                    path: entry.text
+                    for path, entry in captured.items()
+                    if path != unplanned
+                },
+                declared_files=(tombstone,) if retired else (),
+                snapshot=snapshot,
+            )
+
+    @classmethod
+    def _bridged_provider(cls, tmp_path: Path, source: str) -> tuple[Path, Path, Path]:
+        """Build a utilities facade that loads ``source`` through a bridge module.
+
+        Returns:
+            The project, the bridge between both, and the provider.
+
+        """
+        project, package = cls._project(tmp_path)
+        bridge = package / "bridge.py"
+        provider = package / "provider.py"
+        provider.write_text(source, encoding="utf-8")
+        bridge.write_text(
+            "from demo_pkg.provider import DemoProvider\n\n\n"
+            "class DemoBridge(DemoProvider):\n    pass\n\n\n"
+            "__all__: list[str] = ['DemoBridge']\n",
+            encoding="utf-8",
+        )
+        (package / "utilities.py").write_text(
+            "from flext_cli import u\n\n"
+            "from demo_pkg.bridge import DemoBridge\n\n\n"
+            "class DemoUtilities(DemoBridge):\n    pass\n\n\n"
+            "__all__: list[str] = ['DemoUtilities', 'u']\n",
+            encoding="utf-8",
+        )
+        return project, bridge, provider
+
+    def test_route_through_an_unplanned_module_closes_no_cycle(
+        self, tmp_path: Path
+    ) -> None:
+        """A facade reached only through a quarantined module stays a dependency."""
+        project, bridge, provider = self._bridged_provider(
+            tmp_path,
+            "from flext_cli import u\n\n\n"
+            "class DemoProvider:\n    TOOLS = u\n\n\n"
+            "__all__: list[str] = ['DemoProvider']\n",
+        )
+
+        plans = tm.ok(self._plan_without(project, bridge))
+
+        rewritten = {
+            plan.path: tm.not_none(plan.desired_content).decode(c.DEFAULT_ENCODING)
+            for plan in plans
+        }
+        tm.that(rewritten.get(provider, "kept"), eq="kept")
+
+    def test_existing_cycle_stops_only_the_modules_it_plans(
+        self, tmp_path: Path
+    ) -> None:
+        """A quarantined module's own cycle never stops the other modules."""
+        project, bridge, provider = self._bridged_provider(
+            tmp_path,
+            "import demo_pkg.bridge\n\n\n"
+            "class DemoProvider:\n    BRIDGE = demo_pkg.bridge.__name__\n\n\n"
+            "__all__: list[str] = ['DemoProvider']\n",
+        )
+
+        plans = tm.ok(self._plan_without(project, bridge))
+
+        tm.that(bridge in {plan.path for plan in plans}, eq=False)
+        # With both of its modules planned, the same cycle is refused.
+        tm.fail(
+            self._plan_without(project, provider.with_name("models.py")),
+            has="runtime dependency cycles",
+        )
+
+    def test_unplanned_module_without_a_name_is_left_out(self, tmp_path: Path) -> None:
+        """A quarantined file that no import can name never stops the others."""
+        project, _package = self._project(tmp_path)
+        # A root file belongs to no package, and here to no declared project.
+        (project / c.PYPROJECT_FILENAME).unlink()
+        script = project / "tool.py"
+        script.write_text("VALUE = 1\n", encoding="utf-8")
+
+        tm.ok(self._plan_without(project, script))
+
+    def test_unplanned_provider_still_declares_its_names(self, tmp_path: Path) -> None:
+        """A quarantined module is read by its consumers and never planned."""
+        consumer, planned = self._plan_without_provider(tmp_path, retired=False)
+
+        plans = tm.ok(planned)
+        tm.that([plan.path for plan in plans], eq=[consumer])
+        tm.that(
+            tm.not_none(plans[0].desired_content).decode(c.DEFAULT_ENCODING),
+            has="from demo_pkg.services import DemoRunner",
+        )
+
+    def test_retired_provider_declares_nothing(self, tmp_path: Path) -> None:
+        """A module this run retires is absent, even while its file exists."""
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError,
+            match=r"Missing declared public import: demo_pkg\.services\.runner\.",
+        ):
+            _ = self._plan_without_provider(tmp_path, retired=True)
+
+    @classmethod
+    def test_a_repeated_import_is_one_provider(cls, tmp_path: Path) -> None:
+        """The same name of the same module never competes with itself.
+
+        The object behind it lives in a dependency the project does not hold, so
+        no native identity can be read; the import text alone settles it.
+        """
+        package = u.Tests.src_package(
+            tmp_path,
+            "repeated_pkg",
+            pyproject="[project]\nname='repeated'\nversion='1.0.0'\n",
+        )
+        cls._lazy_init(package, {"r": "absent_dependency"})
+        module = package / "consumer.py"
+        source = "from repeated_pkg import r\nfrom repeated_pkg import r\n\nvalue = r\n"
+        module.write_text(source, encoding="utf-8")
+
+        normalized = cls._normalize(tmp_path, module, source)
+
+        tm.that(normalized.count("import r"), eq=1)

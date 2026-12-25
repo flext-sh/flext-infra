@@ -15,7 +15,6 @@ from tests import (
     FlextInfraBindingService,
     FlextInfraCli,
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceFlextEditable,
     c,
     config,
@@ -67,7 +66,7 @@ class TestsLiveEditableProvenance:
         with editable_session_runtime.lease(
             TestsLiveEditableProvenance._workspace, mutable_environment=True
         ) as root:
-            spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+            spec = tm.ok(u.Infra.load_workspace_spec(root))
             yield root, tuple(root / member.path for member in spec.subprojects)
 
     @FlextInfraTestRunner.nodes.fixture

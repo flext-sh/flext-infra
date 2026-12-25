@@ -473,16 +473,43 @@ class TestsFlextInfraModLoopResilience:
     def test_modules_refused_together_are_quarantined_in_one_iteration(
         tmp_path: Path,
     ) -> None:
-        """One pass excludes every module it refuses, then publishes the rest."""
+        """One pass excludes every module it refuses, then publishes the rest.
+
+        Gamma, which is published, uses a class that a refused module declares
+        and its package re-exports.
+        """
         project, alpha, beta, gamma = _fixture(tmp_path)
-        desired = gamma.read_text(encoding="utf-8").replace("return 1", "return 3")
+        services = gamma.parent / "services"
+        services.mkdir()
+        (services / c.Infra.INIT_PY).touch()
+        alpha = alpha.rename(services / alpha.name)
+        _ = (services / "surface.py").write_text(
+            '"""Surface."""\n\nfrom __future__ import annotations\n\n'
+            "from sample_pkg.services.alpha import SamplePkgAlpha\n\n"
+            '__all__: list[str] = ["SamplePkgAlpha"]\n',
+            encoding="utf-8",
+        )
+        _ = gamma.write_text(
+            '"""Module gamma."""\n\nfrom __future__ import annotations\n\n'
+            "from sample_pkg.services import SamplePkgAlpha\n\n\n"
+            'class SamplePkgGamma:\n    """Module gamma."""\n\n'
+            "    ALPHA = SamplePkgAlpha\n\n\n"
+            '__all__: list[str] = ["SamplePkgGamma"]\n',
+            encoding="utf-8",
+        )
+        # Discovery reads tracked files only, so the new modules are committed.
+        u.Tests.initialize_git_repo(project)
+        before = {path: path.read_bytes() for path in (alpha, beta)}
+        desired = gamma.read_text(encoding="utf-8").replace("Module", "Repaired")
         phase = _ModulesFailPhase(alpha, beta)
 
         result, _progress = _run(project, phase, _IndependentFixPhase(gamma, desired))
 
         tm.fail(result, has="2 quarantined module(s)")
-        for path in (alpha, beta):
+        tm.fail(result, lacks="Missing declared public import")
+        for path, content in before.items():
             tm.fail(result, has=f"{path}: cannot plan {path.name}")
+            tm.that(path.read_bytes(), eq=content)
         tm.that(phase.refusals, eq=1)
         tm.that(gamma.read_text(encoding="utf-8"), eq=desired)
 

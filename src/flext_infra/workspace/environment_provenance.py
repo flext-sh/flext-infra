@@ -21,7 +21,6 @@ from urllib.request import url2pathname
 from flext_infra import c, config, m, p, r, u
 from flext_infra.workspace import (
     FlextInfraBindingService,
-    FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironment,
     FlextInfraWorkspaceFlextEditable,
 )
@@ -94,7 +93,7 @@ class FlextInfraWorkspaceEnvironmentProvenance(
 
         """
         root = repository_root.expanduser().resolve()
-        workspace = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        workspace = u.Infra.load_workspace_spec(root)
         if workspace.failure:
             return r[tuple[p.Infra.RepositoryRef, ...]].from_failure(workspace)
         repositories = tuple(
@@ -223,7 +222,7 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             A result containing the observed Python environment.
 
         """
-        context = FlextInfraWorkspaceDetector.resolution_context(root)
+        context = u.Infra.resolution_context(root)
         if context.failure:
             return r[p.Infra.PythonEnvironmentObservation].from_failure(context)
         return FlextInfraBindingService.consumer_package_environment(
@@ -399,7 +398,7 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             The resulting ``p.Result[int]``.
 
         """
-        context = FlextInfraWorkspaceDetector.resolution_context(repository_root)
+        context = u.Infra.resolution_context(repository_root)
         if context.failure:
             return r[int].from_failure(context)
         repository_root = context.value.runtime_root
@@ -411,7 +410,7 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             m.Infra.LockedEnvironment,
             source_path=context.value.lock_path,
         )
-        observed = FlextInfraWorkspaceDetector.load_workspace_spec(
+        observed = u.Infra.load_workspace_spec(
             repository_root,
         )
         if observed.failure:
