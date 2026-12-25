@@ -1300,7 +1300,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
 
         """
         index = module.get_source_binding_index()
-        exported = index.assignment_string_sequence(c.Infra.DUNDER_ALL) or ()
+        exported = module.get_string_sequence(c.Infra.DUNDER_ALL) or ()
         shared = index.import_bindings()
         drops: list[tuple[p.Infra.RopeSourceImportLayout, set[int]]] = []
         for layout in index.import_layouts():

@@ -547,7 +547,7 @@ class FlextInfraUtilitiesImportLawRoutes(
             state, frozenset((bound,))
         )
         paths: set[t.StrTuple] = set()
-        for node in ast.walk(state.tree):
+        for node in cls._import_law_nodes(state.tree):
             if not (
                 isinstance(node, ast.Name)
                 and isinstance(node.ctx, ast.Load)
@@ -727,7 +727,7 @@ class FlextInfraUtilitiesImportLawRoutes(
         )
         reads = tuple(
             node
-            for node in ast.walk(state.tree)
+            for node in cls._import_law_nodes(state.tree)
             if isinstance(node, ast.Name)
             and isinstance(node.ctx, ast.Load)
             and node.id in aliases
@@ -777,7 +777,7 @@ class FlextInfraUtilitiesImportLawRoutes(
         """
         bound: dict[int, set[str]] = {}
         globals_: dict[int, set[str]] = {}
-        for node in ast.walk(state.tree):
+        for node in cls._import_law_nodes(state.tree):
             if isinstance(node, ast.Nonlocal):
                 continue
             found = names.intersection(
