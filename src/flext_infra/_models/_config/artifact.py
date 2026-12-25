@@ -632,6 +632,15 @@ class FlextInfraModelsConfigArtifact(
                 raise ValueError(msg)
             return value
 
+        fresh_import_letter_forbidden: Annotated[
+            t.DocumentInput[
+                tuple[Annotated[str, m.Field(pattern=r"^[^\W\d]\w*$")], ...]
+            ],
+            m.Field(
+                description="Top-level libraries that opening a facade letter never loads",
+            ),
+        ]
+
         lint_snapshot_workers: Annotated[
             int,
             m.Field(
