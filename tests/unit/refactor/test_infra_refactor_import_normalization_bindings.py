@@ -283,8 +283,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             "    assert r.ok(c.render('value'))\n",
         )
 
-        tm.that(normalized, has="from tests import c\n")
-        tm.that(normalized, has="from tests import r\n")
+        tm.that(normalized, has="from tests import c, r\n")
         tm.that(normalized, lacks="from demo_pkg import")
         tm.that(normalized, lacks="from flext_tests import")
 

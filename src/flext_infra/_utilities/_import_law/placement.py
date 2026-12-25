@@ -141,19 +141,95 @@ class FlextInfraUtilitiesImportLawPlacement(
 
         The region between the first and the last module-level import
         statement is rewritten only when it holds nothing but import
-        statements. The stable sort is the formatter's own import order,
+        statements, each on lines of its own: a comment line between them has
+        no statement to move with, and two statements of one line cannot move
+        apart. The stable sort is the formatter's own import order,
         whose ``I001`` repair is the last stage of every mod and generation
         normalization: sections ``__future__``, standard library, third
         party, first party (the set ``first_party_namespaces`` projects into
         the formatter's ``known-first-party``, with the module's own root
         package), and inside each section every ``import x`` before every
         ``from x import y``, each by module path in natural order without case.
+        From-imports of one module become one statement, as the formatter merges
+        them; scenario data has no formatter, so the law merges them itself.
         A module the formatter already sorted is therefore never rewritten: an
         order the formatter would undo is churn that published untouched
         authored modules, never a law.
 
         Returns:
             The resulting ``Sequence[tuple[int, int, Sequence[str]]]``.
+
+        """
+        statements = cls._import_law_orderable_imports(state, lines)
+        if not statements:
+            return ()
+        first_party = cls._import_law_first_party(state)
+        ordered = sorted(
+            statements,
+            key=lambda node: cls._import_law_import_sort_key(node, first_party),
+        )
+        groups: list[list[ast.Import | ast.ImportFrom]] = []
+        providers: dict[str, list[ast.Import | ast.ImportFrom]] = {}
+        for node in ordered:
+            provider = cls._import_law_mergeable_provider(node, lines)
+            if provider in providers:
+                providers[provider].append(node)
+                continue
+            groups.append([node])
+            if provider:
+                providers[provider] = groups[-1]
+        if len(groups) == len(statements) and all(
+            left is right for left, right in zip(ordered, statements, strict=True)
+        ):
+            return ()
+        replacement: list[str] = []
+        previous_section: int | None = None
+        for group in groups:
+            node = group[0]
+            section = cls._import_law_import_section(node, first_party)
+            if previous_section is not None and section != previous_section:
+                replacement.append("")
+            if len(group) == 1:
+                replacement.extend(
+                    lines[node.lineno - 1 : cls._import_law_end_line(node)]
+                )
+            else:
+                names = {
+                    alias.asname or alias.name: alias
+                    for member in group
+                    for alias in member.names
+                }
+                members = sorted(
+                    names.values(),
+                    key=lambda alias: (
+                        FlextInfraUtilitiesCodegenNamespace.isort_member_key(
+                            alias.name
+                        ),
+                        alias.asname or "",
+                    ),
+                )
+                replacement.append(cls._import_law_render(node, members))
+            previous_section = section
+        return [
+            (
+                statements[0].lineno,
+                cls._import_law_end_line(statements[-1]),
+                tuple(replacement),
+            )
+        ]
+
+    @classmethod
+    def _import_law_orderable_imports(
+        cls,
+        state: p.Infra.ImportLawPass,
+        lines: Sequence[str],
+    ) -> Sequence[ast.Import | ast.ImportFrom]:
+        """Return the module-level imports whose region a rewrite may replace.
+
+        Returns:
+            Every module-level import statement in source order, or nothing
+            when fewer than two exist, or when their region holds another
+            statement, a comment line or two statements on one line.
 
         """
         statements = [
@@ -163,31 +239,52 @@ class FlextInfraUtilitiesImportLawPlacement(
         ]
         if len(statements) < cls._MIN_REORDERABLE_IMPORTS:
             return ()
-        start = statements[0].lineno
-        end = cls._import_law_end_line(statements[-1])
-        region = (
-            node
+        region = range(
+            statements[0].lineno, cls._import_law_end_line(statements[-1]) + 1
+        )
+        held = [
+            number
             for node in state.tree.body
-            if node.lineno <= end and cls._import_law_end_line(node) >= start
-        )
-        if any(not isinstance(node, c.Infra.AST_IMPORT_TYPES) for node in region):
+            for number in range(node.lineno, cls._import_law_end_line(node) + 1)
+            if number in region
+        ]
+        imported = {
+            number
+            for node in statements
+            for number in range(node.lineno, cls._import_law_end_line(node) + 1)
+        }
+        written = {number for number in region if lines[number - 1].strip()}
+        if len(held) != len(imported) or not written <= imported:
             return ()
-        first_party = cls._import_law_first_party(state)
-        ordered = sorted(
-            statements,
-            key=lambda node: cls._import_law_import_sort_key(node, first_party),
-        )
-        if [id(node) for node in ordered] == [id(node) for node in statements]:
-            return ()
-        replacement: list[str] = []
-        previous_section: int | None = None
-        for node in ordered:
-            section = cls._import_law_import_section(node, first_party)
-            if previous_section is not None and section != previous_section:
-                replacement.append("")
-            replacement.extend(lines[node.lineno - 1 : cls._import_law_end_line(node)])
-            previous_section = section
-        return [(start, end, tuple(replacement))]
+        return statements
+
+    @classmethod
+    def _import_law_mergeable_provider(
+        cls,
+        node: ast.Import | ast.ImportFrom,
+        lines: Sequence[str],
+    ) -> str:
+        """Return the module whose from-imports may absorb this statement.
+
+        A commented statement never merges, because its comment belongs to the
+        names that the statement binds. Neither does a star import, which
+        binds no name that another statement could list.
+
+        Returns:
+            The module path with its relative dots, or an empty string when
+            the statement stays apart.
+
+        """
+        if (
+            isinstance(node, ast.Import)
+            or any(alias.name == "*" for alias in node.names)
+            or any(
+                "#" in line
+                for line in lines[node.lineno - 1 : cls._import_law_end_line(node)]
+            )
+        ):
+            return ""
+        return f"{'.' * node.level}{node.module or ''}"
 
     @classmethod
     def _import_law_first_party(cls, state: p.Infra.ImportLawPass) -> frozenset[str]:

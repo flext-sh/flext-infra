@@ -717,8 +717,7 @@ class TestsFlextInfraRefactorImportNormalization(
             "    return r.ok(value)\n",
         )
 
-        tm.that(normalized, has="from demo_pkg import r\n")
-        tm.that(normalized, has="from demo_pkg import t\n")
+        tm.that(normalized, has="from demo_pkg import r, t\n")
         tm.that(normalized, lacks="from flext_core import r")
 
     @classmethod
