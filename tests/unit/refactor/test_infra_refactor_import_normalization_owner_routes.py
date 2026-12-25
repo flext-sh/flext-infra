@@ -368,3 +368,24 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             consumer.read_text(encoding="utf-8"),
             has="from flext_core import FlextConstants",
         )
+
+    @classmethod
+    def test_a_repeated_import_is_one_provider(cls, tmp_path: Path) -> None:
+        """The same name of the same module never competes with itself.
+
+        The object behind it lives in a dependency the project does not hold, so
+        no native identity can be read; the import text alone settles it.
+        """
+        package = u.Tests.src_package(
+            tmp_path,
+            "repeated_pkg",
+            pyproject="[project]\nname='repeated'\nversion='1.0.0'\n",
+        )
+        cls._lazy_init(package, {"r": "absent_dependency"})
+        module = package / "consumer.py"
+        source = "from repeated_pkg import r\nfrom repeated_pkg import r\n\nvalue = r\n"
+        module.write_text(source, encoding="utf-8")
+
+        normalized = cls._normalize(tmp_path, module, source)
+
+        tm.that(normalized.count("import r"), eq=1)
