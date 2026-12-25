@@ -233,7 +233,7 @@ class _ProductionUsageAnalysis:
         return module.get_occurrence_names(), contracts
 
     def _consumer_reads(self, root: Path) -> dict[str, list[str]]:
-        """Collect possible production reads outside the writable workspace.
+        """Collect possible production reads outside the rewritable sources.
 
         Returns:
             Source modules grouped by referenced declaration.
@@ -250,22 +250,31 @@ class _ProductionUsageAnalysis:
         roots = set(u.Infra.import_project_roots(root, include_consumers=True))
         for consumer in self._consumer_roots:
             roots.update(u.Infra.import_project_roots(consumer.resolve()))
-        for consumer in sorted(roots - members):
-            for target in u.Infra.governed_scan_targets(consumer):
-                path = consumer / target
-                if path.suffix != ".py" or c.Infra.DIR_TESTS in Path(target).parts:
-                    continue
-                state = u.Cli.atomic_read_binary_file_state(
-                    path, required=True
-                ).unwrap()
-                if state.content is None:
-                    message = f"Missing consumer source: {path}"
-                    raise ValueError(message)
-                source = state.content.decode(c.DEFAULT_ENCODING)
-                occurrences, contracts = self._external_names(source)
-                self._registrations.update(names.intersection(contracts))
-                for name in names.intersection(occurrences):
-                    reads[name].append(source)
+        paths = [
+            consumer / target
+            for consumer in sorted(roots - members)
+            for target in u.Infra.governed_scan_targets(consumer)
+        ]
+        # The scan inventory names what a rule may rewrite. Tracked code that it
+        # leaves out, such as a legacy package, still calls this workspace.
+        paths.extend(
+            path
+            for member in sorted(members)
+            for target in u.Infra.git_tracked_scope_relative_paths(str(member)) or ()
+            if (path := member / target) not in self._sources and path.is_file()
+        )
+        for path in paths:
+            if path.suffix != ".py" or c.Infra.DIR_TESTS in path.parts:
+                continue
+            state = u.Cli.atomic_read_binary_file_state(path, required=True).unwrap()
+            if state.content is None:
+                message = f"Missing consumer source: {path}"
+                raise ValueError(message)
+            source = state.content.decode(c.DEFAULT_ENCODING)
+            occurrences, contracts = self._external_names(source)
+            self._registrations.update(names.intersection(contracts))
+            for name in names.intersection(occurrences):
+                reads[name].append(source)
         return reads
 
     def _external_reference(self, path: Path, name: str, offset: int) -> bool:

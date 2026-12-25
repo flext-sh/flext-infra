@@ -94,6 +94,9 @@ class Service:
     def aliased(self):
         return 5
 
+    def legacy_only(self):
+        return 6
+
     def read_both(self):
         alias = Service
         return Service.named(self) + alias.aliased(self)
@@ -107,6 +110,12 @@ def main():
 
 main()
 """,
+            encoding="utf-8",
+        )
+        legacy = package / "legado" / "report.py"
+        legacy.parent.mkdir()
+        legacy.write_text(
+            "from sample import Service\nprint(Service().legacy_only())\n",
             encoding="utf-8",
         )
         consumer = tmp_path / "tests" / "test_service.py"
@@ -180,6 +189,7 @@ def test_live():
                 "self._local_computation()",
                 "Service._named(self) + alias.aliased(self)",
                 "def protocol(",
+                "def legacy_only(",
                 "def run(",
             ):
                 tm.that(result, has=name)
