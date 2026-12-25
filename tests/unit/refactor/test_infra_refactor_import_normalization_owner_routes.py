@@ -16,9 +16,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.refactor.import_normalization_support import (
-    TestsFlextInfraRefactorImportNormalizationSupport,
-)
+from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -212,6 +210,61 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             ),
             eq=normalized,
         )
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("provider", "module", "name", "served"),
+        [
+            ("demo_pkg.tools._impl", "worker", "Worker", "demo_pkg.tools"),
+            ("demo_pkg.tools._impl", "worker", "Hidden", ""),
+            ("flext_core", "constants", "FlextConstants", "flext_core"),
+            ("lxml", "etree", "XML", ""),
+        ],
+        ids=["public", "private-only", "another-distribution", "compiled"],
+    )
+    def test_module_object_a_module_republishes_is_followed_to_its_source(
+        cls, tmp_path: Path, provider: str, module: str, name: str, served: str
+    ) -> None:
+        """A published module object is read as its source module, or refused."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {"DemoApi": ".api"})
+        (package / "api.py").write_text(
+            "class DemoApi:\n    pass\n\n\n__all__: list[str] = ['DemoApi']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        cls._lazy_init(package / "tools", {"Worker": "._impl.worker"})
+        cls._lazy_init(package / "tools" / "_impl", {})
+        (package / "tools" / "_impl" / "worker.py").write_text(
+            "class Worker:\n    pass\n\n\nclass Hidden:\n    pass\n\n\n"
+            "__all__: list[str] = ['Hidden', 'Worker']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (package / "board.py").write_text(
+            f"from {provider} import {module}\n\n__all__: list[str] = ['{module}']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        cls._lazy_init(project / "tests", {})
+
+        consumer = project / "tests" / "test_demo.py"
+
+        planned = u.Infra.normalize_import_source(
+            project_root=project,
+            file_path=consumer,
+            source=(
+                "from __future__ import annotations\n\n"
+                f"from demo_pkg.board import {module}\n\n\n"
+                f"def test_demo() -> None:\n    {module}.{name}()\n"
+            ),
+        )
+
+        if not served:
+            reason = f"demo_pkg does not publish demo_pkg.board.{module}.{name}"
+            tm.fail(planned, has=f"{consumer}:7: {reason}")
+            return
+        normalized = tm.ok(planned)
+        tm.that(normalized, has=f"from {served} import {name}\n")
+        tm.that(normalized, has=f"    {name}()\n")
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow

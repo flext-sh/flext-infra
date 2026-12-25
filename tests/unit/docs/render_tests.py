@@ -14,8 +14,7 @@ from properdocs.config.defaults import ProperDocsConfig
 from properdocs.structure.files import get_files
 from properdocs.structure.nav import get_navigation
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, m, t, tm, u
+from tests import FlextInfraTestRunner, c, m, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
