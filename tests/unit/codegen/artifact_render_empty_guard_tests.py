@@ -474,12 +474,12 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         with u.Infra.workspace_candidate_project(
             root, planned_sources=sources
         ) as project:
-            first_party = FlextInfraToolTablesPhase.first_party_namespaces(
+            first_party = u.Infra.first_party_namespaces(
                 path=root, source_project=project
             )
             tm.that(first_party, has=namespace, lacks="flext_tests")
             tm.that(
-                FlextInfraToolTablesPhase.deptry_first_party_namespaces(
+                u.Infra.deptry_first_party_namespaces(
                     path=root, source_project=project
                 ),
                 has=package.name,
@@ -514,7 +514,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             )
         )
         tm.that(
-            FlextInfraToolTablesPhase.first_party_namespaces(path=root),
+            u.Infra.first_party_namespaces(path=root),
             eq=first_party,
         )
         published = tm.ok(

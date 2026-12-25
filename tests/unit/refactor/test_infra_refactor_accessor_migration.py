@@ -789,11 +789,11 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         policy = config.Infra.tooling.accessor_policy
         name = f"{next(iter(policy.forbidden_prefixes))}owned_probe"
         source = (
-            "from sqlalchemy.types import UserDefinedType\n\n"
+            "from pluggy import Result\n\n"
             "class Container:\n"
-            "    class OracleRawType(UserDefinedType[str]):\n"
-            "        def get_col_spec(self, **kw) -> str:\n"
-            "            return 'VARCHAR2(30)'\n"
+            "    class OwnedResult(Result[str]):\n"
+            "        def get_result(self) -> str:\n"
+            "            return 'owned'\n"
             f"        def {name}(self) -> bool:\n"
             "            return True\n"
         )
@@ -809,11 +809,11 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
             warning
             for file in result.value.files
             for warning in file.warnings
-            if warning.original_name in {name, "get_col_spec"}
+            if warning.original_name in {name, "get_result"}
         )
         tm.that(findings, len=1)
         tm.that(findings[0].original_name, eq=name)
-        tm.that(findings[0].reason, has=f"Container.OracleRawType.{name}")
+        tm.that(findings[0].reason, has=f"Container.OwnedResult.{name}")
         tm.that(origin_file.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
