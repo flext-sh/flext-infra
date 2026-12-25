@@ -185,7 +185,7 @@ class TestsFlextInfraVscodeOwnerMerge:
     def test_invalid_policy_precedes_native_project_classification(
         tmp_path: Path,
     ) -> None:
-        """Invalid captured policy retains its cause before native source parsing."""
+        """Policy loads by its own layers; the manifest's reader keeps its cause."""
         u.Tests.write_native_resolution_project(tmp_path, "policy-project")
         u.Tests.initialize_git_repo(tmp_path)
         path = tmp_path / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME
@@ -222,9 +222,10 @@ class TestsFlextInfraVscodeOwnerMerge:
         tm.fail(recovered)
         original = tm.not_none(recovered.exception)
         producer = tm.not_none(original.__traceback__)
-        native = u.Infra.load_codegen_inputs(tmp_path)
-        tm.fail(native)
-        cause = tm.not_none(native.exception)
+        tm.ok(u.Infra.load_codegen_inputs(tmp_path))
+        with FlextInfraTestRunner.nodes.raises(type(expected)) as classified:
+            u.Infra.detected_project_kind(tmp_path)
+        cause = classified.value
         tm.ok(cause is original)
         tm.ok(type(cause) is type(expected))
         tm.that(str(cause), eq=str(expected))
@@ -241,7 +242,6 @@ class TestsFlextInfraVscodeOwnerMerge:
         )
         tm.that(details.get("error_code"), eq=recovered.error_code)
         tm.that(details.get("error_data"), eq=recovered.error_data)
-        tm.that(native.error, has=str(cause))
         tm.that(manifest.read_text(encoding=c.DEFAULT_ENCODING), eq=malformed)
 
     @staticmethod
