@@ -269,6 +269,83 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("module", "entry"), [("_settings", "settings"), ("api", "demo")]
+    )
+    def test_late_read_of_a_lazy_singleton_stays_late(
+        cls, tmp_path: Path, module: str, entry: str
+    ) -> None:
+        """The read through the package never becomes a build on import."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {"DemoOwner": f".{module}", entry: f".{module}"})
+        (package / f"{module}.py").write_text(
+            "from flext_core import FlextSettings\n\n\n"
+            "class DemoOwner(FlextSettings):\n    port: int = 1\n\n\n"
+            f"{entry}: DemoOwner\n\n\n"
+            "def __getattr__(name: str) -> DemoOwner:\n"
+            f"    if name == '{entry}':\n"
+            "        return DemoOwner.fetch_global()\n"
+            "    raise AttributeError(name)\n\n\n"
+            f"__all__: list[str] = ['DemoOwner', '{entry}']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        normalized = cls._normalize(
+            project,
+            package / "services" / "worker.py",
+            "from __future__ import annotations\n\n"
+            "import demo_pkg\n\n\n"
+            f"def port() -> int:\n    return demo_pkg.{entry}.port\n",
+        )
+
+        tm.that(normalized, has="from demo_pkg import DemoOwner\n")
+        tm.that(normalized, has="    return DemoOwner.fetch_global().port\n")
+        tm.that(normalized, lacks="import demo_pkg")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("published", "build"),
+        [
+            ({}, "return DemoOwner.fetch_global()"),
+            (
+                {"DemoOwner": ".api"},
+                "globals()[name] = DemoOwner()\n        return name",
+            ),
+        ],
+    )
+    def test_late_read_without_a_published_class_is_refused(
+        cls, tmp_path: Path, published: dict[str, str], build: str
+    ) -> None:
+        """A lazy entry that no class serves is reported, never built on import."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {**published, "demo": ".api"})
+        (package / "api.py").write_text(
+            "class DemoOwner:\n    port: int = 1\n\n\n"
+            "def __getattr__(name: str) -> object:\n"
+            f"    if name == 'demo':\n        {build}\n"
+            "    raise AttributeError(name)\n\n\n"
+            "__all__: list[str] = ['DemoOwner', 'demo']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        planned = u.Infra.normalize_import_source(
+            project_root=project,
+            file_path=package / "services" / "worker.py",
+            source=(
+                "from __future__ import annotations\n\n"
+                "import demo_pkg\n\n\n"
+                "def port() -> int:\n    return demo_pkg.demo.port\n"
+            ),
+        )
+
+        tm.fail(
+            planned,
+            has="demo_pkg does not publish the class that builds demo_pkg.demo",
+        )
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("annotation", "routed"),
         [("str", "str"), ('"list[tool_box.Runner]"', '"list[Runner]"')],
     )
