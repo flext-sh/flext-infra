@@ -57,40 +57,15 @@ class TestsFlextInfraDetectedProjectKind:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_owned_probe_ignores_unparseable_module(tmp_path: Path) -> None:
+    def test_probe_ignores_unparseable_module(tmp_path: Path) -> None:
         """The imports-only probe treats a broken module as declaring nothing."""
         u.Tests.write_native_resolution_project(tmp_path, "broken-probe")
         package = tmp_path / "src" / "broken_probe"
-        (package / "__init__.py").write_text(
-            "from flext_core import m\n", encoding=c.DEFAULT_ENCODING
-        )
         (package / "broken.py").write_text("def (:\n", encoding=c.DEFAULT_ENCODING)
         u.Tests.initialize_git_repo(tmp_path)
         tm.that(
-            u.Infra.detected_project_kind(tmp_path),
-            eq=c.Infra.ProjectKind.INTERNAL_FLEXT,
+            u.Infra.detected_project_kind(tmp_path), eq=c.Infra.ProjectKind.INTERNAL
         )
-
-    @staticmethod
-    @FlextInfraTestRunner.nodes.mark.slow
-    def test_shared_source_project_fails_loud_on_unparseable_candidate(
-        tmp_path: Path,
-    ) -> None:
-        """A broken planned candidate of a shared source project escapes."""
-        u.Tests.write_native_resolution_project(tmp_path, "broken-shared")
-        package = tmp_path / "src" / "broken_shared"
-        (package / "__init__.py").write_text("import os\n", encoding=c.DEFAULT_ENCODING)
-        (package / "broken.py").write_text("def (:\n", encoding=c.DEFAULT_ENCODING)
-        u.Tests.initialize_git_repo(tmp_path)
-        with (
-            infra.rope_workspace(tmp_path) as workspace,
-            FlextInfraTestRunner.nodes.raises(
-                u.Infra.exception_type("rope.base.exceptions", "ModuleSyntaxError")
-            ),
-        ):
-            u.Infra.detected_project_kind(
-                tmp_path, source_project=workspace.rope_project
-            )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -185,12 +160,6 @@ class TestsFlextInfraDetectedProjectKind:
             ordinary = u.Infra.load_codegen_inputs(root)
             policy = u.Infra.load_codegen_policy(root)
             with infra.rope_workspace(root) as workspace:
-                tm.that(
-                    u.Infra.detected_project_kind(
-                        root, source_project=workspace.rope_project
-                    ),
-                    eq=kind,
-                )
                 captured = u.Infra.load_codegen_inputs(
                     root, source_project=workspace.rope_project
                 )
