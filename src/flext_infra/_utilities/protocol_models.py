@@ -8741,7 +8741,7 @@ class FlextInfraUtilitiesModelsProtocol(
                     "if TYPE_CHECKING:\n" + "\n".join(context.sibling_import_lines)
                 )
             position = FlextInfraUtilitiesRopeSource.find_import_insert_position(
-                source.splitlines(keepends=True), past_existing=False
+                source.splitlines(keepends=True), destination, past_existing=False
             )
             imports = [statement for statement in imports if statement not in source]
             lines.insert(position, "\n".join(imports) + "\n" if imports else "")

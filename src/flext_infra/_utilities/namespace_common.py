@@ -21,8 +21,9 @@ class FlextInfraUtilitiesRefactorNamespaceCommon:
         *,
         lines: Sequence[str],
         imports: Sequence[str],
+        path: Path,
     ) -> Sequence[str]:
-        """Insert import lines.
+        """Insert import lines into the module at ``path``.
 
         Returns:
             The resulting ``Sequence[str]``.
@@ -32,6 +33,7 @@ class FlextInfraUtilitiesRefactorNamespaceCommon:
             return list(lines)
         insert_idx = FlextInfraUtilitiesRopeSource.find_import_insert_position(
             lines,
+            path,
             past_existing=False,
         )
         return [*lines[:insert_idx], *imports, *lines[insert_idx:]]
