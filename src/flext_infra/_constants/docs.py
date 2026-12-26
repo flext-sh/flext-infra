@@ -467,6 +467,9 @@ class FlextInfraConstantsDocs:
     (for example ``#L10``) out of the filesystem path.
     """
     DOCS_ARTIFACT_MODE: ClassVar[Literal[0o644]] = 0o644
+
+    GITHUB_REPO_PATH_SEGMENTS: ClassVar[int] = 2
+    """A GitHub repository path is exactly ``<organization>/<repository>``."""
     """File mode every rendered documentation artifact is published with."""
     DOCS_OWNED_HEADER_LINES: ClassVar[int] = 2
     """Lines an owned member guide carries before its body: marker + source."""
