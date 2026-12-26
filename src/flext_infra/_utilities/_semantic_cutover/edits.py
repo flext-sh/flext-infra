@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -41,6 +41,8 @@ class FlextInfraUtilitiesSemanticCutoverEdits:
     def _semantic_edits(
         items: Iterable[tuple[Path, str]],
         rewrite: Callable[[Path, str], t.Infra.TransformResult],
+        *,
+        retired: Collection[Path] = (),
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Plan one edit per module and refuse every module that has none.
 
@@ -67,12 +69,13 @@ class FlextInfraUtilitiesSemanticCutoverEdits:
                     raise
                 refused[module] = refusal
                 continue
-            if updated != source:
+            if updated != source or path in retired:
                 edits.append(
                     m.Infra.SemanticMigrationEdit(
                         file_path=path,
                         original_source=source,
                         updated_source=updated,
+                        retire_file=path in retired,
                         changes=tuple(changes),
                     ),
                 )
