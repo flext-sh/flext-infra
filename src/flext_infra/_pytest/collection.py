@@ -559,7 +559,6 @@ class FlextInfraUtilitiesPytestCollection:
         )
         if target is None:
             return
-        collect_only = session.config.getoption("collectonly")
         if not collect_only and session.testsfailed:
             return
         if (
