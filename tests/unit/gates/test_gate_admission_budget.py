@@ -807,32 +807,72 @@ class TestsFlextInfraGateAdmissionBudget:
 
     @staticmethod
     def test_a_bounded_suite_route_declares_a_run_budget() -> None:
-        """The suite budget is the native per-project clock plus its reserve."""
+        """Sum the selected project clocks and reserve the longest shutdown."""
         policy = FlextInfraConfig.fetch_global().Infra.tooling.tools.pytest
-        grace = policy.termination_grace_seconds
+        policies = (
+            policy.model_copy(
+                update={
+                    "run_timeout_seconds": 267,
+                    "harness_run_timeout_seconds": 333,
+                    "termination_grace_seconds": 10,
+                }
+            ),
+            policy.model_copy(
+                update={
+                    "run_timeout_seconds": 251,
+                    "harness_run_timeout_seconds": 301,
+                    "termination_grace_seconds": 11,
+                }
+            ),
+        )
         mode = c.Infra.PytestExecutionMode
-        for execution_mode, selected, clock in (
-            (mode.GLOBAL_INCREMENTAL, False, policy.run_timeout_seconds),
-            (mode.GLOBAL_INCREMENTAL, True, policy.run_timeout_seconds),
-            (mode.FULL, True, policy.run_timeout_seconds),
-            (mode.HARNESS, False, policy.harness_run_timeout_seconds),
+        for execution_mode, selected, deadline in (
+            (mode.GLOBAL_INCREMENTAL, False, 529),
+            (mode.GLOBAL_INCREMENTAL, True, 529),
+            (mode.FULL, True, 529),
+            (mode.HARNESS, False, 645),
         ):
             budget = tm.not_none(
                 u.Infra.gate_admission_suite_budget(
-                    execution_mode, 4, selected=selected
+                    execution_mode,
+                    policies,
+                    selected=selected,
                 )
             )
-            tm.that(budget.budget_seconds, eq=4 * clock + grace)
-            tm.that(budget.grace_seconds, eq=grace)
+            tm.that(budget.budget_seconds, eq=deadline)
+            tm.that(budget.grace_seconds, eq=11)
 
     @staticmethod
-    def test_an_unselected_full_run_holds_a_ticket_without_a_deadline(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("verb", "budget", "grace"),
+        (
+            (c.Infra.VERB_TEST, 278, 11),
+            (c.Infra.VERB_TEST_FULL, None, None),
+        ),
+        ids=("bounded-overlay", "unbounded-full"),
+    )
+    def test_workspace_tests_admission_respects_the_execution_mode(
         cached_runner_project: Path,
+        verb: str,
+        budget: int | None,
+        grace: int | None,
     ) -> None:
-        """The public full route never bounds a run its runner leaves unbounded."""
+        """Bound incremental tests by their overlay and leave full runs unbounded."""
+        tooling = cached_runner_project / "config" / "tooling.yaml"
+        tooling.parent.mkdir(exist_ok=True)
+        tooling.write_text(
+            "Infra:\n"
+            "  tooling:\n"
+            "    tools:\n"
+            "      pytest:\n"
+            "        run-timeout-seconds: 267\n"
+            "        termination-grace-seconds: 11\n"
+            "        parallel-workers: 1\n",
+            encoding="utf-8",
+        )
         observed = cached_runner_project.parent / "ticket.json"
-        (cached_runner_project / "tests" / "test_ticket.py").write_text(
-            "import os\nimport pathlib\n\n\n"
+        (cached_runner_project / "tests" / "test_runtime.py").write_text(
+            "import os\nimport pathlib\n\n"
             "def test_ticket() -> None:\n"
             f"    ticket = os.environ[{c.Infra.GATE_ADMISSION_TICKET_ENV!r}]\n"
             f"    pathlib.Path({str(observed)!r}).write_bytes(\n"
@@ -840,11 +880,12 @@ class TestsFlextInfraGateAdmissionBudget:
             "    )\n",
             encoding="utf-8",
         )
-        _run_test_route(cached_runner_project, c.Infra.VERB_TEST_FULL)
+        _run_test_route(cached_runner_project, verb)
         ticket = m.Infra.GateTicket.model_validate_json(observed.read_bytes())
-        tm.that(ticket.gate, eq=c.Infra.VERB_TEST_FULL)
-        tm.that(ticket.budget_seconds, none=True)
-        tm.that(ticket.deadline_at, none=True)
+        tm.that(ticket.gate, eq=verb)
+        tm.that(ticket.budget_seconds, eq=budget)
+        tm.that(ticket.grace_seconds, eq=grace)
+        tm.that(ticket.deadline_at is None, eq=budget is None)
 
     @classmethod
     def test_sweep_deletes_orphan_lock_files_not_held(
