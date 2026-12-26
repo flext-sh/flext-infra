@@ -27,6 +27,102 @@ class TestsFlextInfraSourceOwnership:
     """Exercise the native source reader through its public planning facade."""
 
     @staticmethod
+    def test_selected_lazy_package_leaves_other_utility_domains_unpublished(
+        tmp_path: Path,
+    ) -> None:
+        """An explicitly selected initializer leaves an unrelated subfacade alone."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        u.Tests.standalone_workspace(root, root.name)
+        u.Tests.copy_tracked_mise_seeds(root)
+        selected = package / "services" / "_runtime"
+        family = package / "_utilities"
+        domain = family / "state.py"
+        facade_name = "FlextTestProjectUtilitiesState"
+        reader_name = f"{facade_name}Reader"
+        original = (
+            '"""State facade."""\n\n'
+            "from __future__ import annotations\n"
+            f"from {package.name}._utilities._state import {reader_name}\n"
+            f"class {facade_name}({reader_name}):\n"
+            '    """Read registered state."""\n'
+            f'__all__: list[str] = ["{facade_name}"]\n'
+        )
+        for path, text in {
+            selected.parent / c.Infra.INIT_PY: "",
+            selected / c.Infra.INIT_PY: "",
+            selected / "worker.py": "class Worker: pass\n__all__ = ['Worker']\n",
+            package / c.Infra.UTILITIES_PY: (
+                f"from {package.name}._utilities.state import {facade_name}\n"
+                f"class FlextTestProjectUtilities({facade_name}):\n    pass\n"
+                "u = FlextTestProjectUtilities\n"
+                "__all__ = ['FlextTestProjectUtilities', 'u']\n"
+            ),
+            family / c.Infra.INIT_PY: "",
+            family / "_state" / c.Infra.INIT_PY: (
+                f"from .reader import {reader_name}\n__all__ = [{reader_name!r}]\n"
+            ),
+            family / "_state" / "reader.py": (
+                '"""State reader."""\n\n'
+                f"class {reader_name}:\n"
+                '    """Read a stored state."""\n'
+                "    @staticmethod\n"
+                "    def read() -> int:\n"
+                '        """Return the state value."""\n'
+                "        return 1\n"
+                f"__all__ = [{reader_name!r}]\n"
+            ),
+            domain: original,
+        }.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding=c.DEFAULT_ENCODING)
+
+        request = m.Infra.CodegenGenerateRequest(
+            root=root,
+            what=c.Infra.CodegenConformSurface.LAZY_INIT,
+            scope=c.Infra.CodegenConformScope.SELF,
+            module=f"{package.name}.services._runtime",
+        )
+        complete = tm.ok(
+            u.Tests.conform_plan_result(
+                root,
+                request.model_copy(
+                    update={
+                        "what": c.Infra.CodegenConformSurface.ALL,
+                        "module": None,
+                    }
+                ),
+            )
+        )
+        generated = next(file for file in complete.files if file.path == domain)
+        rendered = tm.not_none(generated.desired_content).decode(c.DEFAULT_ENCODING)
+        tm.that(rendered.startswith(c.Infra.AUTOGEN_MARKER), eq=True)
+        tm.that(
+            rendered,
+            has=[f"from {package.name}._utilities._state import", "return part.read()"],
+        )
+        manifest = next(
+            file for file in complete.files if file.path == root / c.PYPROJECT_FILENAME
+        )
+        ruff_rows = u.Tests.toml_table_at(
+            tm.not_none(manifest.desired_content).decode(c.DEFAULT_ENCODING),
+            "tool",
+            c.Infra.RUFF,
+            c.Infra.LINT_SECTION,
+            c.Infra.PER_FILE_IGNORES,
+        )
+        tm.that(
+            ruff_rows[domain.relative_to(root).as_posix()],
+            has="import-outside-top-level",
+        )
+        plan = tm.ok(u.Tests.conform_plan_result(root, request))
+        tm.that(
+            tuple(file.path for file in plan.files),
+            has=selected / c.Infra.INIT_PY,
+            lacks=[domain, family / c.Infra.INIT_PY],
+        )
+        tm.that(domain.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
+
+    @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize("width", ["short", "wrapped"])
     def test_future_local_exports_keep_the_elected_package_resource(
