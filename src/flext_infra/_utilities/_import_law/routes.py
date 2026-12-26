@@ -139,7 +139,7 @@ class FlextInfraUtilitiesImportLawRoutes(
 
         """
         edits: MutableSequence[tuple[int, int, Sequence[str]]] = []
-        bindings: dict[tuple[int, str], tuple[str, str]] = {}
+        bindings: dict[tuple[int, str], tuple[str, str, ast.ImportFrom]] = {}
         rope_project = cls._import_law_native_project(native)
         members = native[1]
         project = rope_project
@@ -543,7 +543,9 @@ class FlextInfraUtilitiesImportLawRoutes(
             Consumed member paths, or no identity-preserving class-value route.
 
         """
-        bindings, globals_ = cls._import_law_root_alias_lexical_bindings(state)
+        bindings, globals_ = cls._import_law_root_alias_lexical_bindings(
+            state, frozenset((bound,))
+        )
         paths: set[t.StrTuple] = set()
         for node in ast.walk(state.tree):
             if not (
@@ -582,13 +584,17 @@ class FlextInfraUtilitiesImportLawRoutes(
         cls,
         state: p.Infra.ImportLawPass,
         imported: tuple[ast.ImportFrom, ast.alias],
-        bindings: MutableMapping[tuple[int, str], tuple[str, str]],
+        bindings: MutableMapping[tuple[int, str], tuple[str, str, ast.ImportFrom]],
         resolve: Callable[[str, str], p.Infra.RopePyName | None],
     ) -> bool:
         """Reject competing native identities before eliminating a duplicate.
 
+        A repeated import goes only when the earlier one always runs before it:
+        an import inside one branch never replaces an import outside it, nor one
+        in the other branch.
+
         Returns:
-            Whether the alias already has the same native lexical provider.
+            Whether the same native provider is already bound wherever the alias is.
 
         Raises:
             ValueError: If one facade binding names different or unknown objects.
@@ -600,20 +606,52 @@ class FlextInfraUtilitiesImportLawRoutes(
             return False
         key = id(cls._import_law_enclosing_scope(node, state.parents)), bound
         current = node.module or "", alias.name
-        previous = bindings.get(key)
-        if previous is None:
-            bindings[key] = current
+        known = bindings.get(key)
+        if known is None:
+            bindings[key] = *current, node
             return False
-        binding = resolve(*current)
-        if binding is None or not FlextInfraUtilitiesRopeRuntime.same_name(
-            binding, resolve(*previous)
+        previous = known[0], known[1]
+        binding = None if current == previous else resolve(*current)
+        if current != previous and (
+            binding is None
+            or not FlextInfraUtilitiesRopeRuntime.same_name(binding, resolve(*previous))
         ):
             msg = (
                 f"{state.scope.file_path}: ambiguous facade binding {bound}: "
                 f"{previous} and {current}"
             )
             raise ValueError(msg)
-        return True
+        branch = cls._import_law_branch(node, state.parents)
+        bound_in = cls._import_law_branch(known[2], state.parents)
+        if branch[: len(bound_in)] == bound_in:
+            return True
+        if bound_in[: len(branch)] == branch:
+            bindings[key] = *current, node
+        return False
+
+    @staticmethod
+    def _import_law_branch(
+        node: ast.AST, parents: Mapping[int, ast.AST]
+    ) -> tuple[tuple[int, str], ...]:
+        """Locate the block of one statement inside its module, class or function.
+
+        Returns:
+            The enclosing compound statements, outermost first, each with the
+            field that holds the statement.
+
+        """
+        path: list[tuple[int, str]] = []
+        child, current = node, parents.get(id(node))
+        while current is not None and not isinstance(
+            current, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+        ):
+            path.extend(
+                (id(current), field)
+                for field, value in ast.iter_fields(current)
+                if isinstance(value, list) and any(item is child for item in value)
+            )
+            child, current = current, parents.get(id(current))
+        return tuple(reversed(path))
 
     @classmethod
     def _import_law_local_definitions(cls, tree: ast.Module) -> Mapping[str, ast.stmt]:
@@ -715,23 +753,30 @@ class FlextInfraUtilitiesImportLawRoutes(
 
         """
         scope = state.scope
-        bindings = cls._import_law_root_alias_lexical_bindings(state)
-        loaded = {
-            node.id
-            for node in ast.walk(state.tree)
-            if isinstance(node, ast.Name)
-            and isinstance(node.ctx, ast.Load)
-            and cls._import_law_root_alias_read_is_unbound(node, state, bindings)
-        }
-        aliases = c.Infra.ALIAS_NAMES | c.Infra.IMPORT_LAW_ROOT_SINGLETONS
-        missing = frozenset(
+        aliases = frozenset(
             name
-            for name in loaded
-            if name in aliases
-            and name in state.root_exports
+            for name in c.Infra.ALIAS_NAMES | c.Infra.IMPORT_LAW_ROOT_SINGLETONS
+            if name in state.root_exports
             and name not in scope.own_exports
             and name != scope.family_letter
             and name not in scope.facade_dependencies
+        )
+        reads = tuple(
+            node
+            for node in ast.walk(state.tree)
+            if isinstance(node, ast.Name)
+            and isinstance(node.ctx, ast.Load)
+            and node.id in aliases
+        )
+        if not reads:
+            return frozenset()
+        bindings = cls._import_law_root_alias_lexical_bindings(
+            state, frozenset(node.id for node in reads)
+        )
+        missing = frozenset(
+            node.id
+            for node in reads
+            if cls._import_law_root_alias_read_is_unbound(node, state, bindings)
         )
         for name in missing:
             provider = state.root_exports[name]
@@ -755,23 +800,30 @@ class FlextInfraUtilitiesImportLawRoutes(
     def _import_law_root_alias_lexical_bindings(
         cls,
         state: p.Infra.ImportLawPass,
+        names: frozenset[str],
     ) -> tuple[Mapping[int, set[str]], Mapping[int, set[str]]]:
-        """Record native lexical bindings and explicit globals for each scope.
+        """Record where each scope binds or declares global one of ``names``.
+
+        Finding the scope of a node climbs its parents, so only a node that
+        binds a requested name pays for it.
 
         Returns:
-            The same per-scope bound and global name sets used by read resolution.
+            The per-scope bound and global name sets used by read resolution.
 
         """
         bound: dict[int, set[str]] = {}
         globals_: dict[int, set[str]] = {}
         for node in ast.walk(state.tree):
+            if isinstance(node, ast.Nonlocal):
+                continue
+            found = names.intersection(
+                FlextInfraUtilitiesSemanticCutoverBindings.bound_identifiers(node)
+            )
+            if not found:
+                continue
             owner = cls._import_law_enclosing_scope(node, state.parents) or state.tree
-            if isinstance(node, ast.Global):
-                globals_.setdefault(id(owner), set()).update(node.names)
-            elif not isinstance(node, ast.Nonlocal):
-                bound.setdefault(id(owner), set()).update(
-                    FlextInfraUtilitiesSemanticCutoverBindings.bound_identifiers(node)
-                )
+            scopes = globals_ if isinstance(node, ast.Global) else bound
+            scopes.setdefault(id(owner), set()).update(found)
         return bound, globals_
 
     @classmethod

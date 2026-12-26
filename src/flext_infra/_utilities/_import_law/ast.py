@@ -111,7 +111,7 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
         return True
 
     @staticmethod
-    def _import_law_is_type_checking_test(test: ast.expr) -> bool:
+    def import_law_is_type_checking_test(test: ast.expr) -> bool:
         """Return whether one ``if`` test is the ``TYPE_CHECKING`` guard.
 
         Returns:
@@ -145,7 +145,7 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
         while current is not None:
             if (
                 isinstance(current, ast.If)
-                and cls._import_law_is_type_checking_test(current.test)
+                and cls.import_law_is_type_checking_test(current.test)
                 and any(statement is child for statement in current.body)
             ):
                 return True

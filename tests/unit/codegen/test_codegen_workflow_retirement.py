@@ -8,17 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import (
-    FlextInfraCli,
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
-    c,
-    config,
-    infra,
-    tm,
-    u,
-)
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests import FlextInfraCli, FlextInfraTestRunner, c, config, infra, tm, u
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 
 class TestsFlextInfraCodegenWorkflowRetirement:
@@ -46,7 +37,7 @@ class TestsFlextInfraCodegenWorkflowRetirement:
             root,
             publishes_release=declared_release,
         )
-        target = tm.ok(FlextInfraWorkspaceDetector.conform_target(root, spec))
+        target = tm.ok(u.Infra.conform_target(root, spec))
         tm.that(target.publishes_release, eq=declared_release)
         catalog = config.Infra.codegen
         managed = {item.path.as_posix() for item in catalog.managed_file_specs}
@@ -157,7 +148,7 @@ class TestsFlextInfraCodegenWorkflowRetirement:
             ),
             eq=0,
         )
-        target = tm.ok(FlextInfraWorkspaceDetector.conform_target(root))
+        target = tm.ok(u.Infra.conform_target(root))
         tm.that(target.publishes_release, eq=declared_release)
         releases = tuple(
             entry

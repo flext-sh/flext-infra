@@ -12,7 +12,6 @@ from pathlib import Path
 from flext_infra import c, m, p, t, u
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.deps import FlextInfraExtraPathsManager
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraEnsureRuffConfigPhase:
@@ -45,7 +44,7 @@ class FlextInfraEnsureRuffConfigPhase:
         """
         if not (project_dir / c.PYPROJECT_FILENAME).is_file():
             return ()
-        paths = FlextInfraWorkspaceDetector.analysis_exclusion_paths(project_dir)
+        paths = u.Infra.analysis_exclusion_paths(project_dir)
         if paths.failure:
             raise ValueError(paths.error or "workspace analysis scope is unavailable")
         return sorted(path.as_posix() for path in paths.value)
@@ -72,12 +71,28 @@ class FlextInfraEnsureRuffConfigPhase:
         """
         if not (project_dir / c.PYPROJECT_FILENAME).is_file():
             return frozenset()
-        paths = FlextInfraWorkspaceDetector.analysis_exclusion_paths(project_dir)
+        paths = u.Infra.analysis_exclusion_paths(project_dir)
         if paths.failure:
             raise ValueError(
                 paths.error or "workspace analysis exclusions are unavailable",
             )
         return frozenset(p.parts[0] for p in paths.value if Path(p).parts)
+
+    def per_file_ignores(
+        self,
+        project_root: Path,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> t.JsonDict:
+        """Compose the declared rows with one exact row per generated subfacade.
+
+        Returns:
+            The complete table for the published or the candidate sources.
+
+        """
+        return u.Infra.ruff_per_file_ignores(
+            project_root, self._tool_config, source_project=source_project
+        )
 
     def _phase(
         self,
@@ -183,6 +198,7 @@ class FlextInfraEnsureRuffConfigPhase:
                 ),
             })
         )
+        lint_options[c.Infra.PER_FILE_IGNORES] = self.per_file_ignores(path.parent)
         isort_options = u.Cli.toml_mapping_ensure_table(lint_options, c.Infra.ISORT)
         isort_options[c.Infra.KNOWN_FIRST_PARTY_HYPHEN] = list[t.JsonValue](
             sorted(facts.first_party)

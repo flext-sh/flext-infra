@@ -15,7 +15,6 @@ from pathlib import Path
 from flext_infra import c, m, p, r, t, u
 from flext_infra.workspace import (
     FlextInfraBindingService,
-    FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironmentProvenance,
 )
 
@@ -64,7 +63,7 @@ class FlextInfraRuntimeDependencyCollector:
 
         """
         result = r[p.Infra.RuntimeDependencyInputs]
-        context = FlextInfraWorkspaceDetector.resolution_context(project_root).unwrap()
+        context = u.Infra.resolution_context(project_root).unwrap()
         observed = FlextInfraBindingService.consumer_package_environment(
             consumer_root=project_root,
             python=self._python,
@@ -265,7 +264,7 @@ class FlextInfraRuntimeDependencyCollector:
             for item in scan.report.root
             if item.error.code in {"DEP001", "DEP003", "DEP004"}
         }
-        workspace = FlextInfraWorkspaceDetector.load_workspace_spec(
+        workspace = u.Infra.load_workspace_spec(
             context.runtime_root,
         ).unwrap()
         repositories: Mapping[str, p.Infra.RepositoryRef] = {

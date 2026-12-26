@@ -6,11 +6,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import itertools
 from collections.abc import Callable, Container, Mapping, Sequence
 from pathlib import Path
 
-from flext_infra import c, m, p, t
+from flext_infra import c, m, p
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -19,6 +18,7 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeStructure,
 )
 from flext_infra._utilities._semantic_cutover import (
+    FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension,
     FlextInfraUtilitiesSemanticCutoverNestingModuleAliases,
     FlextInfraUtilitiesTypesSemanticNesting,
 )
@@ -826,38 +826,32 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 self.resource, self.original.source_code, edits
             ).new_contents
 
-        def _import_edits(self) -> Sequence[m.Infra.SourceRewrite]:
+        def _import_edits(self) -> Sequence[p.Infra.SourceRewrite]:
             """Remove retired aliases through rope's import layouts at any depth.
 
             A statement keeps its surviving aliases. A statement that loses
-            every alias leaves its suite; when that empties an indented suite,
-            the first such statement becomes ``pass`` so the suite stays valid.
+            every alias leaves through the one statement remover, which puts
+            ``pass`` in a suite it would empty.
 
             Returns:
                 Rewrites over the original import regions.
 
             """
-            emptied = {
-                layout.region[0]
+            whole = {
+                layout.region
                 for layout, retired in self.retired_layouts
                 if len(retired) == len(layout.aliases)
             }
-            suites, guards = self._emptied_suites(emptied)
-            edits: list[m.Infra.SourceRewrite] = list(
-                itertools.starmap(self._statement_removal, guards)
+            edits: list[p.Infra.SourceRewrite] = list(
+                FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension.dropped_statements(
+                    self.original, whole, drop_module_guards=True
+                )
+                if whole
+                else ()
             )
             for layout, retired in self.retired_layouts:
-                start, end = layout.region
-                if any(first <= start < last for first, last in guards):
-                    continue
-                if start not in emptied:
+                if layout.region not in whole:
                     edits.extend(self._alias_removals(layout, retired))
-                elif start in suites:
-                    edits.append(
-                        m.Infra.SourceRewrite(start=start, end=end, text="pass")
-                    )
-                else:
-                    edits.append(self._statement_removal(start, end))
             return edits
 
         def _alias_removals(
@@ -955,118 +949,6 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 return None
             return m.Infra.SourceRewrite(
                 start=head, end=min(close + 1, len(source)), text=""
-            )
-
-        def _code_start(self, statement: p.Infra.LogicalStatement) -> int:
-            """Return where a rope logical statement's code begins.
-
-            Returns:
-                The offset after the statement's indentation.
-
-            """
-            lines = self.original.lines
-            return lines.get_line_start(statement.line) + statement.indent
-
-        def _emptied_suites(
-            self, emptied: set[int]
-        ) -> tuple[set[int], set[tuple[int, int]]]:
-            """Decide each indented suite that loses every statement.
-
-            A module-level ``if`` guard without another branch leaves whole;
-            any other emptied suite keeps one ``pass``.
-
-            Returns:
-                The import starts that become ``pass`` and the guard regions
-                that leave entirely.
-
-            """
-            ordered = sorted(self.statements, key=lambda item: item.start_offset)
-            elected: set[int] = set()
-            guards: set[tuple[int, int]] = set()
-            for position, statement in enumerate(ordered):
-                if self._code_start(statement) not in emptied or not statement.indent:
-                    continue
-                low, high = self._suite_bounds(ordered, position)
-                suite = ordered[low : high + 1]
-                starts = {
-                    self._code_start(item)
-                    for item in suite
-                    if item.indent == statement.indent
-                }
-                if not starts <= emptied or starts & elected:
-                    continue
-                header = ordered[low - 1] if low else None
-                following = ordered[high + 1] if high + 1 < len(ordered) else None
-                if header is not None and self._sole_branch_guard(header, following):
-                    guards.add((self._code_start(header), suite[-1].end_offset))
-                elected.add(min(starts))
-            return elected, guards
-
-        @staticmethod
-        def _suite_bounds(
-            ordered: Sequence[p.Infra.LogicalStatement], position: int
-        ) -> tuple[int, int]:
-            """Return the first and last statement of one statement's suite.
-
-            Returns:
-                The inclusive bounds of the statements at or below its depth.
-
-            """
-            indent = ordered[position].indent
-            low = position
-            while low > 0 and ordered[low - 1].indent >= indent:
-                low -= 1
-            high = position
-            while high + 1 < len(ordered) and ordered[high + 1].indent >= indent:
-                high += 1
-            return low, high
-
-        @staticmethod
-        def _sole_branch_guard(
-            header: p.Infra.LogicalStatement,
-            following: p.Infra.LogicalStatement | None,
-        ) -> bool:
-            """Return whether a module ``if`` guard has no other branch.
-
-            Rope classifies ``elif`` and ``else`` as other statements at the
-            guard's own depth, so any such follower keeps the guard.
-
-            Returns:
-                Whether the guard can leave with its emptied suite.
-
-            """
-            if header.indent or header.category != c.Infra.StatementCategory.IF_GUARD:
-                return False
-            return (
-                following is None
-                or following.indent > 0
-                or following.category != c.Infra.StatementCategory.OTHER
-            )
-
-        def _statement_removal(self, start: int, end: int) -> m.Infra.SourceRewrite:
-            """Remove one statement, with its own line when it is alone on it.
-
-            A statement that is the one-line body of a compound header, as in
-            ``if c: import x``, becomes ``pass`` so the header keeps a body. The
-            semicolon before a statement that follows on the line leaves too.
-
-            Returns:
-                The removal rewrite.
-
-            """
-            lines = self.original.lines
-            first = lines.get_line_start(lines.get_line_number(start))
-            last = lines.get_line_end(lines.get_line_number(max(start, end - 1)))
-            source = self.original.source_code
-            if source[first:start].rstrip().endswith(":"):
-                return m.Infra.SourceRewrite(start=start, end=end, text="pass")
-            rest = source[end:last].lstrip()
-            if rest.startswith(";"):
-                end = last - len(rest.removeprefix(";").lstrip())
-            if source[first:start].strip() or source[end:last].strip():
-                return m.Infra.SourceRewrite(start=start, end=end, text="")
-            return m.Infra.SourceRewrite(
-                start=first, end=min(last + 1, len(source)), text=""
             )
 
     @staticmethod
@@ -1168,7 +1050,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 resource=native[1],
             ),
         )
-        insertions: list[t.Infra.RopeFromImport | t.Infra.RopeNormalImport] = []
+        insertions: list[p.Infra.RopeFromImport | p.Infra.RopeNormalImport] = []
         for statement in elected.imports:
             info = statement.import_info
             previous = [

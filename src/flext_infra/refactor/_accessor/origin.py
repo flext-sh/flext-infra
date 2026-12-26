@@ -9,13 +9,9 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_infra import c, config, m, p, r, u
 from flext_infra.refactor._accessor import FlextInfraRefactorAccessorWarnings
-
-if TYPE_CHECKING:
-    from flext_infra import t
 
 
 class FlextInfraRefactorAccessorOrigin:
@@ -23,7 +19,7 @@ class FlextInfraRefactorAccessorOrigin:
 
     def __init__(
         self,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
     ) -> None:
         """Initialize with the shared Rope project of the migration run.
 
@@ -33,7 +29,7 @@ class FlextInfraRefactorAccessorOrigin:
         """
         self._rope_project = rope_project
         self._root = Path(rope_project.root.real_path)
-        self._pymodules: MutableMapping[str, t.Infra.RopePyModule] = {}
+        self._pymodules: MutableMapping[str, p.Infra.RopePyModule] = {}
         self._bindings: dict[str, dict[str, list[p.Infra.RopePyName]]] = {}
         self._owners: dict[int, p.Infra.RopePyObject] = {}
         self._names: dict[int, str] = {}
@@ -317,7 +313,7 @@ class FlextInfraRefactorAccessorOrigin:
 
     def collect_manual_warnings(
         self,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         py_file: Path,
         source: str,
         *,

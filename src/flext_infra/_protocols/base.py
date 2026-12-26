@@ -1,4 +1,3 @@
-# AUTO-GENERATED FILE - Source bootstrap legacy protocol holder.
 """Base protocols for flext-infra project.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
@@ -12,7 +11,9 @@ from pathlib import Path
 from types import FunctionType
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from flext_cli import FlextCliProtocols, t
+from flext_cli import FlextCliProtocols
+
+from flext_infra import t
 
 if TYPE_CHECKING:
     from flext_cli import p
@@ -270,6 +271,15 @@ class FlextInfraProtocolsBase:
     @runtime_checkable
     class ModExecutionContext(Protocol):
         """Capabilities supplied by the public API's MRO composition."""
+
+        @staticmethod
+        def model_envelope_diagnostics(
+            root: Path,
+            sources: Mapping[Path, str],
+            *,
+            runtime_root: Path | None = None,
+            storage_root: Path | None = None,
+        ) -> Sequence[FlextInfraProtocolsCheck.Issue]: ...
 
         def rope_workspace(
             self,

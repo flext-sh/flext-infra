@@ -13,20 +13,8 @@ from pathlib import Path
 
 from packaging.requirements import Requirement
 
-from tests import (
-    FlextInfraConfig,
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
-    c,
-    m,
-    p,
-    t,
-    tm,
-    u,
-)
-from tests.unit.pyproject_conform_topology_support import (
-    TestsFlextInfraPyprojectConformTopologySupport,
-)
+from tests import FlextInfraConfig, FlextInfraTestRunner, c, m, p, t, tm, u
+from tests.unit import TestsFlextInfraPyprojectConformTopologySupport
 
 
 class TestsFlextInfraPyprojectConformTopologySources(
@@ -188,7 +176,7 @@ class TestsFlextInfraPyprojectConformTopologySources(
         )
         inputs = tm.ok(u.Infra.load_codegen_inputs(root))
         workspace = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs),
+            u.Infra.load_workspace_spec(root, inputs=inputs),
         )
         tm.that(workspace.candidate_dependencies, eq=(candidate,))
         tm.that(workspace.integration, eq=line)

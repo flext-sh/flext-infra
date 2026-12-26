@@ -12,9 +12,7 @@ from os import pathsep
 from typing import TYPE_CHECKING
 
 from tests import FlextInfraTestRunner, c, m, tm, u
-from tests.unit.refactor.import_normalization_support import (
-    TestsFlextInfraRefactorImportNormalizationSupport,
-)
+from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 

@@ -65,7 +65,11 @@ chooses a winner and reports the conflict as a warning.
 Ruff rule selection and native conventions come from the typed tooling owner.
 Authorized `ruff.lint.per-file-ignores` are declared in `Infra.tooling.settings`;
 the renderer retains that complete native policy and removes stale project-table
-overrides. Project-local managed artifacts cannot introduce a second exemption
+overrides. The rules in `subfacade-rules` are lifted by exact path, only in a
+generated subfacade whose functions import nothing but its own subfolder.
+`u.Infra.ruff_per_file_ignores` combines the protected tooling document with
+published or planned sources for Ruff renderers and auditors.
+Project-local managed artifacts cannot introduce a second exemption
 catalog or informative-only rule map. The required
 `rule-owners` mapping declares rules enforced by another canonical checking gate.
 The existing gate registry rejects self-owned, unknown, missing, non-repairing, or
@@ -146,6 +150,16 @@ dependencies, without selecting facade generation or requiring environment activ
 The approved native cutover retires copied Python setup helpers and their dependency
 edges; it must not retain a generated admission resource as a cold-start prerequisite.
 Undeclared extra destinations and missing required outputs remain publication failures.
+
+Adopting an existing package plans only its absent family files. The other package
+seeds arrive together, when the package has no `__init__.py`. A family facade
+therefore requires each part that it composes and that the family stems do not supply.
+The stems supply the base, config and settings parts. The `models.py` and
+`protocols.py` seeds also compose a ping part, so each one requires its own `ping.py`.
+A run plans a seed only when its file does not exist, and never replaces an authored
+file. Another seed may therefore require it. A generated or merged artifact may not,
+because every run plans that artifact. An artifact that needs no package may not
+require one that does.
 
 New-project generation consumes the destination's own project, integration, kind
 and dependency-provenance declarations. Its Git checkout is prepared separately;

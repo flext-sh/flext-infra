@@ -11,17 +11,8 @@ import sys
 from contextlib import ExitStack
 from pathlib import Path
 
-from tests import (
-    FlextInfraCodegenLazyInit,
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
-    c,
-    m,
-    p,
-    tm,
-    u,
-)
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests import FlextInfraCodegenLazyInit, FlextInfraTestRunner, c, m, p, tm, u
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -347,7 +338,7 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
     ) -> None:
         """Read-only planning elects exactly the selected physical repositories."""
         root, member, packages = seed_conform_scope_repositories
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         request = u.Tests.conform_request(
             root,
             scope=scope,
@@ -387,7 +378,7 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
     ) -> None:
         """Publication and its public observation retain exact repository scope."""
         root, member, packages = seed_conform_scope_repositories
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         request = u.Tests.conform_request(
             root,
             scope=scope,

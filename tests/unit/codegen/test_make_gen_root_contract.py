@@ -8,16 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import (
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
-    c,
-    config,
-    infra,
-    m,
-    tm,
-    u,
-)
+from tests import FlextInfraTestRunner, c, config, infra, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -56,7 +47,10 @@ class TestsFlextInfraMakeGenRootContract:
                 has='--repository-root "$(PROJECT_ROOT)" --scope "self"',
             )
         selected = rendered.split("_builtin_tests_all:", 1)[1].split("\n\n", 1)[0]
-        tm.that(selected, has="$(foreach entry,$(TESTS), --tests '$(entry)')")
+        tm.that(
+            selected,
+            has='for entry in $$TESTS; do set -- "$$@" --tests "$$entry"; done',
+        )
         full = rendered.split("_builtin_tests_full_all:", 1)[1].split("\n\n", 1)[0]
         tm.that(full, lacks="--tests")
 
@@ -250,7 +244,7 @@ class TestsFlextInfraMakeGenRootContract:
             encoding=c.Infra.ENCODING_DEFAULT,
         )
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         elected = u.Infra.generation_root_members(root, workspace)
 
         tm.that(workspace.subprojects, empty=True)
@@ -268,7 +262,7 @@ class TestsFlextInfraMakeGenRootContract:
         )
         (member / c.Infra.MISE_LOCK_FILENAME).unlink()
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         elected = u.Infra.generation_root_members(root, workspace)
 
         tm.that(workspace.subprojects, empty=True)
@@ -287,6 +281,7 @@ class TestsFlextInfraMakeGenRootContract:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
     def test_generation_admits_a_governed_attached_member(tmp_path: Path) -> None:
         """The public service generates inside a declared governed member."""
         root = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "attached-ws")

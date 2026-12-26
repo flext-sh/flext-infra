@@ -449,7 +449,12 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,
     ) -> Iterator[tuple[str, p.Infra.RopeScope, int]]:
-        """Yield native type primaries in quoted annotations, with original scope."""
+        """Read native type primaries in quoted annotations, with original scope.
+
+        Yields:
+            Each primary, the scope that resolves it and its source offset.
+
+        """
         for begin, _end, literal, scope in cls.quoted_type_regions(
             source, project, module
         ):

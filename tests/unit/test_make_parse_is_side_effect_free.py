@@ -19,7 +19,6 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-import flext_infra
 from tests import FlextInfraTestRunner, c, tm
 
 
@@ -56,7 +55,7 @@ class TestsFlextInfraMakeParseIsSideEffectFree:
         """
         root = self._repository_root()
         names = (c.Infra.MAKEFILE_FILENAME, c.Infra.CUSTOM_MAKE_FILENAME)
-        templates = Path(flext_infra.__file__).resolve().parent / "templates"
+        templates = root / "src" / "flext_infra" / "templates"
         return (
             *(path for name in names if (path := root / name).is_file()),
             *sorted(templates.rglob("*.mk.j2")),

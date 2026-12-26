@@ -16,7 +16,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, r, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraBindingService:
@@ -32,7 +31,7 @@ class FlextInfraBindingService:
             The resulting ``p.Result[Path]``.
 
         """
-        context = FlextInfraWorkspaceDetector.resolution_context(consumer_root)
+        context = u.Infra.resolution_context(consumer_root)
         if context.failure:
             return r[Path].from_failure(context)
         environment = (

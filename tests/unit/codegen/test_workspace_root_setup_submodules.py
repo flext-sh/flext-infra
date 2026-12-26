@@ -203,7 +203,19 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         rendered = self._render_repository_root_makefile(tmp_path)
 
         tm.that(rendered, has="_setup_native_prepare: _builtin_setup_submodules")
-        tm.that(rendered, has="_upg_lifecycle: _builtin_setup_submodules")
+        # The first upgrade stage aligns after its admission and hook, and before
+        # it reads any member.
+        toolchain = rendered.split("\n_upg_toolchain:", 1)[1].split("\n\n", 1)[0]
+        order = tuple(
+            toolchain.index(step)
+            for step in (
+                "$(MISE_NETWORK_ADMISSION)",
+                "$(SELF_MAKE) pre-upg",
+                "$(SELF_MAKE) _builtin_setup_submodules",
+                "$(MISE_ACQUISITION)",
+            )
+        )
+        tm.that(order, eq=tuple(sorted(order)))
         tm.that(rendered, has='$(UV) sync --frozen --project "$(RUNTIME_ROOT)"')
         tm.that(rendered, lacks="submodule update --init --recursive")
         jobs = config.Infra.codegen.make.submodule_jobs

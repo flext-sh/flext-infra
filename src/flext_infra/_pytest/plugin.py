@@ -1,9 +1,9 @@
 """Pytest entry-point plugin enforcing the runner's collection manifest.
 
-The hooks delegate to their owning utilities for registration, manifest
-and Markdown accounting, worker coordination, and config dependencies.
-The plugin belongs to that family and loads its members without
-composing the utilities facade.
+The hooks delegate to their owners in this package for registration, manifest
+and Markdown accounting, worker coordination, and config dependencies. Only the
+test runner opens this package: no facade composes it, so production code never
+loads pytest (ADR-028 R6).
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT

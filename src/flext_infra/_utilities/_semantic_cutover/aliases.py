@@ -1002,7 +1002,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         context: _AliasFileContext,
         tree: ast.Module,
     ) -> p.Infra.CompatibilityAliasRewritePlan | None:
-        """Bind one typed alias rewrite intent before executing its CST visitor.
+        """Bind one typed alias rewrite intent before any source changes.
 
         Returns:
             The elected rewrite, or no intent when the module has no aliases.

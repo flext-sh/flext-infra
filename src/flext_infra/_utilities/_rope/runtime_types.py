@@ -9,7 +9,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TypeGuard, TypeIs
 
-from flext_infra import c, p, t
+from rope.base.sourcebindings import SourceBindingIndex
+
+from flext_infra import c, p
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
 
@@ -43,31 +45,39 @@ class FlextInfraUtilitiesRopeRuntimeScopes(FlextInfraUtilitiesRopeRuntimeBase):
     @classmethod
     def source_binding_index(
         cls, value: p.AttributeProbe
-    ) -> TypeGuard[t.Infra.RopeNativeBindingIndex]:
+    ) -> TypeGuard[SourceBindingIndex]:
         """Check the installed Rope class before using its native index queries.
 
         Returns:
             Whether the value is Rope's source binding index.
 
         """
-        return isinstance(
-            value, cls.runtime_type("rope.base.sourcebindings", "SourceBindingIndex")
-        )
+        return isinstance(value, SourceBindingIndex)
 
 
 class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
     """Expose typed predicates for Rope runtime objects."""
 
     @classmethod
-    def file_resource(cls, value: p.AttributeProbe) -> TypeGuard[t.Infra.RopeFile]:
+    def file_resource(cls, value: p.AttributeProbe) -> TypeGuard[p.Infra.RopeFile]:
+        """Recognize the SDK's file resource.
+
+        Returns:
+            Whether the value is a file rather than a folder or another object.
+
+        """
         return isinstance(value, cls.runtime_type("rope.base.resources", "File"))
+
+    @classmethod
+    def folder_resource(cls, value: p.AttributeProbe) -> TypeGuard[p.Infra.RopeRoot]:
+        return isinstance(value, cls.runtime_type("rope.base.resources", "Folder"))
 
     @classmethod
     def require_file_resource(
         cls,
         value: p.AttributeProbe,
         label: str | Path,
-    ) -> t.Infra.RopeFile:
+    ) -> p.Infra.RopeFile:
         """Narrow one Rope resource to the file shape or refuse the input.
 
         Single owner for the ``get_resource`` result consumers read content
@@ -75,7 +85,7 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
         narrows through here instead of restating the predicate and refusal.
 
         Returns:
-            The resulting ``t.Infra.RopeFile``.
+            The resulting ``p.Infra.RopeFile``.
 
         Raises:
             TypeError: If the resource is not a Rope file (folder or absent).
@@ -87,7 +97,7 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
         return value
 
     @classmethod
-    def pymodule(cls, value: p.AttributeProbe) -> TypeIs[t.Infra.RopeParsedModule]:
+    def pymodule(cls, value: p.AttributeProbe) -> TypeIs[p.Infra.RopeParsedModule]:
         """Accept every rope module-like object: modules and packages.
 
         ``find_module`` resolves an installed third-party package to its
@@ -99,7 +109,7 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
         contract.
 
         Returns:
-            The resulting ``TypeIs[t.Infra.RopeParsedModule]``.
+            The resulting ``TypeIs[p.Infra.RopeParsedModule]``.
 
         """
         return isinstance(
@@ -191,7 +201,13 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
     def from_import_info(
         cls,
         value: p.AttributeProbe,
-    ) -> TypeGuard[t.Infra.RopeFromImport]:
+    ) -> TypeGuard[p.Infra.RopeFromImport]:
+        """Recognize the SDK's ``from x import y`` statement.
+
+        Returns:
+            Whether the value describes an import of names from a module.
+
+        """
         return isinstance(
             value,
             cls.runtime_type("rope.refactor.importutils.importinfo", "FromImport"),
@@ -201,7 +217,13 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
     def normal_import_info(
         cls,
         value: p.AttributeProbe,
-    ) -> TypeGuard[t.Infra.RopeNormalImport]:
+    ) -> TypeGuard[p.Infra.RopeNormalImport]:
+        """Recognize the SDK's ``import x`` statement.
+
+        Returns:
+            Whether the value describes an import of whole modules.
+
+        """
         return isinstance(
             value,
             cls.runtime_type("rope.refactor.importutils.importinfo", "NormalImport"),
@@ -211,7 +233,13 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
     def assigned_name(
         cls,
         value: p.AttributeProbe,
-    ) -> TypeGuard[t.Infra.RopeAssignedName]:
+    ) -> TypeGuard[p.Infra.RopeAssignedName]:
+        """Recognize the SDK's name bound by an assignment.
+
+        Returns:
+            Whether an assignment binds the name.
+
+        """
         return isinstance(
             value,
             cls.runtime_type("rope.base.pynamesdef", "AssignedName"),
@@ -257,7 +285,7 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
     def instance_object(
         cls,
         value: p.AttributeProbe,
-    ) -> TypeGuard[t.Infra.RopePyObject]:
+    ) -> TypeGuard[p.Infra.RopePyObject]:
         """Return whether ``value`` is a Rope inferred instance of a class.
 
         Rope infers a typed value (``facade: Facade = Facade()``) as an exact

@@ -37,7 +37,7 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeSourceBasesRuntime,
 )
 from flext_infra._utilities._semantic_cutover import (
-    FlextInfraUtilitiesSemanticCutoverFacadeBaseCst,
+    FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension,
 )
 
 if TYPE_CHECKING:
@@ -45,7 +45,7 @@ if TYPE_CHECKING:
 
 
 class FlextInfraUtilitiesSemanticCutoverFacadeBases(
-    FlextInfraUtilitiesSemanticCutoverFacadeBaseCst,
+    FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension,
 ):
     """Rewire a facade that extends its parent's letter to the declared class."""
 
@@ -975,6 +975,25 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                 local = alias or name.partition(".")[0]
                 if name != "*" and layout not in names.get(local, ()):
                     names[local] = (*names.get(local, ()), layout)
+        identities = FlextInfraUtilitiesSemanticCutoverFacadeBases._bound_identities
+        return tuple(
+            (
+                scope,
+                {local: identities(local, layouts) for local, layouts in names.items()},
+            )
+            for scope, names in scopes.values()
+        )
+
+    @staticmethod
+    def _bound_identities(
+        local: str, layouts: Sequence[p.Infra.RopeSourceImportLayout]
+    ) -> tuple[str, ...]:
+        """Return each identity the layouts bind to one local name.
+
+        Returns:
+            The imported identities in order; a relative import is ``""``.
+
+        """
 
         def identity(
             layout: p.Infra.RopeSourceImportLayout, name: str, alias: str | None
@@ -986,21 +1005,12 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             return name if alias else name.partition(".")[0]
 
         return tuple(
-            (
-                scope,
-                {
-                    local: tuple(
-                        dict.fromkeys(
-                            identity(layout, name, alias)
-                            for layout in layouts
-                            for name, alias, _region in layout.aliases
-                            if local == (alias or name.partition(".")[0])
-                        )
-                    )
-                    for local, layouts in names.items()
-                },
+            dict.fromkeys(
+                identity(layout, name, alias)
+                for layout in layouts
+                for name, alias, _region in layout.aliases
+                if local == (alias or name.partition(".")[0])
             )
-            for scope, names in scopes.values()
         )
 
     @staticmethod

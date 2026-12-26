@@ -65,6 +65,14 @@ class FlextInfraConstantsCodegenLazy:
         "resolve_lazy_members",
     })
     "Lazy-machinery names the runtime removed; no initializer may publish them."
+    MODULE_LOADERS: ClassVar[frozenset[str]] = frozenset({
+        "__import__",
+        "builtins.__import__",
+        "importlib.__import__",
+        "importlib.import_module",
+        "pkgutil.resolve_name",
+    })
+    "Standard functions that import a module by name; only the lazy runtime calls them."
     LAZY_EXPORT_MAPPING_ARGUMENT_INDEX: ClassVar[int] = 2
     "Positional index of the export mapping in an ``install_lazy_exports`` call."
     INIT_PYI: ClassVar[str] = "__init__.pyi"

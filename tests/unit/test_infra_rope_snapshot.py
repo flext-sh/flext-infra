@@ -9,8 +9,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import pytest
-
 from tests import FlextInfraTestRunner, config, e, infra, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
@@ -341,7 +339,9 @@ class TestsFlextInfraRopeCandidateViews:
                     source_project=project,
                 ),
             ):
-                pytest.fail("competing owned declarations were admitted")
+                FlextInfraTestRunner.nodes.fail(
+                    "competing owned declarations were admitted"
+                )
             tm.that(project.source_bytes(owned), eq=owned_physical)
             tm.that(project.source_bytes(foreign), eq=foreign_proposed)
             tm.that(project.source_state(owned) is owned_before, eq=True)
@@ -602,7 +602,9 @@ class TestsFlextInfraRopeCandidateViews:
                     root, declared_files=(conflicting,), source_project=project
                 ),
             ):
-                pytest.fail("a conflicting physical witness was admitted")
+                FlextInfraTestRunner.nodes.fail(
+                    "a conflicting physical witness was admitted"
+                )
             tm.that(project.source_bytes(source), eq=physical)
             tm.that(project.source_state(source) is before, eq=True)
         tm.that(source.read_bytes(), eq=foreign)

@@ -10,7 +10,6 @@ from pathlib import Path
 
 from tests import (
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironmentProvenance,
     c,
     config,
@@ -71,9 +70,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceDeclarations:
             msg=locations.stdout + locations.stderr,
         )
         metadata_paths = t.Infra.STR_SEQ_ADAPTER.validate_json(locations.stdout)
-        repository = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(root)
-        ).repository
+        repository = tm.ok(u.Infra.load_workspace_spec(root)).repository
         installed = u.installed_distributions(
             name=repository.distribution,
             path=metadata_paths,

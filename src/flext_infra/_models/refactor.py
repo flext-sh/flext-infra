@@ -85,7 +85,7 @@ class FlextInfraModelsRefactor(
         """Declared search scope and hierarchy policy for one semantic rename."""
 
         resources: Annotated[
-            Sequence[t.Port[t.Infra.RopeResource]],
+            Sequence[t.Port[p.Infra.RopeResource]],
             m.Field(description="Resources included in the semantic rename scope"),
         ]
         in_hierarchy: Annotated[
@@ -105,7 +105,7 @@ class FlextInfraModelsRefactor(
         """Declared search scope and filter policy for one semantic move."""
 
         resources: Annotated[
-            Sequence[t.Port[t.Infra.RopeResource]],
+            Sequence[t.Port[p.Infra.RopeResource]],
             m.Field(description="Resources included in the semantic move scope"),
         ] = m.Field(default_factory=tuple)
         destination_offset: Annotated[
@@ -686,6 +686,10 @@ class FlextInfraModelsRefactor(
                 ),
             ),
         ] = False
+        generated: Annotated[
+            bool,
+            m.Field(description="Whether the module opens with the generated header"),
+        ] = False
 
         @m.computed_field
         @property
@@ -731,7 +735,7 @@ class FlextInfraModelsRefactor(
             m.Field(description="Captured sources used by this normalization pass"),
         ] = None
         source_project: Annotated[
-            t.Port[t.Infra.RopeProject] | None,
+            t.Port[p.Infra.RopeProject] | None,
             m.Field(description="Native source view owning this pass"),
         ] = None
         deferred_class_lines: Annotated[

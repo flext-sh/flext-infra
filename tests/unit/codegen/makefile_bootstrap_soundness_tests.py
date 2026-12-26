@@ -13,17 +13,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from shlex import quote
 
-from tests import (
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
-    c,
-    config,
-    m,
-    p,
-    tm,
-    u,
-)
-from tests.unit.codegen import test_mise_pin_bootstrap
+from tests import FlextInfraTestRunner, c, config, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -91,7 +81,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         """Public help parses both branches without truncating provisioning."""
         root, _ = u.Tests.render_make_environment(tmp_path, profile)
         inputs = tm.ok(u.Infra.load_codegen_inputs(root))
-        spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        spec = tm.ok(u.Infra.load_workspace_spec(root))
         rendered = u.Tests.conform_makefile_text(root, spec)
         tm.ok(u.Cli.atomic_write_text_file(root / c.Infra.MAKEFILE_FILENAME, rendered))
         (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
@@ -320,11 +310,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             encoding=c.DEFAULT_ENCODING,
         )
         isolation = tmp_path / "native-tools"
-        native_env = (
-            test_mise_pin_bootstrap.TestsFlextInfraMisePinBootstrap.environment(
-                isolation
-            )
-        )
+        native_env = u.Tests.isolated_mise_environment(isolation)
         for project in (root, member):
             tm.ok(
                 u.Cli.run(
@@ -434,9 +420,8 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                     "-c",
                     (
                         "from pathlib import Path; import sys; "
-                        "from flext_infra.workspace import "
-                        "FlextInfraWorkspaceDetector; "
-                        "context=FlextInfraWorkspaceDetector.resolution_context("
+                        "from flext_infra import u; "
+                        "context=u.Infra.resolution_context("
                         "Path(sys.argv[1])).unwrap(); print(context.model_dump_json())"
                     ),
                     str(invoked),
@@ -542,9 +527,8 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                     "-c",
                     (
                         "from pathlib import Path; import sys; "
-                        "from flext_infra.workspace import "
-                        "FlextInfraWorkspaceDetector; "
-                        "context=FlextInfraWorkspaceDetector.resolution_context("
+                        "from flext_infra import u; "
+                        "context=u.Infra.resolution_context("
                         "Path(sys.argv[1])).unwrap(); print(context.model_dump_json())"
                     ),
                     str(project),
@@ -756,7 +740,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             process.stdout,
             has=f"independent-environment={environment.resolve()}\n",
         )
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(project))
+        context = tm.ok(u.Infra.resolution_context(project))
         tm.that(context.runtime_root, eq=project.resolve())
         tm.that(context.environment_path, eq=environment.resolve())
         for path in (
@@ -836,7 +820,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.ok(process.outcome.raw_return_code != 0)
         tm.that(process.stderr, has=native_error.stderr.strip())
         tm.that(process.stdout, lacks="nested-help-executed")
-        context = FlextInfraWorkspaceDetector.resolution_context(project)
+        context = u.Infra.resolution_context(project)
         tm.ok(context.failure)
         tm.ok(marker.is_symlink())
         tm.fail(marker.exists())

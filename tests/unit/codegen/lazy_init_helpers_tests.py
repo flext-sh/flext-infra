@@ -9,7 +9,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
 from tests import FlextInfraTestRunner, c, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
@@ -688,7 +687,9 @@ class TestsFlextInfraLazyInitHelpers:
         )
 
         tm.ok(has_all)
-        published_aliases = c.Infra.ALIAS_NAMES.intersection(flext_infra.__all__)
+        published_aliases = c.Infra.ALIAS_NAMES.intersection(
+            sys.modules["flext_infra"].__all__
+        )
         inherited_aliases = published_aliases - {"c", "m"}
         tm.that(published_aliases, has="r")
         tm.that(published_aliases, lacks="tc")

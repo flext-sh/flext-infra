@@ -448,6 +448,7 @@ class FlextInfraUtilitiesSemanticComposition(
         rewritten: dict[tuple[int, int], p.Infra.SourceRewrite] = {}
         tree = module.get_ast()
         parents = cls.ast_parent_map(tree)
+        locate = cls.source_spans(source)
         for node in ast.walk(tree):
             if not isinstance(node, ast.Attribute):
                 continue
@@ -486,7 +487,7 @@ class FlextInfraUtilitiesSemanticComposition(
                     )
                     raise ValueError(message)
                 replacement = f"{ast.unparse(node.value)}.{parent.attr}"
-                span = cls.node_span_offsets(source, parent)
+                span = locate(parent)
                 if span is None:
                     message = "composition consumer has no complete source span"
                     raise ValueError(message)

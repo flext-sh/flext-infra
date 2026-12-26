@@ -24,9 +24,7 @@ from pydantic.warnings import UnsupportedFieldAttributeWarning
 from typing_extensions import TypeForm
 
 from flext_infra import c, config, m, p, r, s, settings, t, u
-from flext_infra.workspace._environment import (
-    FlextInfraWorkspaceEnvironmentProvenanceModuleSource,
-)
+from flext_infra.workspace import FlextInfraWorkspaceEnvironment
 
 
 class FlextInfraValidateFreshImport(s[bool]):
@@ -338,7 +336,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                     module=module, objects=sorted(objects)
                 ),
                 nothing if host else runner,
-                c.Infra.FRESH_IMPORT_PENDING_ENTRY_LIBRARIES,
+                nothing,
             )
             for (module, host), objects in sorted(opened.items())
         )
@@ -703,11 +701,16 @@ class FlextInfraValidateFreshImport(s[bool]):
             The runtime imports and the unchanged validation definitions.
 
         """
+        origin = next(
+            owner
+            for owner in FlextInfraWorkspaceEnvironment.__mro__
+            if "module_source" in vars(owner)
+        )
         return (
             "from pydantic.warnings import UnsupportedFieldAttributeWarning\n"
             "from typing_extensions import TypeForm\n"
             "from flext_core import c, p, r, t, u\n"
-            + getsource(FlextInfraWorkspaceEnvironmentProvenanceModuleSource)
+            + getsource(origin)
             + "\nclass FlextInfraValidateFreshImport:\n"
             + "\n".join(
                 indent(dedent(getsource(method)), "    ")

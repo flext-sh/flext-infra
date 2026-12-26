@@ -90,17 +90,11 @@ class FlextInfraUtilitiesWorkspaceInventory:
                 return result.fail(
                     f"host governing checkout is not a directory: {external_root}"
                 )
-            own_flext = (
-                entry.project_profile is c.Infra.ProjectKind.INTERNAL_FLEXT
-                and entry.upstream_project_id is None
-            )
             consumers.append(
                 m.Infra.ExternalConsumerSpec(
                     name=entry.project_id,
                     root=external_root,
                     integration_branch=entry.effective_ref,
-                    fix_namespace=own_flext,
-                    fix_accessors=own_flext,
                 )
             )
         return result.ok(tuple(consumers))

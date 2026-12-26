@@ -25,6 +25,7 @@ from tests import (
 )
 
 
+@FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
 class TestsFlextInfraRenameCampaignMod:
     """Use separate processes and real config files, never patched owner state."""
 
@@ -53,6 +54,35 @@ class TestsFlextInfraRenameCampaignMod:
         owners = tm.ok(u.Infra.load_refactor_csv_campaigns(infra_project_root)).owners
         compat = next(owner for owner in owners if owner.id == "semantic:compat-alias")
         tm.that(compat.phase, eq="compat-alias")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("selector", "field", "value", "admitted"),
+        [
+            ("callback:census-inline", "callback", "census-inline", True),
+            ("semantic:class-nesting", "phase", "class-nesting", True),
+            ("callback:no-code", "callback", "no-code", False),
+            ("semantic:no-code", "phase", "no-code", False),
+            ("semantic:class-nesting", "phase", "facade-base", False),
+            ("semantic:cutover", "callback", "census-inline", False),
+            ("callback:census-inline", "phase", "class-nesting", False),
+        ],
+    )
+    def test_owner_names_one_operation_that_the_code_runs(
+        tmp_path: Path, selector: str, field: str, value: str, *, admitted: bool
+    ) -> None:
+        """A selector without an implementation is refused when the config loads."""
+        workspace, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        target = workspace / c.CONFIG_DIR_NAME / c.Infra.INFRA_CONFIG_FILENAME
+        tm.ok(u.Cli.ensure_dir(target.parent))
+        target.write_text(
+            "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
+            f"      - id: {selector}\n        kind: {selector.partition(':')[0]}\n"
+            f"        {field}: {value}\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        loaded = u.Infra.load_refactor_csv_campaigns(workspace)
+        tm.that(loaded.success, truth=admitted)
 
     @FlextInfraTestRunner.nodes.mark.parametrize("dry_run", [False, True])
     @FlextInfraTestRunner.nodes.mark.slow
@@ -453,12 +483,12 @@ class TestsFlextInfraRenameCampaignMod:
         guide.write_text(original, encoding=c.DEFAULT_ENCODING)
         match changed:
             case "callback-catalogue":
-                selector = "callback:facade-components"
+                selector = "callback:duplicate-apply"
                 target = config_dir / c.Infra.INFRA_CONFIG_FILENAME
                 target.write_text(
                     "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
-                    "      - id: callback:facade-components\n"
-                    "        kind: callback\n        callback: facade-components\n",
+                    "      - id: callback:duplicate-apply\n"
+                    "        kind: callback\n        callback: duplicate-apply\n",
                     encoding=c.DEFAULT_ENCODING,
                 )
             case "csv-driver":

@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from flext_infra import c, p, r, u
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 
 
 class FlextInfraCodemodLoopPhaseCliRuntimeMigration:
@@ -62,7 +62,7 @@ class FlextInfraCodemodLoopPhaseCliRuntimeMigration:
         edits = self.plan_edits(root, rope_workspace, sources)
         if edits.failure:
             return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(edits)
-        return FlextInfraTransformersSemanticPublication.edit_file_plans(
+        return FlextInfraTransformersSemantic.edit_file_plans(
             root, edits.value, owner=self.name
         )
 

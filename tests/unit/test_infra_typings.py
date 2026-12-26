@@ -15,6 +15,53 @@ class TestsFlextInfraTypingsInfra:
     """Validate public adapters exposed by ``t``."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_typing_adapters_do_not_open_cli_utilities(
+        tmp_path: Path, suite_runtime_root: Path
+    ) -> None:
+        """The installed typing facade validates in a fresh interpreter."""
+        tm.that(
+            u.Tests.run_lazy_init_probe(
+                "import sys\n"
+                "from flext_infra import t\n"
+                "assert t.Infra.INFRA_MAPPING_ADAPTER.validate_python({'ok': True})\n"
+                "print('flext_cli.utilities' in sys.modules)\n",
+                cwd=tmp_path,
+                runtime_root=suite_runtime_root,
+            ),
+            eq=["False"],
+        )
+
+    @staticmethod
+    def test_infra_json_adapters_keep_native_schema_and_identity() -> None:
+        """Each published adapter keeps the native schema and its one instance."""
+        mapping = t.Infra.INFRA_MAPPING_ADAPTER
+        sequence = t.Infra.INFRA_SEQ_ADAPTER
+        tm.ok(mapping is t.Infra.INFRA_MAPPING_ADAPTER)
+        tm.ok(sequence is t.Infra.INFRA_SEQ_ADAPTER)
+        tm.that(mapping.json_schema(), eq=u.json_mapping_adapter().json_schema())
+        tm.that(sequence.json_schema(), eq=u.json_list_adapter().json_schema())
+        tm.that(sequence.validate_python([{"ok": True}, 1]), eq=[{"ok": True}, 1])
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError):
+            mapping.validate_python(["not a mapping"])
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError):
+            sequence.validate_python({"not": "a sequence"})
+
+    @staticmethod
+    def test_infra_name_adapters_keep_canonical_validators() -> None:
+        """Distribution and requirement adapters retain PEP 503 identities."""
+        tm.that(
+            t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python("Flext_Core"),
+            eq="flext-core",
+        )
+        tm.that(
+            t.Infra.REQUIREMENT_NAME_ADAPTER.validate_python("Flext_Core[test]>=1"),
+            eq="flext-core",
+        )
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError):
+            t.Infra.REQUIREMENT_NAME_ADAPTER.validate_python("Flext_Core[")
+
+    @staticmethod
     def test_json_mapping_adapter_validates_nested_cli_payload() -> None:
         """Test json mapping adapter validates nested cli payload."""
         payload = u.json_mapping_adapter().validate_python({

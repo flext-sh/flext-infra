@@ -17,8 +17,6 @@ import re
 from collections.abc import MutableMapping
 from pathlib import Path
 
-import pytest
-
 from tests import FlextInfraTestRunner, c, config, t, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
@@ -62,7 +60,9 @@ class TestsFlextInfraGenRespectsInvocationScope:
             if target:
                 name = target.group(1)
                 if name is None:
-                    pytest.fail("matched builtin target has no name")
+                    FlextInfraTestRunner.nodes.fail(
+                        "matched builtin target has no name"
+                    )
                 current = name
                 bodies[name] = []
                 continue
@@ -131,7 +131,8 @@ class TestsFlextInfraGenRespectsInvocationScope:
             " ".join(complete),
             has=(
                 'if [ "$$root" != "$(PROJECT_ROOT)" ] || '
-                f'[ "$(strip $({ci.variable}))" = "{ci.value}" ]; then scope=self; fi;'
+                f'[ "$(strip $({ci.variable}))" = "{ci.value}" ] || '
+                '[ -n "$${FLEXT_INFRA_CHECK_CONVERGE:-}" ]; then scope=self; fi;'
             ),
         )
         recipe = "\n".join(body)

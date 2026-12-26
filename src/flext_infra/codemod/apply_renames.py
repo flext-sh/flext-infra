@@ -12,12 +12,12 @@ from difflib import unified_diff
 from os.path import commonpath
 from pathlib import Path
 
-from flext_infra import c, m, p, r, t, u
+from flext_infra import c, m, p, r, u
 from flext_infra.codemod._rename import (
     FlextInfraCodemodRenameSources,
     FlextInfraCodemodRenameSymbols,
 )
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 from flext_infra.validate import FlextInfraValidateFreshImport
 from flext_infra.workspace import FlextInfraRopeWorkspace
 
@@ -88,7 +88,7 @@ class FlextInfraApplyRenames:
         cls,
         params: p.Infra.ApplyRenamesInput,
         pairs: Sequence[tuple[str, str]],
-        project: t.Infra.RopeProject,
+        project: p.Infra.RopeProject,
     ) -> set[Path]:
         """Resolve each bound rename destination's declaring resource.
 
@@ -640,7 +640,7 @@ class FlextInfraApplyRenames:
             return r[bool].ok(value=True)
 
         projected = cls._facade_roots(roots, plans) if params.bindings else ()
-        publisher = FlextInfraTransformersSemanticPublication
+        publisher = FlextInfraTransformersSemantic
         concrete = publisher.plan_semantic_file_plans([
             plan for plan in plans if not cls._generated_facade(plan)
         ])

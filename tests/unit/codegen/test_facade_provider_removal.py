@@ -33,8 +33,10 @@ class TestsFlextInfraFacadeProviderRemoval:
         name ``FlextSampleUtilitiesGone`` from the previous run; regeneration
         must derive the facade from the providers that exist, not resolve the
         stale base of its own previous projection — including through a class
-        nested inside the stale holder, and in the header of the owner class
-        that holds the elected namespace.
+        nested inside the stale holder, in the header of the owner class that
+        holds the elected namespace, and in the published names. A function,
+        a constant and an alias namespace that the family still declares stay
+        published, although the stale barrel does not bind them.
         """
         project, directory, facade = stale_facade_checkout
         rendered = tm.ok(
@@ -45,6 +47,7 @@ class TestsFlextInfraFacadeProviderRemoval:
         ast.parse(rendered)
         tm.that(rendered, has="FlextSampleUtilitiesKept")
         tm.that(rendered, lacks="FlextSampleUtilitiesGone")
+        tm.that(rendered, has=["SAMPLE_LIMIT", "SampleAliases", "sample_helper"])
 
 
 @FlextInfraTestRunner.nodes.fixture
@@ -71,6 +74,17 @@ def stale_facade_checkout(
         "class FlextSampleUtilitiesKept:\n"
         "    KEPT = 'kept'\n\n"
         "__all__ = ['FlextSampleUtilitiesKept']\n",
+        encoding=c.DEFAULT_ENCODING,
+    )
+    (directory / "extra.py").write_text(
+        '"""Names that are no provider class."""\n\n'
+        "from flext_sample._utilities.kept import FlextSampleUtilitiesKept\n\n"
+        "SAMPLE_LIMIT = 3\n\n\n"
+        "def sample_helper() -> int:\n"
+        "    return SAMPLE_LIMIT\n\n\n"
+        "class SampleAliases:\n"
+        "    Kept = FlextSampleUtilitiesKept\n\n\n"
+        "__all__ = ['SAMPLE_LIMIT', 'SampleAliases', 'sample_helper']\n",
         encoding=c.DEFAULT_ENCODING,
     )
     (directory / c.Infra.INIT_PY).write_text(
@@ -106,6 +120,9 @@ def stale_facade_checkout(
         "from flext_sample._utilities import (\n"
         "    FlextSampleUtilitiesGone,\n"
         "    FlextSampleUtilitiesKept,\n"
+        "    SAMPLE_LIMIT,\n"
+        "    SampleAliases,\n"
+        "    sample_helper,\n"
         ")\n\n\n"
         "class FlextSampleUtilities(FlextSampleUtilitiesGone, "
         "FlextSampleUtilitiesKept):\n"
@@ -113,7 +130,15 @@ def stale_facade_checkout(
         "        class Inner(FlextSampleUtilitiesKept):\n"
         "            pass\n\n\n"
         "u = FlextSampleUtilities\n"
-        "__all__ = ['FlextSampleUtilities', 'u']\n",
+        "__all__ = [\n"
+        "    'FlextSampleUtilities',\n"
+        "    'FlextSampleUtilitiesGone',\n"
+        "    'FlextSampleUtilitiesKept',\n"
+        "    'SAMPLE_LIMIT',\n"
+        "    'SampleAliases',\n"
+        "    'sample_helper',\n"
+        "    'u',\n"
+        "]\n",
         encoding=c.DEFAULT_ENCODING,
     )
     with FlextInfraRopeWorkspace.open_workspace(root) as rope:
