@@ -445,7 +445,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         project: p.Infra.RopeProject,
         root: Path,
         paths: tuple[Path, Path],
-        view: NativeSourceView,
+        view: _NativeSourceView,
     ) -> tuple[p.Infra.CodegenFilePlan, ...]:
         """Retarget the project values that name the moved module.
 
