@@ -27,6 +27,8 @@ pytestmark = FlextInfraTestRunner.nodes.mark.slow
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from tests import t
+
 
 class TestsFlextInfraCheckReportProgress:
     """Observe real native receipts and interrupted aggregate reports."""
@@ -87,7 +89,9 @@ class TestsFlextInfraCheckReportProgress:
         )
 
     @staticmethod
-    @FlextInfraTestRunner.nodes.mark.parametrize("apply", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("apply", "check_only"), [(False, False), (True, True), (True, False)]
+    )
     def test_only_a_repair_completes_without_an_applicable_gate(
         tmp_path: Path, capsys: t.Tests.CaptureFixture[str], *, apply: bool
     ) -> None:
@@ -104,16 +108,85 @@ class TestsFlextInfraCheckReportProgress:
             scope=c.Infra.CodegenConformScope.SELF,
             gates=c.Infra.UPG_REPAIR_GATE_IDS,
             apply=apply,
+            check_only=check_only,
         )
         result = FlextInfraWorkspaceChecker(repository_root=project).execute_payload(
             command
         )
-        if apply:
+        if apply and not check_only:
             tm.ok(result)
+            printed = capsys.readouterr()
+            tm.that(printed.out + printed.err, has="Success: 1")
         else:
             tm.fail(result, has="accounting is incomplete")
         printed = "".join(capsys.readouterr())
         tm.that(printed, has=f"Total: 1  Success: {int(apply)}  Failed: 0")
+
+    @staticmethod
+    def test_a_repair_report_proves_no_gate(tmp_path: Path) -> None:
+        """A complete repair cannot supply the receipt of a verification."""
+        project = u.Tests.mk_project(
+            tmp_path,
+            "repaired",
+            pyproject='[project]\nname = "repaired"\nversion = "0.1.0"\n',
+            with_src=True,
+        )
+        (project / c.Infra.DEFAULT_SRC_DIR / "consumer.py").write_text(
+            '"""Consumer."""\n', encoding=c.DEFAULT_ENCODING
+        )
+        u.Tests.commit_git_changes(project, "fixture")
+        inputs = u.Infra.load_codegen_inputs(project)
+        command = (sys.executable, "-c", "pass")
+        started = tm.ok(
+            u.Infra.git_begin_gate_capture(
+                m.Infra.GateCaptureBeginRequest(
+                    repository_root=project,
+                    gate=c.Infra.VERB_CHECK,
+                    command=command,
+                    runtime_identity=sys.executable,
+                    intent=m.Infra.GateExecutionIntent(requested_gates=(c.Infra.LINT,)),
+                ),
+                inputs=tm.ok(inputs),
+            )
+        )
+        reports = project / c.Infra.REPORTS_DIR_NAME / "repair"
+        summary = tm.ok(
+            FlextInfraWorkspaceChecker(repository_root=project).run_projects_report(
+                projects=(m.Infra.CheckProjectTarget(name=project.name, path=project),),
+                gates=(c.Infra.LINT,),
+                ctx=u.Tests.gate_context(project, reports).model_copy(
+                    update={"apply_fixes": True}
+                ),
+            )
+        )
+        tm.ok(summary.complete)
+        (report,) = reports.rglob(c.Infra.CHECK_REPORT_SARIF_FILENAME)
+
+        captured = tm.ok(
+            u.Infra.git_finish_gate_capture(
+                m.Infra.GateCaptureFinishRequest.model_validate({
+                    "started": started,
+                    "process": tm.ok(
+                        u.Cli.run(command, m.Cli.RunRequest(check=False, cwd=project))
+                    ).outcome,
+                    "reports": tm.ok(
+                        u.Infra.git_capture_report_bindings(
+                            project,
+                            ((report, c.Infra.GateEvidenceReportKind.CHECK_SARIF),),
+                        )
+                    ),
+                    "report_root": reports,
+                    "runtime_identity": sys.executable,
+                }),
+                inputs=inputs,
+            )
+        )
+
+        tm.that(captured.receipt, none=True)
+        tm.that(
+            tuple(issue.message for issue in captured.issues),
+            eq=("check report records a repair, not a verification",),
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize("modified", [False, True])
