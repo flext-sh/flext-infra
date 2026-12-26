@@ -66,8 +66,10 @@ Ruff rule selection and native conventions come from the typed tooling owner.
 Authorized `ruff.lint.per-file-ignores` are declared in `Infra.tooling.settings`;
 the renderer retains that complete native policy and removes stale project-table
 overrides. The rules in `subfacade-rules` are lifted by exact path, only in a
-generated subfacade whose functions import nothing but its own subfolder; the
-renderer computes those rows from the published or planned sources. Project-local managed artifacts cannot introduce a second exemption
+generated subfacade whose functions import nothing but its own subfolder.
+`u.Infra.ruff_per_file_ignores` combines the protected tooling document with
+published or planned sources for Ruff renderers and auditors.
+Project-local managed artifacts cannot introduce a second exemption
 catalog or informative-only rule map. The required
 `rule-owners` mapping declares rules enforced by another canonical checking gate.
 The existing gate registry rejects self-owned, unknown, missing, non-repairing, or

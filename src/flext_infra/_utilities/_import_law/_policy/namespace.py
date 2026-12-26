@@ -14,9 +14,12 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Literal
 
-from flext_infra import c, config, p
+from flext_cli import u
+
+from flext_infra import c, config, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesNativeTooling,
     FlextInfraUtilitiesProjectDiscovery,
 )
 from flext_infra._utilities._rope import (
@@ -184,6 +187,38 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             and not any(part.startswith("_") for part in (*packages, stem))
             else None
         )
+
+    @classmethod
+    def ruff_per_file_ignores(
+        cls,
+        project_root: Path,
+        document: p.Infra.ToolConfigDocument,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> t.JsonDict:
+        """Compose the declared rows with one exact row per generated subfacade.
+
+        Returns:
+            The complete table for the published or the candidate sources.
+
+        """
+        rows = u.Cli.toml_mapping_ensure_path(
+            FlextInfraUtilitiesNativeTooling.native_tool_configuration(
+                document, c.Infra.RUFF
+            ),
+            (c.Infra.LINT_SECTION, c.Infra.PER_FILE_IGNORES),
+        )
+        rules = document.tools.ruff.lint.subfacade_rules
+        return {
+            **rows,
+            **{
+                module.as_posix(): list[t.JsonValue](rules)
+                for module in cls.subfacade_modules(
+                    project_root, source_project=source_project
+                )
+                if rules
+            },
+        }
 
     @classmethod
     def subfacade_modules(
