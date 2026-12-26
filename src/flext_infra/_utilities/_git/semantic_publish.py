@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -14,12 +13,27 @@ from flext_cli import u
 from git import GitCommandError, Repo
 
 from flext_infra import c, m, p, r
-from flext_infra._utilities import FlextInfraUtilitiesBase
-from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitMergeAdoption,
+    FlextInfraUtilitiesGitRepo,
+    FlextInfraUtilitiesGitWorktreeIO,
+)
 
 
 class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
     """Own semantic publish operations."""
+
+    @staticmethod
+    def git_adopt_merge_candidate(
+        request: p.Infra.GitMergeAdoptionRequest,
+    ) -> p.Result[p.Infra.GitOidReport]:
+        """Publish a qualified merge while preserving unrelated staged work.
+
+        Returns:
+            The adopted commit or the original failure.
+
+        """
+        return FlextInfraUtilitiesGitMergeAdoption.adopt(request)
 
     @classmethod
     def git_merge_no_edit(
@@ -253,44 +267,20 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
     def _delete_retained_branch(
         cls, repo: Repo, reference: str, expected_oid: str
     ) -> None:
-        """Recheck the recovery proof while native Git holds the target and witnesses.
-
-        Raises:
-            ValueError: If Git did not prepare retirement of.
-
-        """
+        """Recheck recovery while native Git holds the target and its witnesses."""
         repo.git.update_environment(GIT_NO_REPLACE_OBJECTS="1")
         cls._require_unchecked_branch(repo, reference)
         witnesses = cls._branch_witnesses(repo, reference)
         expected = repo.git.rev_parse("--verify", "--end-of-options", expected_oid)
         checks = "".join(f"verify {ref}\0{oid}\0" for ref, oid in witnesses.items())
-        commands = f"start\0{checks}delete {reference}\0{expected}\0prepare\0"
-        child_fd, writer_fd = os.pipe()
-        with (
-            os.fdopen(writer_fd, "wb") as stream,
-            FlextInfraUtilitiesBase.bounded_pool(1) as reader,
-        ):
-            with os.fdopen(child_fd, "rb") as source:
-                transaction = repo.git.update_ref(
-                    "--no-deref", "--stdin", "-z", istream=source, as_process=True
-                )
-            with transaction.proc as process:
-                # An installed reference-transaction hook can emit more than a pipe
-                # buffer before Git acknowledges prepare.
-                diagnostics = reader.submit(process.stderr.read)
-                with stream:
-                    stream.write(commands.encode(c.DEFAULT_ENCODING))
-                    stream.flush()
-                    replies = (process.stdout.readline(), process.stdout.readline())
-                    prepared = replies == (b"start: ok\n", b"prepare: ok\n")
-                    if prepared:
-                        cls._branch_witnesses(repo, reference, witnesses)
-                        cls._require_unchecked_branch(repo, reference)
-                        stream.write(b"commit\0")
-                transaction.wait(stderr=diagnostics.result())
-                if not prepared:
-                    message = f"Git did not prepare retirement of {reference}"
-                    raise ValueError(message)
+
+        def verify() -> None:
+            cls._branch_witnesses(repo, reference, witnesses)
+            cls._require_unchecked_branch(repo, reference)
+
+        FlextInfraUtilitiesGitWorktreeIO.commit_ref_transaction(
+            repo, f"{checks}delete {reference}\0{expected}\0", verify, no_deref=True
+        )
 
     @classmethod
     def git_delete_ref(

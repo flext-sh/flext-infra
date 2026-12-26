@@ -426,6 +426,23 @@ class FlextInfraModelsGit(
             m.Field(description="Relative paths to operate on"),
         ]
 
+    class GitMergeAdoptionRequest(GitPathsRequest):
+        """Adopt an already qualified merge, resolving only explicit index paths."""
+
+        candidate_oid: t.NonEmptyStr
+        expected_reference: t.NonEmptyStr
+        expected_head: t.NonEmptyStr
+        expected_merge_head: t.NonEmptyStr
+        expected_tree: t.NonEmptyStr
+        expected_index_sha256: t.NonEmptyStr
+
+    class GitMergeAdoptionReceipt(m.ContractModel):
+        """Bind the before and after index generations to one reference move."""
+
+        request: FlextInfraModelsGit.GitMergeAdoptionRequest
+        replacement_index_sha256: t.NonEmptyStr
+        index_mode: t.NonNegativeInt
+
     class GitCommitRequest(GitRepoRequest):
         """Repository plus commit message for staging a commit."""
 

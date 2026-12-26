@@ -783,6 +783,21 @@ class _FlextInfraUtilitiesGitSemanticPublish:
     """Calls to ``FlextInfraUtilitiesGitSemanticPublish``."""
 
     @staticmethod
+    def git_adopt_merge_candidate(
+        request: p.Infra.GitMergeAdoptionRequest,
+    ) -> p.Result[p.Infra.GitOidReport]:
+        """Publish a qualified merge while preserving unrelated staged work.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._git import FlextInfraUtilitiesGitSemanticPublish
+
+        part = FlextInfraUtilitiesGitSemanticPublish
+        return part.git_adopt_merge_candidate(request)
+
+    @staticmethod
     def git_checkout_theirs(
         request: p.Infra.GitPathsRequest,
     ) -> p.Result[p.Infra.GitBoolReport]:
