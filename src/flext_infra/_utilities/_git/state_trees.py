@@ -27,13 +27,18 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
         root: Path,
         commit: str,
         paths: Sequence[Path],
+        *,
+        no_replace: bool = False,
     ) -> tuple[p.Infra.GitWorktreeIndexEntry, ...]:
         if not paths:
             return ()
         repo = cls._repo(root)
         with (
             tempfile.TemporaryDirectory(dir=repo.common_dir) as staging,
-            repo.git.custom_environment(GIT_INDEX_FILE=str(Path(staging) / "index")),
+            repo.git.custom_environment(
+                GIT_INDEX_FILE=str(Path(staging) / "index"),
+                GIT_NO_REPLACE_OBJECTS="1" if no_replace else None,
+            ),
         ):
             repo.git.read_tree(commit)
             raw = repo.git.ls_files("--stage", "-z", "--", *cls._state_pathspecs(paths))
