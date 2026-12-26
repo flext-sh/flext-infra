@@ -22,7 +22,7 @@ from pathlib import Path
 
 from flext_cli import cli
 
-from flext_infra import c, e, m, p, r, t
+from flext_infra import c, e, m, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesProjectManagedArtifacts,
@@ -63,7 +63,6 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
 
         """
         working = dict(sources)
-        originals = dict(cls._editable_sources(sources))
         changes: MutableMapping[Path, list[str]] = {}
         retired: set[Path] = set()
         source_project = rope_workspace.rope_project
@@ -71,7 +70,6 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         def collect_edits(edits: Sequence[p.Infra.SemanticMigrationEdit]) -> None:
             """Accumulate phase edits against their original source witnesses."""
             for edit in edits:
-                originals.setdefault(edit.file_path, sources[edit.file_path])
                 working[edit.file_path] = edit.updated_source
                 changes.setdefault(edit.file_path, []).extend(edit.changes)
                 if edit.retire_file:
@@ -104,18 +102,10 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                     if result.failure:
                         return result
                     collect_edits(result.value)
-        return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(
-            tuple(
-                m.Infra.SemanticMigrationEdit(
-                    file_path=path,
-                    original_source=source,
-                    updated_source=working[path],
-                    retire_file=path in retired,
-                    changes=tuple(changes.get(path, ())),
-                )
-                for path, source in sorted(originals.items())
-                if working[path] != source or path in retired
-            )
+        return cls._semantic_edits(
+            ((path, sources[path]) for path in sorted(changes)),
+            lambda path, _: (working[path], tuple(changes[path])),
+            retired=retired,
         )
 
     @classmethod
@@ -377,15 +367,13 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 "${name}: ${literal}[${value}] = ${default}",
             )
         )
-        frozen_predicates = any(
-            refactors.semantic_regions(
-                module, pattern, arguments={"frozen": "name=__builtin__.frozenset"}
+        frozen_predicates = {
+            match.get_capture_region("values")
+            for pattern in ("${subject} in ${values}", "${subject} not in ${values}")
+            for match in refactors.semantic_finder(module, arguments={}).get_matches(
+                pattern, {}
             )
-            for pattern in (
-                "${subject} in ${frozen}(${value})",
-                "${subject} not in ${frozen}(${value})",
-            )
-        )
+        }
         if not (returns or enum_fields or frozen_predicates):
             return source, ()
         package = cls._constant_facade_package(
@@ -417,8 +405,10 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                     else {},
                 ),
                 (
-                    "singleton frozenset predicates",
-                    cls._frozenset_membership_matches(project, module, public)
+                    "frozen set predicates",
+                    cls._frozenset_membership_matches(
+                        project, module, public, frozen_predicates
+                    )
                     if frozen_predicates
                     else {},
                 ),
@@ -594,6 +584,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,
         public: Mapping[str, p.Infra.RopePyName],
+        predicates: set[tuple[int, int]],
     ) -> Mapping[tuple[int, int], Sequence[str]]:
         """Match native frozen predicates to every constant of the same value.
 
@@ -610,28 +601,12 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             ):
                 if cls._constant_derives_from(project, public[reference], "enum.Enum"):
                     continue
-                candidates = (
-                    (start, end)
-                    for pattern in (
-                        f"${{subject}} in {expression}",
-                        f"${{subject}} not in {expression}",
-                    )
-                    for start, end in refactors.semantic_regions(
+                for pattern in (expression, f"${{frozen}}({expression})"):
+                    for region in refactors.semantic_regions(
                         module, pattern, arguments=arguments
-                    )
-                )
-                for start, end in candidates:
-                    constructors = refactors.semantic_regions(
-                        module,
-                        expression,
-                        arguments=arguments,
-                        start=start,
-                        end=end,
-                    )
-                    if not constructors:
-                        continue
-                    region = max(constructors, key=operator.itemgetter(0))
-                    cls._record_matched_region(matched, region, reference)
+                    ):
+                        if region in predicates:
+                            cls._record_matched_region(matched, region, reference)
         return matched
 
     @classmethod

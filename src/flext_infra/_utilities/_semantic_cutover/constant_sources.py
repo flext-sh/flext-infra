@@ -219,66 +219,83 @@ class FlextInfraUtilitiesSemanticConstantSources:
             Literal source expressions and their unique public references.
 
         """
-        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
-        structure = FlextInfraUtilitiesRopeStructure
         found: list[tuple[str, str]] = []
-        arguments = {"literal": f"type={literal_type}"}
-        shape = "${literal}"
-        if frozen:
-            arguments["frozen"] = "name=__builtin__.frozenset"
-            shape = "${frozen}({${literal}})"
-        declarations = cls._constant_declaration_bindings(project, public)
         owners: MutableMapping[p.Infra.RopePyName, str | None] = {}
         located = cls._constant_definition_index(public)
+        declarations = cls._constant_declaration_bindings(project, public)
         for path, (module, bindings) in declarations.items():
-            source = module.source_code
-            literal_regions = {
-                (start, end)
-                for start, end, metadata in refactors.ignored_regions(source)
-                for prefix in (metadata.get("prefix"),)
-                if prefix is None or "f" not in prefix.casefold()
-            }
-            # One native pass per assignment form elects every literal of the module.
-            finder = refactors.semantic_finder(module, arguments=arguments)
             assigned = tuple(
-                (match.get_region(), match.get_capture_region("literal"))
-                for pattern in (
-                    f"${{target}} = {shape}",
-                    f"${{target}}: ${{annotation}} = {shape}",
-                )
-                for match in finder.get_matches(pattern, arguments)
+                cls._literal_assignments(module, literal_type, frozen=frozen)
             )
-            statements = structure.logical_statements(source)
+            statements = FlextInfraUtilitiesRopeStructure.logical_statements(
+                module.source_code
+            )
             for binding, line in bindings:
                 for statement in statements:
                     if not cls._binding_statement_matches(
                         module, statement, binding, line
                     ):
                         continue
-                    for (first, last), (start, end) in assigned:
+                    for (first, last), literal in assigned:
                         if (
                             first < statement.start_offset
                             or last > statement.end_offset
-                        ):
-                            continue
-                        literal = source[start:end]
-                        if (
-                            literal_type == "__builtin__.str"
-                            and (start, end) not in literal_regions
-                        ) or (
-                            literal_type == "__builtin__.int"
-                            and not literal.isdecimal()
                         ):
                             continue
                         canonical = cls._elected_constant_reference(
                             owners, located, public, binding, path
                         )
                         if canonical is not None:
-                            found.append((
-                                f"${{frozen}}({{{literal}}})" if frozen else literal,
-                                canonical,
-                            ))
+                            found.append((literal, canonical))
         return tuple(found)
+
+    @staticmethod
+    def _literal_assignments(
+        module: p.Infra.RopePyModule, literal_type: str, *, frozen: bool
+    ) -> Iterator[tuple[tuple[int, int], str]]:
+        """Find assignments whose complete value Rope proves is a literal.
+
+        Yields:
+            Assignment spans and the corresponding membership or scalar pattern.
+
+        """
+        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        source = module.source_code
+        strings = [
+            (start, end)
+            for start, end, metadata in refactors.ignored_regions(source)
+            if metadata.get("prefix") is not None
+            and not set((metadata.get("prefix") or "").lower()).intersection("fb")
+        ]
+        string_set = frozen and literal_type == c.Infra.ROPE_BUILTIN_STR_TYPE
+        arguments = {} if string_set else {"literal": f"type={literal_type}"}
+        shape = "${literal}"
+        if frozen:
+            arguments["frozen"] = "name=__builtin__.frozenset"
+            shape = "${frozen}(${literal})" if string_set else "${frozen}({${literal}})"
+        finder = refactors.semantic_finder(module, arguments=arguments)
+        for target in ("${target}", "${target}: ${annotation}"):
+            for match in finder.get_matches(f"{target} = {shape}", arguments):
+                start, end = match.get_capture_region("literal")
+                literal = source[start:end]
+                if string_set:
+                    members = [
+                        source[a:b] for a, b in strings if start <= a and b <= end
+                    ]
+                    literal = ", ".join(members)
+                    if not members or (start, end) not in refactors.semantic_regions(
+                        module, f"{{{literal}}}", arguments={}, start=start, end=end
+                    ):
+                        continue
+                elif literal_type == c.Infra.ROPE_BUILTIN_STR_TYPE:
+                    if (start, end) not in strings:
+                        continue
+                elif not literal.isdecimal():
+                    continue
+                yield (
+                    match.get_region(),
+                    f"{{{literal}}}" if frozen else literal,
+                )
 
     @classmethod
     def _constant_terminal(
