@@ -432,9 +432,21 @@ class FlextInfraModelsGit(
         candidate_oid: t.NonEmptyStr
         expected_reference: t.NonEmptyStr
         expected_head: t.NonEmptyStr
-        expected_merge_head: t.NonEmptyStr
+        expected_merge_head: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Exact MERGE_HEAD of the open source merge."),
+        ]
         expected_tree: t.NonEmptyStr
         expected_index_sha256: t.NonEmptyStr
+        candidate_merge_head: Annotated[
+            t.NonEmptyStr | None,
+            m.Field(
+                description=(
+                    "Qualified second parent, which must descend from the source "
+                    "MERGE_HEAD. Defaults to that same MERGE_HEAD."
+                )
+            ),
+        ] = None
 
     class GitMergeAdoptionReceipt(m.ContractModel):
         """Bind the before and after index generations to one reference move."""
