@@ -80,8 +80,12 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
                 path = Path(resource.real_path)
                 if not any(path.is_relative_to(scope) for scope in scopes):
                     continue
+                source = resource.read()
+                if RETIRED_ENGINE not in source:
+                    # An import spells the module, so this file cannot name it.
+                    continue
                 for module, names in u.Infra.source_import_targets(
-                    project, resource.read(), resource=resource
+                    project, source, resource=resource
                 ):
                     imported = (module,) if module is not None else tuple(names)
                     if any(
