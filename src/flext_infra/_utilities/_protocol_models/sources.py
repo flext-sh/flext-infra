@@ -319,11 +319,9 @@ class FlextInfraUtilitiesModelsProtocolSources(
             source_project,
             package_name=package_name,
         )
-        layout = projection.source_layout()
-        if layout is None:
+        if projection.source_model_inventory() is None:
             return ()
-        inventory = projection.source_model_inventory()
-        return () if inventory is None else projection.source_model_declarations()
+        return projection.source_model_declarations()
 
     class _ModelProtocolProjection(
         FlextInfraUtilitiesSemanticCutover,
@@ -399,7 +397,9 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 ],
             ] = {}
             # Invocation-local: a native class's elected identity resolves once.
-            self.source_class_identities: dict[str, tuple[str, str]] = {}
+            self.source_class_identities: dict[
+                p.Infra.RopeSourceClass, tuple[str, str]
+            ] = {}
             # Invocation-local: one facade ownership walk per package.
             self.source_model_facade_results: dict[
                 str,
@@ -411,7 +411,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 ],
             ] = {}
             self.source_model_facade_model_routes: dict[str, str] = {}
-            self.source_model_frozen: dict[str, bool] = {}
             self.source_model_root_annotations: dict[str, ast.expr] = {}
             self.source_model_package_exports: dict[tuple[str, str], str] = {}
             self.source_module_names: dict[int, str] = {}
@@ -612,10 +611,10 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 ValueError: The native declaration has no qualified scope path.
 
             """
-            identity = FlextInfraUtilitiesRopeRuntime.native_object_identity(value)
-            remembered = self.source_class_identities.get(identity)
+            remembered = self.source_class_identities.get(value)
             if remembered is not None:
                 return remembered
+            identity = FlextInfraUtilitiesRopeRuntime.native_object_identity(value)
             _module, separator, declaration = identity.partition("::")
             if not separator or not declaration:
                 message = "source class has no native declaration identity"
@@ -626,7 +625,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 ),
                 declaration,
             )
-            self.source_class_identities[identity] = elected
+            self.source_class_identities[value] = elected
             return elected
 
         def source_model_declarations(self) -> tuple[tuple[str, str, Path], ...]:
@@ -647,15 +646,14 @@ class FlextInfraUtilitiesModelsProtocolSources(
                     module_name=f"{self.source_package_name}.protocols",
                 )
             )
+            scope = facade.get_scope()
+            witnessed = frozenset(self.source_model_facade_model_routes.values())
             for destination, classes in self.source_model_protocol_classes.items():
                 for _node, path, tree in classes:
                     module_name = self.source_module_names[id(tree)]
                     model = ".".join((module_name, *path))
-                    source = self.qualified_name(
-                        self.project, ".".join(path), module_name=module_name
-                    )
                     target_binding = self.resolve_symbol(
-                        facade.get_scope(),
+                        scope,
                         self.source_model_protocol_routes[model].removeprefix("p."),
                     )
                     if target_binding is None:
@@ -677,13 +675,14 @@ class FlextInfraUtilitiesModelsProtocolSources(
                             raise ValueError(message)
                         protocol = ".".join(self._source_class_identity(target))
                         protocol_source = Path(resource.real_path)
-                    declarations.append((
-                        ".".join(
+                    if model not in witnessed:
+                        source = self.qualified_name(
+                            self.project, ".".join(path), module_name=module_name
+                        )
+                        model = ".".join(
                             self._source_class_identity(self._source_class(source))
-                        ),
-                        protocol,
-                        protocol_source,
-                    ))
+                        )
+                    declarations.append((model, protocol, protocol_source))
             return tuple(declarations)
 
         def source_model_inventory(
@@ -849,6 +848,9 @@ class FlextInfraUtilitiesModelsProtocolSources(
             if inventory is None:
                 return result_type.ok({})
             package_dir, package_name, grouped = inventory
+            self.source_protocol_retirements = self._source_retired_protocol_owners(
+                package_dir, package_name, grouped
+            )
             # Every module a model declaration still maps to stays owned, even
             # when no public Protocol owner is elected for it in this run.
             retired = self._source_retired_projections(
@@ -2491,9 +2493,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
             self._source_unpublished_protocol_owners()
             self._source_index_model_aliases(grouped)
             self._source_index_module_level_model_aliases(grouped)
-            self.source_protocol_retirements = self._source_retired_protocol_owners(
-                package_dir, package_name, grouped
-            )
 
         def _source_index_model_aliases(
             self,
@@ -3370,7 +3369,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
             identity = FlextInfraUtilitiesRopeRuntime.native_object_identity(owner)
             if identity in seen:
                 return
-            for name, binding, value in self._source_facade_attributes(owner):
+            for name, _binding, value in self._source_facade_attributes(owner):
                 if not self.py_class(value):
                     continue
                 declaring_module, declaration = self._source_class_identity(value)
@@ -3385,7 +3384,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
                             route,
                         ),
                         declaring_module,
-                        binding,
                     )
                     self._source_collect_facade_owners(
                         value,
@@ -3406,7 +3404,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
                         indexes,
                         (f"m.{public_path}", f"p.{public_path}", route),
                         declaring_module,
-                        binding,
                     )
                 else:
                     namespace_suffix = self._source_model_facade_namespace(value)
@@ -3431,7 +3428,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
             ],
             entry: tuple[str, str, str],
             declaring_module: str,
-            binding: p.Infra.RopePyName,
         ) -> None:
             """Record one public model route with its port and declaring route."""
             owners, protocols, model_routes = indexes
@@ -3442,9 +3438,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
             self.source_model_facade_import_roots |= {
                 declaring_module.partition(".")[0]
             }
-            self.source_model_frozen[route] = self._source_effective_model_frozen(
-                binding
-            )
 
         def _source_upstream_port(
             self,
@@ -3462,23 +3455,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
             if port_binding is None:
                 return False
             port = port_binding.get_object()
-            if not self.py_class(port) or protocol_base not in port.get_mro():
-                # An authored model in the protocol family is not an upstream
-                # port; the model projection replaces it during publication.
-                return False
-            if not any(
-                self._denotes(
-                    decorator,
-                    port.get_scope().parent,
-                    "typing",
-                    "runtime_checkable",
-                )
-                for decorator in port.get_ast().decorator_list
-            ):
-                # A Protocol port is valid; the projection adds the
-                # runtime_checkable decorator during publication.
-                return True
-            return True
+            return self.py_class(port) and protocol_base in port.get_mro()
 
         def _source_unique_protocol_routes(
             self,
@@ -3492,11 +3469,13 @@ class FlextInfraUtilitiesModelsProtocolSources(
 
             """
             routes: dict[str, str] = {}
+            scope = protocol_facade.get_scope()
             for route, targets in protocols.items():
+                if len(targets) == 1:
+                    routes[route] = next(iter(targets))
+                    continue
                 bindings = [
-                    self.resolve_symbol(
-                        protocol_facade.get_scope(), target.removeprefix("p.")
-                    )
+                    self.resolve_symbol(scope, target.removeprefix("p."))
                     for target in targets
                 ]
                 identities = {
@@ -3510,8 +3489,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
                     routes[route] = min(
                         targets, key=lambda target: (target.count("."), target)
                     )
-                elif len(targets) == 1:
-                    routes[route] = next(iter(targets))
             return routes
 
         def _source_model_facade_namespace(

@@ -258,6 +258,11 @@ class FlextInfraProtocolsGates:
             """Invocation-owned observer of reached native gate results."""
             ...
 
+        @property
+        def repairs(self) -> bool:
+            """Whether this run repairs; a check-only context never writes."""
+            ...
+
     @runtime_checkable
     class PyreflyDiagnostic(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""

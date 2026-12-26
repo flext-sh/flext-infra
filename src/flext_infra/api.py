@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, ClassVar, override
 from flext_infra import FlextInfraTestRunner, c, m, p, r, s, t, u
 from flext_infra._conform import FlextInfraConformWiring
 from flext_infra._preview import FlextInfraPreviewWiring
+from flext_infra.adapters import FlextInfraModelEnvelopeAdapter
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.codegen import FlextInfraCodegenConform, FlextInfraCodegenFixer
 from flext_infra.codemod import (
@@ -48,6 +49,7 @@ class FlextInfra(
     FlextInfraCodegenHandlers,
     FlextInfraModHandlers,
     s[t.JsonDict],
+    FlextInfraModelEnvelopeAdapter,
 ):
     """Thin public FLEXT facade over infra services."""
 
@@ -113,7 +115,7 @@ class FlextInfra(
         )
         session.semantic_rename_planner = FlextInfraCodemodRename
         session.model_envelope_checker = partial(
-            FlextInfraModHandlers.model_envelope_diagnostics, session.repository_root
+            self.model_envelope_diagnostics, session.repository_root
         )
         return session
 

@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     from flext_infra.codemod.batch_apply import FlextInfraCodemodBatchApply
     from flext_infra.codemod.class_part_names import FlextInfraCodemodClassPartNames
     from flext_infra.codemod.duplicate_apply import FlextInfraCodemodDuplicateApply
-    from flext_infra.codemod.extract import FlextInfraCodemodExtract
     from flext_infra.codemod.rename import FlextInfraCodemodRename
     from flext_infra.codemod.semantic_apply import FlextInfraCodemodSemanticApply
     from flext_infra.codemod.text_gates import FlextInfraModTextGateEngine
@@ -32,7 +31,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraCodemodBatchApply": ".batch_apply",
     "FlextInfraCodemodClassPartNames": ".class_part_names",
     "FlextInfraCodemodDuplicateApply": ".duplicate_apply",
-    "FlextInfraCodemodExtract": ".extract",
     "FlextInfraCodemodRename": ".rename",
     "FlextInfraCodemodSemanticApply": ".semantic_apply",
     "FlextInfraCodemodSemanticRoots": "._semantic_roots",
@@ -44,7 +42,6 @@ __all__ = (
     "FlextInfraCodemodBatchApply",
     "FlextInfraCodemodClassPartNames",
     "FlextInfraCodemodDuplicateApply",
-    "FlextInfraCodemodExtract",
     "FlextInfraCodemodRename",
     "FlextInfraCodemodSemanticApply",
     "FlextInfraCodemodSemanticRoots",
