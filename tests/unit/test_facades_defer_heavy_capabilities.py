@@ -58,16 +58,6 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
         )
         tm.that(self._run(script), eq="[]\n")
 
-    @FlextInfraTestRunner.nodes.mark.parametrize(
-        "entry", ["t", "u", "s", "infra", "FlextInfraCli"]
-    )
-    def test_public_entry_loads_no_pytest(self, entry: str) -> None:
-        """Letters, service base, API and CLI start without the test runner."""
-        script = (
-            "import sys\n"
-            f"from flext_infra import {entry}\n"
-            "print(sorted(name for name in sys.modules"
-            " if name.partition('.')[0] in {'pytest', '_pytest'}))\n"
     @staticmethod
     def test_no_source_or_test_imports_the_retired_engine() -> None:
         """Rope's import inventory of src and tests names no LibCST module."""
@@ -119,14 +109,16 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
     @FlextInfraTestRunner.nodes.mark.parametrize(
         "opened",
         [
+            "from flext_infra import t",
             "from flext_infra import u",
             "from flext_infra import s",
             "from flext_infra import infra",
+            "from flext_infra import FlextInfraCli",
             "import flext_infra.cli",
         ],
     )
     def test_a_production_entry_loads_no_test_runner(self, opened: str) -> None:
-        """Utilities, service base, API and command router leave pytest closed."""
+        """Letters, service base, API and command router leave pytest closed."""
         script = (
             "import sys\n"
             f"{opened}\n"
@@ -146,7 +138,6 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
 
     def test_installed_pytest_plugin_keeps_utilities_facade_unloaded(self) -> None:
         """Loading the native plugin registration leaves the facade untouched."""
-        name = c.Infra.PYTEST_COLLECTION_PLUGIN
         script = (
             "import sys\n"
             "from importlib.metadata import entry_points\n"
