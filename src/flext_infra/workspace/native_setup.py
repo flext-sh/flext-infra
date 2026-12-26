@@ -20,8 +20,6 @@ from flext_cli import config as cli_config
 from flext_infra import c, config, m, p, r, t, u
 from flext_infra.codegen import FlextInfraCodegenMiseToolchainProof
 
-_PRIVATE_EXECUTABLE_MODE = 0o500
-
 
 class FlextInfraNativeSetup:
     """Produce original setup observations using the installed native tools."""
@@ -306,9 +304,11 @@ class FlextInfraNativeSetup:
             u.Cli.atomic_write_binary_file_guarded(
                 before,
                 content,
-                permission_mode=_PRIVATE_EXECUTABLE_MODE,
+                permission_mode=c.Infra.PRIVATE_EXECUTABLE_MODE,
             ).unwrap()
-        elif before.content != content or before.mode != _PRIVATE_EXECUTABLE_MODE:
+        elif (
+            before.content != content or before.mode != c.Infra.PRIVATE_EXECUTABLE_MODE
+        ):
             msg = f"native compiler content-addressed artifact drift: {destination}"
             raise ValueError(msg)
         return destination

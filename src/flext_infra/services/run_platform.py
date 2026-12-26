@@ -12,9 +12,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_cli import u
-
-from flext_infra import c
+from flext_infra import c, u
 from flext_infra._utilities import FlextInfraUtilitiesExecutionBudget
 from flext_infra.services import FlextInfraRunService
 

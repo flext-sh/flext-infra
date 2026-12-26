@@ -27,6 +27,9 @@ class FlextInfraConstantsWorkspace:
 
     WORKSPACE_MANIFEST_VERSION: ClassVar[int] = 3
 
+    PRIVATE_EXECUTABLE_MODE: ClassVar[int] = 0o500
+    """File mode for published native setup compiler artifacts."""
+
     @unique
     class OpCode(StrEnum):
         """CPython dis opcode names consumed by native reference analysis."""

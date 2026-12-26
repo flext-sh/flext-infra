@@ -10,9 +10,7 @@ import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from flext_cli import u
-
-from flext_infra import c, config, p
+from flext_infra import c, config, p, u
 from flext_infra._utilities import FlextInfraUtilitiesExecutionBudget
 
 

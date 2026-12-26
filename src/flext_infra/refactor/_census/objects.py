@@ -12,6 +12,10 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, u
+from flext_infra._utilities import (
+    FlextInfraUtilitiesDiscovery,
+    FlextInfraUtilitiesImportLaw,
+)
 
 
 class FlextInfraRefactorCensusObjects:
@@ -174,8 +178,9 @@ class FlextInfraRefactorCensusObjects:
             item.kind in {"class", "function", "method"}
             and not item.name.startswith("_")
             and (
-                u.Infra.pytest_test_module(Path(item.file_path))
-                or item.module_name in u.Infra.pytest_plugin_modules()
+                FlextInfraUtilitiesDiscovery.pytest_test_module(Path(item.file_path))
+                or item.module_name
+                in FlextInfraUtilitiesImportLaw.pytest_plugin_modules()
             )
         )
 
