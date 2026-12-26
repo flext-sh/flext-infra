@@ -3800,7 +3800,11 @@ class FlextInfraUtilitiesModelsProtocolSources(
             )
             classes: list[tuple[ast.ClassDef, tuple[str, ...]]] = []
 
-            def collect(body: list[ast.stmt], parents: tuple[str, ...]) -> None:
+            def collect(
+                owner: p.Infra.RopeSemanticModule | p.Infra.RopeSourceClass,
+                body: list[ast.stmt],
+                parents: tuple[str, ...],
+            ) -> None:
                 for node in body:
                     if not isinstance(node, ast.ClassDef):
                         continue
@@ -3817,9 +3821,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
                         # Pydantic model sources; they belong to t/p/u.
                         continue
                     path = (*parents, node.name)
-                    owner = module
-                    for part in path[:-1]:
-                        owner = owner.get_attribute(part).get_object()
                     try:
                         source = self._source_class(owner.get_attribute(path[-1]))
                     except TypeError as exc:
@@ -3848,9 +3849,9 @@ class FlextInfraUtilitiesModelsProtocolSources(
                             f"{module_name}.{'.'.join(path)}"
                         )
                         raise ValueError(message)
-                    collect(node.body, path)
+                    collect(source, node.body, path)
 
-            collect(tree.body, ())
+            collect(module, tree.body, ())
             return classes
 
         def _source_mro_base_matches(
