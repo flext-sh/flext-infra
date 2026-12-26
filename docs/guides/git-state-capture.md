@@ -107,6 +107,12 @@ integration tip. Each keeps the rule its own operation needs:
 - `git_commit` uses native Git with the elected index and the worktree's
   effective hooks. It returns the object ID reported by that invocation
   after verifying the elected HEAD and parent (`flext-drts0.6`).
+- `git_merge_no_edit` merges with `--no-ff`. With `prepare_only=True`, it
+  uses Git's `--no-commit` to leave the merge open before changing HEAD.
+  Use a separate clean worktree to prepare and commit a candidate through its
+  native commit hook while leaving the source worktree and index untouched.
+  Verify both candidate parents and its tree before any publication. The
+  preparation neither updates the source nor promotes the candidate.
 - `git_create_branch` refuses a branch that already exists.
 - `git_delete_ref` is a compare-and-swap on the expected object ID. A local
   branch must be free of worktrees. Its current tip and both endpoints of each
