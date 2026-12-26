@@ -13,8 +13,12 @@ from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
     from flext_infra.codemod._semantic_roots import FlextInfraCodemodSemanticRoots
+    from flext_infra.codemod.ambiguous_literals import (
+        FlextInfraCodemodAmbiguousLiterals,
+    )
     from flext_infra.codemod.apply_renames import FlextInfraApplyRenames
     from flext_infra.codemod.batch_apply import FlextInfraCodemodBatchApply
+    from flext_infra.codemod.class_part_names import FlextInfraCodemodClassPartNames
     from flext_infra.codemod.duplicate_apply import FlextInfraCodemodDuplicateApply
     from flext_infra.codemod.extract import FlextInfraCodemodExtract
     from flext_infra.codemod.rename import FlextInfraCodemodRename
@@ -24,7 +28,9 @@ if TYPE_CHECKING:
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraApplyRenames": ".apply_renames",
+    "FlextInfraCodemodAmbiguousLiterals": ".ambiguous_literals",
     "FlextInfraCodemodBatchApply": ".batch_apply",
+    "FlextInfraCodemodClassPartNames": ".class_part_names",
     "FlextInfraCodemodDuplicateApply": ".duplicate_apply",
     "FlextInfraCodemodExtract": ".extract",
     "FlextInfraCodemodRename": ".rename",
@@ -34,7 +40,9 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
 }
 __all__ = (
     "FlextInfraApplyRenames",
+    "FlextInfraCodemodAmbiguousLiterals",
     "FlextInfraCodemodBatchApply",
+    "FlextInfraCodemodClassPartNames",
     "FlextInfraCodemodDuplicateApply",
     "FlextInfraCodemodExtract",
     "FlextInfraCodemodRename",

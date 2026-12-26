@@ -12,8 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import config
-from tests import m, p, tm, u
+from tests import config, m, p, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -320,22 +320,6 @@ class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
         return r[int].ok(0)
 
     @staticmethod
-    def classify_process_exit(exit_code: int) -> str:
-        """Classify a nonzero process status as timeout, signal, or failure.
-
-        Returns:
-            The resulting ``str``.
-
-        """
-        if exit_code == c.Infra.PROCESS_TIMEOUT_EXIT_CODE:
-            return "timeout"
-        if exit_code < 0:
-            return f"signal={-exit_code}"
-        if exit_code >= c.Infra.PROCESS_SIGNAL_EXIT_OFFSET:
-            return f"signal={exit_code - c.Infra.PROCESS_SIGNAL_EXIT_OFFSET}"
-        return "failure"
-
-    @staticmethod
     def result_routes(
         rows: Sequence[
             tuple[

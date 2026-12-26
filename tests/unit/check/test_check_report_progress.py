@@ -9,14 +9,20 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import config
-from flext_infra.check import FlextInfraWorkspaceChecker
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceChecker,
+    c,
+    config,
+    m,
+    t,
+    tm,
+    u,
+)
 
 # Real check-pipeline work dominates this module; measured up to 7.54 s at
 # load5 38 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -26,10 +32,8 @@ class TestsFlextInfraCheckReportProgress:
     """Observe real native receipts and interrupted aggregate reports."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "include_security", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("include_security", [False, True])
     def test_failed_prerequisite_keeps_only_applicable_gates_pending(
         tmp_path: Path,
         *,
@@ -83,6 +87,66 @@ class TestsFlextInfraCheckReportProgress:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize("apply", [False, True])
+    def test_only_a_repair_completes_without_an_applicable_gate(
+        tmp_path: Path, capsys: t.Tests.CaptureFixture[str], *, apply: bool
+    ) -> None:
+        """A repository without a package has no dependency to repair or to prove."""
+        project = u.Tests.mk_project(
+            tmp_path,
+            "umbrella",
+            pyproject='[project]\nname = "umbrella"\nversion = "0.1.0"\n',
+            with_src=False,
+        )
+        u.Tests.commit_git_changes(project, "fixture")
+        command = m.Infra.RunCommand(
+            repository_root=project,
+            scope=c.Infra.CodegenConformScope.SELF,
+            gates=c.Infra.UPG_REPAIR_GATE_IDS,
+            apply=apply,
+        )
+        result = FlextInfraWorkspaceChecker(repository_root=project).execute_payload(
+            command
+        )
+        if apply:
+            tm.ok(result)
+        else:
+            tm.fail(result, has="accounting is incomplete")
+        printed = "".join(capsys.readouterr())
+        tm.that(printed, has=f"Total: 1  Success: {int(apply)}  Failed: 0")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize("modified", [False, True])
+    def test_report_records_the_tree_state_it_checked(
+        tmp_path: Path,
+        *,
+        modified: bool,
+    ) -> None:
+        """A reader learns whether the gates judged the commit or pending work."""
+        project = u.Tests.mk_project(
+            tmp_path,
+            "accounting",
+            pyproject='[project]\nname = "accounting"\nversion = "0.1.0"\n',
+            with_src=True,
+        )
+        source = project / c.Infra.DEFAULT_SRC_DIR / "consumer.py"
+        source.write_text("VALUE = 1\n", encoding=c.DEFAULT_ENCODING)
+        u.Tests.commit_git_changes(project, "fixture")
+        if modified:
+            source.write_text("VALUE = 2\n", encoding=c.DEFAULT_ENCODING)
+
+        summary = tm.ok(
+            FlextInfraWorkspaceChecker(repository_root=project).run_projects_report(
+                projects=(m.Infra.CheckProjectTarget(name=project.name, path=project),),
+                gates=(c.Infra.LINT,),
+                ctx=u.Tests.gate_context(project, tmp_path / "reports"),
+            ),
+        )
+
+        identity = tm.not_none(summary.targets[0].source_identity)
+        tm.that(identity.dirty, eq=modified)
+
+    @staticmethod
     def _register_members(workspace: Path, *members: Path) -> None:
         """Commit each member and register it as a submodule of ``workspace``.
 
@@ -99,13 +163,13 @@ class TestsFlextInfraCheckReportProgress:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "first_has_python",
         [True, False],
         ids=["completed-first", "zero-applicable-first"],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "typed_targets",
         [False, True],
         ids=["string-projects", "typed-targets"],
@@ -287,7 +351,7 @@ class TestsFlextInfraCheckReportProgress:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_root_and_same_named_member_keep_distinct_native_receipts(
         tmp_path: Path,
     ) -> None:

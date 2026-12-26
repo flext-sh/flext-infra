@@ -12,7 +12,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 
-from flext_infra import c, m, p, t, u
+from flext_infra import c, m, p, u
 
 
 class FlextInfraCodemodRenameSymbols:
@@ -1045,7 +1045,7 @@ class FlextInfraCodemodRenameSymbols:
         sources: Mapping[Path, str],
         ordered_paths: Sequence[Path],
         root: Path,
-    ) -> Mapping[Path, t.Infra.RopeFile]:
+    ) -> Mapping[Path, p.Infra.RopeFile]:
         """Authenticate every planned source against its live Rope resource.
 
         Returns:
@@ -1056,7 +1056,7 @@ class FlextInfraCodemodRenameSymbols:
             ValueError: If Rope input changed after authentication.
 
         """
-        resources: MutableMapping[Path, t.Infra.RopeFile] = {}
+        resources: MutableMapping[Path, p.Infra.RopeFile] = {}
         for path in ordered_paths:
             resource = project.get_resource(path.relative_to(root).as_posix())
             if not u.Infra.file_resource(resource):
@@ -1090,7 +1090,7 @@ class FlextInfraCodemodRenameSymbols:
             Mapping[Path, str],
             Mapping[Path, frozenset[tuple[str, ...]]],
         ],
-        inventory: tuple[Sequence[Path], Mapping[Path, t.Infra.RopeResource]],
+        inventory: tuple[Sequence[Path], Mapping[Path, p.Infra.RopeResource]],
         plan: tuple[
             MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
             bool,
@@ -1189,7 +1189,7 @@ class FlextInfraCodemodRenameSymbols:
         project: p.Infra.RopeProject,
         identity: tuple[str, str, str],
         sources: Mapping[Path, str],
-        inventory: tuple[Sequence[Path], Mapping[Path, t.Infra.RopeResource]],
+        inventory: tuple[Sequence[Path], Mapping[Path, p.Infra.RopeResource]],
         planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
     ) -> None:
         """Extend the existing campaign to bare imports of its native source owner."""
@@ -1215,14 +1215,17 @@ class FlextInfraCodemodRenameSymbols:
                 inventory[1][path], source, planned.get(path, ())
             ).new_contents
             updated = u.Infra.retarget_imported_names(
-                current,
-                owner,
-                (old, new),
+                u.Infra.build_string_module(
+                    project, current, resource=inventory[1][path]
+                ),
+                expected,
+                (owner, new),
                 member_target=(
                     partial(
                         cls._declaring_member_target,
                         u.Infra.source_member_resolver(project, sources={}),
                         (path, package_path),
+                        f"{owner}.{old}",
                     )
                 )
                 if package_path is not None
@@ -1250,7 +1253,8 @@ class FlextInfraCodemodRenameSymbols:
     def _declaring_member_target(
         resolver: p.Infra.RopeSourceMemberResolver,
         location: tuple[Path, Path],
-        qualified: str,
+        identity: str,
+        member: str,
     ) -> tuple[str, str] | None:
         """Elect a member's actual source class and nearest package export.
 
@@ -1261,14 +1265,14 @@ class FlextInfraCodemodRenameSymbols:
             ValueError: If the native declaration lacks a source namespace.
 
         """
+        qualified = f"{identity}.{member}"
         binding = resolver(qualified)
         if not u.Infra.py_class(binding.get_object()):
             return None
-        module, _line = binding.get_definition_location()
-        resource = module.get_resource() if module is not None else None
+        value = u.Infra.require_source_object(binding.get_object(), qualified)
+        resource = value.get_module().get_resource()
         if resource is None or not Path(resource.real_path).is_relative_to(location[1]):
             return None
-        value = u.Infra.require_source_object(binding.get_object(), qualified)
         scope = value.get_scope()
         names: list[str] = []
         while scope.get_kind() == "Class":
@@ -1294,7 +1298,7 @@ class FlextInfraCodemodRenameSymbols:
         identity: tuple[str, str, str],
         corpus: tuple[
             Mapping[Path, str],
-            Mapping[Path, t.Infra.RopeResource],
+            Mapping[Path, p.Infra.RopeResource],
         ],
         planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
         *,
@@ -1352,7 +1356,7 @@ class FlextInfraCodemodRenameSymbols:
                     }.values()
                 ),
                 in_hierarchy=True,
-                docs=True,
+                docs=False,
             ),
         )
         for change in changes.changes:

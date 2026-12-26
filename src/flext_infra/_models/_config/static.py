@@ -50,30 +50,43 @@ class FlextInfraModelsConfigStatic:
                 le=4, description="Ceiling of every worker pool and xdist worker count"
             ),
         ]
-        load_per_cpu_ceiling: Annotated[
-            t.PositiveFloat,
+        cpu_pressure_ceiling: Annotated[
+            float,
             m.Field(
+                gt=0,
+                lt=100,
                 description=(
-                    "1-minute load average per host CPU above which the host is hot "
-                    "and no heavy gate is admitted, even with no holder"
+                    "Percentage of the last 10 seconds some task waited for a CPU "
+                    "(kernel some avg10) above which the host is hot"
                 ),
             ),
         ]
-        load_source: Annotated[
+        io_pressure_ceiling: Annotated[
+            float,
+            m.Field(
+                gt=0,
+                lt=100,
+                description=(
+                    "Percentage of the last 10 seconds some task waited for disk "
+                    "(kernel some avg10) above which the host is hot"
+                ),
+            ),
+        ]
+        kernel_pressure_root: Annotated[
             t.NonEmptyStr,
             m.Field(
                 description=(
-                    "Absolute path of the load-average file the admission reads "
-                    "(first field is the 1-minute load)"
+                    "Absolute directory of the kernel pressure files the admission "
+                    "reads (cpu and io)"
                 ),
             ),
         ]
 
-        @m.field_validator("load_source")
+        @m.field_validator("kernel_pressure_root")
         @classmethod
-        def _validate_absolute_load_source(cls, value: str) -> str:
+        def _validate_absolute_kernel_pressure_root(cls, value: str) -> str:
             if not PurePosixPath(value).is_absolute():
-                msg = f"execution_budget.load_source must be absolute: {value}"
+                msg = f"execution_budget.kernel_pressure_root must be absolute: {value}"
                 raise ValueError(msg)
             return value
 
@@ -182,6 +195,19 @@ class FlextInfraModelsConfigStatic:
         poll_seconds_max: Annotated[
             t.PositiveInt,
             m.Field(description="Ceiling of the backed-off interval between decisions"),
+        ]
+        overdue_seconds: Annotated[
+            t.PositiveInt,
+            m.Field(
+                description=(
+                    "Wait after which a batch gate takes the gap between two commits, "
+                    "unless host pressure is critical"
+                ),
+            ),
+        ]
+        turn_seconds: Annotated[
+            t.PositiveInt,
+            m.Field(description="Longest time a reserved turn stays unused"),
         ]
         generation: Annotated[
             FlextInfraModelsConfigStatic.RouteBudgetSpec,

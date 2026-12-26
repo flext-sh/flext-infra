@@ -10,12 +10,22 @@ import sys
 from functools import partial
 from pathlib import Path
 
-import flext_infra
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from flext_infra.transformers import FlextInfraTransformersSemantic
-from tests import c, m, p, r, t, tm, u
+from tests import (
+    FlextInfraCliModProgress,
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    FlextInfraTransformersSemantic,
+    c,
+    infra,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSemanticPublicationPlans:
@@ -43,8 +53,8 @@ class TestsFlextInfraSemanticPublicationPlans:
             )
         return tuple(plans)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("linked", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("linked", [False, True])
     def test_changed_middle_identity_rejects_before_other_publications(
         self,
         mod_workspace: Path,
@@ -86,7 +96,7 @@ class TestsFlextInfraSemanticPublicationPlans:
         tm.that(third.path.read_bytes(), eq=third.before.content)
         tm.that(second.path.read_bytes(), eq=observed)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_semantic_publication_changes_authored_initializer(
         self,
         mod_workspace: Path,
@@ -135,7 +145,7 @@ class TestsFlextInfraSemanticPublicationPlans:
         )
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_later_plan_rejects_authored_earlier_plan(
         self,
         mod_workspace: Path,
@@ -168,7 +178,7 @@ class TestsFlextInfraSemanticPublicationPlans:
         )
         tm.that(first.path.read_bytes(), eq=first.before.content)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_none_content_preserves_the_file(self, mod_workspace: Path) -> None:
         """A plan with no desired content or mode preserves the file."""
         u.Tests.run_native_callable(self._scenario_none_content, mod_workspace)
@@ -189,7 +199,7 @@ class TestsFlextInfraSemanticPublicationPlans:
         )
         tm.that(first.path.read_bytes(), eq=first.before.content)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_real_formatter_rejects_later_source_before_any_publication(
         self,
         mod_workspace: Path,
@@ -214,12 +224,12 @@ class TestsFlextInfraSemanticPublicationPlans:
             )
             for index, plan in enumerate(plans)
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError):
+        with FlextInfraTestRunner.nodes.raises(SyntaxError):
             FlextInfraCodemodSemanticApply.publish_planned_edits(mod_workspace, edits)
         for plan in plans:
             tm.that(plan.path.read_bytes(), eq=plan.before.content)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_real_semantic_caller_commits_normalized_source_idempotently(
         self,
         mod_workspace: Path,
@@ -277,7 +287,7 @@ class TestsFlextInfraSemanticPublicationPlans:
             changes=("semantic creation",),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_creation_publishes_an_absent_destination(
         self,
         mod_workspace: Path,
@@ -289,7 +299,7 @@ class TestsFlextInfraSemanticPublicationPlans:
         )
         tm.that(edit.file_path.read_text(), has='value = "created"')
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_creation_refuses_an_existing_destination(
         self,
         mod_workspace: Path,
@@ -305,7 +315,7 @@ class TestsFlextInfraSemanticPublicationPlans:
         )
         tm.that(edit.file_path.read_text(), eq='value = "foreign"\n')
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_creation_refuses_a_destination_created_concurrently(
         self,
         mod_workspace: Path,
@@ -321,6 +331,42 @@ class TestsFlextInfraSemanticPublicationPlans:
             has=edit.file_path.name,
         )
         tm.that(edit.file_path.read_text(), eq='value = "concurrent"\n')
+
+    @staticmethod
+    def test_batch_without_edits_honours_its_validator(tmp_path: Path) -> None:
+        """A verdict over an unchanged tree binds exactly like one over an edit."""
+        publish = partial(
+            FlextInfraCodemodSemanticApply.publish_planned_edits, tmp_path, ()
+        )
+
+        tm.fail(
+            publish(validator=lambda _root: r[bool].ok(value=False)),
+            has="acceptance rejected",
+        )
+        tm.fail(publish(validator=lambda _root: r[bool].fail("broken")), has="broken")
+        tm.that(
+            tm.ok(publish(validator=lambda _root: r[bool].ok(value=True))), eq=False
+        )
+
+    @staticmethod
+    def test_selected_rule_without_edits_still_imports_the_package(
+        mod_workspace: Path,
+    ) -> None:
+        """A rule with nothing to rewrite refuses a package that cannot be imported."""
+        request = m.Infra.ModCommand(
+            repository_root=mod_workspace, rule_id="result-failure-rebind"
+        )
+        tm.ok(infra.mod(request, FlextInfraCliModProgress()))
+        package = next((mod_workspace / c.Infra.DEFAULT_SRC_DIR).iterdir())
+        initializer = package / c.Infra.INIT_PY
+        source = (
+            initializer.read_text(encoding=c.DEFAULT_ENCODING)
+            + "\nimport absent_dependency\n"
+        )
+        initializer.write_text(source, encoding=c.DEFAULT_ENCODING)
+
+        tm.fail(infra.mod(request, FlextInfraCliModProgress()), has="absent_dependency")
+        tm.that(initializer.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
     def _concurrent_creator(destination: Path, _candidate_root: Path) -> p.Result[bool]:

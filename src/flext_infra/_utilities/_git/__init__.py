@@ -74,9 +74,6 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities._git.state_trees import FlextInfraUtilitiesGitStateTrees
     from flext_infra._utilities._git.worktree import FlextInfraUtilitiesGitWorktree
-    from flext_infra._utilities._git.worktree_checkpoint import (
-        FlextInfraUtilitiesGitWorktreeCheckpoint,
-    )
     from flext_infra._utilities._git.worktree_discovery import (
         FlextInfraUtilitiesGitWorktreeDiscovery,
     )
@@ -89,9 +86,6 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities._git.worktree_measure import (
         FlextInfraUtilitiesGitWorktreeMeasure,
-    )
-    from flext_infra._utilities._git.worktree_patch import (
-        FlextInfraUtilitiesGitWorktreePatch,
     )
     from flext_infra._utilities._git.worktree_removal import (
         FlextInfraUtilitiesGitWorktreeRemoval,
@@ -130,13 +124,11 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesGitStateTransition": ".state_transition",
     "FlextInfraUtilitiesGitStateTrees": ".state_trees",
     "FlextInfraUtilitiesGitWorktree": ".worktree",
-    "FlextInfraUtilitiesGitWorktreeCheckpoint": ".worktree_checkpoint",
     "FlextInfraUtilitiesGitWorktreeDiscovery": ".worktree_discovery",
     "FlextInfraUtilitiesGitWorktreeFacts": ".worktree_facts",
     "FlextInfraUtilitiesGitWorktreeIO": ".worktree_io",
     "FlextInfraUtilitiesGitWorktreeMaterialization": ".worktree_materialization",
     "FlextInfraUtilitiesGitWorktreeMeasure": ".worktree_measure",
-    "FlextInfraUtilitiesGitWorktreePatch": ".worktree_patch",
     "FlextInfraUtilitiesGitWorktreeRemoval": ".worktree_removal",
     "FlextInfraUtilitiesGitWorktreeRoots": ".worktree_roots",
     "FlextInfraUtilitiesGitWorktreeStatus": ".worktree_status",
@@ -168,13 +160,11 @@ __all__ = (
     "FlextInfraUtilitiesGitStateTransition",
     "FlextInfraUtilitiesGitStateTrees",
     "FlextInfraUtilitiesGitWorktree",
-    "FlextInfraUtilitiesGitWorktreeCheckpoint",
     "FlextInfraUtilitiesGitWorktreeDiscovery",
     "FlextInfraUtilitiesGitWorktreeFacts",
     "FlextInfraUtilitiesGitWorktreeIO",
     "FlextInfraUtilitiesGitWorktreeMaterialization",
     "FlextInfraUtilitiesGitWorktreeMeasure",
-    "FlextInfraUtilitiesGitWorktreePatch",
     "FlextInfraUtilitiesGitWorktreeRemoval",
     "FlextInfraUtilitiesGitWorktreeRoots",
     "FlextInfraUtilitiesGitWorktreeStatus",

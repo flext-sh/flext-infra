@@ -53,7 +53,7 @@ class FlextInfraProtocolsRelease:
             ...
 
         @property
-        def state(self) -> Literal["OPEN"]:
+        def state(self) -> Literal["open"]:
             """Structural member projected from the owning model."""
             ...
 
@@ -70,6 +70,11 @@ class FlextInfraProtocolsRelease:
     @runtime_checkable
     class GithubReleaseAsset(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
+
+        @property
+        def id(self) -> t.PositiveInt:
+            """Native asset identifier."""
+            ...
 
         @property
         def name(self) -> t.NonEmptyStr:

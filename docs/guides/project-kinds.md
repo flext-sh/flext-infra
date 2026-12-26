@@ -125,12 +125,13 @@ usable.
 A new consumer starts from its declaration, its documentation and its tests.
 Prepare its Git checkout and complete the cold bootstrap through `make setup`
 using the [recovery runbook](recovery.md#broken-bootstrap-the-checkouts-makefile-misbehaves).
-Once the consumed distribution is installed, seed the test facades:
+Once the consumed distribution is installed, seed the test facades. Local agents run
+these verbs through the command wrapper their environment declares.
 
 ```bash
-ai-hub run -- flext-infra codegen scaffold --repository-root .
-ai-hub run -- make check
-ai-hub run -- make tests
+flext-infra codegen scaffold --repository-root .
+make check
+make tests
 ```
 
 Request `make check-full` and `make tests-full` separately when complete

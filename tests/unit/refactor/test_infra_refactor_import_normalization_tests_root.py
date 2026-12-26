@@ -8,11 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from tests import c, tm, u
-from tests.unit.refactor.import_normalization_support import (
-    TestsFlextInfraRefactorImportNormalizationSupport,
-)
+from tests import FlextInfraTestRunner, c, tm, u
+from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,7 +21,7 @@ class TestsFlextInfraRefactorImportNormalizationTestsRoot(
     """The tests tier root and its family letters reach a fixed point."""
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_tests_family_letter_binds_upstream_not_tier_root(
         cls, tmp_path: Path
     ) -> None:

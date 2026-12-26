@@ -345,7 +345,7 @@ class FlextInfraWorkspaceRoutes:
             return r[bool].from_failure(loaded)
         inputs = loaded.value
         make = inputs.spec.make
-        spec = FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs)
+        spec = u.Infra.load_workspace_spec(root, inputs=inputs)
         if spec.failure:
             return r[bool].from_failure(spec)
         members = spec.value.subprojects
@@ -396,6 +396,9 @@ class FlextInfraWorkspaceRoutes:
                 if converged.failure
                 else cls._check_admitted(params, root, inputs, converge=converge)
             )
+            if result.success:
+                # The commit keeps its turn for the tests its hook runs next.
+                u.Infra.gate_turn_keep(ticket)
         if complete and result.success:
             u.Infra.gate_repeat_record(ticket)
         return result

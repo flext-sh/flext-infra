@@ -9,8 +9,10 @@
      mutable branch name or a literal commit would drift as soon as that branch
      is retired, so this fragment never re-pins bootstrap submodules.
      ``push`` authorizes a releasing job's pushes to the member repository
-     with the job token, as a persisted checkout credential would. -#}
-{% macro superproject_checkout(sha_expression, push=false) %}
+     with the job token, as a persisted checkout credential would.
+     ``tag_expression`` names the release tag a publishing job verifies; the
+     member pin fetches only that tag, since the pin itself fetches no tags. -#}
+{% macro superproject_checkout(sha_expression, push=false, tag_expression=none) %}
 {%- include "_fragments/private_dependency_token.j2" %}
       - name: Checkout workspace {{ superproject.repository }}
         uses: {{ github_actions["checkout"].repository }}@{{ github_actions["checkout"].version }}
@@ -40,10 +42,16 @@
         shell: bash
         env:
           TESTED_REF: {% raw %}${{ {% endraw %}{{ sha_expression }}{% raw %} }}{% endraw %}
+{%- if tag_expression %}
+          RELEASE_TAG: {% raw %}${{ {% endraw %}{{ tag_expression }}{% raw %} }}{% endraw %}
+{%- endif %}
         run: |
           set -eu
           git -C "{{ superproject.path }}" fetch --no-tags origin "${TESTED_REF}"
           git -C "{{ superproject.path }}" checkout --detach FETCH_HEAD
+{%- if tag_expression %}
+          git -C "{{ superproject.path }}" fetch --no-tags origin "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
+{%- endif %}
 {%- if push %}
       - name: Authorize release pushes to {{ dist }}
         working-directory: .

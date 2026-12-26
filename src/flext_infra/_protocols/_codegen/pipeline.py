@@ -112,6 +112,8 @@ class FlextInfraProtocolsCodegenPipeline:
             """Governed and retired file plans."""
             ...
 
+        refusals: tuple[str, ...]
+
         @property
         def environment(
             self,

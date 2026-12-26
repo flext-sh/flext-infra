@@ -10,11 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_infra import c, m, r
-from flext_infra._utilities import (
-    FlextInfraUtilitiesProtectedEditLinting,
-    FlextInfraUtilitiesRepository,
-)
+from flext_infra import c, m, r, u
 from flext_infra.codegen import FlextInfraStagedPackage
 from flext_infra.docs import FlextInfraDocGenerator
 from flext_infra.gates import FlextInfraGatesMarkdownFormat
@@ -65,7 +61,7 @@ class FlextInfraConformWiring:
         """
         return m.Infra.CodegenConformPorts(
             docs_planner=self.docs_artifact_planner,
-            file_publisher=FlextInfraUtilitiesProtectedEditLinting,
+            file_publisher=u.Infra,
             source_preview=FlextInfraStagedPackage(),
             candidate_validator=self.validate_codegen_candidate,
             component_planner=self.facade_component_planner,
@@ -104,7 +100,7 @@ class FlextInfraConformWiring:
         workspace = FlextInfraStagedPackage.workspace_root(root)
         if workspace.failure:
             return r[bool].from_failure(workspace)
-        runtime = FlextInfraUtilitiesRepository.invocation_runtime_root(root)
+        runtime = u.Infra.invocation_runtime_root(root)
         if runtime.failure:
             return r[bool].from_failure(runtime)
         runtime_root = runtime.value
@@ -112,17 +108,10 @@ class FlextInfraConformWiring:
         repositories = tuple(
             candidate / project.relative_to(workspace.value) for project in projects
         )
-        imported = FlextInfraValidateFreshImport(
+        return FlextInfraValidateFreshImport(
             repository_root=repository,
             runtime_root=runtime_root,
-        ).build_report(repository_roots=repositories)
-        if imported.failure:
-            return r[bool].from_failure(imported)
-        if not imported.value.passed:
-            return r[bool].fail(
-                "\n".join((imported.value.summary, *imported.value.violations)),
-            )
-        return r[bool].ok(value=True)
+        ).accept(repositories)
 
 
 __all__: list[str] = ["FlextInfraConformWiring"]

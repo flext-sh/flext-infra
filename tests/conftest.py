@@ -14,13 +14,9 @@ import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
-import pytest
 from flext_cli import FlextCliSettings
 
-import flext_infra
-from flext_infra import config
-from flext_infra.services import FlextInfraCliModProgress
-from tests import c, m, p, tm, u
+from tests import FlextInfraCliModProgress, FlextInfraTestRunner, c, config, m, p, tm, u
 
 # The installed flext-tests pytest11 plugin owns the shared fixture set; these
 # remaining project plugins own the infra-specific fixtures during migration.
@@ -37,15 +33,17 @@ _TRACKED_CODEGEN_CONFIG_PATH = (
     / c.Infra.CODEGEN_CONFIG_DIR
     / c.Infra.CODEGEN_CONFIG_FILENAME
 )
-_TRACKED_CODEGEN_CONFIG_BYTES = pytest.StashKey[bytes]()
-_MISE_STATE = pytest.StashKey[Path]()
+_TRACKED_CODEGEN_CONFIG_BYTES = FlextInfraTestRunner.nodes.StashKey[bytes]()
+_MISE_STATE = FlextInfraTestRunner.nodes.StashKey[Path]()
 _SCRATCH_PUBLICATION_VARIABLE = (
     f"{FlextCliSettings.model_config.get('env_prefix')}CLI_PUBLISH_DURABLE"
 )
 
 
-@pytest.fixture(scope="session")
-def suite_cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+@FlextInfraTestRunner.nodes.fixture(scope="session")
+def suite_cache_home(
+    tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
+) -> Iterator[Path]:
     """Scope the gates' persistent caches to pytest-owned session storage.
 
     Gates resolve their native persistent caches below ``XDG_CACHE_HOME``; a
@@ -74,7 +72,7 @@ def suite_cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]
         yield cache_home
 
 
-@pytest.fixture(scope="session")
+@FlextInfraTestRunner.nodes.fixture(scope="session")
 def suite_lazy_exports_resolved() -> None:
     """Resolve the facades' lazy members once per worker, before any test call.
 
@@ -86,12 +84,25 @@ def suite_lazy_exports_resolved() -> None:
     the canonical resolver derives them from the classes; deferred models stay
     deferred, and the completeness gate owns forcing their builds.
     """
-    for package in (flext_infra, sys.modules[__package__ or ""]):
+    for package in (sys.modules["flext_infra"], sys.modules[__package__ or ""]):
         for letter in ("c", "t", "p", "m", "u"):
             getattr(package, letter)
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
+def isolated_gate_admission(
+    tmp_path: Path, monkeypatch: FlextInfraTestRunner.nodes.MonkeyPatch
+) -> None:
+    """Point the per-host admission queue at the test's own state root.
+
+    Heavy routes queue through ``$XDG_STATE_HOME/flext/gate-admission``. A test
+    that runs a real heavy route requests this fixture so it never waits on
+    other sessions' holders of the host queue.
+    """
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "gate-state"))
+
+
+@FlextInfraTestRunner.nodes.fixture
 def codegen_admission_cohort(
     infra_git_repo: Path,
 ) -> tuple[tuple[p.Infra.CodegenFilePlan, ...], p.Cli.AtomicFileState]:
@@ -124,7 +135,7 @@ def codegen_admission_cohort(
     return tuple(files), captured
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def real_git_repo(tmp_path: Path) -> Path:
     """Create a real repository through the shared Git construction owner.
 
@@ -141,7 +152,7 @@ def real_git_repo(tmp_path: Path) -> Path:
     return repo_root
 
 
-def pytest_sessionstart(session: pytest.Session) -> None:
+def pytest_sessionstart(session: FlextInfraTestRunner.nodes.Session) -> None:
     """Snapshot the tracked codegen config and declare SCRATCH publication.
 
     The session snapshot of the tracked codegen config lets
@@ -183,23 +194,23 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     )
 
 
-def pytest_sessionfinish(session: pytest.Session) -> None:
+def pytest_sessionfinish(session: FlextInfraTestRunner.nodes.Session) -> None:
     """Fail loud on a tracked config write."""
     shutil.rmtree(session.stash[_MISE_STATE])
     if (
         _TRACKED_CODEGEN_CONFIG_PATH.read_bytes()
         != session.stash[_TRACKED_CODEGEN_CONFIG_BYTES]
     ):
-        pytest.exit(
+        FlextInfraTestRunner.nodes.exit(
             "test suite modified the tracked repository file "
             f"{_TRACKED_CODEGEN_CONFIG_PATH}; dependency-floor and codegen "
             "writers must target an isolated workspace, never the real "
             "checkout (flext-eles2)",
-            returncode=pytest.ExitCode.TESTS_FAILED,
+            returncode=FlextInfraTestRunner.nodes.ExitCode.TESTS_FAILED,
         )
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+def pytest_collection_modifyitems(items: list[FlextInfraTestRunner.nodes.Item]) -> None:
     """Resolve native-engine and provisioning applicability before fixtures execute.
 
     Raises:
@@ -215,7 +226,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         "runner_ci_context_cleared",
     )
     for item in items:
-        if isinstance(item, pytest.Function):
+        if isinstance(item, FlextInfraTestRunner.nodes.Function):
             item.fixturenames[:0] = [
                 name for name in suite_fixtures if name not in item.fixturenames
             ]
@@ -229,8 +240,8 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     excluded_engines = frozenset(make.check_gates_default) - frozenset(
         make.check_gates_ci,
     )
-    selected: list[pytest.Item] = []
-    deselected: list[pytest.Item] = []
+    selected: list[FlextInfraTestRunner.nodes.Item] = []
+    deselected: list[FlextInfraTestRunner.nodes.Item] = []
     for item in items:
         engines = tuple(
             engine
@@ -240,7 +251,11 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         if any(not isinstance(engine, str) for engine in engines):
             msg = "requires_engine arguments must be canonical engine names"
             raise ValueError(msg)
-        fixtures = tuple(item.fixturenames) if isinstance(item, pytest.Function) else ()
+        fixtures = (
+            tuple(item.fixturenames)
+            if isinstance(item, FlextInfraTestRunner.nodes.Function)
+            else ()
+        )
         target = (
             deselected
             if excluded_engines.intersection(engines)
@@ -253,7 +268,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     items[:] = selected
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def mod_progress() -> p.Infra.ModProgress:
     """Provide the real CLI progress adapter to public mod consumers.
 
@@ -264,7 +279,7 @@ def mod_progress() -> p.Infra.ModProgress:
     return FlextInfraCliModProgress()
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def installed_dependency_path(tmp_path: Path) -> Iterator[Path]:
     """Expose real non-src package files through the selected import environment.
 
@@ -283,7 +298,7 @@ def installed_dependency_path(tmp_path: Path) -> Iterator[Path]:
         importlib.invalidate_caches()
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def infra_subprocess() -> p.Cli.CommandRunner:
     """Provide the public CLI utility facade for subprocess tests.
 
@@ -294,7 +309,7 @@ def infra_subprocess() -> p.Cli.CommandRunner:
     return u.Cli()
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def infra_toml() -> p.Cli.CommandRunner:
     """Provide the public CLI utility facade for TOML tests.
 
@@ -305,7 +320,7 @@ def infra_toml() -> p.Cli.CommandRunner:
     return u.Cli()
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def infra_git() -> u.Infra:
     """Provide the public infrastructure utility facade for Git tests.
 
@@ -316,7 +331,7 @@ def infra_git() -> u.Infra:
     return u.Infra()
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def infra_io() -> u.Infra:
     """Provide the public infrastructure utility facade for I/O tests.
 
@@ -327,7 +342,7 @@ def infra_io() -> u.Infra:
     return u.Infra()
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def infra_path() -> u.Infra:
     """Provide the public infrastructure utility facade for path tests.
 
@@ -338,7 +353,7 @@ def infra_path() -> u.Infra:
     return u.Infra()
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def infra_patterns() -> u.Infra:
     """Provide the public infrastructure utility facade for pattern tests.
 
@@ -349,7 +364,7 @@ def infra_patterns() -> u.Infra:
     return u.Infra()
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def infra_selection() -> u.Infra:
     """Provide the public infrastructure utility facade for selection tests.
 
@@ -360,7 +375,7 @@ def infra_selection() -> u.Infra:
     return u.Infra()
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def infra_safe_command_output(
     infra_subprocess: p.Cli.CommandRunner,
     infra_test_workspace: Path,
@@ -384,7 +399,7 @@ def infra_safe_command_output(
     return f"{echo_result.value.stdout.strip()}|{pwd_result.value.stdout.strip()}"
 
 
-def pytest_configure(config: pytest.Config) -> None:
+def pytest_configure(config: FlextInfraTestRunner.nodes.Config) -> None:
     """Pay process-wide cold imports once, before any item's 2 s budget.
 
     The operator's per-item limit (2026-11-15) covers setup and call, so the

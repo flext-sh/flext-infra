@@ -36,6 +36,8 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities.discovery import FlextInfraUtilitiesDiscovery
     from flext_infra._utilities.docs import FlextInfraUtilitiesDocs
+    from flext_infra._utilities.domain_modules import FlextInfraUtilitiesDomainModules
+    from flext_infra._utilities.domain_readers import FlextInfraUtilitiesDomainReaders
     from flext_infra._utilities.enforcement_catalog import (
         FlextInfraUtilitiesEnforcementCatalog,
     )
@@ -45,12 +47,15 @@ if TYPE_CHECKING:
     from flext_infra._utilities.facade_components import (
         FlextInfraUtilitiesFacadeComponents,
     )
-    from flext_infra._utilities.facade_forwarders import (
-        FlextInfraUtilitiesFacadeForwarders,
+    from flext_infra._utilities.facade_inherited_bases import (
+        FlextInfraUtilitiesFacadeInheritedBases,
     )
     from flext_infra._utilities.facade_members import FlextInfraUtilitiesFacadeMembers
     from flext_infra._utilities.facade_namespace import (
         FlextInfraUtilitiesFacadeNamespace,
+    )
+    from flext_infra._utilities.facade_operations import (
+        FlextInfraUtilitiesFacadeOperations,
     )
     from flext_infra._utilities.gate_admission import FlextInfraUtilitiesGateAdmission
     from flext_infra._utilities.generation_inventory import (
@@ -59,6 +64,7 @@ if TYPE_CHECKING:
         FlextInfraUtilitiesGenerationInventory,
     )
     from flext_infra._utilities.git import FlextInfraUtilitiesGit
+    from flext_infra._utilities.github_rest import FlextInfraUtilitiesGithubRest
     from flext_infra._utilities.import_law import FlextInfraUtilitiesImportLaw
     from flext_infra._utilities.imported_names import FlextInfraUtilitiesImportedNames
     from flext_infra._utilities.iteration import FlextInfraUtilitiesIteration
@@ -91,9 +97,6 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities.mise_binary import FlextInfraUtilitiesMiseBinary
     from flext_infra._utilities.namespace import FlextInfraUtilitiesCodegenNamespace
-    from flext_infra._utilities.namespace_analysis import (
-        FlextInfraUtilitiesRefactorNamespaceFlext,
-    )
     from flext_infra._utilities.namespace_common import (
         FlextInfraUtilitiesRefactorNamespaceCommon,
     )
@@ -110,9 +113,6 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities.private_import_facades import (
         FlextInfraUtilitiesPrivateImportFacades,
-    )
-    from flext_infra._utilities.private_import_validation import (
-        FlextInfraUtilitiesPrivateImportValidation,
     )
     from flext_infra._utilities.process import FlextInfraUtilitiesProcess
     from flext_infra._utilities.project import FlextInfraUtilitiesProject
@@ -141,9 +141,6 @@ if TYPE_CHECKING:
         FlextInfraUtilitiesModelsProtocolContracts,
     )
     from flext_infra._utilities.protocol_models import FlextInfraUtilitiesModelsProtocol
-    from flext_infra._utilities.protocol_publication import (
-        FlextInfraUtilitiesProtocolPublication,
-    )
     from flext_infra._utilities.protocol_retirement import (
         FlextInfraUtilitiesModelsProtocolRetirement,
     )
@@ -189,6 +186,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities.workspace_snapshot import (
         FlextInfraUtilitiesWorkspaceSnapshot,
     )
+    from flext_infra._utilities.workspace_topology import (
+        FlextInfraUtilitiesWorkspaceTopology,
+    )
     from flext_infra._utilities.worktree_lifecycle import FlextInfraWorktreeLifecycle
     from flext_infra._utilities.worktree_provisioning import (
         FlextInfraWorktreeProvisioning,
@@ -216,15 +216,19 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesDerivationCache": ".derivation_cache",
     "FlextInfraUtilitiesDiscovery": ".discovery",
     "FlextInfraUtilitiesDocs": ".docs",
+    "FlextInfraUtilitiesDomainModules": ".domain_modules",
+    "FlextInfraUtilitiesDomainReaders": ".domain_readers",
     "FlextInfraUtilitiesEnforcementCatalog": ".enforcement_catalog",
     "FlextInfraUtilitiesExecutionBudget": ".execution_budget",
     "FlextInfraUtilitiesFacadeComponents": ".facade_components",
-    "FlextInfraUtilitiesFacadeForwarders": ".facade_forwarders",
+    "FlextInfraUtilitiesFacadeInheritedBases": ".facade_inherited_bases",
     "FlextInfraUtilitiesFacadeMembers": ".facade_members",
     "FlextInfraUtilitiesFacadeNamespace": ".facade_namespace",
+    "FlextInfraUtilitiesFacadeOperations": ".facade_operations",
     "FlextInfraUtilitiesGateAdmission": ".gate_admission",
     "FlextInfraUtilitiesGenerationInventory": ".generation_inventory",
     "FlextInfraUtilitiesGit": ".git",
+    "FlextInfraUtilitiesGithubRest": ".github_rest",
     "FlextInfraUtilitiesImportLaw": ".import_law",
     "FlextInfraUtilitiesImportedNames": ".imported_names",
     "FlextInfraUtilitiesIteration": ".iteration",
@@ -248,7 +252,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesNetwork": ".network",
     "FlextInfraUtilitiesPrivateImportAncestry": ".private_import_ancestry",
     "FlextInfraUtilitiesPrivateImportFacades": ".private_import_facades",
-    "FlextInfraUtilitiesPrivateImportValidation": ".private_import_validation",
     "FlextInfraUtilitiesProcess": ".process",
     "FlextInfraUtilitiesProject": ".project",
     "FlextInfraUtilitiesProjectDiscovery": ".project_discovery",
@@ -260,7 +263,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesProtectedEditLinting": ".protected_edit_linting",
     "FlextInfraUtilitiesProtectedEditPreview": ".protected_edit_preview",
     "FlextInfraUtilitiesProtectedEditWrites": ".protected_edit_writes",
-    "FlextInfraUtilitiesProtocolPublication": ".protocol_publication",
     "FlextInfraUtilitiesPydanticCensus": ".pydantic_census",
     "FlextInfraUtilitiesPyrefly": ".pyrefly",
     "FlextInfraUtilitiesPytest": ".pytest_surface",
@@ -274,7 +276,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesRefactor": ".refactor",
     "FlextInfraUtilitiesRefactorCensus": ".census",
     "FlextInfraUtilitiesRefactorNamespaceCommon": ".namespace_common",
-    "FlextInfraUtilitiesRefactorNamespaceFlext": ".namespace_analysis",
     "FlextInfraUtilitiesRefactorNamespaceMoves": ".namespace_moves",
     "FlextInfraUtilitiesRelease": ".release",
     "FlextInfraUtilitiesReleaseForge": ".release_forge",
@@ -289,6 +290,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesWorkspaceInventory": ".workspace_inventory",
     "FlextInfraUtilitiesWorkspaceManifest": ".workspace_manifest",
     "FlextInfraUtilitiesWorkspaceSnapshot": ".workspace_snapshot",
+    "FlextInfraUtilitiesWorkspaceTopology": ".workspace_topology",
     "FlextInfraWorktreeLifecycle": ".worktree_lifecycle",
     "FlextInfraWorktreeProvisioning": ".worktree_provisioning",
 }
@@ -309,15 +311,19 @@ __all__ = (
     "FlextInfraUtilitiesDerivationCache",
     "FlextInfraUtilitiesDiscovery",
     "FlextInfraUtilitiesDocs",
+    "FlextInfraUtilitiesDomainModules",
+    "FlextInfraUtilitiesDomainReaders",
     "FlextInfraUtilitiesEnforcementCatalog",
     "FlextInfraUtilitiesExecutionBudget",
     "FlextInfraUtilitiesFacadeComponents",
-    "FlextInfraUtilitiesFacadeForwarders",
+    "FlextInfraUtilitiesFacadeInheritedBases",
     "FlextInfraUtilitiesFacadeMembers",
     "FlextInfraUtilitiesFacadeNamespace",
+    "FlextInfraUtilitiesFacadeOperations",
     "FlextInfraUtilitiesGateAdmission",
     "FlextInfraUtilitiesGenerationInventory",
     "FlextInfraUtilitiesGit",
+    "FlextInfraUtilitiesGithubRest",
     "FlextInfraUtilitiesImportLaw",
     "FlextInfraUtilitiesImportedNames",
     "FlextInfraUtilitiesIteration",
@@ -341,7 +347,6 @@ __all__ = (
     "FlextInfraUtilitiesNetwork",
     "FlextInfraUtilitiesPrivateImportAncestry",
     "FlextInfraUtilitiesPrivateImportFacades",
-    "FlextInfraUtilitiesPrivateImportValidation",
     "FlextInfraUtilitiesProcess",
     "FlextInfraUtilitiesProject",
     "FlextInfraUtilitiesProjectDiscovery",
@@ -353,7 +358,6 @@ __all__ = (
     "FlextInfraUtilitiesProtectedEditLinting",
     "FlextInfraUtilitiesProtectedEditPreview",
     "FlextInfraUtilitiesProtectedEditWrites",
-    "FlextInfraUtilitiesProtocolPublication",
     "FlextInfraUtilitiesPydanticCensus",
     "FlextInfraUtilitiesPyrefly",
     "FlextInfraUtilitiesPytest",
@@ -367,7 +371,6 @@ __all__ = (
     "FlextInfraUtilitiesRefactor",
     "FlextInfraUtilitiesRefactorCensus",
     "FlextInfraUtilitiesRefactorNamespaceCommon",
-    "FlextInfraUtilitiesRefactorNamespaceFlext",
     "FlextInfraUtilitiesRefactorNamespaceMoves",
     "FlextInfraUtilitiesRelease",
     "FlextInfraUtilitiesReleaseForge",
@@ -382,6 +385,7 @@ __all__ = (
     "FlextInfraUtilitiesWorkspaceInventory",
     "FlextInfraUtilitiesWorkspaceManifest",
     "FlextInfraUtilitiesWorkspaceSnapshot",
+    "FlextInfraUtilitiesWorkspaceTopology",
     "FlextInfraWorktreeLifecycle",
     "FlextInfraWorktreeProvisioning",
 )

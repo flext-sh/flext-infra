@@ -13,9 +13,6 @@ from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
     from flext_infra._protocols._git.identity import FlextInfraProtocolsGitIdentity
-    from flext_infra._protocols._git.worktree_facts import (
-        FlextInfraProtocolsGitWorktreeFacts,
-    )
     from flext_infra._protocols._git.worktree_state import (
         FlextInfraProtocolsGitWorktreeState,
     )
@@ -23,13 +20,8 @@ if TYPE_CHECKING:
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraProtocolsGitIdentity": ".identity",
-    "FlextInfraProtocolsGitWorktreeFacts": ".worktree_facts",
     "FlextInfraProtocolsGitWorktreeState": ".worktree_state",
 }
-__all__ = (
-    "FlextInfraProtocolsGitIdentity",
-    "FlextInfraProtocolsGitWorktreeFacts",
-    "FlextInfraProtocolsGitWorktreeState",
-)
+__all__ = ("FlextInfraProtocolsGitIdentity", "FlextInfraProtocolsGitWorktreeState")
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

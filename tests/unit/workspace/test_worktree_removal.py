@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraWorktreeService
-from tests import c, p, tm, u
+from tests import FlextInfraTestRunner, FlextInfraWorktreeService, c, p, tm, u
 
 
 class TestsFlextInfraWorktreeRemoval(u.Tests.WorktreeFixture):
@@ -25,7 +23,7 @@ class TestsFlextInfraWorktreeRemoval(u.Tests.WorktreeFixture):
             apply_changes=True,
         ).execute()
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_remove_refuses_an_epic_lane_with_registered_children(
         self,
         tmp_path: Path,
@@ -50,7 +48,7 @@ class TestsFlextInfraWorktreeRemoval(u.Tests.WorktreeFixture):
         tm.ok(self._remove(repository, epic_branch))
         tm.fail(epic.exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_child_add_with_an_unregistered_epic_lane_is_refused(
         self,
         tmp_path: Path,
@@ -71,7 +69,7 @@ class TestsFlextInfraWorktreeRemoval(u.Tests.WorktreeFixture):
 
         tm.fail(missing.exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_remove_refuses_a_dirty_lane_and_an_unregistered_branch(
         self,
         tmp_path: Path,

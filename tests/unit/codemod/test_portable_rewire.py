@@ -9,12 +9,19 @@ from __future__ import annotations
 from contextlib import closing
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, workspace as workspace_api
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraCodemodSemanticApply,
+    FlextInfraRopeWorkspace,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _Case = tuple[
     Path,
@@ -33,10 +40,8 @@ class TestsFlextInfraPortableRewire:
     """A saved producer intent derives fresh consumer edits after the move."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "existing_scaffold", [True, False]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("existing_scaffold", [True, False])
     def test_external_consumer_after_supplier_module_retirement(
         tmp_path: Path, *, existing_scaffold: bool
     ) -> None:
@@ -256,7 +261,7 @@ class TestsFlextInfraPortableRewire:
                 project_roots=(receiver, producer),
                 consumer_root=receiver,
             ) as project,
-            workspace_api.FlextInfraRopeWorkspace.open_workspace(
+            FlextInfraRopeWorkspace.open_workspace(
                 receiver, rope_repository_root=receiver.parent, source_project=project
             ) as workspace,
         ):
@@ -289,7 +294,7 @@ class TestsFlextInfraPortableRewire:
                 project_roots=(receiver, producer),
                 consumer_root=receiver,
             ) as project,
-            workspace_api.FlextInfraRopeWorkspace.open_workspace(
+            FlextInfraRopeWorkspace.open_workspace(
                 receiver, rope_repository_root=receiver.parent, source_project=project
             ) as workspace,
         ):

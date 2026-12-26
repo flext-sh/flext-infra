@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import MutableMapping
 from pathlib import Path
 from typing import Annotated, assert_never
+from warnings import deprecated
 
 from flext_infra import FlextInfraPromoted, c, m, p, s, u
 
@@ -29,17 +30,20 @@ class FlextInfraCodegenConformBootstrap(s[p.Infra.CodegenResult]):
     ] = m.Field(default_factory=m.Infra.CodegenConformState, validate_default=True)
 
     @staticmethod
+    @deprecated(
+        "compat: FlextInfraCodegenConform.link_mode -> u.Infra.link_mode; "
+        "fix: call u.Infra.link_mode(repository, toolchain)"
+    )
     def link_mode(
-        repository: p.Infra.RepositoryRef,
-        toolchain: p.Infra.ToolchainSpec,
+        repository: p.Infra.RepositoryRef, toolchain: p.Infra.ToolchainSpec
     ) -> str:
-        """Resolve the repository override through one codegen authority.
+        """Pass through to the utility that owns the link mode.
 
         Returns:
-            The resulting ``str``.
+            The declared link mode.
 
         """
-        return repository.uv_link_mode or toolchain.uv_link_mode
+        return u.Infra.link_mode(repository, toolchain)
 
     @staticmethod
     def _discover_script_verbs(

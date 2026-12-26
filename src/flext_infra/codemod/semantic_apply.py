@@ -20,16 +20,15 @@ from flext_infra import c, config, m, p, r, t, u
 from flext_infra._utilities._rope import FlextInfraRopeProject
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.codegen import FlextInfraStagedPackage
-from flext_infra.codemod import FlextInfraCodemodRename
+from flext_infra.codemod import FlextInfraCodemodRename, FlextInfraCodemodSemanticRoots
 from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
-from flext_infra.codemod._semantic_apply import FlextInfraCodemodSemanticApplyRoots
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 from flext_infra.workspace import FlextInfraRopeWorkspace
 
 
 class FlextInfraCodemodSemanticApply(
     FlextInfraCodemodRename,
-    FlextInfraCodemodSemanticApplyRoots,
+    FlextInfraCodemodSemanticRoots,
 ):
     """Plan semantic cutovers, preflight the batch, then publish guarded files."""
 
@@ -654,14 +653,14 @@ class FlextInfraCodemodSemanticApply(
             project,
             origin,
             destination_file=target,
-            inputs=u.Infra.NativeSourceView(
+            inputs=(
                 {
                     path: source
                     for path, source in sources.items()
                     if source is not None
                 },
                 tuple(originals.values()),
-                declared_files=declared,
+                declared,
             ),
         ).unwrap()
 
@@ -2172,22 +2171,20 @@ class FlextInfraCodemodSemanticApply(
             )
             for path, source in updates.items()
         )
-        return (
-            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
-                plans,
-                repository_root=u.Infra.import_project_roots(root)[0].resolve(),
-                options=m.Infra.SemanticPublicationOptions(
-                    inputs=artifact.candidate.inputs,
-                    validator=validator,
-                    projection_roots=tuple(
-                        sorted({
-                            root,
-                            *(u.Infra.project_root(path) or root for path in updates),
-                        })
-                    ),
+        return FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            plans,
+            repository_root=u.Infra.import_project_roots(root)[0].resolve(),
+            options=m.Infra.SemanticPublicationOptions(
+                inputs=artifact.candidate.inputs,
+                validator=validator,
+                projection_roots=tuple(
+                    sorted({
+                        root,
+                        *(u.Infra.project_root(path) or root for path in updates),
+                    })
                 ),
-                publish=publish,
-            )
+            ),
+            publish=publish,
         )
 
     @classmethod
@@ -2894,14 +2891,18 @@ class FlextInfraCodemodSemanticApply(
             original: The original sources the plan was derived from; ``None``
                 declares a creation whose destination must be absent.
             updated: The desired bytes per path, or ``None`` to retire a file.
-            validator: Optional acceptance gate over the published tree.
+            validator: Optional acceptance gate over the published tree. With no
+                update the current tree is the candidate, so the gate reads it.
 
         Returns:
             Whether the batch was published, or the first failure.
 
         """
         if not updated:
-            return r[bool].ok(value=False)
+            accepted = r[bool].ok(value=True) if validator is None else validator(root)
+            return FlextInfraTransformersSemantic.require_acceptance(accepted).map(
+                lambda _: False
+            )
         plans: list[p.Infra.CodegenFilePlan] = []
         for path in sorted(updated, key=cls._path_key):
             project_root = u.Infra.project_root(path)
@@ -2935,21 +2936,19 @@ class FlextInfraCodemodSemanticApply(
                     else config.Infra.codegen.modes.file_default,
                 )
             )
-        return (
-            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
-                plans,
-                repository_root=root,
-                options=m.Infra.SemanticPublicationOptions(
-                    projection_roots=tuple(
-                        sorted({
-                            *u.Infra.governed_project_roots(root),
-                            *(plan.project for plan in plans),
-                        })
-                    ),
-                    validator=validator,
+        return FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            plans,
+            repository_root=root,
+            options=m.Infra.SemanticPublicationOptions(
+                projection_roots=tuple(
+                    sorted({
+                        *u.Infra.governed_project_roots(root),
+                        *(plan.project for plan in plans),
+                    })
                 ),
-            ).map(lambda _: True)
-        )
+                validator=validator,
+            ),
+        ).map(lambda _: True)
 
     @staticmethod
     def _path_key(path: Path) -> tuple[bool, str]:

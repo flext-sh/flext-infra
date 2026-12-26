@@ -15,14 +15,12 @@ from flext_cli import m
 from flext_infra import t
 from flext_infra._models._git import (
     FlextInfraModelsGitIdentity,
-    FlextInfraModelsGitWorktreeFacts,
     FlextInfraModelsGitWorktreeState,
 )
 
 
 class FlextInfraModelsGit(
     FlextInfraModelsGitIdentity,
-    FlextInfraModelsGitWorktreeFacts,
     FlextInfraModelsGitWorktreeState,
 ):
     """Declaration-only models for Git facade and FlextInfraGitService.
@@ -127,11 +125,6 @@ class FlextInfraModelsGit(
         """Captured Git stdout text for one semantic operation."""
 
         text: Annotated[str, m.Field(description="Captured stdout text")]
-
-    class GitBytesReport(m.ContractModel):
-        """Captured Git stdout bytes for one semantic operation."""
-
-        payload: Annotated[bytes, m.Field(description="Captured stdout bytes")]
 
     class GitBoolReport(m.ContractModel):
         """Boolean outcome for one semantic Git predicate."""
@@ -415,19 +408,6 @@ class FlextInfraModelsGit(
                 f"{self.regenerable_cache} cache-tag removed + "
                 f"{declared}{retained}{len(self.preserved)} preserved"
             )
-
-    class GitFingerprintInputsReport(m.ContractModel):
-        """Byte-exact inputs for workspace fingerprinting."""
-
-        paths_z: Annotated[
-            bytes,
-            m.Field(description="NUL-delimited ls-files path list"),
-        ]
-        index_z: Annotated[
-            bytes,
-            m.Field(description="NUL-delimited ls-files --stage list"),
-        ]
-        head: Annotated[bytes, m.Field(description="HEAD oid bytes or UNBORN")]
 
     class GitUpdateIndexGitlinkRequest(GitRepoRequest):
         """Stage one gitlink (mode 160000) into the index."""

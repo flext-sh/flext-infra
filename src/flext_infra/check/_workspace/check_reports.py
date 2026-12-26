@@ -39,6 +39,18 @@ class FlextInfraCheckWorkspaceCheckReports:
             },
         )
 
+    @staticmethod
+    def _project_succeeded(project: p.Infra.ProjectResult) -> bool:
+        """Judge one project of a complete report.
+
+        A complete report without executions is a repair with nothing to repair.
+
+        Returns:
+            Whether every gate passed, or no gate had anything to repair.
+
+        """
+        return project.passed or not project.gates
+
     @classmethod
     def _generate_markdown(
         cls,
@@ -75,7 +87,7 @@ class FlextInfraCheckWorkspaceCheckReports:
                 "INCOMPLETE"
                 if not project_summary.complete
                 else "PASS"
-                if project is not None and project.passed
+                if project is not None and cls._project_succeeded(project)
                 else "FAIL"
             )
             findings = (
@@ -92,7 +104,11 @@ class FlextInfraCheckWorkspaceCheckReports:
             )
             lines.extend([f"### {target.name}", f"Root: `{target.path}`"])
             if not target.applicable_gates:
-                lines.append("- INCOMPLETE: no applicable gate inventory was recorded")
+                lines.append(
+                    "- PASS: no repair applies to this project"
+                    if summary.repair
+                    else "- INCOMPLETE: no applicable gate inventory was recorded"
+                )
             for gate in target.applicable_gates:
                 execution = project.gates.get(gate) if project is not None else None
                 if execution is None:
@@ -265,7 +281,7 @@ class FlextInfraCheckWorkspaceCheckReports:
         results = outcome.results
         total_findings = sum(project.total_findings for project in results)
         success = sum(
-            all(project.passed for project in project_summary.results)
+            all(cls._project_succeeded(project) for project in project_summary.results)
             for target in summary.targets
             for project_summary in (cls._project_summary(summary, target),)
             if project_summary.complete

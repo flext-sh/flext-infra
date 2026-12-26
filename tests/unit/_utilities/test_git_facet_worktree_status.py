@@ -9,16 +9,14 @@ from __future__ import annotations
 from importlib.util import cache_from_source
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraGitService
-from tests import c, m, t, tm, u
+from tests import FlextInfraGitService, FlextInfraTestRunner, c, m, t, tm, u
 
 # Real Git subprocesses dominate every case: the removal receipt measured
 # 0.64 s at load5 14 (junit), the slowest cases 1.4-1.6 s, and two setups
 # alone reached 2.17-2.34 s, over the 2 s ordinary limit (flext-0eqr6). The
 # whole module is slow-marked because the overrun follows load variance, not
 # one case.
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitInventory:
@@ -278,9 +276,7 @@ class TestsFlextInfraGitWorktreeRemoval:
     """Exercise lane removal, retention, ancestry and staging on real repositories."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "private_commit", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("private_commit", [False, True])
     def test_remove_clean_worktree_retires_a_clean_superproject_lane(
         git_submodule_lane: tuple[Path, Path],
         *,
@@ -345,8 +341,8 @@ class TestsFlextInfraGitWorktreeRemoval:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("ignored", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("preflight", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("ignored", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("preflight", [False, True])
     def test_remove_clean_worktree_refuses_dirty_nested_submodule(
         git_nested_submodule_lane: tuple[Path, Path],
         *,
@@ -414,7 +410,7 @@ class TestsFlextInfraGitWorktreeRemoval:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "bytecode",
         ["mod.cpython-313.pyc", "mod.cpython-313-pytest-9.2.0.pyc"],
     )
@@ -438,7 +434,7 @@ class TestsFlextInfraGitWorktreeRemoval:
         tm.that(lane.exists(), truth=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "layer", ["untracked", "staged", "ignored"]
     )
     def test_remove_clean_worktree_refuses_dirty_worktree(
@@ -533,6 +529,37 @@ class TestsFlextInfraGitWorktreeRemoval:
         tm.ok(defaulted.value)
 
     @staticmethod
+    def test_merge_incoming_paths_name_both_sides_of_a_rename(
+        tmp_path: Path,
+    ) -> None:
+        """A file the merged-in side moved is listed where it was and where it is."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / "before.txt").write_text("same content\n", encoding="utf-8")
+        (repository / "shared.txt").write_text("base\n", encoding="utf-8")
+        _ = u.Tests.git_run(repository, "add", "before.txt", "shared.txt")
+        _ = u.Tests.git_run(repository, "commit", "-m", "base")
+        _ = u.Tests.git_run(repository, "switch", "-c", "incoming")
+        _ = u.Tests.git_run(repository, "mv", "before.txt", "after.txt")
+        (repository / "shared.txt").write_text("incoming\n", encoding="utf-8")
+        _ = u.Tests.git_run(repository, "commit", "-am", "incoming")
+        _ = u.Tests.git_run(repository, "switch", "-")
+        (repository / "shared.txt").write_text("local\n", encoding="utf-8")
+        _ = u.Tests.git_run(repository, "commit", "-am", "local")
+        tm.fail(
+            u.Infra.git_merge_no_edit(
+                m.Infra.GitCommitishRequest(repo_root=repository, commitish="incoming"),
+            ),
+        )
+
+        incoming = tm.ok(
+            u.Infra.git_merge_incoming_paths(
+                m.Infra.GitRepoRequest(repo_root=repository),
+            ),
+        )
+
+        tm.that(set(incoming), eq={"before.txt", "after.txt", "shared.txt"})
+
+    @staticmethod
     def test_merge_conflict_is_listed_aborted_or_concluded_as_a_merge(
         tmp_path: Path,
     ) -> None:
@@ -583,7 +610,7 @@ class TestsFlextInfraGitWorktreePreservation:
     """Exercise the last surviving copy of a file or commit at retirement."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "position", ["head", "reflog", "old-side"]
     )
     def test_detached_commit_survives_until_referenced(
@@ -608,7 +635,7 @@ class TestsFlextInfraGitWorktreePreservation:
         tm.that(lane.exists(), truth=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "resource", ["receipt", "orphan-bytecode"]
     )
     def test_cache_tag_protects_evidence_and_orphan_code(
@@ -640,7 +667,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
     """Worktree retirement accounts for every ignored path it removes."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("blocking", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("blocking", [False, True])
     def test_remove_clean_worktree_receipt_balances_every_ignored_path(
         tmp_path: Path,
         *,
@@ -713,6 +740,69 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
             [path.read_text(encoding="utf-8") for path in paths],
             eq=["operator data\n"] * len(paths),
         )
+
+    @staticmethod
+    def test_retirement_rechecks_private_copies_before_removal(tmp_path: Path) -> None:
+        """Only a surviving byte-identical peer can protect an ignored file."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            "session.dat\n", encoding="utf-8"
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "session-lane")
+        original = lane / "session.dat"
+        original.write_bytes(b"private")
+        primary = repository / original.name
+        primary.write_bytes(b"primary")
+        archive = tmp_path / "archive"
+        archive.mkdir()
+        copy = archive / original.name
+        roots = (repository, lane, archive)
+        for invalid in (Path(archive.name), archive / "missing"):
+            tm.fail(
+                u.Infra.git_remove_clean_worktree(
+                    repository, lane, accept_retained_ignored=(archive, invalid)
+                ),
+                has=f"existing absolute directories: {invalid}",
+            )
+        tm.fail(
+            u.Infra.git_preflight_worktree_removal(
+                repository, lane, accept_retained_ignored=roots
+            ),
+            has=original.name,
+        )
+        primary.write_bytes(original.read_bytes())
+        tm.fail(
+            u.Infra.git_preflight_worktree_removal(
+                repository, lane, accept_retained_ignored=(archive,)
+            ),
+            has=original.name,
+        )
+        primary.write_bytes(b"primary")
+        copy.write_bytes(original.read_bytes())
+        (receipt,) = tm.ok(
+            u.Infra.git_preflight_worktree_removal(
+                repository, lane, accept_retained_ignored=roots
+            )
+        )
+        tm.that(receipt.retained_elsewhere, eq=1)
+        copy.write_bytes(b"changed")
+        tm.fail(
+            u.Infra.git_remove_clean_worktree(
+                repository, lane, accept_retained_ignored=roots
+            ),
+            has=original.name,
+        )
+        tm.that(original.read_bytes(), eq=b"private")
+        copy.write_bytes(original.read_bytes())
+        (removed,) = tm.ok(
+            u.Infra.git_remove_clean_worktree(
+                repository, lane, accept_retained_ignored=roots
+            )
+        )
+        tm.that(removed.retained_elsewhere, eq=1)
+        tm.that(primary.read_bytes(), eq=b"primary")
+        tm.that(copy.read_bytes(), eq=b"private")
+        tm.that(lane.exists(), eq=False)
 
     @staticmethod
     def test_retirement_classifies_the_intact_checkout_before_any_removal(
@@ -891,7 +981,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
     @staticmethod
     def test_retirement_receipt_refuses_an_unbalanced_account(tmp_path: Path) -> None:
         """A receipt whose classes do not sum to the ignored total cannot exist."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="unbalanced retirement receipt"
         ):
             m.Infra.GitIgnoredRetirementReceipt(
@@ -905,7 +995,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
     @staticmethod
     def test_retirement_receipt_refuses_a_repeated_blocker(tmp_path: Path) -> None:
         """A repeated blocker cannot stand in for an ignored path left unclassified."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="duplicate preserved path"
         ):
             m.Infra.GitIgnoredRetirementReceipt(
@@ -917,7 +1007,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "inside_git", [True, False], ids=["git", "plain"]
     )
     def test_files_matching_selects_visible_files_by_pattern(

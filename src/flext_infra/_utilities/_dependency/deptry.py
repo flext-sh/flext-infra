@@ -285,7 +285,7 @@ class FlextInfraUtilitiesDependencyDeptry:
         )
 
     @staticmethod
-    def _verified_deptry_sources(
+    def verified_deptry_sources(
         sources: Sequence[p.Cli.AtomicPhysicalTreeManifest],
         *,
         moment: str,
@@ -491,7 +491,7 @@ class FlextInfraUtilitiesDependencyDeptry:
         verified = u.Cli.atomic_verify_binary_file_states((settings, report_state))
         if verified.failure:
             return r[bool].from_failure(verified)
-        return cls._verified_deptry_sources(
+        return cls.verified_deptry_sources(
             sources,
             moment="during scanning",
         )

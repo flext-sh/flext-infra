@@ -9,12 +9,11 @@ from __future__ import annotations
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
-from flext_infra import c, config, u
+from flext_cli import u
 
-if TYPE_CHECKING:
-    from flext_infra import p
+from flext_infra import c, config, p
+from flext_infra._utilities import FlextInfraUtilitiesExecutionBudget
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,7 +33,7 @@ class FlextInfraRunService:
             u.fatal("Command not found or not executable")
             return c.Infra.PROCESS_COMMAND_NOT_FOUND_EXIT_CODE
         prefix = self.scope(config.Infra.execution_budget)
-        u.Infra.apply_verb_budget()
+        FlextInfraUtilitiesExecutionBudget.apply_verb_budget()
         started = u.Cli.process_start(
             [*prefix, *command],
             capture=False,

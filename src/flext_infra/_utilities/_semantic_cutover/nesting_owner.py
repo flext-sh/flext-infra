@@ -264,41 +264,6 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
         )
         raise ValueError(msg)
 
-    @staticmethod
-    def _pytest_mark_decorator(decorator: ast.expr, tree: ast.Module) -> bool:
-        """Prove a decorator comes from pytest.mark, including imported spellings.
-
-        Returns:
-            Whether the decorator resolves to ``pytest.mark``.
-
-        """
-        expression = decorator.func if isinstance(decorator, ast.Call) else decorator
-        if not isinstance(expression, ast.Attribute):
-            return False
-        mark = expression.value
-        for statement in tree.body:
-            if isinstance(statement, ast.Import) and any(
-                alias.name == "pytest"
-                and isinstance(mark, ast.Attribute)
-                and mark.attr == "mark"
-                and isinstance(mark.value, ast.Name)
-                and mark.value.id == (alias.asname or alias.name)
-                for alias in statement.names
-            ):
-                return True
-            if (
-                isinstance(statement, ast.ImportFrom)
-                and statement.module == "pytest"
-                and any(
-                    alias.name == "mark"
-                    and isinstance(mark, ast.Name)
-                    and mark.id == (alias.asname or alias.name)
-                    for alias in statement.names
-                )
-            ):
-                return True
-        return False
-
     @classmethod
     def _test_module_owner(
         cls,

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import difflib
 import re
-from collections.abc import Iterable, Mapping, MutableMapping, Sequence
+from collections.abc import Mapping, Sequence
 from itertools import islice
 from typing import TYPE_CHECKING
 
@@ -116,21 +116,6 @@ class FlextInfraUtilitiesCodegenFilePlan:
                 )
             )
         return tuple(files.values())
-
-    @classmethod
-    def codegen_stage_file_plans(
-        cls,
-        index: MutableMapping[Path, p.Infra.CodegenFilePlan],
-        plans: Sequence[p.Infra.CodegenFilePlan],
-        *,
-        ordered: bool = False,
-    ) -> None:
-        """Check peer declarations before advancing the caller's candidate index."""
-        peers = cls.codegen_compose_file_plans(plans)
-        composed = cls.codegen_compose_file_plans(
-            (*index.values(), *peers), ordered=ordered
-        )
-        index.update((plan.path, plan) for plan in composed)
 
     @classmethod
     def codegen_duplicate_effect_diagnostic(
@@ -345,27 +330,6 @@ class FlextInfraUtilitiesCodegenFilePlan:
                     rendered, spec.policy, suffix=suffix or spec.path.suffix
                 )
         return rendered
-
-    @staticmethod
-    def required_file_states(
-        paths: Iterable[Path],
-    ) -> p.Result[tuple[p.Cli.AtomicFileState, ...]]:
-        """Snapshot descriptor-authenticated states for an inventoried path set.
-
-        Every path must exist: an absent input is a planning defect, not an empty
-        snapshot.
-
-        Returns:
-            The resulting ``p.Result[tuple[p.Cli.AtomicFileState, ...]]``.
-
-        """
-        states: list[p.Cli.AtomicFileState] = []
-        for path in sorted(set(paths)):
-            state = u.Cli.atomic_read_binary_file_state(path, required=True)
-            if state.failure:
-                return r[tuple[p.Cli.AtomicFileState, ...]].from_failure(state)
-            states.append(state.value)
-        return r[tuple[p.Cli.AtomicFileState, ...]].ok(tuple(states))
 
     @staticmethod
     def atomic_file_state_differs(

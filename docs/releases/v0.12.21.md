@@ -1,5 +1,13 @@
 # Release v0.12.21
 
+<!-- TOC START -->
+
+- [Scope](#scope)
+- [Projects impacted](#projects-impacted)
+- [Pull requests since last release](#pull-requests-since-last-release)
+
+<!-- TOC END -->
+
 ## Scope
 
 - Release version: 0.12.21
@@ -12,6 +20,64 @@
 
 ## Pull requests since last release
 
+- fix(mod): report every refused module in one pass (flext-qn3gv) (#3472)
+- fix(imports): remove the three import cycles the package object hid (flext-3o89v)
+  (#3465)
+- fix(mod): find literal returns without inferring types (flext-qq72t) (#3471)
+- fix(gen): keep a foreign facade base that the namespace still reads (flext-nhorg)
+  (#3470)
+- wip(codemod): domain modules move into private domains, tests still f… (#3444)
+- fix(mod): keep the semantic phases fast on large projects (flext-qq72t) (#3469)
+- fix(mod): elect the declaring namespace for members of nested classes (flext-0pcki)
+  (#3468)
+- fix(codegen): retire generated protocol mirrors that no longer mirror a model
+  (flext-brr3y.15.1) (#3461)
+- fix(import-law): keep the used upstream letter that composes the member's owner
+  (flext-c5uhy.3) (#3464)
+- fix(maintenance): clean stops syncing the disk for every disposable file (flext-s9cn3)
+  (#3462)
+- fix(mod): check fails when its plan was voided instead of reporting nothing pending
+  (flext-ydfk7) (#3467)
+- test(release): expect candidate CI to skip a non-release tag (flext-hu7fb) (#3466)
+- fix(import-law): enter another package only through its root (flext-qq72t) (#3463)
+- fix(codemod): compare forwarder contracts by the types they name (flext-wrdz5) (#3459)
+- fix(git): list both sides of a rename an open merge brings (flext-x3vak) (#3460)
+- test(admission): make the gate admission cases prove their rule (flext-n2c8v) (#3458)
+- wip(codegen): save the unfinished tracker ignore generation (#3447)
+- fix(rope): a module move rewires only its consumers and steps through a free name
+  (flext-eqmjs) (#3436)
+- fix(cli): remove the pre-generated help text and its generator (#3451)
+- fix(codemod): a facade method keeps its own result type (flext-wrdz5) (#3446)
+- wip(gitignore): teste das pastas de plugins (#3456)
+- fix(admission): generate light\_test\_verb protocol (flext-svgq7) (#3440)
+- chore(agents): retire per-repo agent governance projections (#3439)
+- feat(codegen): the generator names itself in every governed file, never the template
+  (#3435)
+- fix(codegen): accept only the bound closure's tools and split the lazy-init entry
+  selection (#3438)
+- perf(codemod): facade-components searches the references of classes only (flext-a9qlf)
+  (#3437)
+- fix(codegen): route a facade part to its family package in generated initializers
+  (#3434)
+- chore(wip): flext-4bsbj work-in-progress save (#3432)
+- fix(git): restore the shell checkout walk dropped by a merge (#3433)
+- feat(codemod): strict import law and convergent facades (flext-q0tbh) (#3427)
+- feat(ci): skip the make steps on documentation-only pull requests (flext-nlnlx)
+  (#3425)
+- fix(release): dispatch CI and release plan on the verified commit (flext-pl283.1)
+  (#3426)
+- feat(codemod): abort on imports without a lazy route (flext-sfy14.1) (#3430)
+- perf(admission): back off the queue poll and protect linked-lane members (flext-qdpiu)
+  (#3431)
+- fix(release): regenerate the manifest after the version bump (flext-5tbeo) (#3423)
+- fix(rope): resolve a base exported by the family lazy initializer (flext-89v5g)
+  (#3424)
+- chore(merge-null): retire 8 superseded lane tips without content (#3422)
+- perf(rope): move a module before renaming it (#3421)
+- chore(wip): flext-uxgyo work-in-progress save (#3420)
+- feat(codemod): domain facades inherit their parts instead of forwarding calls
+  (flext-4bsbj) (#3418)
+- fix(codegen): one recognizer names a generated file by its header (#3419)
 - chore(wip): flext-3l126 work-in-progress save (#3415)
 - fix(deps): move rope to the PEP 695 type parameter fix (#3413)
 - feat(codegen): ignora a pasta ragops-demo nas projeções geradas (#3414)
@@ -158,7 +224,7 @@
 - fix(make): align governed members to gitlinks before upg resolves locks (#3263)
 - chore(release): v0.12.6 (#3228)
 - docs: clarify Ruff repair policy and MRO CI applicability (#3262)
-- feat(workspace): publish native APIs required by AI Hub and Quality (#3261)
+- feat(workspace): publish native APIs required by the host runner and Quality (#3261)
 - feat(testing): publish native runner annotations (#3260)
 - fix(testing): preserve native staging and planned bootstrap facades (#3250)
 - fix(codemod): detect indexed sys.path deletion (#3252)
@@ -477,8 +543,8 @@
 - fix(fleet): bd na toolchain base e CACHEDIR.TAG nos shims do setup (#2969)
 - fix(ci): preserve qualification gates while keeping check-full local (#2972)
 - fix(mise): execute native platform repair before reporting success (#2967)
-- fix(ci): CI nunca executa check-full; fase completa fica on-demand local (algar-k9iv)
-  (#2968)
+- fix(ci): CI nunca executa check-full; fase completa fica on-demand local
+  (consumer issue) (#2968)
 - fix(upg): keep repair-mise-platforms as a no-op for legacy Makefiles (#2966)
 - fix(codemod+infra): restore live catalog reads and converge uv.lock to Rope dc.11
   (#2965)
@@ -572,7 +638,7 @@
   (#2816)
 - fix(semantic-cutover): emit no edit when no contract changes; scope contract tests;
   publish stale projections (#2817)
-- perf(git): state snapshots select owned paths through Git pathspecs (aihub-h177d)
+- perf(git): state snapshots select owned paths through Git pathspecs (consumer issue)
   (#2800)
 - fix(discovery): installed environments are never a derivation surface; tests follow
   the Git inventory law (flext-0qlqm) (#2799)
@@ -620,7 +686,7 @@
 - feat(git): materialize a worktree capture onto a declared base (flext-lmqph) (#2765)
 - fix(make): checkouts reshim their own farm; the credential runs through the
   acquisition Mise (flext-7lip7) (#2764)
-- build(mise): raise the mise floor to 2026.11.11 by cooldown exception (aihub-vkb1j.14)
+- build(mise): raise the mise floor to 2026.11.11 by cooldown exception (consumer issue)
   (#2762)
 - test(codegen): the tests root publishes src publics only (flext-ov5cs) (#2761)
 - refactor(rope): restructure import reuse through the public import\_filter hook

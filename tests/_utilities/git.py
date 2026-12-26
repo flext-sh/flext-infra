@@ -7,12 +7,14 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import atexit
+import shlex
 import shutil
 import tempfile
 import venv
 from collections.abc import Mapping, Sequence
 from functools import cache, partial
 from pathlib import Path
+from typing import ClassVar
 
 from flext_infra import u
 from tests import c, config, m, t, tm
@@ -21,6 +23,15 @@ from tests._utilities import TestsFlextInfraUtilitiesProjectFixture
 
 class TestsFlextInfraUtilitiesGit:
     """Real Git repository construction and inspection fixture helpers."""
+
+    # A fixture repository pays no durability or housekeeping.
+    _FIXTURE_CONFIG: ClassVar[Mapping[str, str]] = {
+        "core.fsync": "none",
+        "gc.auto": "0",
+        "maintenance.auto": "false",
+        "user.email": "tests@flext.local",
+        "user.name": "Flext Tests",
+    }
 
     @staticmethod
     def integration_branch(repo_root: Path) -> str:
@@ -264,15 +275,24 @@ class TestsFlextInfraUtilitiesGit:
         atexit.register(partial(shutil.rmtree, root, ignore_errors=True))
         bootstrap = TestsFlextInfraUtilitiesGit.git_bootstrap
         bootstrap(root, ("init", "-b", c.Infra.GIT_MAIN))
-        # A throwaway fixture repository pays no durability or housekeeping, and
-        # one write states what one Git process per key would.
-        with (root / c.Infra.GIT_DIR / "config").open("a", encoding="utf-8") as config:
-            _ = config.write(
-                "[core]\n\tfsync = none\n[gc]\n\tauto = 0\n"
-                "[maintenance]\n\tauto = false\n"
-                "[user]\n\temail = tests@flext.local\n\tname = Flext Tests\n"
-            )
+        with (root / c.Infra.GIT_DIR / "config").open("a", encoding="utf-8") as native:
+            _ = native.write(TestsFlextInfraUtilitiesGit._fixture_config_text())
         return root
+
+    @staticmethod
+    @cache
+    def _fixture_config_text() -> str:
+        """Render the throwaway settings as one block of Git's own file.
+
+        Returns:
+            One section per setting, in the format Git writes.
+
+        """
+        return "".join(
+            f"[{section}]\n\t{name} = {value}\n"
+            for key, value in TestsFlextInfraUtilitiesGit._FIXTURE_CONFIG.items()
+            for section, name in [key.split(".")]
+        )
 
     @staticmethod
     def initialize_git_repo(repo_root: Path, origin_url: str | None = None) -> None:
@@ -303,18 +323,16 @@ class TestsFlextInfraUtilitiesGit:
                 git_dir,
                 symlinks=True,
             )
-        else:
-            # An existing checkout keeps the same throwaway configuration;
+        elif (
+            not (native := git_dir / "config").is_file()
+            or TestsFlextInfraUtilitiesGit._fixture_config_text()
+            not in native.read_text(encoding="utf-8")
+        ):
+            # A checkout made elsewhere gets the same settings from Git itself;
             # its .git may be an empty directory, so init makes it a real repo.
             bootstrap(repo_root, ("init", "-b", c.Infra.GIT_MAIN))
-            for key, value in (
-                ("core.fsync", "none"),
-                ("gc.auto", "0"),
-                ("maintenance.auto", "false"),
-            ):
+            for key, value in TestsFlextInfraUtilitiesGit._FIXTURE_CONFIG.items():
                 bootstrap(repo_root, ("config", key, value))
-            bootstrap(repo_root, ("config", "user.email", "tests@flext.local"))
-            bootstrap(repo_root, ("config", "user.name", "Flext Tests"))
         declared_origin = origin_url or str(repo_root)
         existing_origin = TestsFlextInfraUtilitiesGit._read_origin_url(
             repo_root,
@@ -352,6 +370,32 @@ class TestsFlextInfraUtilitiesGit:
         root.mkdir(parents=True)
         TestsFlextInfraUtilitiesGit.initialize_git_repo(root)
         return root
+
+    @staticmethod
+    def assert_hook_reaches_make(parent: Path, entry: str, verb: str) -> None:
+        """Run one generated hook entry inside a repository with real Git and Make.
+
+        Git exports its repository variables to hooks. The Make verb must receive
+        the checkout that invoked the hook, which workspace setup exempts from its
+        dirty-member refusal, and none of those variables.
+        """
+        repository = TestsFlextInfraUtilitiesGit.git_repository(parent, verb)
+        (repository / c.Infra.MAKEFILE_FILENAME).write_text(
+            f"{verb}:\n\t@printf '%s|%s' \"$$FLEXT_INVOKING_CHECKOUT\""
+            ' "$${GIT_DIR-cleared}"\n',
+            encoding="utf-8",
+        )
+        process = tm.ok(
+            u.Cli.run(
+                shlex.split(entry),
+                m.Cli.RunRequest(
+                    cwd=repository,
+                    env={"GIT_DIR": str(repository / ".git")},
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                ),
+            ),
+        )
+        tm.that(process.stdout.strip(), eq=f"{repository.resolve()}|cleared")
 
     @staticmethod
     def git_linked_lane(parent: Path, repository: Path, branch: str) -> Path:
@@ -436,7 +480,11 @@ class TestsFlextInfraUtilitiesGit:
         result = tm.ok(
             u.Cli.run(
                 [c.Infra.GIT, "remote", "get-url", remote],
-                m.Cli.RunRequest(check=False, cwd=repo_root),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=repo_root,
+                    remove_env_keys=TestsFlextInfraUtilitiesGit.isolated_git_keys(),
+                ),
             ),
         )
         if not u.Cli.process_succeeded(result.outcome):

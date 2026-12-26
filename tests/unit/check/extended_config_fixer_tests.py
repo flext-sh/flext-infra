@@ -11,9 +11,15 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
-import flext_infra
-from flext_infra.deps import FlextInfraConfigFixer, FlextInfraExtraPathsManager
-from tests import c, t, tm, u
+from tests import (
+    FlextInfraConfigFixer,
+    FlextInfraExtraPathsManager,
+    FlextInfraTestRunner,
+    c,
+    t,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,14 +36,14 @@ class TestsFlextInfraExtendedConfigFixer:
         """Test FlextInfraConfigFixer.process_file."""
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_process_file_missing_file(tmp_path: Path) -> None:
             """Return a typed failure when the pyproject is missing."""
             fixer = FlextInfraConfigFixer(repository_root=tmp_path)
             tm.fail(fixer.process_file(tmp_path / "missing.toml"), has="not found")
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_process_file_invalid_toml(tmp_path: Path) -> None:
             """Return a typed failure for invalid TOML input."""
             fixer = FlextInfraConfigFixer(repository_root=tmp_path)
@@ -46,7 +52,7 @@ class TestsFlextInfraExtendedConfigFixer:
             tm.fail(fixer.process_file(pyproject), has="TOML parse failed")
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_process_file_no_pyrefly_section(tmp_path: Path) -> None:
             """Leave documents without a Pyrefly table unchanged."""
             fixer = FlextInfraConfigFixer(repository_root=tmp_path)
@@ -57,7 +63,7 @@ class TestsFlextInfraExtendedConfigFixer:
             tm.that(result.value, empty=True)
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_process_file_dry_run_no_write(tmp_path: Path) -> None:
             """Keep the source file unchanged during dry-run."""
             fixer = FlextInfraConfigFixer(repository_root=tmp_path)
@@ -73,7 +79,7 @@ class TestsFlextInfraExtendedConfigFixer:
         # Why (suite budget): the call runs the config fixer over a real Git
         # fixture; a loaded host measured 1.38 s against the 2 s ordinary
         # budget.
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_process_file_syncs_search_path_from_public_manager(
             tmp_path: Path,
         ) -> None:
@@ -105,7 +111,7 @@ class TestsFlextInfraExtendedConfigFixer:
         # Why (suite budget): the call runs the config fixer over a real Git
         # fixture; a loaded host measured 1.28 s against the 2 s ordinary
         # budget.
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_process_file_keeps_all_existing_tracked_project_includes(
             tmp_path: Path,
         ) -> None:
@@ -146,7 +152,7 @@ class TestsFlextInfraExtendedConfigFixer:
             tm.that(pyrefly["project-includes"], eq=["src/**/*.py*", "tests/**/*.py*"])
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_process_file_preserves_unrelated_toml_comments_and_formatting(
             tmp_path: Path,
         ) -> None:
@@ -189,7 +195,7 @@ class TestsFlextInfraExtendedConfigFixer:
             tm.that(result.value, has="synchronized search-path from YAML rules")
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_process_file_removes_ignored_sub_configs_via_public_api(
             tmp_path: Path,
         ) -> None:
@@ -223,7 +229,7 @@ class TestsFlextInfraExtendedConfigFixer:
             tm.that(pyrefly["sub-config"], eq=expected_sub_configs)
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_process_file_syncs_root_project_excludes_via_public_api(
             tmp_path: Path,
         ) -> None:
@@ -266,7 +272,7 @@ class TestsFlextInfraExtendedConfigFixer:
         """Test FlextInfraConfigFixer.run."""
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_run_with_empty_projects(tmp_path: Path) -> None:
             """Accept an empty project selection."""
             fixer = FlextInfraConfigFixer(repository_root=tmp_path)
@@ -275,20 +281,20 @@ class TestsFlextInfraExtendedConfigFixer:
             tm.that(len(result.value), gte=0)
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_run_with_nonexistent_projects(tmp_path: Path) -> None:
             """Fail closed when an explicit project selection is inaccessible."""
             u.Tests.reject_inaccessible_config_project(tmp_path)
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_run_with_dry_run_flag(tmp_path: Path) -> None:
             """Execute the workspace runner in dry-run mode."""
             fixer = FlextInfraConfigFixer(repository_root=tmp_path)
             tm.ok(fixer.run([], dry_run=True))
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_run_with_verbose_flag(tmp_path: Path) -> None:
             """Execute the workspace runner with verbose reporting."""
             fixer = FlextInfraConfigFixer(repository_root=tmp_path)
@@ -298,7 +304,7 @@ class TestsFlextInfraExtendedConfigFixer:
         """Test FlextInfraConfigFixer.execute method."""
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_execute_returns_failure(tmp_path: Path) -> None:
             """Require the typed command entry point for execution."""
             fixer = FlextInfraConfigFixer(repository_root=tmp_path)
@@ -308,7 +314,7 @@ class TestsFlextInfraExtendedConfigFixer:
         """Test u.Cli.toml_array."""
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_to_array_creates_array() -> None:
             """Create a TOML array from typed string items."""
             items = ("a", "b", "c")

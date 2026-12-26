@@ -796,42 +796,6 @@ class FlextInfraUtilitiesFacadeMembers:
         return {letter: tuple(sorted(names)) for letter, names in owned.items()}
 
     @staticmethod
-    def specialized_aliases(
-        package: str, *, source_project: p.Infra.RopeProject
-    ) -> t.StrTuple:
-        """Name the ``p`` aliases that specialize the same-named ``t`` generic.
-
-        Read the injected source engine, never import the pre-migration package
-        or evaluate an alias value. Native lazy routes and published class
-        identities establish the receivers; PEP 695 declarations establish aliases.
-
-        Returns:
-            The sorted, statically proven specialization names.
-
-        """
-        facades = FlextInfraUtilitiesFacadeMembers.facade_source_classes(
-            package,
-            (c.Infra.FacadeFamily.P, c.Infra.FacadeFamily.T),
-            source_project=source_project,
-        )
-        if not {c.Infra.FacadeFamily.P, c.Infra.FacadeFamily.T}.issubset(facades):
-            return ()
-        typings = facades[c.Infra.FacadeFamily.T].get_attributes()
-        return tuple(
-            sorted(
-                name
-                for name, binding in facades[c.Infra.FacadeFamily.P]
-                .get_attributes()
-                .items()
-                if not name.startswith("_")
-                and name in typings
-                and FlextInfraUtilitiesFacadeMembers._specialization_alias_matches(
-                    package, name, binding, typings[name]
-                )
-            )
-        )
-
-    @staticmethod
     def facade_source_classes(
         package: str,
         letters: Sequence[str],
@@ -948,49 +912,6 @@ class FlextInfraUtilitiesFacadeMembers:
             )
             raise failure
         return target
-
-    @staticmethod
-    def _specialization_alias_matches(
-        package: str,
-        name: str,
-        binding: p.Infra.RopePyName,
-        typing: p.Infra.RopePyName,
-    ) -> bool:
-        """Compare one protocol alias's immediate origin with its typing binding.
-
-        Returns:
-            Whether both declarations identify the same native generic.
-
-        Raises:
-            ValueError: A candidate alias or its origin has no static identity.
-
-        """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
-        types = FlextInfraUtilitiesRopeRuntimeTypes
-        alias = runtime.annotation_alias_definition(binding)
-        if alias is None:
-            value = binding.get_object()
-            if not (types.abstract_class(value) or types.py_function(value)):
-                message = f"unproven specialization alias: {package}.p.{name}"
-                raise ValueError(message)
-            return False
-        declaration, scope = alias
-        if not isinstance(declaration.value, ast.Subscript):
-            return False
-        origin = runtime.resolve_symbol(scope, declaration.value.value)
-        if origin is None:
-            message = f"unresolved specialization origin: {package}.p.{name}"
-            raise ValueError(message)
-        generic = runtime.annotation_alias_definition(typing)
-        actual = runtime.annotation_alias_definition(origin)
-        if (generic is None and not types.abstract_class(typing.get_object())) or (
-            actual is None and not types.abstract_class(origin.get_object())
-        ):
-            message = f"unproven specialization identity: {package}.p.{name}"
-            raise ValueError(message)
-        if generic is not None and actual is not None:
-            return generic[0] is actual[0]
-        return runtime.same_name(typing, origin)
 
     @classmethod
     def facade_source_members(

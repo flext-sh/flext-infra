@@ -10,21 +10,24 @@ import errno
 import os
 from pathlib import Path
 
-import pytest
+from tests import (
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    tm,
+    u,
+)
 
-import flext_infra
-from flext_infra import config
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from tests import c, m, tm, u
-
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodemodImportCycleSourceScan:
     """A source-scan-ignored tree is not a missing production module."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_managed_child_has_its_own_scan_targets(tmp_path: Path) -> None:
         """A declared child is governed but never scanned under its parent's rules."""
         root, member, package = u.Tests.namespace_workspace(
@@ -48,7 +51,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         tm.that(child_targets, has=child_source.relative_to(member).as_posix())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_import_graph_uses_governed_workspace_sources(tmp_path: Path) -> None:
         """Keep live roots and member cycles, never historical or foreign trees."""
         root, member, package = u.Tests.namespace_workspace(
@@ -90,7 +93,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         tm.that(cycles["entry"], has="fleet_member.live")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_snapshot_graph_keeps_its_proposed_source_inventory(tmp_path: Path) -> None:
         """Live scan bounds never remove captured modules from semantic snapshots."""
         project = u.Tests.mk_project(
@@ -119,7 +122,35 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         tm.that(graph[modules[entry.resolve()]], has=modules[dependency.resolve()])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_graph_follows_each_proposed_text_of_one_module(tmp_path: Path) -> None:
+        """A graph read earlier in the run never answers for a rewritten module."""
+        project = u.Tests.mk_project(
+            tmp_path,
+            "demo",
+            pyproject='[project]\nname = "demo"\nversion = "0.1.0"\n',
+            with_src=True,
+        ).resolve()
+        package = project / "src" / "demo"
+        entry = package / "entry.py"
+        entry.write_text("import demo.first\n", encoding="utf-8")
+        for name in ("first", "second"):
+            (package / f"{name}.py").write_text("value = 1\n", encoding="utf-8")
+
+        def imported(text: str) -> frozenset[str]:
+            with u.Infra.open_project(project) as rope:
+                snapshot = u.Infra.snapshot_project(rope, {entry: text})
+                try:
+                    graph, _ = u.Infra.snapshot_import_graph(snapshot)
+                finally:
+                    snapshot.close()
+            return graph["demo.entry"]
+
+        for name in ("first", "second", "first"):
+            tm.that(imported(f"import demo.{name}\n"), eq={f"demo.{name}"})
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_legado_is_outside_the_scanned_import_graph(tmp_path: Path) -> None:
         """A source-scan-ignored legado module never becomes a graph node."""
         project = u.Tests.mk_project(
@@ -141,20 +172,12 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         tm.that(graph, has="demo.live")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "reuse_config", [False, True]
-    )
-    def test_generated_source_tree_is_outside_the_scan_targets(
-        tmp_path: Path,
-        *,
-        reuse_config: bool,
-    ) -> None:
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_generated_source_tree_is_outside_the_scan_targets(tmp_path: Path) -> None:
         """`make mod` targets only the inventory its semantic phases index.
 
-        Premise (flext-gknfx): the scan reached a generated protoc module the
-        Rope inventory ignores, and the private-import phase then failed with
-        "private import source missing from inventory".
+        A scan that reached a protoc module missing from the Rope inventory
+        failed the private-import phase.
         """
         names = config.Infra.codegen.generated_sources
         tm.that(names, empty=False)
@@ -170,21 +193,14 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         generated.parent.mkdir(parents=True)
         generated.write_text("from grpc import _utilities\n", encoding="utf-8")
 
-        targets = u.Infra.governed_scan_targets(
-            project,
-            refactor_config=(
-                u.Infra.load_refactor_config(project) if reuse_config else None
-            ),
-        )
+        targets = u.Infra.governed_scan_targets(project)
 
         tm.that(targets, has=live.relative_to(project).as_posix())
         tm.that(targets, lacks=generated.relative_to(project).as_posix())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "git_project", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("git_project", [False, True])
     def test_active_sources_share_one_inventory(
         tmp_path: Path,
         *,
@@ -243,11 +259,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
             path.write_text("value = 2\n", encoding="utf-8")
 
         target_paths = {
-            project / target
-            for target in u.Infra.governed_scan_targets(
-                project,
-                refactor_config=m.Infra.RefactorConfigSpec(project_scan_dirs=("src",)),
-            )
+            project / target for target in u.Infra.governed_scan_targets(project)
         }
         discovered = set(
             u.Infra.discover_python_files(
@@ -292,13 +304,13 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         for target in ("arbitrary", live_paths[0].name, root_stub.name):
             tm.that(analyzer_roots, has=target)
             tm.that(u.Infra.namespace_scan_dirs(project), has=target)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="outside governed inventory"
         ):
             u.Infra.governed_scan_targets(project, source_files=(outsiders[0],))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_exclusions_remain_relative_to_the_selected_project(
         tmp_path: Path,
     ) -> None:
@@ -328,10 +340,10 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
                 tm.that(discovered, eq=tuple(sorted((nested, standalone))))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.skipif(
+    @FlextInfraTestRunner.nodes.mark.skipif(
         os.name != "posix", reason="Requires POSIX named pipes"
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_special_files_do_not_enter_the_source_inventory(tmp_path: Path) -> None:
         """A Python suffix cannot turn a FIFO into a regular source file."""
         project = u.Tests.mk_project(
@@ -355,11 +367,11 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
                 tm.that(discovered, eq=(regular,))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unreadable_source_subtree_preserves_native_failure(tmp_path: Path) -> None:
         """Discovery cannot return a partial inventory after a native walk failure."""
         if os.name != "posix":
-            flext_infra.FlextInfraTestRunner.nodes.skip(
+            FlextInfraTestRunner.nodes.skip(
                 "NOT EXECUTED: POSIX directory permissions are required"
             )
         project = u.Tests.mk_project(
@@ -374,13 +386,11 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         blocked.chmod(0)
         try:
             if os.access(blocked, os.R_OK | os.X_OK):
-                flext_infra.FlextInfraTestRunner.nodes.skip(
+                FlextInfraTestRunner.nodes.skip(
                     "NOT EXECUTED: current identity can traverse "
                     "chmod-inaccessible trees"
                 )
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                PermissionError
-            ) as discovery_error:
+            with FlextInfraTestRunner.nodes.raises(PermissionError) as discovery_error:
                 u.Infra.discover_python_files(
                     project, workspace_excluded_top_dirs=frozenset()
                 )
@@ -395,14 +405,12 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
             tm.ok(result.failure)
             exception = result.exception
             if not isinstance(exception, PermissionError):
-                pytest.fail(
+                FlextInfraTestRunner.nodes.fail(
                     "Source enumeration must retain its original PermissionError"
                 )
             tm.that(exception.filename, eq=discovery_error.value.filename)
             tm.that(exception.errno, eq=errno.EACCES)
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                PermissionError
-            ) as unwrap_error:
+            with FlextInfraTestRunner.nodes.raises(PermissionError) as unwrap_error:
                 result.unwrap()
             tm.ok(unwrap_error.value is exception)
         finally:

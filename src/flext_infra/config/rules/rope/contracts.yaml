@@ -400,6 +400,6 @@ rules:
   scope:
     targets:
     - distribution: flext-infra
-      module: flext_infra._utilities._semantic_cutover.facade_base_cst
+      module: flext_infra._utilities._semantic_cutover.facade_base_extension
   bindings:
     FlextInfraUtilitiesSemanticComposition: flext_infra._utilities._semantic_cutover.composition.FlextInfraUtilitiesSemanticComposition

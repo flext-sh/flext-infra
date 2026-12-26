@@ -9,8 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import flext_infra
-from flext_infra import config
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, tm, u
 
 _PYTHON_SUFFIX = ".py"
 
@@ -52,7 +51,7 @@ class TestsFlextInfraGeneratedHeader:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_consumer_without_headers_receives_each_once(tmp_path: Path) -> None:
         """Files an older generator wrote gain one header and then stay still."""
         root = tmp_path / "fixture-project"
@@ -87,8 +86,8 @@ class TestsFlextInfraGeneratedHeader:
         tm.that(planned(), none=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("members", "profile"),
         [
             ((), c.Infra.MakeProfile.STANDALONE),
@@ -132,13 +131,11 @@ class TestsFlextInfraGeneratedHeader:
                 failures[destination] = f"{expected!r} named {named} times"
         tm.that(failures, eq={})
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "policy", ["full", "merge"]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("policy", ["full", "merge"])
     def test_plan_without_header_is_refused(self, tmp_path: Path, policy: str) -> None:
         """The refusal names the file that would be published unidentified."""
         path = tmp_path / "artifact.toml"
-        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=str(path)):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match=str(path)):
             self._plan(path, b"key = 1\n", policy=policy)
 
     def test_plan_with_another_policy_is_refused(self, tmp_path: Path) -> None:
@@ -150,7 +147,7 @@ class TestsFlextInfraGeneratedHeader:
             (c.Infra.GENERATED_NOTICE, "merge"),
         ):
             content = f"# {marker}\nkey = 1\n".encode()
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match=f"not {policy}: {path}"
             ):
                 self._plan(path, content, policy=policy)
@@ -169,7 +166,7 @@ class TestsFlextInfraGeneratedHeader:
         tm.that(governed.desired_content, eq=header + authored)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("suffix", "content", "expected"),
         [
             (".toml", "a = 1\n", "# @flext-generated: full\na = 1\n"),

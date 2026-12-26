@@ -89,6 +89,25 @@ class FlextInfraUtilitiesRopeAst:
         return obj
 
     @staticmethod
+    def ast_type_alias_reads(tree: ast.Module) -> frozenset[str]:
+        """Name what the ``type`` statements of a module read when evaluated.
+
+        An alias value is lazy, not typing-only: it resolves its names in the
+        module when ``__value__`` is read, so they need a runtime import.
+
+        Returns:
+            The names the alias values resolve in their module.
+
+        """
+        return frozenset(
+            name.id
+            for statement in ast.walk(tree)
+            if isinstance(statement, ast.TypeAlias)
+            for name in ast.walk(statement.value)
+            if isinstance(name, ast.Name)
+        )
+
+    @staticmethod
     def ast_parent_map(
         root: p.AttributeProbe,
     ) -> MutableMapping[int, ast.AST]:

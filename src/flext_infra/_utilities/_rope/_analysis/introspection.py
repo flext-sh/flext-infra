@@ -8,20 +8,14 @@ from __future__ import annotations
 
 import ast
 import operator
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Mapping, MutableSequence, Sequence
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_infra import c, m
-from flext_infra._utilities import FlextInfraUtilitiesDiscovery
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntime,
-)
+from flext_infra import m
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
-    from flext_infra import p, t
+    from flext_infra import p
 
 
 class FlextInfraUtilitiesRopeAnalysisIntrospection:
@@ -37,53 +31,9 @@ class FlextInfraUtilitiesRopeAnalysisIntrospection:
     }
 
     @staticmethod
-    def resolve_class_nested_classes(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
-        class_name: str,
-    ) -> Sequence[str]:
-        """Return names of nested classes within a given class.
-
-        Returns:
-            Names of nested classes within a given class.
-
-        """
-        return FlextInfraUtilitiesRopeAnalysisIntrospection._nested_class_names(
-            rope_project,
-            resource,
-            class_name,
-        )
-
-    @staticmethod
-    def _nested_class_names(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
-        class_name: str,
-    ) -> Sequence[str]:
-        """Return nested class names from a resolved Rope class object.
-
-        Returns:
-            Nested class names from a resolved Rope class object.
-
-        """
-        result: list[str] = []
-        pymodule = FlextInfraUtilitiesRopeCore.resolve_pymodule(rope_project, resource)
-        attributes = pymodule.get_attributes()
-        if class_name not in attributes:
-            return result
-        obj = attributes[class_name].get_object()
-        if not FlextInfraUtilitiesRopeRuntime.abstract_class(obj):
-            return result
-        for name, pyname in obj.get_attributes().items():
-            child = pyname.get_object()
-            if FlextInfraUtilitiesRopeRuntime.abstract_class(child):
-                result.append(name)
-        return result
-
-    @staticmethod
     def resolve_module_symbols(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
     ) -> Sequence[p.Infra.SymbolInfo]:
         """Return top-level symbols defined in one module through Rope metadata.
 
@@ -196,48 +146,6 @@ class FlextInfraUtilitiesRopeAnalysisIntrospection:
         """
         line: p.AttributeProbe = getattr(node, "lineno", 1)
         return line if isinstance(line, int) and line > 0 else 1
-
-    @classmethod
-    def extract_public_methods_from_dir(
-        cls: type[p.Infra.RopeAnalysisMethods],
-        package_dir: Path,
-    ) -> Mapping[str, Sequence[tuple[str, str, str]]]:
-        """Extract public methods from all Python files in a package directory.
-
-        Returns:
-            The resulting ``Mapping[str, Sequence[tuple[str, str, str]]]``.
-
-        """
-        result: MutableMapping[str, MutableSequence[tuple[str, str, str]]] = {}
-        project_root = FlextInfraUtilitiesDiscovery.project_root(package_dir / "foo.py")
-        if project_root is None:
-            return result
-        with FlextInfraUtilitiesRopeCore.open_project(project_root.parent) as rope_proj:
-            for py_file in sorted(package_dir.glob(c.Infra.EXT_PYTHON_GLOB)):
-                if py_file.name == c.Infra.INIT_PY:
-                    continue
-                resource = cls.resolve_resource_from_path(rope_proj, py_file)
-                if resource is None:
-                    continue
-                classes = cls.resolve_module_classes(rope_proj, resource)
-                for class_name in classes:
-                    class_methods = cls.resolve_class_methods(
-                        rope_proj,
-                        resource,
-                        class_name,
-                        include_private=False,
-                    )
-                    methods = result.setdefault(class_name, [])
-                    for method_name, method_kind in class_methods.items():
-                        methods.append((
-                            method_name,
-                            FlextInfraUtilitiesRopeAnalysisIntrospection._METHOD_KIND_LABELS.get(
-                                method_kind,
-                                "instance",
-                            ),
-                            py_file.name,
-                        ))
-        return result
 
 
 __all__: list[str] = ["FlextInfraUtilitiesRopeAnalysisIntrospection"]

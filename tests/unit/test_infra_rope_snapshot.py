@@ -9,20 +9,16 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import pytest
+from tests import FlextInfraTestRunner, config, e, infra, m, p, tm, u
 
-import flext_infra
-from flext_infra import config, infra
-from tests import e, m, p, tm, u
-
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRopeSnapshot:
     """Validate the closed snapshot inventory against governed entry files."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_import_snapshot_keeps_each_relative_owner(tmp_path: Path) -> None:
         """Identical declarations keep distinct suppliers in the real import graph."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -54,7 +50,7 @@ class TestsFlextInfraRopeSnapshot:
                 tm.that(supplied_resource.real_path, eq=str(owner))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_observation_evidence_is_validated_and_independent() -> None:
         """Each capture owns its evidence and rejects incomplete bindings."""
         first = m.Infra.NativeObservationContext(paths=())
@@ -71,7 +67,7 @@ class TestsFlextInfraRopeSnapshot:
         first.evidence.append(evidence)
         tm.that(tuple(first.evidence), eq=(evidence,))
         tm.that(second.evidence, eq=[])
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="NativeBindingEvidence"
         ):
             m.Infra.NativeObservationContext.model_validate({
@@ -80,7 +76,7 @@ class TestsFlextInfraRopeSnapshot:
             })
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_governance_projection_alias_is_not_a_python_source(tmp_path: Path) -> None:
         """Agent projections never become source inputs through provider aliases."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -101,7 +97,7 @@ class TestsFlextInfraRopeSnapshot:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_python_source_alias_remains_rejected(tmp_path: Path) -> None:
         """Ignoring governance projections never admits aliases in project code."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -111,7 +107,7 @@ class TestsFlextInfraRopeSnapshot:
         (package / "provider_alias").symlink_to(provider, target_is_directory=True)
 
         with (
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 ValueError, match="is not in the subpath"
             ),
             u.Infra.facade_source_project(root) as (project, _sources),
@@ -119,9 +115,9 @@ class TestsFlextInfraRopeSnapshot:
             tuple(project.get_python_files())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("external", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("planned", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("external", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("planned", [False, True])
     def test_declared_plan_overlays_without_touching_the_physical_source(
         tmp_path: Path,
         *,
@@ -162,7 +158,7 @@ class TestsFlextInfraRopeSnapshot:
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_view_retains_native_provider_epoch_and_rejects_live_edit(
         tmp_path: Path,
     ) -> None:
@@ -215,7 +211,7 @@ class TestsFlextInfraRopeCandidateViews:
     """Validate nested native candidate bindings and their retained witnesses."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_facade_sources_refresh_on_same_stamp_replacement(tmp_path: Path) -> None:
         """A replaced file may retain its size, modification time and CRLF."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -234,7 +230,7 @@ class TestsFlextInfraRopeCandidateViews:
             tm.that(sources[source], eq=project.source_text(source))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_candidate_binding_reuses_native_project_and_unchanged_module(
         tmp_path: Path,
     ) -> None:
@@ -281,7 +277,7 @@ class TestsFlextInfraRopeCandidateViews:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_planned_override_preserves_bound_foreign_candidate(tmp_path: Path) -> None:
         """An owned override retains its provider candidate and entry witnesses."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -333,7 +329,7 @@ class TestsFlextInfraRopeCandidateViews:
                 desired_mode=owned_before.mode,
             )
             with (
-                flext_infra.FlextInfraTestRunner.nodes.raises(
+                FlextInfraTestRunner.nodes.raises(
                     e.OperationError, match="competing declarations"
                 ),
                 u.Infra.facade_source_project(
@@ -343,7 +339,9 @@ class TestsFlextInfraRopeCandidateViews:
                     source_project=project,
                 ),
             ):
-                pytest.fail("competing owned declarations were admitted")
+                FlextInfraTestRunner.nodes.fail(
+                    "competing owned declarations were admitted"
+                )
             tm.that(project.source_bytes(owned), eq=owned_physical)
             tm.that(project.source_bytes(foreign), eq=foreign_proposed)
             tm.that(project.source_state(owned) is owned_before, eq=True)
@@ -352,7 +350,7 @@ class TestsFlextInfraRopeCandidateViews:
         tm.that(foreign.read_bytes(), eq=foreign_physical)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_candidate_binding_restores_parent_after_consumer_failure(
         tmp_path: Path,
     ) -> None:
@@ -390,7 +388,7 @@ class TestsFlextInfraRopeCandidateViews:
                     tm.that(nested_sources[source], eq=inner.decode())
                     tm.that(parent_sources[source], eq=outer.decode())
                 with (
-                    flext_infra.FlextInfraTestRunner.nodes.raises(
+                    FlextInfraTestRunner.nodes.raises(
                         ValueError, match=str(consumer_failure)
                     ) as failure,
                     u.Infra.facade_source_project(
@@ -406,7 +404,7 @@ class TestsFlextInfraRopeCandidateViews:
         tm.that(source.read_bytes(), eq=physical)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_candidate_membership_refreshes_negative_lookup_and_virtual_directory(
         tmp_path: Path,
     ) -> None:
@@ -450,7 +448,7 @@ class TestsFlextInfraRopeCandidateViews:
         tm.that(folder.exists(), eq=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_candidate_source_roots_refresh_inferred_provider_and_restore_it(
         tmp_path: Path,
     ) -> None:
@@ -491,7 +489,7 @@ class TestsFlextInfraRopeCandidateViews:
                     tm.that(supplied.real_path, eq=str(expected))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_planned_reintroduction_preserves_retired_source_mode(
         tmp_path: Path,
     ) -> None:
@@ -534,14 +532,14 @@ class TestsFlextInfraRopeCandidateViews:
                     tm.that(candidate.source_state(source) is before, eq=True)
                     tm.ok(u.Cli.atomic_verify_binary_file_states((before,)))
                 tm.that(retired.source_query(source, "exists"), eq=False)
-                with flext_infra.FlextInfraTestRunner.nodes.raises(FileNotFoundError):
+                with FlextInfraTestRunner.nodes.raises(FileNotFoundError):
                     retired.source_bytes(source)
                 tm.that(retired.source_state(source) is before, eq=True)
             tm.that(project.source_bytes(source), eq=physical)
             tm.ok(u.Cli.atomic_verify_binary_file_states((before,)))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_candidate_retirement_hides_only_the_logical_source(tmp_path: Path) -> None:
         """A retirement removes native lookup without deleting the physical file."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -564,7 +562,7 @@ class TestsFlextInfraRopeCandidateViews:
             ) as (candidate, candidate_sources):
                 tm.that(candidate.find_module(module_name), eq=None)
                 tm.that(source in candidate_sources, eq=False)
-                with flext_infra.FlextInfraTestRunner.nodes.raises(FileNotFoundError):
+                with FlextInfraTestRunner.nodes.raises(FileNotFoundError):
                     candidate.source_bytes(source)
                 tm.that(source.read_bytes(), eq=content)
             tm.that(
@@ -574,7 +572,7 @@ class TestsFlextInfraRopeCandidateViews:
             tm.that(project.source_bytes(source), eq=content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_candidate_rejects_conflicting_witness_without_overwriting_live_edit(
         tmp_path: Path,
     ) -> None:
@@ -597,21 +595,23 @@ class TestsFlextInfraRopeCandidateViews:
                 desired_mode=before.mode,
             )
             with (
-                flext_infra.FlextInfraTestRunner.nodes.raises(
+                FlextInfraTestRunner.nodes.raises(
                     ValueError, match="conflicts with captured state"
                 ),
                 u.Infra.facade_source_project(
                     root, declared_files=(conflicting,), source_project=project
                 ),
             ):
-                pytest.fail("a conflicting physical witness was admitted")
+                FlextInfraTestRunner.nodes.fail(
+                    "a conflicting physical witness was admitted"
+                )
             tm.that(project.source_bytes(source), eq=physical)
             tm.that(project.source_state(source) is before, eq=True)
         tm.that(source.read_bytes(), eq=foreign)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("declared", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("declared", [False, True])
     def test_lazy_planning_reads_both_overlay_routes(
         tmp_path: Path, *, declared: bool
     ) -> None:
@@ -662,7 +662,7 @@ class TestsFlextInfraRopeCandidateViews:
                 tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_lazy_ancestry_reads_unpublished_declared_source(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -707,7 +707,7 @@ tm.that(source.exists(), eq=False)
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_lookup_uses_declared_source_roots(tmp_path: Path) -> None:
         """Unrelated root packages never expand live or snapshot import roots."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(
@@ -754,8 +754,8 @@ tm.that(source.exists(), eq=False)
                 snapshot.close()
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "root_name", config.Infra.source_scan.roots
     )
     def test_declared_package_root_keeps_qualified_imports(
@@ -776,7 +776,7 @@ tm.that(source.exists(), eq=False)
             tm.that(resource.real_path, eq=str(module_path))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_snapshot_serves_project_root_entry_module(tmp_path: Path) -> None:
         """A governed root conftest.py joins the closed inventory from disk.
 
@@ -811,7 +811,7 @@ tm.that(source.exists(), eq=False)
                 snapshot.close()
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_overlay_lists_planned_children_beside_live_entries(
         tmp_path: Path,
     ) -> None:
@@ -841,7 +841,7 @@ tm.that(source.exists(), eq=False)
         tm.that((package / "fresh").exists(), eq=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_snapshot_admits_proposal_for_an_absent_source(tmp_path: Path) -> None:
         """A proposal for an absent path is visible only inside the view."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -859,7 +859,7 @@ tm.that(source.exists(), eq=False)
                 snapshot.close()
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_snapshot_rejects_sources_outside_the_project(tmp_path: Path) -> None:
         """A path outside the workspace root never enters the overlaid view."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(
@@ -876,7 +876,7 @@ tm.that(source.exists(), eq=False)
         }
         with (
             infra.rope_workspace(repository_root) as rope,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 ValueError,
                 match=r"outside its project",
             ) as guard_error,

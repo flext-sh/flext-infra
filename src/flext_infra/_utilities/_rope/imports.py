@@ -7,14 +7,15 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+import re
 from collections import defaultdict
-from collections.abc import Callable, MutableMapping, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
+from typing import ClassVar
 
 from flext_cli import u
 
 from flext_infra import c, m, p, r, t
-from flext_infra._models import FlextInfraModelsTransformers
 from flext_infra._utilities import (
     FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesProtectedEditLinting,
@@ -34,6 +35,69 @@ from flext_infra._utilities._semantic_cutover import (
 
 class FlextInfraUtilitiesRopeImports:
     """Rope-backed import organization and rename helpers."""
+
+    # What stands before the import of a generated call: its signature and docs.
+    _CALL_HEAD: ClassVar[re.Pattern[str]] = re.compile(
+        r'( *)def .*?:\n(?:\1    r?"""(?:(?!""").)*"""\n+)?\1    ', re.DOTALL
+    )
+    # How a call passes each kind of parameter, in the order a call lists them.
+    _ARGUMENT_FORMS: ClassVar[Mapping[str, str]] = {
+        "posonly": "{0}",
+        "positional": "{0}",
+        "vararg": "*{0}",
+        "kwonly": "{0}={0}",
+        "kwarg": "**{0}",
+    }
+
+    @classmethod
+    def passed_arguments(cls, function: p.Infra.RopeSourceFunction) -> str:
+        """Pass every parameter on under its own kind, without the class receiver.
+
+        Returns:
+            The argument list of the call.
+
+        """
+        order = tuple(cls._ARGUMENT_FORMS)
+        passed = function.get_parameter_layout()[function.get_kind() == "classmethod" :]
+        return ", ".join(
+            cls._ARGUMENT_FORMS[role].format(argument)
+            for role, argument in sorted(passed, key=lambda item: order.index(item[0]))
+        )
+
+    @classmethod
+    def called_part(
+        cls, function: p.Infra.RopeSourceFunction, package: str
+    ) -> str | None:
+        """Name the part of a private domain that a generated operation calls.
+
+        Returns:
+            The part, or nothing when a static method does anything else than
+            import one part of ``package`` and pass its parameters on to it.
+
+        """
+        module, scope = function.get_module(), function.get_scope()
+        layouts = module.get_source_binding_index().import_layouts(scope=scope)
+        if (
+            len(layouts) != 1
+            or layouts[0].module_name != package
+            or len(layouts[0].aliases) != 1
+            or function.get_kind() != "staticmethod"
+        ):
+            return None
+        name, alias, _span = layouts[0].aliases[0]
+        first, last = layouts[0].region
+        head = module.source_code[
+            module.lines.get_line_start(scope.get_start()) : first
+        ]
+        tail = module.source_code[last : module.lines.get_line_end(scope.get_end())]
+        call = f"part.{function.get_name()}({cls.passed_arguments(function)})"
+        generated = (
+            alias in {None, name}
+            and cls._CALL_HEAD.fullmatch(head) is not None
+            and "".join(tail.split()).replace(",)", ")").replace("returnpart.", "part.")
+            == f"part={name}{call}".replace(" ", "")
+        )
+        return name if generated else None
 
     @classmethod
     def source_import_statements(
@@ -160,8 +224,8 @@ class FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def import_statements(
-        module_imports: t.Infra.RopeModuleImports,
-    ) -> Sequence[t.Infra.RopeImportStatement]:
+        module_imports: p.Infra.RopeModuleImports,
+    ) -> Sequence[p.Infra.RopeImportStatement]:
         """Return validated Rope import statements from one module import collection.
 
         Returns:
@@ -172,7 +236,7 @@ class FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def import_statement_module_name(
-        import_statement: t.Infra.RopeImportStatement,
+        import_statement: p.Infra.RopeImportStatement,
     ) -> str | None:
         """Return the declared module name, preserving relative import depth.
 
@@ -188,7 +252,7 @@ class FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def import_statement_names_and_aliases(
-        import_statement: t.Infra.RopeImportStatement,
+        import_statement: p.Infra.RopeImportStatement,
     ) -> Sequence[tuple[str, str | None]]:
         """Return validated imported-name pairs from one Rope import statement.
 
@@ -207,7 +271,7 @@ class FlextInfraUtilitiesRopeImports:
     @classmethod
     def imported_module_paths(
         cls,
-        module_imports: t.Infra.RopeModuleImports,
+        module_imports: p.Infra.RopeModuleImports,
         *,
         current_package: str = "",
     ) -> Sequence[str]:
@@ -246,17 +310,17 @@ class FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def find_occurrences(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         offset: int,
         *,
-        resources: Sequence[t.Infra.RopeResource] | None = None,
+        resources: Sequence[p.Infra.RopeResource] | None = None,
         options: p.Infra.RopeOccurrenceOptions | None = None,
-    ) -> Sequence[t.Infra.RopeLocation]:
+    ) -> Sequence[p.Infra.RopeLocation]:
         """Find all occurrences of the symbol at offset across the project.
 
         Returns:
-            The resulting ``Sequence[t.Infra.RopeLocation]``.
+            The resulting ``Sequence[p.Infra.RopeLocation]``.
 
         Raises:
             RuntimeError: If rope find_occurrences failed for.
@@ -284,7 +348,7 @@ class FlextInfraUtilitiesRopeImports:
             raise RuntimeError(msg) from exc
 
     @staticmethod
-    def location_file_path(location: t.Infra.RopeLocation) -> Path | None:
+    def location_file_path(location: p.Infra.RopeLocation) -> Path | None:
         """Resolve one Rope occurrence back to an absolute file path.
 
         Returns:
@@ -304,11 +368,11 @@ class FlextInfraUtilitiesRopeImports:
     def indexed_search_resources(
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
-        resource: t.Infra.RopeResource,
+        resource: p.Infra.RopeResource,
         name: str,
         definition_path: Path,
         dependent_import_targets: Sequence[str] = (),
-    ) -> tuple[t.Infra.RopeResource, ...]:
+    ) -> tuple[p.Infra.RopeResource, ...]:
         """Build the reachability resource set for semantic occurrence searches.
 
         The workspace name index already narrows the candidate module set to
@@ -319,7 +383,7 @@ class FlextInfraUtilitiesRopeImports:
         candidates narrow to the import dependents when targets are given.
 
         Returns:
-            The resulting ``tuple[t.Infra.RopeResource, ...]``.
+            The resulting ``tuple[p.Infra.RopeResource, ...]``.
 
         """
         resolved_definition = definition_path.resolve()
@@ -352,17 +416,17 @@ class FlextInfraUtilitiesRopeImports:
     def indexed_surface_search_resources(
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
-        resource: t.Infra.RopeResource,
+        resource: p.Infra.RopeResource,
         name: str,
         definition_path: Path,
-    ) -> tuple[t.Infra.RopeResource, ...]:
+    ) -> tuple[p.Infra.RopeResource, ...]:
         """Build the report-only resource set that spans package reexports.
 
         Report-only callers index every surface, so ``__init__`` reexports stay
         admissible and the candidate set is not narrowed to import dependents.
 
         Returns:
-            The resulting ``tuple[t.Infra.RopeResource, ...]``.
+            The resulting ``tuple[p.Infra.RopeResource, ...]``.
 
         """
         resolved_definition = definition_path.resolve()
@@ -382,15 +446,15 @@ class FlextInfraUtilitiesRopeImports:
     def _indexed_search_resources(
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
-        resource: t.Infra.RopeResource,
+        resource: p.Infra.RopeResource,
         name: str,
         definition_path: Path,
         occurrence_admitted: Callable[[Path], bool],
-    ) -> tuple[t.Infra.RopeResource, ...]:
+    ) -> tuple[p.Infra.RopeResource, ...]:
         """Collect deduplicated Rope resources from the workspace name index.
 
         Returns:
-            The resulting ``tuple[t.Infra.RopeResource, ...]``.
+            The resulting ``tuple[p.Infra.RopeResource, ...]``.
 
         Raises:
             RuntimeError: If rope search resource unavailable for indexed path.
@@ -398,7 +462,7 @@ class FlextInfraUtilitiesRopeImports:
         """
         occurrences = rope_workspace.name_index().get(name, ())
         seen_paths = {str(definition_path)}
-        resources: list[t.Infra.RopeResource] = [resource]
+        resources: list[p.Infra.RopeResource] = [resource]
         for path, _surface, _lines in occurrences:
             resolved_path = path.resolve()
             if not occurrence_admitted(resolved_path):
@@ -419,8 +483,8 @@ class FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def organize_imports(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         *,
         apply: bool,
     ) -> p.Result[bool]:
@@ -469,7 +533,7 @@ class FlextInfraUtilitiesRopeImports:
     @classmethod
     def normalize_imports(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         *,
         file_paths: Sequence[Path],
         preserve_canonical_aliases: bool = False,
@@ -530,7 +594,7 @@ class FlextInfraUtilitiesRopeImports:
     @classmethod
     def _collect_canonical_alias_imports(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         file_paths: Sequence[Path],
     ) -> MutableMapping[Path, list[tuple[str, tuple[str, ...]]]]:
         """Collect canonical runtime-alias imports eligible for semantic restore.
@@ -631,7 +695,7 @@ class FlextInfraUtilitiesRopeImports:
     @classmethod
     def _ensure_canonical_alias_imports(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         collected: MutableMapping[Path, list[tuple[str, tuple[str, ...]]]],
     ) -> p.Result[bool]:
         """Re-add canonical runtime-alias imports removed by Ruff F401 cleanup.
@@ -655,7 +719,7 @@ class FlextInfraUtilitiesRopeImports:
     @classmethod
     def _restore_alias_imports(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         file_path: Path,
         entries: Sequence[tuple[str, tuple[str, ...]]],
     ) -> p.Result[bool]:
@@ -726,7 +790,7 @@ class FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def _current_plain_aliases(
-        module_imports: t.Infra.RopeModuleImports,
+        module_imports: p.Infra.RopeModuleImports,
     ) -> MutableMapping[str, set[str]]:
         """Map each absolute from-import's module to its unaliased names.
 
@@ -751,7 +815,7 @@ class FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def _merge_missing_into_statement(
-        module_imports: t.Infra.RopeModuleImports,
+        module_imports: p.Infra.RopeModuleImports,
         module_name: str,
         missing: Sequence[str],
     ) -> bool:
@@ -783,40 +847,6 @@ class FlextInfraUtilitiesRopeImports:
             )
             return True
         return False
-
-    @classmethod
-    def relocate_from_import_aliases(
-        cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
-        *,
-        source_module: str,
-        target_module: str,
-        aliases: Sequence[str],
-    ) -> p.Result[str]:
-        """Move names and their bindings between absolute imports using Rope.
-
-        The relocated source is written only after successful admission.
-
-        Returns:
-            The resulting ``str | None``.
-
-        """
-        updated = cls.plan_from_import_aliases(
-            rope_project,
-            resource,
-            source_module=source_module,
-            target_module=target_module,
-            aliases=aliases,
-        )
-        if updated.failure:
-            return r[str].from_failure(updated)
-        if updated.value != resource.read():
-            FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
-                Path(rope_project.root.real_path), (Path(resource.real_path),)
-            )
-            resource.write(updated.value)
-        return updated
 
     @classmethod
     def package_root_import_owner(
@@ -1120,10 +1150,10 @@ class FlextInfraUtilitiesRopeImports:
     @classmethod
     def _reject_module_alias_consumers(
         cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         lines: Sequence[str],
-        source_resource: t.Infra.RopeResource | None,
+        source_resource: p.Infra.RopeResource | None,
         aliases: frozenset[str],
     ) -> p.Result[tuple[p.Infra.RopePyName, ...]]:
         """Reject selected exports in runtime or scoped quoted type attributes.
@@ -1226,7 +1256,7 @@ class FlextInfraUtilitiesRopeImports:
         edits: list[p.Infra.SourceRewrite] = []
         if first_selected:
             edits.append(
-                FlextInfraModelsTransformers.SourceRewrite(
+                m.Infra.SourceRewrite(
                     start=provider[0], end=provider[1], text=target_module
                 )
             )
@@ -1242,13 +1272,11 @@ class FlextInfraUtilitiesRopeImports:
         # The original first group retains every comment, parenthesis and
         # whitespace token. Only indexed aliases and separators are removed.
         edits.extend(
-            FlextInfraModelsTransformers.SourceRewrite(
-                start=region[0], end=region[1], text=""
-            )
+            m.Infra.SourceRewrite(start=region[0], end=region[1], text="")
             for _name, _alias, region in statement.aliases[len(first_names) :]
         )
         edits.extend(
-            FlextInfraModelsTransformers.SourceRewrite(start=left, end=right, text="")
+            m.Infra.SourceRewrite(start=left, end=right, text="")
             for left, right in statement.separators[len(first_names) - 1 :]
         )
         declarations = [
@@ -1260,7 +1288,7 @@ class FlextInfraUtilitiesRopeImports:
             for selected, names in groups[1:]
         ]
         edits.append(
-            FlextInfraModelsTransformers.SourceRewrite(
+            m.Infra.SourceRewrite(
                 start=end,
                 end=end,
                 text="".join(
@@ -1272,9 +1300,9 @@ class FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def _persisted_import_block(
-        rope_project: t.Infra.RopeProject,
-        module_imports: t.Infra.RopeModuleImports,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        module_imports: p.Infra.RopeModuleImports,
+        resource: p.Infra.RopeFile,
         *,
         apply: bool,
     ) -> str | None:
@@ -1300,8 +1328,8 @@ class FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def add_import(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         from_module: str,
         names: Sequence[str],
         *,
@@ -1333,8 +1361,8 @@ class FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def remove_import_names(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         from_module: str,
         names: Sequence[str],
         *,
@@ -1410,7 +1438,7 @@ class FlextInfraUtilitiesRopeImports:
     def align_module_imports(
         cls,
         *,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         repository_root: Path,
         index: p.Infra.RopeWorkspaceIndex,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
@@ -1447,7 +1475,7 @@ class FlextInfraUtilitiesRopeImports:
     @classmethod
     def _align_entry_imports(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         repository_root: Path,
         entry: p.Infra.RopeModuleIndexEntry,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan | None, bool]]:
@@ -1506,7 +1534,7 @@ class FlextInfraUtilitiesRopeImports:
     @classmethod
     def _rewrite_relative_from_imports(
         cls,
-        module_imports: t.Infra.RopeModuleImports,
+        module_imports: p.Infra.RopeModuleImports,
         source_module: str,
     ) -> bool:
         """Rewrite every relative from-import of one module to absolute form.
