@@ -158,7 +158,7 @@ class FlextInfraPytestRunnerBase(s[int]):
         execution_mode: c.Infra.PytestExecutionMode = (
             c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
         ),
-        harness_marker: str | None = None,
+        tooling: p.Infra.ToolConfigDocument | None = None,
     ) -> Self:
         """Bind the native runner to one repository's typed policy and identity.
 
@@ -175,7 +175,8 @@ class FlextInfraPytestRunnerBase(s[int]):
         settings.env_required(c.Infra.TEMPORARY_DIRECTORY_VARIABLE)
         make = u.Infra.load_codegen_inputs(root).unwrap().spec.make
         cache = make.testmon_cache
-        tooling = cls._elect_tooling(root)
+        if tooling is None:
+            tooling = cls._elect_tooling(root)
         fixture = context.pytest_fixture
         declaration = tooling.tools.pytest.fixture
         runtime_tree_roots: tuple[Path, ...] = ()
@@ -214,7 +215,6 @@ class FlextInfraPytestRunnerBase(s[int]):
             ),
             "ci_context": u.Infra.env_value(make.ci.variable) == make.ci.value,
             "profile_enabled": settings.Infra.profile,
-            "harness_marker": harness_marker,
         })
 
     def _fixture_runner_for_mode(

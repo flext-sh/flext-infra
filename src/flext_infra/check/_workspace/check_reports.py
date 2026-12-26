@@ -39,6 +39,18 @@ class FlextInfraCheckWorkspaceCheckReports:
             },
         )
 
+    @staticmethod
+    def _project_succeeded(project: p.Infra.ProjectResult) -> bool:
+        """Judge one project of a complete report.
+
+        A complete report without executions is a repair with nothing to repair.
+
+        Returns:
+            Whether every gate passed, or no gate had anything to repair.
+
+        """
+        return project.passed or not project.gates
+
     @classmethod
     def _generate_markdown(
         cls,

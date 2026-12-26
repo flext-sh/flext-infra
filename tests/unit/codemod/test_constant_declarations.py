@@ -6,10 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, c, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, p, t, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -53,28 +52,19 @@ class TestsFlextInfraConstantDeclarations:
             "frozenset({provider.DEFAULT_ENCODING})\n"
         )
         constant_candidate({path: source}, (path,))
-        tm.ok(
-            infra_subprocess.run(
-                (
-                    sys.executable,
-                    "-W",
-                    "error",
-                    "-c",
-                    (
-                        f"from {package.name}._constants.values import Values; "
-                        f"from {provider} import c as provider; "
-                        "assert Values.TOKEN == provider.DEFAULT_ENCODING; "
-                        "assert Values.FIELDS == "
-                        "frozenset({provider.DEFAULT_ENCODING}); "
-                        "assert Values.model_fields == {}; "
-                        "assert Values().model_dump() == {}"
-                    ),
-                ),
-                m.Cli.RunRequest(
-                    cwd=root,
-                    env={"PYTHONPATH": str(package.parent)},
-                ),
-            ).map(lambda output: output.stdout.strip()),
+        u.Tests.check_constant_runtime(
+            infra_subprocess,
+            root,
+            package,
+            (
+                f"from {package.name}._constants.values import Values; "
+                f"from {provider} import c as provider; "
+                "assert Values.TOKEN == provider.DEFAULT_ENCODING; "
+                "assert Values.FIELDS == "
+                "frozenset({provider.DEFAULT_ENCODING}); "
+                "assert Values.model_fields == {}; "
+                "assert Values().model_dump() == {}"
+            ),
         )
 
     @staticmethod
