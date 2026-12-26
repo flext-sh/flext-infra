@@ -45,10 +45,8 @@ from typing import TYPE_CHECKING
 from flext_core import FlextConfig
 
 from flext_infra import FlextInfraConfig, FlextInfraTestRunner, c, p, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesPytestCollection,
-)
+from flext_infra._pytest import FlextInfraUtilitiesPytestCollection
+from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
 
 if TYPE_CHECKING:
     from testmon.testmon_core import TestmonData
