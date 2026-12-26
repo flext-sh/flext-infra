@@ -25,8 +25,14 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
     def git_merge_no_edit(
         cls,
         request: p.Infra.GitCommitishRequest,
+        *,
+        prepare_only: bool = False,
     ) -> p.Result[p.Infra.GitTextReport]:
-        """Merge ``commitish`` into HEAD with an explicit merge commit.
+        """Merge ``commitish`` into HEAD with ``--no-ff``.
+
+        With ``prepare_only``, native Git leaves the merge open for validation
+        before the commit. Conflicts remain in the selected worktree and retain
+        Git's failure. An already-merged commitish leaves no merge to conclude.
 
         Returns:
             The resulting ``p.Result[p.Infra.GitTextReport]``.
@@ -34,7 +40,9 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         """
         try:
             repo = cls._repo(request.repo_root)
-            text = repo.git.merge("--no-ff", "--no-edit", request.commitish)
+            text = repo.git.merge(
+                "--no-ff", "--no-edit", request.commitish, no_commit=prepare_only
+            )
         except GitCommandError as exc:
             return r[p.Infra.GitTextReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
