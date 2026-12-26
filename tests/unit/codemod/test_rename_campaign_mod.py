@@ -72,8 +72,7 @@ class TestsFlextInfraRenameCampaignMod:
         tmp_path: Path, selector: str, field: str, value: str, *, admitted: bool
     ) -> None:
         """A selector without an implementation is refused when the config loads."""
-        workspace, _package = u.Tests.create_lazy_init_workspace(tmp_path)
-        target = workspace / c.CONFIG_DIR_NAME / c.Infra.INFRA_CONFIG_FILENAME
+        target = tmp_path / c.CONFIG_DIR_NAME / c.Infra.INFRA_CONFIG_FILENAME
         tm.ok(u.Cli.ensure_dir(target.parent))
         target.write_text(
             "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
@@ -81,7 +80,7 @@ class TestsFlextInfraRenameCampaignMod:
             f"        {field}: {value}\n",
             encoding=c.DEFAULT_ENCODING,
         )
-        loaded = u.Infra.load_refactor_csv_campaigns(workspace)
+        loaded = u.Infra.load_refactor_csv_campaigns(tmp_path)
         tm.that(loaded.success, truth=admitted)
 
     @FlextInfraTestRunner.nodes.mark.parametrize("dry_run", [False, True])

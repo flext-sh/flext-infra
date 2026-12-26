@@ -6,19 +6,23 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 from tests import (
     FlextInfraCodemodLoopPhaseImportNormalization,
+    FlextInfraConfig,
     FlextInfraTestRunner,
     c,
     config,
+    t,
     tm,
     u,
 )
 from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
 
@@ -237,9 +241,12 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_reader_outside_the_owner_has_only_the_root_route(
-        cls, tmp_path: Path, monkeypatch: FlextInfraTestRunner.nodes.MonkeyPatch
+        cls,
+        tmp_path: Path,
+        monkeypatch: FlextInfraTestRunner.nodes.MonkeyPatch,
+        capsys: t.Tests.CaptureFixture[str],
     ) -> None:
-        """A subpackage of another project names what its root must publish."""
+        """A subpackage of another project warns what its root must publish."""
         project, package = cls._project(tmp_path)
         cls._lazy_init(package, {})
         supplier = tmp_path / "installed" / "supplier_pkg"
@@ -253,21 +260,152 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             )
         consumer = package / "consumer.py"
 
-        refused = u.Infra.normalize_import_source(
-            project_root=project,
-            file_path=consumer,
-            source=(
-                "from __future__ import annotations\n\n"
-                "from supplier_pkg.tools import Runner\n\n\n"
-                "class Consumer(Runner):\n    pass\n\n\n"
-                "__all__: list[str] = ['Consumer']\n"
-            ),
+        source = (
+            "from __future__ import annotations\n\n"
+            "from supplier_pkg.tools import Runner\n\n\n"
+            "class Consumer(Runner):\n    pass\n\n\n"
+            "__all__: list[str] = ['Consumer']\n"
         )
 
+        reported = u.Infra.normalize_import_source(
+            project_root=project, file_path=consumer, source=source
+        )
+
+        tm.ok(reported, eq=source)
+        warned = capsys.readouterr().out
         reason = "supplier_pkg does not publish supplier_pkg.tools.Runner"
-        tm.fail(refused, has=f"{consumer}:3: {reason}")
+        tm.that(warned, has=f"{consumer}:3: {reason}")
         for form in c.Infra.PUBLICATION_FORMS:
-            tm.fail(refused, has=form)
+            tm.that(warned, has=form)
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_taken_name_is_warned_with_file_and_line(
+        cls, tmp_path: Path, capsys: t.Tests.CaptureFixture[str]
+    ) -> None:
+        """A taken name warns at its location while the law is not yet blocking."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package / "tools", {"Runner": ".runner"})
+        (package / "tools" / "runner.py").write_text(
+            "class Runner:\n    pass\n\n\n__all__: list[str] = ['Runner']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        consumer = package / "services" / "worker.py"
+        source = (
+            "from __future__ import annotations\n\n"
+            "from demo_pkg import tools\n\n\n"
+            "class Runner(tools.Runner):\n    pass\n\n\n"
+            "__all__: list[str] = ['Runner']\n"
+        )
+
+        reported = u.Infra.normalize_import_source(
+            project_root=project, file_path=consumer, source=source
+        )
+
+        tm.ok(reported, eq=source)
+        tm.that(
+            capsys.readouterr().out,
+            has=f"{consumer}:6: tools.Runner: name Runner of demo_pkg.tools "
+            "is already taken",
+        )
+
+    @FlextInfraTestRunner.nodes.fixture
+    @staticmethod
+    def error_severity(
+        monkeypatch: FlextInfraTestRunner.nodes.MonkeyPatch,
+    ) -> Generator[None]:
+        """Run with every rule row in ``error``, then restore the shipped values.
+
+        Yields:
+            Nothing; the test runs while the overlay is in force.
+
+        """
+        owners = [
+            owner.model_dump(mode="json") | {"refusal_severity": "error"}
+            for owner in config.Infra.refactor_csv_campaigns.owners
+        ]
+        overlay = f"{FlextInfraConfig.model_config.get('env_prefix')}Infra"
+        monkeypatch.setenv(
+            overlay, json.dumps({"refactor_csv_campaigns": {"owners": owners}})
+        )
+        # The environment source refuses a model with an unresolved annotation.
+        type(config.Infra.refactor_csv_campaigns).model_rebuild()
+        FlextInfraConfig.reset_for_testing()
+        yield
+        monkeypatch.undo()
+        FlextInfraConfig.reset_for_testing()
+
+    @staticmethod
+    def _private_reader(consumer: Path) -> Path:
+        """Write a module that reads a name its owner does not publish.
+
+        Returns:
+            The path of the module.
+
+        """
+        private = consumer.with_name("private_reader.py")
+        private.write_text(
+            "from flext_core._utilities._logging import stream\n\n\n"
+            "class PrivateReader:\n"
+            "    BASE = stream.FlextUtilitiesLoggingStream\n\n\n"
+            "__all__: list[str] = ['PrivateReader']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        return private
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("error_severity")
+    def test_error_severity_refuses_one_source(
+        cls, foreign_reexport_checkout: tuple[Path, Path]
+    ) -> None:
+        """An ``error`` rule row fails the check of a single source."""
+        project, consumer = foreign_reexport_checkout
+        private = cls._private_reader(consumer)
+
+        tm.fail(
+            u.Infra.normalize_import_source(
+                project_root=project,
+                file_path=private,
+                source=private.read_text(encoding=c.DEFAULT_ENCODING),
+            ),
+            has=f"{private}:5: flext_core does not publish ",
+        )
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("error_severity")
+    def test_error_severity_refuses_both_reasons(
+        cls, foreign_reexport_checkout: tuple[Path, Path]
+    ) -> None:
+        """An ``error`` rule row aborts on the taken and the unpublished name."""
+        project, consumer = foreign_reexport_checkout
+        private = cls._private_reader(consumer)
+        cls._lazy_init(consumer.parent / "tools", {"Runner": ".runner"})
+        (consumer.parent / "tools" / "runner.py").write_text(
+            "class Runner:\n    pass\n\n\n__all__: list[str] = ['Runner']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        taken = consumer.with_name("taken_reader.py")
+        taken.write_text(
+            "from __future__ import annotations\n\n"
+            "from demo_pkg import tools\n\n\n"
+            "class Runner(tools.Runner):\n    pass\n\n\n"
+            "__all__: list[str] = ['Runner']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        with FlextInfraTestRunner.nodes.raises(RuntimeError) as refused:
+            FlextInfraCodemodLoopPhaseImportNormalization.apply_files(
+                project, (consumer, taken, private)
+            )
+
+        message = str(refused.value)
+        tm.that(message, has="forbidden imports have no lazy package route")
+        tm.that(message, has=f"{taken}:6: ")
+        tm.that(message, has="name Runner of demo_pkg.tools is already taken")
+        tm.that(message, has=f"{private}:5: flext_core does not publish ")
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -282,9 +420,15 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         ids=["private-part", "namesake", "root-namesake", "private-only"],
     )
     def test_test_tier_route_serves_the_same_object_only(
-        cls, tmp_path: Path, module: str, name: str, *, routed: bool
+        cls,
+        tmp_path: Path,
+        capsys: t.Tests.CaptureFixture[str],
+        module: str,
+        name: str,
+        *,
+        routed: bool,
     ) -> None:
-        """A public package publishes the very object, or the import is refused."""
+        """A public package publishes the very object, or the import is reported."""
         project, package = cls._project(tmp_path)
         cls._lazy_init(package, {"DemoApi": ".api"})
         cls._lazy_init(package / "tools", {"Worker": "._impl.worker"})
@@ -312,7 +456,12 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             project_root=project, file_path=consumer, source=source
         )
         if not routed:
-            tm.fail(planned, has="have no lazy package route")
+            tm.ok(planned, eq=source)
+            reason = f"demo_pkg does not publish {module}.{name}"
+            tm.that(
+                capsys.readouterr().out,
+                has=f"{consumer}:3: {reason}",
+            )
             return
         normalized = tm.ok(planned)
         tm.that(normalized, has=f"from demo_pkg.tools import {name}\n")
@@ -328,19 +477,25 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        ("provider", "module", "name", "served"),
+        ("source", "name", "served"),
         [
-            ("demo_pkg.tools._impl", "worker", "Worker", "demo_pkg.tools"),
-            ("demo_pkg.tools._impl", "worker", "Hidden", ""),
-            ("flext_core", "constants", "FlextConstants", "flext_core"),
-            ("lxml", "etree", "XML", ""),
+            ("demo_pkg.tools._impl.worker", "Worker", "demo_pkg.tools"),
+            ("demo_pkg.tools._impl.worker", "Hidden", ""),
+            ("flext_core.constants", "FlextConstants", "flext_core"),
+            ("lxml.etree", "XML", ""),
         ],
         ids=["public", "private-only", "another-distribution", "compiled"],
     )
     def test_module_object_a_module_republishes_is_followed_to_its_source(
-        cls, tmp_path: Path, provider: str, module: str, name: str, served: str
+        cls,
+        tmp_path: Path,
+        capsys: t.Tests.CaptureFixture[str],
+        source: str,
+        name: str,
+        served: str,
     ) -> None:
-        """A published module object is read as its source module, or refused."""
+        """A published module object is read as its source module, or reported."""
+        provider, _, module = source.rpartition(".")
         project, package = cls._project(tmp_path)
         cls._lazy_init(package, {"DemoApi": ".api"})
         (package / "api.py").write_text(
@@ -361,20 +516,23 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         cls._lazy_init(project / "tests", {})
 
         consumer = project / "tests" / "test_demo.py"
+        original = (
+            "from __future__ import annotations\n\n"
+            f"from demo_pkg.board import {module}\n\n\n"
+            f"def test_demo() -> None:\n    {module}.{name}()\n"
+        )
 
         planned = u.Infra.normalize_import_source(
-            project_root=project,
-            file_path=consumer,
-            source=(
-                "from __future__ import annotations\n\n"
-                f"from demo_pkg.board import {module}\n\n\n"
-                f"def test_demo() -> None:\n    {module}.{name}()\n"
-            ),
+            project_root=project, file_path=consumer, source=original
         )
 
         if not served:
             reason = f"demo_pkg does not publish demo_pkg.board.{module}.{name}"
-            tm.fail(planned, has=f"{consumer}:7: {reason}")
+            tm.ok(planned, eq=original)
+            tm.that(
+                capsys.readouterr().out,
+                has=f"{consumer}:7: {reason}",
+            )
             return
         normalized = tm.ok(planned)
         tm.that(normalized, has=f"from {served} import {name}\n")
@@ -420,7 +578,9 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         "tree", config.Infra.codegen.generated_sources
     )
     def test_generated_tree_is_never_rewritten(
-        foreign_reexport_checkout: tuple[Path, Path], tree: str
+        foreign_reexport_checkout: tuple[Path, Path],
+        tree: str,
+        capsys: t.Tests.CaptureFixture[str],
     ) -> None:
         """Its authored twin is repaired; a generated source is only reported."""
         project, consumer = foreign_reexport_checkout
@@ -429,12 +589,14 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         generated.parent.mkdir()
         generated.write_text(source, encoding="utf-8")
 
-        with FlextInfraTestRunner.nodes.raises(
-            RuntimeError, match=rf"{generated}:1: generated source"
-        ):
+        tm.that(
             FlextInfraCodemodLoopPhaseImportNormalization.apply_files(
                 project, (consumer, generated)
-            )
+            ),
+            eq=True,
+        )
+
+        tm.that(capsys.readouterr().out, has=f"{generated}:1: generated source")
 
         tm.that(consumer.read_text(encoding="utf-8"), ne=source)
         tm.that(generated.read_text(encoding="utf-8"), eq=source)
@@ -442,7 +604,7 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        ("statement", "read"),
+        ("statement", "read", "line"),
         [
             (
                 (
@@ -451,15 +613,21 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
                     ")\n"
                 ),
                 "FlextUtilitiesLoggingStream",
+                1,
             ),
             (
                 "from flext_core._utilities._logging import stream\n",
                 "stream.FlextUtilitiesLoggingStream",
+                5,
             ),
         ],
     )
-    def test_unroutable_import_aborts_after_its_siblings_are_repaired(
-        foreign_reexport_checkout: tuple[Path, Path], statement: str, read: str
+    def test_unroutable_import_warns_after_its_siblings_are_repaired(
+        foreign_reexport_checkout: tuple[Path, Path],
+        capsys: t.Tests.CaptureFixture[str],
+        statement: str,
+        read: str,
+        line: int,
     ) -> None:
         """A repair in the same batch never hides an import without a route."""
         project, consumer = foreign_reexport_checkout
@@ -471,13 +639,21 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             "__all__: list[str] = ['PrivateReader']\n",
             encoding="utf-8",
         )
-        with FlextInfraTestRunner.nodes.raises(
-            RuntimeError, match="flext_core does not publish"
-        ):
+        tm.that(
             FlextInfraCodemodLoopPhaseImportNormalization.apply_files(
                 project, (consumer, private)
-            )
+            ),
+            eq=True,
+        )
 
+        reason = (
+            "flext_core does not publish "
+            "flext_core._utilities._logging.stream.FlextUtilitiesLoggingStream"
+        )
+        tm.that(
+            capsys.readouterr().out,
+            has=f"{private}:{line}: {reason}",
+        )
         tm.that(
             consumer.read_text(encoding="utf-8"),
             has="from flext_core import FlextConstants",
