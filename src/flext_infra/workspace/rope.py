@@ -70,7 +70,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         project.validate(project.root)
         self.bind_candidate(declared_files=declared_files)
         original = {plan.path: plan for plan in declared_files}
-        self._projection_edited(declared_files)
+        self._projection_edited(declared_files, selection=selection)
         packages = sorted({
             path.parent
             for path in (
@@ -93,17 +93,26 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         )
 
     def _projection_edited(
-        self, declared_files: tuple[p.Infra.CodegenFilePlan, ...]
+        self,
+        declared_files: tuple[p.Infra.CodegenFilePlan, ...],
+        *,
+        selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
     ) -> None:
         """Write again each domain facade whose parts can have changed.
 
         A rename reaches a facade as references to its parts: the facade still
         names its owner, and only the generator settles its final form. A utility
-        facade also repeats the signature of each operation of its parts, so any
-        run settles all of them. The deepest domain is rendered first, so an
-        outer one reads it settled.
+        facade repeats the signature of each operation of its parts, so settle
+        the selected package or family and the domain that owns it. A complete
+        run settles every domain, deepest first.
         """
         project = self.rope_project
+        scope = self.repository_root
+        if selection is not None:
+            destination, selected_family = selection
+            scope = destination.parent
+            if selected_family is not None:
+                scope /= u.Infra.facade_families()[selected_family].directory
         families = {
             family.directory: c.Infra.FacadeFamily(letter)
             for letter, family in u.Infra.facade_families().items()
@@ -124,6 +133,8 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 edited.add(path)
         for path in sorted(edited, key=lambda path: (-len(path.parts), path)):
             domain = path.with_name(f"_{path.stem}")
+            if not (path.is_relative_to(scope) or scope.is_relative_to(domain)):
+                continue
             family = next(
                 (families[part] for part in path.parts if part in families), None
             )
