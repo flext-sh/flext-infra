@@ -6,6 +6,8 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from functools import partial
+
 from flext_infra import c, infra, m, p, u
 from flext_infra.services._workspace import (
     FlextInfraWorkspaceAttestation,
@@ -97,7 +99,10 @@ class FlextInfraWorkspaceRoutes:
                     c.Infra.VERB_CHECK,
                     "Run every read-only validation of the check verb in one process",
                     m.Infra.GateCaptureRequest,
-                    FlextInfraWorkspaceCheck.check,
+                    partial(
+                        FlextInfraWorkspaceCheck.check,
+                        capture_gate_status=FlextInfraWorkspaceGateCapture.captured_gate_status,
+                    ),
                     "check verb validations passed",
                 ),
                 (

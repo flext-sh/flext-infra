@@ -6,13 +6,17 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from flext_infra import c, config, infra, m, p, r, u
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.docs import FlextInfraDocAuditor, FlextInfraDocValidator
-from flext_infra.services._workspace import FlextInfraWorkspaceGateCapture
 from flext_infra.workspace import FlextInfraWorkspaceLockCompleteness
+
+type _CaptureGateStatus = Callable[
+    [p.Infra.GateCaptureRequest, p.Infra.CodegenInputs], p.Result[int]
+]
 
 
 class FlextInfraWorkspaceCheck:
@@ -22,18 +26,13 @@ class FlextInfraWorkspaceCheck:
     def check(
         cls,
         params: p.Infra.GateCaptureRequest,
+        *,
+        capture_gate_status: _CaptureGateStatus,
     ) -> p.Cli.ErasedCommandResult:
         """Run every read-only validation of the check verb in one process.
 
-        The captured checker completes its declared global prerequisites before
-        other gates. The projection verdict and documentation follow; a dirty
-        or changing tree is never a check condition. The commit hook token
-        selects only commit-stage gates. The
-        first failure stops the verb with its original status or cause. The
-        verb joins the host queue first and arms the largest declared gate
-        budget only once admitted; a complete check that succeeded in this
-        checkout inside its repeat window is refused before it queues
-        (ADR-032).
+        Admit the check once. Run the declared prerequisites and gates, then
+        return the first failure or the original checker status.
 
         Returns:
             True once every validation passed, or the first failure.
@@ -61,12 +60,7 @@ class FlextInfraWorkspaceCheck:
             make.ci.value,
             make.ci.pre_commit_value,
         }
-        # The gate registry bounds the captured gate phase, gate by gate. A
-        # complete run executes every selected gate in sequence and then
-        # composes conform and documentation phases whose owners carry their
-        # own native limits, so its ceiling sums the gates instead of
-        # inheriting the largest single-gate budget; a converging local check
-        # adds the declared ``converge`` budget.
+        # Complete checks run gates sequentially. Local convergence adds its own budget.
         budget = u.Infra.gate_admission_check_budget(
             FlextInfraGateRegistry(
                 project_gates=make.project_check_gates
@@ -94,7 +88,13 @@ class FlextInfraWorkspaceCheck:
             result = (
                 r[bool].from_failure(converged)
                 if converged.failure
-                else cls._check_admitted(params, root, inputs, converge=converge)
+                else cls._check_admitted(
+                    params,
+                    root,
+                    inputs,
+                    converge=converge,
+                    capture_gate_status=capture_gate_status,
+                )
             )
             if result.success:
                 # The commit keeps its turn for the tests its hook runs next.
@@ -141,6 +141,7 @@ class FlextInfraWorkspaceCheck:
         inputs: p.Infra.CodegenInputs,
         *,
         converge: bool,
+        capture_gate_status: _CaptureGateStatus,
     ) -> p.Cli.ErasedCommandResult:
         """Run the admitted check validations under the armed budget.
 
@@ -175,7 +176,7 @@ class FlextInfraWorkspaceCheck:
             )
             if conformed.failure:
                 return r[bool].from_failure(conformed)
-        status = FlextInfraWorkspaceGateCapture.captured_gate_status(params, inputs)
+        status = capture_gate_status(params, inputs)
         if status.failure:
             return r[bool].from_failure(status)
         if status.value:
