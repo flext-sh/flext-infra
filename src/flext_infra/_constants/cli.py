@@ -93,7 +93,7 @@ class FlextInfraConstantsCli:
             ("docs", "FlextInfraValidationRoutes.docs_routes"),
             ("maintenance", "FlextInfraValidationRoutes.maintenance_routes"),
             ("refactor", "FlextInfraRefactorRoutes.refactor_routes"),
-            ("release", "FlextInfraWorkspaceRoutes.release_routes"),
+            ("release", "FlextInfraReleaseRoutes.release_routes"),
             ("workspace", "FlextInfraWorkspaceRoutes.workspace_routes"),
         )
     })
