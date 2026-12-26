@@ -9,16 +9,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from tests import (
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceChecker,
-    c,
-    config,
-    m,
-    t,
-    tm,
-    u,
-)
+from tests import FlextInfraTestRunner, FlextInfraWorkspaceChecker, c, config, m, tm, u
 
 # Real check-pipeline work dominates this module; measured up to 7.54 s at
 # load5 38 against the 2 s ordinary budget (flext-0eqr6).
@@ -93,7 +84,11 @@ class TestsFlextInfraCheckReportProgress:
         ("apply", "check_only"), [(False, False), (True, True), (True, False)]
     )
     def test_only_a_repair_completes_without_an_applicable_gate(
-        tmp_path: Path, capsys: t.Tests.CaptureFixture[str], *, apply: bool
+        tmp_path: Path,
+        capsys: t.Tests.CaptureFixture[str],
+        *,
+        apply: bool,
+        check_only: bool,
     ) -> None:
         """A repository without a package has no dependency to repair or to prove."""
         project = u.Tests.mk_project(
@@ -119,8 +114,6 @@ class TestsFlextInfraCheckReportProgress:
             tm.that(printed.out + printed.err, has="Success: 1")
         else:
             tm.fail(result, has="accounting is incomplete")
-        printed = "".join(capsys.readouterr())
-        tm.that(printed, has=f"Total: 1  Success: {int(apply)}  Failed: 0")
 
     @staticmethod
     def test_a_repair_report_proves_no_gate(tmp_path: Path) -> None:

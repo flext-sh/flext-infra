@@ -646,15 +646,14 @@ class FlextInfraUtilitiesModelsProtocolSources(
                     module_name=f"{self.source_package_name}.protocols",
                 )
             )
+            scope = facade.get_scope()
+            witnessed = frozenset(self.source_model_facade_model_routes.values())
             for destination, classes in self.source_model_protocol_classes.items():
                 for _node, path, tree in classes:
                     module_name = self.source_module_names[id(tree)]
                     model = ".".join((module_name, *path))
-                    source = self.qualified_name(
-                        self.project, ".".join(path), module_name=module_name
-                    )
                     target_binding = self.resolve_symbol(
-                        facade.get_scope(),
+                        scope,
                         self.source_model_protocol_routes[model].removeprefix("p."),
                     )
                     if target_binding is None:
@@ -676,13 +675,14 @@ class FlextInfraUtilitiesModelsProtocolSources(
                             raise ValueError(message)
                         protocol = ".".join(self._source_class_identity(target))
                         protocol_source = Path(resource.real_path)
-                    declarations.append((
-                        ".".join(
+                    if model not in witnessed:
+                        source = self.qualified_name(
+                            self.project, ".".join(path), module_name=module_name
+                        )
+                        model = ".".join(
                             self._source_class_identity(self._source_class(source))
-                        ),
-                        protocol,
-                        protocol_source,
-                    ))
+                        )
+                    declarations.append((model, protocol, protocol_source))
             return tuple(declarations)
 
         def source_model_inventory(
@@ -3469,11 +3469,13 @@ class FlextInfraUtilitiesModelsProtocolSources(
 
             """
             routes: dict[str, str] = {}
+            scope = protocol_facade.get_scope()
             for route, targets in protocols.items():
+                if len(targets) == 1:
+                    routes[route] = next(iter(targets))
+                    continue
                 bindings = [
-                    self.resolve_symbol(
-                        protocol_facade.get_scope(), target.removeprefix("p.")
-                    )
+                    self.resolve_symbol(scope, target.removeprefix("p."))
                     for target in targets
                 ]
                 identities = {
@@ -3487,8 +3489,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
                     routes[route] = min(
                         targets, key=lambda target: (target.count("."), target)
                     )
-                elif len(targets) == 1:
-                    routes[route] = next(iter(targets))
             return routes
 
         def _source_model_facade_namespace(
