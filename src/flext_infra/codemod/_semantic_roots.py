@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
-from warnings import deprecated
+from warnings import warn
 
 from flext_infra import p, u
 
@@ -16,7 +16,6 @@ class FlextInfraCodemodSemanticRoots:
     """Admit the explicit consumer checkouts a semantic run reads."""
 
     @staticmethod
-    @deprecated("Use u.Infra.validate_consumer_roots instead by 2027-01-02.")
     def validate_consumer_roots(roots: tuple[Path, ...]) -> p.Result[bool]:
         """Delegate checkout validation to the Rope utility.
 
@@ -24,6 +23,11 @@ class FlextInfraCodemodSemanticRoots:
             The original validation result.
 
         """
+        warn(
+            "Use u.Infra.validate_consumer_roots instead by 2027-01-02.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         return u.Infra.validate_consumer_roots(roots)
 
 
