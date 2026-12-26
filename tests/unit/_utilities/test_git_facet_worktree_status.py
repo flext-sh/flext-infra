@@ -605,6 +605,87 @@ class TestsFlextInfraGitWorktreeRemoval:
         tm.that(len(parents), eq=3)
         tm.that(parents[1], eq=local)
 
+    @staticmethod
+    def test_prepared_merge_hook_proves_the_isolated_tree(tmp_path: Path) -> None:
+        """Prove the two-parent candidate without reading the source's staged bytes."""
+        source = u.Tests.git_repository(tmp_path)
+        incoming = source / "incoming.txt"
+        u.Tests.git_run(source, "switch", "-c", "incoming")
+        incoming.write_text("peer\n", encoding=c.DEFAULT_ENCODING)
+        u.Tests.git_run(source, "add", "incoming.txt")
+        u.Tests.git_run(source, "commit", "-m", "Incoming change")
+        peer = u.Tests.git_capture(source, "rev-parse", "HEAD")
+        u.Tests.git_run(source, "switch", "-")
+        u.Tests.git_run(source, "commit", "--allow-empty", "-m", "Local change")
+        first = u.Tests.git_capture(source, "rev-parse", "HEAD")
+        u.Tests.git_run(source, "merge", "--no-ff", "--no-commit", "incoming")
+        incoming.write_text("foreign staged\n", encoding=c.DEFAULT_ENCODING)
+        u.Tests.git_run(source, "add", "incoming.txt")
+        incoming.write_text("foreign unstaged\n", encoding=c.DEFAULT_ENCODING)
+        index = (
+            Path(u.Tests.git_capture(source, "rev-parse", "--absolute-git-dir"))
+            / "index"
+        )
+        preserved = index.read_bytes()
+        lane = tmp_path / "merge-candidate"
+        u.Tests.git_run(source, "worktree", "add", "--detach", str(lane), first)
+        hooks = tmp_path / "candidate-hooks"
+        hooks.mkdir()
+        hook = hooks / "pre-commit"
+        hook.write_text(
+            "#!/bin/sh\nset -eu\ngit write-tree > "
+            '"$(git rev-parse --absolute-git-dir)/hook-tree"\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        hook.chmod(0o755)
+        u.Tests.git_run(lane, "config", "core.hooksPath", str(hooks))
+        metadata = Path(u.Tests.git_capture(lane, "rev-parse", "--absolute-git-dir"))
+        receipt = metadata / "hook-tree"
+
+        tm.ok(
+            u.Infra.git_merge_no_edit(
+                m.Infra.GitCommitishRequest(repo_root=lane, commitish=peer),
+                prepare_only=True,
+            ),
+        )
+        tm.that(u.Tests.git_capture(lane, "rev-parse", "HEAD"), eq=first)
+        tm.that(
+            (metadata / "MERGE_MODE").read_text(encoding=c.DEFAULT_ENCODING).strip(),
+            eq="no-ff",
+        )
+        tm.that(receipt.exists(), eq=False)
+        merged = tm.ok(
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(
+                    repo_root=lane, message="Qualified merge candidate"
+                ),
+            ),
+        )
+
+        tm.that(
+            u.Tests.git_capture(lane, "show", "-s", "--format=%P", merged.oid).split(),
+            eq=[first, peer],
+        )
+        tm.that(
+            receipt.read_text(encoding=c.DEFAULT_ENCODING).strip(),
+            eq=u.Tests.git_capture(lane, "rev-parse", f"{merged.oid}^{{tree}}"),
+        )
+        tm.that(
+            u.Tests.git_capture(lane, "show", f"{merged.oid}:incoming.txt"), eq="peer"
+        )
+        tm.that(
+            u.Tests.git_capture(source, "rev-parse", "HEAD", "MERGE_HEAD").split(),
+            eq=[first, peer],
+        )
+        tm.that(index.read_bytes(), eq=preserved)
+        tm.that(
+            u.Tests.git_capture(source, "show", ":incoming.txt"), eq="foreign staged"
+        )
+        tm.that(
+            incoming.read_text(encoding=c.DEFAULT_ENCODING),
+            eq="foreign unstaged\n",
+        )
+
 
 class TestsFlextInfraGitWorktreePreservation:
     """Exercise the last surviving copy of a file or commit at retirement."""
