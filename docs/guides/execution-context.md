@@ -5022,13 +5022,13 @@ and in a consumer application worktree at `origin/dev` bound with
 process counts come from `strace -f -e trace=execve,chdir`, with one count per child
 PID and the failed `PATH` probes excluded, and do not depend on load.
 
-| Operation                                 | Wall   | Dominant cost                                                          |
-| ----------------------------------------- | ------ | ---------------------------------------------------------------------- |
-| superproject `make setup`, fresh worktree | 33.1 s | uv sync of 32 members, hook refresh per member                         |
-| consumer `make setup`                     | 43.1 s | uv sync and editable rebind                                            |
-| consumer `make setup FLEXT=<worktree>`    | 51.9 s | editable rebuild of 7 FLEXT distributions                              |
+| Operation                                 | Wall   | Dominant cost                                                            |
+| ----------------------------------------- | ------ | ------------------------------------------------------------------------ |
+| superproject `make setup`, fresh worktree | 33.1 s | uv sync of 32 members, hook refresh per member                           |
+| consumer `make setup`                     | 43.1 s | uv sync and editable rebind                                              |
+| consumer `make setup FLEXT=<worktree>`    | 51.9 s | editable rebuild of 7 FLEXT distributions                                |
 | consumer CLI `--help`                     | 3.9 s  | import: flext-infra `c/t/m/u` 1.2 s, consumer `m` 0.8 s, flext-cli 0.4 s |
-| consumer status command                   | 9.8 s  | 424 Git/forge processes, import 3.4 s, consumer `api` 1.4 s            |
+| consumer status command                   | 9.8 s  | 424 Git/forge processes, import 3.4 s, consumer `api` 1.4 s              |
 
 Import findings (cProfile and `-X importtime` of the consumer CLI `--help`): every process
 that touches a flext-infra letter builds about 2,300 Pydantic classes
