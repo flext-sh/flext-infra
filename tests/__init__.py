@@ -49,6 +49,7 @@ if TYPE_CHECKING:
         settings,
         x,
     )
+    from flext_infra.adapters import FlextInfraModelEnvelopeAdapter
     from flext_infra.check import (
         FlextInfraCheckWorkspace,
         FlextInfraGateRegistry,
@@ -345,6 +346,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraMarkdownGateBase": "flext_infra.gates",
     "FlextInfraModHandlers": "flext_infra.services",
     "FlextInfraModTextGateEngine": "flext_infra.codemod",
+    "FlextInfraModelEnvelopeAdapter": "flext_infra.adapters",
     "FlextInfraModels": "flext_infra",
     "FlextInfraNativeSetup": "flext_infra.workspace",
     "FlextInfraProjectClassifier": "flext_infra.refactor",
@@ -541,6 +543,7 @@ __all__ = (
     "FlextInfraMarkdownGateBase",
     "FlextInfraModHandlers",
     "FlextInfraModTextGateEngine",
+    "FlextInfraModelEnvelopeAdapter",
     "FlextInfraModels",
     "FlextInfraNativeSetup",
     "FlextInfraProjectClassifier",
