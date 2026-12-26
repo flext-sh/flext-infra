@@ -8,11 +8,51 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, tm, u
+from tests import FlextInfraCli, FlextInfraRopeWorkspace, FlextInfraTestRunner, c, tm, u
 
 
 class TestsFlextInfraRefactorModuleMoveConsumers:
     """Every spelling that reaches a moved export is rewired or refused."""
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_move_module_command_retargets_installed_entry_points(
+        tmp_path: Path,
+    ) -> None:
+        """The project keeps each entry point's public name on the new module."""
+        root, package, source, target = u.Tests.create_module_move_workspace(tmp_path)
+        old, new = f"{package.name}._pieces.owned", f"{package.name}.relocated.owned"
+        manifest = root / c.PYPROJECT_FILENAME
+        entry_points = (
+            "\n[project.entry-points.example]\n"
+            '"{key}" = "{module}:DeclaredOwner"\n'
+            "whole = '{module}'\n"
+            'spaced = "{module} : DeclaredOwner"\n'
+            '# was = "{key}:DeclaredOwner"\n'
+            'neighbour = "{key}_other:run"\n'
+        )
+        declared = manifest.read_text(encoding=c.DEFAULT_ENCODING)
+        manifest.write_text(
+            declared + entry_points.format(key=old, module=old),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        tm.that(
+            FlextInfraCli().main([
+                "refactor",
+                "move-module",
+                "--repository-root",
+                str(root),
+                "--source-file",
+                str(source.relative_to(root)),
+                "--destination-file",
+                str(target.relative_to(root)),
+            ]),
+            eq=0,
+        )
+        tm.that(
+            manifest.read_text(encoding=c.DEFAULT_ENCODING),
+            eq=declared + entry_points.format(key=old, module=new),
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
