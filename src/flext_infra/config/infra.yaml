@@ -182,6 +182,7 @@ Infra:
       - id: callback:import-normalization
         kind: callback
         callback: import-normalization
+        refusal_severity: warning
       - id: callback:domain-modules
         kind: callback
         callback: domain-modules

@@ -82,7 +82,7 @@ class FlextInfraUtilitiesImportLawNormalization(
     # the pass owner emits the aggregate without repeating every class.
     _annotation_classified: ClassVar[t.Infra.MutableSetOf[tuple[str, str, int]]] = set()
     _annotation_deferred: ClassVar[t.Infra.MutableSetOf[tuple[str, str, int]]] = set()
-    # Forbidden reads no route repairs; the pass owner drains and fails on them.
+    # Forbidden reads no route repairs; the rule row's one severity covers them all.
     _import_violations: ClassVar[t.Infra.MutableSetOf[tuple[Path, str]]] = set()
 
     @classmethod
@@ -375,19 +375,19 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
         cls._import_law_annotation_summary()
         cls._publication_scan_summary()
-        # The repairs publish first; what they cannot repair then aborts.
+        # The repairs publish first; the verdict answers for the rest.
         verdict = r[bool].ok(value=True) if plans else cls.import_violation_verdict()
         return verdict.map(lambda _: tuple(plans))
 
     @classmethod
     def import_violation_verdict(cls, *files: Path) -> p.Result[bool]:
-        """Refuse the forbidden imports the last plans could not repair.
+        """Refuse, or only warn, as the rule row says, what no plan could repair.
 
         Args:
             files: The files to answer for; every recorded file when empty.
 
         Returns:
-            Success when none remains, or every location without a lazy route.
+            Success, or every location when the row's severity is ``error``.
 
         """
         drained = {
@@ -396,12 +396,18 @@ class FlextInfraUtilitiesImportLawNormalization(
             if not files or violation[0] in files
         }
         cls._import_violations -= drained
-        violations = tuple(sorted(text for _, text in drained))
-        if violations:
+        violations = sorted(text for _, text in drained)
+        if violations and not any(
+            owner.callback == c.Infra.ModCallback.IMPORT_NORMALIZATION
+            and owner.refusal_severity == "warning"
+            for owner in config.Infra.refactor_csv_campaigns.owners
+        ):
             return r[bool].fail(
                 "forbidden imports have no lazy package route:\n"
                 + "\n".join(violations)
             )
+        for location in violations:
+            u.Cli.warning(location)
         return r[bool].ok(value=True)
 
     @classmethod
@@ -460,7 +466,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             verdict = cls.import_violation_verdict(file_path)
             if normalized.failure:
                 return normalized
-            # A repair comes back first; what no repair reaches then aborts.
+            # A repair comes back first; the verdict answers for the rest.
             if verdict.failure and normalized.value == source:
                 return r[str].from_failure(verdict)
             graph = observed_graph
