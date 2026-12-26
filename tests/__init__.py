@@ -49,6 +49,7 @@ if TYPE_CHECKING:
         settings,
         x,
     )
+    from flext_infra.adapters import FlextInfraModelEnvelopeAdapter
     from flext_infra.check import (
         FlextInfraCheckWorkspace,
         FlextInfraGateRegistry,
@@ -78,7 +79,6 @@ if TYPE_CHECKING:
         FlextInfraCodemodBatchApply,
         FlextInfraCodemodClassPartNames,
         FlextInfraCodemodDuplicateApply,
-        FlextInfraCodemodExtract,
         FlextInfraCodemodRename,
         FlextInfraCodemodSemanticApply,
         FlextInfraCodemodSemanticRoots,
@@ -264,7 +264,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraCodemodBatchApply": "flext_infra.codemod",
     "FlextInfraCodemodClassPartNames": "flext_infra.codemod",
     "FlextInfraCodemodDuplicateApply": "flext_infra.codemod",
-    "FlextInfraCodemodExtract": "flext_infra.codemod",
     "FlextInfraCodemodLoopPhaseAccessorRename": "flext_infra.codemod.loop",
     "FlextInfraCodemodLoopPhaseCensusInline": "flext_infra.codemod.loop",
     "FlextInfraCodemodLoopPhaseCliRuntimeMigration": "flext_infra.codemod.loop",
@@ -346,6 +345,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraMarkdownGateBase": "flext_infra.gates",
     "FlextInfraModHandlers": "flext_infra.services",
     "FlextInfraModTextGateEngine": "flext_infra.codemod",
+    "FlextInfraModelEnvelopeAdapter": "flext_infra.adapters",
     "FlextInfraModels": "flext_infra",
     "FlextInfraNativeSetup": "flext_infra.workspace",
     "FlextInfraProjectClassifier": "flext_infra.refactor",
@@ -461,7 +461,6 @@ __all__ = (
     "FlextInfraCodemodBatchApply",
     "FlextInfraCodemodClassPartNames",
     "FlextInfraCodemodDuplicateApply",
-    "FlextInfraCodemodExtract",
     "FlextInfraCodemodLoopPhaseAccessorRename",
     "FlextInfraCodemodLoopPhaseCensusInline",
     "FlextInfraCodemodLoopPhaseCliRuntimeMigration",
@@ -543,6 +542,7 @@ __all__ = (
     "FlextInfraMarkdownGateBase",
     "FlextInfraModHandlers",
     "FlextInfraModTextGateEngine",
+    "FlextInfraModelEnvelopeAdapter",
     "FlextInfraModels",
     "FlextInfraNativeSetup",
     "FlextInfraProjectClassifier",

@@ -6,8 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import os
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
@@ -32,82 +31,12 @@ from flext_infra.codemod.loop import (
 from flext_infra.codemod.loop.production_usage import (
     FlextInfraCodemodLoopPhaseProductionUsage,
 )
-from flext_infra.gates import FlextInfraGatesPyrefly
 from flext_infra.transformers import FlextInfraTransformersSemantic
 from flext_infra.validate import FlextInfraValidateFreshImport
 
 
 class FlextInfraModHandlers:
     """Compose the existing mod executor using the API's injected capabilities."""
-
-    @staticmethod
-    def model_envelope_diagnostics(
-        root: Path,
-        sources: Mapping[Path, str],
-        *,
-        runtime_root: Path | None = None,
-        storage_root: Path | None = None,
-    ) -> Sequence[p.Infra.Issue]:
-        """Compose the native checker once on the complete current source stage.
-
-        Returns:
-            Original findings mapped back to the supplied source candidate.
-
-        """
-        roots = u.Infra.import_project_roots(root)
-        if runtime_root is None:
-            runtime_root = u.Infra.runtime_owner_root(root).unwrap()
-        stage_workspace = Path(os.path.commonpath(roots))
-        projects = tuple(
-            project
-            for project in roots
-            if project.is_relative_to(root)
-            and any(path.is_relative_to(project) for path in sources)
-        )
-        u.Cli.info(
-            f"mod: model-envelope checker root={root} workspace={stage_workspace} "
-            f"projects={tuple(project.name for project in projects)}"
-        )
-        reports = (
-            m.Infra.RunCommand(repository_root=runtime_root).reports_dir_path
-            / u.generate_id()
-        )
-
-        def inspect(view: Path, _paths: Mapping[Path, Path]) -> Sequence[p.Infra.Issue]:
-            findings: list[p.Infra.Issue] = []
-            for project in projects:
-                candidate = view / project.relative_to(stage_workspace)
-                report_directory = reports / project.name
-                u.Cli.ensure_dir(report_directory).unwrap()
-                result = FlextInfraGatesPyrefly(repository_root=root).check(
-                    candidate,
-                    m.Infra.GateContext(
-                        repository_root=candidate,
-                        runtime_root=runtime_root,
-                        reports_dir=report_directory,
-                    ),
-                )
-                if result.outcome == c.Infra.ToolOutcome.ERROR:
-                    message = "\n".join(issue.message for issue in result.issues)
-                    raise RuntimeError(message or result.raw_output)
-                for issue in result.issues:
-                    path = Path(issue.file)
-                    path = path if path.is_absolute() else candidate / path
-                    logical = (
-                        stage_workspace / path.relative_to(view)
-                        if path.is_relative_to(view)
-                        else path
-                    )
-                    findings.append(issue.model_copy(update={"file": str(logical)}))
-            return tuple(findings)
-
-        return (
-            FlextInfraStagedPackage()
-            .preview_sources(
-                stage_workspace, sources, inspect, storage_root=storage_root
-            )
-            .unwrap()
-        )
 
     @staticmethod
     def _mod_semantic_rule(
@@ -208,7 +137,7 @@ class FlextInfraModHandlers:
         structural_root = u.Infra.import_project_roots(root)[0].resolve()
         with context.rope_workspace(root, structural_root) as workspace:
             workspace.model_envelope_checker = partial(
-                FlextInfraModHandlers.model_envelope_diagnostics,
+                context.model_envelope_diagnostics,
                 root,
                 runtime_root=u.Infra.runtime_owner_root(reports_root).unwrap(),
                 storage_root=reports_root,
