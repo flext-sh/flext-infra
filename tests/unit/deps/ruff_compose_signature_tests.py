@@ -402,7 +402,10 @@ class TestsFlextInfraRuffProjectPolicy:
             config.Infra.tooling,
             codegen=tm.ok(u.Infra.load_codegen_inputs(project)).spec,
         )
-        tm.that(phase.per_file_ignores(project), has=retired, lacks=planned)
+        document = config.Infra.tooling
+        published = u.Infra.ruff_per_file_ignores(project, document)
+        tm.that(published, has=retired, lacks=planned)
+        tm.that(phase.per_file_ignores(project), eq=published)
         changes = u.Infra.workspace_declared_sources(
             project,
             (),
@@ -419,10 +422,12 @@ class TestsFlextInfraRuffProjectPolicy:
         with u.Infra.workspace_candidate_project(
             project, declared_files=changes
         ) as candidate:
+            projected = u.Infra.ruff_per_file_ignores(
+                project, document, source_project=candidate
+            )
+            tm.that(projected, has=planned, lacks=[retired, *refused])
             tm.that(
-                phase.per_file_ignores(project, source_project=candidate),
-                has=planned,
-                lacks=[retired, *refused],
+                projected[planned], eq=list(document.tools.ruff.lint.subfacade_rules)
             )
 
     @staticmethod

@@ -90,21 +90,9 @@ class FlextInfraEnsureRuffConfigPhase:
             The complete table for the published or the candidate sources.
 
         """
-        rows = u.Cli.toml_mapping_ensure_path(
-            u.Infra.native_tool_configuration(self._tool_config, c.Infra.RUFF),
-            (c.Infra.LINT_SECTION, c.Infra.PER_FILE_IGNORES),
+        return u.Infra.ruff_per_file_ignores(
+            project_root, self._tool_config, source_project=source_project
         )
-        rules = self._tool_config.tools.ruff.lint.subfacade_rules
-        return {
-            **rows,
-            **{
-                module.as_posix(): list[t.JsonValue](rules)
-                for module in u.Infra.subfacade_modules(
-                    project_root, source_project=source_project
-                )
-                if rules
-            },
-        }
 
     def _phase(
         self,

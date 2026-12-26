@@ -463,6 +463,28 @@ class _FlextInfraUtilitiesImportLawPolicyNamespace:
         )
 
     @staticmethod
+    def ruff_per_file_ignores(
+        project_root: Path,
+        document: p.Infra.ToolConfigDocument,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> t.JsonDict:
+        """Compose the declared rows with one exact row per generated subfacade.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._import_law import (
+            FlextInfraUtilitiesImportLawPolicy,
+        )
+
+        part = FlextInfraUtilitiesImportLawPolicy
+        return part.ruff_per_file_ignores(
+            project_root, document, source_project=source_project
+        )
+
+    @staticmethod
     def subfacade_modules(
         project_root: Path,
         *,

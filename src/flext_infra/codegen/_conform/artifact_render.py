@@ -13,10 +13,7 @@ from pathlib import Path
 from flext_infra import c, config, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformContextRender
 from flext_infra.deps import FlextInfraExtraPathsManager, FlextInfraPyprojectModernizer
-from flext_infra.deps.phases import (
-    FlextInfraEnsurePyreflyConfigPhase,
-    FlextInfraEnsureRuffConfigPhase,
-)
+from flext_infra.deps.phases import FlextInfraEnsurePyreflyConfigPhase
 
 
 class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRender):
@@ -218,9 +215,9 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             payload, (c.Infra.TOOL, c.Infra.RUFF, c.Infra.LINT_SECTION)
         )
         isort = u.Cli.toml_mapping_ensure_table(lint, c.Infra.ISORT)
-        per_file_ignores = FlextInfraEnsureRuffConfigPhase(
-            tool_config, codegen=render_inputs.codegen
-        ).per_file_ignores(root, source_project=source_project)
+        per_file_ignores = u.Infra.ruff_per_file_ignores(
+            root, tool_config, source_project=source_project
+        )
         project = render_inputs.target.project
         production: list[t.JsonValue] = list(
             u.Infra.deptry_first_party_namespaces(
