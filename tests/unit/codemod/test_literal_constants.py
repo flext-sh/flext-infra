@@ -6,10 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, c, infra, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, p, t, tm, u
 
 
 class TestsFlextInfraConstantsLiteral:
@@ -69,35 +68,26 @@ class TestsFlextInfraConstantsLiteral:
             ),
         }
         constant_candidate(sources, (consumer,))
-        tm.ok(
-            infra_subprocess.run(
-                (
-                    sys.executable,
-                    "-W",
-                    "error",
-                    "-c",
-                    (
-                        f"from {package.name} import c; "
-                        f"from {package.name}.consumer import "
-                        "value, accented, computed, computed_owner, metadata; "
-                        "assert value() == c.TOKEN; "
-                        "assert computed() == c.TOKEN; "
-                        "assert computed_owner() == c.COMPUTED; "
-                        "assert metadata() == c.TOKEN; "
-                        "assert value.__doc__ == c.TOKEN; "
-                        "c.TOKEN = 'updated-wire'; "
-                        "c.COMPUTED = 'updated-computed'; "
-                        "assert value() == accented() == c.TOKEN; "
-                        "assert computed() == 'wire-value'; "
-                        "assert computed_owner() == 'WIRE-VALUE'; "
-                        "assert metadata() == 'wire-value'"
-                    ),
-                ),
-                m.Cli.RunRequest(
-                    cwd=root,
-                    env={"PYTHONPATH": str(package.parent)},
-                ),
-            ).map(lambda output: output.stdout.strip()),
+        u.Tests.check_constant_runtime(
+            infra_subprocess,
+            root,
+            package,
+            (
+                f"from {package.name} import c; "
+                f"from {package.name}.consumer import "
+                "value, accented, computed, computed_owner, metadata; "
+                "assert value() == c.TOKEN; "
+                "assert computed() == c.TOKEN; "
+                "assert computed_owner() == c.COMPUTED; "
+                "assert metadata() == c.TOKEN; "
+                "assert value.__doc__ == c.TOKEN; "
+                "c.TOKEN = 'updated-wire'; "
+                "c.COMPUTED = 'updated-computed'; "
+                "assert value() == accented() == c.TOKEN; "
+                "assert computed() == 'wire-value'; "
+                "assert computed_owner() == 'WIRE-VALUE'; "
+                "assert metadata() == 'wire-value'"
+            ),
         )
 
     @staticmethod
@@ -171,18 +161,8 @@ class TestsFlextInfraConstantsLiteral:
             package / c.Infra.INIT_PY: "from .constants import c\n__all__ = ['c']\n",
             consumer: header + body.format("'wire-value'"),
         }
-        for path, content in sources.items():
-            tm.ok(u.Cli.atomic_write_text_file(path, content))
         kept: list[p.Infra.AmbiguousLiteral] = []
-        with infra.rope_workspace(root) as workspace:
-            workspace.ambiguous_literal_recorder = kept.extend
-            edits = tm.ok(
-                u.Infra.plan_semantic_cutover(
-                    c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
-                    rope_workspace=workspace,
-                    sources=sources,
-                )
-            )
+        edits = tm.ok(u.Tests.plan_constant_sources(root, sources, kept))
         rewritten = {
             edit.file_path: edit.updated_source
             for edit in edits
@@ -213,6 +193,7 @@ class TestsFlextInfraConstantsLiteral:
                 "class Values:\n"
                 "    STATES: ClassVar[frozenset[str]] = frozenset({'on'})\n"
                 "    MODES: ClassVar[frozenset[str]] = frozenset({'on'})\n"
+                "    FLAGS: ClassVar[frozenset[str]] = frozenset({'a', 'b', 'c'})\n"
                 "c = Values\n"
                 "__all__ = ['c']\n"
             ),
@@ -225,23 +206,28 @@ class TestsFlextInfraConstantsLiteral:
                 "    return None\n"
                 "def states(x):\n"
                 "    return x in frozenset({'on'})\n"
+                "def flags(x):\n"
+                "    return x not in{'a', 'b', 'c'}and x in{'a', 'b', 'c'}\n"
+                "def partial(x):\n"
+                "    return x in {'a', 'b'}\n"
+                "def shadow(x, frozenset):\n"
+                "    return x in frozenset({'a', 'b', 'c'})\n"
+                "def nested(x):\n"
+                "    return x in sorted({'a', 'b', 'c'})\n"
+                "def computed(x, suffix):\n"
+                "    return x in {'a', 'b', 'c' + suffix}\n"
             ),
         }
-        for path, content in sources.items():
-            tm.ok(u.Cli.atomic_write_text_file(path, content))
         kept: list[p.Infra.AmbiguousLiteral] = []
-        with infra.rope_workspace(root) as workspace:
-            workspace.ambiguous_literal_recorder = kept.extend
-            edits = tm.ok(
-                u.Infra.plan_semantic_cutover(
-                    c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
-                    rope_workspace=workspace,
-                    sources=sources,
-                )
-            )
+        edits = tm.ok(u.Tests.plan_constant_sources(root, sources, kept))
         updated = {edit.file_path: edit.updated_source for edit in edits}[consumer]
         tm.that(updated, has="    if x in frozenset({'on'}):\n")
         tm.that(updated, has="    return x in c.STATES\n")
+        tm.that(updated, has="    return x not in c.FLAGS and x in c.FLAGS\n")
+        tm.that(updated, has="    return x in {'a', 'b'}\n")
+        tm.that(updated, has="    return x in frozenset({'a', 'b', 'c'})\n")
+        tm.that(updated, has="    return x in sorted({'a', 'b', 'c'})\n")
+        tm.that(updated, has="    return x in {'a', 'b', 'c' + suffix}\n")
         tm.that([(item.path, item.line) for item in kept], eq=[(consumer, 3)])
 
     @staticmethod
@@ -261,21 +247,12 @@ class TestsFlextInfraConstantsLiteral:
             ),
             consumer: "def value(c):\n    return 'wire-value'\n",
         }
-        for path, content in sources.items():
-            tm.ok(u.Cli.atomic_write_text_file(path, content))
-        before = {path: path.read_bytes() for path in sources}
-        with infra.rope_workspace(root) as workspace:
-            planned = u.Infra.plan_semantic_cutover(
-                c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
-                rope_workspace=workspace,
-                sources=sources,
-            )
+        planned = u.Tests.plan_constant_sources(root, sources, [])
         tm.fail(planned, has=f"literal constant facade c is shadowed in {consumer}")
         tm.that(
             tm.not_none(planned.error_data)[c.Infra.MOD_FAILURE_MODULE_KEY],
             eq=str(consumer),
         )
-        tm.that({path: path.read_bytes() for path in sources}, eq=before)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -298,16 +275,8 @@ class TestsFlextInfraConstantsLiteral:
             **dict.fromkeys(consumers, "def value(c):\n    return 'wire-value'\n"),
             ambiguous: "def value():\n    return 'shared'\n",
         }
-        for path, content in sources.items():
-            tm.ok(u.Cli.atomic_write_text_file(path, content))
         kept: list[p.Infra.AmbiguousLiteral] = []
-        with infra.rope_workspace(root) as workspace:
-            workspace.ambiguous_literal_recorder = kept.extend
-            planned = u.Infra.plan_semantic_cutover(
-                c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
-                rope_workspace=workspace,
-                sources=sources,
-            )
+        planned = u.Tests.plan_constant_sources(root, sources, kept)
         tm.fail(planned, has="literal constant facade c is shadowed")
         causes = tm.not_none(planned.error_data)[c.Infra.MOD_FAILURE_CAUSES_KEY]
         tm.that(causes, has=[str(path) for path in consumers])
