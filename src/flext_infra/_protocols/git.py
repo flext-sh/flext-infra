@@ -574,7 +574,7 @@ class FlextInfraProtocolsGit(
 
         @property
         def expected_merge_head(self) -> t.NonEmptyStr:
-            """Structural member projected from the owning model."""
+            """Exact MERGE_HEAD of the open source merge."""
             ...
 
         @property
@@ -585,6 +585,15 @@ class FlextInfraProtocolsGit(
         @property
         def expected_index_sha256(self) -> t.NonEmptyStr:
             """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def candidate_merge_head(self) -> t.NonEmptyStr | None:
+            """Structural member projected from the owning model.
+
+            Qualified second parent, which must descend from the source MERGE_HEAD.
+            Defaults to that same MERGE_HEAD.
+            """
             ...
 
     @runtime_checkable

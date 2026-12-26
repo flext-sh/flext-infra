@@ -33,6 +33,8 @@ class FlextInfraUtilitiesGitMergeAdoption(FlextInfraUtilitiesGitStateCheckpoint)
         paths. Git elects the candidate parents and tree, protects the real
         index, updates the expected ref and closes the merge. An adoption
         receipt lets the same request complete an interrupted publication.
+        A newer candidate second parent must descend from the exact physical
+        source MERGE_HEAD, which remains the guarded merge marker.
 
         Returns:
             The exact adopted commit, or the first failure and recovery state.
@@ -54,11 +56,13 @@ class FlextInfraUtilitiesGitMergeAdoption(FlextInfraUtilitiesGitStateCheckpoint)
 
     @staticmethod
     def _verify_candidate(repo: Repo, request: p.Infra.GitMergeAdoptionRequest) -> None:
+        merge_head = request.candidate_merge_head or request.expected_merge_head
         ids = (
             request.candidate_oid,
             request.expected_head,
             request.expected_merge_head,
             request.expected_tree,
+            merge_head,
         )
         if any(not c.Infra.GIT_COMMIT_OID_RE.fullmatch(oid) for oid in ids):
             msg = "merge adoption requires full Git object IDs"
@@ -71,10 +75,19 @@ class FlextInfraUtilitiesGitMergeAdoption(FlextInfraUtilitiesGitStateCheckpoint)
         if (
             oid != request.candidate_oid
             or commit.tree.hexsha != request.expected_tree
-            or parents != (request.expected_head, request.expected_merge_head)
+            or parents != (request.expected_head, merge_head)
         ):
             msg = "merge candidate does not match the elected tree and parents"
             raise ValueError(msg)
+        if merge_head != request.expected_merge_head:
+            source_merge_head = repo.git.rev_parse(
+                "--verify",
+                "--end-of-options",
+                f"{request.expected_merge_head}^{{commit}}",
+            )
+            if not repo.is_ancestor(repo.commit(source_merge_head), commit.parents[1]):
+                msg = "candidate merge head does not descend from the source MERGE_HEAD"
+                raise ValueError(msg)
 
     @classmethod
     def _adopt(
