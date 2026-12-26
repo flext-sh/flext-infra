@@ -6,10 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, c, infra, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, p, t, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -68,50 +67,41 @@ class TestsFlextInfraLiteralEnums:
             ),
         }
         constant_candidate(sources, (consumer,))
-        tm.ok(
-            infra_subprocess.run(
-                (
-                    sys.executable,
-                    "-W",
-                    "error",
-                    "-c",
-                    (
-                        "import json\n"
-                        "from typing import get_args\n"
-                        "from pydantic import ValidationError\n"
-                        "from flext_tests import tm\n"
-                        f"from {package.name} import c\n"
-                        f"from {package.name}.consumer import "
-                        "Alpha, Beta, Envelope, Defaults, value\n"
-                        "for model, member in "
-                        "((Alpha, c.Kind.ALPHA), (Beta, c.Kind.BETA)):\n"
-                        "    parsed = model.model_validate({'kind': member.value})\n"
-                        "    assert parsed.kind is member\n"
-                        "    assert json.loads(parsed.model_dump_json()) == "
-                        "{'kind': member.value}\n"
-                        "    envelope = Envelope.model_validate("
-                        "{'payload': {'kind': member.value}})\n"
-                        "    assert envelope.payload.kind is member\n"
-                        "    assert json.loads(envelope.model_dump_json()) == "
-                        "{'payload': {'kind': member.value}}\n"
-                        "assert get_args(Defaults.__annotations__['value'])[0] "
-                        "is c.Kind.ALPHA\n"
-                        "assert type(get_args(Defaults.value)[0]) is str\n"
-                        "assert Defaults.metadata == c.Kind.ALPHA.value\n"
-                        "assert type(value()) is str\n"
-                        "try:\n"
-                        "    Alpha.model_validate({'kind': 'invalid-kind'})\n"
-                        "except ValidationError:\n"
-                        "    pass\n"
-                        "else:\n"
-                        "    tm.reject('invalid discriminator accepted')\n"
-                    ),
-                ),
-                m.Cli.RunRequest(
-                    cwd=root,
-                    env={"PYTHONPATH": str(package.parent)},
-                ),
-            ).map(lambda output: output.stdout.strip()),
+        u.Tests.check_constant_runtime(
+            infra_subprocess,
+            root,
+            package,
+            (
+                "import json\n"
+                "from typing import get_args\n"
+                "from pydantic import ValidationError\n"
+                "from flext_tests import tm\n"
+                f"from {package.name} import c\n"
+                f"from {package.name}.consumer import "
+                "Alpha, Beta, Envelope, Defaults, value\n"
+                "for model, member in "
+                "((Alpha, c.Kind.ALPHA), (Beta, c.Kind.BETA)):\n"
+                "    parsed = model.model_validate({'kind': member.value})\n"
+                "    assert parsed.kind is member\n"
+                "    assert json.loads(parsed.model_dump_json()) == "
+                "{'kind': member.value}\n"
+                "    envelope = Envelope.model_validate("
+                "{'payload': {'kind': member.value}})\n"
+                "    assert envelope.payload.kind is member\n"
+                "    assert json.loads(envelope.model_dump_json()) == "
+                "{'payload': {'kind': member.value}}\n"
+                "assert get_args(Defaults.__annotations__['value'])[0] "
+                "is c.Kind.ALPHA\n"
+                "assert type(get_args(Defaults.value)[0]) is str\n"
+                "assert Defaults.metadata == c.Kind.ALPHA.value\n"
+                "assert type(value()) is str\n"
+                "try:\n"
+                "    Alpha.model_validate({'kind': 'invalid-kind'})\n"
+                "except ValidationError:\n"
+                "    pass\n"
+                "else:\n"
+                "    tm.reject('invalid discriminator accepted')\n"
+            ),
         )
 
     @staticmethod
@@ -169,18 +159,8 @@ class TestsFlextInfraLiteralEnums:
             package / c.Infra.INIT_PY: "from .constants import c\n__all__ = ['c']\n",
             consumer: header + fields.format("'alpha'"),
         }
-        for path, content in sources.items():
-            tm.ok(u.Cli.atomic_write_text_file(path, content))
         kept: list[p.Infra.AmbiguousLiteral] = []
-        with infra.rope_workspace(root) as workspace:
-            workspace.ambiguous_literal_recorder = kept.extend
-            edits = tm.ok(
-                u.Infra.plan_semantic_cutover(
-                    c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
-                    rope_workspace=workspace,
-                    sources=sources,
-                )
-            )
+        edits = tm.ok(u.Tests.plan_constant_sources(root, sources, kept))
         tm.that(
             {edit.file_path: edit.updated_source for edit in edits}[consumer],
             eq=header + fields.format("c.Kind.ALPHA"),
@@ -211,18 +191,9 @@ class TestsFlextInfraLiteralEnums:
                 "    kind: Literal['alpha']\n"
             ),
         }
-        for path, content in sources.items():
-            tm.ok(u.Cli.atomic_write_text_file(path, content))
-        before = {path: path.read_bytes() for path in sources}
-        with infra.rope_workspace(root) as workspace:
-            planned = u.Infra.plan_semantic_cutover(
-                c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
-                rope_workspace=workspace,
-                sources=sources,
-            )
+        planned = u.Tests.plan_constant_sources(root, sources, [])
         tm.fail(planned, has=f"literal constant facade c is shadowed in {consumer}")
         tm.that(
             tm.not_none(planned.error_data)[c.Infra.MOD_FAILURE_MODULE_KEY],
             eq=str(consumer),
         )
-        tm.that({path: path.read_bytes() for path in sources}, eq=before)
