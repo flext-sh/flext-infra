@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import ClassVar
 
 from flext_infra import c, p, t, u
+from flext_infra._utilities import FlextInfraUtilitiesPytestPlugin
+from flext_infra.test_runner import FlextInfraTestRunner
 from flext_infra.validate._pytest_runner import FlextInfraPytestRunnerBase
 from flext_infra.workspace import FlextInfraWorkspaceEnvironmentProvenance
 
@@ -422,7 +424,9 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         if selection_plan is not None:
             manifest_args = (
                 "-p",
-                u.Infra.pytest_plugin_name(u.Infra.pytest_addoption.__module__),
+                FlextInfraTestRunner.pytest_plugin_name(
+                    FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
+                ),
                 (
                     f"{c.Infra.PYTEST_SELECTED_COLLECTION_OPTION}="
                     f"{selection_plan.manifest_path}"
@@ -433,7 +437,9 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         ):
             manifest_args = (
                 "-p",
-                u.Infra.pytest_plugin_name(u.Infra.pytest_addoption.__module__),
+                FlextInfraTestRunner.pytest_plugin_name(
+                    FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
+                ),
                 (
                     f"{c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION}="
                     f"{report_dir / 'testmon-inventory.json'}"
