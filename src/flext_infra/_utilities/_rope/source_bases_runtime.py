@@ -1900,7 +1900,9 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         ) -> str:
             """Resolve one external qualified target through Rope.
 
-            The injected project retains its original native-module election.
+            A package, then a module file, visible in a declared source folder
+            wins over the native election, which is only consulted without one;
+            the Rope root may be a parent checkout with homonyms.
             Resolution and attribute errors propagate unchanged.
 
             Returns:
@@ -1911,20 +1913,30 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 ImportError: The native import owner cannot resolve the provider.
 
             """
-            module = self._project.get_module(target)
-            resource = module.get_resource()
-            local = (
-                Path(self._project.root.real_path)
-                .joinpath(*target.split("."))
-                .with_suffix(c.Infra.EXT_PYTHON)
+            package = Path(*target.split("."))
+            source = package.with_suffix(c.Infra.EXT_PYTHON)
+            member = next(
+                (
+                    self._project.get_resource(Path(folder.path, owner).as_posix())
+                    for folder in self._project.get_source_folders()
+                    for owner, probe in (
+                        (package, package / c.Infra.INIT_PY),
+                        (source, source),
+                    )
+                    if self._project.source_query(
+                        Path(folder.real_path, probe), "isfile"
+                    )
+                ),
+                None,
             )
-            if local.is_file() and (
-                resource is None
-                or Path(resource.real_path).resolve() != local.resolve()
-            ):
-                local_resource = self._project.get_resource(str(local))
-                module = self._project.get_module(target, local_resource)
-                resource = module.get_resource()
+            module = (
+                self._project.get_module(target)
+                if member is None
+                else FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+                    self._project, member
+                )
+            )
+            resource = module.get_resource()
             if resource is not None and not isinstance(
                 module,
                 self._native_module_type,
