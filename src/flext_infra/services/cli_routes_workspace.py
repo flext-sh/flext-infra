@@ -12,6 +12,7 @@ from pathlib import Path
 from flext_infra import c, config, infra, m, p, r, t, u
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.docs import FlextInfraDocAuditor, FlextInfraDocValidator
+from flext_infra.services._workspace import FlextInfraWorkspaceTestRoutes
 from flext_infra.workspace import (
     FlextInfraNativeSetup,
     FlextInfraWorkspaceDetector,
@@ -207,73 +208,6 @@ class FlextInfraWorkspaceRoutes:
         if proven.failure:
             return r[int].from_failure(proven)
         return r[int].ok(len(proven.value))
-
-    @staticmethod
-    def _tests(
-        params: p.Infra.WorkspaceTestsRequest,
-        *,
-        execution_mode: c.Infra.PytestExecutionMode = (
-            c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
-        ),
-    ) -> p.Cli.ErasedCommandResult:
-        """Preserve the first native test status at the CLI boundary.
-
-        Returns:
-            The successful native test result or its unchanged failure.
-
-        """
-        full = execution_mode is c.Infra.PytestExecutionMode.FULL
-        verb = {
-            c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
-            c.Infra.PytestExecutionMode.HARNESS: c.Infra.VERB_TEST_HARNESS,
-        }.get(execution_mode, c.Infra.VERB_TEST)
-        if full:
-            u.Infra.gate_repeat_refuse(
-                verb,
-                params.repository_root,
-                config.Infra.gate_admission.repeat.tests_full,
-            )
-        members = u.Infra.git_submodule_declarations(params.repository_root)
-        if members.failure:
-            return r[int].from_failure(members)
-        budget = u.Infra.gate_admission_suite_budget(
-            execution_mode, len(members.value) + 1, selected=bool(params.tests)
-        )
-        with u.Infra.gate_admitted_tests(
-            verb, params.repository_root, budget, selection=bool(params.tests)
-        ) as ticket:
-            completed = infra.workspace_tests(params, execution_mode=execution_mode)
-        if completed.failure:
-            return r[int].from_failure(completed)
-        if completed.value:
-            u.Cli.framework_exit(completed.value)
-        if full and ticket is not None:
-            u.Infra.gate_repeat_record(ticket)
-        return completed
-
-    @classmethod
-    def _tests_full(
-        cls, params: p.Infra.WorkspaceTestsRequest
-    ) -> p.Cli.ErasedCommandResult:
-        """Run one complete native suite and record it in Testmon without selecting.
-
-        Returns:
-            The native result, preserving the first failing status.
-
-        """
-        return cls._tests(params, execution_mode=c.Infra.PytestExecutionMode.FULL)
-
-    @classmethod
-    def _tests_harness(
-        cls, params: p.Infra.WorkspaceTestsRequest
-    ) -> p.Cli.ErasedCommandResult:
-        """Run only the harness gate markers the other test scopes deselect.
-
-        Returns:
-            The native result, preserving the first failing status.
-
-        """
-        return cls._tests(params, execution_mode=c.Infra.PytestExecutionMode.HARNESS)
 
     @staticmethod
     def _detect_workspace(
@@ -611,27 +545,9 @@ class FlextInfraWorkspaceRoutes:
                     FlextInfraWorkspaceSetupIntegration.publish_shell_activation,
                     None,
                 ),
-                (
-                    c.Infra.VERB_TEST,
-                    "Run native persistent incremental tests",
-                    m.Infra.WorkspaceTestsRequest,
-                    cls._tests,
-                    None,
-                ),
-                (
-                    c.Infra.VERB_TEST_FULL,
-                    "Run the complete selected tests once and record them in Testmon",
-                    m.Infra.WorkspaceTestsRequest,
-                    cls._tests_full,
-                    None,
-                ),
-                (
-                    c.Infra.VERB_TEST_HARNESS,
-                    "Run only the harness gate tests under their harness",
-                    m.Infra.WorkspaceTestsRequest,
-                    cls._tests_harness,
-                    None,
-                ),
+            )),
+            *FlextInfraWorkspaceTestRoutes.routes(),
+            *u.Infra.result_routes((
                 (
                     "capture-gate",
                     "Execute the original checker once and publish its receipt",
