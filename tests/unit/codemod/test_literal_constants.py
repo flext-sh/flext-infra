@@ -213,6 +213,7 @@ class TestsFlextInfraConstantsLiteral:
                 "class Values:\n"
                 "    STATES: ClassVar[frozenset[str]] = frozenset({'on'})\n"
                 "    MODES: ClassVar[frozenset[str]] = frozenset({'on'})\n"
+                "    FLAGS: ClassVar[frozenset[str]] = frozenset({'a', 'b', 'c'})\n"
                 "c = Values\n"
                 "__all__ = ['c']\n"
             ),
@@ -225,6 +226,16 @@ class TestsFlextInfraConstantsLiteral:
                 "    return None\n"
                 "def states(x):\n"
                 "    return x in frozenset({'on'})\n"
+                "def flags(x):\n"
+                "    return x not in{'a', 'b', 'c'}and x in{'a', 'b', 'c'}\n"
+                "def partial(x):\n"
+                "    return x in {'a', 'b'}\n"
+                "def shadow(x, frozenset):\n"
+                "    return x in frozenset({'a', 'b', 'c'})\n"
+                "def nested(x):\n"
+                "    return x in sorted({'a', 'b', 'c'})\n"
+                "def computed(x, suffix):\n"
+                "    return x in {'a', 'b', 'c' + suffix}\n"
             ),
         }
         for path, content in sources.items():
@@ -242,6 +253,11 @@ class TestsFlextInfraConstantsLiteral:
         updated = {edit.file_path: edit.updated_source for edit in edits}[consumer]
         tm.that(updated, has="    if x in frozenset({'on'}):\n")
         tm.that(updated, has="    return x in c.STATES\n")
+        tm.that(updated, has="    return x not in c.FLAGS and x in c.FLAGS\n")
+        tm.that(updated, has="    return x in {'a', 'b'}\n")
+        tm.that(updated, has="    return x in frozenset({'a', 'b', 'c'})\n")
+        tm.that(updated, has="    return x in sorted({'a', 'b', 'c'})\n")
+        tm.that(updated, has="    return x in {'a', 'b', 'c' + suffix}\n")
         tm.that([(item.path, item.line) for item in kept], eq=[(consumer, 3)])
 
     @staticmethod
