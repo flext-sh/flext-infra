@@ -18,6 +18,19 @@ class TestsFlextInfraSemanticModuleNaming:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_consumer_root_migration(tmp_path: Path) -> None:
+        """The legacy entry warns and preserves checkout acceptance and rejection."""
+        for root in (tmp_path, tmp_path / "missing"):
+            expected = u.Infra.validate_consumer_roots((root,))
+            with FlextInfraTestRunner.nodes.warns(
+                DeprecationWarning, match=r"u\.Infra\.validate_consumer_roots"
+            ):
+                result = FlextInfraCodemodSemanticApply.validate_consumer_roots((root,))
+            tm.that(result.failure, eq=expected.failure)
+            tm.that(result.error, eq=expected.error)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize("suffix", ["_parts", "_part"])
     def test_package_policy_precedes_modules_and_defers_descendants(
         tmp_path: Path, suffix: str
