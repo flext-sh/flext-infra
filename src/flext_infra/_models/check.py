@@ -444,9 +444,18 @@ class FlextInfraModelsCheck:
                 The resulting ``bool``.
 
             """
-            return bool(self.gates) and all(
-                v.result.passed for v in self.gates.values()
-            )
+            return bool(self.gates) and not self.failed
+
+        @m.computed_field
+        @property
+        def failed(self) -> bool:
+            """Whether an executed gate did not pass; no gate, no failure.
+
+            Returns:
+                The resulting ``bool``.
+
+            """
+            return any(not v.result.passed for v in self.gates.values())
 
         @m.computed_field
         @property
@@ -642,6 +651,15 @@ class FlextInfraModelsCheck:
                 description="Resolved gate inventory requested before execution",
             ),
         ]
+        repair: Annotated[
+            bool,
+            m.Field(
+                description=(
+                    "Whether the gates repair; a project where none applies then "
+                    "has nothing to repair, while a verification stays incomplete"
+                ),
+            ),
+        ] = False
         pending_gates: Annotated[
             Sequence[str],
             m.Field(
@@ -694,7 +712,7 @@ class FlextInfraModelsCheck:
                 and len({target.path for target in self.targets}) == len(self.targets)
                 and all(
                     target.name == result.project
-                    and bool(target.applicable_gates)
+                    and (self.repair or bool(target.applicable_gates))
                     and set(target.applicable_gates).issubset(self.requested_gates)
                     and set(result.gates) == set(target.applicable_gates)
                     and all(execution.complete for execution in result.gates.values())

@@ -56,7 +56,7 @@ A hook generated dynamically outside that contract needs a separate test.
    with the existing space-separated Make interface. This reader is a native
    bootstrap subset, not a replacement for project-level validation.
 3. Setup queries actual checkout status and initializes only absent governed
-   members. Upgrade requires them to exist. Each stage re-reads membership
+   members. Upgrade runs the same alignment before it writes any lock. Each stage re-reads membership
    across mutation boundaries. The two Git queries are separate reads, not
    a transaction. Serialize writers when the manifest, locks or environment
    may change. Never reuse the result across worktrees or revisions.

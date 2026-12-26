@@ -323,7 +323,7 @@ class TestsFlextInfraRopeAnalysis:
                 if isinstance(node, ast.AnnAssign)
             )
         )
-        span = u.Infra.node_span_offsets(source, node)
+        span = u.Infra.source_spans(source)(node)
         assert span is not None
         start, end = span
         tm.that(source[start:end], eq=statement)

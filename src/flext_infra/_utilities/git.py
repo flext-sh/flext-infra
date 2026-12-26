@@ -783,6 +783,21 @@ class _FlextInfraUtilitiesGitSemanticPublish:
     """Calls to ``FlextInfraUtilitiesGitSemanticPublish``."""
 
     @staticmethod
+    def git_adopt_merge_candidate(
+        request: p.Infra.GitMergeAdoptionRequest,
+    ) -> p.Result[p.Infra.GitOidReport]:
+        """Publish a qualified merge while preserving unrelated staged work.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._git import FlextInfraUtilitiesGitSemanticPublish
+
+        part = FlextInfraUtilitiesGitSemanticPublish
+        return part.git_adopt_merge_candidate(request)
+
+    @staticmethod
     def git_checkout_theirs(
         request: p.Infra.GitPathsRequest,
     ) -> p.Result[p.Infra.GitBoolReport]:
@@ -965,8 +980,10 @@ class _FlextInfraUtilitiesGitSemanticPublish:
     @staticmethod
     def git_merge_no_edit(
         request: p.Infra.GitCommitishRequest,
+        *,
+        prepare_only: bool = False,
     ) -> p.Result[p.Infra.GitTextReport]:
-        """Merge ``commitish`` into HEAD with an explicit merge commit.
+        """Merge ``commitish`` into HEAD with ``--no-ff``.
 
         Returns:
             The result of the part.
@@ -975,7 +992,7 @@ class _FlextInfraUtilitiesGitSemanticPublish:
         from flext_infra._utilities._git import FlextInfraUtilitiesGitSemanticPublish
 
         part = FlextInfraUtilitiesGitSemanticPublish
-        return part.git_merge_no_edit(request)
+        return part.git_merge_no_edit(request, prepare_only=prepare_only)
 
     @staticmethod
     def git_push_upstream(

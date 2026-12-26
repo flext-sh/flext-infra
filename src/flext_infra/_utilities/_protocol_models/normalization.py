@@ -99,6 +99,102 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
             )
             return node
 
+    class _SourceState:
+        """Hold one parsed source state and locate its nodes in a single reading."""
+
+        def __init__(self, source: str, filename: str) -> None:
+            """Parse one source state through Rope.
+
+            Raises:
+                ModuleSyntaxError: Rope refused the module without a syntax
+                    diagnostic.
+
+            """
+            try:
+                self.tree = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+                    None, source
+                ).get_ast()
+            except ModuleSyntaxError as error:
+                cause = error.__context__
+                if isinstance(cause, SyntaxError):
+                    cause.filename = filename
+                    raise cause from None
+                error.add_note(f"protocol source: {filename}")
+                raise
+            self.source = source
+            self._locate = FlextInfraUtilitiesRopeAnalysis.source_spans(source)
+
+        def span(self, node: ast.stmt | ast.expr) -> tuple[int, int]:
+            """Locate one parsed node.
+
+            Returns:
+                The start and end offsets of the node.
+
+            Raises:
+                ValueError: The node was built, not parsed.
+
+            """
+            span = self._locate(node)
+            if span is None:
+                msg = "protocol edit requires a parsed node with a source extent"
+                raise ValueError(msg)
+            return span
+
+        def line_prefix(self, offset: int) -> str:
+            """Read what precedes one offset in its line.
+
+            Returns:
+                The indentation as written, tabs included, or the code before it.
+
+            """
+            return self.source[self.source.rfind("\n", 0, offset) + 1 : offset]
+
+        def replacement(
+            self, node: ast.stmt | ast.expr, text: str
+        ) -> p.Infra.SourceRewrite:
+            """Plan the replacement of one node's text.
+
+            Returns:
+                The planned edit.
+
+            """
+            start, end = self.span(node)
+            return m.Infra.SourceRewrite(start=start, end=end, text=text)
+
+        def typing_binds(self, name: str) -> bool:
+            """Report whether a top-level ``typing`` import binds ``name``.
+
+            Returns:
+                Whether the name is bound.
+
+            """
+            return any(
+                isinstance(node, ast.ImportFrom)
+                and node.module == "typing"
+                and any(alias.name == name for alias in node.names)
+                for node in self.tree.body
+            )
+
+        def import_offset(self) -> int:
+            """Locate where the first runtime import may be written.
+
+            Returns:
+                The end of the last future import, else of the docstring, else the
+                start of the text.
+
+            """
+            body = self.tree.body
+            header = [
+                node
+                for node in body
+                if isinstance(node, ast.ImportFrom) and node.module == "__future__"
+            ] or [node for node in body[:1] if ast.get_docstring(self.tree) is not None]
+            return (
+                self.span(header[-1])[1]
+                if header
+                else FlextInfraUtilitiesRopeAnalysis.text_start(self.source)
+            )
+
     @classmethod
     def normalize(cls, source: str, *, package_name: str, filename: str) -> str:
         """Return the canonical form of one protocol module.
@@ -110,10 +206,10 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
             The source unchanged when it declares no ``Protocol``.
 
         """
-        tree = cls._tree(source, filename)
+        state = cls._SourceState(source, filename)
         protocols = tuple(
             node
-            for node in ast.walk(tree)
+            for node in ast.walk(state.tree)
             if isinstance(node, ast.ClassDef)
             and any(cls._names(base, "Protocol") for base in node.bases)
         )
@@ -122,41 +218,16 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
         source = cls._rewritten(
             source,
             (
-                *cls._annotation_edits(source, tree, protocols),
-                *cls._runtime_checkable_edits(source, tree, protocols),
+                *cls._annotation_edits(state, protocols),
+                *cls._runtime_checkable_edits(state, protocols),
             ),
         )
-        tree = cls._tree(source, filename)
-        source = cls._rewritten(
-            source, cls._facade_letter_edits(source, tree, package_name)
-        )
-        tree = cls._tree(source, filename)
-        source = cls._rewritten(source, cls._released_import_edits(source, tree))
-        cls._tree(source, filename)
+        state = cls._SourceState(source, filename)
+        source = cls._rewritten(source, cls._facade_letter_edits(state, package_name))
+        state = cls._SourceState(source, filename)
+        source = cls._rewritten(source, cls._released_import_edits(state))
+        cls._SourceState(source, filename)
         return source
-
-    @staticmethod
-    def _tree(source: str, filename: str) -> ast.Module:
-        """Parse one source state through Rope.
-
-        Returns:
-            Rope's syntax tree of the module.
-
-        Raises:
-            ModuleSyntaxError: Rope refused the module without a syntax diagnostic.
-
-        """
-        try:
-            return FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
-                None, source
-            ).get_ast()
-        except ModuleSyntaxError as error:
-            cause = error.__context__
-            if isinstance(cause, SyntaxError):
-                cause.filename = filename
-                raise cause from None
-            error.add_note(f"protocol source: {filename}")
-            raise
 
     @staticmethod
     def _rewritten(source: str, edits: Sequence[p.Infra.SourceRewrite]) -> str:
@@ -180,49 +251,9 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
             isinstance(node, ast.Attribute) and node.attr == name
         )
 
-    @staticmethod
-    def _span(source: str, node: ast.stmt | ast.expr) -> tuple[int, int]:
-        """Locate one parsed node in its source.
-
-        Returns:
-            The start and end offsets of the node.
-
-        Raises:
-            ValueError: The node was built, not parsed.
-
-        """
-        span = FlextInfraUtilitiesRopeAnalysis.node_span_offsets(source, node)
-        if span is None:
-            msg = "protocol edit requires a parsed node with a source extent"
-            raise ValueError(msg)
-        return span
-
-    @staticmethod
-    def _line_prefix(source: str, offset: int) -> str:
-        """Read what precedes one offset in its line.
-
-        Returns:
-            The indentation as written, tabs included, or the code before it.
-
-        """
-        return source[source.rfind("\n", 0, offset) + 1 : offset]
-
-    @classmethod
-    def _replacement(
-        cls, source: str, node: ast.stmt | ast.expr, text: str
-    ) -> p.Infra.SourceRewrite:
-        """Plan the replacement of one node's text.
-
-        Returns:
-            The planned edit.
-
-        """
-        start, end = cls._span(source, node)
-        return m.Infra.SourceRewrite(start=start, end=end, text=text)
-
     @classmethod
     def _annotation_edits(
-        cls, source: str, tree: ast.Module, protocols: Sequence[ast.ClassDef]
+        cls, state: _SourceState, protocols: Sequence[ast.ClassDef]
     ) -> Iterator[p.Infra.SourceRewrite]:
         """Keep every member a pure type declaration.
 
@@ -234,7 +265,7 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
         owner = next(
             (
                 node.name
-                for node in tree.body
+                for node in state.tree.body
                 if isinstance(node, ast.ClassDef) and "Protocols" in node.name
             ),
             "",
@@ -245,17 +276,15 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
                     contract = cls._ContractAnnotation(owner)
                     replacement = contract.visit(copy.deepcopy(annotation))
                     if contract.changed:
-                        yield cls._replacement(
-                            source, annotation, ast.unparse(replacement)
-                        )
+                        yield state.replacement(annotation, ast.unparse(replacement))
                 if (
                     isinstance(member, ast.AnnAssign)
                     and member.value is not None
                     and not cls._names(member.annotation, "TypeAlias")
                 ):
                     yield m.Infra.SourceRewrite(
-                        start=cls._span(source, member.annotation)[1],
-                        end=cls._span(source, member.value)[1],
+                        start=state.span(member.annotation)[1],
+                        end=state.span(member.value)[1],
                         text="",
                     )
 
@@ -287,7 +316,7 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
 
     @classmethod
     def _runtime_checkable_edits(
-        cls, source: str, tree: ast.Module, protocols: Sequence[ast.ClassDef]
+        cls, state: _SourceState, protocols: Sequence[ast.ClassDef]
     ) -> Iterator[p.Infra.SourceRewrite]:
         """Decorate every protocol that is not runtime-checkable yet.
 
@@ -304,58 +333,24 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
             )
         )
         for protocol in missing:
-            start = cls._span(source, protocol)[0]
+            start = state.span(protocol)[0]
             yield m.Infra.SourceRewrite(
                 start=start,
                 end=start,
-                text=f"@runtime_checkable\n{cls._line_prefix(source, start)}",
+                text=f"@runtime_checkable\n{state.line_prefix(start)}",
             )
-        if missing and not cls._typing_binds(tree, "runtime_checkable"):
-            offset = cls._import_offset(source, tree)
+        if missing and not state.typing_binds("runtime_checkable"):
+            offset = state.import_offset()
             yield m.Infra.SourceRewrite(
                 start=offset,
                 end=offset,
                 text=(
                     "from typing import runtime_checkable\n"
-                    if offset == FlextInfraUtilitiesRopeAnalysis.text_start(source)
+                    if offset
+                    == FlextInfraUtilitiesRopeAnalysis.text_start(state.source)
                     else "\nfrom typing import runtime_checkable\n"
                 ),
             )
-
-    @staticmethod
-    def _typing_binds(tree: ast.Module, name: str) -> bool:
-        """Report whether a top-level ``typing`` import binds ``name``.
-
-        Returns:
-            Whether the name is bound.
-
-        """
-        return any(
-            isinstance(node, ast.ImportFrom)
-            and node.module == "typing"
-            and any(alias.name == name for alias in node.names)
-            for node in tree.body
-        )
-
-    @classmethod
-    def _import_offset(cls, source: str, tree: ast.Module) -> int:
-        """Locate where the first runtime import may be written.
-
-        Returns:
-            The end of the last future import, else of the docstring, else the
-            start of the text.
-
-        """
-        header = [
-            node
-            for node in tree.body
-            if isinstance(node, ast.ImportFrom) and node.module == "__future__"
-        ] or [node for node in tree.body[:1] if ast.get_docstring(tree) is not None]
-        return (
-            cls._span(source, header[-1])[1]
-            if header
-            else FlextInfraUtilitiesRopeAnalysis.text_start(source)
-        )
 
     @staticmethod
     def _bound(alias: ast.alias) -> str:
@@ -388,7 +383,7 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
 
     @classmethod
     def _released_import_edits(
-        cls, source: str, tree: ast.Module
+        cls, state: _SourceState
     ) -> tuple[p.Infra.SourceRewrite, ...]:
         """Drop the imports that only the removed model syntax read.
 
@@ -397,10 +392,10 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
             a repeated ``TYPE_CHECKING``.
 
         """
-        read = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+        read = {node.id for node in ast.walk(state.tree) if isinstance(node, ast.Name)}
         guard_bound = False
         edits: list[p.Infra.SourceRewrite] = []
-        for node in tree.body:
+        for node in state.tree.body:
             if not isinstance(node, c.Infra.AST_IMPORT_TYPES):
                 continue
             origin = node.module or "" if isinstance(node, ast.ImportFrom) else ""
@@ -421,9 +416,7 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
                     released.extend(guards)
                 guard_bound = guard_bound or bool(guards)
             if released:
-                edits.append(
-                    cls._replacement(source, node, cls._import_text(node, released))
-                )
+                edits.append(state.replacement(node, cls._import_text(node, released)))
         return tuple(edits)
 
     @classmethod
@@ -464,7 +457,7 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
 
     @classmethod
     def _facade_letter_edits(
-        cls, source: str, tree: ast.Module, package_name: str
+        cls, state: _SourceState, package_name: str
     ) -> tuple[p.Infra.SourceRewrite, ...]:
         """Bind the ``p`` letter once, at runtime only when it is read there.
 
@@ -481,25 +474,24 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
                 (alias.asname or alias.name.partition(".")[0]) == "p"
                 for alias in node.names
             )
-            for node in ast.walk(tree)
+            for node in ast.walk(state.tree)
         ):
             return ()
-        imports, provider = cls._facade_letter_imports(tree, package_name)
+        imports, provider = cls._facade_letter_imports(state.tree, package_name)
         read = any(
-            isinstance(node, ast.Name) and node.id == "p" for node in ast.walk(tree)
+            isinstance(node, ast.Name) and node.id == "p"
+            for node in ast.walk(state.tree)
         )
         if not read or FlextInfraUtilitiesTransformerHeader.annotation_reference_only(
-            tree, "p"
+            state.tree, "p"
         ):
-            return cls._deferred_letter_edits(
-                source, tree, imports, provider, read=read
-            )
-        if any(node in tree.body for node in imports):
+            return cls._deferred_letter_edits(state, imports, provider, read=read)
+        if any(node in state.tree.body for node in imports):
             return ()
         if imports:
             msg = "runtime protocol use has only a deferred facade binding"
             raise ValueError(msg)
-        offset = cls._import_offset(source, tree)
+        offset = state.import_offset()
         return (
             m.Infra.SourceRewrite(start=offset, end=offset, text=f"\n{provider}\n"),
         )
@@ -507,8 +499,7 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
     @classmethod
     def _deferred_letter_edits(
         cls,
-        source: str,
-        tree: ast.Module,
+        state: _SourceState,
         imports: Sequence[ast.ImportFrom],
         provider: str,
         *,
@@ -522,7 +513,7 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
         """
         guards = tuple(
             node
-            for node in tree.body
+            for node in state.tree.body
             if isinstance(node, ast.If)
             and isinstance(node.test, ast.Name)
             and node.test.id == "TYPE_CHECKING"
@@ -552,8 +543,7 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
             None,
         )
         edits = [
-            cls._replacement(
-                source,
+            state.replacement(
                 block,
                 f"if TYPE_CHECKING:\n    {provider}" if block is guard and read else "",
             )
@@ -561,8 +551,7 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
             if block is not guard or kept is None
         ]
         edits.extend(
-            cls._replacement(
-                source,
+            state.replacement(
                 node,
                 cls._import_text(
                     node, [alias for alias in node.names if cls._bound(alias) == "p"]
@@ -573,12 +562,12 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
             and not any(node in block.body for block in letter_guards)
         )
         if read and kept is None and guard not in letter_guards:
-            edits.append(cls._deferred_letter_addition(source, tree, guard, provider))
+            edits.append(cls._deferred_letter_addition(state, guard, provider))
         return tuple(edits)
 
     @classmethod
     def _deferred_letter_addition(
-        cls, source: str, tree: ast.Module, guard: ast.If | None, provider: str
+        cls, state: _SourceState, guard: ast.If | None, provider: str
     ) -> p.Infra.SourceRewrite:
         """Write the typing-only provider where the guard name is bound.
 
@@ -589,24 +578,22 @@ class FlextInfraUtilitiesModelsProtocolNormalization:
         """
         if guard is not None:
             first = guard.body[0]
-            offset = cls._span(source, first)[0]
-            prefix = cls._line_prefix(source, offset)
+            offset = state.span(first)[0]
+            prefix = state.line_prefix(offset)
             return m.Infra.SourceRewrite(
                 start=offset,
                 end=offset,
                 text=f"{provider}; " if prefix.strip() else f"{provider}\n{prefix}",
             )
         imports = [
-            node for node in tree.body if isinstance(node, c.Infra.AST_IMPORT_TYPES)
+            node
+            for node in state.tree.body
+            if isinstance(node, c.Infra.AST_IMPORT_TYPES)
         ]
-        offset = (
-            cls._span(source, imports[-1])[1]
-            if imports
-            else cls._import_offset(source, tree)
-        )
+        offset = state.span(imports[-1])[1] if imports else state.import_offset()
         binding = (
             ""
-            if cls._typing_binds(tree, "TYPE_CHECKING")
+            if state.typing_binds("TYPE_CHECKING")
             else "from typing import TYPE_CHECKING\n\n"
         )
         return m.Infra.SourceRewrite(

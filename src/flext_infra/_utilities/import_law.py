@@ -100,6 +100,23 @@ class _FlextInfraUtilitiesImportLawGraph:
         return part.project_import_cycles(graph)
 
     @staticmethod
+    def requested_import_graph(
+        project: p.Infra.RopeProject,
+        *,
+        resources: Sequence[p.Infra.RopeFile] | None = None,
+    ) -> tuple[Mapping[str, frozenset[str]], Mapping[Path, str]]:
+        """Name every module and read the imports of the requested ones only.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawGraph
+
+        part = FlextInfraUtilitiesImportLawGraph
+        return part.requested_import_graph(project, resources=resources)
+
+    @staticmethod
     def snapshot_import_graph(
         project: p.Infra.RopeProject,
         *,
@@ -443,6 +460,28 @@ class _FlextInfraUtilitiesImportLawPolicyNamespace:
         part = FlextInfraUtilitiesImportLawPolicy
         return part.resolve_declared_binding(
             project, binding_identity, root, sources, public_only=public_only
+        )
+
+    @staticmethod
+    def ruff_per_file_ignores(
+        project_root: Path,
+        document: p.Infra.ToolConfigDocument,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> t.JsonDict:
+        """Compose the declared rows with one exact row per generated subfacade.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._import_law import (
+            FlextInfraUtilitiesImportLawPolicy,
+        )
+
+        part = FlextInfraUtilitiesImportLawPolicy
+        return part.ruff_per_file_ignores(
+            project_root, document, source_project=source_project
         )
 
     @staticmethod

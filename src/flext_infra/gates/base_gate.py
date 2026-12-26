@@ -915,7 +915,7 @@ class FlextInfraGates:
                 has no repair implementation.
 
         """
-        if ctx.check_only or not ctx.apply_fixes:
+        if not ctx.repairs:
             msg = "repair requires apply_fixes=True and check_only=False"
             raise ValueError(msg)
         if not self.can_fix:
