@@ -14,9 +14,12 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Literal
 
-from flext_infra import c, config, p, t, u
+from flext_cli import u
+
+from flext_infra import c, config, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesNativeTooling,
     FlextInfraUtilitiesProjectDiscovery,
 )
 from flext_infra._utilities._rope import (
@@ -200,7 +203,9 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
 
         """
         rows = u.Cli.toml_mapping_ensure_path(
-            u.Infra.native_tool_configuration(document, c.Infra.RUFF),
+            FlextInfraUtilitiesNativeTooling.native_tool_configuration(
+                document, c.Infra.RUFF
+            ),
             (c.Infra.LINT_SECTION, c.Infra.PER_FILE_IGNORES),
         )
         rules = document.tools.ruff.lint.subfacade_rules
