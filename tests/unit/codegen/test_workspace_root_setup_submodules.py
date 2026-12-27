@@ -233,9 +233,11 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         self,
         tmp_path: Path,
     ) -> None:
-        """The actual Git input provisions a member absent from a projected roster."""
+        """Provision a Git member before the Mise lock and roster are available."""
         rendered = self._render_repository_root_makefile(tmp_path)
         workspace = self._create_uninitialized_workspace(tmp_path, rendered)
+        mise_lock = workspace / "mise.lock"
+        mise_lock.unlink()
         env = os.environ.copy()
         env["GIT_ALLOW_PROTOCOL"] = "file"
 
@@ -246,7 +248,8 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
             "WORKSPACE_SUBPROJECTS=",
         )
 
-        tm.ok(u.Cli.process_succeeded(process.outcome))
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
+        tm.fail(mise_lock.exists())
         tm.that(
             (workspace / "flext-core" / c.PYPROJECT_FILENAME).is_file(),
             eq=True,
