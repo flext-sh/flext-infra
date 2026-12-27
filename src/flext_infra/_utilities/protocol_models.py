@@ -219,6 +219,7 @@ class _FlextInfraUtilitiesModelsProtocolSources:
         source_project: p.Infra.RopeProject,
         *,
         domain_owner: p.Infra.SourceClassReference | None = None,
+        destination: Path | None = None,
         package_name: str | None = None,
     ) -> p.Result[Mapping[Path, str]]:
         """Plan protocol mirrors directly from an overlaid source project.
@@ -236,6 +237,7 @@ class _FlextInfraUtilitiesModelsProtocolSources:
             repository_root,
             source_project,
             domain_owner=domain_owner,
+            destination=destination,
             package_name=package_name,
         )
 

@@ -145,17 +145,14 @@ class FlextInfraUtilitiesModelsProtocolSources(
         source_project: p.Infra.RopeProject,
         *,
         domain_owner: p.Infra.SourceClassReference | None = None,
+        destination: Path | None = None,
         package_name: str | None = None,
     ) -> p.Result[Mapping[Path, str]]:
         """Plan protocol mirrors directly from an overlaid source project.
 
-        This public bootstrap entry intentionally does not construct a Rope
-        workspace. Its source view can therefore inventory Pydantic declarations
-        whose annotations reference protocol facade members not generated yet.
-        ``domain_owner`` limits repair to an existing public domain composition;
-        omitting it retains complete inventory and collision validation.
-        ``package_name`` binds the projection to one declared package layout;
-        omitting it projects the primary distribution package.
+        Select a composed ``domain_owner`` or a single hidden ``destination``
+        for byte comparison. With neither, project the complete declared
+        package (the primary distribution unless ``package_name`` selects one).
 
         Returns:
             Relative protocol mirror sources, or the source inventory failure.
@@ -164,6 +161,17 @@ class FlextInfraUtilitiesModelsProtocolSources(
         projection = cls._ModelProtocolProjection(
             repository_root, source_project, package_name=package_name
         )
+        if destination is not None:
+            hidden = {
+                plan.path.relative_to(repository_root)
+                for plan in source_project.source_plans
+                if plan.project == repository_root and plan.desired_content is None
+            }
+            if domain_owner is not None or destination not in hidden:
+                return r[Mapping[Path, str]].fail(
+                    f"expected one hidden relative protocol destination: {destination}"
+                )
+            return projection.sources(destination)
         return (
             projection.domain_sources(domain_owner)
             if domain_owner is not None
@@ -471,20 +479,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
                     })
                 )
             return self._documentation_language
-
-        def sources(self) -> p.Result[Mapping[Path, str]]:
-            """Inventory declaring model sources before any semantic module opens.
-
-            Returns:
-                Generated data contracts, or the inventory or render failure;
-                ``retired_projections`` names the modules this run retires.
-
-            """
-            # Pydantic evaluates annotations while Rope opens a semantic module.
-            # Bootstrap must therefore derive the first mirror from the overlaid
-            # source bytes, before a missing ``p`` facade member can make a model
-            # declaration unopenable.
-            return self._source_model_sources()
 
         def domain_sources(
             self, reference: p.Infra.SourceClassReference
@@ -827,14 +821,10 @@ class FlextInfraUtilitiesModelsProtocolSources(
                     ):
                         yield model, path, tree
 
-        def _source_model_sources(self) -> p.Result[Mapping[Path, str]]:
-            """Project local Pydantic declarations using only the source view.
-
-            The source inventory deliberately does not consult ``m`` or ``p``.
-            Those facades are consumers of this projection and may be incomplete
-            during bootstrap. Projections whose models are gone retire in the
-            same candidate, hidden from the rest of the projection so no facade
-            composes them; ``retired_projections`` records the retired modules.
+        def sources(
+            self, destination: Path | None = None
+        ) -> p.Result[Mapping[Path, str]]:
+            """Render one hidden mirror or project and retire the complete package.
 
             Returns:
                 Same-path protocol mirror sources derived from local model files.
@@ -845,6 +835,16 @@ class FlextInfraUtilitiesModelsProtocolSources(
             """
             result_type = r[Mapping[Path, str]]
             inventory = self.source_model_inventory(index_inherited_only=False)
+            if destination is not None:
+                path = self.repository_root / destination
+                owned = self._source_owned_model_protocols(
+                    inventory[2] if inventory else {}
+                )
+                if path not in owned:
+                    return result_type.fail(f"no model owns protocol {destination}")
+                return result_type.ok({
+                    destination: self._source_render_module(path, owned[path])
+                })
             if inventory is None:
                 return result_type.ok({})
             package_dir, package_name, grouped = inventory
@@ -1167,24 +1167,12 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 Relative paths mapped to their projected sources.
 
             """
-            rendered: dict[Path, str] = {}
-            for destination, classes in sorted(grouped.items()):
-                owner = self._source_generated_holder(destination)
-                content = self._source_render_module(
-                    destination, owner, classes, package_name
+            rendered = {
+                path.relative_to(self.repository_root): self._source_render_module(
+                    path, classes
                 )
-                normalized = (
-                    FlextInfraUtilitiesProtectedEditLinting.normalize_python_text(
-                        destination,
-                        FlextInfraUtilitiesModelsProtocolNormalization.normalize(
-                            content,
-                            package_name=package_name,
-                            filename=str(destination),
-                        ),
-                    ).unwrap()
-                )
-                self._source_validate_generated_module(normalized, destination, owner)
-                rendered[destination.relative_to(self.repository_root)] = normalized
+                for path, classes in sorted(grouped.items())
+            }
             rendered.update(
                 self._source_domain_facade_protocols(
                     package_dir, package_name, rendered
@@ -2620,9 +2608,11 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 return frozenset()
             names: set[str] = set()
             for path in (self.package / "_protocols").glob("*.py"):
-                if path.resolve() in projected:
+                if path.resolve() in projected or not self.project.source_query(
+                    path, "isfile"
+                ):
                     continue
-                tree = ast.parse(path.read_text(encoding="utf-8"))
+                tree = ast.parse(self.project.source_text(path), filename=str(path))
                 for node in ast.walk(tree):
                     if isinstance(node, ast.ClassDef):
                         names.add(node.name)
@@ -3993,9 +3983,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
         def _source_render_module(
             self,
             destination: Path,
-            owner: str,
             classes: list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]],
-            package_name: str,
         ) -> str:
             """Render one same-path protocol mirror from its parsed declarations.
 
@@ -4003,21 +3991,31 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 The generated module or authored source extended with missing ports.
 
             """
-            existing = (
-                self.project.source_text(destination)
-                if self.project.source_query(destination, "isfile")
-                else None
-            )
-            if existing is not None and not existing.startswith(c.Infra.AUTOGEN_MARKER):
-                owner = self._source_authored_protocol_holder(destination, package_name)
-            generated = self._source_generated_module(
+            package_name = self.package_name
+            owner = self._source_generated_holder(destination)
+            existing = None
+            if self.project.source_query(destination, "isfile"):
+                source = self.project.source_text(destination)
+                if not source.startswith(c.Infra.AUTOGEN_MARKER):
+                    existing = source
+                    owner = self._source_authored_protocol_holder(
+                        destination, package_name
+                    )
+            content = self._source_generated_module(
                 destination, owner, classes, package_name
             )
-            if existing is None or existing.startswith(c.Infra.AUTOGEN_MARKER):
-                return generated
-            return self._source_extend_authored(
-                (existing, generated), owner, classes, (destination, package_name)
-            )
+            if existing is not None:
+                content = self._source_extend_authored(
+                    (existing, content), owner, classes, (destination, package_name)
+                )
+            normalized = FlextInfraUtilitiesProtectedEditLinting.normalize_python_text(
+                destination,
+                FlextInfraUtilitiesModelsProtocolNormalization.normalize(
+                    content, package_name=package_name, filename=str(destination)
+                ),
+            ).unwrap()
+            self._source_validate_generated_module(normalized, destination, owner)
+            return normalized
 
         def _source_local_mirror_bases(
             self,
