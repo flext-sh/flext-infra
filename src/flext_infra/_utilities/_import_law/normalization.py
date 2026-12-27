@@ -82,8 +82,10 @@ class FlextInfraUtilitiesImportLawNormalization(
     # the pass owner emits the aggregate without repeating every class.
     _annotation_classified: ClassVar[t.Infra.MutableSetOf[tuple[str, str, int]]] = set()
     _annotation_deferred: ClassVar[t.Infra.MutableSetOf[tuple[str, str, int]]] = set()
-    # Forbidden reads no route repairs; the pass owner drains and fails on them.
+    # Names no package publishes; the rule row's severity covers them.
     _import_violations: ClassVar[t.Infra.MutableSetOf[tuple[Path, str]]] = set()
+    # Taken names and generated-source drift; they fail whatever that severity.
+    _fatal_violations: ClassVar[t.Infra.MutableSetOf[tuple[Path, str]]] = set()
 
     @classmethod
     def _import_law_annotation_summary(cls) -> None:
@@ -330,7 +332,10 @@ class FlextInfraUtilitiesImportLawNormalization(
         result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
         plans: list[p.Infra.CodegenFilePlan] = []
         cls._import_violations -= {
-            violation for violation in cls._import_violations if violation[0] in files
+            entry for entry in cls._import_violations if entry[0] in files
+        }
+        cls._fatal_violations -= {
+            entry for entry in cls._fatal_violations if entry[0] in files
         }
         # A route is a fact of the captured sources, so one run elects it once.
         route = cache(
@@ -375,33 +380,46 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
         cls._import_law_annotation_summary()
         cls._publication_scan_summary()
-        # The repairs publish first; what they cannot repair then aborts.
+        # The repairs publish first; the verdict answers for the rest.
         verdict = r[bool].ok(value=True) if plans else cls.import_violation_verdict()
         return verdict.map(lambda _: tuple(plans))
 
     @classmethod
     def import_violation_verdict(cls, *files: Path) -> p.Result[bool]:
-        """Refuse the forbidden imports the last plans could not repair.
+        """Refuse, or only warn, what no plan could repair.
+
+        A taken name and a generated source that differs from the law always
+        fail; a name no package publishes follows the rule row's severity.
 
         Args:
             files: The files to answer for; every recorded file when empty.
 
         Returns:
-            Success when none remains, or every location without a lazy route.
+            Success, or every location when one always fails or the row's
+            severity is ``error``.
 
         """
         drained = {
             violation
-            for violation in cls._import_violations
+            for violation in cls._import_violations | cls._fatal_violations
             if not files or violation[0] in files
         }
+        fatal = drained & cls._fatal_violations
         cls._import_violations -= drained
-        violations = tuple(sorted(text for _, text in drained))
-        if violations:
+        cls._fatal_violations -= drained
+        violations = sorted(text for _, text in drained)
+        warns = any(
+            owner.callback == c.Infra.ModCallback.IMPORT_NORMALIZATION
+            and owner.refusal_severity == "warning"
+            for owner in config.Infra.refactor_csv_campaigns.owners
+        )
+        if fatal or (violations and not warns):
             return r[bool].fail(
                 "forbidden imports have no lazy package route:\n"
                 + "\n".join(violations)
             )
+        for location in violations:
+            u.Cli.warning(location)
         return r[bool].ok(value=True)
 
     @classmethod
@@ -460,7 +478,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             verdict = cls.import_violation_verdict(file_path)
             if normalized.failure:
                 return normalized
-            # A repair comes back first; what no repair reaches then aborts.
+            # A repair comes back first; the verdict answers for the rest.
             if verdict.failure and normalized.value == source:
                 return r[str].from_failure(verdict)
             graph = observed_graph
@@ -557,7 +575,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         if set(location[1].relative_to(location[0]).parts).intersection(
             config.Infra.codegen.generated_sources
         ):
-            cls._import_violations |= cls._generated_source_violations(
+            cls._fatal_violations |= cls._generated_source_violations(
                 location[1], source, current
             )
             return r[str].ok(value=source)
@@ -767,10 +785,9 @@ class FlextInfraUtilitiesImportLawNormalization(
                     native, current, route=route
                 )
             )
-            cls._import_violations |= {
-                (file_path, f"{file_path}:{line}: {reason}")
-                for line, reason in violations
-            }
+            for line, reason, taken in violations:
+                recorded = cls._fatal_violations if taken else cls._import_violations
+                recorded.add((file_path, f"{file_path}:{line}: {reason}"))
         unaliased = FlextInfraUtilitiesRopeModulePatch.unalias_own_package_imports(
             native, package=namespace, source=current
         )

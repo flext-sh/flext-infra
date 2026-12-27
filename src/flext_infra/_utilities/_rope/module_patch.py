@@ -620,7 +620,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         source: str,
         *,
         route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
-    ) -> tuple[str, tuple[tuple[int, str], ...]]:
+    ) -> tuple[str, tuple[tuple[int, str, bool], ...]]:
         """Bind every published name through the lazy package that publishes it.
 
         ADR-028 Decision 10 forbids a name reached through a package or module
@@ -629,8 +629,9 @@ class FlextInfraUtilitiesRopeModulePatch:
         paths read from it.
 
         Returns:
-            The candidate text and the line and reason of each read that no
-            route can bind.
+            The candidate text and, for each read that stays unbound, its line,
+            its reason and whether the published name is already taken (false
+            when no package publishes the name).
 
         Raises:
             ValueError: If the supplied native module has no source resource.
@@ -654,7 +655,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         cls,
         module: p.Infra.RopeSourceModule,
         route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
-    ) -> tuple[tuple[p.Infra.SourceRewrite, ...], tuple[tuple[int, str], ...]]:
+    ) -> tuple[tuple[p.Infra.SourceRewrite, ...], tuple[tuple[int, str, bool], ...]]:
         """Plan the first import whose names a lazy package publishes.
 
         Returns:
@@ -663,7 +664,7 @@ class FlextInfraUtilitiesRopeModulePatch:
 
         """
         source = module.source_code
-        violations: list[tuple[int, str]] = []
+        violations: list[tuple[int, str, bool]] = []
         for entry in module.get_source_binding_index().import_layouts():
             start, end = entry.region
             for selected in entry.aliases:
@@ -699,7 +700,7 @@ class FlextInfraUtilitiesRopeModulePatch:
     ) -> tuple[
         tuple[p.Infra.SourceRewrite, ...],
         tuple[str, ...],
-        tuple[tuple[int, str], ...],
+        tuple[tuple[int, str, bool], ...],
         bool,
     ]:
         """Route the reads of one imported name or package object.
@@ -736,7 +737,7 @@ class FlextInfraUtilitiesRopeModulePatch:
             return (), (), (), True
         if named is not None and not named[1]:
             line = source.count("\n", 0, entry.region[0]) + 1
-            return (), (), ((line, cls._missing_route(named[0], owner)),), True
+            return (), (), ((line, cls._missing_route(named[0], owner), False),), True
         members, dot = c.Infra.IDENTIFIER_PATTERN, c.Infra.MEMBER_DOT_PATTERN
         if named is None and not any(
             route(owner, member.group(), frozenset())
@@ -829,7 +830,7 @@ class FlextInfraUtilitiesRopeModulePatch:
     ) -> tuple[
         tuple[p.Infra.SourceRewrite, ...],
         tuple[str, ...],
-        tuple[tuple[int, str], ...],
+        tuple[tuple[int, str, bool], ...],
         bool,
     ]:
         """Rewrite each native read to the published name that serves it.
@@ -843,7 +844,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         source = module.source_code
         edits: list[p.Infra.SourceRewrite] = []
         clauses = {} if named is None else {named: None}
-        blocked: list[tuple[int, str]] = []
+        blocked: list[tuple[int, str, bool]] = []
         retained = False
         for start, name_end in reads:
             target, end = named, name_end
@@ -867,6 +868,7 @@ class FlextInfraUtilitiesRopeModulePatch:
                 blocked.append((
                     line,
                     cls._missing_route(target[0], f"{owner}{member_path}"),
+                    False,
                 ))
             elif cls._reads_published_name(module, start, target, lexical, route):
                 clauses[target] = None
@@ -877,7 +879,7 @@ class FlextInfraUtilitiesRopeModulePatch:
                 line = source.count("\n", 0, start) + 1
                 taken = f"name {target[1]} of {target[0]} is already taken"
                 read = f"{source[start:name_end]}{member_path}"
-                blocked.append((line, f"{read}: {taken}"))
+                blocked.append((line, f"{read}: {taken}", True))
         return (
             tuple(edits),
             tuple(f"from {package} import {name}" for package, name in clauses),
