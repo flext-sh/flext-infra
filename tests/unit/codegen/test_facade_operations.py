@@ -1468,6 +1468,50 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
             )
         tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "read", [False, True], ids=["unread", "read-by-an-heir"]
+    )
+    def test_the_last_operation_of_a_part_retires_unless_a_class_reads_it(
+        self, tmp_path: Path, *, read: bool
+    ) -> None:
+        """The part keeps a private member, so the class of its calls leaves."""
+        root, family = self._workspace(tmp_path)
+        facade = family / "sheet.py"
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        published = facade.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(published, has="part.sheet_write(")
+        (family / "_sheet" / "writer.py").write_text(
+            _WRITER.replace("sheet_write", "_sheet_erase"), encoding=c.DEFAULT_ENCODING
+        )
+        answer = "cls.sheet_write(name)" if read else "name"
+        (family.parent / "heir.py").write_text(
+            _HEIR
+            .replace("@staticmethod", "@classmethod")
+            .replace("_sheet_text(name", "heir_text(cls, name")
+            .replace('f"heir {name}"', answer),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        if read:
+            with (
+                FlextInfraRopeWorkspace.open_workspace(root) as rope,
+                FlextInfraTestRunner.nodes.raises(
+                    e.OperationError, match=r"heir\.py:\d+ would read 'sheet_write'"
+                ),
+            ):
+                FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
+            tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=published)
+            return
+        for changed in (True, False):
+            with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+                tm.that(
+                    tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)),
+                    eq=changed,
+                )
+        source = facade.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(source, has="part.sheet_count(")
+        tm.that(source, lacks="sheet_write")
+
     def test_a_moved_part_takes_its_generated_calls_along(self, tmp_path: Path) -> None:
         """The marked subfacade follows the module like any other reader."""
         root, family = self._workspace(tmp_path)
