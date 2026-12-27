@@ -17,6 +17,7 @@ of the whole inventory:
   edit that leaves the value unchanged (a comment) selects nothing;
 - a view that validates a config domain only when it is read keeps that: its
   receipts are digests of the documents it holds, by section and by domain;
+- a reload of the singleton between tests is no read of a test, unless it fails;
 - a child process outside the declared config-insensitive programs reads
   config Testmon cannot observe, so its test depends on every config file.
 
@@ -123,6 +124,8 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             self.module_files: dict[str, str | None] = {}
             self.retained: tuple[p.BaseModel, ...] = ()
             self.reads: dict[int, t.Infra.ConfigLeafReads] = {}
+            self.reloading: set[str] | None = None
+            self.replaced: list[tuple[type, str, object]] = []
             self.observed: dict[
                 type[p.BaseModel | p.Infra.ConfigView],
                 Callable[..., t.Infra.ConfigLeafValue] | None,
@@ -158,6 +161,8 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                         )
                         raise TypeError(msg)
                     self.observe(singleton)
+                    if isinstance(singleton, FlextConfig):
+                        self._observe_reload(type(singleton))
             sys.addaudithook(self.audit)
             self.armed = True
 
@@ -206,6 +211,12 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 else:
                     model.__getattribute__ = original
             self.observed.clear()
+            while self.replaced:
+                owner, name, own = self.replaced.pop()
+                if own is None:
+                    delattr(owner, name)
+                else:
+                    setattr(owner, name, own)
 
         def relative(self, path: Path | str) -> str:
             """Return ``path`` as Testmon names it: relative to pytest's rootdir.
@@ -241,7 +252,11 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                     if isinstance(value, p.BaseModel) and len(key) < depth:
                         pending.append((key, value))
                         continue
-                    if isinstance(value, p.Infra.ConfigView):
+                    # A dict answers from its own storage, past any observer:
+                    # the read of its field is the one that can be recorded.
+                    if isinstance(value, p.Infra.ConfigView) and not isinstance(
+                        value, dict
+                    ):
                         self.observe_view(key, value, leaves)
                         continue
                     owned[name] = leaves[key] = self.receipt(key, value)
@@ -345,17 +360,33 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                     self.record(frozenset({domain}))
                 return value
 
+            document = model.__getitem__
+
+            def item(instance: p.Infra.ConfigView, key: str) -> t.JsonValue:
+                if id(instance) in validating:
+                    return document(instance, key)
+                self.record(frozenset({domains[key][0]}) if key in domains else whole)
+                validating.add(id(instance))
+                try:
+                    return document(instance, key)
+                finally:
+                    validating.discard(id(instance))
+
             self.observed.setdefault(model, vars(model).get("__getattribute__"))
             model.__getattribute__ = observed
+            self._replace(model, "__getitem__", item)
 
         def adopt(
             self, value: p.BaseModel, domain: str, sections: Mapping[str, str]
         ) -> None:
             """Observe one validated domain through the receipts of its document.
 
-            A field that its document does not name holds a default, and a model
-            that rewrites its document before it validates may build one section
-            from another: both answer for the whole domain.
+            A field that its document does not name holds a default. A model that
+            rewrites its document before it validates, and a field with its own
+            validator, may build one section from another. These answer for the
+            whole domain. Another instance of
+            the model has no reads here: the view records its domain when it
+            hands the instance out.
             """
             if id(value) in self.reads:
                 return
@@ -363,11 +394,18 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             decorators = vars(model)["__pydantic_decorators__"]
             validators = decorators.model_validators.values()
             rewritten = any(item.info.mode != "after" for item in validators)
+            checked = {
+                name
+                for item in decorators.field_validators.values()
+                for name in item.info.fields
+            }
+            if "*" in checked:
+                rewritten = True
             whole = frozenset({domain})
             reads: t.Infra.ConfigLeafReads = (
                 {
                     name: frozenset({sections[name]})
-                    if name in sections and not rewritten
+                    if name in sections and name not in checked and not rewritten
                     else whole
                     for name in self._model_fields(value)
                 },
@@ -376,7 +414,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             self.reads[id(value)] = reads
             self.retained = (*self.retained, value)
             if model not in self.observed:
-                self.install(model, self.reads, reads)
+                self.install(model, self.reads, ({}, frozenset()))
 
         def receipt(self, key: tuple[str, ...], value: t.Infra.ConfigLeafValue) -> str:
             """Refresh one leaf receipt in the controller and return its name.
@@ -473,9 +511,43 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             self.observed.setdefault(model, vars(model).get("__getattribute__"))
             model.__getattribute__ = observed
 
+        def _observe_reload(self, owner: type[FlextConfig]) -> None:
+            """Keep the reads that a reload of the singleton makes out of its test.
+
+            A project resets its config around each test. That reads every
+            source and the whole state, and none of it is a read of the test:
+            each value it uses later is observed on its own. A reload that
+            fails leaves no value to observe, so its test depends on all that
+            the reload read.
+            """
+            original = owner.reset_for_testing.__func__
+
+            def reset(cls: type[FlextConfig]) -> None:
+                if cls is not owner:
+                    original(cls)
+                    return
+                outer, self.reloading = self.reloading, set()
+                try:
+                    original(cls)
+                except BaseException:
+                    refused, self.reloading = self.reloading, outer
+                    self.record(frozenset(refused))
+                    raise
+                self.reloading = outer
+
+            self._replace(owner, c.Infra.PYTEST_CONFIG_RELOAD, classmethod(reset))
+
+        def _replace(self, owner: type, name: str, observer: object) -> None:
+            """Install one observer and keep what ``unbind`` restores."""
+            self.replaced.append((owner, name, vars(owner).get(name)))
+            setattr(owner, name, observer)
+
         def record(self, dependencies: frozenset[str], *, spawn: bool = False) -> None:
             """Attribute config dependencies to the test and import stack in effect."""
             if not self.armed:
+                return
+            if self.reloading is not None:
+                self.reloading.update(dependencies)
                 return
             modules = self.import_stack()
             for module in modules:

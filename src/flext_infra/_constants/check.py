@@ -312,6 +312,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     """Suffix of one config leaf receipt (Testmon fingerprints it as one block)."""
     PYTEST_CONFIG_RECEIPT_DEPTH: ClassVar[int] = 3
     """Attribute depth of a typed config leaf (root.namespace.file.section)."""
+    PYTEST_CONFIG_RELOAD: ClassVar[str] = "reset_for_testing"
+    """Config class method that reloads the singleton between tests."""
     PYTEST_CONFIG_WHOLE_READS: ClassVar[frozenset[str]] = frozenset({
         "__dict__",
         "__getstate__",
