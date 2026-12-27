@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_cli import u
+from flext_cli import FlextCliUtilities
 
 from flext_infra import c
 from flext_infra._utilities import FlextInfraUtilitiesExecutionBudget
@@ -36,7 +36,7 @@ class FlextInfraRunPlatform:
         reader = shutil.which("cat", path=os.defpath)
         if reader is None:
             return False
-        probe = u.Cli.process_start(
+        probe = FlextCliUtilities.Cli.process_start(
             [*prefix, reader, "/proc/self/cgroup", "-"],
             start_new_session=True,
         )
@@ -58,7 +58,7 @@ class FlextInfraRunPlatform:
             if status.failure and child.poll() is None:
                 stopped = child.kill()
                 if stopped.failure or child.wait(timeout=5).failure:
-                    u.warning("Cannot reap the resource probe")
+                    FlextCliUtilities.warning("Cannot reap the resource probe")
         return (
             status.success
             and status.value == 0
@@ -119,8 +119,10 @@ class FlextInfraRunPlatform:
                 if prefix is not None:
                     return prefix
             except (OSError, ValueError) as exc:
-                u.debug(f"Cannot inspect effective limits: {exc}")
-        u.warning(f"Running without verified kernel resource limits on {sys.platform}")
+                FlextCliUtilities.debug(f"Cannot inspect effective limits: {exc}")
+        FlextCliUtilities.warning(
+            f"Running without verified kernel resource limits on {sys.platform}"
+        )
         return []
 
     @classmethod

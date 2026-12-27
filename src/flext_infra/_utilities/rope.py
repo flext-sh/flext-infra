@@ -1725,7 +1725,9 @@ class _FlextInfraUtilitiesRopeModulePatch:
         module: p.Infra.RopeSourceModule,
         source: str,
         *,
-        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
+        route: Callable[
+            [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ],
     ) -> tuple[str, tuple[tuple[int, str, bool], ...]]:
         """Bind every published name through the lazy package that publishes it.
 

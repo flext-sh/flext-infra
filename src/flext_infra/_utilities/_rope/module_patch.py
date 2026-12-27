@@ -10,6 +10,7 @@ import ast
 import re
 from collections.abc import Callable, Generator, Set as AbstractSet
 from contextlib import contextmanager
+from itertools import chain
 from pathlib import Path
 
 from rope.base import simplify
@@ -619,14 +620,17 @@ class FlextInfraUtilitiesRopeModulePatch:
         module: p.Infra.RopeSourceModule,
         source: str,
         *,
-        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
+        route: Callable[
+            [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ],
     ) -> tuple[str, tuple[tuple[int, str, bool], ...]]:
         """Bind every published name through the lazy package that publishes it.
 
         ADR-028 Decision 10 forbids a name reached through a package or module
         object (``pkg.Name``) and a name imported from a module path. ``route``
         elects the package and name for one ``(owner, name)`` and the member
-        paths read from it.
+        paths read from it. Without paths it elects the declared class name
+        instead, which serves a read whose published name is taken.
 
         Returns:
             The candidate text and, for each read that stays unbound, its line,
@@ -654,7 +658,9 @@ class FlextInfraUtilitiesRopeModulePatch:
     def _published_name_edits(
         cls,
         module: p.Infra.RopeSourceModule,
-        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
+        route: Callable[
+            [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ],
     ) -> tuple[tuple[p.Infra.SourceRewrite, ...], tuple[tuple[int, str, bool], ...]]:
         """Plan the first import whose names a lazy package publishes.
 
@@ -696,7 +702,9 @@ class FlextInfraUtilitiesRopeModulePatch:
         module: p.Infra.RopeSourceModule,
         entry: p.Infra.RopeSourceImportLayout,
         selected: tuple[str, str | None, tuple[int, int]],
-        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
+        route: Callable[
+            [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ],
     ) -> tuple[
         tuple[p.Infra.SourceRewrite, ...],
         tuple[str, ...],
@@ -826,7 +834,9 @@ class FlextInfraUtilitiesRopeModulePatch:
         reads: tuple[tuple[int, int], ...],
         origin: tuple[str, tuple[str, str] | None],
         lexical: tuple[p.Infra.RopeScope, p.Infra.RopePyName],
-        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
+        route: Callable[
+            [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ],
     ) -> tuple[
         tuple[p.Infra.SourceRewrite, ...],
         tuple[str, ...],
@@ -870,10 +880,23 @@ class FlextInfraUtilitiesRopeModulePatch:
                     cls._missing_route(target[0], f"{owner}{member_path}"),
                     False,
                 ))
-            elif cls._reads_published_name(module, start, target, lexical, route):
-                clauses[target] = None
+            elif served := next(
+                (
+                    elected
+                    # The declared name is asked for only where the first is taken.
+                    for elected in chain(
+                        (target,), (route(*taken, None) for taken in (target,))
+                    )
+                    if elected is not None
+                    and cls._reads_published_name(
+                        module, start, elected, lexical, route
+                    )
+                ),
+                None,
+            ):
+                clauses[served] = None
                 edits.append(
-                    m.Infra.SourceRewrite(start=start, end=end, text=target[1])
+                    m.Infra.SourceRewrite(start=start, end=end, text=served[1])
                 )
             else:
                 line = source.count("\n", 0, start) + 1
@@ -905,7 +928,9 @@ class FlextInfraUtilitiesRopeModulePatch:
         offset: int,
         target: tuple[str, str],
         lexical: tuple[p.Infra.RopeScope, p.Infra.RopePyName],
-        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
+        route: Callable[
+            [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ],
     ) -> bool:
         """Report whether the published name is free, or already bound to it.
 

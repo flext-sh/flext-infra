@@ -307,6 +307,31 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             "is already taken",
         )
 
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_taken_letter_binds_the_declared_class_name(cls, tmp_path: Path) -> None:
+        """A module that binds the letter reads the facade by its class name."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package / "tools", {"DemoRunner": ".runner", "s": ".runner"})
+        (package / "tools" / "runner.py").write_text(
+            "class DemoRunner:\n    pass\n\n\ns = DemoRunner\n\n"
+            "__all__: list[str] = ['DemoRunner', 's']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        normalized = cls._normalize(
+            project,
+            package / "services" / "worker.py",
+            "from __future__ import annotations\n\n"
+            "from demo_pkg import tools\n\n\n"
+            "class Worker(tools.s):\n    pass\n\n\n"
+            "s = Worker\n\n"
+            "__all__: list[str] = ['Worker', 's']\n",
+        )
+
+        tm.that(normalized, has="from demo_pkg.tools import DemoRunner\n")
+        tm.that(normalized, has="class Worker(DemoRunner):\n")
+
     @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def error_severity(
