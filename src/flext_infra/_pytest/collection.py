@@ -24,7 +24,7 @@ from types import CodeType, ModuleType, SimpleNamespace
 from typing import ClassVar, TypeIs, cast
 from warnings import WarningMessage
 
-from flext_cli import FlextCliUtilities
+from flext_cli import u
 
 from flext_infra import FlextInfraTestRunner, c, m, p, t
 from flext_infra._pytest import FlextInfraUtilitiesPytestSuiteStop
@@ -404,7 +404,7 @@ class FlextInfraUtilitiesPytestCollection:
             The identity the distributed controller assigned to this worker.
 
         """
-        return FlextCliUtilities.type_adapter(str).validate_python(
+        return u.type_adapter(str).validate_python(
             vars(node.gateway).get("id"), strict=True
         )
 
@@ -623,9 +623,7 @@ class FlextInfraUtilitiesPytestCollection:
         target: Path,
     ) -> None:
         """Publish the observed manifest through its existing atomic writer."""
-        FlextCliUtilities.Cli.atomic_write_text_file(
-            target, manifest.model_dump_json() + "\n"
-        ).unwrap()
+        u.Cli.atomic_write_text_file(target, manifest.model_dump_json() + "\n").unwrap()
 
     class WarningAccounting:
         """Preserve the real class identity of every recorded warning."""
