@@ -18,22 +18,6 @@ if TYPE_CHECKING:
     from flext_infra import p, t
 
 
-class _FlextInfraUtilitiesImportLawAst:
-    """Calls to ``FlextInfraUtilitiesImportLawAst``."""
-
-    @staticmethod
-    def import_law_is_type_checking_test(test: ast.expr) -> bool:
-        """Return whether one ``if`` test is the ``TYPE_CHECKING`` guard.
-
-        The part documents the rest.
-
-        """
-        from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
-
-        part = FlextInfraUtilitiesImportLawAst
-        return part.import_law_is_type_checking_test(test)
-
-
 class _FlextInfraUtilitiesImportLawGraph:
     """Calls to ``FlextInfraUtilitiesImportLawGraph``."""
 
@@ -637,7 +621,6 @@ class _FlextInfraUtilitiesImportLawPolicyPublication:
 
 
 class FlextInfraUtilitiesImportLaw(
-    _FlextInfraUtilitiesImportLawAst,
     _FlextInfraUtilitiesImportLawGraph,
     _FlextInfraUtilitiesImportLawNormalization,
     _FlextInfraUtilitiesImportLawPolicyNamespace,
