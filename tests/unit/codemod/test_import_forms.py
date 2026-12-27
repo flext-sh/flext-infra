@@ -139,6 +139,13 @@ class TestsFlextInfraCodemodImportForms:
             ("_utilities/_deep/reader.py", "from PACKAGE._utilities import Part\n"),
             ("_config.py", "from PACKAGE._utilities import Part\n"),
             ("__main__.py", "from PACKAGE import Service\n"),
+            (
+                "_utilities/reader.py",
+                (
+                    "import typing_extensions\n\nif typing_extensions.TYPE_CHECKING:\n"
+                    "    from PACKAGE import Service\n"
+                ),
+            ),
             ("reader.py", "public_exports = ()\nprint(public_exports)\n"),
             (
                 "reader.py",
