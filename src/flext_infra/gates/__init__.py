@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     from flext_infra.gates.markdown_code import FlextInfraGatesMarkdownCode
     from flext_infra.gates.markdown_code_sources import FlextInfraMarkdownCodeSources
     from flext_infra.gates.markdown_format import FlextInfraGatesMarkdownFormat
-    from flext_infra.gates.markdown_list_indent import FlextInfraMarkdownListIndent
     from flext_infra.gates.markdown_support import FlextInfraMarkdownGateBase
     from flext_infra.gates.project_module import FlextInfraGatesProjectModule
     from flext_infra.gates.pydantic_census import FlextInfraGatesPydanticCensus
@@ -72,7 +71,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraGatesSmells": ".smells",
     "FlextInfraMarkdownCodeSources": ".markdown_code_sources",
     "FlextInfraMarkdownGateBase": ".markdown_support",
-    "FlextInfraMarkdownListIndent": ".markdown_list_indent",
 }
 __all__ = (
     "FlextInfraDuplicationEvidence",
@@ -103,7 +101,6 @@ __all__ = (
     "FlextInfraGatesSmells",
     "FlextInfraMarkdownCodeSources",
     "FlextInfraMarkdownGateBase",
-    "FlextInfraMarkdownListIndent",
 )
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

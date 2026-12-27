@@ -360,9 +360,16 @@ class FlextInfraUtilitiesRopeModulePatch:
 
     @classmethod
     def unalias_own_package_imports(
-        cls, module: p.Infra.RopeSourceModule, *, package: str
+        cls,
+        module: p.Infra.RopeSourceModule,
+        *,
+        package: str,
+        source: str | None = None,
     ) -> p.Result[str]:
         """Plan imported bindings with expected refusals on the result boundary.
+
+        ``source`` is the candidate text to canonicalize; omitted, it is the
+        module's own current text on disk.
 
         Returns:
             Native candidate text, or a typed binding-collision/no-change refusal.
@@ -378,10 +385,10 @@ class FlextInfraUtilitiesRopeModulePatch:
         if resource is None:
             msg = "import alias has no source resource"
             raise ValueError(msg)
-        source = module.source_code
+        current = module.source_code if source is None else source
         while True:
-            with cls.candidate_module(module, source) as candidate:
-                words = runtime.runtime_callable("rope.base.worder", "Worder")(source)
+            with cls.candidate_module(module, current) as candidate:
+                words = runtime.runtime_callable("rope.base.worder", "Worder")(current)
                 if not isinstance(words, p.Infra.RopeWorder):
                     msg = "native import aliases require Worder"
                     raise TypeError(msg)
@@ -400,12 +407,12 @@ class FlextInfraUtilitiesRopeModulePatch:
                     None,
                 )
                 if selected is None:
-                    return r[str].ok(source)
+                    return r[str].ok(current)
                 fragment, alias, original = selected
                 if alias == original:
-                    source = refactors.content_change(
+                    current = refactors.content_change(
                         resource,
-                        source,
+                        current,
                         (
                             FlextInfraModelsTransformers.SourceRewrite(
                                 start=fragment.start, end=fragment.end, text=original
@@ -417,12 +424,12 @@ class FlextInfraUtilitiesRopeModulePatch:
                     resource,
                     candidate,
                     words,
-                    source,
+                    current,
                     selection=selected,
                 )
                 if renamed.failure:
                     return renamed
-                source = renamed.value
+                current = renamed.value
 
 
 __all__: list[str] = ["FlextInfraUtilitiesRopeModulePatch"]

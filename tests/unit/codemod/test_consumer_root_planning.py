@@ -8,8 +8,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import codemod, u
+from flext_infra import FlextInfraTestRunner, codemod, u
 from tests import c, tm, u as tests_u
+
+# Each test builds a workspace and plans its full source closure: the work is
+# inherently slow, so it runs in the full suite, never in the fast selection.
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraConsumerRootPlanning:

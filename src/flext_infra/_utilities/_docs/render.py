@@ -20,6 +20,7 @@ from flext_cli import u
 
 from flext_infra import FlextInfraConfig, c, config, m, p, t
 from flext_infra._utilities import (
+    FlextInfraUtilitiesMarkdownTooling,
     FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesRepository,
 )
@@ -467,6 +468,21 @@ class FlextInfraUtilitiesDocsRender:
         )
 
     @staticmethod
+    def _markdown_list_indent(project_root: Path) -> int:
+        """Return the MD007 nested-list indent elected for ``project_root``.
+
+        Returns:
+            The indent the Markdown policy declares.
+
+        """
+        tooling = FlextInfraUtilitiesProjectManagedArtifacts.load_tooling_inputs(
+            project_root
+        ).unwrap()
+        return FlextInfraUtilitiesMarkdownTooling.markdown_list_indent(
+            tooling.document.tools.markdown
+        )
+
+    @staticmethod
     def docs_project_mkdocs(
         scope: p.Infra.DocScope,
         contract: t.JsonMapping,
@@ -507,6 +523,9 @@ class FlextInfraUtilitiesDocsRender:
                 exclude_docs=publish,
                 exclude_plugin_patterns=copy,
                 mkdocstrings_paths=(c.Infra.DEFAULT_SRC_DIR,),
+                markdown_list_indent=FlextInfraUtilitiesDocsRender._markdown_list_indent(
+                    scope.path
+                ),
             ),
         )
 
@@ -653,6 +672,9 @@ class FlextInfraUtilitiesDocsRender:
                 exclude_docs=publish,
                 exclude_plugin_patterns=copy,
                 mkdocstrings_paths=src_paths,
+                markdown_list_indent=FlextInfraUtilitiesDocsRender._markdown_list_indent(
+                    repository_root
+                ),
             ),
         )
 

@@ -60,7 +60,10 @@ class TestsFlextInfraDepsModernizerTooling:
         payload = TestsFlextInfraDepsModernizerTooling._yaml_settings_payload(
             tool_config_document,
         )
-        validated = m.Infra.ToolConfigDocument.model_validate(payload)
+        validated = m.Infra.ToolConfigDocument.model_validate(
+            payload,
+            context={"kind": c.ValidationInputKind.DOCUMENT},
+        )
         tm.that(validated.settings, eq=tool_config_document.settings)
         for pairs in validated.settings.values():
             tm.that(type(pairs), eq=tuple)

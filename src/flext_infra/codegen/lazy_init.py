@@ -91,7 +91,9 @@ class FlextInfraCodegenLazyInit(
         with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
             root,
             declared_files=declared_files,
-            source_project=snapshot.engine,
+            source_project=(
+                FlextInfraUtilitiesWorkspaceSnapshot.snapshot_engine(snapshot, root)
+            ),
         ) as (
             project,
             sources,
