@@ -2461,7 +2461,9 @@ supplied by the caller, then the submodule's branch in the governing
 For a standalone checkout without a declaration, Infra checks the supplied or
 configured branch policy against published Git. Each checkout's configuration
 is captured once. Only the repository declaration and, when needed, the branch
-policy enter validation. The [project-kind guide](project-kinds.md) describes
+policy enter validation. This query ignores a key that the repository
+declaration does not know, so a checkout can still save the change that removes
+a retired key; generation and `make check` refuse that key. The [project-kind guide](project-kinds.md) describes
 package identity, upstream dependency, license and authorship inputs.
 Prepare the target's Git checkout and follow the
 [bootstrap owner](recovery.md#broken-bootstrap-the-checkouts-makefile-misbehaves):

@@ -911,6 +911,9 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
     ) -> p.Result[tuple[p.Infra.RepositoryDeltaSpec, t.JsonValue]]:
         """Read one configuration snapshot for branch election.
 
+        A key that the repository declaration does not know takes no part in
+        the election; a known key keeps its strict validation.
+
         Returns:
             The typed repository declaration and the unevaluated branch policy.
 
@@ -929,8 +932,16 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
             return result_type.fail(
                 f"{repository_root}: expected an Infra.codegen mapping"
             )
+        declaration = codegen.get("repository", {})
+        if isinstance(declaration, Mapping):
+            # Generation refuses an unknown key. This query must answer for a
+            # checkout that still carries one, or its removal cannot be saved.
+            known = m.Infra.RepositoryDeltaSpec.model_fields
+            declaration = {
+                key: value for key, value in declaration.items() if key in known
+            }
         repository = FlextInfraUtilitiesWorkspaceManifest.decode_repository_declaration(
-            codegen.get("repository", {}),
+            declaration,
             f"{repository_root} repository declaration",
         )
         if repository.failure:
