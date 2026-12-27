@@ -563,7 +563,9 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         A nested domain is owned beside it, so the declarations of its own
         parent are read before the ones of the family directory. The facade of
         that parent composes the nested parts too, and never owns them; nor
-        does the facade of a nested domain own the outer one.
+        does the facade of a nested domain own the outer one. A utility part
+        that writes operations stays a part beside a nested domain that it does
+        not compose: an authored operation never stands beside generated calls.
 
         Returns:
             The observed owners of the present domains.
@@ -571,6 +573,23 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         """
         project = self.rope_project
         family = u.Infra.facade_component_declarations(project, directory)
+        utilities = u.Infra.facade_families()[c.Infra.FacadeFamily.U].directory
+
+        def stays_a_part(domain: Path, target: Path, name: str) -> bool:
+            nested = [
+                part
+                for item in domains
+                if item.parent == domain
+                for _path, part in u.Infra.facade_component_declarations(project, item)
+            ]
+            return domain.parent.name == utilities and any(
+                path == target
+                and part.get_name() == name
+                and part.get_scope().get_defined_names()
+                and any(item not in part.get_mro() for item in nested)
+                for path, part in u.Infra.facade_component_declarations(project, domain)
+            )
+
         return {
             domain: [
                 (path, name)
@@ -591,7 +610,10 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                     ),
                 )
                 if path.parent != domain
-                or not project.source_query(domain / f"_{path.stem}", "isdir")
+                or not (
+                    project.source_query(domain / f"_{path.stem}", "isdir")
+                    or stays_a_part(domain, path, name)
+                )
             ]
             for domain in sorted(domains)
             if project.source_query(domain, "isdir")

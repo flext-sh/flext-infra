@@ -169,7 +169,18 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
     def test_a_part_may_call_the_facade_that_calls_it(cls, tmp_path: Path) -> None:
         """The facade opens the part inside the call, so no import closes a cycle."""
         root, family = cls._family(
-            tmp_path, ("docx", "Docx", ""), ("docx_reader", "DocxReader", "")
+            tmp_path,
+            ("docx_writer", "DocxWriter", ""),
+            ("docx", "Docx", "DocxWriter"),
+            ("docx_reader", "DocxReader", ""),
+        )
+        facade = family / "docx.py"
+        facade.write_text(
+            facade.read_text(encoding=c.DEFAULT_ENCODING).replace(
+                "    @staticmethod\n    def docx() -> str:\n        return 'docx'\n",
+                '    """Own the documents."""\n',
+            ),
+            encoding=c.DEFAULT_ENCODING,
         )
         reader = family / "docx_reader.py"
         reader.write_text(
@@ -180,13 +191,16 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
                 f"from flext_sample._utilities import {cls.PREFIX}Docx\n\n\n"
                 f"class {cls.READER}:",
             )
-            .replace("return 'docx_reader'", f"return {cls.PREFIX}Docx.docx()"),
+            .replace("return 'docx_reader'", f"return {cls.PREFIX}Docx.docx_writer()"),
             encoding=c.DEFAULT_ENCODING,
         )
         tm.that(u.Tests.run_lazy_init(root), eq=0)
         tm.ok(u.Infra.publish_codegen_plans(root, tm.ok(cls._planned(root))))
         tm.that((family / "_docx" / "reader.py").is_file(), eq=True)
-        tm.that(cls._operations(family, "docx", "docx_reader"), eq=("docx", "docx"))
+        tm.that(
+            cls._operations(family, "docx_writer", "docx_reader"),
+            eq=("docx_writer", "docx_writer"),
+        )
         tm.that(tm.ok(cls._planned(root)), eq=())
 
     @classmethod
