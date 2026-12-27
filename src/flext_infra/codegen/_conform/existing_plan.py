@@ -12,7 +12,13 @@ from contextlib import ExitStack, contextmanager
 from functools import partial
 from pathlib import Path
 
+from rope.base import exceptions as rope_exceptions
+
 from flext_infra import c, m, p, r, settings, u
+from flext_infra._utilities import (
+    FlextInfraUtilitiesFacadeComponents,
+    FlextInfraUtilitiesFacadeMembers,
+)
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from flext_infra.codegen._conform import FlextInfraCodegenConformEditor
 from flext_infra.deps import FlextInfraPyprojectModernizer
@@ -406,6 +412,19 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 tuple[p.Infra.CodegenFilePlan, ...],
             ]
         ]
+        replacements = configuration[0].repository.facade_upstream_replacements
+        migrations = self._facade_upstream_plans(root, replacements, cohort)
+        if migrations:
+            if selection and any(
+                plan.path != selection[0] for plan in migrations.values()
+            ):
+                return result_type.fail(
+                    "facade upstream replacement spans this selection; "
+                    "generate the repository's source surfaces together"
+                )
+            cohort = u.Infra.codegen_compose_file_plans(
+                (*cohort, *migrations.values()), ordered=True
+            )
         protocols = (
             self._model_protocol_sources(root, cohort)
             if selection is None
@@ -443,13 +462,67 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         )
         if initializers.failure:
             return result_type.from_failure(initializers)
+        final = u.Infra.codegen_compose_file_plans(
+            (*staged, *initializers.value), ordered=True
+        )
+        if migrations:
+            self._validate_facade_upstream_members(root, final, tuple(migrations))
         return result_type.ok((
-            u.Infra.codegen_compose_file_plans(
-                (*staged, *initializers.value), ordered=True
-            ),
+            final,
             (*protocols.value, *facades.value),
             initializers.value,
         ))
+
+    def _facade_upstream_plans(
+        self,
+        root: Path,
+        replacements: Mapping[str, str],
+        cohort: tuple[p.Infra.CodegenFilePlan, ...] = (),
+    ) -> Mapping[str, p.Infra.CodegenFilePlan]:
+        """Read the explicit supplier migration over the existing source view.
+
+        Returns:
+            The source plans for the generated facades that still need migration.
+
+        """
+        if not replacements:
+            return {}
+        planner = FlextInfraUtilitiesFacadeComponents
+        with self._source_view(root, declared_files=cohort) as project:
+            return planner.plan_facade_upstream_replacements(
+                root, project, replacements
+            )
+
+    def _validate_facade_upstream_members(
+        self,
+        root: Path,
+        plans: tuple[p.Infra.CodegenFilePlan, ...],
+        letters: tuple[str, ...],
+    ) -> None:
+        """Reject a candidate that would remove a referenced facade member.
+
+        Raises:
+            RuntimeError: The planning snapshot is unavailable.
+            ValueError: The candidate would remove a referenced member.
+
+        """
+        snapshot = self.state.snapshot
+        if snapshot is None:
+            message = "facade upstream replacement requires a source snapshot"
+            raise RuntimeError(message)
+        _references, paths = FlextInfraUtilitiesFacadeMembers.facade_references(
+            snapshot, root, own_only=True
+        )
+        package = u.Infra.project_package_names(root)[0]
+        with self._source_view(root, declared_files=plans) as project:
+            for path in sorted(paths):
+                if path.partition(".")[0] not in letters:
+                    continue
+                try:
+                    u.Infra.qualified_name(project, path, module_name=package)
+                except rope_exceptions.AttributeNotFoundError as error:
+                    message = f"facade upstream replacement removes used member: {path}"
+                    raise ValueError(message) from error
 
     def _model_protocol_sources(
         self,

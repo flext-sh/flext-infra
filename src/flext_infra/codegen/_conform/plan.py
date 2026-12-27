@@ -1295,12 +1295,33 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         Returns:
             The lazy-init file plans of the repository.
 
+        Raises:
+            ValueError: The bootstrap surface would split a supplier migration.
+
         """
-        planned = (
-            r[Sequence[p.Infra.CodegenFilePlan]].ok(())
-            if task.initial_workspace is not None
+        scaffolding = (
+            task.initial_workspace is not None
             and task.initial_workspace.project is not None
             and task.repository.name == task.initial_workspace.repository.name
+        )
+        if not scaffolding:
+            with self.shared_source_views(), self._source_view(repository_root) as view:
+                declarations = u.Infra.load_repository_declaration_inputs(
+                    repository_root, source_project=view
+                )
+                if declarations.failure:
+                    u.Infra.codegen_raise_failure(repository_root, declarations)
+                replacements = declarations.value.spec.facade_upstream_replacements
+                if replacements:
+                    pending = self._facade_upstream_plans(repository_root, replacements)
+                    if pending:
+                        message = (
+                            "candidate bootstrap cannot split a facade replacement"
+                        )
+                        raise ValueError(message)
+        planned = (
+            r[Sequence[p.Infra.CodegenFilePlan]].ok(())
+            if scaffolding
             else self._planned_lazy_init_files(repository_root)
         )
         if planned.failure:

@@ -597,7 +597,7 @@ class FlextInfraUtilitiesLazyInitLetters:
             if (target := imports.get(head))
         )
         found: list[str] = []
-        for target in targets:
+        for target in cls._lazy_init_replaced_facade_targets(run, path, targets):
             if target.startswith(f"{current}."):
                 continue
             parts = target.split(".")
@@ -632,6 +632,36 @@ class FlextInfraUtilitiesLazyInitLetters:
                     cls._lazy_init_constants_parents(run, owner, current, seen)
                 )
         return tuple(dict.fromkeys(name for name in found if name and name != current))
+
+    @staticmethod
+    def _lazy_init_replaced_facade_targets(
+        run: m.Infra.LazyInitRun, path: Path, targets: t.StrTuple
+    ) -> t.StrTuple:
+        """Resolve the prior generated roots in the pre-candidate lazy census.
+
+        Returns:
+            Parent routes over the same explicit supplier replacements.
+
+        """
+        view = run.model.source_project
+        entry = run.index.modules_by_path.get(str(path))
+        if (
+            entry is None
+            or entry.project_root is None
+            or not view.source_text(path).startswith(c.Infra.AUTOGEN_MARKER)
+        ):
+            return targets
+        declaration = FlextInfraUtilitiesProjectManagedArtifacts
+        replacements = (
+            declaration
+            .load_repository_declaration_inputs(entry.project_root, source_project=view)
+            .unwrap()
+            .spec.facade_upstream_replacements
+        )
+        return tuple(
+            replacements.get(head, head) + separator + tail
+            for head, separator, tail in (target.partition(".") for target in targets)
+        )
 
     @staticmethod
     def _lazy_init_package_dir(
