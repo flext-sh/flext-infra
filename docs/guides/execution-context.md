@@ -1819,6 +1819,12 @@ An absent declared facade/layout remains non-applicable. Native failures retain
 their original cause at the existing operation boundary; they never become a
 silently omitted model or an empty successful inventory.
 
+For a byte comparison, `u.Infra.protocol_model_sources_from_source` accepts one
+repository-relative `destination` hidden in the candidate source view. The model
+inventory must elect that mirror. This selection excludes `domain_owner` and
+returns only the normalized module. It neither plans retirements nor publishes
+files. The caller compares the complete bytes with each preserved revision.
+
 Facade projection composes constants, utilities and models from the exports and
 base order declared in their configured private family. It exposes generic
 classes through their native inheritance. Its managed-class replay removes
