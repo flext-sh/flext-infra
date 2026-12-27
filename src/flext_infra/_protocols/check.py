@@ -19,7 +19,7 @@ from flext_infra import c
 from flext_infra._protocols import FlextInfraProtocolsMixins
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, MutableMapping
     from datetime import datetime
 
     from flext_cli import p
@@ -124,6 +124,28 @@ class FlextInfraProtocolsCheck:
             self,
             scope_root: Path,
         ) -> Sequence[str] | None: ...
+
+    @runtime_checkable
+    class TestmonSourceTree(Protocol):
+        """The files pytest-testmon already read in this session."""
+
+        @property
+        def cache(self) -> MutableMapping[str, p.AttributeProbe | None]:
+            """Fingerprinted modules by rootdir-relative path."""
+            ...
+
+    @runtime_checkable
+    class TestmonData(Protocol):
+        """The data pytest-testmon leaves on the pytest config."""
+
+        @property
+        def source_tree(self) -> FlextInfraProtocolsCheck.TestmonSourceTree:
+            """Files read for the stability decision."""
+            ...
+
+        def determine_stable(self) -> None:
+            """Decide again which tests the changed files affect."""
+            ...
 
     @runtime_checkable
     class NativeStorageSlot[ValueT](Protocol):

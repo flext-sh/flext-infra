@@ -40,16 +40,12 @@ from hashlib import sha256
 from importlib import import_module
 from importlib.util import find_spec
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_core import FlextConfig
 
 from flext_infra import FlextInfraConfig, FlextInfraTestRunner, c, p, t
 from flext_infra._pytest import FlextInfraUtilitiesPytestCollection
 from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
-
-if TYPE_CHECKING:
-    from testmon.testmon_core import TestmonData
 
 
 class FlextInfraUtilitiesPytestConfigDependencies:
@@ -86,11 +82,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
         config.add_cleanup(recorder.unbind)
         testmon_data = getattr(config, "testmon_data", None)
         if recorder.controller and testmon_data is not None:
-            # Testmon put its data on the config, so it is already imported:
-            # the module read binds no new import here, and importing this
-            # recorder (composed by ``u``) never loads Testmon.
-            testmon_core = import_module("testmon.testmon_core")
-            if not isinstance(testmon_data, testmon_core.TestmonData):
+            if not isinstance(testmon_data, p.Infra.TestmonData):
                 msg = (
                     "config.testmon_data must be Testmon's data, not "
                     f"{type(testmon_data).__qualname__}"
@@ -169,7 +161,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
         def refresh_selection(
             self,
             config: t.Infra.TestRunner.Config,
-            testmon_data: TestmonData,
+            testmon_data: p.Infra.TestmonData,
         ) -> None:
             """Let Testmon's selection see this session's receipt refresh.
 
@@ -195,12 +187,12 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                     del cache[name]
             testmon_data.determine_stable()
             name = FlextInfraUtilitiesPytestCollection.testmon_select_plugin
-            if config.pluginmanager.get_plugin(name) is None:
+            selecting = config.pluginmanager.get_plugin(name)
+            if selecting is None:
                 msg = f"Testmon holds data but registered no {name} plugin"
                 raise RuntimeError(msg)
             config.pluginmanager.unregister(name=name)
-            selecting = import_module("testmon.pytest_testmon").TestmonSelect
-            config.pluginmanager.register(selecting(config, testmon_data), name)
+            config.pluginmanager.register(type(selecting)(config, testmon_data), name)
 
         def unbind(self) -> None:
             """Stop observing; the process-wide audit hook stays inert."""

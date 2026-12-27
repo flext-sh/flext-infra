@@ -59,13 +59,21 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
         tm.that(self._run(script), eq="[]\n")
 
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        "entry", ["t", "u", "s", "infra", "FlextInfraCli"]
+        "opened",
+        [
+            "from flext_infra import t",
+            "from flext_infra import u",
+            "from flext_infra import s",
+            "from flext_infra import infra",
+            "from flext_infra import FlextInfraCli",
+            "import flext_infra.cli",
+        ],
     )
-    def test_public_entry_loads_no_pytest(self, entry: str) -> None:
+    def test_public_entry_loads_no_pytest(self, opened: str) -> None:
         """Letters, service base, API and CLI start without the test runner."""
         script = (
             "import sys\n"
-            f"from flext_infra import {entry}\n"
+            f"{opened}\n"
             "print(sorted(name for name in sys.modules"
             " if name.partition('.')[0] in {'pytest', '_pytest'}))\n"
         )
