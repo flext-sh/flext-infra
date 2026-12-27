@@ -189,5 +189,34 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
             has=f"from {package.name} import DeclaredOwner\n",
         )
 
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_module_move_preserves_the_declared_member_owner(tmp_path: Path) -> None:
+        """A workspace Rope move preserves the member's publication authority."""
+        root, _, source, target = u.Tests.create_module_move_workspace(tmp_path)
+        with FlextInfraRopeWorkspace.open_workspace(
+            root,
+            rope_repository_root=tmp_path,
+        ) as workspace:
+            project = workspace.rope_project
+            declared = u.Infra.workspace_declared_sources(
+                root,
+                (),
+                {source: project.source_text(source)},
+                source_project=project,
+            )
+            planned = tm.ok(
+                u.Infra.plan_module_move(
+                    project,
+                    source,
+                    destination_file=target,
+                    inputs=(*u.Tests.module_move_inputs(project), declared),
+                )
+            )
+        effects = u.Infra.codegen_compose_file_plans(
+            (*declared, *planned), ordered=True
+        )
+        tm.that({plan.project for plan in effects}, eq={root})
+
 
 __all__: list[str] = ["TestsFlextInfraRefactorModuleMoveConsumers"]
