@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from importlib import import_module
 from importlib.metadata import entry_points
+from operator import attrgetter
 from pathlib import Path
 
 from tests import FlextInfraTestRunner, c, config, t, tm, u
@@ -88,6 +89,103 @@ class TestsFlextInfraPytestConfigReceipts:
             )
         finally:
             recorder.unbind()
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("read", "receipts"),
+        [
+            ("Sample.paint.shade", {"Sample.paint.shade"}),
+            ("Sample.paint.coats", {"Sample.paint"}),
+            ("Sample.paint.model_dump", {"Sample.paint"}),
+            ("Sample.wood.grain", {"Sample.wood"}),
+            ("Sample.documents", {"Sample"}),
+        ],
+        ids=["section", "default", "domain", "rewritten", "view"],
+    )
+    def test_an_on_demand_config_view_names_only_what_a_test_reads(
+        pytester: t.Tests.Pytester, *, read: str, receipts: set[str]
+    ) -> None:
+        """A read names its section, or all that its value may come from."""
+        source = pytester.path / c.Infra.DEFAULT_SRC_DIR
+        package = source / "view_sample"
+        (package / c.CONFIG_DIR_NAME).mkdir(parents=True)
+        pytester.makepyprojecttoml(
+            '[project]\nname = "view-sample"\nversion = "0.1.0"\n'
+            f'dependencies = ["{c.Infra.PKG_CORE}"]\n'
+        )
+        (package / c.CONFIG_DIR_NAME / "sample.yaml").write_text(
+            "Sample:\n"
+            "  paint:\n    shade: red\n    gloss: 2\n"
+            "  wood:\n    prefix: old\n    grain: oak\n"
+            "  stone:\n    refused: true\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (package / c.Infra.INIT_PY).write_text(
+            "from collections.abc import Mapping\n"
+            "from typing import Annotated\n\n"
+            "from flext_core import FlextConfig, m\n"
+            "from pydantic import ConfigDict\n\n\n"
+            "class Paint(m.BaseModel):\n"
+            "    shade: str\n    gloss: int\n    coats: int = 1\n\n\n"
+            "class Wood(m.BaseModel):\n"
+            "    prefix: str\n    grain: str\n\n"
+            "    @m.model_validator(mode='before')\n"
+            "    @classmethod\n"
+            "    def _prefixed(cls, data):\n"
+            "        return {**data, 'grain': data['prefix'] + data['grain']}\n\n\n"
+            "class Stone(m.BaseModel):\n    accepted: bool\n\n\n"
+            "PARTS = {'paint': Paint, 'wood': Wood, 'stone': Stone}\n\n\n"
+            "class View(Mapping):\n"
+            "    def __init__(self, documents):\n"
+            "        self.documents = dict(documents)\n\n"
+            "    def __getattr__(self, name):\n"
+            "        if name not in PARTS:\n"
+            "            raise AttributeError(name)\n"
+            "        value = PARTS[name].model_validate(self.documents[name])\n"
+            "        object.__setattr__(self, name, value)\n"
+            "        return value\n\n"
+            "    def __getitem__(self, key):\n        return self.documents[key]\n\n"
+            "    def __iter__(self):\n        return iter(self.documents)\n\n"
+            "    def __len__(self):\n        return len(self.documents)\n\n\n"
+            "class Root(FlextConfig):\n"
+            "    model_config = ConfigDict(arbitrary_types_allowed=True)\n"
+            "    Sample: Annotated[View, m.BeforeValidator(View)]\n\n\n"
+            "config = Root.fetch_global()\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        pytester.syspathinsert(source)
+        cache = config.Infra.codegen.make.testmon_cache
+        (plugin,) = entry_points(
+            group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP,
+            name=c.Infra.PYTEST_COLLECTION_PLUGIN,
+        )
+        recorder = plugin.load().ConfigDependencyRecorder(
+            rootdir=pytester.path,
+            receipts=pytester.path / cache.config_receipts_directory,
+            insensitive=frozenset(cache.config_insensitive_executables),
+            controller=True,
+            executes=True,
+        )
+        try:
+            recorder.bind()
+            singleton = import_module("view_sample").config
+            loaded = set(vars(singleton.Sample))
+            for case in ("first", "second"):
+                recorder.pytest_runtest_logstart(case)
+                attrgetter(read)(singleton)
+                recorder.pytest_runtest_logfinish()
+            named = {
+                case: {
+                    Path(name).name.removesuffix(c.Infra.PYTEST_CONFIG_RECEIPT_SUFFIX)
+                    for name in recorder.by_test[case]
+                }
+                for case in ("first", "second")
+            }
+        finally:
+            recorder.unbind()
+
+        tm.that(loaded, eq={"documents"})
+        tm.that(named, eq={"first": receipts, "second": receipts})
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

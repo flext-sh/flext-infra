@@ -15,6 +15,8 @@ of the whole inventory:
   any receipt could be refreshed, so it compares twice: the recorder discards
   that first decision and Testmon decides again on the fresh receipts; an
   edit that leaves the value unchanged (a comment) selects nothing;
+- a view that validates a config domain only when it is read keeps that: its
+  receipts are digests of the documents it holds, by section and by domain;
 - a child process outside the declared config-insensitive programs reads
   config Testmon cannot observe, so its test depends on every config file.
 
@@ -120,9 +122,10 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             self.common: set[str] = set()
             self.module_files: dict[str, str | None] = {}
             self.retained: tuple[p.BaseModel, ...] = ()
+            self.reads: dict[int, t.Infra.ConfigLeafReads] = {}
             self.observed: dict[
-                type[p.BaseModel],
-                Callable[[p.BaseModel, str], t.Infra.ConfigLeafValue] | None,
+                type[p.BaseModel | p.Infra.ConfigView],
+                Callable[..., t.Infra.ConfigLeafValue] | None,
             ] = {}
 
         def bind(self) -> None:
@@ -232,13 +235,14 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 path, node = pending.pop()
                 owned: dict[str, str] = {}
                 nodes.append((path, node, owned))
-                if not isinstance(node, p.BaseModel):
-                    continue
                 for name in self._model_fields(node):
                     key = (*path, name)
                     value = node.__dict__[name]
                     if isinstance(value, p.BaseModel) and len(key) < depth:
                         pending.append((key, value))
+                        continue
+                    if isinstance(value, p.Infra.ConfigView):
+                        self.observe_view(key, value, leaves)
                         continue
                     owned[name] = leaves[key] = self.receipt(key, value)
             if self.controller:
@@ -247,7 +251,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 for stale in self.receipts.glob(f"*{suffix}"):
                     if stale not in current:
                         stale.unlink()
-            reads: dict[int, t.Infra.ConfigLeafReads] = {}
+            reads = self.reads
             unions: dict[type[p.BaseModel], t.Infra.ConfigLeafReads] = {}
             for path, node, owned in nodes:
                 whole = frozenset(
@@ -270,6 +274,109 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             self.retained = tuple(node for _, node, _ in nodes)
             for model, union in unions.items():
                 self.install(model, reads, union)
+
+        def observe_view(
+            self,
+            path: tuple[str, ...],
+            view: p.Infra.ConfigView,
+            leaves: dict[tuple[str, ...], str],
+        ) -> None:
+            """Write the receipts of a view that validates a domain when it is read.
+
+            They come from the documents that the view holds, so no domain is
+            validated for them: one of the view, one per domain and one per
+            section of a domain. A read whose value may come from more than one
+            of them names the wider receipt.
+            """
+            depth = c.Infra.PYTEST_CONFIG_RECEIPT_DEPTH
+            whole = leaves[path] = self.receipt(path, dict(view.items()))
+            domains: dict[str, tuple[str, dict[str, str]]] = {}
+            for name, document in view.items():
+                key = (*path, name)
+                sections: dict[str, str] = {}
+                leaves[key] = self.receipt(key, document)
+                if (
+                    isinstance(document, Mapping)
+                    and len(key) < depth
+                    and all(map(str.isidentifier, document))
+                ):
+                    for section, value in document.items():
+                        sections[section] = leaves[*key, section] = self.receipt(
+                            (*key, section), value
+                        )
+                domains[name] = (leaves[key], sections)
+            self.install_view(view, domains, frozenset({whole}))
+
+        def install_view(
+            self,
+            view: p.Infra.ConfigView,
+            domains: Mapping[str, tuple[str, Mapping[str, str]]],
+            whole: frozenset[str],
+        ) -> None:
+            """Record the reads of a view, and observe each domain it validates."""
+            model = type(view)
+            original = model.__getattribute__
+            validate = model.__getattr__
+            validating: set[int] = set()
+
+            def observed(
+                instance: p.Infra.ConfigView, name: str
+            ) -> t.Infra.ConfigLeafValue:
+                if name not in domains:
+                    if id(instance) not in validating and (
+                        name in c.Infra.PYTEST_CONFIG_WHOLE_READS
+                        or name in original(instance, "__dict__")
+                    ):
+                        self.record(whole)
+                    return original(instance, name)
+                domain, sections = domains[name]
+                try:
+                    value = original(instance, name)
+                except AttributeError:
+                    # The view reads its own documents here: no read of the test.
+                    validating.add(id(instance))
+                    try:
+                        value = validate(instance, name)
+                    finally:
+                        validating.discard(id(instance))
+                if instance is view and isinstance(value, p.BaseModel):
+                    self.adopt(value, domain, sections)
+                else:
+                    self.record(frozenset({domain}))
+                return value
+
+            self.observed.setdefault(model, vars(model).get("__getattribute__"))
+            model.__getattribute__ = observed
+
+        def adopt(
+            self, value: p.BaseModel, domain: str, sections: Mapping[str, str]
+        ) -> None:
+            """Observe one validated domain through the receipts of its document.
+
+            A field that its document does not name holds a default, and a model
+            that rewrites its document before it validates may build one section
+            from another: both answer for the whole domain.
+            """
+            if id(value) in self.reads:
+                return
+            model = type(value)
+            decorators = vars(model)["__pydantic_decorators__"]
+            validators = decorators.model_validators.values()
+            rewritten = any(item.info.mode != "after" for item in validators)
+            whole = frozenset({domain})
+            reads: t.Infra.ConfigLeafReads = (
+                {
+                    name: frozenset({sections[name]})
+                    if name in sections and not rewritten
+                    else whole
+                    for name in self._model_fields(value)
+                },
+                whole,
+            )
+            self.reads[id(value)] = reads
+            self.retained = (*self.retained, value)
+            if model not in self.observed:
+                self.install(model, self.reads, reads)
 
         def receipt(self, key: tuple[str, ...], value: t.Infra.ConfigLeafValue) -> str:
             """Refresh one leaf receipt in the controller and return its name.
