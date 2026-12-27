@@ -19,7 +19,7 @@ from flext_infra import c
 from flext_infra._protocols import FlextInfraProtocolsMixins
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, MutableMapping
+    from collections.abc import ItemsView, Mapping, MutableMapping
     from datetime import datetime
 
     from flext_cli import p
@@ -145,6 +145,22 @@ class FlextInfraProtocolsCheck:
 
         def determine_stable(self) -> None:
             """Decide again which tests the changed files affect."""
+            ...
+
+    @runtime_checkable
+    class ConfigView(Protocol):
+        """Config documents whose domains are validated when they are read."""
+
+        def __getattr__(self, name: str) -> t.Infra.ConfigLeafValue:
+            """Validate one domain and keep it."""
+            ...
+
+        def __getitem__(self, key: str) -> t.JsonValue:
+            """Return one domain's document."""
+            ...
+
+        def items(self) -> ItemsView[str, t.JsonValue]:
+            """Return every document by domain name."""
             ...
 
     @runtime_checkable
