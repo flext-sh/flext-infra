@@ -16,6 +16,7 @@ from tests import (
     config,
     m,
     p,
+    t,
     tm,
     u,
 )
@@ -158,7 +159,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         "tree", config.Infra.codegen.generated_sources
     )
     def test_generated_source_is_refused_without_leaving_its_verdict_behind(
-        cls, tmp_path: Path, tree: str
+        cls, tmp_path: Path, tree: str, capsys: t.Tests.CaptureFixture[str]
     ) -> None:
         """A generated source is reported once, never repaired by a consumer."""
         project, package = cls._project(tmp_path)
@@ -181,7 +182,9 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             ),
             has=f"{generated}:1: generated source",
         )
+        capsys.readouterr()
         tm.ok(u.Infra.import_violation_verdict())
+        tm.that(capsys.readouterr().out, lacks="generated source")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

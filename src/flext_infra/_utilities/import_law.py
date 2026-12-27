@@ -187,7 +187,7 @@ class _FlextInfraUtilitiesImportLawNormalization:
 
     @staticmethod
     def import_violation_verdict(*files: Path) -> p.Result[bool]:
-        """Refuse the forbidden imports the last plans could not repair.
+        """Refuse, or only warn, what no plan could repair.
 
         Returns:
             The result of the part.
