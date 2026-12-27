@@ -382,6 +382,10 @@ class TestsFlextInfraCodegenHookConformance:
         )
         for step in steps:
             hook = hooks[f"flext-pre-commit-{step.identity}"]
+            # prek hides a removed path from a filtered row unless it opts in.
+            selective = bool(step.pre_commit_files) or step.skip_docs_only
+            tm.that("include_deleted" in hook, eq=selective)
+            tm.that(hook.get("include_deleted", False), eq=selective)
             if step.pre_commit_files:
                 tm.that(hook["files"], eq="|".join(step.pre_commit_files))
                 tm.that("always_run" in hook, eq=False)
