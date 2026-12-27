@@ -129,6 +129,26 @@ class TestsFlextInfraPytestConfigReceipts:
         tm.that(bool(recorder.retained), truth=True)
 
     @staticmethod
+    def test_binding_refuses_data_testmon_did_not_leave(
+        pytester: t.Tests.Pytester,
+    ) -> None:
+        """A foreign object under Testmon's config name fails and says its type."""
+        (plugin,) = entry_points(
+            group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP,
+            name=c.Infra.PYTEST_COLLECTION_PLUGIN,
+        )
+        receipts = pytester.path / "receipts"
+        native = pytester.parseconfig(
+            f"{c.Infra.PYTEST_CONFIG_RECEIPTS_OPTION}={receipts}"
+        )
+        vars(native)["testmon_data"] = "foreign"
+
+        with FlextInfraTestRunner.nodes.raises(
+            TypeError, match="must be Testmon's data, not str"
+        ):
+            plugin.load().config_dependencies_bind(native)
+
+    @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_recording_starts_after_project_conftest_configuration(
         cached_runner_project: Path,
