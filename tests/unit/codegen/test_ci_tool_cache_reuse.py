@@ -6,9 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import os
 from collections.abc import MutableMapping
+from pathlib import Path
 
-from tests import FlextInfraTestRunner, c, config, t, tm, u
+from tests import FlextInfraTestRunner, c, config, m, t, tm, u
 
 
 class TestsFlextInfraCiToolCacheReuse:
@@ -234,3 +236,120 @@ class TestsFlextInfraCiToolCacheReuse:
             order.index("Save analysis caches"),
             lt=order.index("Prune superseded caches"),
         )
+
+    @staticmethod
+    def _execute(
+        tmp_path: Path, script: str, gh: str, env: t.StrMapping
+    ) -> tuple[bool, tuple[str, ...]]:
+        """Run one rendered script against a ``gh`` that logs each deletion.
+
+        Returns:
+            Whether the script succeeded, and the endpoints it deleted in order.
+
+        """
+        deletions = tmp_path / "deletions"
+        deletions.touch()
+        u.Tests.write_executable(
+            tmp_path / "bin" / "gh",
+            "#!/usr/bin/env bash\n"
+            'case " $* " in *" DELETE "*) '
+            f'echo "${{!#}}" >> "{deletions}"; exit 0;; esac\n'
+            f"{gh}",
+        )
+        executed = tm.ok(
+            u.Cli.run(
+                ("bash", "-ec", script),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                    env={
+                        **env,
+                        "PATH": os.pathsep.join((
+                            str(tmp_path / "bin"),
+                            os.environ["PATH"],
+                        )),
+                        "REPOSITORY": "owner/name",
+                    },
+                ),
+            )
+        )
+        return (
+            u.Cli.process_succeeded(executed.outcome),
+            tuple(deletions.read_text(encoding="utf-8").splitlines()),
+        )
+
+    def test_superseded_prune_deletes_entries_of_every_page(
+        self, tmp_path: Path
+    ) -> None:
+        """An entry past the first page of the listing is deleted too."""
+        spec = u.Tests.Ci.workflow_spec(
+            dist="cache-pages",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch=config.Infra.codegen.branch_policy.integration_branch,
+            ci_trigger_branches=(),
+        )
+        prune = next(
+            step
+            for step in u.Tests.Ci.ci_job_steps(u.Tests.render_ci_workflow(spec))
+            if step.get("name") == "Prune superseded caches"
+        )
+        succeeded, deleted = self._execute(
+            tmp_path,
+            str(prune["run"]),
+            'echo first\ncase " $* " in *" --paginate "*) echo second;; esac\n',
+            {
+                "REF": "refs/heads/work",
+                "ANALYSIS_CACHE_PREFIX": "analysis-",
+                "ANALYSIS_CACHE_KEY": "analysis-new",
+            },
+        )
+        tm.that(succeeded, eq=True)
+        tm.that(
+            deleted,
+            eq=(
+                "repos/owner/name/actions/caches/first",
+                "repos/owner/name/actions/caches/second",
+            ),
+        )
+
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("retention_days", "accepted"), [("7", True), ("-7", False)]
+    )
+    def test_maintenance_prune_refuses_an_invalid_retention(
+        self, tmp_path: Path, retention_days: str, *, accepted: bool
+    ) -> None:
+        """A refused retention deletes nothing; a recent entry survives prune."""
+        codegen = config.Infra.codegen
+        spec = u.Tests.Ci.workflow_spec(
+            dist="cache-maintenance",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch=codegen.branch_policy.integration_branch,
+            ci_trigger_branches=(),
+        )
+        template = (
+            u.Infra.codegen_templates_root(codegen)
+            / "base"
+            / c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH
+            / "cache-maintenance.yml.j2"
+        )
+        document = u.Cli.json_as_mapping(
+            tm.ok(u.Cli.yaml_parse(tm.ok(u.Cli.template_render(template, spec))))
+        )
+        job = u.Cli.json_as_mapping(u.Cli.json_as_mapping(document["jobs"])["maintain"])
+        step = u.Cli.json_as_mapping(u.Cli.json_as_sequence(job["steps"])[0])
+        succeeded, deleted = self._execute(
+            tmp_path,
+            str(step["run"]),
+            'case "$*" in *"page=1&"*) '
+            "printf '1\\trefs/pull/1/merge\\tkey-a\\t1\\t%s\\n' "
+            '"$(date -u +%Y-%m-%dT%H:%M:%SZ)";; esac\n',
+            {
+                "ACTION": "prune",
+                "RETENTION_DAYS": retention_days,
+                "RUNNER_TEMP": str(tmp_path),
+                "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+            },
+        )
+        tm.that(succeeded, eq=accepted)
+        tm.that(deleted, eq=())
