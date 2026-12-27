@@ -125,6 +125,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             self.retained: tuple[p.BaseModel, ...] = ()
             self.reads: dict[int, t.Infra.ConfigLeafReads] = {}
             self.reloading: set[str] | None = None
+            self.validating: set[int] = set()
             self.replaced: list[tuple[type, str, object]] = []
             self.observed: dict[
                 type[p.BaseModel | p.Infra.ConfigView],
@@ -332,13 +333,12 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             model = type(view)
             original = model.__getattribute__
             validate = model.__getattr__
-            validating: set[int] = set()
 
             def observed(
                 instance: p.Infra.ConfigView, name: str
             ) -> t.Infra.ConfigLeafValue:
                 if name not in domains:
-                    if id(instance) not in validating and (
+                    if id(instance) not in self.validating and (
                         name in c.Infra.PYTEST_CONFIG_WHOLE_READS
                         or name in original(instance, "__dict__")
                     ):
@@ -348,33 +348,55 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 try:
                     value = original(instance, name)
                 except AttributeError:
-                    # The view reads its own documents here: no read of the test.
-                    validating.add(id(instance))
-                    try:
-                        value = validate(instance, name)
-                    finally:
-                        validating.discard(id(instance))
+                    value = self._own_read(validate, instance, name)
                 if instance is view and isinstance(value, p.BaseModel):
                     self.adopt(value, domain, sections)
                 else:
                     self.record(frozenset({domain}))
                 return value
 
+            self.observed.setdefault(model, vars(model).get("__getattribute__"))
+            model.__getattribute__ = observed
+            self._observe_keys(
+                model,
+                {name: frozenset({domain}) for name, (domain, _) in domains.items()},
+                whole,
+            )
+
+        def _observe_keys(
+            self,
+            model: type[p.Infra.ConfigView],
+            domains: Mapping[str, frozenset[str]],
+            whole: frozenset[str],
+        ) -> None:
+            """Record a read by key as a read of its domain."""
             document = model.__getitem__
 
             def item(instance: p.Infra.ConfigView, key: str) -> t.JsonValue:
-                if id(instance) in validating:
+                if id(instance) in self.validating:
                     return document(instance, key)
-                self.record(frozenset({domains[key][0]}) if key in domains else whole)
-                validating.add(id(instance))
-                try:
-                    return document(instance, key)
-                finally:
-                    validating.discard(id(instance))
+                self.record(domains.get(key, whole))
+                return self._own_read(document, instance, key)
 
-            self.observed.setdefault(model, vars(model).get("__getattribute__"))
-            model.__getattribute__ = observed
             self._replace(model, "__getitem__", item)
+
+        def _own_read[V](
+            self,
+            read: Callable[[p.Infra.ConfigView, str], V],
+            instance: p.Infra.ConfigView,
+            name: str,
+        ) -> V:
+            """Let a view read its own documents: none of it is a read of the test.
+
+            Returns:
+                What the view answers.
+
+            """
+            self.validating.add(id(instance))
+            try:
+                return read(instance, name)
+            finally:
+                self.validating.discard(id(instance))
 
         def adopt(
             self, value: p.BaseModel, domain: str, sections: Mapping[str, str]
@@ -384,9 +406,8 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             A field that its document does not name holds a default. A model that
             rewrites its document before it validates, and a field with its own
             validator, may build one section from another. These answer for the
-            whole domain. Another instance of
-            the model has no reads here: the view records its domain when it
-            hands the instance out.
+            whole domain. Another instance of the model has no reads here: the
+            view records its domain when it hands the instance out.
             """
             if id(value) in self.reads:
                 return
