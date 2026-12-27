@@ -424,7 +424,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         """
         return frozenset(
             entry.module
-            for entry in entry_points(group=c.Infra.IMPORT_LAW_PYTEST_PLUGIN_GROUP)
+            for entry in entry_points(group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP)
         )
 
     @classmethod
