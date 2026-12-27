@@ -332,6 +332,33 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         tm.that(normalized, has="from demo_pkg.tools import DemoRunner\n")
         tm.that(normalized, has="class Worker(DemoRunner):\n")
 
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_taken_letter_never_binds_a_namesake(cls, tmp_path: Path) -> None:
+        """A declared name that publishes another class keeps the refusal."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package / "tools", {"DemoRunner": ".other", "s": ".runner"})
+        for module, tail in (("other", ""), ("runner", "s = DemoRunner\n\n")):
+            (package / "tools" / f"{module}.py").write_text(
+                f"class DemoRunner:\n    pass\n\n\n{tail}"
+                f"__all__: list[str] = ['{'s' if tail else 'DemoRunner'}']\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+
+        reported = u.Infra.normalize_import_source(
+            project_root=project,
+            file_path=package / "services" / "worker.py",
+            source=(
+                "from __future__ import annotations\n\n"
+                "from demo_pkg import tools\n\n\n"
+                "class Worker(tools.s):\n    pass\n\n\n"
+                "s = Worker\n\n"
+                "__all__: list[str] = ['Worker', 's']\n"
+            ),
+        )
+
+        tm.fail(reported, has="tools.s: name s of demo_pkg.tools is already taken")
+
     @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def error_severity(
