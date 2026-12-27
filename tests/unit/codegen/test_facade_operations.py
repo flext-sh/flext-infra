@@ -1477,6 +1477,9 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
             ("sheet_erase", "cls.sheet_write(name)"),
             ("_sheet_erase", "FlextSampleUtilitiesSheet.sheet_write(name)"),
             ("sheet_erase", "FlextSampleHeir.sheet_write(name)"),
+            ("sheet_erase", "super().sheet_write(name)"),
+            ("sheet_erase", 'getattr(FlextSampleUtilitiesSheet, "sheet_write")(name)'),
+            ("sheet_erase", 'getattr(cls, "sheet_write")(name)'),
         ],
         ids=[
             "last-unread",
@@ -1485,6 +1488,9 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
             "read-by-an-heir",
             "last-read-by-name",
             "read-by-name",
+            "read-by-super",
+            "read-by-its-text",
+            "read-by-its-text-from-an-heir",
         ],
     )
     def test_a_deleted_operation_retires_unless_authored_code_reads_it(
@@ -1528,6 +1534,45 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
         source = facade.read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(source, has="part.sheet_count(")
         tm.that(source, lacks="sheet_write")
+
+    def test_an_operation_that_its_part_now_inherits_from_outside_is_refused(
+        self, tmp_path: Path
+    ) -> None:
+        """Moving it out of the domain is no deletion: the part still answers."""
+        body = _WRITER.partition("    @staticmethod\n")[2].partition("\n\n\n")[0]
+        text = "\n\n    @staticmethod\n" + body.replace("sheet_write", "sheet_text")
+        root, family = self._workspace(
+            tmp_path, writer=_WRITER.replace("\n\n\n__all__", f"{text}\n\n\n__all__")
+        )
+        facade = family / "sheet.py"
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        published = facade.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(published, has="part.sheet_text(")
+        (family / "paper.py").write_text(
+            _WRITER.replace("SheetWriter", "Paper").replace(
+                "sheet_write", "sheet_text"
+            ),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (family / "_sheet" / "writer.py").write_text(
+            _WRITER.replace(
+                "import decimal\n\n\n",
+                "import decimal\n\n"
+                "from flext_sample._utilities.paper import FlextSampleUtilitiesPaper\n"
+                "\n\n",
+            ).replace("SheetWriter:", "SheetWriter(FlextSampleUtilitiesPaper):"),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        with (
+            FlextInfraRopeWorkspace.open_workspace(root) as rope,
+            FlextInfraTestRunner.nodes.raises(
+                e.OperationError,
+                match=r"sheet_text: \w+SheetWriter inherits it from outside",
+            ),
+        ):
+            FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
+        tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=published)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(

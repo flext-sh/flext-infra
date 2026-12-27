@@ -584,27 +584,33 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                 name = item.get_name()
                 if name in names or "overload" in cls._decorators(item):
                     continue
-                moved = [
+                kept = [
                     f"moved to {part.get_name()}, which the subfacade does not"
                     " publish; inherit that part, or move the operation back"
-                    for _path, part in declared
                     if name in part.get_scope().get_defined_names()
+                    else f"{part.get_name()} inherits it from outside the domain,"
+                    " where no call reaches it; move the operation back"
+                    for _path, part in declared
+                    if name in part.get_attributes()
                 ]
                 read = re.compile(rf"\.\s*{name}\b")
-                reasons = moved or [
+                reasons = kept or [
                     f"deleted from its part, and still read {reader}"
-                    for reader in cls._outside_readers(
-                        project,
-                        (name, group.get_scope().get_names()[name]),
-                        owner,
-                        [
-                            resource
-                            for resource in project.get_python_files()
-                            if read.search(
-                                project.source_text(Path(resource.real_path))
-                            )
-                        ],
-                        "",
+                    for reader in (
+                        *cls._outside_readers(
+                            project,
+                            (name, group.get_scope().get_names()[name]),
+                            owner,
+                            [
+                                resource
+                                for resource in project.get_python_files()
+                                if read.search(
+                                    project.source_text(Path(resource.real_path))
+                                )
+                            ],
+                            "",
+                        ),
+                        *cls._unresolved_readers(project, name, owner),
                     )
                 ]
                 for reason in reasons:
@@ -948,6 +954,45 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                 and not cls._reads_beside(reader, start, owner)
             ):
                 yield f"from {resource.path}:{location.lineno}"
+
+    @classmethod
+    def _unresolved_readers(
+        cls, project: p.Infra.RopeProject, name: str, owner: p.Infra.RopeSourceClass
+    ) -> Iterator[str]:
+        """Find the reads of one operation that Rope resolves to nothing.
+
+        They are ``super()`` in an heir of the subfacade, and the text of the name
+        given to ``getattr`` and its like, whatever object it asks.
+
+        Yields:
+            Where each read stands.
+
+        """
+        first = FlextInfraUtilitiesFacadeComponents.FIRST_ARGUMENT
+        asked = re.compile(
+            rf"""(?P<heir>super\(\s*\)\s*\.\s*{name}\b)"""
+            rf"""|attr(?:getter\(|\(\s*{first},)\s*(?P<quote>["']){name}(?P=quote)"""
+        )
+        for resource in project.get_python_files():
+            text = project.source_text(Path(resource.real_path))
+            for found in asked.finditer(text):
+                line = text.count("\n", 0, found.end()) + 1
+                if found["heir"] is not None:
+                    scope: p.Infra.RopeScope | None = (
+                        project
+                        .get_pymodule(resource)
+                        .get_scope()
+                        .get_inner_scope_for_line(line)
+                    )
+                    while scope is not None and scope.get_kind() != "Class":
+                        scope = scope.parent
+                    heir = None if scope is None else scope.pyobject
+                    if (
+                        not FlextInfraUtilitiesRopeRuntimeTypes.py_class(heir)
+                        or owner not in heir.get_mro()
+                    ):
+                        continue
+                yield f"from {resource.path}:{line}"
 
     @classmethod
     def _reads_beside(
