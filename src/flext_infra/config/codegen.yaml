@@ -828,7 +828,6 @@ Infra:
         - __pycache__
         - .pytest_cache
         - .ruff_cache
-        - .mypy_cache
         - .benchmarks
         - .hypothesis
         # Incremental analysis state CI carries between runs: restored by
