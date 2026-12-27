@@ -13,6 +13,7 @@
 {%- if step.skip_docs_only %}
 {{ {"exclude": {"glob": docs_only_globs | list}} | toyaml(allow_unicode=false) | indent(8, true) }}
 {%- endif %}
+        include_deleted: true
 {%- else %}
         always_run: true
 {%- endif %}

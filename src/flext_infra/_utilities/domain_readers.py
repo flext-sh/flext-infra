@@ -401,7 +401,8 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
 
         A subfacade calls the public operations of its parts. What a part keeps
         to itself is missed only by a class that reads it, or by the code to which
-        a class hands itself over.
+        a class hands itself over. An operation that its author deleted from the
+        part is missed only by a class that reads it.
 
         Yields:
             The member, with the class that would answer it and the former one.
@@ -422,9 +423,12 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
                 )
                 unread = (
                     new == settled
-                    and member.startswith("_")
-                    and not (opaque and member in lineages.handed)
                     and member not in read
+                    and (
+                        not (opaque and member in lineages.handed)
+                        if member.startswith("_")
+                        else cls._retired_call(before[0], source, member)
+                    )
                 )
                 if (
                     actual is None
@@ -436,6 +440,24 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
                 ) or cls._still_declares(lineages, member, actual, expected):
                     continue
                 yield member, actual or nobody, source or nobody
+
+    @classmethod
+    def _retired_call(
+        cls,
+        lineages: DomainLineages,
+        source: tuple[Path | None, str] | None,
+        member: str,
+    ) -> bool:
+        """Whether a generated call outlived the operation its part declared.
+
+        Returns:
+            True when the called part, as authored, no longer answers for it.
+
+        """
+        return source is not None and any(
+            cls.operation_calls(source, part) and lineages.answers(part, member) is None
+            for part in lineages.orders
+        )
 
     @staticmethod
     def _instance_state(
