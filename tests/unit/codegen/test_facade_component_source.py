@@ -10,7 +10,7 @@ import ast
 from functools import partial
 from typing import TYPE_CHECKING, ClassVar
 
-from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, p, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, infra, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -552,3 +552,134 @@ class TestsFlextInfraFacadeComponentSource:
         tm.that(rendered, has="from flext_core import FlextConstants")
         tm.that(rendered, has="class FlextSampleConstants(FlextConstants):")
         tm.that(rendered, has="    class Sample:")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "case",
+        [
+            FlextInfraTestRunner.nodes.param(
+                (None, None, False, False, "flext_retired_fixture"), id="undeclared"
+            ),
+            FlextInfraTestRunner.nodes.param(
+                ("flext_api", None, False, False, None), id="fresh-import"
+            ),
+            FlextInfraTestRunner.nodes.param(
+                ("flext_api", None, False, True, None), id="replay"
+            ),
+            FlextInfraTestRunner.nodes.param(
+                ("flext_absent_fixture", None, False, False, "flext_absent_fixture"),
+                id="absent-successor",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                ("flext_api", "Api.AuthOnly", False, False, "c.Api.AuthOnly"),
+                id="removed-nested-member",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                ("flext_api", None, True, False, "needs one proven import"),
+                id="competing-import",
+            ),
+        ],
+    )
+    def test_generated_facade_can_replace_a_removed_upstream(
+        tmp_path: Path,
+        native_consumer: p.Tests.NativeConsumer,
+        case: tuple[str | None, str | None, bool, bool, str | None],
+    ) -> None:
+        """A generated facade can move to a published base without the old package."""
+        successor, used_member, competing, replay, refusal = case
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        facade = package / c.Infra.CONSTANTS_PY
+        retired = "from flext_retired_fixture import FlextRetiredFixtureConstants\n"
+        guard = (
+            f"from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    {retired}\n"
+            if competing
+            else ""
+        )
+        source = (
+            f"{c.Infra.AUTOGEN_MARKER}\n{retired}{guard}"
+            "from flext_infra import FlextInfraConstants\n"
+            "\n"
+            "class FlextTestProjectConstants(\n"
+            "    FlextRetiredFixtureConstants, FlextInfraConstants\n"
+            "):\n"
+            "    class TestProject:\n"
+            "        VALUE = 'preserved'\n"
+            "\n"
+            "c = FlextTestProjectConstants\n"
+            "__all__ = ['FlextTestProjectConstants', 'c']\n"
+        )
+        facade.write_text(source, encoding=c.DEFAULT_ENCODING)
+        if used_member is not None:
+            (package / "consumer.py").write_text(
+                f"from {package.name} import c as published\n"
+                f"VALUE = published.{used_member}\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        request = u.Tests.conform_request(
+            root,
+            what=c.Infra.CodegenConformSurface.FACADES,
+            mode=c.Infra.CodegenConformMode.APPLY,
+            module=f"{package.name}.constants",
+        )
+        if successor is None:
+            with FlextInfraTestRunner.nodes.raises(
+                ValueError, match="flext_retired_fixture"
+            ):
+                infra.codegen_conform(request)
+            tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+            return
+        config_path = root / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME
+        config_path.parent.mkdir(exist_ok=True)
+        tm.ok(
+            u.Cli.yaml_dump(
+                config_path,
+                {
+                    "Infra": {
+                        "codegen": {
+                            "repository": {
+                                "facade_upstream_replacements": {
+                                    "flext_retired_fixture": successor
+                                },
+                            }
+                        }
+                    },
+                },
+            )
+        )
+        if refusal is not None:
+            with FlextInfraTestRunner.nodes.raises(ValueError, match=refusal):
+                infra.codegen_conform(request)
+            tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+            return
+        u.Tests.write_standalone_workspace_manifest(root, root.name)
+        tm.ok(
+            infra.codegen_conform(
+                u.Tests.conform_request(
+                    root,
+                    what=c.Infra.CodegenConformSurface.LAZY_INIT,
+                    mode=c.Infra.CodegenConformMode.APPLY,
+                )
+            )
+        )
+        if replay:
+            checked = tm.ok(
+                infra.codegen_conform(
+                    u.Tests.conform_request(
+                        root,
+                        what=c.Infra.CodegenConformSurface.LAZY_INIT,
+                    )
+                )
+            )
+            tm.that(checked.written_files, eq=())
+            return
+        native_consumer(
+            "from importlib.util import find_spec\n"
+            "from flext_api import c as api\n"
+            "from flext_infra import c as tooling\n"
+            f"sys.path.insert(0, {str(package.parent)!r})\n"
+            f"from {package.name} import c\n"
+            "assert find_spec('flext_retired_fixture') is None\n"
+            "assert c.__bases__ == (api, tooling)\n"
+            "assert c.TestProject.VALUE == 'preserved'\n",
+            cwd=root,
+        )

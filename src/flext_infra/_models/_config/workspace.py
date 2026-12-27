@@ -152,6 +152,10 @@ class FlextInfraModelsConfigWorkspace:
     class RepositoryDeltaAnalysisSpec(CandidateDependenciesSpec):
         """Docs, scaffold, integration and analysis part of a repository delta."""
 
+        facade_upstream_replacements: Annotated[
+            Mapping[t.NonEmptyStr, t.NonEmptyStr],
+            m.Field(description="Explicit retired-to-retained facade package names"),
+        ] = m.Field(default_factory=dict)
         docs_audit: Annotated[
             FlextInfraModelsConfigContract.DocsAuditOverridesSpec,
             m.Field(description="Universal documentation-audit declarations"),
