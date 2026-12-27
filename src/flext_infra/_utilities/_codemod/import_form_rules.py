@@ -19,9 +19,11 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from functools import cache, partial
+from importlib.metadata import EntryPoint
 from importlib.util import find_spec
 from pathlib import Path
 
+from flext_cli import u
 from rope.base import ast
 
 from flext_infra import c, config, m, p
@@ -76,6 +78,8 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
             parsed = cache(cls._parsed)
             lazy = cls._lazy_modules(modules, parsed)
             published = cache(partial(cls._published, project))
+            subfacades = {project / path for path in cls.subfacade_modules(project)}
+            runners = cls._test_runner_modules(project, modules)
             for path in judged:
                 if modules[path] in lazy:
                     continue
@@ -89,10 +93,47 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
                         severity=c.Infra.GateSeverity.WARNING.value,
                     )
                     for line, reason in cls._forbidden_forms(
-                        published, modules[path], parsed(path)
+                        published,
+                        modules[path],
+                        parsed(path),
+                        subfacade=path in subfacades,
+                        test_runner=path in runners,
                     )
                 )
         return tuple(issues)
+
+    @staticmethod
+    def _test_runner_modules(
+        project: Path, modules: Mapping[Path, str]
+    ) -> frozenset[Path]:
+        """Elect the modules that may open pytest (import-law PRD, R-24).
+
+        Returns:
+            The tests, the ``conftest.py`` outside ``src``, flext-tests and each
+            plugin that the project's own manifest declares.
+
+        """
+        manifest = (project / c.PYPROJECT_FILENAME).read_text(c.DEFAULT_ENCODING)
+        declared = m.Infra.FreshImportMetadata.model_validate(
+            u.Cli.toml_mapping_from_text(manifest)
+        ).project.entry_points
+        group = (declared or {}).get(c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP, {})
+        plugins = {
+            EntryPoint(name=name, value=value, group="").module
+            for name, value in group.items()
+        }
+        source = project / c.Infra.DEFAULT_SRC_DIR
+        return frozenset(
+            path
+            for path, module in modules.items()
+            if module in plugins
+            or module.partition(".")[0] == c.Infra.FRESH_IMPORT_PYTEST_PACKAGE
+            or path.is_relative_to(project / c.Infra.DIR_TESTS)
+            or (
+                path.name == c.Infra.NAMESPACE_PYTEST_CONFTEST_MODULE
+                and not path.is_relative_to(source)
+            )
+        )
 
     @staticmethod
     def _parsed(path: Path) -> ast.Module:
@@ -137,8 +178,15 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
         published: Callable[[str], Mapping[str, str] | None],
         module: str,
         tree: ast.Module,
+        *,
+        subfacade: bool,
+        test_runner: bool,
     ) -> Iterator[tuple[int, str]]:
         """Judge every import of one module.
+
+        The functions of a generated subfacade import by name from the lazy
+        package of its own subfolder (ADR-018, ``u`` rule). A module of the test
+        runner opens it in the native form alone, ``import pytest``.
 
         Yields:
             The line and the violated law of each forbidden import.
@@ -151,13 +199,22 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
             and cls.import_law_is_type_checking_test(node.test)
             for child in node.body
         }
-        header = {id(node) for node in tree.body} | typing_only
         nodes = tuple(ast.walk(tree))
+        header = {id(node) for node in tree.body} | typing_only
+        if subfacade:
+            header |= {
+                id(child)
+                for node in nodes
+                if isinstance(node, c.Infra.AST_FUNCTION_TYPES)
+                for child in ast.walk(node)
+            }
         yield from cls._improvised_forms(tree, nodes)
         for node in nodes:
             if isinstance(node, ast.Import | ast.ImportFrom):
                 if id(node) not in header:
                     yield node.lineno, "import outside the module header"
+                if test_runner and ast.unparse(node) == f"import {c.Infra.PYTEST}":
+                    continue
                 reasons = cls._statement_forms(
                     published, module, node, runtime=id(node) not in typing_only
                 )
@@ -340,6 +397,8 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
             *config.Infra.tooling.lazy_init.stdlib_backports,
         }:
             return ""
+        if target.partition(".")[0] in c.Infra.FRESH_IMPORT_PYTEST:
+            return f"external library `{target}` outside `import pytest` of a test"
         if cls._declares(published, module):
             return ""
         return f"external library `{target}` outside the c/t/p/m/u facades"
@@ -367,9 +426,9 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
             return f"`{package}` is a module path, not the package that publishes it"
         if name not in exports:
             return f"`{package}` publishes no `{name}`: module object or star import"
-        return cls._package_access(module, package) or cls._layer_order(
-            published, module, imported, runtime=runtime
-        )
+        if not cls.import_package_open(module, package):
+            return f"`{package}` belongs to another family or package"
+        return cls._layer_order(published, module, imported, runtime=runtime)
 
     @staticmethod
     def _renamed_import(
@@ -393,18 +452,6 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
         ):
             return ""
         return f"`{alias.name}` renamed to `{alias.asname}`: a stand-in for its name"
-
-    @classmethod
-    def _package_access(cls, module: str, package: str) -> str:
-        """Judge whether a module may read the package it names.
-
-        Returns:
-            The violated law, or nothing for an open package.
-
-        """
-        if not cls.import_package_open(module, package):
-            return f"`{package}` belongs to another family or package"
-        return ""
 
     @classmethod
     def _layer_order(

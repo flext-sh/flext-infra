@@ -7,12 +7,19 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
+from typing import ClassVar
 
 from tests import FlextInfraTestRunner, c, config, t, tm, u
 
 
 class TestsFlextInfraCodemodImportForms:
     """The verdict names the forbidden form and never the canonical one."""
+
+    METHOD_IMPORT: ClassVar[str] = (
+        "class Git:\n    @staticmethod\n    def read() -> type:\n"
+        "        from PACKAGE._utilities._git import Refs\n\n        return Refs\n"
+    )
+    SUBFACADE: ClassVar[str] = f"{c.Infra.AUTOGEN_MARKER}\n{METHOD_IMPORT}"
 
     @staticmethod
     def _violations(tmp_path: Path, reader: str, source: str) -> tuple[str, ...]:
@@ -28,11 +35,13 @@ class TestsFlextInfraCodemodImportForms:
             "__init__.py": {"Owner": ".owner", "Service": ".services"},
             "services/__init__.py": {"Service": ".service"},
             "_utilities/__init__.py": {"Part": ".part"},
+            "_utilities/_git/__init__.py": {"Refs": ".refs"},
         }
         modules = {
             "owner.py": "class Owner: ...\n",
             "services/service.py": "class Service: ...\n",
             "_utilities/part.py": "class Part: ...\n",
+            "_utilities/_git/refs.py": "class Refs: ...\n",
             reader: source.replace("PACKAGE", name),
         }
         for relative, exports in published.items():
@@ -49,10 +58,17 @@ class TestsFlextInfraCodemodImportForms:
             target = package / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding=c.DEFAULT_ENCODING)
+        with (root / c.PYPROJECT_FILENAME).open(
+            "a", encoding=c.DEFAULT_ENCODING
+        ) as manifest:
+            manifest.write(
+                f"\n[project.entry-points.{c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP}]\n"
+                f'own = "{name}.plugin : Plugin"\n'
+            )
         issues = u.Infra.codemod_import_form_issues(root)
         tm.that(
             {issue.file for issue in issues}
-            <= {(package / reader).relative_to(root).as_posix()},
+            <= {(package / reader).resolve().relative_to(root.resolve()).as_posix()},
             eq=True,
         )
         tm.that(
@@ -115,10 +131,35 @@ class TestsFlextInfraCodemodImportForms:
                 "belongs to another family or package",
             ),
             ("services/other.py", "import yaml\n", "external library"),
+            *(
+                (reader, source, "external library `pytest`")
+                for reader, source in (
+                    ("services/other.py", "import pytest\n"),
+                    ("services/conftest.py", "import pytest\n"),
+                    ("_utilities/reader.py", "import pytest\n"),
+                    ("../../tests/unit/reader.py", "from pytest import raises\n"),
+                    ("../../tests/unit/reader.py", "import pytest as runner\n"),
+                )
+            ),
+            ("../../tests/unit/reader.py", "import yaml\n", "external library"),
             (
                 "_utilities/reader.py",
                 "from PACKAGE import Service\n",
                 "belongs to a later layer",
+            ),
+            ("_utilities/git.py", METHOD_IMPORT, "outside the module header"),
+            (
+                "_utilities/git.py",
+                SUBFACADE.replace("._git import Refs", " import Part"),
+                "outside the module header",
+            ),
+            (
+                "_utilities/git.py",
+                (
+                    f"{SUBFACADE}\n\nif __debug__:\n"
+                    "    from PACKAGE._utilities import Part\n"
+                ),
+                "outside the module header",
             ),
         ],
     )
@@ -131,9 +172,27 @@ class TestsFlextInfraCodemodImportForms:
         tm.that(len(messages), eq=1, msg=repr(messages))
         tm.that(messages[0], has=form)
 
+    def test_a_subfacade_method_never_names_a_module(self, tmp_path: Path) -> None:
+        """The module path keeps both refusals inside a generated subfacade."""
+        messages = self._violations(
+            tmp_path,
+            "_utilities/git.py",
+            self.SUBFACADE.replace("_git import", "_git.refs import"),
+        )
+
+        tm.that(len(messages), eq=2, msg=repr(messages))
+        tm.that(messages[0], has="outside the module header")
+        tm.that(messages[1], has="is a module path")
+
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("reader", "source"),
         [
+            ("_utilities/git.py", SUBFACADE),
+            ("../../tests/unit/reader.py", "import pytest\n"),
+            ("../../tests/conftest.py", "import pytest\n"),
+            ("../../conftest.py", "import pytest\n"),
+            ("plugin.py", "import pytest\n"),
+            (f"../{c.Infra.FRESH_IMPORT_PYTEST_PACKAGE}/reader.py", "import pytest\n"),
             ("reader.py", "from pathlib import Path\n\nfrom PACKAGE import Owner\n"),
             ("utilities.py", "from PACKAGE._utilities import Part\n"),
             ("_utilities/_deep/reader.py", "from PACKAGE._utilities import Part\n"),

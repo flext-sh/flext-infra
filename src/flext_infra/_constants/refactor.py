@@ -72,8 +72,6 @@ class FlextInfraConstantsRefactor:
         "settings",
     })
     "Root singletons and import layers of the config/settings law (ADR-005)."
-    IMPORT_LAW_PYTEST_PLUGIN_GROUP: ClassVar[str] = "pytest11"
-    "Entry-point group naming the plugin modules pytest loads by itself."
     IMPORT_LAW_GUARD_ERRORS: ClassVar[frozenset[str]] = frozenset({
         "ImportError",
         "ModuleNotFoundError",
