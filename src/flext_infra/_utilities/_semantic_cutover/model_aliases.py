@@ -529,7 +529,6 @@ class FlextInfraUtilitiesSemanticModelAliases:
                     spelling,
                     wrapper,
                     imports=True,
-                    in_hierarchy=False,
                 ).find_occurrences(resource=resource)
             )
             for occurrence in occurrences:
@@ -603,7 +602,6 @@ class FlextInfraUtilitiesSemanticModelAliases:
             member,
             aliases[member],
             imports=True,
-            in_hierarchy=False,
         )
         if any(
             item.is_written() and not item.is_defined()

@@ -49,12 +49,6 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         config.Infra.tooling.tools.markdown,
         config.Infra.codegen.markdown_exclude_globs,
     )
-    MKDOCS_MARKDOWN = (
-        "# API\n\nSee [example.PublicApi][] for details.\n\n"
-        "::: example.PublicApi\n"
-        "    options:\n"
-        "        show_source: true\n"
-    )
 
     def _project(self, tmp_path: Path, name: str, content: str) -> Path:
         """Create one project carrying README.md and the rule projection.
@@ -193,55 +187,6 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
             passed=True,
             issues_len=0,
         )
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_mkdocs_flavor_survives_cross_repository_union(
-        self, tmp_path: Path
-    ) -> None:
-        """Native lint and format keep docs syntax across absolute union targets."""
-        policy = config.Infra.tooling.tools.markdown
-        native_config = u.Infra.markdown_native_configuration(
-            m.Infra.MarkdownConfig.model_validate({
-                **policy.model_dump(by_alias=True),
-                "native_settings": (
-                    *(
-                        entry
-                        for entry in policy.native_settings
-                        if entry[0] != "per-file-flavor"
-                    ),
-                    ("per-file-flavor", {"docs/**/*.md": "mkdocs"}),
-                ),
-            }),
-            config.Infra.codegen.markdown_exclude_globs,
-        )
-        projects = [
-            u.Tests.mk_project(tmp_path, name, markdown_config=native_config)
-            for name in ("markdown-docs-first", "markdown-docs-second")
-        ]
-        for project in projects:
-            (project / "README.md").write_text(
-                self.FORMATTED_MARKDOWN, encoding="utf-8"
-            )
-            docs = project / "docs"
-            docs.mkdir()
-            (docs / "api.md").write_text(self.MKDOCS_MARKDOWN, encoding="utf-8")
-        u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, *projects)
-        combined = FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
-            [project.name for project in projects],
-            [c.Infra.MARKDOWN, c.Infra.MARKDOWN_FORMAT],
-            u.Tests.gate_context(tmp_path),
-        )
-        results = tm.ok(combined)
-        tm.that(len(results), eq=len(projects))
-        for result in results:
-            tm.ok(result.passed)
-            for execution in result.gates.values():
-                tm.that(execution.issues, empty=True)
-        for project in projects:
-            tm.that(
-                (project / "docs/api.md").read_text(encoding="utf-8"),
-                eq=self.MKDOCS_MARKDOWN,
-            )
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

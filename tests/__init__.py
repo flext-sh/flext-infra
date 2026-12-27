@@ -155,7 +155,6 @@ if TYPE_CHECKING:
         FlextInfraGatesSmells,
         FlextInfraMarkdownCodeSources,
         FlextInfraMarkdownGateBase,
-        FlextInfraMarkdownListIndent,
     )
     from flext_infra.maintenance import (
         FlextInfraMaintenanceClean,
@@ -353,7 +352,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraManualCommandValidator": "flext_infra.validate",
     "FlextInfraMarkdownCodeSources": "flext_infra.gates",
     "FlextInfraMarkdownGateBase": "flext_infra.gates",
-    "FlextInfraMarkdownListIndent": "flext_infra.gates",
     "FlextInfraModGateEngine": "flext_infra.codemod",
     "FlextInfraModHandlers": "flext_infra.services",
     "FlextInfraModReplacements": "flext_infra.codemod",
@@ -559,7 +557,6 @@ __all__ = (
     "FlextInfraManualCommandValidator",
     "FlextInfraMarkdownCodeSources",
     "FlextInfraMarkdownGateBase",
-    "FlextInfraMarkdownListIndent",
     "FlextInfraModGateEngine",
     "FlextInfraModHandlers",
     "FlextInfraModReplacements",

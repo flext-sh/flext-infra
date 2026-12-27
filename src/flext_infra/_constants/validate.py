@@ -238,11 +238,17 @@ class FlextInfraConstantsSharedInfra:
         "            and callable(vars(module)[n])\n"
         "            and vars(module)[n] is vars(_owner).get(n)\n"
         "        )]\n"
-        "if _eager:\n"
-        "    raise ImportError(\n"
-        "        f'{{module.__name__}}: pre-discovery bound {{_eager[:5]}} '\n"
-        "        'before the first access'\n"
-        "    )\n"
+        # The snapshot is graded only after the origin gate, so a module loaded
+        # from outside the checkout reports its foreign path first.
+        "_pre_discovery[module.__name__] = _eager\n"
+    )
+    FRESH_IMPORT_EAGER_VERDICT_CODE: ClassVar[str] = (
+        "for _package, _eager in _pre_discovery.items():\n"
+        "    if _eager:\n"
+        "        raise ImportError(\n"
+        "            f'{_package}: pre-discovery bound {_eager[:5]} '\n"
+        "            'before the first access'\n"
+        "        )\n"
     )
     # The origin gate runs between the import and the name resolution: a
     # module loaded from outside this checkout must fail with the origin

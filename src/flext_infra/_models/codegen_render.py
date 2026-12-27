@@ -709,6 +709,9 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
         documentation_language: t.Infra.DocumentationLanguage = m.Field(
             default="en", description="Project-local generated documentation language"
         )
+        markdown_list_indent: int = m.Field(
+            description="Nested-list indent declared by the Markdown MD007 rule.",
+        )
 
         @m.computed_field
         @property

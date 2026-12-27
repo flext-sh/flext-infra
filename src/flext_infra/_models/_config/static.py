@@ -59,10 +59,6 @@ class FlextInfraModelsConfigStatic:
                 ),
             ),
         ]
-        admission_wait_seconds: Annotated[
-            t.PositiveInt,
-            m.Field(description="Wait of a queued gate before it fails typed"),
-        ]
         load_source: Annotated[
             t.NonEmptyStr,
             m.Field(
@@ -164,10 +160,6 @@ class FlextInfraModelsConfigStatic:
         capacity: Annotated[
             t.PositiveInt,
             m.Field(description="Concurrent commit-hook gates admitted on the host"),
-        ]
-        admission_wait_seconds: Annotated[
-            t.PositiveInt,
-            m.Field(description="Wait of a queued commit-hook gate before it fails"),
         ]
 
     class GateAdmissionSpec(FlextInfraModelsConfigContract.ConfigContract):

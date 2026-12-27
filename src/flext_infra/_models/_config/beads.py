@@ -99,7 +99,7 @@ class FlextInfraModelsConfigBeads:
             m.Field(description="Union of project and required custom bead types"),
         ] = ()
         dolt_mode: Annotated[
-            t.NonEmptyStr,
+            Literal["embedded", "server"],
             m.Field(description="From toolchain.beads.dolt_mode"),
         ]
         export_auto: Annotated[
@@ -133,7 +133,7 @@ class FlextInfraModelsConfigBeads:
             m.Field(description="Dolt database from local config/beads.yaml"),
         ]
         dolt_mode: Annotated[
-            t.NonEmptyStr,
+            Literal["embedded", "server"],
             m.Field(description="Storage mode from toolchain.beads.dolt_mode"),
         ]
         project_id: Annotated[

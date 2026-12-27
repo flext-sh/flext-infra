@@ -1079,5 +1079,19 @@ class FlextInfraProtocolsRope:
         child_scope: FlextInfraProtocolsRope.RopeScopeDsl | None
         rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl
 
+    @runtime_checkable
+    class RopeOccurrenceOptions(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def in_hierarchy(self) -> bool:
+            """Search the definition's class hierarchy too."""
+            ...
+
+        @property
+        def unsure(self) -> bool:
+            """Include the occurrences Rope reports as unsure."""
+            ...
+
 
 __all__: list[str] = ["FlextInfraProtocolsRope"]

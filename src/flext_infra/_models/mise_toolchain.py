@@ -142,7 +142,7 @@ class FlextInfraModelsMiseToolchain:
             ),
         ]
         dolt_mode: Annotated[
-            t.NonEmptyStr,
+            Literal["embedded", "server"],
             m.Field(
                 description=(
                     "Rendered as dolt_mode in .beads/metadata.json and, for a "
