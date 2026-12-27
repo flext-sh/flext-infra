@@ -314,7 +314,8 @@ class TestsFlextInfraCiToolCacheReuse:
         )
 
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        ("retention_days", "accepted"), [("7", True), ("-7", False)]
+        ("retention_days", "accepted"),
+        [("7", True), ("9999", True), ("-7", False), ("", False), ("999999", False)],
     )
     def test_maintenance_prune_refuses_an_invalid_retention(
         self, tmp_path: Path, retention_days: str, *, accepted: bool

@@ -52,10 +52,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # A negative value would put the cutoff in the future and make prune
-          # delete every pull-request entry.
-          if ! [[ "${RETENTION_DAYS}" =~ ^[0-9]+$ ]]; then
-            echo "::error::retention_days must be a whole number of days, got '${RETENTION_DAYS}'"
+          # The cutoff is compared as text: a negative value puts it in the future
+          # and a huge one before year 0, and prune then deletes recent entries.
+          if ! [[ "${RETENTION_DAYS}" =~ ^[0-9]{1,4}$ ]]; then
+            echo "::error::retention_days must be a whole number from 0 to 9999, got '${RETENTION_DAYS}'"
             exit 2
           fi
           listing="${RUNNER_TEMP}/caches.tsv"
