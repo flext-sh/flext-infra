@@ -148,7 +148,11 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         )
         gaps.extend(
             cls._withdrawn(
-                called.value, declared, rendered.keys() | authored | elected[1].keys()
+                project,
+                owner,
+                called.value,
+                declared,
+                rendered.keys() | authored | elected[1].keys(),
             )
         )
         imports, clashes = cls._merged_imports(
@@ -559,29 +563,56 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
     @classmethod
     def _withdrawn(
         cls,
+        project: p.Infra.RopeProject,
+        owner: p.Infra.RopeSourceClass,
         groups: Sequence[p.Infra.RopeSourceClass],
         declared: Sequence[tuple[Path, p.Infra.RopeSourceClass]],
         names: AbstractSet[str],
-    ) -> Sequence[str]:
+    ) -> Iterator[str]:
         """Name each call whose operation left the parts the subfacade offers.
 
-        Returns:
-            The line of the call, and the internal part that declares it now.
+        An operation that no part declares is deleted: its call leaves as well,
+        unless a module of this project still reads it.
+
+        Yields:
+            The line of the call, with the internal part that declares it now or
+            the place of each read.
 
         """
-        return tuple(
-            cls._site(
-                group.get_module(),
-                item.get_scope().get_start(),
-                f"{item.get_name()}: moved to {part.get_name()}, which the subfacade"
-                " does not publish; inherit that part, or move the operation back",
-            )
-            for group in groups
-            for item in cls._functions(group)
-            if item.get_name() not in names and "overload" not in cls._decorators(item)
-            for _path, part in declared
-            if item.get_name() in part.get_scope().get_defined_names()
-        )
+        for group in groups:
+            for item in cls._functions(group):
+                name = item.get_name()
+                if name in names or "overload" in cls._decorators(item):
+                    continue
+                moved = [
+                    f"moved to {part.get_name()}, which the subfacade does not"
+                    " publish; inherit that part, or move the operation back"
+                    for _path, part in declared
+                    if name in part.get_scope().get_defined_names()
+                ]
+                read = re.compile(rf"\.\s*{name}\b")
+                reasons = moved or [
+                    f"deleted from its part, and still read {reader}"
+                    for reader in cls._outside_readers(
+                        project,
+                        (name, group.get_scope().get_names()[name]),
+                        owner,
+                        [
+                            resource
+                            for resource in project.get_python_files()
+                            if read.search(
+                                project.source_text(Path(resource.real_path))
+                            )
+                        ],
+                        "",
+                    )
+                ]
+                for reason in reasons:
+                    yield cls._site(
+                        group.get_module(),
+                        item.get_scope().get_start(),
+                        f"{name}: {reason}",
+                    )
 
     @classmethod
     def _merged_imports(

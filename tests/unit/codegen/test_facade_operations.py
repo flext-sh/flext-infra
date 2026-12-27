@@ -1469,12 +1469,28 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
         tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        "read", [False, True], ids=["unread", "read-by-an-heir"]
+        ("left", "answer"),
+        [
+            ("_sheet_erase", "name"),
+            ("sheet_erase", "name"),
+            ("_sheet_erase", "cls.sheet_write(name)"),
+            ("sheet_erase", "cls.sheet_write(name)"),
+            ("_sheet_erase", "FlextSampleUtilitiesSheet.sheet_write(name)"),
+            ("sheet_erase", "FlextSampleHeir.sheet_write(name)"),
+        ],
+        ids=[
+            "last-unread",
+            "unread",
+            "last-read-by-an-heir",
+            "read-by-an-heir",
+            "last-read-by-name",
+            "read-by-name",
+        ],
     )
-    def test_the_last_operation_of_a_part_retires_unless_a_class_reads_it(
-        self, tmp_path: Path, *, read: bool
+    def test_a_deleted_operation_retires_unless_authored_code_reads_it(
+        self, tmp_path: Path, left: str, answer: str
     ) -> None:
-        """The part keeps a private member, so the class of its calls leaves."""
+        """A part with a private member alone loses the class of its calls."""
         root, family = self._workspace(tmp_path)
         facade = family / "sheet.py"
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
@@ -1482,21 +1498,22 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
         published = facade.read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(published, has="part.sheet_write(")
         (family / "_sheet" / "writer.py").write_text(
-            _WRITER.replace("sheet_write", "_sheet_erase"), encoding=c.DEFAULT_ENCODING
+            _WRITER.replace("sheet_write", left), encoding=c.DEFAULT_ENCODING
         )
-        answer = "cls.sheet_write(name)" if read else "name"
-        (family.parent / "heir.py").write_text(
+        heir = (
             _HEIR
             .replace("@staticmethod", "@classmethod")
             .replace("_sheet_text(name", "heir_text(cls, name")
-            .replace('f"heir {name}"', answer),
-            encoding=c.DEFAULT_ENCODING,
+            .replace('f"heir {name}"', answer)
         )
-        if read:
+        (family.parent / "heir.py").write_text(heir, encoding=c.DEFAULT_ENCODING)
+        if "sheet_write" in heir:
+            line = heir.partition("sheet_write")[0].count("\n") + 1
             with (
                 FlextInfraRopeWorkspace.open_workspace(root) as rope,
                 FlextInfraTestRunner.nodes.raises(
-                    e.OperationError, match=r"heir\.py:\d+ would read 'sheet_write'"
+                    e.OperationError,
+                    match=rf"sheet_write: deleted .* read from \S+heir\.py:{line}\b",
                 ),
             ):
                 FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
@@ -1511,6 +1528,38 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
         source = facade.read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(source, has="part.sheet_count(")
         tm.that(source, lacks="sheet_write")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("declared", "changes"),
+        [(frozenset(), 0), (frozenset({"sheet_write"}), 1)],
+        ids=["deleted", "declared"],
+    )
+    def test_a_lost_call_is_a_change_while_its_part_declares_the_operation(
+        tmp_path: Path, declared: frozenset[str], changes: int
+    ) -> None:
+        """Only the author of the part retires what the subfacade offers."""
+        facade = tmp_path / "sheet.py"
+        owner: tuple[Path | None, str] = (facade, "Sheet")
+        calls: tuple[Path | None, str] = (facade, "_Writer")
+        part: tuple[Path | None, str] = (tmp_path / "_sheet" / "writer.py", "Writer")
+        members = {
+            owner: frozenset[str](),
+            calls: frozenset({"sheet_write"}),
+            part: declared,
+        }
+        nothing = dict.fromkeys(members, frozenset[str]())
+        before = u.Infra.DomainLineages(
+            {owner: (1, (owner, calls)), calls: (1, (calls,)), part: (1, (part,))},
+            members,
+            nothing,
+            nothing,
+            frozenset(),
+        )
+        after = before._replace(orders={owner: (1, (owner,)), part: (1, (part,))})
+        tm.that(
+            len(tuple(u.Infra.domain_lineage_changes(before, after, {}))), eq=changes
+        )
 
     def test_a_moved_part_takes_its_generated_calls_along(self, tmp_path: Path) -> None:
         """The marked subfacade follows the module like any other reader."""
