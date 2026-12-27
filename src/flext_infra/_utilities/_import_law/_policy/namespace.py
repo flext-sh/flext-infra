@@ -389,8 +389,11 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
 
         A public package is open to its whole project. A facade family is read
         by its own modules, by its facade and by layer zero, which loads before
-        the facades exist (ADR-005). Any other private package is read by the
-        package that contains it.
+        the facades exist (ADR-005). A private folder of the family holds what
+        its subfacade loads on the first call, so only that subfacade and the
+        modules of the folder read it: ``_utilities/_rope`` opens to
+        ``_utilities/rope.py`` and never to a sibling part. Any other private
+        package is read by the package that contains it.
 
         Returns:
             Whether the package is open to the module.
@@ -407,8 +410,9 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         }:
             return reader[: private.index(True)] == owner[: private.index(True)]
         layers = tuple(config.Infra.tooling.lazy_init.import_layer_order)
+        depth = 3 if private[2:3] == (True,) else 2
         return (
-            reader[:2] == owner[:2]
+            reader[:depth] == owner[:depth]
             or layers[cls.module_import_layer(module)]
             in c.Infra.IMPORT_LAW_ROOT_SINGLETONS
         )

@@ -130,6 +130,14 @@ class TestsFlextInfraCodemodImportForms:
                 "from PACKAGE._utilities import Part\n",
                 "belongs to another family or package",
             ),
+            *(
+                (
+                    reader,
+                    "from PACKAGE._utilities._git import Refs\n",
+                    "belongs to another family or package",
+                )
+                for reader in ("_utilities/reader.py", "_utilities/_deep/reader.py")
+            ),
             ("services/other.py", "import yaml\n", "external library"),
             *(
                 (reader, source, "external library `pytest`")
@@ -195,6 +203,7 @@ class TestsFlextInfraCodemodImportForms:
             (f"../{c.Infra.FRESH_IMPORT_PYTEST_PACKAGE}/reader.py", "import pytest\n"),
             ("reader.py", "from pathlib import Path\n\nfrom PACKAGE import Owner\n"),
             ("utilities.py", "from PACKAGE._utilities import Part\n"),
+            ("_utilities/_git/other.py", "from PACKAGE._utilities._git import Refs\n"),
             ("_utilities/_deep/reader.py", "from PACKAGE._utilities import Part\n"),
             ("_config.py", "from PACKAGE._utilities import Part\n"),
             ("__main__.py", "from PACKAGE import Service\n"),
