@@ -508,7 +508,9 @@ class FlextInfraUtilitiesImportLawNormalization(
             Mapping[str, frozenset[str]] | None,
             Mapping[Path, str] | None,
             p.Infra.RopeProject | None,
-            Callable[[str, str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
+            Callable[
+                [str, str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+            ],
         ],
         member_resolver: p.Infra.RopeSourceMemberResolver | None = None,
         runtime_diagnostics: MutableMapping[str, t.StrTuple] | None = None,
@@ -616,7 +618,9 @@ class FlextInfraUtilitiesImportLawNormalization(
             Mapping[str, frozenset[str]] | None,
             Mapping[Path, str] | None,
             p.Infra.RopeProject | None,
-            Callable[[str, str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
+            Callable[
+                [str, str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+            ],
         ],
         *,
         member_resolver: p.Infra.RopeSourceMemberResolver | None,
@@ -759,7 +763,9 @@ class FlextInfraUtilitiesImportLawNormalization(
         source: str,
         namespace: str,
         *,
-        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None]
+        route: Callable[
+            [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ]
         | None,
     ) -> p.Result[str]:
         """Authenticate the candidate against its native module and clean it.
@@ -802,7 +808,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         reader: str,
         owner: str,
         name: str,
-        reads: frozenset[t.StrTuple] = frozenset(),
+        reads: frozenset[t.StrTuple] | None = frozenset(),
     ) -> tuple[str, str] | None:
         """Elect the lazy package and name that publish ``owner.name``.
 
@@ -815,14 +821,18 @@ class FlextInfraUtilitiesImportLawNormalization(
 
         A facade stands for the class only where it answers every read as the
         class does. ``reads`` holds the member path of each read, empty for the
-        class itself. Without ``reads`` the MRO alone decides.
+        class itself. An empty ``reads`` lets the MRO alone decide. ``None`` asks
+        for the name the class itself declares, where the reading module already
+        binds the letter that ``owner`` publishes to another object.
 
         Returns:
             The package and the published name, an empty name when the reader
             has no route to it, or ``None`` when ``owner`` belongs to
-            no lazy package.
+            no lazy package or does not publish the declared name.
 
         """
+        if reads is None:
+            return cls._import_law_declared_name(native, owner, name)
         project_root, sources, project = native
         exports = partial(
             cls.import_lazy_exports,
@@ -860,11 +870,10 @@ class FlextInfraUtilitiesImportLawNormalization(
         runtime = FlextInfraUtilitiesRopeRuntime
         if wanted is None or runtime.semantic_module(wanted.get_object()):
             return None
-        if name in surface and runtime.same_name(wanted, resolve(root, name)):
-            return (root, name)
+        served = name in surface and runtime.same_name(wanted, resolve(root, name))
         composers = {
             export: facade
-            for export in surface
+            for export in (() if served else surface)
             if (binding := resolve(root, export)) is not None
             and isinstance(facade := binding.get_object(), p.Infra.RopeSourceClass)
             and wanted.get_object() in facade.get_mro()
@@ -880,22 +889,63 @@ class FlextInfraUtilitiesImportLawNormalization(
                 if facade.get_name() == export
                 and all(facade in other.get_mro() for other in composers.values())
             ),
-            "",
+            name if served else "",
         )
-        owned = cls.import_package_dir(
-            project_root, root, sources=sources, source_project=project
+        # Only the project that owns the package may enter below its root.
+        parts = (
+            owner.split(".")
+            if not composer
+            and cls.import_package_dir(
+                project_root, root, sources=sources, source_project=project
+            )
+            is not None
+            else []
         )
         # Only the same object counts: a package may publish a namesake.
-        parts = owner.split(".")
         nearest = (
-            package
-            for size in range(0 if composer or owned is None else len(parts), 1, -1)
+            (package, name)
+            for size in range(len(parts), 1, -1)
             if not any(part.startswith("_") for part in parts[:size])
             and name in (exports(package := ".".join(parts[:size])) or {})
             and runtime.same_name(wanted, resolve(package, name))
         )
-        published = next(nearest, None)
-        return (published, name) if published else (root, composer)
+        return next(nearest, (root, composer))
+
+    @classmethod
+    def _import_law_declared_name(
+        cls,
+        native: tuple[Path, Mapping[Path, str], p.Infra.RopeProject],
+        package: str,
+        name: str,
+    ) -> tuple[str, str] | None:
+        """Elect the name that the class behind a published letter declares.
+
+        ADR-028 Decision 10 names a facade by the class its owner declares, so
+        the same package serves the class where the letter is taken.
+
+        Returns:
+            The package and the declared class name, or ``None`` when the package
+            does not publish that same class by its own name.
+
+        """
+        project_root, sources, project = native
+        letter = cls.resolve_declared_binding(
+            project, (package, name), project_root, sources
+        )
+        facade = None if letter is None else letter.get_object()
+        if not isinstance(facade, p.Infra.RopeSourceClass):
+            return None
+        declared = facade.get_name()
+        surface = cls.import_lazy_exports(
+            project_root, package, sources=sources, source_project=project
+        )
+        if declared not in (surface or {}):
+            return None
+        served = cls.resolve_declared_binding(
+            project, (package, declared), project_root, sources
+        )
+        same = served is not None and served.get_object() is facade
+        return (package, declared) if same else None
 
     @classmethod
     def _facade_keeps_member(
