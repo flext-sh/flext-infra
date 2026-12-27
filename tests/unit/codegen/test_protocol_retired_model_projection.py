@@ -224,5 +224,148 @@ class TestsProtocolRetiredModelProjection:
         )
         tm.that(self._generate(root, check_only=True), eq=0)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_mirror_already_without_contracts_retires(self, tmp_path: Path) -> None:
+        """An empty mirror left by an earlier run retires; its heirs drop it."""
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-infra", package_name="flext_infra"
+        )
+        empty_mirror = package / "_protocols" / "legacy.py"
+        composed = package / "_protocols" / "composed.py"
+        sources = self._stale_sources(package)
+        sources[empty_mirror] = sources[empty_mirror].replace(
+            self._stale_contract("Ledger", "total"), ""
+        )
+        # The facade composes the mirror in its nested namespace and beside it.
+        sources[package / "protocols.py"] = (
+            "from flext_cli import FlextCliProtocols\n"
+            "from flext_infra._protocols import (\n"
+            "    FlextInfraProtocolsLegacy, FlextInfraProtocolsPayload\n"
+            ")\n"
+            "class FlextInfraProtocols(FlextCliProtocols, FlextInfraProtocolsLegacy):\n"
+            "    class Infra(FlextInfraProtocolsPayload, FlextInfraProtocolsLegacy):\n"
+            '        """Package namespace."""\n'
+            "p = FlextInfraProtocols\n"
+            "__all__ = ['FlextInfraProtocols', 'p']\n"
+        )
+        sources[composed] = (
+            f"{c.Infra.AUTOGEN_HEADER}\n"
+            "from flext_infra._protocols.payload import FlextInfraProtocolsPayload\n"
+            "class FlextInfraProtocolsComposed(FlextInfraProtocolsPayload):\n"
+            f'    """{c.Infra.DocumentationText.MODEL_PROTOCOL_OWNER.value[0]}"""\n'
+            "__all__ = ['FlextInfraProtocolsComposed']\n"
+        )
+        # A generated module that composes only the empty mirror leaves with it.
+        only_empty = package / "_protocols" / "only_empty.py"
+        sources[only_empty] = (
+            sources[composed]
+            .replace("_protocols.payload", "_protocols.legacy")
+            .replace("ProtocolsPayload", "ProtocolsLegacy")
+            .replace("ProtocolsComposed", "ProtocolsOnlyEmpty")
+        )
+        # An authored module inherits the mirror beside a surviving module.
+        heir = package / "_protocols" / "heir.py"
+        sources[heir] = (
+            "from typing import Protocol\n"
+            "from flext_infra._protocols.legacy import FlextInfraProtocolsLegacy\n"
+            "from flext_infra._protocols.payload import FlextInfraProtocolsPayload\n"
+            "class FlextInfraProtocolsHeir(\n"
+            "    FlextInfraProtocolsPayload, FlextInfraProtocolsLegacy\n"
+            "):\n"
+            '    """Authored heir."""\n'
+            "    class Port(Protocol):\n"
+            '        """Authored port."""\n'
+            "        def read(self) -> str: ...\n"
+            "__all__ = ['FlextInfraProtocolsHeir']\n"
+        )
+        # The retired base is the only one, spelled as the template wraps it.
+        sole_heir = package / "_protocols" / "sole_heir.py"
+        sources[sole_heir] = (
+            sources[heir]
+            .replace(
+                "    FlextInfraProtocolsPayload, FlextInfraProtocolsLegacy\n",
+                "    FlextInfraProtocolsLegacy,\n",
+            )
+            .replace(
+                "from flext_infra._protocols.payload import "
+                "FlextInfraProtocolsPayload\n",
+                "",
+            )
+            .replace("ProtocolsHeir", "ProtocolsSoleHeir")
+        )
+        # Losing its last contract does not retire a module that composes.
+        emptied = package / "_protocols" / "emptied.py"
+        sources[emptied] = (
+            sources[composed]
+            .replace("ProtocolsComposed", "ProtocolsEmptied")
+            .replace("__all__", self._stale_contract("Ledger", "total") + "__all__")
+        )
+        self._write(sources)
+
+        self._generate(root)
+
+        tm.fail(empty_mirror.exists())
+        tm.fail(only_empty.exists())
+        tm.that(
+            sole_heir.read_text(encoding="utf-8"),
+            has="class FlextInfraProtocolsSoleHeir:",
+        )
+        tm.that(
+            emptied.read_text(encoding="utf-8"),
+            has="class FlextInfraProtocolsEmptied(FlextInfraProtocolsPayload)",
+        )
+        tm.that(emptied.read_text(encoding="utf-8"), lacks="class Ledger")
+        inherited = heir.read_text(encoding="utf-8")
+        tm.that(inherited, lacks="Legacy")
+        tm.that(
+            inherited, has="class FlextInfraProtocolsHeir(FlextInfraProtocolsPayload)"
+        )
+        tm.that(inherited, has="class Port(Protocol)")
+        tm.that(composed.read_text(encoding="utf-8"), eq=sources[composed])
+        for facade in (
+            package / "_protocols" / c.Infra.INIT_PY,
+            package / "protocols.py",
+        ):
+            tm.that(
+                facade.read_text(encoding="utf-8"), lacks="FlextInfraProtocolsLegacy"
+            )
+        tm.that(self._generate(root, check_only=True), eq=0)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("imported", "use", "site"),
+        [
+            (
+                "FlextInfraProtocolsLegacy",
+                "HOLDER = FlextInfraProtocolsLegacy",
+                r"consumer\.py:2",
+            ),
+            (
+                "FlextInfraProtocolsLegacy as Legacy",
+                "class Heir(Legacy): ...",
+                r"consumer\.py:1",
+            ),
+        ],
+        ids=["value", "aliased-base"],
+    )
+    def test_retired_mirror_with_another_consumer_fails(
+        self, tmp_path: Path, imported: str, use: str, site: str
+    ) -> None:
+        """A use the candidate cannot rewire refuses the retirement, located."""
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-infra", package_name="flext_infra"
+        )
+        sources = self._stale_sources(package)
+        sources[package / "_protocols" / "consumer.py"] = (
+            f"from flext_infra._protocols.legacy import {imported}\n{use}\n"
+        )
+        self._write(sources)
+
+        with (
+            u.Infra.facade_source_project(root) as binding,
+            flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=site),
+        ):
+            u.Infra.protocol_model_projection_from_source(root, binding[0])
+
 
 __all__: list[str] = ["TestsProtocolRetiredModelProjection"]
