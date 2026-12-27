@@ -30,6 +30,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesImportLaw,
     FlextInfraUtilitiesProjectDiscovery,
 )
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSourceBindingCollector
 
 
 class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
@@ -148,7 +149,9 @@ class FlextInfraUtilitiesCodemodImportFormRules(FlextInfraUtilitiesImportLaw):
             id(child)
             for node in tree.body
             if isinstance(node, ast.If)
-            and cls.import_law_is_type_checking_test(node.test)
+            and FlextInfraUtilitiesRopeSourceBindingCollector.type_checking_test(
+                node.test
+            )
             for child in node.body
         }
         header = {id(node) for node in tree.body} | typing_only

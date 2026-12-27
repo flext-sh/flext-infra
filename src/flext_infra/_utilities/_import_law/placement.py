@@ -28,6 +28,7 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeSourceBindingCollector,
 )
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisImportState,
@@ -377,7 +378,9 @@ class FlextInfraUtilitiesImportLawPlacement(
         for guard in state.tree.body:
             if not (
                 isinstance(guard, ast.If)
-                and cls.import_law_is_type_checking_test(guard.test)
+                and FlextInfraUtilitiesRopeSourceBindingCollector.type_checking_test(
+                    guard.test
+                )
             ):
                 continue
             guard_plan = cls._import_law_promote_guard_body(state, lines, guard)
@@ -1136,7 +1139,9 @@ class FlextInfraUtilitiesImportLawPlacement(
                 node
                 for node in state.tree.body
                 if isinstance(node, ast.If)
-                and cls.import_law_is_type_checking_test(node.test)
+                and FlextInfraUtilitiesRopeSourceBindingCollector.type_checking_test(
+                    node.test
+                )
             ),
             None,
         )
@@ -1179,7 +1184,9 @@ class FlextInfraUtilitiesImportLawPlacement(
             if docstring or isinstance(node, c.Infra.AST_IMPORT_TYPES):
                 end = cls._import_law_end_line(node)
                 continue
-            if isinstance(node, ast.If) and cls.import_law_is_type_checking_test(
+            if isinstance(
+                node, ast.If
+            ) and FlextInfraUtilitiesRopeSourceBindingCollector.type_checking_test(
                 node.test
             ):
                 continue
