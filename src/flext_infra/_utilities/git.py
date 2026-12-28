@@ -48,10 +48,10 @@ class _FlextInfraUtilitiesGitAttestation:
     @staticmethod
     def gate_receipts_verify(
         documents: Sequence[p.Infra.GateReceiptDocument],
-        tree: str,
+        tree: str | None,
         *,
         allowed_signers: Path,
-        target: tuple[str, str],
+        target: p.Infra.GitCommitishRequest,
         gates: tuple[str, ...] = c.Infra.GATE_ATTESTATION_REQUIRED_GATES,
     ) -> p.Result[tuple[p.Infra.GateReceiptDocument, ...]]:
         """Prove every gate of one tree, repository and commit from signed receipts.
