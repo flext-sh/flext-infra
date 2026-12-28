@@ -22,7 +22,9 @@ class TestsFlextInfraReleaseCheckoutCredentials:
     )
 
     @classmethod
-    def render_release(cls, *, publish_index: bool = False) -> t.JsonMapping:
+    def render_release(
+        cls, *, publish_index: bool = False, publish_on_tag_push: bool = True
+    ) -> t.JsonMapping:
         """Provide ``render_release``.
 
         Returns:
@@ -40,6 +42,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         ).model_copy(
             update={
                 "publish_index": publish_index,
+                "publish_on_tag_push": publish_on_tag_push,
                 "private_submodules": (
                     u.CodegenTestSupport.Ci.synthetic_private_submodules()
                 ),
@@ -116,6 +119,19 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         )
         tm.that(concurrency["cancel-in-progress"], eq=False)
         tm.that(concurrency["group"], eq="release-${{ github.ref_name }}")
+
+    def test_explicit_publication_does_not_trigger_from_a_tag_push(self) -> None:
+        """A repository can require dispatch before publishing a tag."""
+        document = self.render_release(publish_on_tag_push=False)
+        triggers = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            document[c.ParserBooleanToken.ON]
+        )
+        tm.that(triggers["push"], eq={"branches": ["develop"]})
+        tm.that(set(triggers), eq={"push", "workflow_dispatch"})
+        jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(document["jobs"])
+        publish = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["publish"])
+        tm.ok("github.event_name == 'workflow_dispatch' &&" in str(publish["if"]))
+        tm.fail("github.ref_type == 'tag'" in str(publish["if"]))
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_release_effects_require_exact_candidate_ci(self) -> None:

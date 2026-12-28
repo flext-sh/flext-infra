@@ -263,6 +263,11 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
+        def publish_on_tag_push(self) -> bool:
+            """Publish a qualified release on tag push."""
+            ...
+
+        @property
         def publishes_release(self) -> bool:
             """Repository declares the generated release protocol."""
             ...
