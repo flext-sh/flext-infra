@@ -60,6 +60,15 @@ class FlextInfraConstantsRefactor:
     "Fixed-point pass ceiling for import normalization."
     IMPORT_LAW_OTHER_LAYER: ClassVar[str] = "other"
     "Import-layer slot of a module whose path names no declared layer."
+    ROPE_ALIAS_VALUE: ClassVar[str] = "type-alias-value"
+    ROPE_FIELD_ANNOTATION: ClassVar[str] = "variable-annotation"
+    ROPE_TYPE_PARAMETER: ClassVar[str] = "type-parameter-expression"
+    ROPE_ANNOTATION_ROLES: ClassVar[frozenset[str]] = frozenset({
+        "parameter-annotation",
+        "return-annotation",
+        ROPE_FIELD_ANNOTATION,
+        ROPE_TYPE_PARAMETER,
+    })
     IMPORT_LAW_ANNOTATION_READERS: ClassVar[frozenset[str]] = frozenset({
         "get_type_hints",
         "get_annotations",

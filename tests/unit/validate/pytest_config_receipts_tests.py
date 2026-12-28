@@ -12,31 +12,8 @@ from importlib import import_module
 from importlib.metadata import entry_points
 from operator import attrgetter, methodcaller
 from pathlib import Path
-from typing import Protocol
 
 from tests import FlextInfraTestRunner, c, config, p, t, tm, u
-
-
-class ConfigReceiptRecorder(Protocol):
-    """Observations exposed by the installed pytest plugin while bound."""
-
-    @property
-    def by_test(self) -> Mapping[str, set[str]]:
-        """Config paths read by each test."""
-        ...
-
-    @property
-    def retained(self) -> tuple[p.BaseModel, ...]:
-        """Config roots kept alive during recording."""
-        ...
-
-    def pytest_runtest_logstart(self, nodeid: str) -> None:
-        """Attribute subsequent reads to the given test."""
-        ...
-
-    def pytest_runtest_logfinish(self) -> None:
-        """Stop attributing reads to the current test."""
-        ...
 
 
 class TestsFlextInfraPytestConfigReceipts:
@@ -44,7 +21,7 @@ class TestsFlextInfraPytestConfigReceipts:
 
     @staticmethod
     @contextmanager
-    def _bound_recorder(root: Path) -> Generator[ConfigReceiptRecorder]:
+    def _bound_recorder(root: Path) -> Generator[p.Tests.ConfigReceiptRecorder]:
         """Bind the installed recorder for one isolated checkout.
 
         Yields:
