@@ -395,6 +395,10 @@ class FlextInfraModelsConfigRepository:
                 ),
             ),
         ] = False
+        publish_on_tag_push: Annotated[
+            bool,
+            m.Field(description="Publish a qualified release on tag push"),
+        ] = True
         editable: Annotated[
             bool,
             m.Field(description="Overlay repository as an editable dependency"),
