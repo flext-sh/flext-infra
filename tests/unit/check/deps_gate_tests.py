@@ -567,10 +567,15 @@ class TestsFlextInfraDepsGate:
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        "candidate", [False, True], ids=["global", "candidate"]
+        "candidate_selector",
+        [None, "rev", "branch", "tag"],
+        ids=["global", "candidate-rev", "candidate-branch", "candidate-tag"],
     )
     def test_internal_reference_off_the_line_is_flagged_and_fixed(
-        tmp_path: Path, *, candidate: bool
+        tmp_path: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
+        *,
+        candidate_selector: str | None,
     ) -> None:
         """Align ordinary sources without rewriting an exact local candidate."""
         source = "https://github.com/fixture-org/flext-fixture.git"
@@ -580,7 +585,9 @@ class TestsFlextInfraDepsGate:
         root, integration = TestsFlextInfraDepsGate._flext_line_project(
             tmp_path, pinned
         )
-        if candidate:
+        monkeypatch.delenv(config.Infra.codegen.make.ci.variable, raising=False)
+        monkeypatch.delenv(config.Infra.codegen.make.ci.remote_variable, raising=False)
+        if candidate_selector is not None:
             (root / "config" / "codegen.local.yaml").write_text(
                 "Infra:\n  codegen:\n    repository:\n      candidate_dependencies:\n"
                 f"      - distribution: flext-fixture\n        url: {source}\n"
@@ -588,15 +595,16 @@ class TestsFlextInfraDepsGate:
                 encoding=c.DEFAULT_ENCODING,
             )
         pyproject = root / c.PYPROJECT_FILENAME
-        selector = (
-            f'rev = "{commit}"' if candidate else f'branch = "{integration}-retired"'
+        key = candidate_selector or "branch"
+        reference = (
+            commit if candidate_selector is not None else f"{integration}-retired"
         )
         overrides = dumps([pinned, f"flext-sibling @ git+{sibling}@{commit}"])
         pyproject.write_text(
             pyproject.read_text(encoding="utf-8")
             + f"\n[tool.uv]\noverride-dependencies = {overrides}\n"
             f'\n[tool.uv.sources.flext-fixture]\ngit = "{source}"\n'
-            f"{selector}\n",
+            f'{key} = "{reference}"\n',
             encoding="utf-8",
         )
         infra_source = TestsFlextInfraDepsGate._INFRA_SOURCE
@@ -607,7 +615,9 @@ class TestsFlextInfraDepsGate:
         )
         tm.fail(checked.result.passed)
         expected = (
-            pinned if candidate else f"flext-fixture @ git+{source}@{integration}"
+            pinned
+            if candidate_selector is not None
+            else f"flext-fixture @ git+{source}@{integration}"
         )
         tm.that(
             any(
@@ -640,11 +650,7 @@ class TestsFlextInfraDepsGate:
         )
         tm.that(
             dict(tm.not_none(native)),
-            eq=(
-                {"git": source, "rev": commit}
-                if candidate
-                else {"git": source, "branch": integration}
-            ),
+            eq={"git": source, key: commit if key == "rev" else integration},
         )
         tm.that(
             u.Tests.toml_strings_at(
@@ -655,6 +661,29 @@ class TestsFlextInfraDepsGate:
             ),
             eq=(expected, f"flext-sibling @ git+{sibling}@{integration}"),
         )
+        if candidate_selector is not None:
+            TestsFlextInfraDepsGate._check_candidate_scopes(root, tmp_path, monkeypatch)
+
+    @staticmethod
+    def _check_candidate_scopes(
+        root: Path, tmp_path: Path, monkeypatch: t.Tests.MonkeyPatch
+    ) -> None:
+        """Allow the local candidate while preserving the CI and global verdicts."""
+        gate = tm.not_none(FlextInfraGateRegistry.default().create(c.Infra.DEPS, root))
+        context = m.Infra.GateContext(
+            repository_root=root, reports_dir=tmp_path / "check-local"
+        )
+        marker = f"{c.Infra.DEPS}-internal-ref"
+        local = gate.check(root, context)
+        tm.that(any(issue.code == marker for issue in local.issues), eq=False)
+        ci = config.Infra.codegen.make.ci
+        monkeypatch.setenv(ci.variable, ci.value)
+        remote = gate.check(root, context)
+        tm.that(any(issue.code == marker for issue in remote.issues), eq=True)
+        monkeypatch.delenv(ci.variable)
+        (root / "config" / "codegen.local.yaml").unlink()
+        global_check = gate.check(root, context)
+        tm.that(any(issue.code == marker for issue in global_check.issues), eq=True)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

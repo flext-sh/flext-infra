@@ -320,9 +320,10 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
         )
         if declared.failure:
             return r[Sequence[str]].from_failure(declared)
-        if not declared.value[0].startswith(
-            migration.url_prefix
-        ) or cls._is_candidate_reference(name, declared.value, candidates):
+        if not declared.value[0].startswith(migration.url_prefix) or (
+            reference_key == "rev"
+            and cls._is_candidate_reference(name, declared.value, candidates)
+        ):
             return r[Sequence[str]].ok(())
         source[reference_key] = migration.target_ref
         return r[Sequence[str]].ok((
