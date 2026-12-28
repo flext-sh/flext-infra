@@ -307,7 +307,7 @@ class FlextInfraProtocolsWorkspace:
 
         @property
         def commit(self) -> t.NonEmptyStr:
-            """Commit the receipts must name."""
+            """Commit whose tree the receipts prove."""
             ...
 
         @property
