@@ -11,8 +11,8 @@ SPDX-License-Identifier: MIT.
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping, Sequence
-from functools import cache
+from collections.abc import Mapping, MutableMapping, Sequence
+from functools import cache, lru_cache
 from typing import ClassVar
 
 from rope.base import ast
@@ -688,6 +688,25 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
         base = ".".join(current_parts[: max(base_count, 0)])
         return ".".join(part for part in (base, imported_module) if part)
 
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _source_imports(source: str) -> Mapping[str, tuple[str | None, int, str]]:
+        """Index the last module-owned import of each local name.
+
+        Returns:
+            The provider, relative level and original name for each binding.
+
+        """
+        module = FlextInfraUtilitiesRopeRuntime.build_string_module(None, source)
+        imports = module.get_source_binding_index().import_bindings()
+        return {
+            local: (entry.module_name, entry.level, original)
+            for local, declarations in imports.items()
+            for entry in declarations
+            for original, alias, _ in entry.aliases
+            if (alias or original.partition(".")[0]) == local
+        }
+
     @classmethod
     def imported_symbol_binding_source(
         cls,
@@ -703,31 +722,18 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
             ``(module, original_name)`` for one imported symbol binding.
 
         """
-        imports = sorted(
-            (
-                node
-                for node in ast.walk(
-                    FlextInfraUtilitiesRopeAnalysisSourceScan.Tree.parse_module_source(
-                        source
-                    )
-                )
-                if isinstance(node, ast.ImportFrom)
-            ),
-            key=lambda node: (node.lineno, node.col_offset),
-        )
-        for node in imports:
-            for alias in node.names:
-                if (alias.asname or alias.name) != symbol_name:
-                    continue
-                relative_module_name = cls._relative_import_module_name
-                module_name = relative_module_name(
-                    current_module=current_module,
-                    imported_module=node.module or "",
-                    level=node.level,
-                    package_module=package_module,
-                )
-                return (module_name, alias.name)
-        return ("", "")
+        binding = cls._source_imports(source).get(symbol_name)
+        if binding is None:
+            return ("", "")
+        provider, level, original = binding
+        if provider is None and not level:
+            return ("", "")
+        return cls._relative_import_module_name(
+            current_module=current_module,
+            imported_module=provider or "",
+            level=level,
+            package_module=package_module,
+        ), original
 
     @staticmethod
     def _module_mapping_binding(source: str, reference: str) -> ast.Dict | None:
@@ -911,33 +917,14 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
             The resulting ``MutableMapping[str, str]``.
 
         """
-        export_names = {name for name in exports if name}
-        target_map: MutableMapping[str, str] = dict.fromkeys(export_names, package_name)
-        pymodule = FlextInfraUtilitiesRopeAnalysisAstHelpers.parse_string_module(source)
-        module_ast = pymodule.get_ast()
-        for node in FlextInfraUtilitiesRopeAnalysisAstHelpers.walk_ast_nodes(
-            module_ast,
-        ):
-            kind = FlextInfraUtilitiesRopeAnalysisAstHelpers.node_kind(node)
-            if kind == "ImportFrom":
-                module_name = getattr(node, "module", "") or ""
-                names = getattr(node, "names", []) or []
-                for alias in names:
-                    local = getattr(alias, "asname", None) or getattr(alias, "name", "")
-                    if isinstance(local, str) and local in export_names and module_name:
-                        target_map[local] = module_name
-            elif kind == "Import":
-                names = getattr(node, "names", []) or []
-                for alias in names:
-                    raw_name = getattr(alias, "name", "") or ""
-                    local = getattr(alias, "asname", None) or raw_name.partition(".")[0]
-                    if isinstance(local, str) and local in export_names and raw_name:
-                        module_name = (
-                            raw_name.rsplit(".", maxsplit=1)[0]
-                            if "." in raw_name
-                            else raw_name
-                        )
-                        target_map[local] = module_name
+        target_map = dict.fromkeys(filter(None, exports), package_name)
+        imports = FlextInfraUtilitiesRopeAnalysisSourceScan._source_imports(source)
+        for local in target_map.keys() & imports.keys():
+            provider, level, original = imports[local]
+            if provider:
+                target_map[local] = provider
+            elif not level:
+                target_map[local] = original.rsplit(".", 1)[0]
         return target_map
 
 

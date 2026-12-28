@@ -22,6 +22,32 @@ class TestsFlextInfraRopeRuntimePymodule:
     """Validate the module predicate over rope modules and packages."""
 
     @staticmethod
+    def test_import_helpers_respect_lexical_ownership() -> None:
+        """A local alias cannot replace the provider of an exported name."""
+        source = (
+            "def local():\n"
+            "    from wrong import Other as Public\n"
+            "    return Public\n"
+            "from .right import Original as Public\n"
+            "import app.tools as tools\n"
+        )
+        tm.that(
+            u.Infra.imported_symbol_binding_source(
+                source,
+                current_module="app.reader",
+                symbol_name="Public",
+                package_module=False,
+            ),
+            eq=("app.right", "Original"),
+        )
+        tm.that(
+            u.Infra.export_target_modules_source(
+                source, "app", ("Public", "tools", "Missing")
+            ),
+            eq={"Public": "right", "tools": "app", "Missing": "app"},
+        )
+
+    @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("package_name", "export", "owner"),
@@ -228,6 +254,25 @@ class TestsFlextInfraRopeRuntimePymodule:
             )
             values.append(output.stdout)
         tm.that(values[1], eq=values[0])
+
+    @staticmethod
+    def test_candidate_reuses_only_identical_source(tmp_path: Path) -> None:
+        """A no-op retains bindings and a rewrite observes an isolated module."""
+        source = "from pathlib import Path\nvalue = Path()\n"
+        path = tmp_path / "provider.py"
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        with (
+            closing(u.Infra.init_rope_project(tmp_path)) as original,
+            closing(u.Infra.snapshot_project(original, {path: source})) as project,
+        ):
+            module = u.Infra.require_source_module(project.get_module("provider"))
+            index = module.get_source_binding_index()
+            with u.Infra.candidate_module(module, source) as unchanged:
+                tm.ok(unchanged.get_source_binding_index() is index)
+            with u.Infra.candidate_module(module, "value = 1\n") as changed:
+                tm.that(changed.get_source_binding_index().import_bindings(), eq={})
+            tm.ok("Path" in index.import_bindings())
+            tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
