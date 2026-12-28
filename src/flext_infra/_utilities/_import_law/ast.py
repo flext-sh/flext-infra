@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import operator
 from collections.abc import Mapping, Sequence
+from functools import lru_cache
 
 from flext_infra import c, p
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawPolicy
@@ -19,6 +20,7 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
     """Parse, scope and edit module sources for import rewrites."""
 
     @staticmethod
+    @lru_cache(maxsize=1)
     def _import_law_iter_imports(
         tree: ast.Module,
     ) -> Sequence[ast.Import | ast.ImportFrom]:
@@ -28,14 +30,12 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
             The resulting ``Sequence[ast.Import | ast.ImportFrom]``.
 
         """
-        return sorted(
-            (
-                node
-                for node in ast.walk(tree)
-                if isinstance(node, c.Infra.AST_IMPORT_TYPES)
-            ),
-            key=operator.attrgetter("lineno"),
+        imports = (
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, c.Infra.AST_IMPORT_TYPES)
         )
+        return tuple(sorted(imports, key=operator.attrgetter("lineno")))
 
     @classmethod
     def _import_law_enclosing_scope(

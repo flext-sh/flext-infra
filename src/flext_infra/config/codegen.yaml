@@ -1829,7 +1829,6 @@ Infra:
         - "**/.eggs/"
       - name: "Skill validation temporary reports"
         patterns:
-        - "baseline.json"
         - "report.json"
         - "fix-report.json"
         - "*.rej"

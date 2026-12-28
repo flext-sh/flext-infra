@@ -75,7 +75,6 @@ class FlextInfraConstantsSharedInfra:
         "tc",
     })
     SKILLS_DIR: ClassVar[Path] = Path(".agents/skills")
-    BASELINE_DEFAULT: ClassVar[str] = ".agents/skills/{skill}/baseline.json"
     PROFILED_COMMAND: ClassVar[Mapping[str, str]] = MappingProxyType({
         "name": "command",
         "value": "flext_infra.cli:FlextInfraCli.infra_main",

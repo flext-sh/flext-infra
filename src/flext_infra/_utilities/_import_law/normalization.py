@@ -30,6 +30,7 @@ from flext_infra._utilities._import_law import (
     FlextInfraUtilitiesImportLawRoutes,
 )
 from flext_infra._utilities._rope import (
+    FlextInfraRopeNativeProject,
     FlextInfraUtilitiesRopeAnalysis,
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeModulePatch,
@@ -187,13 +188,12 @@ class FlextInfraUtilitiesImportLawNormalization(
                 if path in sources or path in initializer_effects
             }
             sources = {path: source_project.source_text(path) for path in owned}
-            selected = tuple(sorted(owned.intersection(files)))
-            resources = cls._import_law_import_resources(
-                source_project, tuple(sorted(owned))
+            paths = tuple(sorted(owned))
+            graph = cls.snapshot_import_graph(
+                source_project,
+                resources=cls._import_law_import_resources(source_project, paths),
             )
-            import_graph, modules = cls.snapshot_import_graph(
-                source_project, resources=resources
-            )
+            import_graph, modules = graph
             member_resolver = (
                 FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver(
                     source_project,
@@ -206,7 +206,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
             runtime_diagnostics: dict[str, t.StrTuple] = {}
             plans = cls._import_law_plan_import_sources(
-                location=(root, selected),
+                location=(root, tuple(sorted(owned.intersection(files)))),
                 sources=sources,
                 snapshot=snapshot,
                 native=(source_project, import_graph, member_resolver),
@@ -214,22 +214,25 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
             if plans.failure:
                 return plans
-            candidate = dict(sources)
-            candidate.update(
-                (
-                    plan.path,
-                    plan.desired_content.decode(c.DEFAULT_ENCODING),
+            # The first graph already includes the proposed initializers.
+            if plans.value:
+                candidate = dict(sources)
+                candidate.update(
+                    (plan.path, plan.desired_content.decode(c.DEFAULT_ENCODING))
+                    for plan in plans.value
+                    if plan.desired_content is not None
                 )
-                for plan in plans.value
-                if plan.desired_content is not None
-            )
-            verified = FlextInfraUtilitiesRopeRuntime.snapshot_project(
-                snapshot.engine, candidate, declared_files=declared_files
-            )
-            stack.callback(verified.close)
-            stack.enter_context(verified.frozen_layout())
+                source_project = FlextInfraUtilitiesRopeRuntime.snapshot_project(
+                    snapshot.engine, candidate, declared_files=declared_files
+                )
+                stack.callback(source_project.close)
+                stack.enter_context(source_project.frozen_layout())
+                graph = cls.snapshot_import_graph(
+                    source_project,
+                    resources=cls._import_law_import_resources(source_project, paths),
+                )
             if message := cls._import_law_cycle_message(
-                root, verified, tuple(sorted(owned)), runtime_diagnostics
+                root, source_project, graph, runtime_diagnostics
             ):
                 return result_type.fail(message)
             return result_type.ok((*initializer_effects.values(), *plans.value))
@@ -239,7 +242,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         cls,
         root: Path,
         project: p.Infra.RopeProject,
-        paths: Sequence[Path],
+        snapshot_graph: tuple[Mapping[str, frozenset[str]], Mapping[Path, str]],
         runtime_diagnostics: Mapping[str, t.StrTuple],
     ) -> str | None:
         """Describe retained cycles using the verified candidate's native graph.
@@ -248,9 +251,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             The cycle diagnostic, or None when the candidate has no cycles.
 
         """
-        graph, modules = cls.snapshot_import_graph(
-            project, resources=cls._import_law_import_resources(project, paths)
-        )
+        graph, modules = snapshot_graph
         cycles = cls.project_import_cycles(graph)
         if not cycles:
             return None
@@ -675,7 +676,9 @@ class FlextInfraUtilitiesImportLawNormalization(
         )
         if candidate.failure:
             return r[tuple[p.Infra.ImportLawPass | None, str]].from_failure(candidate)
-        tree = ast.parse(candidate.value, filename=str(file_path))
+        tree = cls._import_law_pass_module(
+            project, file_path, candidate.value
+        ).get_ast()
         parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
         deferred = cls._import_law_deferred_class_lines(
             tree, parents, module, member_resolver
@@ -715,6 +718,24 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
         )
 
+    @staticmethod
+    def _import_law_pass_module(
+        project: p.Infra.RopeProject, path: Path, source: str
+    ) -> p.Infra.RopeSourceModule:
+        """Reuse the captured module until a rewrite changes its source.
+
+        Returns:
+            The native module for this exact version of the file.
+
+        """
+        resource = FlextInfraUtilitiesRopeRuntime.file_resource_at(project, path)
+        native = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        if source == native.source_code:
+            return native
+        return FlextInfraUtilitiesRopeRuntime.build_string_module(
+            project, source, resource=resource
+        )
+
     @classmethod
     def _import_law_refreshed_tree(
         cls,
@@ -735,7 +756,11 @@ class FlextInfraUtilitiesImportLawNormalization(
             The pass state bound to the refreshed module.
 
         """
-        tree = ast.parse(current, filename=str(state.scope.file_path))
+        tree = cls._import_law_pass_module(
+            cls._import_law_native_project((state.source_project, member_resolver)),
+            state.scope.file_path,
+            current,
+        ).get_ast()
         parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
         deferred = cls._import_law_deferred_class_lines(
             tree, parents, state.scope.module, member_resolver
@@ -1219,6 +1244,11 @@ class FlextInfraUtilitiesImportLawNormalization(
 
         """
         lines = source.splitlines()
+        index = cls._import_law_pass_module(
+            cls._import_law_native_project((rope_project, member_resolver)),
+            state.scope.file_path,
+            source,
+        ).get_source_binding_index()
         builders: tuple[
             Callable[[], p.Result[tuple[tuple[int, int, Sequence[str]], ...]]], ...
         ] = (
@@ -1226,12 +1256,12 @@ class FlextInfraUtilitiesImportLawNormalization(
                 value=tuple(cls._import_law_relative_import_edits(state, lines)),
             ),
             lambda: r[tuple[tuple[int, int, Sequence[str]], ...]].ok(
-                value=tuple(cls._import_law_guard_edits(state.tree, lines)),
+                value=index.import_guard_edits(c.Infra.IMPORT_LAW_GUARD_ERRORS),
             ),
             lambda: r[tuple[tuple[int, int, Sequence[str]], ...]].ok(
                 value=tuple(cls._import_law_root_alias_binding_edits(state, lines)),
             ),
-            lambda: cls._import_law_placement_edits(state, lines).map(tuple),
+            lambda: cls._import_law_placement_edits(state, lines, index).map(tuple),
             lambda: r[tuple[tuple[int, int, Sequence[str]], ...]].ok(
                 value=tuple(
                     cls._import_law_route_edits(
@@ -1280,7 +1310,9 @@ class FlextInfraUtilitiesImportLawNormalization(
 
         """
         try:
-            ast.parse(candidate, filename=str(state.scope.file_path))
+            FlextInfraRopeNativeProject.validate_python_candidate(
+                state.scope.file_path, candidate
+            )
         except SyntaxError as exc:
             line = exc.lineno or 1
             context = candidate.splitlines()[max(0, line - 4) : line + 1]
