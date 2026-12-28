@@ -267,7 +267,17 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                     else source_project.source_text(module)
                 ).startswith(c.Infra.AUTOGEN_MARKER)
                 and cls._imports_only_inline_from(
-                    ast.parse(source, filename=str(module)), subfolder
+                    FlextInfraUtilitiesRopeRuntime.build_string_module(
+                        source_project, source
+                    ).get_ast()
+                    if source_project is None
+                    else FlextInfraUtilitiesRopeCore.resolve_pymodule(
+                        source_project,
+                        FlextInfraUtilitiesRopeRuntime.file_resource_at(
+                            source_project, module
+                        ),
+                    ).get_ast(),
+                    subfolder,
                 )
             )
         )
@@ -718,7 +728,12 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                 # identity tracking is impossible, so resolve the alias
                 # natively at this boundary instead of following further.
                 alias_name, _boundary_declaration = cls._declared_binding(
-                    cls._module_bindings(ast.parse(source)), alias_name
+                    cls._module_bindings(
+                        FlextInfraUtilitiesRopeRuntime.require_parsed_module(
+                            provider
+                        ).get_ast()
+                    ),
+                    alias_name,
                 )
                 return provider.get_attributes().get(alias_name)
             routes = FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(

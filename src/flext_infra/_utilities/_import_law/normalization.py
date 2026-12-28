@@ -30,6 +30,7 @@ from flext_infra._utilities._import_law import (
     FlextInfraUtilitiesImportLawRoutes,
 )
 from flext_infra._utilities._rope import (
+    FlextInfraRopeNativeProject,
     FlextInfraUtilitiesRopeAnalysis,
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeModulePatch,
@@ -675,7 +676,9 @@ class FlextInfraUtilitiesImportLawNormalization(
         )
         if candidate.failure:
             return r[tuple[p.Infra.ImportLawPass | None, str]].from_failure(candidate)
-        tree = ast.parse(candidate.value, filename=str(file_path))
+        tree = cls._import_law_pass_module(
+            project, file_path, candidate.value
+        ).get_ast()
         parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
         deferred = cls._import_law_deferred_class_lines(
             tree, parents, module, member_resolver
@@ -715,6 +718,24 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
         )
 
+    @staticmethod
+    def _import_law_pass_module(
+        project: p.Infra.RopeProject, path: Path, source: str
+    ) -> p.Infra.RopeSourceModule:
+        """Reuse the captured module until a rewrite changes its source.
+
+        Returns:
+            The native module for this exact version of the file.
+
+        """
+        resource = FlextInfraUtilitiesRopeRuntime.file_resource_at(project, path)
+        native = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        if source == native.source_code:
+            return native
+        return FlextInfraUtilitiesRopeRuntime.build_string_module(
+            project, source, resource=resource
+        )
+
     @classmethod
     def _import_law_refreshed_tree(
         cls,
@@ -735,7 +756,11 @@ class FlextInfraUtilitiesImportLawNormalization(
             The pass state bound to the refreshed module.
 
         """
-        tree = ast.parse(current, filename=str(state.scope.file_path))
+        tree = cls._import_law_pass_module(
+            cls._import_law_native_project((state.source_project, member_resolver)),
+            state.scope.file_path,
+            current,
+        ).get_ast()
         parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
         deferred = cls._import_law_deferred_class_lines(
             tree, parents, state.scope.module, member_resolver
@@ -1226,7 +1251,14 @@ class FlextInfraUtilitiesImportLawNormalization(
                 value=tuple(cls._import_law_relative_import_edits(state, lines)),
             ),
             lambda: r[tuple[tuple[int, int, Sequence[str]], ...]].ok(
-                value=tuple(cls._import_law_guard_edits(state.tree, lines)),
+                value=cls
+                ._import_law_pass_module(
+                    cls._import_law_native_project((rope_project, member_resolver)),
+                    state.scope.file_path,
+                    source,
+                )
+                .get_source_binding_index()
+                .import_guard_edits(c.Infra.IMPORT_LAW_GUARD_ERRORS),
             ),
             lambda: r[tuple[tuple[int, int, Sequence[str]], ...]].ok(
                 value=tuple(cls._import_law_root_alias_binding_edits(state, lines)),
@@ -1280,7 +1312,9 @@ class FlextInfraUtilitiesImportLawNormalization(
 
         """
         try:
-            ast.parse(candidate, filename=str(state.scope.file_path))
+            FlextInfraRopeNativeProject.validate_python_candidate(
+                state.scope.file_path, candidate
+            )
         except SyntaxError as exc:
             line = exc.lineno or 1
             context = candidate.splitlines()[max(0, line - 4) : line + 1]

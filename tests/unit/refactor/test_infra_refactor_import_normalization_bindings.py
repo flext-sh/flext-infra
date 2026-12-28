@@ -348,24 +348,35 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_import_guard_becomes_plain_import(cls, tmp_path: Path) -> None:
-        """A ``try/except ImportError`` guard becomes its plain imports."""
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "tail", ["", "finally:\n    completed = True\n", "else:\n    ready = True\n"]
+    )
+    def test_import_guard_becomes_plain_import(cls, tmp_path: Path, tail: str) -> None:
+        """Only a plain import guard can be removed without losing behavior."""
         project, package = cls._project(tmp_path)
-        normalized = cls._normalize(
-            project,
-            package / "services" / "worker.py",
+        source = (
             "from __future__ import annotations\n"
             "\n"
             "try:\n"
             "    import json\n"
             "except ImportError:\n"
             "    json = None\n"
+            f"{tail}"
             "\n"
             "\n"
             "def run() -> str:\n"
-            "    return json.dumps({})\n",
+            "    return json.dumps({})\n"
         )
-
+        normalized = tm.ok(
+            u.Infra.normalize_import_source(
+                project_root=project,
+                file_path=package / "services" / "worker.py",
+                source=source,
+            )
+        )
+        if tail:
+            tm.that(normalized, eq=source)
+            return
         tm.that(normalized, lacks="except ImportError")
         tm.that(normalized, has="\nimport json\n")
 

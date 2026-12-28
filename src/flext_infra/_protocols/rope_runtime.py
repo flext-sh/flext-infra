@@ -567,6 +567,17 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             self, package: str
         ) -> tuple[frozenset[str], frozenset[str]]: ...
 
+        def import_guard_edits(
+            self, exceptions: tuple[type[ImportError], ...]
+        ) -> tuple[tuple[int, int, tuple[str, ...]], ...]: ...
+
+        def import_contexts(
+            self,
+        ) -> tuple[
+            tuple[FlextInfraProtocolsRopeRuntime.RopeSourceImportLayout, bool, bool],
+            ...,
+        ]: ...
+
         def quoted_annotation_references(
             self, name: str
         ) -> tuple[tuple[int, int, int, int, t.JsonValue, str], ...]: ...
