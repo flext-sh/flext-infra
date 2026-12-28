@@ -330,19 +330,11 @@ class FlextInfraConstantsBase(
         RETAIN = "retain"
         SKIP = "skip"
 
-    @unique
-    class OperationMode(StrEnum):
-        """SSOT operation mode values."""
-
-        BASELINE = "baseline"
-        STRICT = "strict"
-
     DEFAULT_UNKNOWN: ClassVar[str] = "unknown"
 
     RK_FILE: ClassVar[str] = "file"
     RK_MESSAGE: ClassVar[str] = "message"
     RK_SUMMARY: ClassVar[str] = c.MetricType.SUMMARY
-    RK_TOTAL: ClassVar[str] = "total"
     RK_RULES: ClassVar[str] = "rules"
     RK_RELEASE: ClassVar[str] = "release"
     RK_SCOPE: ClassVar[str] = "scope"
