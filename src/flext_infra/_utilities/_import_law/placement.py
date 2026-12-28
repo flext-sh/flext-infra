@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import ast
 import sys
-import textwrap
 from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 from typing import ClassVar
@@ -72,63 +71,6 @@ class FlextInfraUtilitiesImportLawPlacement(
             p.Infra.RopeProject, tuple[int, MutableMapping[Path, frozenset[str]]]
         ]
     ] = WeakKeyDictionary()
-
-    # -- import guards ---------------------------------------------------------------
-
-    @classmethod
-    def _import_law_guard_edits(
-        cls,
-        tree: ast.Module,
-        lines: Sequence[str],
-    ) -> Sequence[tuple[int, int, Sequence[str]]]:
-        """Replace every module-level import guard with its plain imports.
-
-        Returns:
-            The resulting ``Sequence[tuple[int, int, Sequence[str]]]``.
-
-        """
-        return tuple(
-            (
-                node.lineno,
-                cls._import_law_end_line(node),
-                tuple(
-                    textwrap.dedent(
-                        "\n".join(
-                            lines[
-                                statement.lineno - 1 : cls._import_law_end_line(
-                                    statement
-                                )
-                            ],
-                        ),
-                    )
-                    for statement in node.body
-                ),
-            )
-            for node in tree.body
-            if isinstance(node, ast.Try) and cls._import_law_is_import_guard(node)
-        )
-
-    @staticmethod
-    def _import_law_is_import_guard(node: ast.Try) -> bool:
-        """Return whether one ``try`` only imports and only catches import errors.
-
-        Returns:
-            Whether the statement is an import guard.
-
-        """
-        return (
-            bool(node.handlers)
-            and all(
-                isinstance(handler.type, ast.Name)
-                and handler.type.id in c.Infra.IMPORT_LAW_GUARD_ERRORS
-                for handler in node.handlers
-            )
-            and bool(node.body)
-            and all(
-                isinstance(statement, c.Infra.AST_IMPORT_TYPES)
-                for statement in node.body
-            )
-        )
 
     # -- layer ordering ---------------------------------------------------------------
 
@@ -870,7 +812,15 @@ class FlextInfraUtilitiesImportLawPlacement(
             package = (
                 module if path.name == c.Infra.INIT_PY else module.rpartition(".")[0]
             )
-            for owner, name in cls._import_law_source_reads(text, package, routes):
+            native = (
+                FlextInfraUtilitiesRopeRuntime.build_string_module(None, text)
+                if project is None
+                else FlextInfraUtilitiesRopeCore.resolve_pymodule(
+                    project,
+                    FlextInfraUtilitiesRopeRuntime.file_resource_at(project, path),
+                )
+            )
+            for owner, name in cls._import_law_source_reads(native, package, routes):
                 index.setdefault(owner, set()).add(name)
         frozen = {module: frozenset(names) for module, names in index.items()}
         cls._read_through_index = {view: frozen}
@@ -879,7 +829,7 @@ class FlextInfraUtilitiesImportLawPlacement(
     @classmethod
     def _import_law_source_reads(
         cls,
-        text: str,
+        module: p.Infra.RopeSourceModule,
         package: str,
         routes: Mapping[str, Mapping[str, str]],
     ) -> Iterator[tuple[str, str]]:
@@ -889,28 +839,28 @@ class FlextInfraUtilitiesImportLawPlacement(
             The module read and the name read from it, or ``*`` for all of it.
 
         """
-        tree = ast.parse(text)
-        reads = cls._import_law_marked_reads(tree)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                yield from ((alias.name, "*") for alias in node.names)
-            elif isinstance(node, ast.ImportFrom):
-                base = FlextInfraUtilitiesRopeAnalysisImportState.resolve_import_module(
-                    current_package=package,
-                    module_name=node.module or "",
-                    level=node.level,
+        layouts = module.get_source_binding_index().import_layouts()
+        if not layouts:
+            return
+        reads = cls._import_law_marked_reads(module.get_ast())
+        for entry in layouts:
+            if entry.module_name is None and not entry.level:
+                yield from ((name, "*") for name, _, _ in entry.aliases)
+                continue
+            base = FlextInfraUtilitiesRopeAnalysisImportState.resolve_import_module(
+                current_package=package,
+                module_name=entry.module_name or "",
+                level=entry.level,
+            )
+            for name, alias, _ in entry.aliases:
+                owner = routes.get(base, {}).get(name, base)
+                yield owner, name
+                yield from (
+                    (owner, f"{mark}{name}")
+                    for mark in (cls._READ_AS_VALUE, cls._READ_AS_BASE)
+                    if f"{mark}{alias or name}" in reads
                 )
-                for alias in node.names:
-                    # A package publishing the name lazily reads it from the
-                    # module that defines it.
-                    owner = routes.get(base, {}).get(alias.name, base)
-                    yield owner, alias.name
-                    yield from (
-                        (owner, f"{mark}{alias.name}")
-                        for mark in (cls._READ_AS_VALUE, cls._READ_AS_BASE)
-                        if f"{mark}{alias.asname or alias.name}" in reads
-                    )
-                    yield f"{base}.{alias.name}", "*"
+                yield f"{base}.{name}", "*"
 
     @staticmethod
     def _import_law_surface_forbidden(scope: p.Infra.ImportLawScope) -> frozenset[str]:
