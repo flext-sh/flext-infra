@@ -117,6 +117,8 @@ class FlextInfraGatesDeps(FlextInfraGates):
     def _aligned_references(
         project_dir: Path,
         document: t.Cli.TomlDocument,
+        *,
+        candidates: Sequence[p.Infra.DependencyCommitSourceSpec] = (),
     ) -> Sequence[str]:
         """Move internal requirement references onto the FLEXT line.
 
@@ -149,11 +151,46 @@ class FlextInfraGatesDeps(FlextInfraGates):
             change
             for migration in migrations
             for change in u.Infra.rewrite_git_source_references(
-                payload, migration
+                payload, migration, candidates=candidates
             ).unwrap()
         )
         u.Cli.toml_sync_document_values(document, payload)
         return changes
+
+    @staticmethod
+    def _local_candidates(
+        project_dir: Path,
+    ) -> tuple[p.Infra.DependencyCommitSourceSpec, ...]:
+        """Elect effective candidates declared by this checkout's local overlay.
+
+        Returns:
+            The exact declarations shared by the local and effective policies.
+
+        """
+        local = config.config_layer_paths_for_repository(
+            project_dir.resolve(), filename=c.Infra.CODEGEN_CONFIG_FILENAME
+        )[-1]
+        if not local.is_file():
+            return ()
+        inputs = u.Infra.load_codegen_inputs(project_dir).unwrap()
+        snapshot = next(item for item in inputs.sources if item.path == local)
+        declaration = u.Infra.read_codegen_config_document(
+            snapshot.content or b""
+        ).unwrap()
+        repository = u.Cli.toml_mapping_path(
+            declaration, ("Infra", "codegen", "repository")
+        )
+        declared = (repository or {}).get("candidate_dependencies", ())
+        local_candidates = m.Infra.CandidateDependenciesSpec.model_validate({
+            "candidate_dependencies": tuple(declared)
+            if isinstance(declared, list)
+            else declared,
+        }).candidate_dependencies
+        return tuple(
+            item
+            for item in inputs.spec.repository.candidate_dependencies
+            if item in local_candidates
+        )
 
     @override
     def fix(
@@ -192,7 +229,9 @@ class FlextInfraGatesDeps(FlextInfraGates):
         if document is None:
             msg = f"invalid dependency declaration: {declaration.path}"
             raise ValueError(msg)
-        if self._aligned_references(project_dir, document):
+        if self._aligned_references(
+            project_dir, document, candidates=self._local_candidates(project_dir)
+        ):
             u.Cli.publish_file_changes(
                 (
                     m.Cli.FileChange(
