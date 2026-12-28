@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, overload
 
 if TYPE_CHECKING:
     import ast
@@ -84,10 +84,18 @@ class _FlextInfraUtilitiesImportLawGraph:
         return part.project_import_cycles(graph)
 
     @staticmethod
+    @overload
     def requested_import_graph(
         project: p.Infra.RopeProject,
         *,
         resources: Sequence[p.Infra.RopeFile] | None = None,
+    ) -> tuple[Mapping[str, frozenset[str]], Mapping[Path, str]]: ...
+
+    @staticmethod
+    def requested_import_graph(
+        project: p.Infra.RopeProject,
+        *,
+        resources: Sequence[t.Infra.RopeFile] | None = None,
     ) -> tuple[Mapping[str, frozenset[str]], Mapping[Path, str]]:
         """Name every module and read the imports of the requested ones only.
 
