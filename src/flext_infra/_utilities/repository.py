@@ -72,6 +72,8 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
         cls,
         requirement: str,
         migration: p.Infra.GitSourceReferenceMigration,
+        *,
+        candidates: Sequence[p.Infra.DependencyCommitSourceSpec] = (),
     ) -> p.Result[str]:
         """Replace a selected explicit Git ref without changing requirement semantics.
 
@@ -91,12 +93,33 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
         declared = cls.declared_git_source(requirement)
         if declared.failure:
             return r[str].from_failure(declared)
-        if not declared.value[0].startswith(migration.url_prefix):
+        if not declared.value[0].startswith(
+            migration.url_prefix
+        ) or cls._is_candidate_reference(parsed.name, declared.value, candidates):
             return r[str].ok(requirement)
         replacement = f"{remote}@{migration.target_ref}"
         if fragment_separator:
             replacement = f"{replacement}#{fragment}"
         return r[str].ok(requirement.replace(parsed.url, replacement, 1))
+
+    @staticmethod
+    def _is_candidate_reference(
+        distribution: str,
+        source: tuple[str, str],
+        candidates: Sequence[p.Infra.DependencyCommitSourceSpec],
+    ) -> bool:
+        """Match only the declared candidate's distribution, URL and commit.
+
+        Returns:
+            Whether the exact source is reserved for the local candidate.
+
+        """
+        name = canonicalize_name(distribution)
+        return any(
+            canonicalize_name(item.distribution) == name
+            and source == (item.url, item.commit)
+            for item in candidates
+        )
 
     @staticmethod
     def _dependency_requirement_arrays(
@@ -137,12 +160,14 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
         cls,
         requirements: Sequence[t.JsonValue],
         migration: p.Infra.GitSourceReferenceMigration,
+        candidates: Sequence[p.Infra.DependencyCommitSourceSpec],
     ) -> p.Result[Sequence[str]]:
         """Rewrite every selected Git reference inside the dependency arrays.
 
         Args:
             requirements: Raw dependency arrays collected from the payload.
             migration: Source-reference migration to apply.
+            candidates: Exact local candidate sources to preserve.
 
         Returns:
             The change notes of every rewritten requirement, or the first
@@ -156,7 +181,9 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
             for index, original in enumerate(entries):
                 if not isinstance(original, str):
                     continue
-                rewritten = cls.rewrite_git_requirement_reference(original, migration)
+                rewritten = cls.rewrite_git_requirement_reference(
+                    original, migration, candidates=candidates
+                )
                 if rewritten.failure:
                     return r[Sequence[str]].from_failure(rewritten)
                 if rewritten.value != original:
@@ -205,12 +232,14 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
         cls,
         tables: Sequence[t.MutableJsonMapping],
         migration: p.Infra.GitSourceReferenceMigration,
+        candidates: Sequence[p.Infra.DependencyCommitSourceSpec],
     ) -> p.Result[Sequence[str]]:
         """Rewrite every selected Git reference inside the native source tables.
 
         Args:
             tables: Mutable source tables collected from the payload.
             migration: Source-reference migration to apply.
+            candidates: Exact local candidate sources to preserve.
 
         Returns:
             The change notes of every rewritten table entry, or the first
@@ -223,7 +252,9 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
                 for entry in value if isinstance(value, list) else (value,):
                     if not isinstance(entry, MutableMapping):
                         continue
-                    rewritten = cls._rewrite_git_source_table(name, entry, migration)
+                    rewritten = cls._rewrite_git_source_table(
+                        name, entry, migration, candidates
+                    )
                     if rewritten.failure:
                         return r[Sequence[str]].from_failure(rewritten)
                     changes.extend(rewritten.value)
@@ -234,6 +265,8 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
         cls,
         payload: t.MutableJsonMapping,
         migration: p.Infra.GitSourceReferenceMigration,
+        *,
+        candidates: Sequence[p.Infra.DependencyCommitSourceSpec] = (),
     ) -> p.Result[Sequence[str]]:
         """Migrate only dependency arrays and native UV/Poetry Git source tables.
 
@@ -244,12 +277,14 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
         rewritten_requirements = cls._rewritten_requirement_arrays(
             cls._dependency_requirement_arrays(payload),
             migration,
+            candidates,
         )
         if rewritten_requirements.failure:
             return r[Sequence[str]].from_failure(rewritten_requirements)
         rewritten_tables = cls._rewritten_git_source_tables(
             cls._git_source_tables(payload),
             migration,
+            candidates,
         )
         if rewritten_tables.failure:
             return r[Sequence[str]].from_failure(rewritten_tables)
@@ -263,6 +298,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
         name: str,
         source: t.MutableJsonMapping,
         migration: p.Infra.GitSourceReferenceMigration,
+        candidates: Sequence[p.Infra.DependencyCommitSourceSpec],
     ) -> p.Result[Sequence[str]]:
         """Retain a native source table's selector type and all other fields.
 
@@ -284,7 +320,9 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
         )
         if declared.failure:
             return r[Sequence[str]].from_failure(declared)
-        if not declared.value[0].startswith(migration.url_prefix):
+        if not declared.value[0].startswith(
+            migration.url_prefix
+        ) or cls._is_candidate_reference(name, declared.value, candidates):
             return r[Sequence[str]].ok(())
         source[reference_key] = migration.target_ref
         return r[Sequence[str]].ok((

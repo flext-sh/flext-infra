@@ -566,26 +566,37 @@ class TestsFlextInfraDepsGate:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "candidate", [False, True], ids=["global", "candidate"]
+    )
     def test_internal_reference_off_the_line_is_flagged_and_fixed(
-        tmp_path: Path,
+        tmp_path: Path, *, candidate: bool
     ) -> None:
-        """Check flags an internal ref off the FLEXT line; fix moves it.
-
-        The manifest keeps the Git URL and moves only its reference onto the
-        FLEXT line the checkout consumes; the lock alone pins exact commits.
-        A native UV Git source shadows its requirement's URL, so a source on
-        another branch follows the line as well.
-        """
+        """Align ordinary sources without rewriting an exact local candidate."""
         source = "https://github.com/fixture-org/flext-fixture.git"
-        pinned = f"flext-fixture @ git+{source}@{'a' * 40}"
+        sibling = "https://github.com/fixture-org/flext-sibling.git"
+        commit = "a" * 40
+        pinned = f"flext-fixture @ git+{source}@{commit}"
         root, integration = TestsFlextInfraDepsGate._flext_line_project(
             tmp_path, pinned
         )
+        if candidate:
+            (root / "config" / "codegen.local.yaml").write_text(
+                "Infra:\n  codegen:\n    repository:\n      candidate_dependencies:\n"
+                f"      - distribution: flext-fixture\n        url: {source}\n"
+                f"        commit: {commit}\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
         pyproject = root / c.PYPROJECT_FILENAME
+        selector = (
+            f'rev = "{commit}"' if candidate else f'branch = "{integration}-retired"'
+        )
+        overrides = dumps([pinned, f"flext-sibling @ git+{sibling}@{commit}"])
         pyproject.write_text(
             pyproject.read_text(encoding="utf-8")
-            + f'\n[tool.uv.sources.flext-fixture]\ngit = "{source}"\n'
-            f'branch = "{integration}-retired"\n',
+            + f"\n[tool.uv]\noverride-dependencies = {overrides}\n"
+            f'\n[tool.uv.sources.flext-fixture]\ngit = "{source}"\n'
+            f"{selector}\n",
             encoding="utf-8",
         )
         infra_source = TestsFlextInfraDepsGate._INFRA_SOURCE
@@ -595,6 +606,9 @@ class TestsFlextInfraDepsGate:
             m.Infra.GateContext(repository_root=root, reports_dir=tmp_path / "check"),
         )
         tm.fail(checked.result.passed)
+        expected = (
+            pinned if candidate else f"flext-fixture @ git+{source}@{integration}"
+        )
         tm.that(
             any(
                 issue.code == f"{c.Infra.DEPS}-internal-ref" for issue in checked.issues
@@ -616,7 +630,7 @@ class TestsFlextInfraDepsGate:
                 "dependencies",
             ),
             eq=(
-                f"flext-fixture @ git+{source}@{integration}",
+                expected,
                 f"flext-infra @ git+{infra_source}@{integration}",
             ),
         )
@@ -624,7 +638,23 @@ class TestsFlextInfraDepsGate:
             u.Cli.toml_read_json(pyproject).unwrap(),
             ("tool", "uv", "sources", "flext-fixture"),
         )
-        tm.that(dict(tm.not_none(native)), eq={"git": source, "branch": integration})
+        tm.that(
+            dict(tm.not_none(native)),
+            eq=(
+                {"git": source, "rev": commit}
+                if candidate
+                else {"git": source, "branch": integration}
+            ),
+        )
+        tm.that(
+            u.Tests.toml_strings_at(
+                pyproject.read_text(encoding="utf-8"),
+                "tool",
+                "uv",
+                "override-dependencies",
+            ),
+            eq=(expected, f"flext-sibling @ git+{sibling}@{integration}"),
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
