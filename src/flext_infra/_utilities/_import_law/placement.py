@@ -593,13 +593,18 @@ class FlextInfraUtilitiesImportLawPlacement(
         )
         if bound in reads or "*" in reads:
             return True
-        return cls._import_law_annotations_evaluated(
-            index, bound, reads | cls._import_law_marked_reads(tree)
+        triggers = reads | cls._import_law_marked_reads(tree)
+        return any(
+            cls._import_law_annotation_evaluated(index, ref.context, triggers)
+            for ref in index.name_references(bound)
         )
 
     @classmethod
-    def _import_law_annotations_evaluated(
-        cls, index: p.Infra.RopeSourceBindingIndex, bound: str, reads: frozenset[str]
+    def _import_law_annotation_evaluated(
+        cls,
+        index: p.Infra.RopeSourceBindingIndex,
+        context: p.Infra.RopeSourceBindingContext,
+        reads: frozenset[str],
     ) -> bool:
         """Resolve annotation readers through the binding's own lexical scope.
 
@@ -607,29 +612,25 @@ class FlextInfraUtilitiesImportLawPlacement(
             Whether runtime evaluation needs this particular imported name.
 
         """
-        for ref in index.name_references(bound):
-            context = ref.context
-            if context.role == c.Infra.ROPE_ALIAS_VALUE:
+        if context.role == c.Infra.ROPE_ALIAS_VALUE:
+            return True
+        if context.role not in c.Infra.ROPE_ANNOTATION_ROLES:
+            return False
+        scope = context.structural_scope
+        if context.role == c.Infra.ROPE_TYPE_PARAMETER:
+            return scope.get_kind() == c.Infra.RopeScopeKind.CLASS
+        field = context.role == c.Infra.ROPE_FIELD_ANNOTATION
+        if not field and cls._import_law_owner_evaluated(scope, index, reads):
+            return True
+        owner = scope if field else scope.parent
+        while owner is not None and owner.get_kind() == c.Infra.RopeScopeKind.CLASS:
+            if cls._import_law_owner_evaluated(owner, index, reads) or (
+                field and f"{cls._READ_AS_BASE}{owner.pyobject.get_name()}" in reads
+            ):
                 return True
-            if context.role not in c.Infra.ROPE_ANNOTATION_ROLES:
-                continue
-            scope = context.structural_scope
-            field = context.role == c.Infra.ROPE_FIELD_ANNOTATION
-            if context.role == c.Infra.ROPE_TYPE_PARAMETER:
-                if scope.get_kind() == c.Infra.RopeScopeKind.CLASS:
-                    return True
-                continue
-            if not field and cls._import_law_owner_evaluated(scope, index, reads):
-                return True
-            owner = scope if field else scope.parent
-            while owner is not None and owner.get_kind() == c.Infra.RopeScopeKind.CLASS:
-                if cls._import_law_owner_evaluated(owner, index, reads) or (
-                    field and f"{cls._READ_AS_BASE}{owner.pyobject.get_name()}" in reads
-                ):
-                    return True
-                if not field:
-                    break
-                owner = owner.parent
+            if not field:
+                break
+            owner = owner.parent
         return False
 
     @classmethod
