@@ -630,6 +630,26 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
+        def imports(self) -> tuple[ast.Import | ast.ImportFrom, ...]:
+            """Import statements in source order."""
+            ...
+
+        @property
+        def first_party(self) -> frozenset[str]:
+            """Project and module root packages."""
+            ...
+
+        @property
+        def external_reads(self) -> frozenset[str]:
+            """Names read through this module."""
+            ...
+
+        @property
+        def annotation_triggers(self) -> frozenset[str]:
+            """Local and external evaluation marks."""
+            ...
+
+        @property
         def runtime_reads(self) -> Mapping[str, tuple[ast.Name, ...]]:
             """Runtime loads by binding in AST walk order."""
             ...

@@ -9,7 +9,6 @@ from __future__ import annotations
 import ast
 import operator
 from collections.abc import Mapping, Sequence
-from functools import lru_cache
 
 from flext_infra import c, p
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawPolicy
@@ -20,14 +19,13 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
     """Parse, scope and edit module sources for import rewrites."""
 
     @staticmethod
-    @lru_cache(maxsize=1)
     def _import_law_iter_imports(
         tree: ast.Module,
-    ) -> Sequence[ast.Import | ast.ImportFrom]:
+    ) -> tuple[ast.Import | ast.ImportFrom, ...]:
         """Return every import statement anywhere in the module, in order.
 
         Returns:
-            The resulting ``Sequence[ast.Import | ast.ImportFrom]``.
+            The ordered imports of the current tree.
 
         """
         imports = (

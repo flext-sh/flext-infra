@@ -714,6 +714,19 @@ class FlextInfraModelsRefactor(
             m.Field(description="Module facts of the pass"),
         ]
         tree: Annotated[t.Port[ast.Module], m.Field(description="Parsed module")]
+        imports: Annotated[
+            tuple[t.Port[ast.Import | ast.ImportFrom], ...],
+            m.Field(description="Import statements in source order"),
+        ]
+        first_party: Annotated[
+            frozenset[str], m.Field(description="Project and module root packages")
+        ]
+        external_reads: Annotated[
+            frozenset[str], m.Field(description="Names read through this module")
+        ]
+        annotation_triggers: Annotated[
+            frozenset[str], m.Field(description="Local and external evaluation marks")
+        ]
         runtime_reads: Annotated[
             Mapping[str, tuple[t.Port[ast.Name], ...]],
             m.Field(description="Runtime loads by binding in AST walk order"),
