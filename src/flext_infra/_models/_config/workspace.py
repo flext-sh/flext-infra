@@ -226,6 +226,10 @@ class FlextInfraModelsConfigWorkspace:
             bool,
             m.Field(description="Repository rejects generated mutations"),
         ] = False
+        publish_on_tag_push: Annotated[
+            bool,
+            m.Field(description="Publish a qualified release on tag push"),
+        ] = True
         publishes_release: Annotated[
             bool,
             m.Field(description="Repository declares the generated release protocol"),
