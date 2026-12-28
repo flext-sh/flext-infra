@@ -28,6 +28,8 @@ from flext_infra._utilities import (
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitAttestationEvidence,
     FlextInfraUtilitiesGitSemanticIdentity,
+    FlextInfraUtilitiesGitSemanticPublish,
+    FlextInfraUtilitiesGitSemanticRefs,
     FlextInfraUtilitiesGitWorktreeDiscovery,
 )
 
@@ -839,10 +841,10 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
     def gate_receipts_verify(
         cls,
         documents: Sequence[p.Infra.GateReceiptDocument],
-        tree: str,
+        tree: str | None,
         *,
         allowed_signers: Path,
-        target: tuple[str, str],
+        target: p.Infra.GitCommitishRequest,
         gates: tuple[str, ...] = c.Infra.GATE_ATTESTATION_REQUIRED_GATES,
     ) -> p.Result[tuple[p.Infra.GateReceiptDocument, ...]]:
         """Prove every gate of one tree, repository and commit from signed receipts.
@@ -850,8 +852,8 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         Each document must carry a receipt whose bytes match its digest, whose
         ``ssh-keygen -Y verify`` signature in the gate-receipt namespace comes
         from a principal of ``allowed_signers``, and which is a clean receipt of
-        ``tree`` naming ``target``'s repository and commit before and after the
-        run.
+        the target tree naming its repository and one stable commit. Git
+        proves the tree and ancestry. A caller-supplied tree must match it.
 
         Returns:
             One proving document per gate in ``gates`` order, or a failure
@@ -859,17 +861,36 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             document.
 
         """
+        result = r[tuple[p.Infra.GateReceiptDocument, ...]]
         if not allowed_signers.is_file():
-            return r[tuple[p.Infra.GateReceiptDocument, ...]].fail(
+            return result.fail(
                 f"gate receipt verification requires an allowed signers file: "
                 f"{allowed_signers}",
             )
+        target_tree = cls.git_revision_tree(target.repo_root, target.commitish)
+        if target_tree.failure:
+            return result.from_failure(target_tree).map_error(
+                lambda error: f"different repository or commit: {error}"
+            )
+        if tree is not None and target_tree.value != tree:
+            return result.fail(f"target commit does not name tree {tree}")
+        tree = target_tree.value
+        origin = FlextInfraUtilitiesGitSemanticPublish.git_remote_url(
+            m.Infra.GitRemoteUrlRequest(repo_root=target.repo_root),
+        )
+        if origin.failure:
+            return result.from_failure(origin)
+        repository = FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity(
+            origin.value.text,
+        )
         proven: dict[str, p.Infra.GateReceiptDocument] = {}
         rejected: list[str] = []
         for document in documents:
             if document.gate not in gates or document.gate in proven:
                 continue
-            checked = cls._verified_receipt(document, tree, allowed_signers, target)
+            checked = cls._verified_receipt(
+                document, tree, allowed_signers, target, repository=repository
+            )
             if checked.failure:
                 rejected.append(f"{document.gate}: {checked.error}")
                 continue
@@ -877,13 +898,11 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         missing = [gate for gate in gates if gate not in proven]
         if missing:
             detail = f"; rejected {'; '.join(rejected)}" if rejected else ""
-            return r[tuple[p.Infra.GateReceiptDocument, ...]].fail(
+            return result.fail(
                 f"tree {tree} has no signed receipt proving gates "
                 f"{', '.join(missing)}{detail}",
             )
-        return r[tuple[p.Infra.GateReceiptDocument, ...]].ok(
-            tuple(proven[gate] for gate in gates)
-        )
+        return result.ok(tuple(proven[gate] for gate in gates))
 
     @classmethod
     def _verified_receipt(
@@ -891,7 +910,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         document: p.Infra.GateReceiptDocument,
         tree: str,
         allowed_signers: Path,
-        target: tuple[str, str],
+        target: p.Infra.GitCommitishRequest,
+        *,
+        repository: str,
     ) -> p.Result[p.Infra.GateCommandEvidence]:
         """Verify one document's digest, signature, tree and target binding.
 
@@ -913,9 +934,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             return r[p.Infra.GateCommandEvidence].fail(
                 f"receipt names gate {accepted.value.gate}, document {document.gate}"
             )
-        if not cls._matches_target(accepted.value, target):
-            return r[p.Infra.GateCommandEvidence].fail("different repository or commit")
-        return accepted
+        return cls._verify_target(accepted.value, target, repository).map(
+            lambda _: accepted.value
+        )
 
     @staticmethod
     def _digested_receipt(document: p.Infra.GateReceiptDocument) -> p.Result[bytes]:
@@ -985,17 +1006,34 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         return r[str].ok(principal)
 
     @staticmethod
-    def _matches_target(
-        proof: p.Infra.GateCommandEvidence, target: tuple[str, str]
-    ) -> bool:
-        repository, head = target
-        if not repository or not head or proof.commit_sha != head:
-            return False
+    def _verify_target(
+        proof: p.Infra.GateCommandEvidence,
+        target: p.Infra.GitCommitishRequest,
+        repository: str,
+    ) -> p.Result[bool]:
+        commit = proof.commit_sha
+        result = r[bool]
         normalize = FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity
-        return proof.after_commit_sha == head and all(
-            remote is not None and normalize(remote).casefold() == repository.casefold()
-            for remote in (proof.repository, proof.after_repository)
+        if (
+            not repository
+            or not commit
+            or proof.after_commit_sha != commit
+            or any(
+                remote is None or normalize(remote).casefold() != repository.casefold()
+                for remote in (proof.repository, proof.after_repository)
+            )
+        ):
+            return result.fail("different repository or commit")
+        ancestry = FlextInfraUtilitiesGitSemanticRefs.git_is_ancestor(
+            m.Infra.GitAncestryRequest(
+                repo_root=target.repo_root, ancestor=commit, descendant=target.commitish
+            ),
         )
+        if ancestry.failure:
+            return result.from_failure(ancestry)
+        if not ancestry.value.value:
+            return result.fail("different repository or commit")
+        return result.ok(value=True)
 
     @staticmethod
     def _tree_receipt(

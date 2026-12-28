@@ -5860,7 +5860,7 @@ The CLI emits the typed report as JSON, excluding native values. Neither this
 observation nor original check/test capture selects signing: capture binds the
 typed target policy and producer evidence. Direct
 `u.Infra.gate_receipt_sign(lane, receipt, tree)` and
-`u.Infra.gate_receipts_verify(documents, tree, ...)` select signing or
+`u.Infra.gate_receipts_verify(documents, tree, target=..., ...)` select signing or
 signature verification; their native key/signature failures remain fail-loud. A valid
 observation is never signed proof, and absent signing material does not gate unrelated
 offline producers.
@@ -5872,9 +5872,12 @@ over those bytes in the `flext-gate-receipt` namespace, made with the key that t
 native `gpg.format=ssh` and `user.signingkey` declare. Signing refuses any receipt that
 is not CLEAN, started or ended dirty, or whose tree is not `T`. Verification requires
 the bytes to match the digest, `ssh-keygen -Y verify` to accept the signature for a
-principal of the given allowed signers file in that namespace, and each receipt to be a
-clean receipt of `T` naming the expected repository and commit before and after the
-run; the default gate set is `(c.Infra.VERB_CHECK,)`. flext-infra neither stores nor
+principal of the given allowed signers file in that namespace, and each receipt to be
+clean on `T` and name the expected repository and one stable commit before and after
+the run. The `GitCommitishRequest` binds the expected repository to its native
+origin. Git must prove the receipt commit is the target or its ancestor and the
+target names `T`. A caller that supplies no tree uses the target's native tree.
+The default gate set is `(c.Infra.VERB_CHECK,)`. flext-infra neither stores nor
 transports documents: the consumer that owns the forge publishes and reads them.
 
 `smells` belongs to the registered push-stage gates. The local complete check

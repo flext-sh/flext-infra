@@ -831,7 +831,6 @@ class FlextInfraGitAttestationLane(FlextInfraGitAttestationFixtures):
     """Shared helpers signing and verifying gate receipts on a fixture lane."""
 
     _SIGNER: ClassVar[str] = "attester@example.test"
-    _REPOSITORY: ClassVar[str] = "flext/fixture"
 
     def _capture_evidence(
         self,
@@ -878,10 +877,6 @@ class FlextInfraGitAttestationLane(FlextInfraGitAttestationFixtures):
         return tm.ok(u.Infra.git_revision_tree(root, "HEAD"))
 
     @classmethod
-    def _target(cls, root: Path) -> tuple[str, str]:
-        return (cls._REPOSITORY, cls._head(root))
-
-    @classmethod
     def _verify(
         cls,
         root: Path,
@@ -889,13 +884,15 @@ class FlextInfraGitAttestationLane(FlextInfraGitAttestationFixtures):
         allowed: Path,
         *,
         tree: str | None = None,
-        target: tuple[str, str] | None = None,
+        commit: str | None = None,
     ) -> p.Result[tuple[p.Infra.GateReceiptDocument, ...]]:
         return u.Infra.gate_receipts_verify(
             documents,
-            tree or cls._tree(root),
+            tree,
             allowed_signers=allowed,
-            target=target or cls._target(root),
+            target=m.Infra.GitCommitishRequest(
+                repo_root=root, commitish=commit or cls._head(root)
+            ),
         )
 
     @staticmethod
@@ -967,7 +964,7 @@ class TestsFlextInfraGithubReceiptAttestation(FlextInfraGitAttestationLane):
         tmp_path: Path,
         signed_repository_factory: Callable[[Path], Path],
     ) -> None:
-        """The public CLI route proves the tree and refuses a tampered document."""
+        """The CLI proves a committed tree with a receipt from its parent."""
         allowed = signed_repository_factory(tmp_path)
         receipt = self._attestable_lane(tmp_path, allowed)
         tree = self._tree(tmp_path)
@@ -976,6 +973,10 @@ class TestsFlextInfraGithubReceiptAttestation(FlextInfraGitAttestationLane):
         document_path.write_text(
             document.model_dump_json(), encoding=c.DEFAULT_ENCODING
         )
+        u.Tests.git_bootstrap(
+            tmp_path, ("commit", "--allow-empty", "-m", "test: publish proven tree")
+        )
+        tm.that(self._tree(tmp_path), eq=tree)
         argv = [
             c.Infra.CLI_GROUP_WORKSPACE,
             c.Infra.VERB_VERIFY_ATTESTATION,
@@ -1004,21 +1005,36 @@ class TestsFlextInfraGithubReceiptAttestation(FlextInfraGitAttestationLane):
         tmp_path: Path,
         signed_repository_factory: Callable[[Path], Path],
     ) -> None:
-        """A receipt proves only the repository and commit it ran on."""
+        """An identical tree on an unrelated commit cannot reuse a receipt."""
         allowed = signed_repository_factory(tmp_path)
         receipt = self._attestable_lane(tmp_path, allowed)
-        document = tm.ok(
-            u.Infra.gate_receipt_sign(tmp_path, receipt, self._tree(tmp_path))
-        )
+        tree = self._tree(tmp_path)
+        document = tm.ok(u.Infra.gate_receipt_sign(tmp_path, receipt, tree))
+        unrelated = tm.ok(
+            u.Cli.run(
+                ["git", "commit-tree", tree, "-m", "test: unrelated history"],
+                m.Cli.RunRequest(cwd=tmp_path),
+            )
+        ).stdout.strip()
 
-        for target in (
-            ("other/repository", self._head(tmp_path)),
-            (self._REPOSITORY, "0" * 40),
-        ):
+        for commit in ("0" * 40, unrelated):
             tm.fail(
-                self._verify(tmp_path, (document,), allowed, target=target),
+                self._verify(tmp_path, (document,), allowed, commit=commit),
                 has="different repository or commit",
             )
+        u.Tests.git_bootstrap(
+            tmp_path,
+            (
+                "remote",
+                "set-url",
+                c.Infra.GIT_ORIGIN,
+                "https://github.example/other/repository.git",
+            ),
+        )
+        tm.fail(
+            self._verify(tmp_path, (document,), allowed),
+            has="different repository or commit",
+        )
 
     def test_a_different_tree_has_no_proof(
         self,
