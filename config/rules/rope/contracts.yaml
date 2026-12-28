@@ -1,5 +1,6 @@
 rules:
   - id: infra-tests-retire-declared-governance-call
+    enforce: [ENFORCE-010]
     phase: contract-normalization
     scope:
       targets:
@@ -10,6 +11,7 @@ rules:
     arguments:
       helpers: name=tests.utilities.TestsFlextInfraUtilities.Tests
   - id: infra-hoist-optional-out-of-port
+    enforce: [ENFORCE-016]
     phase: contract-normalization
     scope:
       targets:
@@ -19,6 +21,7 @@ rules:
     goal: '${port}[${member}] | None'
     arguments: {}
   - id: infra-cli-repository-root-option
+    enforce: [ENFORCE-010]
     phase: contract-normalization
     scope:
       targets:
@@ -30,6 +33,7 @@ rules:
     goal: '"--repository-root"'
     arguments: {}
   - id: infra-cli-runtime-migration-capture
+    enforce: [ENFORCE-010]
     phase: contract-normalization
     scope:
       targets:
