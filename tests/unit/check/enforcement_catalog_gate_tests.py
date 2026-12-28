@@ -150,7 +150,6 @@ class TestsFlextInfraEnforcementCatalogGate:
     def test_project_overlay_rules_all_claim_a_law() -> None:
         """This repository's own overlay leaves no rewriting rule without a law."""
         overlay = (
-            Path(__file__).resolve().parents[3]
-            / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
+            Path(__file__).resolve().parents[3] / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
         )
         tm.ok(u.Infra.enforcement_catalog(overlay))
