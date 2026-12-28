@@ -103,41 +103,7 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                 context names that module.
 
         """
-        cls.codemod_progress("import graph start")
-        edges, modules = cls.requested_import_graph(project, resources=resources)
-        graph: MutableMapping[str, frozenset[str]] = {}
-        due = 0.0
-        for path, name in modules.items():
-            due = cls.codemod_progress(
-                f"import graph modules={len(graph)} file={path}",
-                due,
-            )
-            graph[name] = edges[name]
-        cls.codemod_progress(f"import graph finish modules={len(modules)}")
-        return graph, modules
-
-    @classmethod
-    def requested_import_graph(
-        cls,
-        project: p.Infra.RopeProject,
-        *,
-        resources: Sequence[t.Infra.RopeFile] | None = None,
-    ) -> tuple[Mapping[str, frozenset[str]], Mapping[Path, str]]:
-        """Name every module and read the imports of the requested ones only.
-
-        The mapping holds the edges ``snapshot_import_graph`` reads; following
-        them from one module reads that module's dependencies and no others.
-
-        Returns:
-            The runtime import graph, read per requested module, and the module
-            name of each file.
-
-        Raises:
-            e.OperationError: If rope could not name one importable module; its
-                context names that module.
-
-        """
-        inventory: MutableMapping[str, list[t.Infra.RopeFile]] = {}
+        inventory: MutableMapping[str, list[p.Infra.RopeFile]] = {}
         modules: MutableMapping[Path, str] = {}
         for resource in (
             FlextInfraUtilitiesRopeCore.python_resources(project)
@@ -186,8 +152,8 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
 
         def __init__(
             self,
-            inventory: Mapping[str, Sequence[t.Infra.RopeFile]],
-            read: Callable[[t.Infra.RopeFile, str], p.Infra.ImportGraphModuleFacts],
+            inventory: Mapping[str, Sequence[p.Infra.RopeFile]],
+            read: Callable[[p.Infra.RopeFile, str], p.Infra.ImportGraphModuleFacts],
             known_prefix: Callable[[str, frozenset[str]], str | None],
         ) -> None:
             """Bind the named files and the owners that read and resolve them."""
@@ -215,53 +181,6 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                     and target != name
                 )
             return self._edges[name]
-
-        def __iter__(self) -> Iterator[str]:
-            """Iterate the module names without reading a source.
-
-            Returns:
-                The names in inventory order.
-
-            """
-            return iter(self._inventory)
-
-        def __len__(self) -> int:
-            """Count the named modules.
-
-            Returns:
-                The number of modules.
-
-            """
-            return len(self._inventory)
-
-        def _module_facts(
-            self, name: str
-        ) -> tuple[p.Infra.ImportGraphModuleFacts, ...]:
-            """Read every file that declares one module name, in inventory order.
-
-            Returns:
-                The facts of each file; the last one owns the module's imports.
-
-            """
-            if name not in self._facts:
-                self._facts[name] = tuple(
-                    self._read(resource, name) for resource in self._inventory[name]
-                )
-            return self._facts[name]
-
-        def _provider(self, imported: str) -> str:
-            """Follow one imported path through its owner's lazy exports.
-
-            Returns:
-                The provider module of a lazy export, or the path itself.
-
-            """
-            owner, _, export = imported.rpartition(".")
-            if owner in self._known:
-                for facts in reversed(self._module_facts(owner)):
-                    if export in facts.aliases:
-                        return facts.aliases[export]
-            return imported
 
         def __iter__(self) -> Iterator[str]:
             """Iterate the module names without reading a source.
