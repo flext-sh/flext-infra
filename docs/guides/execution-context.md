@@ -936,6 +936,12 @@ and attaches assets through `make release-publish`. Dispatch with an existing ta
 rebuilds and republishes. The project's orchestrator verb creates the tag
 (for example a host runner's tag verb); the workflow never pushes tags.
 
+Repositories that require explicit publication set
+`Infra.codegen.repository.publish_on_tag_push: false` in their repository
+declaration. Integration pushes still prepare the release. Publishing an
+existing tag in this mode requires explicit workflow dispatch and canonical
+candidate CI.
+
 ### Catalog, Templates, and Semantic Refactoring Boundaries
 
 The Make catalog owns public builtin names, descriptions, profile applicability and
