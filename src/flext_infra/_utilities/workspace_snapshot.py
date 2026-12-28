@@ -12,7 +12,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import hashlib
 from collections.abc import Generator, Mapping, MutableMapping, Sequence
 from contextlib import ExitStack, contextmanager
@@ -22,17 +21,14 @@ from typing import ClassVar
 
 from flext_cli import u
 
-from flext_infra import c, config, e, m, p, t
+from flext_infra import c, config, e, m, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesIterationDirectory,
     FlextInfraUtilitiesProjectDiscovery,
-    FlextInfraUtilitiesPythonModel,
 )
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntime,
     FlextInfraUtilitiesRopeRuntimeTypes,
-    FlextInfraUtilitiesRopeSourceBasesRuntime,
 )
 
 
@@ -46,7 +42,8 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
     (
         "Typed FLEXT failures a mod phase boundary converts into its failed"
         " result; born for one module, their context carries"
-        " ``c.Infra.MOD_FAILURE_MODULE_KEY``. Every other exception escapes."
+        " ``c.Infra.MOD_FAILURE_MODULE_KEY``, or ``c.Infra.MOD_FAILURE_CAUSES_KEY``"
+        " when several refuse together. Every other exception escapes."
     )
 
     @staticmethod
@@ -533,126 +530,6 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         return listed
 
     @classmethod
-    def workspace_resolve(
-        cls,
-        snapshot: p.Infra.WorkspaceSnapshot,
-        identity: str,
-    ) -> str:
-        """Resolve a qualified name to the identity of the object it binds.
-
-        Re-exports and imports are followed by the engine to the defining
-        object.
-
-        Returns:
-            The defining object's qualified identity.
-
-        """
-        return cls._object_identity(cls._engine_object(snapshot, identity))
-
-    @classmethod
-    def workspace_class_ancestors(
-        cls,
-        snapshot: p.Infra.WorkspaceSnapshot,
-        identity: str,
-    ) -> t.StrTuple:
-        """Return a class and its ancestors in C3 method order.
-
-        Returns:
-            The qualified identities from the class to its last ancestor.
-
-        Raises:
-            TypeError: If the identity does not name a class.
-
-        """
-        value = cls._engine_object(snapshot, identity)
-        if not isinstance(value, p.Infra.RopeClassObject):
-            msg = f"identity does not name a class: {identity}"
-            raise TypeError(msg)
-        return cls._linearized(snapshot, value)
-
-    @classmethod
-    def _linearized(
-        cls,
-        snapshot: p.Infra.WorkspaceSnapshot,
-        value: p.Infra.RopeClassObject,
-    ) -> t.StrTuple:
-        """Return one engine class's C3 order, memoized per identity.
-
-        Returns:
-            The qualified identities in method order.
-
-        """
-        identity = cls._object_identity(value)
-        ordered = snapshot.class_ancestors.get(identity)
-        if ordered is None:
-            parents = tuple(
-                parent
-                for parent in value.get_superclasses()
-                if isinstance(parent, p.Infra.RopeClassObject)
-            )
-            ordered = (
-                identity,
-                *FlextInfraUtilitiesRopeSourceBasesRuntime.merge_class_lineages(
-                    (
-                        *(cls._linearized(snapshot, parent) for parent in parents),
-                        tuple(cls._object_identity(parent) for parent in parents),
-                    ),
-                    message=f"inconsistent C3 order for {identity}",
-                ),
-            )
-            snapshot.class_ancestors[identity] = ordered
-        return ordered
-
-    @staticmethod
-    def _engine_object(
-        snapshot: p.Infra.WorkspaceSnapshot,
-        identity: str,
-    ) -> p.Infra.RopePyObject:
-        """Return the engine object a qualified name binds.
-
-        Returns:
-            The bound engine object.
-
-        Raises:
-            ValueError: If the identity has no module part.
-
-        """
-        module, separator, name = identity.rpartition(".")
-        if not separator:
-            msg = f"identity has no module part: {identity}"
-            raise ValueError(msg)
-        return snapshot.engine.get_module(module).get_attribute(name).get_object()
-
-    @staticmethod
-    def _object_identity(value: p.Infra.RopePyObject) -> str:
-        """Return the qualified identity of an engine object.
-
-        A module-level object is its defining module plus its name; an object
-        without a source resource (a builtin) belongs to ``builtins``.
-
-        Returns:
-            The qualified identity.
-
-        Raises:
-            TypeError: If the object carries no name.
-
-        """
-        if not isinstance(value, p.Infra.RopeNamedObject):
-            msg = "engine object carries no name"
-            raise TypeError(msg)
-        module = value.get_module()
-        resource = None if module is None else module.get_resource()
-        if resource is None:
-            return f"builtins.{value.get_name()}"
-        name = FlextInfraUtilitiesRopeRuntime.runtime_callable(
-            "rope.base.libutils", "modname"
-        )(resource)
-        if not isinstance(name, str):
-            msg = "engine module name is not text"
-            raise TypeError(msg)
-        return f"{name}.{value.get_name()}"
-
-    @classmethod
     def workspace_source(
         cls,
         snapshot: p.Infra.WorkspaceSnapshot,
@@ -708,60 +585,6 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                 cls.workspace_source(snapshot, path)
         return snapshot.sources
 
-    @staticmethod
-    def workspace_public_exports(
-        snapshot: p.Infra.WorkspaceSnapshot,
-        path: Path,
-    ) -> Sequence[str]:
-        """Read a module's public exports once from its authenticated native tree.
-
-        The names come from the static facts of the engine's one parse of the
-        module (the lazy-init export owner), never from a full binding index
-        built only to read one assignment.
-
-        Returns:
-            The names declared by the source module's literal ``__all__``.
-
-        """
-        owner = FlextInfraUtilitiesWorkspaceSnapshot
-        if path not in snapshot.exports:
-            owner.workspace_source(snapshot, path)
-            model = FlextInfraUtilitiesPythonModel
-            snapshot.exports[path] = (
-                model.python_model_exports(
-                    model.python_model_module_at(
-                        model.python_model_run(snapshot.engine, {}), path, path.stem
-                    )
-                )
-                or ()
-            )
-        return snapshot.exports[path]
-
-    @staticmethod
-    def workspace_module_tree(
-        snapshot: p.Infra.WorkspaceSnapshot,
-        path: Path,
-    ) -> t.Infra.AstModule:
-        """Return the engine's cached syntax tree of one workspace module.
-
-        Returns:
-            The module tree, parsed once by the engine.
-
-        Raises:
-            TypeError: If the engine's tree is not a module tree.
-
-        """
-        engine = snapshot.engine
-        tree = engine.get_pymodule(
-            engine.get_resource(
-                path.relative_to(Path(engine.root.real_path)).as_posix()
-            )
-        ).get_ast()
-        if not isinstance(tree, ast.Module):
-            msg = f"source engine tree is not a module: {path}"
-            raise TypeError(msg)
-        return tree
-
     @classmethod
     def workspace_module_imports(
         cls,
@@ -794,45 +617,6 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         edges = source.get_source_binding_index().import_dependencies(base)
         snapshot.import_edges[path] = edges
         return edges
-
-    @classmethod
-    def workspace_module_closure(
-        cls,
-        snapshot: p.Infra.WorkspaceSnapshot,
-        modules: frozenset[str],
-        *,
-        reverse: bool,
-        typing: bool,
-    ) -> p.Result[frozenset[str]]:
-        """Return the modules with everything they reach through workspace imports.
-
-        ``reverse`` follows importers instead of imports; ``typing`` adds the
-        typing-only edges to the runtime ones. The graph covers every member
-        source, derived once from the engine's trees.
-
-        Returns:
-            The closure, or the failure naming modules outside the graph.
-
-        """
-        sources = cls.workspace_sources(snapshot)
-        paths = {
-            source.module: path for path, source in sources.items() if source.module
-        }
-        edges: dict[str, frozenset[str]] = {}
-        for module, path in paths.items():
-            if path.suffix != c.Infra.EXT_PYTHON:
-                continue
-            runtime, typed = cls.workspace_module_imports(snapshot, path)
-            edges[module] = frozenset(
-                name for name in (*runtime, *(typed if typing else ())) if name in paths
-            )
-        if reverse:
-            reversed_edges: dict[str, set[str]] = {name: set() for name in edges}
-            for name, targets in edges.items():
-                for target in targets:
-                    reversed_edges.setdefault(target, set()).add(name)
-            edges = {name: frozenset(found) for name, found in reversed_edges.items()}
-        return u.Cli.dag_closure(edges, modules)
 
     @classmethod
     def workspace_snapshot_rebase(

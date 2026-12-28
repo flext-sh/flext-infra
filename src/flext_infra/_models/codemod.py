@@ -543,21 +543,6 @@ class FlextInfraModelsCodemod:
             description="Fixture directory relative to its catalog",
         )
 
-    class CodemodRuleFixture(m.ContractModel):
-        """Positive and negative source cases for one exact native rule identity."""
-
-        id: t.NonEmptyStr = m.Field(description="Exact contract rule identity")
-        file: t.Infra.DocumentPath = m.Field(
-            default=Path("src/fixture.py"),
-            description="Logical consumer path relative to the fixture repository",
-        )
-        valid: t.DocumentInput[tuple[str, ...]] = m.Field(
-            default=(), description="Sources the rule must leave unchanged"
-        )
-        invalid: t.DocumentInput[tuple[str, ...]] = m.Field(
-            default=(), description="Sources requiring a native contract edit"
-        )
-
     class RopeContractRules(m.ContractModel):
         """The packaged semantic contract policy, validated once on input."""
 

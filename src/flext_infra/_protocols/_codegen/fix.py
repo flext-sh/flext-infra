@@ -9,7 +9,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import MutableSet, Sequence
-from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
 
@@ -42,51 +42,6 @@ class FlextInfraProtocolsCodegenFix:
             ...
 
         files_modified: Sequence[str]
-
-    @runtime_checkable
-    class ConsolidatorFileResult(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def file(self) -> t.NonEmptyStr:
-            """Workspace-relative file path."""
-            ...
-
-        @property
-        def status(self) -> Literal["applied", "reverted"]:
-            """File processing status."""
-            ...
-
-        @property
-        def changes(self) -> Sequence[str]:
-            """Applied replacements."""
-            ...
-
-    @runtime_checkable
-    class ConsolidatorReport(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def total_found(self) -> t.NonNegativeInt:
-            """Total replacements found."""
-            ...
-
-        @property
-        def total_applied(self) -> t.NonNegativeInt:
-            """Total replacements applied."""
-            ...
-
-        @property
-        def total_failed(self) -> t.NonNegativeInt:
-            """Total files reverted."""
-            ...
-
-        @property
-        def files(
-            self,
-        ) -> Sequence[FlextInfraProtocolsCodegenFix.ConsolidatorFileResult]:
-            """Per-file processing results."""
-            ...
 
     @runtime_checkable
     class FacadeFamily(FlextCliProtocols.BaseModel, Protocol):
@@ -172,25 +127,6 @@ class FlextInfraProtocolsCodegenFix:
 
         def fix(self, *, module: str, rule: str, line: int, message: str) -> None:
             """Fix."""
-            ...
-
-    @runtime_checkable
-    class ViolationKey(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def module(self) -> str:
-            """Module containing the violation."""
-            ...
-
-        @property
-        def rule(self) -> str:
-            """Rule that was violated."""
-            ...
-
-        @property
-        def content_hash(self) -> str:
-            """SHA256 of surrounding context lines."""
             ...
 
 

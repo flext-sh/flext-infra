@@ -8,10 +8,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.refactor import FlextInfraRefactorCensus
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraRefactorCensus,
+    FlextInfraRopeWorkspace,
+    FlextInfraTestRunner,
+    c,
+    m,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraMainGuardEntryPoints:
@@ -38,7 +43,7 @@ class TestsFlextInfraMainGuardEntryPoints:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_main_guard_entry_point_is_not_unused(tmp_path: Path) -> None:
         """The guard executes the entry point, so it is never proven unused."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -73,7 +78,7 @@ class TestsFlextInfraPytestPluginAdmission:
     """Validate that registered pytest11 plugin objects survive removal."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_registered_plugin_class_is_not_unused(tmp_path: Path) -> None:
         """A class in a pytest11 plugin module is an entry point, not dead code."""
         plugin_modules = u.Infra.pytest_plugin_modules()

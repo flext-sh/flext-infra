@@ -513,7 +513,7 @@ class FlextInfraGatesMarkdownCode(FlextInfraGates):
             ValueError: If the context does not request a mutating operation.
 
         """
-        if ctx.check_only or not ctx.apply_fixes:
+        if not ctx.repairs:
             msg = "repair requires apply_fixes=True and check_only=False"
             raise ValueError(msg)
         started = time.monotonic()

@@ -11,13 +11,10 @@ import sys
 from os import pathsep
 from typing import TYPE_CHECKING
 
-import flext_infra
-from tests import c, m, tm, u
-from tests.unit.refactor.import_normalization_support import (
-    TestsFlextInfraRefactorImportNormalizationSupport,
-)
+from tests import FlextInfraTestRunner, c, m, tm, u
+from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,7 +26,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
     """Family, tier, and layer-zero rules observed through ``normalize_source``."""
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_script_stage_uses_its_inherited_facades_at_runtime(
         cls, tmp_path: Path
     ) -> None:
@@ -84,7 +81,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_family_keeps_upstream_own_letter(cls, tmp_path: Path) -> None:
         """A family package keeps its own letter from the upstream namespace."""
         project, package = cls._project(tmp_path)
@@ -106,11 +103,11 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.ok(result, eq=source)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "local_alias", ["tm", "u", "payload_models"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "imported_name", ["m", "FlextTestsModels"]
     )
     def test_renamed_model_letter_preserves_public_payload_identity(
@@ -204,7 +201,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_leaf_object_routes_through_lazy_package(cls, tmp_path: Path) -> None:
         """A leaf-module object binds through the package that publishes it."""
         project, package = cls._project(tmp_path)
@@ -228,8 +225,8 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.that(normalized, lacks="demo_pkg._models.record")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("reexport", [True, False])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("reexport", [True, False])
     def test_published_package_binding_preserves_provider_identity(
         cls,
         tmp_path: Path,
@@ -255,7 +252,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
         source = "from demo_pkg._models import DemoRecord\n\nvalue = DemoRecord\n"
         if not reexport:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match="Ambiguous declared public import"
             ):
                 u.Infra.normalize_import_source(
@@ -294,8 +291,8 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "base_binding", ["module", "direct", "alias", "generic"]
     )
     def test_exception_factory_mro_reexports_have_one_terminal_owner(
@@ -358,10 +355,8 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "same_package", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("same_package", [False, True])
     def test_unpublished_name_rejects_competing_descendant_declarations(
         cls,
         tmp_path: Path,
@@ -381,7 +376,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                 encoding="utf-8",
             )
         source = "from demo_pkg.services import DemoRecord\n\nvalue = DemoRecord\n"
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="Ambiguous declared public import"
         ):
             u.Infra.normalize_import_source(
@@ -391,7 +386,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_tier_long_letter_forms_collapse_to_tier_root(
         cls,
         tmp_path: Path,
@@ -448,11 +443,11 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.that(normalized, lacks="TestsDemoUtilities")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "namespace", ["primary_pkg", "secondary_pkg"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "relative",
         [
             "consumer.py",
@@ -462,7 +457,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             "domain_records.py",
         ],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("guarded", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("guarded", [False, True])
     def test_native_facade_role_and_identity_are_project_independent(
         cls, tmp_path: Path, namespace: str, relative: str, *, guarded: bool
     ) -> None:
@@ -580,12 +575,12 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.that(outcome.stderr, eq="")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "namespace", ["checks", "verification"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("distinct", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("guarded", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("distinct", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("guarded", [False, True])
     def test_native_alias_collision_requires_identity_before_effects(
         cls, tmp_path: Path, namespace: str, *, distinct: bool, guarded: bool
     ) -> None:
@@ -622,7 +617,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
         module.write_text(source, encoding="utf-8")
         if distinct:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match="ambiguous facade binding"
             ):
                 u.Infra.normalize_import_source(
@@ -669,7 +664,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.that(outcome.stderr, eq="")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_settings_config_modules_keep_upstream_contracts(
         cls,
         tmp_path: Path,
@@ -747,11 +742,11 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         return project, package
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "role", sorted({"boot", *c.Infra.IMPORT_LAW_ROOT_SINGLETONS})
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "statement",
         [
             "from demo_pkg import t",
@@ -775,7 +770,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_bootstrap_module_admits_typing_only_facade_imports(
         cls, tmp_path: Path
     ) -> None:
@@ -794,8 +789,8 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "role", sorted(c.Infra.IMPORT_LAW_ROOT_SINGLETONS)
     )
     def test_bootstrap_singleton_rejects_typing_only_facade_imports(
@@ -817,8 +812,8 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "role", sorted({"boot", *c.Infra.IMPORT_LAW_ROOT_SINGLETONS})
     )
     def test_bootstrap_module_admits_direct_leaf_imports(
@@ -841,8 +836,8 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "role", sorted(c.Infra.IMPORT_LAW_ROOT_SINGLETONS)
     )
     def test_layer_zero_comes_from_bootstrap_not_from_a_name(cls, role: str) -> None:
@@ -861,7 +856,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_family_base_routes_its_own_letter_to_the_declaring_sibling(
         cls, tmp_path: Path
     ) -> None:
@@ -909,11 +904,106 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.that(repaired, has="DemoProtocolsResults.Record")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("redefines", "reads_own", "sibling"),
+        [
+            (False, True, ""),
+            (False, False, ""),
+            (False, False, "    from pathlib import Path\n"),
+            (True, True, ""),
+        ],
+    )
+    def test_own_letter_repair_keeps_only_a_letter_with_the_same_member(
+        cls, tmp_path: Path, *, redefines: bool, reads_own: bool, sibling: str
+    ) -> None:
+        """A used upstream letter stays when it serves the same member.
+
+        The own ``p`` composes ``base_pkg``; the imported ``p`` of ``mid_pkg``
+        extends it: no second provider is added, unless ``mid_pkg`` declares
+        another ``Result``, which is refused.
+        """
+        project, package = cls._project(tmp_path)
+        family = u.Infra.facade_families()["p"]
+        base = "class BaseProtocols:\n    class Result(Protocol):\n        base: str\n"
+        mid = (
+            "from base_pkg.protocols import BaseProtocols\n\n\n"
+            "class MidProtocols(BaseProtocols):\n"
+        )
+        mid += (
+            "    class Result(Protocol):\n        mid: str\n"
+            if redefines
+            else "    pass\n"
+        )
+        for facade, body in (("Base", base), ("Mid", mid)):
+            provider = package.parent / f"{facade.lower()}_pkg"
+            name = f"{facade}Protocols"
+            cls._lazy_init(provider, {name: ".protocols", "p": ".protocols"})
+            (provider / "protocols.py").write_text(
+                f"from typing import Protocol\n\n{body}\n\np = {name}\n"
+                f"__all__: list[str] = ['{name}', 'p']\n",
+                encoding="utf-8",
+            )
+        directory = package / family.directory
+        cls._lazy_init(
+            directory,
+            {"DemoProtocolsClient": ".client", "DemoProtocolsResults": ".results"},
+        )
+        (directory / "results.py").write_text(
+            "from typing import Protocol\n\n\n"
+            "class DemoProtocolsResults:\n"
+            "    class Record(Protocol):\n"
+            "        name: str\n\n\n"
+            "__all__: list[str] = ['DemoProtocolsResults']\n",
+            encoding="utf-8",
+        )
+        (package / f"{family.module}.py").write_text(
+            "from base_pkg.protocols import BaseProtocols\n\n"
+            f"from demo_pkg.{family.directory} import DemoProtocolsResults\n\n\n"
+            "class DemoProtocols(BaseProtocols, DemoProtocolsResults):\n"
+            "    pass\n\n\n"
+            "p = DemoProtocols\n"
+            "__all__: list[str] = ['DemoProtocols', 'p']\n",
+            encoding="utf-8",
+        )
+        cls._lazy_init(package, {"p": f".{family.module}"})
+        returned = "Record" if reads_own else "Result"
+        source = (
+            "from __future__ import annotations\n\n"
+            "from typing import TYPE_CHECKING, Protocol\n\n"
+            "from mid_pkg import p\n\n"
+            f"if TYPE_CHECKING:\n{sibling}"
+            "    from demo_pkg import p\n\n\n"
+            "class DemoProtocolsClient:\n"
+            "    class Pipeline(p.Result, Protocol):\n"
+            f"        def run(self) -> p.{returned}: ...\n"
+            f"{'        def at(self) -> Path: ...' if sibling else ''}\n\n\n"
+            "__all__: list[str] = ['DemoProtocolsClient']\n"
+        )
+        module = directory / "client.py"
+        if redefines:
+            with FlextInfraTestRunner.nodes.raises(
+                ValueError, match="ambiguous facade binding"
+            ):
+                u.Infra.normalize_import_source(
+                    project_root=project, file_path=module, source=source
+                )
+            return
+
+        repaired = cls._normalize(project, module, source)
+
+        tm.that(repaired, has=["from mid_pkg import p", "class Pipeline(p.Result"])
+        tm.that(repaired, lacks=["demo_pkg import p", "base_pkg"])
+        tm.that("DemoProtocolsResults.Record" in repaired, eq=reads_own)
+        tm.that("TYPE_CHECKING" in repaired, eq=reads_own or bool(sibling))
+        tm.that(repaired, lacks="pass")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "letter", sorted(u.Infra.facade_families())
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("guarded", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("guarded", [False, True])
     def test_family_rejects_own_facade_but_preserves_private_assembly(
         cls, tmp_path: Path, letter: str, *, guarded: bool
     ) -> None:
@@ -944,7 +1034,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nearest_tier_reexport_is_a_fixed_point(cls, tmp_path: Path) -> None:
         """A concrete object uses its nearest package's lazy publication."""
         project, _ = cls._project(tmp_path)

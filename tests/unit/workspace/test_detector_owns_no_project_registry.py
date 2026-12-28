@@ -8,20 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDetectorOwnsNoProjectRegistry:
     """Prove derivation never consults a flext-infra-owned project catalog."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("path", "managed"),
         [
             (Path(), True),
@@ -44,7 +41,7 @@ class TestsFlextInfraDetectorOwnsNoProjectRegistry:
             managed=managed,
         )
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError,
             match="pending subprojects require managed workspace-relative paths",
         ):
@@ -55,10 +52,8 @@ class TestsFlextInfraDetectorOwnsNoProjectRegistry:
             })
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "directory_exists", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("directory_exists", [False, True])
     def test_missing_managed_checkout_retains_only_its_git_declaration(
         tmp_path: Path,
         *,
@@ -106,9 +101,9 @@ class TestsFlextInfraDetectorOwnsNoProjectRegistry:
         if directory_exists:
             (root / relative).mkdir(parents=True)
 
-        strict = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        strict = u.Infra.load_workspace_spec(root)
         pending = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(
+            u.Infra.load_workspace_spec(
                 root,
                 allow_unprovisioned_members=True,
             ),
@@ -123,8 +118,8 @@ class TestsFlextInfraDetectorOwnsNoProjectRegistry:
         tm.that(pending.repository.role, eq=c.Infra.MakeProfile.WORKSPACE)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("value", "managed"),
         [
             (c.ParserBooleanToken.YES, True),
@@ -160,7 +155,7 @@ class TestsFlextInfraDetectorOwnsNoProjectRegistry:
         tm.that(declarations[0].managed, eq=managed)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_malformed_management_flag_preserves_the_native_failure(
         tmp_path: Path,
     ) -> None:
@@ -186,7 +181,7 @@ class TestsFlextInfraDetectorOwnsNoProjectRegistry:
         tm.ok(declarations.exception is not None)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_changed_git_participation_is_observed_without_a_catalog(
         tmp_path: Path,
     ) -> None:
@@ -261,7 +256,7 @@ class TestsFlextInfraDetectorOwnsNoProjectRegistry:
         tm.that(u.Infra.import_project_roots(root), eq=(root,))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unknown_project_derives_its_own_identity(tmp_path: Path) -> None:
         """A repository absent from any catalog still derives from itself."""
         root = u.Tests.WorktreeFixture.self_named_project(
@@ -269,7 +264,7 @@ class TestsFlextInfraDetectorOwnsNoProjectRegistry:
             "totally-unknown",
         )
 
-        spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        spec = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(spec.repository.name, eq="totally-unknown")
         # The workspace identity is the repository's own, never a flext-infra

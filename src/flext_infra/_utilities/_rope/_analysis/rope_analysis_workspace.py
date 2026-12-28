@@ -10,94 +10,15 @@ import operator
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
-from flext_infra import c, config, m, p, t
+from flext_infra import c, m, p
 from flext_infra._utilities import (
-    FlextInfraUtilitiesIterationDirectory,
-    FlextInfraUtilitiesIterationWorkspace,
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 
 
 class FlextInfraUtilitiesRopeAnalysisWorkspace:
     """Rope-backed workspace indexing helpers."""
-
-    @classmethod
-    def generated_source_packages(cls, project_root: Path) -> t.StrTuple:
-        """Return the import packages of a project's generated source trees.
-
-        The tree names come from the codegen artifact key
-        (``generated_source``). This is generation-ownership inventory, not
-        analyzer applicability or proof of third-party provenance.
-
-        Returns:
-            The sorted import packages of every generated source tree.
-
-        """
-        root = project_root.resolve()
-        names = frozenset(config.Infra.codegen.generated_sources)
-        ignored = FlextInfraUtilitiesProjectDiscovery.excluded_parts() - names
-        packages: set[str] = set()
-        for scan_root in config.Infra.source_scan.roots:
-            base = root / scan_root
-            if not base.is_dir():
-                continue
-            for name in names:
-                for directory in base.rglob(name):
-                    package = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
-                        directory, project_root=root
-                    )
-                    if (
-                        directory.is_dir()
-                        and package
-                        and not ignored.intersection(directory.relative_to(root).parts)
-                    ):
-                        packages.add(package)
-        return tuple(sorted(packages))
-
-    @staticmethod
-    def _project_sources(
-        root: Path,
-        planned_sources: Mapping[Path, str],
-        *,
-        source_project: p.Infra.RopeProject,
-    ) -> Mapping[Path, str]:
-        """Read each source from its declared plan or original native owner.
-
-        Returns:
-            Each source by resolved path.
-
-        """
-        planned = {path.resolve(): source for path, source in planned_sources.items()}
-        files = (
-            FlextInfraUtilitiesIterationWorkspace.iter_python_files(
-                m.Infra.SourceScanRequest(project_roots=(root,)),
-            ).unwrap()
-            if root.is_dir()
-            else ()
-        )
-        native_root = Path(source_project.root.real_path)
-        sources: MutableMapping[Path, str] = {}
-        for file_path in dict.fromkeys((*files, *planned)):
-            path = file_path.resolve()
-            if not path.is_relative_to(
-                root
-            ) or FlextInfraUtilitiesIterationDirectory.source_scan_ignored_path(
-                root, path
-            ):
-                continue
-            if path in planned:
-                sources[path] = planned[path]
-                continue
-            resource = source_project.get_resource(
-                path.relative_to(native_root).as_posix()
-            )
-            source = FlextInfraUtilitiesRopeRuntime.require_file_resource(
-                resource, path
-            ).read()
-            sources[path] = source
-        return sources
 
     @staticmethod
     def _is_generated_init_stub(
@@ -127,7 +48,7 @@ class FlextInfraUtilitiesRopeAnalysisWorkspace:
         cls,
         file_path: Path,
         resolved_root: Path,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         directory_facts: MutableMapping[Path, tuple[Path | None, str]],
     ) -> p.Infra.RopeModuleIndexEntry | None:
         """Index one source, or ``None`` for a generated stub or an ignored path.
@@ -194,7 +115,7 @@ class FlextInfraUtilitiesRopeAnalysisWorkspace:
     @classmethod
     def _collect_modules(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         resolved_root: Path,
         files: tuple[Path, ...],
         directory_facts: MutableMapping[Path, tuple[Path | None, str]],

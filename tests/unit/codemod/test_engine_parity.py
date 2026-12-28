@@ -9,8 +9,16 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-import flext_infra
-from tests import FlextInfraCodemodLoopPhaseCliRuntimeMigration, c, infra, m, p, tm, u
+from tests import (
+    FlextInfraCodemodLoopPhaseCliRuntimeMigration,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraCodemodEngineParity:
@@ -84,7 +92,7 @@ class TestsFlextInfraCodemodEngineParity:
             (root / relative).resolve(): source for relative, source in sources.items()
         }
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_retired_native_capture_rule_keeps_its_rope_migration_contract(
         self, tmp_path: Path
     ) -> None:

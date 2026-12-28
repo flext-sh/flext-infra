@@ -348,6 +348,11 @@ class FlextInfraProtocolsConfigRepository:
             ...
 
         @property
+        def publish_on_tag_push(self) -> bool:
+            """Publish a qualified release on tag push."""
+            ...
+
+        @property
         def editable(self) -> bool:
             """Overlay repository as an editable dependency."""
             ...

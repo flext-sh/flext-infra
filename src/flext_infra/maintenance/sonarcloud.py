@@ -249,7 +249,7 @@ class FlextInfraMaintenanceSonarcloud(FlextInfraMaintenanceSonarcloudClient[bool
 
         The empty secret is the typed absence (operator ruling
         run-if-available-else-skip, 2026-10-08): the token is provisioned by
-        the ai-hub credential ingress, and its absence skips the verb loudly
+        the environment's credential ingress, and its absence skips the verb loudly
         and green; a present but malformed token still fails.
 
         Returns:
@@ -263,7 +263,7 @@ class FlextInfraMaintenanceSonarcloud(FlextInfraMaintenanceSonarcloudClient[bool
         if not token.get_secret_value():
             u.Cli.info(
                 "SKIP: sonarcloud-sync — SONAR_TOKEN not available "
-                "(ai-hub credential ingress); operator ruling 2026-10-08 "
+                "(environment credential ingress); operator ruling 2026-10-08 "
                 "run-if-available-else-skip",
             )
             return r[tuple[t.SecretStr, str]].ok((token, ""))
@@ -300,7 +300,7 @@ class FlextInfraMaintenanceSonarcloud(FlextInfraMaintenanceSonarcloudClient[bool
 
         A missing ``SONAR_TOKEN`` is the operator-ruled declared skip
         (run-if-available-else-skip, 2026-10-08): the token is provisioned by
-        the ai-hub credential ingress, so its absence means the environment
+        the environment's credential ingress, so its absence means the environment
         has not declared it yet — loud, green, and never a failure. A present
         but malformed token still fails.
 

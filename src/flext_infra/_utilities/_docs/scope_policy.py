@@ -117,21 +117,6 @@ class FlextInfraUtilitiesDocsScopePolicy(FlextInfraUtilitiesDocsScopeState):
         ).docs_meta
 
     @staticmethod
-    def excluded_doc_path(project_root: Path, relative_path: Path) -> bool:
-        """Return whether codegen excludes a docs-relative path from physical copy.
-
-        Returns:
-            Whether the docs-relative path is excluded by the typed copy policy.
-
-        """
-        return relative_path in (
-            FlextInfraUtilitiesDocsScopePolicy.excluded_doc_paths(
-                project_root,
-                (relative_path,),
-            )
-        )
-
-    @staticmethod
     def excluded_doc_paths(
         project_root: Path,
         relative_paths: Sequence[Path],

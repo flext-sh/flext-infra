@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from flext_cli import u
 
 from flext_infra import c, m, r
+from flext_infra._utilities import FlextInfraUtilitiesGithubRest
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitSemanticPaths,
     FlextInfraUtilitiesGitSemanticPublish,
@@ -20,7 +21,7 @@ from flext_infra._utilities._git import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
 
     from flext_infra import p
 
@@ -67,16 +68,20 @@ class FlextInfraUtilitiesGitSemanticLane:
         request: p.Infra.GitLaneRequest,
         produce: Callable[[], p.Result[bool]],
         *,
-        replay: _Replay | None = None,
+        replay: Mapping[str, Callable[[bytes], p.Result[bytes]]] | None = None,
     ) -> p.Result[bool]:
         """Carry what ``produce`` writes from ``base`` to a pull request on ``branch``.
 
-        The checkout must be clean on ``base``, so every path the status lists
-        after ``produce`` was produced by it; exactly those paths are committed
-        under ``subject``, the lane is pushed, and its pull request is opened or
-        updated. A rerun continues the open lane (local or remote), merges
-        ``base`` in, reproduces identical bytes and commits nothing. A lane
-        that carries nothing beyond ``base`` publishes nothing: the checkout
+        GitHub must answer for the lane's pull request before anything is
+        written, locally or remotely. That read proves authentication and
+        reachability, not permission to write: a refused write fails with its
+        cause and a rerun continues the lane. The checkout must be clean on
+        ``base``, so every path the status lists after ``produce`` was produced
+        by it; exactly those paths are committed under ``subject``, the lane is
+        pushed, and its pull request is opened or updated. A rerun continues the
+        open lane (local or remote), merges ``base`` in, reproduces identical
+        bytes and commits nothing. A lane that carries nothing beyond
+        ``base`` publishes nothing: the checkout
         returns to ``base``, the empty lane branch is removed, and the result
         is ``False``.
 
@@ -87,6 +92,9 @@ class FlextInfraUtilitiesGitSemanticLane:
         base = cls._verified_lane_base(request)
         if base.failure:
             return r[bool].from_failure(base)
+        admitted = cls._open_pull_request_numbers(request)
+        if admitted.failure:
+            return r[bool].from_failure(admitted)
         produced = (
             cls
             ._git_enter_lane(request, replay)
@@ -140,10 +148,9 @@ class FlextInfraUtilitiesGitSemanticLane:
             [c.Infra.GIT, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
             m.Cli.RunRequest(cwd=root),
         ).map(lambda output: output.stdout.strip())
-        fetched = u.Cli.run(
-            [c.Infra.GIT, "fetch", c.Infra.GIT_ORIGIN, branch],
-            m.Cli.RunRequest(cwd=root),
-        ).map(lambda _: True)
+        fetched = FlextInfraUtilitiesGitSemanticPublish.git_fetch_remote_branch(
+            m.Infra.GitRemoteBranchRequest(repo_root=root, branch=branch),
+        )
         if local.success:
             switched = u.Cli.run(
                 [c.Infra.GIT, "switch", branch], m.Cli.RunRequest(cwd=root)
@@ -173,6 +180,56 @@ class FlextInfraUtilitiesGitSemanticLane:
         return cls._git_take_base_projections(request, merged.error or "", replay)
 
     @classmethod
+    def _declared_projections(
+        cls, root: Path, paths: Sequence[str]
+    ) -> p.Result[frozenset[str]]:
+        """Select the conflicted paths the merged sources reproduce whole.
+
+        A full projection declares itself in its own header, and a generated
+        initializer in its first line; a format without comments is listed in
+        ``.gitattributes`` as ``-merge linguist-generated``.
+
+        Returns:
+            The paths declared as full projections.
+
+        """
+        result_type = r[frozenset[str]]
+        attributes = u.Cli.run(
+            [
+                c.Infra.GIT,
+                "check-attr",
+                "-z",
+                *c.Infra.GIT_PROJECTION_ATTRIBUTES,
+                "--",
+                *paths,
+            ],
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda output: output.stdout.strip())
+        if attributes.failure:
+            return result_type.from_failure(attributes)
+        fields = attributes.value.removesuffix("\0").split("\0")
+        if len(fields) % 3:
+            return result_type.fail("incomplete git check-attr record")
+        declared = set(zip(fields[::3], fields[1::3], fields[2::3], strict=True))
+        regenerated = {
+            path
+            for path in paths
+            if all(
+                (path, name, value) in declared
+                for name, value in c.Infra.GIT_PROJECTION_ATTRIBUTES.items()
+            )
+        }
+        for path in sorted(set(paths) - regenerated):
+            declares = FlextInfraUtilitiesGitSemanticPaths.git_base_declares_projection(
+                root, path
+            )
+            if declares.failure:
+                return result_type.from_failure(declares)
+            if declares.value:
+                regenerated.add(path)
+        return result_type.ok(frozenset(regenerated))
+
+    @classmethod
     def _git_take_base_projections(
         cls,
         request: p.Infra.GitLaneRequest,
@@ -181,11 +238,10 @@ class FlextInfraUtilitiesGitSemanticLane:
     ) -> p.Result[bool]:
         """Conclude a merge only after every conflicted path is reproducible.
 
-        ``.gitattributes`` marks a full projection ``-merge linguist-generated``:
-        Git never combines it textually, so the lane's earlier rendering and
-        the base's always conflict. The merge takes the base's rendering and
-        the producing step regenerates it from the merged sources. A producer's
-        explicit replay policy requires byte verification even for a projection.
+        The lane's earlier rendering of a full projection conflicts with the
+        base's, so the merge takes the base's and the producing step
+        regenerates it from the merged sources. A producer's explicit replay
+        policy requires byte verification even for a projection.
 
         Returns:
             The resulting ``p.Result[bool]``.
@@ -200,31 +256,10 @@ class FlextInfraUtilitiesGitSemanticLane:
         conflicted = listed.value
         if not conflicted:
             return r[bool].fail(merge_error)
-        attributes = u.Cli.run(
-            [
-                c.Infra.GIT,
-                "check-attr",
-                "-z",
-                *c.Infra.GIT_PROJECTION_ATTRIBUTES,
-                "--",
-                *conflicted,
-            ],
-            m.Cli.RunRequest(cwd=root),
-        ).map(lambda output: output.stdout.strip())
-        if attributes.failure:
-            return r[bool].from_failure(attributes)
-        fields = attributes.value.removesuffix("\0").split("\0")
-        if len(fields) % 3:
-            return r[bool].fail("incomplete git check-attr record")
-        declared = set(zip(fields[::3], fields[1::3], fields[2::3], strict=True))
-        regenerated = {
-            path
-            for path in conflicted
-            if all(
-                (path, name, value) in declared
-                for name, value in c.Infra.GIT_PROJECTION_ATTRIBUTES.items()
-            )
-        }
+        projections = cls._declared_projections(root, conflicted)
+        if projections.failure:
+            return r[bool].from_failure(projections)
+        regenerated = set(projections.value)
         policies = replay or {}
         for path in sorted(set(conflicted).intersection(policies)):
             verified = FlextInfraUtilitiesGitSemanticPaths.git_verify_replay(
@@ -307,53 +342,62 @@ class FlextInfraUtilitiesGitSemanticLane:
                 f"pull request body {request.body_file} has {len(body.value)} "
                 f"characters; GitHub accepts {c.Infra.GH_PULL_REQUEST_BODY_MAX_CHARS}",
             )
+        # Resolved again next to the write: the one seen before the producing
+        # step can have merged meanwhile, and history is never edited.
+        numbers = cls._open_pull_request_numbers(request)
+        if numbers.failure:
+            return r[bool].from_failure(numbers)
         pushed = FlextInfraUtilitiesGitSemanticPublish.git_push_upstream(
             m.Infra.GitPushRequest(repo_root=root, branch=branch),
         )
         if pushed.failure:
             return r[bool].from_failure(pushed)
-        # Only an open pull request is the lane's: a merged or closed one on
-        # the same head (the previous release) is history and never edited.
-        listed = u.Cli.run(
-            [
-                c.Infra.GH,
-                "pr",
-                "list",
-                "--head",
-                branch,
-                "--base",
-                request.base,
-                "--state",
-                "open",
-                "--json",
-                "number",
-                "--jq",
-                ".[].number",
-            ],
-            m.Cli.RunRequest(cwd=root),
-        ).map(lambda output: output.stdout.strip())
-        if listed.failure:
-            return r[bool].from_failure(listed)
-        numbers = listed.value.split()
-        if len(numbers) > 1:
-            return r[bool].fail(
-                f"lane {branch} has several open pull requests: {', '.join(numbers)}",
-            )
-        command = (
-            [c.Infra.GH, "pr", "edit", numbers[0]]
-            if numbers
-            else [c.Infra.GH, "pr", "create", "--base", request.base, "--head", branch]
+        pulls = f"{c.Infra.GH_REPOSITORY_ENDPOINT}/pulls"
+        content = (
+            "-f",
+            f"title={request.subject}",
+            "-F",
+            f"body=@{request.body_file}",
         )
-        return u.Cli.run(
-            [
-                *command,
-                "--title",
-                request.subject,
-                "--body-file",
-                str(request.body_file),
-            ],
-            m.Cli.RunRequest(cwd=root),
-        ).map(lambda _: True)
+        if numbers.value:
+            return FlextInfraUtilitiesGithubRest.github_rest_write(
+                root, "PATCH", f"{pulls}/{numbers.value[0]}", *content
+            )
+        return FlextInfraUtilitiesGithubRest.github_rest_write(
+            root,
+            "POST",
+            pulls,
+            "-f",
+            f"base={request.base}",
+            "-f",
+            f"head={branch}",
+            *content,
+        )
+
+    @staticmethod
+    def _open_pull_request_numbers(
+        request: p.Infra.GitLaneRequest,
+    ) -> p.Result[tuple[str, ...]]:
+        """Read the lane's open pull request, which proves GitHub answers.
+
+        Only an open pull request is the lane's: a merged or closed one on
+        the same head (the previous release) is history and never edited.
+
+        Returns:
+            At most one pull request number, or the first failure.
+
+        """
+        listed = FlextInfraUtilitiesGithubRest.github_open_pull_requests(
+            request.repo_root, request.branch, ".[].number", base=request.base
+        )
+        if listed.failure:
+            return r[tuple[str, ...]].from_failure(listed)
+        if len(listed.value) > 1:
+            return r[tuple[str, ...]].fail(
+                f"lane {request.branch} has several open pull requests: "
+                f"{', '.join(listed.value)}",
+            )
+        return listed
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitSemanticLane"]

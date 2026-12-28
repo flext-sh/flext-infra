@@ -9,7 +9,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated
 
-from flext_cli import m, t
+from flext_cli import m
+
+from flext_infra import t
 
 
 class FlextInfraModelsMiseToolchainRepair:

@@ -379,12 +379,12 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
             Each ``p.Infra.RopeProject``.
 
         """
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             Path(project.root.real_path),
             planned_sources={path: source},
             source_project=project,
         ) as binding:
-            yield binding[0]
+            yield binding
 
     @classmethod
     def _restructure(
@@ -753,6 +753,9 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
     ) -> tuple[tuple[str, str], ...]:
         """Read scoped declarations from the native source binding index.
 
+        A suite whose every statement is retired keeps ``pass``: the candidate
+        stays valid, and the typing cleanup drops a guard left with it alone.
+
         Returns:
             The resulting ``tuple[tuple[str, str], ...]``.
 
@@ -789,7 +792,23 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
                 raise ValueError(msg)
             goals = cls._import_goals(provider, aliases, imports, routes, upstream)
             replacements[region] = cls._import_replacement(module, statement, goals)
-        return tuple(replacements.values())
+        retired = {pattern for pattern, goal in replacements.values() if not goal}
+        suites = (
+            [
+                ast.get_source_segment(module.source_code, statement)
+                for statement in suite
+                if isinstance(statement, ast.stmt)
+            ]
+            for node in (ast.walk(module.get_ast()) if retired else ())
+            if not isinstance(node, ast.Module)
+            for _, suite in ast.iter_fields(node)
+            if isinstance(suite, list)
+        )
+        hollow = {suite[0] for suite in suites if suite and retired.issuperset(suite)}
+        return tuple(
+            (pattern, "pass" if pattern in hollow else goal)
+            for pattern, goal in replacements.values()
+        )
 
     @staticmethod
     def _import_statements(

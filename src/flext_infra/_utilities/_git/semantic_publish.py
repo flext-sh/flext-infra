@@ -6,25 +6,47 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import os
+from collections.abc import Callable
 from pathlib import Path
 
+from flext_cli import u
 from git import GitCommandError, Repo
 
 from flext_infra import c, m, p, r
-from flext_infra._utilities import FlextInfraUtilitiesBase
-from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitMergeAdoption,
+    FlextInfraUtilitiesGitRepo,
+    FlextInfraUtilitiesGitWorktreeIO,
+)
 
 
 class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
     """Own semantic publish operations."""
 
+    @staticmethod
+    def git_adopt_merge_candidate(
+        request: p.Infra.GitMergeAdoptionRequest,
+    ) -> p.Result[p.Infra.GitOidReport]:
+        """Publish a qualified merge while preserving unrelated staged work.
+
+        Returns:
+            The adopted commit or the original failure.
+
+        """
+        return FlextInfraUtilitiesGitMergeAdoption.adopt(request)
+
     @classmethod
     def git_merge_no_edit(
         cls,
         request: p.Infra.GitCommitishRequest,
+        *,
+        prepare_only: bool = False,
     ) -> p.Result[p.Infra.GitTextReport]:
-        """Merge ``commitish`` into HEAD with an explicit merge commit.
+        """Merge ``commitish`` into HEAD with ``--no-ff``.
+
+        With ``prepare_only``, native Git leaves the merge open for validation
+        before the commit. Conflicts remain in the selected worktree and retain
+        Git's failure. An already-merged commitish leaves no merge to conclude.
 
         Returns:
             The resulting ``p.Result[p.Infra.GitTextReport]``.
@@ -32,7 +54,9 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         """
         try:
             repo = cls._repo(request.repo_root)
-            text = repo.git.merge("--no-ff", "--no-edit", request.commitish)
+            text = repo.git.merge(
+                "--no-ff", "--no-edit", request.commitish, no_commit=prepare_only
+            )
         except GitCommandError as exc:
             return r[p.Infra.GitTextReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
@@ -76,7 +100,8 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         """List the paths an open merge brings from its merged-in side.
 
         The merged-in side changed these paths since its merge base with
-        ``HEAD`` (``HEAD...MERGE_HEAD``).
+        ``HEAD`` (``HEAD...MERGE_HEAD``). A moved file counts on both sides: the
+        merge also removes it from where it was.
 
         Returns:
             The merged-in paths, empty when no merge is in progress.
@@ -90,7 +115,13 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
             )
             if not marker.is_file():
                 return r[tuple[str, ...]].ok(())
-            listed = repo.git.diff("--name-only", "-z", "HEAD...MERGE_HEAD", "--")
+            listed = repo.git.diff(
+                "--name-only",
+                "--no-renames",
+                "-z",
+                "HEAD...MERGE_HEAD",
+                "--",
+            )
         except GitCommandError as exc:
             return r[tuple[str, ...]].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
@@ -236,44 +267,20 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
     def _delete_retained_branch(
         cls, repo: Repo, reference: str, expected_oid: str
     ) -> None:
-        """Recheck the recovery proof while native Git holds the target and witnesses.
-
-        Raises:
-            ValueError: If Git did not prepare retirement of.
-
-        """
+        """Recheck recovery while native Git holds the target and its witnesses."""
         repo.git.update_environment(GIT_NO_REPLACE_OBJECTS="1")
         cls._require_unchecked_branch(repo, reference)
         witnesses = cls._branch_witnesses(repo, reference)
         expected = repo.git.rev_parse("--verify", "--end-of-options", expected_oid)
         checks = "".join(f"verify {ref}\0{oid}\0" for ref, oid in witnesses.items())
-        commands = f"start\0{checks}delete {reference}\0{expected}\0prepare\0"
-        child_fd, writer_fd = os.pipe()
-        with (
-            os.fdopen(writer_fd, "wb") as stream,
-            FlextInfraUtilitiesBase.bounded_pool(1) as reader,
-        ):
-            with os.fdopen(child_fd, "rb") as source:
-                transaction = repo.git.update_ref(
-                    "--no-deref", "--stdin", "-z", istream=source, as_process=True
-                )
-            with transaction.proc as process:
-                # An installed reference-transaction hook can emit more than a pipe
-                # buffer before Git acknowledges prepare.
-                diagnostics = reader.submit(process.stderr.read)
-                with stream:
-                    stream.write(commands.encode(c.DEFAULT_ENCODING))
-                    stream.flush()
-                    replies = (process.stdout.readline(), process.stdout.readline())
-                    prepared = replies == (b"start: ok\n", b"prepare: ok\n")
-                    if prepared:
-                        cls._branch_witnesses(repo, reference, witnesses)
-                        cls._require_unchecked_branch(repo, reference)
-                        stream.write(b"commit\0")
-                transaction.wait(stderr=diagnostics.result())
-                if not prepared:
-                    message = f"Git did not prepare retirement of {reference}"
-                    raise ValueError(message)
+
+        def verify() -> None:
+            cls._branch_witnesses(repo, reference, witnesses)
+            cls._require_unchecked_branch(repo, reference)
+
+        FlextInfraUtilitiesGitWorktreeIO.commit_ref_transaction(
+            repo, f"{checks}delete {reference}\0{expected}\0", verify, no_deref=True
+        )
 
     @classmethod
     def git_delete_ref(
@@ -304,6 +311,33 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
 
     @classmethod
+    def _fetched(
+        cls, repo_root: Path, remote: str, fetch: Callable[[Repo], object]
+    ) -> p.Result[p.Infra.GitBoolReport]:
+        """Run ``fetch`` in the turn of the repository, whatever worktree asks.
+
+        Worktrees share ``refs/remotes``: Git refuses to write a reference that
+        another fetch moved after this one read it.
+
+        Returns:
+            The resulting ``p.Result[p.Infra.GitBoolReport]``.
+
+        """
+        try:
+            repo = cls._repo(repo_root)
+            lock = Path(repo.common_dir) / c.Infra.GIT_FETCH_LOCK_NAME
+            with u.Cli.file_changes_lock(lock):
+                fetch(repo)
+        except GitCommandError as exc:
+            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
+        except (OSError, ValueError, IndexError, AssertionError) as exc:
+            return r[p.Infra.GitBoolReport].fail(
+                f"failed to fetch {remote}: {exc}",
+                exception=exc,
+            )
+        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+
+    @classmethod
     def git_fetch_origin(
         cls,
         request: p.Infra.GitRepoRequest,
@@ -314,17 +348,10 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
             The resulting ``p.Result[p.Infra.GitBoolReport]``.
 
         """
-        try:
-            repo = cls._repo(request.repo_root)
-            repo.remotes[c.Infra.GIT_DEFAULT_REMOTE].fetch()
-        except GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
-        except (OSError, ValueError, AssertionError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
-                f"failed to fetch origin: {exc}",
-                exception=exc,
-            )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+        remote = c.Infra.GIT_DEFAULT_REMOTE
+        return cls._fetched(
+            request.repo_root, remote, lambda repo: repo.remotes[remote].fetch()
+        )
 
     @classmethod
     def git_push_upstream(
@@ -390,17 +417,28 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
             The resulting ``p.Result[p.Infra.GitBoolReport]``.
 
         """
-        try:
-            repo = cls._repo(request.repo_root)
-            repo.git.fetch("--prune", request.remote)
-        except GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
-        except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
-                f"failed to fetch {request.remote}: {exc}",
-                exception=exc,
-            )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+        return cls._fetched(
+            request.repo_root,
+            request.remote,
+            lambda repo: repo.git.fetch("--prune", request.remote),
+        )
+
+    @classmethod
+    def git_fetch_remote_branch(
+        cls,
+        request: p.Infra.GitRemoteBranchRequest,
+    ) -> p.Result[p.Infra.GitBoolReport]:
+        """Fetch one branch of one named remote; a branch it lacks is a failure.
+
+        Returns:
+            The resulting ``p.Result[p.Infra.GitBoolReport]``.
+
+        """
+        return cls._fetched(
+            request.repo_root,
+            request.remote,
+            lambda repo: repo.git.fetch(request.remote, request.branch),
+        )
 
     @classmethod
     def git_delete_remote_branch(

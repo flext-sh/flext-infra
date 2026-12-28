@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 from collections.abc import (
     Generator,
     Iterator,
@@ -218,69 +219,83 @@ class FlextInfraUtilitiesSemanticConstantSources:
             Literal source expressions and their unique public references.
 
         """
-        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
-        structure = FlextInfraUtilitiesRopeStructure
         found: list[tuple[str, str]] = []
-        arguments = dict[str, str]()
-        if frozen:
-            arguments["frozen"] = "name=__builtin__.frozenset"
-        declarations = cls._constant_declaration_bindings(project, public)
         owners: MutableMapping[p.Infra.RopePyName, str | None] = {}
         located = cls._constant_definition_index(public)
+        declarations = cls._constant_declaration_bindings(project, public)
         for path, (module, bindings) in declarations.items():
-            source = module.source_code
-            literal_regions = {
-                (start, end)
-                for start, end, metadata in refactors.ignored_regions(source)
-                for prefix in (metadata.get("prefix"),)
-                if prefix is None or "f" not in prefix.casefold()
-            }
-            statements = structure.logical_statements(source)
+            assigned = tuple(
+                cls._literal_assignments(module, literal_type, frozen=frozen)
+            )
+            statements = FlextInfraUtilitiesRopeStructure.logical_statements(
+                module.source_code
+            )
             for binding, line in bindings:
                 for statement in statements:
                     if not cls._binding_statement_matches(
                         module, statement, binding, line
                     ):
                         continue
-                    for start, end in refactors.semantic_regions(
-                        module,
-                        "${literal}",
-                        arguments={"literal": f"type={literal_type}"},
-                        start=statement.start_offset,
-                        end=statement.end_offset,
-                    ):
-                        literal = source[start:end]
+                    for (first, last), literal in assigned:
                         if (
-                            literal_type == "__builtin__.str"
-                            and (start, end) not in literal_regions
-                        ) or (
-                            literal_type == "__builtin__.int"
-                            and not literal.isdecimal()
-                        ):
-                            continue
-                        expression = (
-                            f"${{frozen}}({{{literal}}})" if frozen else literal
-                        )
-                        pattern = (
-                            f"${{target}}: ${{annotation}} = {expression}"
-                            if statement.category
-                            == c.Infra.StatementCategory.ANN_ASSIGN
-                            else f"${{target}} = {expression}"
-                        )
-                        if not refactors.semantic_regions(
-                            module,
-                            pattern,
-                            arguments=arguments,
-                            start=statement.start_offset,
-                            end=statement.end_offset,
+                            first < statement.start_offset
+                            or last > statement.end_offset
                         ):
                             continue
                         canonical = cls._elected_constant_reference(
                             owners, located, public, binding, path
                         )
                         if canonical is not None:
-                            found.append((expression, canonical))
+                            found.append((literal, canonical))
         return tuple(found)
+
+    @staticmethod
+    def _literal_assignments(
+        module: p.Infra.RopePyModule, literal_type: str, *, frozen: bool
+    ) -> Iterator[tuple[tuple[int, int], str]]:
+        """Find assignments whose complete value Rope proves is a literal.
+
+        Yields:
+            Assignment spans and the corresponding membership or scalar pattern.
+
+        """
+        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        source = module.source_code
+        strings = [
+            (start, end)
+            for start, end, metadata in refactors.ignored_regions(source)
+            if metadata.get("prefix") is not None
+            and not set((metadata.get("prefix") or "").lower()).intersection("fb")
+        ]
+        string_set = frozen and literal_type == c.Infra.ROPE_BUILTIN_STR_TYPE
+        arguments = {} if string_set else {"literal": f"type={literal_type}"}
+        shape = "${literal}"
+        if frozen:
+            arguments["frozen"] = "name=__builtin__.frozenset"
+            shape = "${frozen}(${literal})" if string_set else "${frozen}({${literal}})"
+        finder = refactors.semantic_finder(module, arguments=arguments)
+        for target in ("${target}", "${target}: ${annotation}"):
+            for match in finder.get_matches(f"{target} = {shape}", arguments):
+                start, end = match.get_capture_region("literal")
+                literal = source[start:end]
+                if string_set:
+                    members = [
+                        source[a:b] for a, b in strings if start <= a and b <= end
+                    ]
+                    literal = ", ".join(members)
+                    if not members or (start, end) not in refactors.semantic_regions(
+                        module, f"{{{literal}}}", arguments={}, start=start, end=end
+                    ):
+                        continue
+                elif literal_type == c.Infra.ROPE_BUILTIN_STR_TYPE:
+                    if (start, end) not in strings:
+                        continue
+                elif not literal.isdecimal():
+                    continue
+                yield (
+                    match.get_region(),
+                    f"{{{literal}}}" if frozen else literal,
+                )
 
     @classmethod
     def _constant_terminal(
@@ -513,8 +528,9 @@ class FlextInfraUtilitiesSemanticConstantSources:
             raise ValueError(message)
         return references[0]
 
-    @staticmethod
+    @classmethod
     def _constant_declaring_references(
+        cls,
         paths: Mapping[str, p.Infra.RopePyName],
         references: t.StrTuple,
     ) -> t.StrTuple:
@@ -526,38 +542,58 @@ class FlextInfraUtilitiesSemanticConstantSources:
         namespaces stay candidates, so a genuine ambiguity still fails.
 
         Returns:
-            The references whose namespace no other candidate's namespace
-            precedes in native class ancestry.
+            The references that inherit nothing from another candidate.
 
         """
-        namespaces = {
-            reference: paths[reference.rpartition(".")[0]].get_object()
-            for reference in references
-            if reference.rpartition(".")[0] in paths
-        }
         return tuple(
             reference
             for reference in references
             if not any(
-                other != reference
-                and other in namespaces
-                and reference in namespaces
-                and namespaces[other] is not namespaces[reference]
-                and namespaces[other]
-                in FlextInfraUtilitiesDeclarationPayload.class_ancestry(
-                    namespaces[reference]
-                )
+                cls._constant_reference_inherited(paths, reference, other)
                 for other in references
             )
         )
+
+    @staticmethod
+    def _constant_reference_inherited(
+        paths: Mapping[str, p.Infra.RopePyName], reference: str, other: str
+    ) -> bool:
+        """Compare the innermost distinct classes on the paths of two references.
+
+        A member of a nested class reaches both through the same class, so the
+        namespaces that differ are further out.
+
+        Returns:
+            Whether ``reference`` is reached by extending the owner of ``other``.
+
+        """
+        while reference in paths and other in paths:
+            inheriting = paths[reference].get_object()
+            declaring = paths[other].get_object()
+            if (
+                inheriting is not declaring
+                and FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(inheriting)
+            ):
+                ancestry = FlextInfraUtilitiesDeclarationPayload.class_ancestry(
+                    inheriting
+                )
+                return declaring in ancestry
+            reference = reference.rpartition(".")[0]
+            other = other.rpartition(".")[0]
+        return False
 
     @classmethod
     def _constant_public_paths(
         cls,
         project: p.Infra.RopeProject,
         package: str,
+        *,
+        local_namespaces_only: bool = False,
     ) -> Mapping[str, p.Infra.RopePyName]:
         """Enumerate native public facade members without importing the target.
+
+        Retirement can only elect namespaces defined in the facade's module.
+        Consumer resolution also needs inherited namespaces.
 
         Returns:
             Public reference paths bound to their native declaration identities.
@@ -569,10 +605,11 @@ class FlextInfraUtilitiesSemanticConstantSources:
         facade = module.get_attributes().get("c")
         if facade is None:
             return {}
+        root = facade.get_object()
         found: MutableMapping[str, p.Infra.RopePyName] = {"c": facade}
         pending: MutableSequence[
             tuple[str, p.Infra.RopePyObject, tuple[p.Infra.RopePyObject, ...]]
-        ] = [("c", facade.get_object(), ())]
+        ] = [("c", root, ())]
         while pending:
             prefix, owner, ancestors = pending.pop()
             if owner in ancestors:
@@ -584,6 +621,12 @@ class FlextInfraUtilitiesSemanticConstantSources:
             for reference, binding, value in cls._constant_public_members(
                 prefix, owner
             ):
+                if (
+                    local_namespaces_only
+                    and owner is root
+                    and value.get_module() is not root.get_module()
+                ):
+                    continue
                 found[reference] = binding
                 if FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(value):
                     pending.append((reference, value, (*ancestors, owner)))
@@ -611,6 +654,74 @@ class FlextInfraUtilitiesSemanticConstantSources:
             if value in bases:
                 continue
             yield f"{prefix}.{name}", binding, value
+
+    @classmethod
+    def _constant_member_chains(
+        cls, source: str, tree: ast.AST, name: str
+    ) -> Mapping[int, t.StrTuple]:
+        """Collect the members each read of ``name`` consumes, however it is laid out.
+
+        A quoted expression is read in its own tree, at its place in the source.
+
+        Returns:
+            The attribute chain of every read, by the read's source offset.
+
+        """
+        parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        chains: dict[int, t.StrTuple] = {}
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and name in node.value
+            ):
+                literal = ast.get_source_segment(source, node) or ""
+                inside = literal.find(node.value)
+                if inside < 0:
+                    continue
+                try:
+                    quoted = ast.parse(node.value, mode="eval")
+                except SyntaxError:
+                    continue
+                begin = runtime.source_offset(source, node) + inside
+                nested = cls._constant_member_chains(node.value, quoted, name)
+                chains.update({begin + at: read for at, read in nested.items()})
+            if not isinstance(node, ast.Name) or node.id != name:
+                continue
+            members: list[str] = []
+            parent = parents.get(id(node))
+            while isinstance(parent, ast.Attribute):
+                members.append(parent.attr)
+                parent = parents.get(id(parent))
+            chains[runtime.source_offset(source, node)] = tuple(members)
+        return chains
+
+    @staticmethod
+    def _constant_member_preserved(
+        owner: p.Infra.RopePyName, binding: p.Infra.RopePyName, members: t.StrTuple
+    ) -> bool:
+        """Compare the declaration one member chain reaches from two classes.
+
+        An owner proven by ancestry may redefine what it inherits. What follows
+        a constant is read from its value, so the comparison ends there.
+
+        Returns:
+            Whether the chain reaches one declaration from both.
+
+        """
+        for member in members:
+            declared, elected = binding.get_object(), owner.get_object()
+            if not isinstance(declared, p.Infra.RopeClassObject):
+                break
+            if not isinstance(elected, p.Infra.RopeClassObject):
+                return False
+            source = declared.get_attributes().get(member)
+            target = elected.get_attributes().get(member)
+            if source is None or target is None:
+                return declared is elected
+            binding, owner = source, target
+        return FlextInfraUtilitiesRopeRuntimeModules.same_name(owner, binding)
 
     @staticmethod
     def _constant_owner_binding(

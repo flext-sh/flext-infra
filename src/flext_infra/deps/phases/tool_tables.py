@@ -15,7 +15,6 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, t, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraToolTablesPhase:
@@ -30,154 +29,6 @@ class FlextInfraToolTablesPhase:
         """Capture the canonical tooling document projected into each table."""
         self._tool_config = tool_config
         self._codegen = codegen
-
-    @staticmethod
-    def first_party_namespaces(
-        *,
-        path: Path,
-        planned_sources: Sequence[Path] = (),
-        source_project: p.Infra.RopeProject | None = None,
-    ) -> Sequence[str]:
-        """Compose Ruff's import-order families over owned target namespaces.
-
-        Auxiliary packages belong to the candidate before publication, so Ruff
-        must not wait for their physical initializers to identify local imports.
-
-        Returns:
-            The sorted namespaces in the declared import-order family.
-
-        """
-        return sorted({
-            *FlextInfraToolTablesPhase.deptry_first_party_namespaces(
-                path=path,
-                planned_sources=planned_sources,
-                source_project=source_project,
-            ),
-            *FlextInfraToolTablesPhase._workspace_project_namespaces(
-                path, source_project=source_project
-            ),
-            *u.Infra.declared_namespace_roots(
-                path,
-                (
-                    namespace
-                    for namespace in u.Infra.discover_python_dirs(
-                        path,
-                        workspace_excluded_top_dirs=frozenset(),
-                        source_project=source_project,
-                    )
-                    if namespace != c.Infra.DEFAULT_SRC_DIR and namespace.isidentifier()
-                ),
-                source_project=source_project,
-            ).unwrap(),
-        })
-
-    @staticmethod
-    def deptry_first_party_namespaces(
-        *,
-        path: Path,
-        planned_sources: Sequence[Path] = (),
-        repository_namespace_packages: Sequence[str] = (),
-        source_project: p.Infra.RopeProject | None = None,
-    ) -> Sequence[str]:
-        """Derive only packages owned by this target's production tree.
-
-        Peer distributions remain dependencies even when their source checkouts
-        share a superproject or their packages are installed in the same runtime.
-
-        Returns:
-            Target-local live and planned production namespaces.
-
-        """
-        src_dir = path / c.Infra.DEFAULT_SRC_DIR
-        planned_parts = (
-            source.relative_to(src_dir).parts
-            for source in planned_sources
-            if source.is_relative_to(src_dir)
-        )
-        planned_packages = {
-            parts[0]
-            for parts in planned_parts
-            if len(parts) > 1 and parts[0].isidentifier()
-        }
-        return sorted({
-            *u.Infra.discover_first_party_namespaces(
-                path, source_project=source_project
-            ),
-            *planned_packages,
-            *repository_namespace_packages,
-        })
-
-    @staticmethod
-    def _workspace_project_namespaces(
-        project_dir: Path,
-        *,
-        source_project: p.Infra.RopeProject | None = None,
-    ) -> Sequence[str]:
-        """Discover child project packages when generating repository root settings.
-
-        Returns:
-            The resulting ``Sequence[str]``.
-
-        Raises:
-            ValueError: If ``discovered.failure``.
-
-        """
-        if not (
-            (project_dir / c.PYPROJECT_FILENAME).is_file()
-            if source_project is None
-            else source_project.source_query(
-                project_dir / c.PYPROJECT_FILENAME, "isfile"
-            )
-        ):
-            return ()
-        # Topology law: only a repository that declares .gitmodules composes
-        # child projects; a standalone checkout has none to discover.
-        if not (
-            (project_dir / c.Infra.GITMODULES).is_file()
-            if source_project is None
-            else source_project.source_query(project_dir / c.Infra.GITMODULES, "isfile")
-        ):
-            return ()
-        if source_project is not None:
-            return sorted({
-                namespace.replace("-", "_")
-                for project in (u.Infra.discover_project_roots)(
-                    project_dir, source_project=source_project
-                )
-                if project != project_dir
-                for namespace in (
-                    u.Infra.project_package_name(
-                        project, source_project=source_project
-                    ),
-                )
-                if namespace and namespace.replace("-", "_").isidentifier()
-            })
-        observed = FlextInfraWorkspaceDetector.load_workspace_spec(
-            project_dir,
-            allow_unprovisioned_members=True,
-        )
-        if observed.failure:
-            raise ValueError(observed.error)
-        if observed.value.repository.role != c.Infra.MakeProfile.WORKSPACE:
-            return ()
-        discovered = u.Infra.discover_projects(project_dir)
-        if discovered.failure:
-            # A real discovery error (malformed pyproject, IO) must never
-            # silently generate root Ruff settings with an empty child-package
-            # list — that conformed artifact would drift from the workspace
-            # with no signal. Mirrors _workspace_exclusion_globs fail-loud.
-            raise ValueError(
-                discovered.error or "workspace project discovery is unavailable",
-            )
-        return sorted({
-            project.package_name.replace("-", "_")
-            for project in discovered.value
-            if (
-                project.package_name
-                and project.package_name.replace("-", "_").isidentifier()
-                and project.declared_subproject
-            )
-        })
 
     @staticmethod
     def _native_phase(tool: str, payload: t.JsonDict) -> p.Infra.PhaseConfig:
@@ -258,7 +109,7 @@ class FlextInfraToolTablesPhase:
         """
         payload = u.Infra.native_tool_configuration(self._tool_config, c.Infra.DEPTRY)
         payload[c.Infra.KNOWN_FIRST_PARTY_UNDERSCORE] = list(
-            self.deptry_first_party_namespaces(
+            u.Infra.deptry_first_party_namespaces(
                 path=path,
                 repository_namespace_packages=repository_namespace_packages,
             )

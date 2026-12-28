@@ -11,9 +11,6 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from collections.abc import Callable
-
 from flext_infra import c, m, p, t
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
@@ -31,6 +28,9 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
     FlextInfraUtilitiesTypesSemanticNesting,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class FlextInfraUtilitiesSemanticDeclarationRetirement(

@@ -24,6 +24,7 @@ from tests._utilities import (
     TestsFlextInfraUtilitiesGates,
     TestsFlextInfraUtilitiesGit,
     TestsFlextInfraUtilitiesHermeticGit,
+    TestsFlextInfraUtilitiesModuleMoves,
     TestsFlextInfraUtilitiesProjectFixture,
     TestsFlextInfraUtilitiesPromoted,
     TestsFlextInfraUtilitiesRelease,
@@ -54,6 +55,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
         TestsFlextInfraUtilitiesSemanticCutover,
         TestsFlextInfraUtilitiesToml,
         TestsFlextInfraUtilitiesWorkspaceEnv,
+        TestsFlextInfraUtilitiesModuleMoves,
     ):
         """Canonical test helper namespace."""
 
@@ -392,6 +394,11 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             plan = u.Tests.conform_plan(
                 project_root,
                 workspace,
+                what=(
+                    c.Infra.CodegenConformSurface.ALL
+                    if bootstrap
+                    else c.Infra.CodegenConformSurface.MAKEFILE
+                ),
                 executor_root=repository_root,
             )
             # Materialize the complete activation contract through its guarded
@@ -399,7 +406,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             # self-management (config/codegen.yaml retired_projections).
             paths = {
                 project_root / c.Infra.MAKEFILE_FILENAME,
-                project_root / ".envrc",
+                project_root / c.Infra.ENVRC_FILENAME,
             }
             if bootstrap:
                 paths.update(
@@ -553,10 +560,23 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             root = parent / config.Infra.name
             paths = tm.not_none(u.Infra.git_tracked_scope_paths(source))
             tm.that(bool(paths), truth=True)
-            for path in paths:
-                destination = root / path.relative_to(source)
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                _ = shutil.copy2(path, destination, follow_symlinks=False)
+            root.mkdir(parents=True)
+            # One process clones the extents where the filesystem can, as
+            # ``reflink_copy_tree`` does; a copy per file wrote every byte again.
+            tm.ok(
+                u.Cli.run(
+                    (
+                        "cp",
+                        "--archive",
+                        "--parents",
+                        "--reflink=auto",
+                        f"--target-directory={root}",
+                        "--",
+                        *(str(path.relative_to(source)) for path in paths),
+                    ),
+                    m.Cli.RunRequest(cwd=source),
+                ).map(lambda _: True)
+            )
             tm.that((root / ".venv").exists(), truth=False)
             u.Tests.initialize_git_repo(
                 root,

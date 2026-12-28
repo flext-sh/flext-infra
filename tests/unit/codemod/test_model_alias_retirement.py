@@ -10,10 +10,9 @@ import sys
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-import flext_infra
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -69,10 +68,8 @@ class TestsFlextInfraModelAliasRetirement:
         }
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "export_usage", [None, False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("export_usage", [None, False, True])
     def test_public_planner_rewires_aliases_annotations_and_runtime_identity(
         tmp_path: Path,
         *,
@@ -159,8 +156,8 @@ class TestsFlextInfraModelAliasRetirement:
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "consumer",
         [
             "ESCAPE = RedundantRelay\n",
@@ -179,7 +176,7 @@ class TestsFlextInfraModelAliasRetirement:
         )
         with (
             u.Tests.authenticated_rope_workspace(root) as workspace,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 ValueError, match=r"model alias|model import"
             ),
         ):
@@ -194,12 +191,12 @@ class TestsFlextInfraModelAliasRetirement:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_real_utility_behavior_is_not_an_alias_namespace(tmp_path: Path) -> None:
         """A method makes a utility owner legitimate, even beside model aliases."""
         root, original = TestsFlextInfraModelAliasRetirement._workspace(
             tmp_path,
-            "VALUE = RedundantRelay\n",
+            "def execute() -> int:\n    return RedundantRelay().execute()\n",
         )
         sources = dict(original)
         path = next(path for path in sources if path.name == "relay.py")

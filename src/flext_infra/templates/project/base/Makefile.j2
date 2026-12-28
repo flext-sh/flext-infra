@@ -1,5 +1,5 @@
 {% from "submodule_setup_recipe.j2" import governed_checkouts, submodule_setup_recipe -%}
-{% from "tool_bootstrap_recipe.j2" import mise_operation_defines, mise_lock_defines, tool_bootstrap_recipe, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, mise_locked_reader, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
+{% from "tool_bootstrap_recipe.j2" import mise_operation_defines, mise_lock_defines, tool_bootstrap_recipe, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
 {% from "runtime_context_recipe.j2" import physical_file_reader, git_local_env_names, git_root_reader, bootstrap_root_reader, runtime_root_reader -%}
 {% set direnv_tool = toolchain.tools | selectattr("name", "equalto", "direnv") | first -%}
 {% set uv_tool = toolchain.tools | selectattr("name", "equalto", "uv") | first %}
@@ -89,8 +89,9 @@ endif
 # The default phase is assigned before admission reads it, so a bare
 # `make check` is the primary form and never the gated check-full.
 CHECK_PHASE ?= primary
-# The per-user state home, derived exactly as the gate-admission owner does.
-override FLEXT_STATE_HOME := $(or $(value XDG_STATE_HOME),$(value HOME)/.local/state)
+# The per-user state home before Python exists, by flext-core's rule
+# (platform_state_root): a relative XDG_STATE_HOME is invalid and ignored.
+override FLEXT_STATE_HOME := $(if $(filter /%,$(firstword $(value XDG_STATE_HOME))),$(value XDG_STATE_HOME),$(value HOME)/.local/state)
 ifeq ($(MAKELEVEL)$(IN_CI),0)
 override ADMISSION_VERBS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help)
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)),mod,mod-full),$(verb)))
@@ -270,12 +271,12 @@ override BOOTSTRAP_ROOT := $(shell {{ bootstrap_root_reader('"$(MAKEFILE_ROOT)"'
 ifneq ($(.SHELLSTATUS),0)
 $(error Cannot resolve the physical bootstrap scope for $(MAKEFILE_ROOT))
 endif
-# Setup, its _setup_provision rerun and upg provision the toolchain the native
-# workspace reader needs, so they elect the bootstrap scope without that reader.
+# Setup (rerun as _setup_provision under the acquired toolchain) and upg provision
+# the native workspace reader. Gitlink preparation precedes a usable lock too.
 # When attached to a workspace (BOOTSTRAP_ROOT != PROJECT_ROOT), all verbs use
 # the workspace root so they share the workspace's .venv. Standalone checkouts
 # use the native uv workspace reader for non-setup/upg/help verbs.
-override BOOTSTRAP_VERBS := setup _setup_locked _setup_provision upg _upg_locked
+override BOOTSTRAP_VERBS := setup _setup_locked _setup_provision upg _upg_locked _builtin_setup_submodules
 {% if not runtime_supplies_infra %}
 ifeq ($(PROJECT_ROOT),$(GIT_DISCOVERY_ROOT))
 # A member at its own Git root has no containing UV workspace to query.
@@ -543,7 +544,6 @@ override UV_RUN = env -u VIRTUAL_ENV -u UV_PROJECT -u PROJECT_ROOT PATH="$(RUNTI
 # Native locked workspace membership owns control imports, never caller overlays.
 override PROJECT_INFRA_RUN = $(NATIVE_ENV_UNSET) "$(FLEXT_INFRA_PYTHON)"
 override PROJECT_FLEXT_INFRA := $(PROJECT_INFRA_RUN) -m flext_infra
-override UV_UPGRADE_ARGS = $(if $(strip $(UPG_PACKAGES)),$(foreach package,$(UPG_PACKAGES),--upgrade-package $(package)),--upgrade)
 
 # Setup checks native lock freshness without writing the lock. Native uv selects
 # every member's declared extras and groups, without copying dependency graphs.
@@ -724,7 +724,7 @@ endif
 else
 _provision-upg: _builtin_require_workspace
 	@$(if $(filter 1,$(UPG_RELEASE_LOCK)),$(error Release relock requires the physical workspace owner),:)
-	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" upg
+	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" FLEXT_INVOKING_CHECKOUT="$(PROJECT_ROOT)" upg
 endif
 
 ifeq ($(origin MAKEFLAGS)/$(origin MFLAGS),command line/command line)
@@ -865,37 +865,32 @@ _builtin_require_environment: _builtin_require_interpreter
 # locks record them without upgrading before the final frozen installation:
 # `make check` never changes a requirement (FLEXT ADR-030 amendment
 # 2026-12-12). The lifecycle generates no other projection.
-# A targeted UV update consumes the committed toolchain just like setup.
-# Only a full upgrade resolves new Mise versions across the workspace.
 .PHONY: _upg_toolchain _upg_lifecycle
+# Upgrade composes the recorded workspace, never a drifted checkout: setup may
+# have moved clean members to their gitlinks after an earlier resolution, so the
+# same WIP-preserving alignment runs before any member lock is written (ADR-038
+# decisions 4 and 6: the gitlink is the remote-commit authority).
+# The toolchain stage already writes member Mise locks, so it aligns first: a fresh
+# clone initializes its members instead of being refused. Git reaches the network
+# only after its admission and after the project's own pre-upg hook.
 _upg_toolchain: _builtin_require_workspace
-ifneq ($(strip $(UPG_PACKAGES)),)
-	@test -s "$(PROJECT_ROOT)/{{ mise_lock_filename }}" || { printf 'ERROR: targeted upgrade requires {{ mise_lock_filename }}; run make upg\n' >&2; exit 2; }
-endif
 	+@set -eu; \
 	$(MISE_STAGED_TRAP) \
 	$(MISE_NETWORK_ADMISSION) \
 	case " $(CUSTOM_DECLARED_TARGETS) " in \
 		*" pre-upg "*) $(SELF_MAKE) pre-upg ;; \
 	esac; \
+	$(SELF_MAKE) _builtin_setup_submodules; \
 	$(MISE_ACQUISITION) \
-	if $(if $(strip $(UPG_PACKAGES)),true,false); then \
-		{{ mise_locked_reader("$(PROJECT_ROOT)", toolchain) }}
-	else \
-		{{ mise_declared_reader("$(PROJECT_ROOT)", toolchain) }}
-		{{ mise_lock_changed('$$mise_reader', '"$(PROJECT_ROOT)"') }} \
-		{{ mise_lock_publish('$$mise_reader', '$(PROJECT_ROOT)', mise_config_filename, mise_lock_filename) }} \
-	fi; \
+	{{ mise_declared_reader("$(PROJECT_ROOT)", toolchain) }}
+	{{ mise_lock_changed('$$mise_reader', '"$(PROJECT_ROOT)"') }} \
+	{{ mise_lock_publish('$$mise_reader', '$(PROJECT_ROOT)', mise_config_filename, mise_lock_filename) }} \
 	uv_lock="$(RUNTIME_ROOT)/{{ uv_lock_filename }}"; \
 	{{ toml_projection_preflight('$$mise_reader', '"$$uv_lock"') }} \
 	$(MISE_INSTALL) \
 	printf 'upg: locks classified, Mise locks current, locked toolchain provisioned\n'
 
-# Upgrade composes the recorded workspace, never a drifted checkout: setup may
-# have moved clean members to their gitlinks after an earlier resolution, so the
-# same WIP-preserving alignment runs before any member lock is written (ADR-038
-# decisions 4 and 6: the gitlink is the remote-commit authority).
-_upg_lifecycle: _builtin_setup_submodules
+_upg_lifecycle: _builtin_require_workspace
 	+@set -eu; \
 	$(MISE_NETWORK_ADMISSION) \
 	mise_bin="$(MISE)"; \

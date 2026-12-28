@@ -56,6 +56,34 @@ class FlextInfraProtocolsScan:
         detector_name: str
 
     @runtime_checkable
+    class AmbiguousLiteral(FlextInfraProtocolsMixins.PositiveLineMixin, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def path(self) -> Path:
+            """Source module of the literal."""
+            ...
+
+        @property
+        def literal(self) -> str:
+            """Literal exactly as written."""
+            ...
+
+        @property
+        def candidates(self) -> tuple[str, ...]:
+            """Constant references that declare the same value."""
+            ...
+
+    @runtime_checkable
+    class AmbiguousLiteralReport(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def literals(self) -> tuple[FlextInfraProtocolsScan.AmbiguousLiteral, ...]:
+            """Kept literals, ordered by module and line."""
+            ...
+
+    @runtime_checkable
     class ModModuleQuarantine(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -101,8 +129,10 @@ class FlextInfraProtocolsScan:
         drifted: tuple[Path, ...]
 
         @property
-        def quarantined(self) -> FlextInfraProtocolsScan.ModModuleQuarantine | None:
-            """Module whose attributed failure voided the plan."""
+        def quarantined(
+            self,
+        ) -> tuple[FlextInfraProtocolsScan.ModModuleQuarantine, ...]:
+            """Modules whose attributed failures voided the plan."""
             ...
 
         pending: tuple[Path, ...]

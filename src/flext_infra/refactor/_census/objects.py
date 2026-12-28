@@ -12,7 +12,6 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, u
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
 
 class FlextInfraRefactorCensusObjects:
@@ -152,7 +151,7 @@ class FlextInfraRefactorCensusObjects:
                 .as_posix(),
             ),
         )
-        return item.name in FlextInfraUtilitiesRopeAnalysis.main_guard_entry_names(
+        return item.name in u.Infra.main_guard_entry_names(
             module,
         )
 
@@ -942,23 +941,6 @@ class FlextInfraRefactorCensusObjects:
 
         """
         return c.Infra.CENSUS_CURE_COMMANDS.get(cure, c.Infra.CENSUS_MANUAL_CURE)
-
-    @staticmethod
-    def _is_flext_owned(value: p.ModuleOwned) -> bool:
-        """Return True iff `value`'s defining module is in the flext package tree.
-
-        Used to filter the parent inventory so that builtin attributes
-        inherited by str/int/dict/list constants do not pollute collision
-        candidates with names like `count`, `index`, `replace`, etc.
-
-        Returns:
-            True iff `value`'s defining module is in the flext package tree.
-
-        """
-        module_name = getattr(value, "__module__", "")
-        if not isinstance(module_name, str):
-            return False
-        return module_name.startswith(c.Infra.PKG_PREFIX_UNDERSCORE)
 
 
 __all__: list[str] = ["FlextInfraRefactorCensusObjects"]

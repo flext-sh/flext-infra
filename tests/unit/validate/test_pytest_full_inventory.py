@@ -11,10 +11,7 @@ import signal
 import sys
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import config
-from flext_infra.validate import FlextInfraCProfileReport
-from tests import c, m, t, tm, u
+from tests import FlextInfraCProfileReport, FlextInfraTestRunner, c, config, m, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -65,8 +62,7 @@ class TestsFlextInfraPytestFullInventory:
                 },
             ),
         )
-        if distributed:
-            u.Tests.PytestRunner.declare_parallel_project(project)
+        u.Tests.PytestRunner.declare_worker_ceiling(project, 2 if distributed else 1)
         (project / "conftest.py").write_text(
             "import json\n"
             "import os\n"
@@ -207,8 +203,8 @@ class TestsFlextInfraPytestFullInventory:
         return tuple(events)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "distributed",
         [False, True],
         ids=["default", "declared-xdist"],
@@ -232,7 +228,7 @@ class TestsFlextInfraPytestFullInventory:
 
         tm.that(
             tm.ok(runner.execute_full()),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK,
+            eq=FlextInfraTestRunner.nodes.ExitCode.OK,
         )
 
         directory = TestsFlextInfraPytestFullInventory._report_directory(project)
@@ -307,7 +303,7 @@ class TestsFlextInfraPytestFullInventory:
         tm.fail((project / "excluded-output.txt").exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("mode", "deadline"),
         [
             (c.Infra.PytestExecutionMode.FULL, 1.0),
@@ -320,7 +316,7 @@ class TestsFlextInfraPytestFullInventory:
         deadline: float | None,
     ) -> None:
         """Only an unconfined FULL run may omit its deadline."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="only unconfined full execution owns no deadline"
         ):
             m.Infra.PytestRunContext(
@@ -331,7 +327,7 @@ class TestsFlextInfraPytestFullInventory:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_full_on_a_fresh_database_warms_the_incremental_selection(
         tmp_path: Path,
     ) -> None:
@@ -340,11 +336,11 @@ class TestsFlextInfraPytestFullInventory:
         runner = u.Tests.PytestRunner.runner_for(project)
         tm.that(
             tm.ok(runner.execute_full()),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK,
+            eq=FlextInfraTestRunner.nodes.ExitCode.OK,
         )
         tm.that(
             tm.ok(runner.execute()),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK,
+            eq=FlextInfraTestRunner.nodes.ExitCode.OK,
         )
         tm.that(
             u.Tests.PytestRunner.summary(project / runner.reports),
@@ -352,7 +348,7 @@ class TestsFlextInfraPytestFullInventory:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_full_worker_crash_keeps_native_failure_without_restart(
         tmp_path: Path,
     ) -> None:
@@ -377,7 +373,7 @@ class TestsFlextInfraPytestFullInventory:
 
         status = tm.ok(runner.execute_full())
 
-        tm.that(status, ne=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK)
+        tm.that(status, ne=FlextInfraTestRunner.nodes.ExitCode.OK)
         directory = TestsFlextInfraPytestFullInventory._report_directory(project)
         outcome = m.Cli.ProcessOutcome.model_validate_json(
             (directory / "suite-outcome.json").read_bytes(),
@@ -415,7 +411,7 @@ class TestsFlextInfraPytestFullInventory:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_full_shutdown_does_not_promote_late_worker_output(
         tmp_path: Path,
     ) -> None:
@@ -491,7 +487,7 @@ class TestsFlextInfraPytestFullInventory:
 
         status = tm.ok(runner.execute_full())
 
-        tm.that(status, eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED)
+        tm.that(status, eq=FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED)
         directory = TestsFlextInfraPytestFullInventory._report_directory(project)
         admissions = TestsFlextInfraPytestFullInventory._admissions(project)
         tm.that(admissions, length=budget)
@@ -534,7 +530,7 @@ class TestsFlextInfraPytestFullInventory:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_full_empty_inventory_is_not_promoted_to_success(tmp_path: Path) -> None:
         """An actually empty whole target keeps pytest's native zero-test failure."""
         project = TestsFlextInfraPytestFullInventory._consumer(
@@ -548,7 +544,7 @@ class TestsFlextInfraPytestFullInventory:
 
         tm.that(
             status,
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.NO_TESTS_COLLECTED,
+            eq=FlextInfraTestRunner.nodes.ExitCode.NO_TESTS_COLLECTED,
         )
         directory = TestsFlextInfraPytestFullInventory._report_directory(project)
         observations = TestsFlextInfraPytestFullInventory._assert_single_collection(
@@ -574,8 +570,8 @@ class TestsFlextInfraPytestFullInventory:
         tm.that(outcome.forwarded_signal, none=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("execution_mode", "phase", "report_name"),
         [
             (c.Infra.PytestExecutionMode.FULL, "suite", "events.jsonl"),
@@ -665,7 +661,7 @@ class TestsFlextInfraPytestFullInventory:
         tm.fail((project / "python-output.txt").exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_profile_setting_keeps_full_operation_and_native_suite_profile(
         tmp_path: Path,
     ) -> None:
@@ -699,7 +695,7 @@ class TestsFlextInfraPytestFullInventory:
 
         tm.that(
             process.outcome.raw_return_code,
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK,
+            eq=FlextInfraTestRunner.nodes.ExitCode.OK,
         )
         tm.fail(process.outcome.timed_out)
         tm.that(process.outcome.forwarded_signal, none=True)

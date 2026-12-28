@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -19,7 +18,7 @@ class TestsFlextInfraFacadePublishedObject:
     """``BaseModel: TypeAlias = Part.BaseModel`` keeps the port reachable."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_published_port_resolves_its_upstream_facade(tmp_path: Path) -> None:
         """Port lookup through a ``TypeAlias`` publication elects its facade.
 
@@ -89,7 +88,7 @@ class TestsFlextInfraFacadePublishedObject:
             tm.that(facade.get_attribute("Port").get_object() is port, eq=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_published_generic_base_reaches_the_ancestry(tmp_path: Path) -> None:
         """A class extending a published generic member inherits its ancestry.
 

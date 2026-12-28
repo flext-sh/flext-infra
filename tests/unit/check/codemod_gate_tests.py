@@ -8,16 +8,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.check import FlextInfraWorkspaceChecker
-from flext_infra.gates import FlextInfraGatesCodemod
-from tests import c, p, tm, u
-from tests.unit.refactor.import_normalization_support import (
-    TestsFlextInfraRefactorImportNormalizationSupport,
+from tests import (
+    FlextInfraGatesCodemod,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceChecker,
+    c,
+    p,
+    tm,
+    u,
 )
+from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
 class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSupport):
     """Exercise the gate with a provisioned checkout per case."""
 
@@ -30,7 +34,7 @@ class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSuppo
         tm.ok(u.Cli.atomic_write_text_file(source, f"{header}VALUE = repr(1)\n"))
         return source
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pending_contract_rewrite_blocks_the_gate(
         self,
         mod_workspace: Path,
@@ -56,7 +60,7 @@ class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSuppo
         )
         tm.that(source.read_text(encoding="utf-8"), eq=before)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_clean_project_has_no_findings(
         self,
         mod_workspace: Path,
@@ -72,7 +76,7 @@ class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSuppo
         tm.that(execution.issues, empty=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_requested_file_cannot_be_deselected(
         mod_workspace: Path,
     ) -> None:
@@ -82,10 +86,10 @@ class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSuppo
         gate = FlextInfraGatesCodemod(project)
         context = u.Tests.gate_context(project)
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(FileNotFoundError):
+        with FlextInfraTestRunner.nodes.raises(FileNotFoundError):
             gate.check_files((missing,), project, context)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_prerequisite_ends_check_before_later_phases(
         self,
         mod_workspace: Path,
@@ -93,6 +97,7 @@ class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSuppo
         """A prerequisite finding ends the verb; later gates are not executed."""
         project = mod_workspace
         self._pending_source(project, "import os\n")
+        u.Tests.initialize_git_repo(project.parent)
 
         results = tm.ok(
             FlextInfraWorkspaceChecker(repository_root=project.parent).run_projects(
@@ -105,7 +110,7 @@ class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSuppo
         tm.fail(results[0].passed)
         tm.that(set(results[0].gates), eq={"lint"})
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_contract_overlay_escapes_the_gate(
         self,
         mod_workspace: Path,
@@ -118,7 +123,7 @@ class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSuppo
         )
         gate = FlextInfraGatesCodemod(project)
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(RuntimeError):
+        with FlextInfraTestRunner.nodes.raises(RuntimeError):
             gate.check(project, u.Tests.gate_context(project))
 
     _DEEP_IMPORT = "from demo_pkg._models.record import DemoRecord\n"
@@ -143,7 +148,7 @@ class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSuppo
         return f'"""Handler."""\n\n{cls._DEEP_IMPORT}\nVALUE = DemoRecord\n'
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_requested_file_reports_the_canonical_import(cls, tmp_path: Path) -> None:
         """A rewritable import is reported on its line and the file is untouched."""
         source = cls._deep_source()
@@ -169,7 +174,7 @@ class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSuppo
         tm.that(module.read_text(encoding="utf-8"), eq=source)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_requested_canonical_file_has_no_findings(cls, tmp_path: Path) -> None:
         """A module already in canonical form passes the per-file check."""
         project, module = cls._importing_module(tmp_path, '"""Handler."""\n')
@@ -180,7 +185,7 @@ class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSuppo
         tm.that(execution.issues, empty=True)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_applying_the_normalized_source_clears_the_findings(
         cls, tmp_path: Path
     ) -> None:
@@ -219,7 +224,7 @@ class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSuppo
         return project, module, module.with_name("alpha.py")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_requested_file_in_a_cycle_fails(cls, tmp_path: Path) -> None:
         """A module that belongs to a runtime cycle is refused with its members."""
         project, _unrelated, cyclic = cls._cyclic_project(tmp_path)
@@ -233,7 +238,7 @@ class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSuppo
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_cycle_elsewhere_does_not_fail_the_requested_file(
         cls, tmp_path: Path
     ) -> None:
@@ -246,20 +251,18 @@ class TestsFlextInfraCodemodGate(TestsFlextInfraRefactorImportNormalizationSuppo
         tm.that(execution.issues, empty=True)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unreachable_module_is_not_read(cls, tmp_path: Path) -> None:
         """A module no import reaches cannot change the requested verdict."""
         project, module = cls._importing_module(tmp_path, '"""Handler."""\n')
-        tm.ok(
-            u.Cli.atomic_write_text_file(module.with_name("broken.py"), "import (\n")
-        )
+        tm.ok(u.Cli.atomic_write_text_file(module.with_name("broken.py"), "import (\n"))
 
         execution = cls._check_file(project, module)
 
         tm.that(execution.result.passed, eq=True, msg=execution.raw_output)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rewrite_that_closes_a_cycle_fails(cls, tmp_path: Path) -> None:
         """The canonical import is refused when it makes the module cyclic."""
         project, module = cls._importing_module(tmp_path, cls._deep_source())

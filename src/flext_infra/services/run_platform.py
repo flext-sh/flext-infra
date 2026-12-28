@@ -12,7 +12,11 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_infra import c, u
+from flext_cli import u
+
+from flext_infra import c
+from flext_infra._utilities import FlextInfraUtilitiesExecutionBudget
+from flext_infra.services import FlextInfraRunService
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -43,7 +47,11 @@ class FlextInfraRunPlatform:
             line = child.stdout_read_until(b"\n", timeout=5)
             if line.failure:
                 return False
-            actual_cpu, actual_memory = u.Infra.cgroup_limits(root, line.value.decode())
+            actual_cpu, actual_memory = (
+                FlextInfraUtilitiesExecutionBudget.cgroup_limits(
+                    root, line.value.decode()
+                )
+            )
         finally:
             # Communicating closes stdin so cat exits and the scope can disappear.
             status = child.wait(timeout=5)
@@ -70,7 +78,7 @@ class FlextInfraRunPlatform:
         """
         root = Path("/sys/fs/cgroup")
         membership = Path("/proc/self/cgroup").read_text(encoding="utf-8")
-        cpu, memory = u.Infra.cgroup_limits(root, membership)
+        cpu, memory = FlextInfraUtilitiesExecutionBudget.cgroup_limits(root, membership)
         target_cpu = budget.cpu_count * 100
         target_memory = budget.memory_gib * c.Infra.BYTES_PER_GIB
         if (
@@ -114,6 +122,16 @@ class FlextInfraRunPlatform:
                 u.debug(f"Cannot inspect effective limits: {exc}")
         u.warning(f"Running without verified kernel resource limits on {sys.platform}")
         return []
+
+    @classmethod
+    def execute(cls, command: list[str]) -> int:
+        """Run one foreground command inside the scope of this platform.
+
+        Returns:
+            The command status.
+
+        """
+        return FlextInfraRunService(scope=cls.scope).execute(command)
 
 
 __all__: list[str] = ["FlextInfraRunPlatform"]

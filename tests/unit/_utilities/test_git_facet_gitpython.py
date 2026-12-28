@@ -10,12 +10,11 @@ import os
 import shlex
 from pathlib import Path
 
-import flext_infra
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 # Real Git subprocesses dominate this module; measured up to 2.13 s at load5 38
 # against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class _NativeGitHistory:
@@ -117,7 +116,7 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         tm.that(undiscovered.value, eq=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "index_mode", ["ordinary", "v4", "split"]
     )
     def test_retire_index_artifact_preserves_live_and_staged_siblings(
@@ -469,9 +468,7 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         )
         tm.that(tm.ok(u.Infra.git_remote_branch_oid(unleased)).text, eq="")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "origin", ["new", "local", "remote"]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("origin", ["new", "local", "remote"])
     def test_add_lane_worktree_checks_out_the_lane_branch(
         self,
         tmp_path: Path,
@@ -556,7 +553,7 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         repository = u.Tests.git_repository(tmp_path)
         (repository / c.GIT_DIR_NAME / "index").write_bytes(b"invalid index")
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(Exception, match="index"):
+        with FlextInfraTestRunner.nodes.raises(Exception, match="index"):
             u.Infra.git_tracked_scope_paths(repository)
 
     @staticmethod
@@ -605,8 +602,15 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         tm.that(u.Infra.git_tracked_scope_paths(scope), eq=[])
         _ = u.Tests.git_run(repository, "add", "--", "src/created.py")
         tm.that(u.Infra.git_tracked_scope_paths(scope), eq=[created])
-        created.unlink()
+        names = tm.not_none(u.Infra.git_tracked_top_level_dir_names(repository))
+        tm.that(scope.name in names, eq=True)
+        _ = u.Tests.git_run(repository, "commit", "-m", "tracked folder")
+        # A staged deletion ends the folder, whatever ignored leftover stays in it.
+        _ = u.Tests.git_run(repository, "rm", "--", "src/created.py")
+        (scope / "__pycache__").mkdir(parents=True)
         tm.that(u.Infra.git_tracked_scope_paths(scope), eq=[])
+        names = tm.not_none(u.Infra.git_tracked_top_level_dir_names(repository))
+        tm.that(scope.name in names, eq=False)
 
     @staticmethod
     def test_source_scope_refreshes_after_filesystem_mutation(
@@ -730,11 +734,11 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         tm.that(parents, length=3)
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraBranchRetirement(_NativeGitHistory):
     """Exercise branch retention while native Git writers contend."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "position", ["tip", "old-side", "new-side"]
     )
     def test_unchecked_branch_keeps_every_unpreserved_commit(
@@ -765,7 +769,7 @@ class TestsFlextInfraBranchRetirement(_NativeGitHistory):
         tm.ok(u.Infra.git_delete_ref(request))
         tm.that(u.Tests.git_ref_exists(repository, reference), eq=False)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "contender", ["branch", "witness", "checkout"]
     )
     def test_retirement_rechecks_native_transaction(

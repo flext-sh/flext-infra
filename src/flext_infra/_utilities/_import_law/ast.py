@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 
 from flext_infra import c, p
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawPolicy
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSourceBindingCollector
 
 
 class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
@@ -110,21 +111,6 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
             ancestor = parent
         return True
 
-    @staticmethod
-    def _import_law_is_type_checking_test(test: ast.expr) -> bool:
-        """Return whether one ``if`` test is the ``TYPE_CHECKING`` guard.
-
-        Returns:
-            Whether the test names ``TYPE_CHECKING``.
-
-        """
-        return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
-            isinstance(test, ast.Attribute)
-            and test.attr == "TYPE_CHECKING"
-            and isinstance(test.value, ast.Name)
-            and test.value.id == "typing"
-        )
-
     @classmethod
     def _import_law_inside_type_checking(
         cls,
@@ -145,7 +131,9 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
         while current is not None:
             if (
                 isinstance(current, ast.If)
-                and cls._import_law_is_type_checking_test(current.test)
+                and FlextInfraUtilitiesRopeSourceBindingCollector.type_checking_test(
+                    current.test
+                )
                 and any(statement is child for statement in current.body)
             ):
                 return True

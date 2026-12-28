@@ -96,20 +96,6 @@ class FlextInfraProtocolsValidate:
         rules_list: t.JsonList
         skill_dir: Path
         root: Path
-        mode: c.Infra.OperationMode
-        include_globs: Sequence[str]
-        exclude_globs: Sequence[str]
-
-    @runtime_checkable
-    class SkillReportContext(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        rules: Mapping[str, t.JsonValue]
-        root: Path
-        skill_name: str
-        mode: c.Infra.OperationMode
-        counts: t.IntMapping
-        violations: Sequence[str]
 
     @runtime_checkable
     class StubAnalysisReport(FlextInfraProtocolsMixins.ProjectNameMixin, Protocol):
@@ -268,30 +254,6 @@ class FlextInfraProtocolsValidate:
             The project declares no test files under the config-owned collection
             roots: an empty suite by design, not a broken run.
             """
-            ...
-
-    @runtime_checkable
-    class PytestInvocation(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def manifest_path(self) -> Path | None:
-            """Collection manifest enforcing a nonempty selection."""
-            ...
-
-        @property
-        def serialize(self) -> bool:
-            """Run serially without xdist workers."""
-            ...
-
-        @property
-        def whole_target(self) -> bool:
-            """Selection covers the complete test target."""
-            ...
-
-        @property
-        def execution_mode(self) -> c.Infra.PytestExecutionMode:
-            """Canonical execution mode for this invocation."""
             ...
 
     @runtime_checkable
@@ -566,15 +528,6 @@ class FlextInfraProtocolsValidate:
 
         total_scripts: t.NonNegativeInt
         reports_written: MutableSequence[str]
-
-    @runtime_checkable
-    class NamespaceValidateCommand(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def repository_root(self) -> Path:
-            """Repository root whose namespace contract is validated."""
-            ...
 
 
 __all__: list[str] = [

@@ -21,7 +21,7 @@ from flext_infra.gates import FlextInfraGates
 class FlextInfraGatesDeps(FlextInfraGates):
     """Fail every import the project's declared dependencies never declare.
 
-    Why (aihub-l42it.11): undeclared runtime imports surface today only deep
+    Why: undeclared runtime imports surface today only deep
     inside the generation pipeline's rope pass, minutes into a failing run;
     this gate states the same fact in seconds at check time, so a racing
     consolidation can never land an orphan import unnoticed.
@@ -176,7 +176,7 @@ class FlextInfraGatesDeps(FlextInfraGates):
             ValueError: If the context does not request a mutating operation.
 
         """
-        if ctx.check_only or not ctx.apply_fixes:
+        if not ctx.repairs:
             msg = "repair requires apply_fixes=True and check_only=False"
             raise ValueError(msg)
         started = time.monotonic()

@@ -47,7 +47,7 @@ class FlextInfraModelsWorkspaceSnapshot:
         """Bootstrap closure bound to native modules and their resolver roots."""
 
         namespace: Annotated[str, m.Field(description="Publishing namespace")]
-        modules: t.Port[tuple[t.Infra.RopeSourceModule, ...]] = m.Field(
+        modules: t.Port[tuple[p.Infra.RopeSourceModule, ...]] = m.Field(
             exclude=True, description="Native modules of the source epoch"
         )
         source_folders: Annotated[
@@ -94,7 +94,7 @@ class FlextInfraModelsWorkspaceSnapshot:
             tuple[Path, ...],
             m.Field(description="Resolved member roots"),
         ]
-        engine: t.Port[t.Infra.RopeProject] = m.Field(
+        engine: t.Port[p.Infra.RopeProject] = m.Field(
             exclude=True,
             description=(
                 "The one source engine project; planned effects enter its overlay"

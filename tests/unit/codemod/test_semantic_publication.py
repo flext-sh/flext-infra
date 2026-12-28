@@ -9,20 +9,26 @@ from __future__ import annotations
 import stat
 from pathlib import Path
 
-import flext_infra
-from flext_infra import codemod, infra
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from flext_infra.services import FlextInfraCliModProgress
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraCliModProgress,
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSemanticPublication:
     """Preserve successful effects and report each unsafe semantic target."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_policy_derives_native_moves_and_cross_root_consumers(
         tmp_path: Path,
     ) -> None:
@@ -68,7 +74,7 @@ class TestsFlextInfraSemanticPublication:
         tm.ok(not (facade / "module.py").exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_campaign_captures_scenario_data_in_its_closed_observation(
         tmp_path: Path,
     ) -> None:
@@ -86,7 +92,7 @@ class TestsFlextInfraSemanticPublication:
         )
         with u.Infra.workspace_snapshot(root, (root,)) as snapshot:
             seed = tm.ok(
-                codemod.FlextInfraCodemodSemanticApply.build_source_plan(
+                FlextInfraCodemodSemanticApply.build_source_plan(
                     root,
                     snapshot=snapshot,
                 )
@@ -95,8 +101,8 @@ class TestsFlextInfraSemanticPublication:
         tm.that(scenario.resolve() in captured, eq=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "destination_kind",
         ["data-only", "module", "package", "namespace", "nested-namespace", "invalid"],
     )
@@ -176,7 +182,7 @@ class TestsFlextInfraSemanticPublication:
                     )
                 )
             else:
-                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                with FlextInfraTestRunner.nodes.raises(
                     ValueError, match=r"occupied|Python identifier"
                 ):
                     FlextInfraCodemodSemanticApply.build_rename_plan(
@@ -189,8 +195,8 @@ class TestsFlextInfraSemanticPublication:
         tm.that(target.exists(), eq=destination_kind == "module")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "occupied", ["module.py", "__module.py", "module"]
     )
     def test_module_policy_collision_has_no_live_effects(
@@ -210,18 +216,16 @@ class TestsFlextInfraSemanticPublication:
             destination.mkdir()
             (destination / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
         seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match=r"conflict|occupied"
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match=r"conflict|occupied|both derive `module`"
         ):
             FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
         tm.that(source.read_text(), eq=original)
         tm.ok(destination.exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "name", ["_.py", "_class.py"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("name", ["_.py", "_class.py"])
     def test_module_policy_rejects_invalid_stripped_identifiers(
         tmp_path: Path, name: str
     ) -> None:
@@ -233,7 +237,7 @@ class TestsFlextInfraSemanticPublication:
         original = "VALUE = 1\n"
         source.write_text(original, encoding=c.DEFAULT_ENCODING)
         seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="no valid public identifier"
         ):
             FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
@@ -269,7 +273,7 @@ class TestsFlextInfraSemanticPublication:
             "    def predicate(value: str) -> bool:\n"
             '        """Inspect a caller value.\n\n'
             "        Returns:\n"
-            "            Whether the value is nonempty.\n"
+            "            Whether the value is nonempty.\n\n"
             '        """\n'
             "        return bool(value)\n",
             encoding=c.DEFAULT_ENCODING,
@@ -279,7 +283,7 @@ class TestsFlextInfraSemanticPublication:
             f'"""Observed callable consumer.\n\n{notice}\n"""\n\n'
             "from __future__ import annotations\n\n"
             f"from {package.name}.service import FlextSemanticService\n\n"
-            'VALUE = FlextSemanticService.predicate("domain")\n',
+            'value = FlextSemanticService.predicate("domain")\n',
             encoding=c.DEFAULT_ENCODING,
         )
         if executable:
@@ -337,10 +341,8 @@ class TestsFlextInfraSemanticPublication:
         )
         return hydrated, captured
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "kind", ["class", "module"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("kind", ["class", "module"])
     def test_mod_composes_native_cross_root_effects_and_is_idempotent(
         self,
         tmp_path: Path,
@@ -406,7 +408,7 @@ class TestsFlextInfraSemanticPublication:
             )
             tm.that(
                 u.Tests.run_lazy_init_probe(
-                    f"from {package}.consumer import VALUE\nprint(VALUE)\n",
+                    f"from {package}.consumer import value\nprint(value)\n",
                     python_paths=tuple(
                         str(layout.src_dir) for layout in artifact.candidate.layouts
                     ),
@@ -432,7 +434,7 @@ class TestsFlextInfraSemanticPublication:
         tm.ok(u.Cli.atomic_verify_binary_file_states(published))
         tm.that(driver.path.read_bytes(), eq=driver.content)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_mod_rejects_changed_persisted_rename_payload(self, tmp_path: Path) -> None:
         """A persisted rename payload whose edits drifted from its plan is rejected."""
         u.Tests.run_native_callable(self._scenario_payload_drift, tmp_path)
@@ -476,8 +478,8 @@ class TestsFlextInfraSemanticPublication:
         tm.ok(u.Cli.atomic_verify_binary_file_states((*originals, observed_driver)))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("retire", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("retire", [False, True])
     def test_source_effect_rejects_unpaired_content_and_mode(
         tmp_path: Path, *, retire: bool
     ) -> None:
@@ -485,7 +487,7 @@ class TestsFlextInfraSemanticPublication:
         source = tmp_path / "source.py"
         source.write_text("value = 1\n", encoding=c.DEFAULT_ENCODING)
         original = tm.ok(u.Cli.atomic_read_binary_file_state(source, required=True))
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="bytes and mode must agree"
         ):
             m.Infra.CodegenFilePlan(
@@ -497,8 +499,8 @@ class TestsFlextInfraSemanticPublication:
             )
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "drift", ["none", "source", "same-byte"]
     )
     def test_composed_module_rename_preserves_mode_and_refuses_drift(
@@ -562,7 +564,7 @@ class TestsFlextInfraSemanticPublication:
             tm.ok(u.Cli.atomic_verify_binary_file_states(observed))
         tm.that(driver.path.read_bytes(), eq=driver.content)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_automatic_nesting_rewrites_declared_consumers_without_syntax_fanout(
         self,
         tmp_path: Path,
@@ -602,19 +604,19 @@ class TestsFlextInfraSemanticPublication:
         source.write_text(
             f'class {owner}:\n    """Native public family owner."""\n\n'
             'class Payload:\n    """Native introducing declaration."""\n'
-            '    VALUE = "native"\n\n'
+            '    value = "native"\n\n'
             f'__all__ = ({owner!r}, "Payload")\n',
             encoding=c.DEFAULT_ENCODING,
         )
         consumer = receiver_package / "consumer.py"
         consumer.write_text(
             f"from {package.name}.{source.stem} import Payload as Bound\n"
-            "VALUE = Bound.VALUE\n",
+            "value = Bound.value\n",
             encoding=c.DEFAULT_ENCODING,
         )
         unrelated = receiver_package / "unrelated.py"
         unrelated.write_text(
-            'class Payload:\n    VALUE = "local"\nVALUE = Payload.VALUE\n',
+            'class Payload:\n    value = "local"\nvalue = Payload.value\n',
             encoding=c.DEFAULT_ENCODING,
         )
         original = tm.ok(u.Cli.atomic_read_binary_file_state(unrelated, required=True))
@@ -630,15 +632,15 @@ class TestsFlextInfraSemanticPublication:
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
         tm.that(
             u.Tests.run_lazy_init_probe(
-                "from native_receiver.consumer import VALUE\nprint(VALUE)\n",
+                "from native_receiver.consumer import value\nprint(value)\n",
                 python_paths=(str(package.parent), str(receiver_package.parent)),
             ),
             eq=["native"],
         )
         tm.that(source.read_text(encoding=c.DEFAULT_ENCODING), has="    class Payload:")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "failure", ["missing", "collision", "drift"]
     )
     def test_mod_refuses_invalid_cross_root_campaign_before_source_publication(
@@ -703,8 +705,8 @@ class TestsFlextInfraSemanticPublication:
         )
         tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "kind", ["callable", "class", "module"]
     )
     def test_authenticated_rename_apply_publishes_then_rejects_stale_repeat(
@@ -723,6 +725,10 @@ class TestsFlextInfraSemanticPublication:
         )
         root = artifact.candidate.workspace
         request = m.Infra.ModCommand(repository_root=root, rename_plan=driver.path)
+        before = {
+            path: path.read_text(encoding=c.DEFAULT_ENCODING) if path.exists() else None
+            for path in artifact.candidate.updates
+        }
         with infra.rope_workspace(root) as workspace:
             tm.that(
                 tm.ok(
@@ -736,15 +742,17 @@ class TestsFlextInfraSemanticPublication:
                 path: path.read_bytes() if path.exists() else None
                 for path in artifact.candidate.updates
             }
-            # The shared publisher normalizes every Python effect it writes.
+            # The shared publisher normalizes only what each effect changed.
             for path, desired in artifact.candidate.updates.items():
                 tm.that(
                     published[path],
                     eq=None
                     if desired is None
-                    else tm.ok(u.Infra.normalize_python_text(path, desired)).encode(
-                        c.DEFAULT_ENCODING
-                    ),
+                    else tm.ok(
+                        u.Infra.normalize_source(
+                            root, path, desired, before_source=before[path]
+                        )
+                    ).encode(c.DEFAULT_ENCODING),
                 )
             tm.fail(
                 FlextInfraCodemodSemanticApply.consume_rename_plan(request, workspace)
@@ -757,16 +765,14 @@ class TestsFlextInfraSemanticPublication:
         )
         tm.that(
             u.Tests.run_lazy_init_probe(
-                f"from {consumer.parent.name}.consumer import VALUE\nprint(VALUE)\n",
+                f"from {consumer.parent.name}.consumer import value\nprint(value)\n",
                 python_paths=(str(consumer.parent.parent),),
             ),
             eq=["True"],
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "kind", ["class", "module"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("kind", ["class", "module"])
     def test_native_rename_artifact_preserves_originals_and_refuses_consumer_drift(
         self,
         tmp_path: Path,

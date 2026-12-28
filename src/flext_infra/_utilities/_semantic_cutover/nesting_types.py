@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Callable, Mapping, MutableMapping
+from io import StringIO
 from pathlib import Path
 
 from flext_infra import c, m, p
@@ -37,7 +38,20 @@ class FlextInfraUtilitiesTypesSemanticNesting(
         protected: tuple[int, int] | None = None,
         module: p.Infra.RopePyModule | None = None,
     ) -> tuple[p.Infra.SourceRewrite, ...]:
+        """Plan the edits that replace types named inside string annotations.
+
+        Returns:
+            One rewrite per string literal that names a replaced type.
+
+        Raises:
+            ValueError: If an annotation maps to no single string literal.
+
+        """
         project, resource = native
+        tree = ast.parse(source)
+        constants = cls._quoted_constants(source, tree)
+        if not constants:
+            return ()
         # A caller that already parsed ``source`` passes its module, so the
         # scopes handed to ``replacement`` are the caller's own objects.
         if module is None:
@@ -49,7 +63,6 @@ class FlextInfraUtilitiesTypesSemanticNesting(
                 ),
             )
         edits: list[p.Infra.SourceRewrite] = []
-        tree = ast.parse(source)
         generic_scopes = tuple(
             node
             for node in ast.walk(tree)
@@ -59,7 +72,6 @@ class FlextInfraUtilitiesTypesSemanticNesting(
             )
             and node.type_params
         )
-        constants = cls._quoted_constants(source, tree)
         regions: MutableMapping[tuple[int, int], tuple[str, p.Infra.RopeScope]] = {}
         for begin, end, _literal, scope in cls.quoted_type_regions(
             source, project, module
@@ -107,7 +119,7 @@ class FlextInfraUtilitiesTypesSemanticNesting(
 
     @staticmethod
     def _quoted_constants(source: str, tree: ast.Module) -> list[tuple[int, int, str]]:
-        lines = source.splitlines(keepends=True)
+        lines = [*StringIO(source, newline="")]
         constants: list[tuple[int, int, str]] = []
         for node in ast.walk(tree):
             if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
@@ -135,6 +147,12 @@ class FlextInfraUtilitiesTypesSemanticNesting(
         protected: tuple[int, int] | None = None,
         module: p.Infra.RopePyModule | None = None,
     ) -> str:
+        """Replace the types named inside string annotations.
+
+        Returns:
+            The rewritten source.
+
+        """
         edits = cls.quoted_type_edits(
             native,
             source,
@@ -199,6 +217,16 @@ class FlextInfraUtilitiesTypesSemanticNesting(
 
     @staticmethod
     def checked_type_reference(scope: p.Infra.RopeScope, expression: str) -> str:
+        """Require a dotted name that still resolves to the module binding.
+
+        Returns:
+            The same expression.
+
+        Raises:
+            TypeError: If the expression is not a chain of identifiers.
+            ValueError: If a local binding shadows it, or its scope has no module.
+
+        """
         if not all(part.isidentifier() for part in expression.split(".")):
             msg = f"quoted type destination is not an identifier chain: {expression}"
             raise TypeError(msg)

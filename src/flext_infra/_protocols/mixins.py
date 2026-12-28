@@ -105,15 +105,6 @@ class FlextInfraProtocolsMixins:
         tag: str
 
     @runtime_checkable
-    class FilePathMixin(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def file(self) -> t.NonEmptyStr:
-            """File path."""
-            ...
-
-    @runtime_checkable
     class AbsoluteFilePathTextMixin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -156,25 +147,6 @@ class FlextInfraProtocolsMixins:
         @property
         def class_path(self) -> str:
             """Nested class path."""
-            ...
-
-    @runtime_checkable
-    class FileLineViolationMixin(FilePathMixin, PositiveLineMixin, Protocol):
-        """Structural data contract projected from the owning model."""
-
-    @runtime_checkable
-    class CurrentImportMixin(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        current_import: str
-
-    @runtime_checkable
-    class ErrorDetailMixin(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def detail(self) -> str:
-            """Error detail."""
             ...
 
     @runtime_checkable

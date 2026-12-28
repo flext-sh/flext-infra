@@ -146,6 +146,11 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def publish_on_tag_push(self) -> bool:
+            """Publish a qualified release on tag push."""
+            ...
+
+        @property
         def publish_index(self) -> bool:
             """Resolved release policy permits package index publication."""
             ...
@@ -153,6 +158,11 @@ class FlextInfraProtocolsCodegenRender:
         @property
         def release_tag_prefix(self) -> t.NonEmptyStr:
             """Prefix of the version tags that publish a release."""
+            ...
+
+        @property
+        def release_commit_subject_prefix(self) -> t.NonEmptyStr:
+            """Subject prefix that marks a release commit."""
             ...
 
         @property
@@ -371,6 +381,11 @@ class FlextInfraProtocolsCodegenRender:
         @property
         def make(self) -> FlextInfraProtocolsConfigMake.MakeSpec:
             """Canonical workflow command contract."""
+            ...
+
+        @property
+        def docs_only_globs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Globs naming documentation-only paths."""
             ...
 
     @runtime_checkable

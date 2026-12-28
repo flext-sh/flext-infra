@@ -18,18 +18,6 @@ if TYPE_CHECKING:
 class FlextInfraConstantsDeps(FlextInfraConstantsConfig):
     """Deps infrastructure constants."""
 
-    # NOTE: Hardcoded base path constants removed.
-    # All tool settings phases now use dynamic discovery via
-    # u.Infra.discover_python_dirs() (SSOT in FlextInfraUtilitiesDiscovery).
-    # SKIP_DIRS was removed with the declared exclusion registry
-    # (config/codegen.yaml exclusions -> CodegenConfigSpec projection).
-    DEP_NAME_RE: ClassVar[t.RegexPattern] = re.compile(r"^\s*([A-Za-z0-9_.-]+)")
-    PYPROJECT_DOCUMENT_MAPPING_ERROR: ClassVar[str] = (
-        "pyproject document is not a TOML mapping"
-    )
-    PEP621_NAME_RE: ClassVar[t.RegexPattern] = re.compile(
-        r"^\s*(?P<name>[A-Za-z0-9_.-]+)",
-    )
     PEP621_REQUIREMENT_HEAD_RE: ClassVar[t.RegexPattern] = re.compile(
         r"^\s*(?P<head>[A-Za-z0-9_.-]+(?:\[[^\]]+\])?)",
     )
@@ -49,12 +37,6 @@ class FlextInfraConstantsDeps(FlextInfraConstantsConfig):
     # verbs detect (conform --mode check); the stamp makes the drift report
     # name both sides instead of a bare byte diff.
     RENDERED_BY_MARKER: ClassVar[str] = "# @flext-rendered-by: flext-infra "
-    DEV_OPTIONAL_DEPS_MARKER: ClassVar[str] = (
-        "# [MANAGED] consolidated development dependencies"
-    )
-    LEGACY_AUTO_MARKER: ClassVar[str] = (
-        "# [AUTO] merged from dev/docs/security/test/typings"
-    )
     LEGACY_AUTO_BANNER_LINE: ClassVar[str] = (
         "# Sections with [AUTO] are derived from workspace layout and dependencies."
     )
@@ -70,6 +52,8 @@ class FlextInfraConstantsDeps(FlextInfraConstantsConfig):
     """Entry-point group naming the executables an installed distribution ships."""
     PYTEST_PLUGIN_ENTRY_POINT_GROUP: ClassVar[str] = "pytest11"
     """Entry-point group through which pytest autoloads an installed plugin."""
+    PYTEST_COLLECTION_PLUGIN: ClassVar[str] = "flext_infra._pytest_collection"
+    """Entry-point name of the runner's own collection plugin, as ``-p`` takes it."""
     DEPTRY_SCAN_COVERAGE_RE: ClassVar[t.RegexPattern] = re.compile(
         r"^Scanning (?P<count>[0-9]+) files?\.\.\.$",
     )

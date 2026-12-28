@@ -16,7 +16,6 @@ from flext_cli import FlextCliProtocols
 
 from flext_infra._protocols._git import (
     FlextInfraProtocolsGitIdentity,
-    FlextInfraProtocolsGitWorktreeFacts,
     FlextInfraProtocolsGitWorktreeState,
 )
 
@@ -27,9 +26,7 @@ if TYPE_CHECKING:
 
 
 class FlextInfraProtocolsGit(
-    FlextInfraProtocolsGitIdentity,
-    FlextInfraProtocolsGitWorktreeFacts,
-    FlextInfraProtocolsGitWorktreeState,
+    FlextInfraProtocolsGitIdentity, FlextInfraProtocolsGitWorktreeState
 ):
     """Own the structural contracts declared by its model source."""
 
@@ -169,15 +166,6 @@ class FlextInfraProtocolsGit(
         @property
         def text(self) -> str:
             """Captured stdout text."""
-            ...
-
-    @runtime_checkable
-    class GitBytesReport(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def payload(self) -> bytes:
-            """Captured stdout bytes."""
             ...
 
     @runtime_checkable
@@ -543,25 +531,6 @@ class FlextInfraProtocolsGit(
             ...
 
     @runtime_checkable
-    class GitFingerprintInputsReport(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def paths_z(self) -> bytes:
-            """NUL-delimited ls-files path list."""
-            ...
-
-        @property
-        def index_z(self) -> bytes:
-            """NUL-delimited ls-files --stage list."""
-            ...
-
-        @property
-        def head(self) -> bytes:
-            """HEAD oid bytes or UNBORN."""
-            ...
-
-    @runtime_checkable
     class GitUpdateIndexGitlinkRequest(GitRepoRequest, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -582,6 +551,68 @@ class FlextInfraProtocolsGit(
         @property
         def paths(self) -> Sequence[t.NonEmptyStr]:
             """Relative paths to operate on."""
+            ...
+
+    @runtime_checkable
+    class GitMergeAdoptionRequest(GitPathsRequest, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def candidate_oid(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def expected_reference(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def expected_head(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def expected_merge_head(self) -> t.NonEmptyStr:
+            """Exact MERGE_HEAD of the open source merge."""
+            ...
+
+        @property
+        def expected_tree(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def expected_index_sha256(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def candidate_merge_head(self) -> t.NonEmptyStr | None:
+            """Structural member projected from the owning model.
+
+            Qualified second parent, which must descend from the source MERGE_HEAD.
+            Defaults to that same MERGE_HEAD.
+            """
+            ...
+
+    @runtime_checkable
+    class GitMergeAdoptionReceipt(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def request(self) -> FlextInfraProtocolsGit.GitMergeAdoptionRequest:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def replacement_index_sha256(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def index_mode(self) -> t.NonNegativeInt:
+            """Structural member projected from the owning model."""
             ...
 
     @runtime_checkable

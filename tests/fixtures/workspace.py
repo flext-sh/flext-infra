@@ -13,14 +13,11 @@ from collections.abc import Iterator, Mapping
 from functools import partial
 from pathlib import Path
 
-import pytest
-
-from flext_infra import config, infra
-from flext_infra.services import FlextInfraModHandlers
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraTestRunner
+from tests import FlextInfra, c, config, infra, m, p, t, tm, u
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def attached_workspace_member(tmp_path: Path) -> tuple[Path, Path]:
     """Prepare a real governed parent and its attached member before the test call.
 
@@ -51,7 +48,7 @@ def attached_workspace_member(tmp_path: Path) -> tuple[Path, Path]:
     return root, member
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def rope_sibling_scopes(
     tmp_path: Path,
 ) -> tuple[tuple[Path, Path], tuple[Path, Path]]:
@@ -75,11 +72,11 @@ def rope_sibling_scopes(
     )
 
 
-@pytest.fixture(scope="module")
+@FlextInfraTestRunner.nodes.fixture(scope="module")
 def rope_contract_consumer(
-    tmp_path_factory: pytest.TempPathFactory,
+    tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
     session_runtime: p.Tests.SessionRuntime,
-    request: pytest.FixtureRequest,
+    request: FlextInfraTestRunner.nodes.FixtureRequest,
 ) -> Iterator[tuple[p.Infra.RopeWorkspaceDsl, Path]]:
     """Compose the inherited workspace factory with a real public Rope session.
 
@@ -114,14 +111,14 @@ def rope_contract_consumer(
         # The fixture runtime carries no checker: the envelope gate runs on the
         # generator's own runtime, injected through the workspace's checker port.
         workspace.model_envelope_checker = partial(
-            FlextInfraModHandlers.model_envelope_diagnostics,
+            FlextInfra.model_envelope_diagnostics,
             workspace.repository_root,
             runtime_root=Path(sys.prefix).parent,
         )
         yield workspace, path
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def rope_workspace(tmp_path: Path) -> Iterator[p.Infra.RopeWorkspaceDsl]:
     """Provide one real Rope workspace through the public composition root.
 
@@ -133,7 +130,7 @@ def rope_workspace(tmp_path: Path) -> Iterator[p.Infra.RopeWorkspaceDsl]:
         yield workspace
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def constants_workspace(tmp_path: Path) -> tuple[Path, Path]:
     """Use the shared real project factory for constants phase consumers.
 
@@ -144,7 +141,7 @@ def constants_workspace(tmp_path: Path) -> tuple[Path, Path]:
     return u.Tests.create_lazy_init_workspace(tmp_path)
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def constant_candidate(
     constants_workspace: tuple[Path, Path],
 ) -> t.Tests.SourceCandidate:
@@ -194,7 +191,7 @@ def constant_candidate(
     return candidate
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def infra_test_workspace(tmp_path: Path) -> Path:
     """Create a minimal typed project workspace for public service tests.
 
@@ -214,9 +211,9 @@ def infra_test_workspace(tmp_path: Path) -> Path:
     return workspace
 
 
-@pytest.fixture(params=[True])
+@FlextInfraTestRunner.nodes.fixture(params=[True])
 def provisioning_gitlink_lane(
-    tmp_path: Path, request: pytest.FixtureRequest
+    tmp_path: Path, request: FlextInfraTestRunner.nodes.FixtureRequest
 ) -> tuple[Path, Path, str]:
     """Prepare the local source and committed gitlink before the test call.
 
@@ -274,7 +271,7 @@ def provisioning_gitlink_lane(
     return lane, source, recorded
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def advanced_provisioning_gitlink_lane(
     provisioning_gitlink_lane: tuple[Path, Path, str],
 ) -> tuple[Path, str]:
@@ -294,7 +291,7 @@ def advanced_provisioning_gitlink_lane(
     return lane, advanced
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def git_lane_repository(tmp_path: Path) -> tuple[Path, Path, str]:
     """Publish a real member whose superproject declares its integration line.
 
@@ -324,7 +321,7 @@ def git_lane_repository(tmp_path: Path) -> tuple[Path, Path, str]:
     return repository, remote, branch
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def git_submodule_lane(tmp_path: Path) -> tuple[Path, Path]:
     """Construct a real submodule and linked lane before the timed test call.
 
@@ -340,7 +337,7 @@ def git_submodule_lane(tmp_path: Path) -> tuple[Path, Path]:
     return repository, lane
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def git_nested_submodule_lane(tmp_path: Path, ignored: bool) -> tuple[Path, Path]:
     """Construct the nested lane with its declared ignored-file policy.
 
@@ -362,7 +359,7 @@ def git_nested_submodule_lane(tmp_path: Path, ignored: bool) -> tuple[Path, Path
     return repository, lane
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def infra_git_repo(
     infra_test_workspace: Path, session_runtime: p.Tests.SessionRuntime
 ) -> Path:
@@ -434,12 +431,12 @@ def infra_git_repo(
     return repo
 
 
-@pytest.fixture
-def rope_project(tmp_path: Path) -> Iterator[t.Infra.RopeProject]:
+@FlextInfraTestRunner.nodes.fixture
+def rope_project(tmp_path: Path) -> Iterator[p.Infra.RopeProject]:
     """Shared minimal rope project for refactor unit tests.
 
     Yields:
-        Each ``t.Infra.RopeProject``.
+        Each ``p.Infra.RopeProject``.
 
     """
     project = u.Infra.init_rope_project(tmp_path)
@@ -447,9 +444,10 @@ def rope_project(tmp_path: Path) -> Iterator[t.Infra.RopeProject]:
     project.close()
 
 
-@pytest.fixture(scope="module")
+@FlextInfraTestRunner.nodes.fixture(scope="module")
 def core_project(
-    tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
+    tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
+    request: FlextInfraTestRunner.nodes.FixtureRequest,
 ) -> Path:
     """Copy one declared package (``flext_core`` unless parametrized) into a project.
 
