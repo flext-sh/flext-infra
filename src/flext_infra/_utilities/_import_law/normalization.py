@@ -187,13 +187,12 @@ class FlextInfraUtilitiesImportLawNormalization(
                 if path in sources or path in initializer_effects
             }
             sources = {path: source_project.source_text(path) for path in owned}
-            selected = tuple(sorted(owned.intersection(files)))
-            resources = cls._import_law_import_resources(
-                source_project, tuple(sorted(owned))
+            paths = tuple(sorted(owned))
+            graph = cls.snapshot_import_graph(
+                source_project,
+                resources=cls._import_law_import_resources(source_project, paths),
             )
-            import_graph, modules = cls.snapshot_import_graph(
-                source_project, resources=resources
-            )
+            import_graph, modules = graph
             member_resolver = (
                 FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver(
                     source_project,
@@ -206,7 +205,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
             runtime_diagnostics: dict[str, t.StrTuple] = {}
             plans = cls._import_law_plan_import_sources(
-                location=(root, selected),
+                location=(root, tuple(sorted(owned.intersection(files)))),
                 sources=sources,
                 snapshot=snapshot,
                 native=(source_project, import_graph, member_resolver),
@@ -214,22 +213,25 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
             if plans.failure:
                 return plans
-            candidate = dict(sources)
-            candidate.update(
-                (
-                    plan.path,
-                    plan.desired_content.decode(c.DEFAULT_ENCODING),
+            # The first graph already includes the proposed initializers.
+            if plans.value:
+                candidate = dict(sources)
+                candidate.update(
+                    (plan.path, plan.desired_content.decode(c.DEFAULT_ENCODING))
+                    for plan in plans.value
+                    if plan.desired_content is not None
                 )
-                for plan in plans.value
-                if plan.desired_content is not None
-            )
-            verified = FlextInfraUtilitiesRopeRuntime.snapshot_project(
-                snapshot.engine, candidate, declared_files=declared_files
-            )
-            stack.callback(verified.close)
-            stack.enter_context(verified.frozen_layout())
+                source_project = FlextInfraUtilitiesRopeRuntime.snapshot_project(
+                    snapshot.engine, candidate, declared_files=declared_files
+                )
+                stack.callback(source_project.close)
+                stack.enter_context(source_project.frozen_layout())
+                graph = cls.snapshot_import_graph(
+                    source_project,
+                    resources=cls._import_law_import_resources(source_project, paths),
+                )
             if message := cls._import_law_cycle_message(
-                root, verified, tuple(sorted(owned)), runtime_diagnostics
+                root, source_project, graph, runtime_diagnostics
             ):
                 return result_type.fail(message)
             return result_type.ok((*initializer_effects.values(), *plans.value))
@@ -239,7 +241,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         cls,
         root: Path,
         project: p.Infra.RopeProject,
-        paths: Sequence[Path],
+        snapshot_graph: tuple[Mapping[str, frozenset[str]], Mapping[Path, str]],
         runtime_diagnostics: Mapping[str, t.StrTuple],
     ) -> str | None:
         """Describe retained cycles using the verified candidate's native graph.
@@ -248,9 +250,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             The cycle diagnostic, or None when the candidate has no cycles.
 
         """
-        graph, modules = cls.snapshot_import_graph(
-            project, resources=cls._import_law_import_resources(project, paths)
-        )
+        graph, modules = snapshot_graph
         cycles = cls.project_import_cycles(graph)
         if not cycles:
             return None
