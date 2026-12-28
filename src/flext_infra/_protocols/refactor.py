@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -627,6 +627,21 @@ class FlextInfraProtocolsRefactor:
         @property
         def tree(self) -> ast.Module:
             """Parsed module."""
+            ...
+
+        @property
+        def imports(self) -> tuple[ast.Import | ast.ImportFrom, ...]:
+            """Import statements in source order."""
+            ...
+
+        @property
+        def first_party(self) -> frozenset[str]:
+            """Project and module root packages."""
+            ...
+
+        @property
+        def binding_reads(self) -> Callable[[str, ast.Module], frozenset[str]]:
+            """Resolve runtime reads for the current module tree."""
             ...
 
         @property

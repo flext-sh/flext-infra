@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Annotated, Self
@@ -706,6 +706,22 @@ class FlextInfraModelsRefactor(
             parts = self.module.split(".")
             return ".".join(parts[: len(parts) - depth])
 
+    class ImportLawView(FlextInfraModelsBase.FrozenArbitrary):
+        """Inputs shared by every module in one normalization run."""
+
+        sources: Mapping[Path, str] = m.Field(description="Captured project sources")
+        graph: Mapping[str, frozenset[str]] = m.Field(description="Runtime imports")
+        project: t.Port[p.Infra.RopeProject] = m.Field(description="Rope source view")
+        first_party: frozenset[str] = m.Field(description="Project root packages")
+        binding_reads: t.Port[Callable[[str, ast.Module], frozenset[str]]] = m.Field(
+            description="Resolve runtime reads for an eligible binding"
+        )
+        route: t.Port[
+            Callable[
+                [str, str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+            ]
+        ] = m.Field(description="Resolve a published import in this view")
+
     class ImportLawPass(FlextInfraModelsBase.FrozenArbitrary):
         """One parsed module and the facts one import-law pass reads from it."""
 
@@ -714,6 +730,16 @@ class FlextInfraModelsRefactor(
             m.Field(description="Module facts of the pass"),
         ]
         tree: Annotated[t.Port[ast.Module], m.Field(description="Parsed module")]
+        imports: Annotated[
+            tuple[t.Port[ast.Import | ast.ImportFrom], ...],
+            m.Field(description="Import statements in source order"),
+        ]
+        first_party: Annotated[
+            frozenset[str], m.Field(description="Project and module root packages")
+        ]
+        view: FlextInfraModelsRefactor.ImportLawView = m.Field(
+            description="Source view shared across modules and rewrites"
+        )
         runtime_reads: Annotated[
             Mapping[str, tuple[t.Port[ast.Name], ...]],
             m.Field(description="Runtime loads by binding in AST walk order"),
@@ -730,14 +756,6 @@ class FlextInfraModelsRefactor(
             Mapping[str, str],
             m.Field(description="Names the namespace root publishes lazily"),
         ]
-        sources: Annotated[
-            Mapping[Path, str] | None,
-            m.Field(description="Captured sources used by this normalization pass"),
-        ] = None
-        source_project: Annotated[
-            t.Port[p.Infra.RopeProject] | None,
-            m.Field(description="Native source view owning this pass"),
-        ] = None
         deferred_class_lines: Annotated[
             frozenset[int],
             m.Field(description="Class declarations with proven ordinary construction"),
