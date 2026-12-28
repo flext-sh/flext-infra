@@ -299,20 +299,27 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         """
         project = self.rope_project
         after = u.Infra.domain_lineages(project)
-        with project.source_view(
-            declared_files=declared_files,
-            additional_source_folders=None,
-            analysis_files=None,
-        ):
-            before = u.Infra.domain_lineages(project)
         moves = {
             plan.move_source: plan.path
             for plan in self._candidate_files
             if plan.move_source is not None
         }
-        self._projection_refused_sites(
-            u.Infra.domain_lineage_changes(before, after, moves)
-        )
+        # A projection may declare a destination even when its bytes already
+        # match. Compare distinct views only, but always check existing heirs.
+        if moves or any(
+            plan.move_source is not None or u.Infra.codegen_file_requires_effect(plan)
+            for plans in (declared_files, self._candidate_files)
+            for plan in plans
+        ):
+            with project.source_view(
+                declared_files=declared_files,
+                additional_source_folders=None,
+                analysis_files=None,
+            ):
+                before = u.Infra.domain_lineages(project)
+            self._projection_refused_sites(
+                u.Infra.domain_lineage_changes(before, after, moves)
+            )
         self._projection_refused_sites(u.Infra.ignored_overrides(after))
         return moves
 

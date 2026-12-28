@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Iterator, Mapping, MutableMapping, Sequence
 from contextlib import nullcontext
 from pathlib import Path
 from time import monotonic
@@ -226,27 +226,28 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
     @staticmethod
     def _candidate_paths(
         directory: Path, sources: Mapping[Path, str] | None
-    ) -> tuple[Path, ...]:
-        """Return one directory's candidate sources in scan order.
+    ) -> Iterator[tuple[Path, str]]:
+        """Select public providers before requesting any source bytes.
 
-        Returns:
-            The Python paths of the directory, sorted shallowest first, from
-            disk or from the source view.
+        Yields:
+            Each provider and its package suffix, shallowest first.
 
         """
-        return tuple(
-            sorted(
-                directory.rglob("*.py")
-                if sources is None
-                else (
-                    path
-                    for path in sources
-                    if path.is_relative_to(directory)
-                    and path.suffix == c.Infra.EXT_PYTHON
-                ),
-                key=lambda path: (len(path.parts), path),
+        candidates = (
+            directory.rglob("*.py")
+            if sources is None
+            else (
+                path
+                for path in sources
+                if path.is_relative_to(directory) and path.suffix == c.Infra.EXT_PYTHON
             )
         )
+        for path in sorted(candidates, key=lambda item: (len(item.parts), item)):
+            if path.name == c.Infra.INIT_PY:
+                continue
+            suffix = ".".join(path.relative_to(directory).parent.parts)
+            if not any(part.startswith("_") for part in suffix.split(".")):
+                yield path, suffix
 
     @classmethod
     def _publication_scan_index(
@@ -266,13 +267,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         if cached is not None and cached[0] is sources:
             return cached[1]
         index: dict[str, list[tuple[Path, str]]] = {}
-        for source_path in cls._candidate_paths(directory, sources):
-            if source_path.name == c.Infra.INIT_PY:
-                continue
-            relative = source_path.relative_to(directory).parent.as_posix()
-            suffix = "" if relative == "." else relative.replace("/", ".")
-            if any(part.startswith("_") for part in suffix.split(".")):
-                continue
+        for source_path, suffix in cls._candidate_paths(directory, sources):
             cls._scan_files += 1
             cls._scan_due = cls.codemod_progress(
                 f"import publication index project={directory} "

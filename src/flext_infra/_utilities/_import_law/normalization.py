@@ -1244,6 +1244,11 @@ class FlextInfraUtilitiesImportLawNormalization(
 
         """
         lines = source.splitlines()
+        index = cls._import_law_pass_module(
+            cls._import_law_native_project((rope_project, member_resolver)),
+            state.scope.file_path,
+            source,
+        ).get_source_binding_index()
         builders: tuple[
             Callable[[], p.Result[tuple[tuple[int, int, Sequence[str]], ...]]], ...
         ] = (
@@ -1251,19 +1256,12 @@ class FlextInfraUtilitiesImportLawNormalization(
                 value=tuple(cls._import_law_relative_import_edits(state, lines)),
             ),
             lambda: r[tuple[tuple[int, int, Sequence[str]], ...]].ok(
-                value=cls
-                ._import_law_pass_module(
-                    cls._import_law_native_project((rope_project, member_resolver)),
-                    state.scope.file_path,
-                    source,
-                )
-                .get_source_binding_index()
-                .import_guard_edits(c.Infra.IMPORT_LAW_GUARD_ERRORS),
+                value=index.import_guard_edits(c.Infra.IMPORT_LAW_GUARD_ERRORS),
             ),
             lambda: r[tuple[tuple[int, int, Sequence[str]], ...]].ok(
                 value=tuple(cls._import_law_root_alias_binding_edits(state, lines)),
             ),
-            lambda: cls._import_law_placement_edits(state, lines).map(tuple),
+            lambda: cls._import_law_placement_edits(state, lines, index).map(tuple),
             lambda: r[tuple[tuple[int, int, Sequence[str]], ...]].ok(
                 value=tuple(
                     cls._import_law_route_edits(

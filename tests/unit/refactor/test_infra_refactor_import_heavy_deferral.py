@@ -91,8 +91,13 @@ class TestsFlextInfraRefactorImportHeavyDeferral(
         [
             "def run(value: Thing) -> Thing:\n    return value\n",
             "def run[T: Thing](value: T) -> T:\n    return value\n",
+            (
+                "def run(value: Thing) -> None:\n    pass\n\n"
+                "class Other:\n    def run(self) -> None:\n        pass\n\n"
+                "registered = Other\n"
+            ),
         ],
-        ids=["signature", "type-parameter-bound"],
+        ids=["signature", "type-parameter-bound", "unrelated-method"],
     )
     def test_annotation_only_heavy_binding_is_deferred(
         cls, tmp_path: Path, body: str
