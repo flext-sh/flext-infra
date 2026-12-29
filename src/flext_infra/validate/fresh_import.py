@@ -336,7 +336,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                     module=module, objects=sorted(objects)
                 ),
                 nothing if host else runner,
-                c.Infra.FRESH_IMPORT_PENDING_ENTRY_LIBRARIES,
+                nothing,
             )
             for (module, host), objects in sorted(opened.items())
         )

@@ -1429,7 +1429,17 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                         parts.pop()
                     elected = project.find_module(".".join(parts))
             if elected is None or Path(elected.real_path) != resource_path:
-                msg = f"native rename lost its elected module: {module_name}"
+                if elected is not None and project is not projects[0]:
+                    local = Path(elected.real_path)
+                    if elected.is_folder():
+                        local /= c.Infra.INIT_PY
+                    if local in sources and project.source_owned(local):
+                        # The consumer resolves its own captured homonym.
+                        continue
+                msg = (
+                    f"native rename lost its elected module: {module_name} "
+                    f"({resource_path} in {project.root.real_path})"
+                )
                 raise ValueError(msg)
             changes.append((
                 project,

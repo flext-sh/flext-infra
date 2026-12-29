@@ -936,6 +936,12 @@ and attaches assets through `make release-publish`. Dispatch with an existing ta
 rebuilds and republishes. The project's orchestrator verb creates the tag
 (for example a host runner's tag verb); the workflow never pushes tags.
 
+Repositories that require explicit publication set
+`Infra.codegen.repository.publish_on_tag_push: false` in their repository
+declaration. Integration pushes still prepare the release. Publishing an
+existing tag in this mode requires explicit workflow dispatch and canonical
+candidate CI.
+
 ### Catalog, Templates, and Semantic Refactoring Boundaries
 
 The Make catalog owns public builtin names, descriptions, profile applicability and
@@ -2116,7 +2122,16 @@ providers. The families `c`, `t`, `p` and `m` expose them by generated
 inheritance, without delegation wrappers or duplicated entities. Opposing base
 precedence and competing owners remain errors.
 
-A direct module of `_utilities/` does not inherit the parts of its private
+The XLSX pilot uses the native MRO of its utility parts. The import planner
+moves engine values behind a private lazy module and resolves postponed
+annotations through the matching type facade. Calls, exception handlers,
+runtime generic arguments and class checks read the real engine attributes
+inside the operation. A missing binding, conflicting provider or eager read
+refuses the candidate. The generator removes only authenticated call groups
+and preserves the public owner and its readers. Repeating the plan must
+leave both the engine boundary and the inherited facade unchanged.
+
+Outside the pilot, a direct module of `_utilities/` does not inherit the parts of its private
 domain (operator order 2026-12-25). It publishes generated calls: each static
 method imports its part inside the body, through the domain package, and passes
 its arguments on. Opening `u` therefore loads no part through these calls. The
@@ -2461,7 +2476,9 @@ supplied by the caller, then the submodule's branch in the governing
 For a standalone checkout without a declaration, Infra checks the supplied or
 configured branch policy against published Git. Each checkout's configuration
 is captured once. Only the repository declaration and, when needed, the branch
-policy enter validation. The [project-kind guide](project-kinds.md) describes
+policy enter validation. This query ignores a key that the repository
+declaration does not know, so a checkout can still save the change that removes
+a retired key; generation and `make check` refuse that key. The [project-kind guide](project-kinds.md) describes
 package identity, upstream dependency, license and authorship inputs.
 Prepare the target's Git checkout and follow the
 [bootstrap owner](recovery.md#broken-bootstrap-the-checkouts-makefile-misbehaves):
@@ -3076,9 +3093,11 @@ no Gas City participation flag, and never creates, rewrites, retires or
 changes the mode of a `.beads` directory; the environment that enables Beads
 owns their projection. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`.
 Their state is never tracked (operator order 2026-12-25): the default
-`.gitignore` every project receives lists `.beads/`, `.beads-credential-key`
-and `.dolt/`, and a checkout that still tracks them untracks them with
-`git rm --cached`. Source scans skip `.beads` and `.dolt`.
+`.gitignore` every project receives lists `.beads/`, `.beads-credential-key`,
+`.dolt/`, `.gc/` and, in every provider skill tree, the links and the manifest
+that the Gas City pack runtime writes there. A checkout
+that still tracks them untracks them with `git rm --cached`. Source scans skip
+`.beads`, `.dolt` and `.gc`.
 
 Project `.envrc` activation is storage-neutral: it does not export
 `AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`. It preserves operator host
@@ -5856,7 +5875,7 @@ The CLI emits the typed report as JSON, excluding native values. Neither this
 observation nor original check/test capture selects signing: capture binds the
 typed target policy and producer evidence. Direct
 `u.Infra.gate_receipt_sign(lane, receipt, tree)` and
-`u.Infra.gate_receipts_verify(documents, tree, ...)` select signing or
+`u.Infra.gate_receipts_verify(documents, tree, target=..., ...)` select signing or
 signature verification; their native key/signature failures remain fail-loud. A valid
 observation is never signed proof, and absent signing material does not gate unrelated
 offline producers.
@@ -5868,9 +5887,12 @@ over those bytes in the `flext-gate-receipt` namespace, made with the key that t
 native `gpg.format=ssh` and `user.signingkey` declare. Signing refuses any receipt that
 is not CLEAN, started or ended dirty, or whose tree is not `T`. Verification requires
 the bytes to match the digest, `ssh-keygen -Y verify` to accept the signature for a
-principal of the given allowed signers file in that namespace, and each receipt to be a
-clean receipt of `T` naming the expected repository and commit before and after the
-run; the default gate set is `(c.Infra.VERB_CHECK,)`. flext-infra neither stores nor
+principal of the given allowed signers file in that namespace, and each receipt to be
+clean on `T` and name the expected repository and one stable commit before and after
+the run. The `GitCommitishRequest` binds the expected repository to its native
+origin. Git must prove the receipt commit is the target or its ancestor and the
+target names `T`. A caller that supplies no tree uses the target's native tree.
+The default gate set is `(c.Infra.VERB_CHECK,)`. flext-infra neither stores nor
 transports documents: the consumer that owns the forge publishes and reads them.
 
 `smells` belongs to the registered push-stage gates. The local complete check

@@ -299,20 +299,27 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         """
         project = self.rope_project
         after = u.Infra.domain_lineages(project)
-        with project.source_view(
-            declared_files=declared_files,
-            additional_source_folders=None,
-            analysis_files=None,
-        ):
-            before = u.Infra.domain_lineages(project)
         moves = {
             plan.move_source: plan.path
             for plan in self._candidate_files
             if plan.move_source is not None
         }
-        self._projection_refused_sites(
-            u.Infra.domain_lineage_changes(before, after, moves)
-        )
+        # A projection may declare a destination even when its bytes already
+        # match. Compare distinct views only, but always check existing heirs.
+        if any(
+            plan.move_source is not None or u.Infra.codegen_file_requires_effect(plan)
+            for plans in (declared_files, self._candidate_files)
+            for plan in plans
+        ):
+            with project.source_view(
+                declared_files=declared_files,
+                additional_source_folders=None,
+                analysis_files=None,
+            ):
+                before = u.Infra.domain_lineages(project)
+            self._projection_refused_sites(
+                u.Infra.domain_lineage_changes(before, after, moves)
+            )
         self._projection_refused_sites(u.Infra.ignored_overrides(after))
         return moves
 
@@ -563,7 +570,9 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         A nested domain is owned beside it, so the declarations of its own
         parent are read before the ones of the family directory. The facade of
         that parent composes the nested parts too, and never owns them; nor
-        does the facade of a nested domain own the outer one.
+        does the facade of a nested domain own the outer one. A utility part
+        that writes operations stays a part beside a nested domain that it does
+        not compose: an authored operation never stands beside generated calls.
 
         Returns:
             The observed owners of the present domains.
@@ -571,6 +580,23 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         """
         project = self.rope_project
         family = u.Infra.facade_component_declarations(project, directory)
+        utilities = u.Infra.facade_families()[c.Infra.FacadeFamily.U].directory
+
+        def stays_a_part(domain: Path, target: Path, name: str) -> bool:
+            nested = [
+                part
+                for item in domains
+                if item.parent == domain
+                for _path, part in u.Infra.facade_component_declarations(project, item)
+            ]
+            return domain.parent.name == utilities and any(
+                path == target
+                and part.get_name() == name
+                and part.get_scope().get_defined_names()
+                and any(item not in part.get_mro() for item in nested)
+                for path, part in u.Infra.facade_component_declarations(project, domain)
+            )
+
         return {
             domain: [
                 (path, name)
@@ -591,7 +617,10 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                     ),
                 )
                 if path.parent != domain
-                or not project.source_query(domain / f"_{path.stem}", "isdir")
+                or not (
+                    project.source_query(domain / f"_{path.stem}", "isdir")
+                    or stays_a_part(domain, path, name)
+                )
             ]
             for domain in sorted(domains)
             if project.source_query(domain, "isdir")
@@ -729,6 +758,13 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             rendered = composed()
         else:
             renderer = FlextInfraUtilitiesFacadeOperations
+            pilot = renderer.engine_domain(project, domain)
+            if pilot:
+                engines = renderer.engine_sources(project, domain)
+                if engines.failure:
+                    u.Infra.codegen_raise_failure(domain, engines)
+                if engines.value:
+                    self._projection_sources(engines.value)
             adopts = {
                 domain if plan.path == target else plan.path
                 for plan in self._candidate_files
@@ -746,6 +782,8 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 name,
                 adopts=adopts,
             )
+            if pilot and rendered.failure:
+                u.Infra.codegen_raise_failure(domain, rendered)
             form = (
                 renderer.subfacade_form(project, target, domain, name)
                 if rendered.failure

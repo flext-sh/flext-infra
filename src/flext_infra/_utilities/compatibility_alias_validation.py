@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+from flext_infra import c
 from flext_infra._utilities import FlextInfraUtilitiesQualifiedNames
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
@@ -31,12 +32,10 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         if not aliases:
             return
         module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
-        sequence = module.get_source_binding_index().assignment_string_sequence(
-            "__all__"
-        )
+        sequence = module.get_string_sequence(c.Infra.DUNDER_ALL)
         if sequence is None:
             return
-        if sequence == () and "__all__" in source:
+        if sequence == () and c.Infra.DUNDER_ALL in source:
             msg = f"dynamic __all__ blocks alias cutover in {file_path}"
             raise ValueError(msg)
 
@@ -55,9 +54,7 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
 
         """
         module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
-        sequence = module.get_source_binding_index().assignment_string_sequence(
-            "__all__"
-        )
+        sequence = module.get_string_sequence(c.Infra.DUNDER_ALL)
         if sequence is not None and any(
             alias in sequence for alias in exported_aliases
         ):
