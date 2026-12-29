@@ -716,6 +716,14 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             self,
         ) -> FlextInfraProtocolsRopeRuntime.RopeSourceBindingIndex: ...
 
+        def get_string_sequence(
+            self,
+            name: str,
+            scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None,
+            *,
+            class_metadata: bool = False,
+        ) -> tuple[str, ...] | None: ...
+
         @property
         def pycore(self) -> FlextInfraProtocolsRopeRuntime.RopePyCore: ...
 
