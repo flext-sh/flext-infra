@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence, Set as AbstractSet
 from pathlib import Path
+from types import MappingProxyType
 from typing import ClassVar, NamedTuple
 
 from rope.base import ast
@@ -68,6 +69,9 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         relays: Mapping[tuple[Path | None, str], frozenset[str]]
         reads: Mapping[tuple[Path | None, str], frozenset[str]]
         handed: AbstractSet[str]
+        operations: Mapping[
+            tuple[tuple[Path | None, str], str], tuple[Path | None, str]
+        ] = MappingProxyType({})
 
         def first(
             self, order: Iterable[tuple[Path | None, str]], member: str
@@ -166,7 +170,40 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
             {name: cls._lineage_relays(owner) for name, owner in ancestors.items()},
             reads,
             handed,
+            cls._operation_owners(ancestors),
         )
+
+    @classmethod
+    def _operation_owners(
+        cls, ancestors: Mapping[tuple[Path | None, str], p.Infra.RopePyObject]
+    ) -> Mapping[tuple[tuple[Path | None, str], str], tuple[Path | None, str]]:
+        """Return the actual declarations served by generated engine calls."""
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        origins: dict[tuple[tuple[Path | None, str], str], tuple[Path | None, str]] = {}
+        for key, owner in ancestors.items():
+            if not key[1].startswith("_") or not types.py_class(owner):
+                continue
+            module = owner.get_module()
+            package = ".".join((
+                *module.get_name().split(".")[:-1],
+                f"_{module.get_name().split('.')[-1]}",
+            ))
+            if (
+                package not in c.Infra.LAZY_ENGINE_DOMAINS
+                or not module.source_code.startswith(c.Infra.AUTOGEN_MARKER)
+            ):
+                continue
+            for member, binding in owner.get_scope().get_defined_names().items():
+                function = binding.get_object()
+                if not types.py_function(function):
+                    continue
+                called = FlextInfraUtilitiesRopeImports.called_part(function, package)
+                if called is None:
+                    continue
+                part = function.get_scope().get_names()[called].get_object()
+                if types.py_class(part) and member in part.get_attributes():
+                    origins[key, member] = cls._lineage_name(part)
+        return origins
 
     @staticmethod
     def operation_calls(
@@ -417,6 +454,8 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         for members, old, new in cls._lineage_reads(before, settled, renamed):
             for member in sorted(members):
                 source = before[0].first(old, member)
+                if source is not None and source not in lineages.orders:
+                    source = before[0].operations.get((source, member), source)
                 actual = lineages.first(new, member)
                 expected = source and lineages.answers(
                     renamed.get(source, source), member
