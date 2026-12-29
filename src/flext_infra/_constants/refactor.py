@@ -56,6 +56,15 @@ class FlextInfraConstantsRefactor:
         / "ambiguous-literals.json"
     )
     "Literals the latest mod run kept because no rule proves their constant."
+    LAZY_ENGINE_DOMAINS: ClassVar[Mapping[str, tuple[str, str]]] = MappingProxyType({
+        "flext_cli._utilities._xlsx": ("openpyxl", "Cli"),
+    })
+    "Private utility package to engine distribution import and type namespace."
+    OPERATION_IMPORTS: ClassVar[frozenset[str]] = frozenset({
+        "jsonschema",
+        "markdown_it",
+    })
+    "Libraries reached through a lazy package only when the operation runs."
     IMPORT_NORMALIZATION_MAX_PASSES: ClassVar[int] = 24
     "Fixed-point pass ceiling for import normalization."
     IMPORT_LAW_OTHER_LAYER: ClassVar[str] = "other"
