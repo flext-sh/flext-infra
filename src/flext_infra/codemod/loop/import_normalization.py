@@ -10,6 +10,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, r, u
+from flext_infra._utilities import FlextInfraUtilitiesFacadeOperations
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from flext_infra.transformers import FlextInfraTransformersSemantic
 
@@ -62,9 +63,25 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
             The planned initializer cohort, or the first planning failure.
 
         """
+        project = snapshot.engine
+        declared: tuple[p.Infra.CodegenFilePlan, ...] = ()
+        for package in c.Infra.LAZY_ENGINE_DOMAINS:
+            directory = project_root.joinpath(
+                c.Infra.DEFAULT_SRC_DIR, *package.split(".")
+            )
+            if not project.source_query(directory, "isdir"):
+                continue
+            sources = FlextInfraUtilitiesFacadeOperations.engine_sources(
+                project, directory
+            )
+            if sources.failure:
+                return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(sources)
+            declared = u.Infra.workspace_declared_sources(
+                project_root, declared, sources.value, source_project=project
+            )
         return FlextInfraCodegenLazyInit.plan_candidate(
-            project_root, declared_files=(), snapshot=snapshot
-        )
+            project_root, declared_files=declared, snapshot=snapshot
+        ).map(lambda files: (*declared, *files))
 
     @staticmethod
     def _publish(

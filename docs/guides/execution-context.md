@@ -2122,7 +2122,16 @@ providers. The families `c`, `t`, `p` and `m` expose them by generated
 inheritance, without delegation wrappers or duplicated entities. Opposing base
 precedence and competing owners remain errors.
 
-A direct module of `_utilities/` does not inherit the parts of its private
+The XLSX pilot uses the native MRO of its utility parts. The import planner
+moves engine values behind a private lazy module and resolves postponed
+annotations through the matching type facade. Calls, exception handlers,
+runtime generic arguments and class checks read the real engine attributes
+inside the operation. A missing binding, conflicting provider or eager read
+refuses the candidate. The generator removes only authenticated call groups
+and preserves the public owner and its readers. Repeating the plan must
+leave both the engine boundary and the inherited facade unchanged.
+
+Outside the pilot, a direct module of `_utilities/` does not inherit the parts of its private
 domain (operator order 2026-12-25). It publishes generated calls: each static
 method imports its part inside the body, through the domain package, and passes
 its arguments on. Opening `u` therefore loads no part through these calls. The
