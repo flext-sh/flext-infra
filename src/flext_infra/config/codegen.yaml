@@ -990,6 +990,10 @@ Infra:
     - { name: build, source_scan_ignore: true, analysis_exclude: true }
     - { name: dist, source_scan_ignore: true, analysis_exclude: true }
     - { name: node_modules, source_scan_ignore: true, analysis_exclude: true }
+    # Byte-a-byte vendored third-party trees (e.g. the ai-hub src/ai_hub/_vendor
+    # Hookify engine) are not governed code: lints and source scans skip them,
+    # and the wheel packages them unchanged.
+    - { name: _vendor, source_scan_ignore: true, analysis_exclude: true }
     # Retired first-party typing distributions remain owned path-policy inputs,
     # never an analyzer search root or a source-scan exemption for .pyi files.
     - { name: typings, source_scan_ignore: true, retired_typing_root: true }
