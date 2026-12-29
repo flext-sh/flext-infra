@@ -725,6 +725,14 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
 
         def get_occurrence_names(self) -> frozenset[str]: ...
 
+        def get_string_sequence(
+            self,
+            name: str,
+            scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None,
+            *,
+            class_metadata: bool = False,
+        ) -> tuple[str, ...] | None: ...
+
         def get_module(self) -> FlextInfraProtocolsRopeRuntime.RopeSourceModule: ...
 
         @property
