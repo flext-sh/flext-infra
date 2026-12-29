@@ -650,7 +650,11 @@ class TestsFlextInfraDepsGate:
         )
         tm.that(
             dict(tm.not_none(native)),
-            eq={"git": source, key: commit if key == "rev" else integration},
+            eq=(
+                {"git": source, "rev": commit}
+                if key == "rev"
+                else {"git": source, "branch": integration}
+            ),
         )
         tm.that(
             u.Tests.toml_strings_at(
