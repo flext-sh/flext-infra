@@ -650,7 +650,11 @@ class TestsFlextInfraDepsGate:
         )
         tm.that(
             dict(tm.not_none(native)),
-            eq={"git": source, key: commit if key == "rev" else integration},
+            eq=(
+                {"git": source, "rev": commit}
+                if key == "rev"
+                else {"git": source, "branch": integration}
+            ),
         )
         tm.that(
             u.Tests.toml_strings_at(
@@ -684,6 +688,103 @@ class TestsFlextInfraDepsGate:
         (root / "config" / "codegen.local.yaml").unlink()
         global_check = gate.check(root, context)
         tm.that(any(issue.code == marker for issue in global_check.issues), eq=True)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_tag_named_like_integration_branch_is_still_off_the_line(
+        tmp_path: Path,
+    ) -> None:
+        """A matching ref name alone does not select the integration branch."""
+        source = "https://github.com/fixture-org/flext-fixture.git"
+        external = "https://github.com/fixture-org/ordinary-fixture.git"
+        line = config.Infra.codegen.branch_policy.integration_branch
+        root, integration = TestsFlextInfraDepsGate._flext_line_project(
+            tmp_path, f"flext-fixture @ git+{source}@{line}"
+        )
+        pyproject = root / c.PYPROJECT_FILENAME
+        with pyproject.open("a", encoding=c.DEFAULT_ENCODING) as stream:
+            stream.write(
+                f'\n[tool.uv.sources.flext-fixture]\ngit = "{source}"\n'
+                f'tag = "{integration}"\n'
+                f'\n[tool.uv.sources.ordinary-fixture]\ngit = "{external}"\n'
+                f'tag = "{integration}"\n'
+            )
+        gate = tm.not_none(FlextInfraGateRegistry.default().create(c.Infra.DEPS, root))
+        context = m.Infra.GateContext(
+            repository_root=root, reports_dir=tmp_path / "check"
+        )
+        marker = f"{c.Infra.DEPS}-internal-ref"
+        before = gate.check(root, context)
+        tm.that(any(issue.code == marker for issue in before.issues), eq=True)
+
+        gate.fix(
+            root,
+            m.Infra.GateContext(
+                repository_root=root, reports_dir=tmp_path / "fix", apply_fixes=True
+            ),
+        )
+
+        sources = tm.not_none(
+            u.Cli.toml_mapping_path(
+                u.Cli.toml_read_json(pyproject).unwrap(), ("tool", "uv", "sources")
+            ),
+        )
+        native = u.Tests.toml_mapping(sources["flext-fixture"])
+        tm.that(dict(native), eq={"git": source, "branch": integration})
+        tm.that(
+            sources["ordinary-fixture"],
+            eq={"git": external, "tag": integration},
+        )
+        after = gate.check(root, context)
+        tm.that(any(issue.code == marker for issue in after.issues), eq=False)
+
+        provider = tmp_path / "provider"
+        u.Tests.write_native_resolution_project(provider, "flext-fixture")
+        u.Tests.initialize_git_repo(provider)
+        if not u.Tests.git_ref_exists(provider, f"refs/heads/{integration}"):
+            tm.ok(
+                u.Infra.git_create_branch(
+                    m.Infra.GitBranchCreateRequest(
+                        repo_root=provider,
+                        branch=integration,
+                        start=c.Infra.GIT_HEAD,
+                    )
+                )
+            )
+        tm.that(u.Tests.git_ref_exists(provider, f"refs/tags/{integration}"), eq=False)
+
+        consumer = tmp_path / "native-lock"
+        u.Tests.write_native_resolution_project(
+            consumer,
+            "fixture-consumer",
+            dependencies=("flext-fixture",),
+            uv=(
+                "[tool.uv.sources.flext-fixture]\n"
+                + "".join(f"{key} = {dumps(value)}\n" for key, value in native.items())
+            ),
+        )
+        environment = u.Tests.route_declared_origins(
+            u.Tests.hermetic_git_environment(consumer), {source: provider}
+        )
+        locked = tm.ok(
+            u.Tests.resolve_native_identity_fixture(consumer, git_environment=environment)
+        )
+        tm.that(
+            u.Cli.process_succeeded(locked.outcome),
+            eq=True,
+            msg=locked.stdout + locked.stderr,
+        )
+        packages = u.Tests.toml_tables_at(
+            (consumer / c.Infra.UV_LOCK_FILENAME).read_text(encoding=c.DEFAULT_ENCODING),
+            "package",
+        )
+        resolved = next(
+            package for package in packages if package["name"] == "flext-fixture"
+        )
+        git_locator = u.Tests.toml_mapping(resolved["source"])["git"]
+        tm.that(git_locator, has=f"branch={integration}")
+        revision = u.Tests.git_capture(provider, "rev-parse", integration).strip()
+        tm.that(git_locator, has=f"#{revision}")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
