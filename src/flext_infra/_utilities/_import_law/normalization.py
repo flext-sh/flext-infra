@@ -165,16 +165,17 @@ class FlextInfraUtilitiesImportLawNormalization(
             if FlextInfraUtilitiesCodegenFilePlan.codegen_file_requires_effect(plan)
         }
         with ExitStack() as stack:
-            source_project = FlextInfraUtilitiesRopeRuntime.snapshot_project(
-                snapshot.engine,
-                {
-                    path: text
-                    for path, text in sources.items()
-                    if path not in initializer_effects
-                },
-                declared_files=tuple(initializer_effects.values()),
+            source_project = stack.enter_context(
+                FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+                    snapshot.engine,
+                    {
+                        path: text
+                        for path, text in sources.items()
+                        if path not in initializer_effects
+                    },
+                    declared_files=tuple(initializer_effects.values()),
+                )
             )
-            stack.callback(source_project.close)
             stack.enter_context(source_project.frozen_layout())
             # One population owns the exclusion: the source inventory the run
             # captured. The workspace inventory also lists tracked modules the
@@ -217,17 +218,11 @@ class FlextInfraUtilitiesImportLawNormalization(
                 return plans
             # The first graph already includes the proposed initializers.
             if plans.value:
-                candidate = dict(sources)
-                candidate.update(
-                    (plan.path, plan.desired_content.decode(c.DEFAULT_ENCODING))
-                    for plan in plans.value
-                    if plan.desired_content is not None
+                stack.enter_context(
+                    FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+                        source_project, {}, declared_files=plans.value
+                    )
                 )
-                source_project = FlextInfraUtilitiesRopeRuntime.snapshot_project(
-                    snapshot.engine, candidate, declared_files=declared_files
-                )
-                stack.callback(source_project.close)
-                stack.enter_context(source_project.frozen_layout())
                 graph = cls.snapshot_import_graph(
                     source_project,
                     resources=cls._import_law_import_resources(source_project, paths),
@@ -475,12 +470,12 @@ class FlextInfraUtilitiesImportLawNormalization(
                 return r[str].from_failure(verdict)
             graph = observed_graph
             if normalized.value != source:
-                candidate[file_path] = normalized.value
-                verified = FlextInfraUtilitiesRopeRuntime.snapshot_project(
-                    origin, candidate
+                stack.enter_context(
+                    FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+                        project, {file_path: normalized.value}
+                    )
                 )
-                stack.callback(verified.close)
-                graph, _ = cls.requested_import_graph(verified)
+                graph, _ = cls.requested_import_graph(project)
             # One module's rewrite changes only its own edges, so every cycle
             # it can cause contains it; the others belong to the whole check.
             if group := cls.import_cycle_members(modules.get(file_path, ""), graph):

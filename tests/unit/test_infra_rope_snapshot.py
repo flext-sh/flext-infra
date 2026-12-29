@@ -211,6 +211,40 @@ class TestsFlextInfraRopeCandidateViews:
     """Validate nested native candidate bindings and their retained witnesses."""
 
     @staticmethod
+    def test_planned_sources_restore_prior_view_after_refusal(tmp_path: Path) -> None:
+        """A failed rewrite must leave its parent candidate and disk intact.
+
+        Raises:
+            ValueError: Deliberately refuse the inner candidate.
+
+        """
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        source = package / "provider.py"
+        physical = "class Original: pass\n"
+        source.write_text(physical, encoding="utf-8")
+        with u.Infra.workspace_snapshot(root, (root,)) as snapshot:
+            project = snapshot.engine
+            witness = project.source_state(source)
+            with u.Infra.workspace_planned_source_view(
+                project, {source: "class First: pass\n"}
+            ) as first:
+                tm.that(first is project, eq=True)
+                with (
+                    FlextInfraTestRunner.nodes.raises(ValueError, match="refused"),
+                    u.Infra.workspace_planned_source_view(
+                        first, {source: "class Second: pass\n"}
+                    ) as second,
+                ):
+                    tm.that(second is first, eq=True)
+                    tm.that(second.source_text(source), eq="class Second: pass\n")
+                    tm.that(second.source_state(source) is witness, eq=True)
+                    message = "candidate refused"
+                    raise ValueError(message)
+                tm.that(first.source_text(source), eq="class First: pass\n")
+            tm.that(project.source_text(source), eq=physical)
+        tm.that(source.read_text(encoding="utf-8"), eq=physical)
+
+    @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_facade_sources_refresh_on_same_stamp_replacement(tmp_path: Path) -> None:
         """A replaced file may retain its size, modification time and CRLF."""

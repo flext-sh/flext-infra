@@ -34,11 +34,16 @@ class FlextInfraRefactorAccessorExpression:
             The proposed source and its actual owned transformation receipts.
 
         Raises:
+            TypeError: If the bound resource is not a native source module.
             ValueError: If a selected rule or owned use cannot be resolved safely.
 
         """
-        tree = ast.parse(source, filename=str(py_file))
         resolver = FlextInfraRefactorAccessorOrigin(rope_project)
+        module = resolver.original_module(py_file)
+        if not u.Infra.source_module(module):
+            msg = f"Accessor expression source has no Rope module: {py_file}"
+            raise TypeError(msg)
+        tree = module.get_ast()
         replacements: MutableSequence[tuple[int, int, str]] = []
         changes: MutableSequence[p.Infra.AccessorMigrationChange] = []
         imports: MutableMapping[str, str] = {}
@@ -197,21 +202,21 @@ class FlextInfraRefactorAccessorExpression:
 
         """
         for prefix, origin in imports.items():
-            snapshot = u.Infra.snapshot_project(
+            with u.Infra.workspace_planned_source_view(
                 rope_project,
                 {py_file: updated_source},
-            )
-            resource = u.Infra.resolve_resource_from_path(snapshot, py_file)
-            if resource is None:
-                msg = f"Accessor import source has no Rope resource: {py_file}"
-                raise ValueError(msg)
-            imported = u.Infra.add_import(
-                snapshot,
-                resource,
-                origin,
-                (prefix,),
-                apply=False,
-            )
+            ) as candidate:
+                resource = u.Infra.resolve_resource_from_path(candidate, py_file)
+                if resource is None:
+                    msg = f"Accessor import source has no Rope resource: {py_file}"
+                    raise ValueError(msg)
+                imported = u.Infra.add_import(
+                    candidate,
+                    resource,
+                    origin,
+                    (prefix,),
+                    apply=False,
+                )
             if imported is not None:
                 updated_source = imported
         return updated_source
