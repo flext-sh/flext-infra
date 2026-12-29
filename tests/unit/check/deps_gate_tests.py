@@ -650,7 +650,11 @@ class TestsFlextInfraDepsGate:
         )
         tm.that(
             dict(tm.not_none(native)),
-            eq={"git": source, key: commit if key == "rev" else integration},
+            eq=(
+                {"git": source, "rev": commit}
+                if key == "rev"
+                else {"git": source, "branch": integration}
+            ),
         )
         tm.that(
             u.Tests.toml_strings_at(
@@ -684,6 +688,46 @@ class TestsFlextInfraDepsGate:
         (root / "config" / "codegen.local.yaml").unlink()
         global_check = gate.check(root, context)
         tm.that(any(issue.code == marker for issue in global_check.issues), eq=True)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_tag_named_like_integration_branch_is_still_off_the_line(
+        tmp_path: Path,
+    ) -> None:
+        """A matching ref name alone does not select the integration branch."""
+        source = "https://github.com/fixture-org/flext-fixture.git"
+        line = config.Infra.codegen.branch_policy.integration_branch
+        root, integration = TestsFlextInfraDepsGate._flext_line_project(
+            tmp_path, f"flext-fixture @ git+{source}@{line}"
+        )
+        pyproject = root / c.PYPROJECT_FILENAME
+        with pyproject.open("a", encoding=c.DEFAULT_ENCODING) as stream:
+            stream.write(
+                f'\n[tool.uv.sources.flext-fixture]\ngit = "{source}"\n'
+                f'tag = "{integration}"\n'
+            )
+        gate = tm.not_none(FlextInfraGateRegistry.default().create(c.Infra.DEPS, root))
+        context = m.Infra.GateContext(
+            repository_root=root, reports_dir=tmp_path / "check"
+        )
+        marker = f"{c.Infra.DEPS}-internal-ref"
+        before = gate.check(root, context)
+        tm.that(any(issue.code == marker for issue in before.issues), eq=True)
+
+        gate.fix(
+            root,
+            m.Infra.GateContext(
+                repository_root=root, reports_dir=tmp_path / "fix", apply_fixes=True
+            ),
+        )
+
+        native = u.Cli.toml_mapping_path(
+            u.Cli.toml_read_json(pyproject).unwrap(),
+            ("tool", "uv", "sources", "flext-fixture"),
+        )
+        tm.that(dict(tm.not_none(native)), eq={"git": source, "branch": integration})
+        after = gate.check(root, context)
+        tm.that(any(issue.code == marker for issue in after.issues), eq=False)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
