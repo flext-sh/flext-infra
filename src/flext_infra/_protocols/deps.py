@@ -94,6 +94,11 @@ class FlextInfraProtocolsDeps:
             """Operator-declared replacement Git reference."""
             ...
 
+        @property
+        def integration_source(self) -> tuple[t.NonEmptyStr, t.NonEmptyStr] | None:
+            """Normalized distribution and canonical Git URL."""
+            ...
+
     @runtime_checkable
     class PackagedDataSelection(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
