@@ -297,7 +297,7 @@ class FlextInfraModelsDeps(
             return Path(self.output).expanduser().resolve()
 
     class GitSourceReferenceMigration(m.ContractModel):
-        """Explicit source scope and reference transition; no source conversion."""
+        """Reference transition scoped by a directory or an exact integration source."""
 
         url_prefix: Annotated[
             t.NonEmptyStr,
@@ -322,6 +322,10 @@ class FlextInfraModelsDeps(
                 description="Operator-declared replacement Git reference",
             ),
         ]
+        integration_source: Annotated[
+            tuple[t.NonEmptyStr, t.NonEmptyStr] | None,
+            m.Field(description="Normalized distribution and canonical Git URL"),
+        ] = None
 
     class PyprojectDocumentState(m.ArbitraryTypesModel):
         """Centralized normalized TOML state reused across deps workflows.
