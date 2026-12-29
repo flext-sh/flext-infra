@@ -212,7 +212,7 @@ class TestsFlextInfraModernizerSourceReferences:
             "--git-source-url-prefix",
             migration.url_prefix,
             "--git-source-ref-from",
-            migration.source_ref,
+            tm.not_none(migration.source_ref),
             "--git-source-ref-to",
             migration.target_ref,
         ]

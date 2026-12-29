@@ -340,14 +340,20 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
         remote = source.get("git")
         identity = migration.integration_source
         references = [key for key in ("branch", "rev", "tag") if key in source]
+        matches_reference = (
+            align_branch and not references
+            if migration.source_ref is None
+            else any(source[key] == migration.source_ref for key in references)
+        )
         if (
             not isinstance(remote, str)
             or (identity is not None and canonicalize_name(name) != identity[0])
-            or not any(source[key] == migration.source_ref for key in references)
+            or not matches_reference
         ):
             return r[Sequence[str]].ok(())
+        ref_for_url = migration.source_ref or migration.target_ref
         declared = cls.declared_git_source(
-            f"{name} @ {c.Infra.GIT_URL_SCHEME_PREFIX}{remote}@{migration.source_ref}",
+            f"{name} @ {c.Infra.GIT_URL_SCHEME_PREFIX}{remote}@{ref_for_url}",
         )
         if (
             identity is not None
@@ -355,12 +361,12 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
             and declared.value[0] != identity[1]
         ):
             return r[Sequence[str]].ok(())
-        if len(references) != 1:
+        if len(references) > 1:
             return r[Sequence[str]].fail(f"ambiguous explicit Git reference for {name}")
         if declared.failure:
             return r[Sequence[str]].from_failure(declared)
-        reference_key = references[0]
-        target_key = "branch" if align_branch else reference_key
+        reference_key = references[0] if references else None
+        target_key = "branch" if align_branch else references[0]
         if (
             not cls._matches_git_source(name, declared.value[0], migration)
             or (
@@ -373,7 +379,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
             )
         ):
             return r[Sequence[str]].ok(())
-        if reference_key != target_key:
+        if reference_key is not None and reference_key != target_key:
             del source[reference_key]
         source[target_key] = migration.target_ref
         target = (
@@ -381,9 +387,12 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
             if reference_key == target_key
             else f"{target_key} {migration.target_ref}"
         )
-        return r[Sequence[str]].ok((
-            f"Git {reference_key} {migration.source_ref} -> {target}: {name}",
-        ))
+        original = (
+            "default branch"
+            if reference_key is None
+            else f"{reference_key} {migration.source_ref}"
+        )
+        return r[Sequence[str]].ok((f"Git {original} -> {target}: {name}",))
 
     @classmethod
     def configured_repository_ref(

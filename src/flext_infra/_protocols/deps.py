@@ -85,8 +85,8 @@ class FlextInfraProtocolsDeps:
             ...
 
         @property
-        def source_ref(self) -> t.NonEmptyStr:
-            """Only this existing explicit Git reference may change."""
+        def source_ref(self) -> t.NonEmptyStr | None:
+            """Git reference, or None for an implicit integration source."""
             ...
 
         @property
