@@ -84,7 +84,9 @@ class FlextInfraGatesDeps(FlextInfraGates):
         if document is None:
             msg = f"invalid dependency declaration: {pyproject}"
             raise ValueError(msg)
-        changes = self._aligned_references(project_dir, document)
+        changes = self._aligned_references(
+            project_dir, document, candidates=self._local_candidates(project_dir)
+        )
         if not changes:
             return execution
         issues = tuple(
@@ -161,12 +163,19 @@ class FlextInfraGatesDeps(FlextInfraGates):
     def _local_candidates(
         project_dir: Path,
     ) -> tuple[p.Infra.DependencyCommitSourceSpec, ...]:
-        """Elect effective candidates declared by this checkout's local overlay.
+        """Elect effective local candidates outside the CI context.
 
         Returns:
             The exact declarations shared by the local and effective policies.
 
         """
+        ci = config.Infra.codegen.make.ci
+        env = u.Cli.process_env()
+        if (
+            env.get(ci.variable) == ci.value
+            or env.get(ci.remote_variable) == ci.remote_value
+        ):
+            return ()
         local = config.config_layer_paths_for_repository(
             project_dir.resolve(), filename=c.Infra.CODEGEN_CONFIG_FILENAME
         )[-1]
