@@ -39,10 +39,7 @@ class FlextInfraRefactorAccessorExpression:
 
         """
         resolver = FlextInfraRefactorAccessorOrigin(rope_project)
-        module = resolver.original_module(py_file)
-        if not u.Infra.source_module(module):
-            msg = f"Accessor expression source has no Rope module: {py_file}"
-            raise TypeError(msg)
+        module = u.Infra.require_source_module(resolver.original_module(py_file))
         tree = module.get_ast()
         replacements: MutableSequence[tuple[int, int, str]] = []
         changes: MutableSequence[p.Infra.AccessorMigrationChange] = []
