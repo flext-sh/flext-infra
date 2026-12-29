@@ -758,6 +758,13 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             rendered = composed()
         else:
             renderer = FlextInfraUtilitiesFacadeOperations
+            pilot = renderer.engine_domain(project, domain)
+            if pilot:
+                engines = renderer.engine_sources(project, domain)
+                if engines.failure:
+                    u.Infra.codegen_raise_failure(domain, engines)
+                if engines.value:
+                    self._projection_sources(engines.value)
             adopts = {
                 domain if plan.path == target else plan.path
                 for plan in self._candidate_files
@@ -775,6 +782,8 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 name,
                 adopts=adopts,
             )
+            if pilot and rendered.failure:
+                u.Infra.codegen_raise_failure(domain, rendered)
             form = (
                 renderer.subfacade_form(project, target, domain, name)
                 if rendered.failure

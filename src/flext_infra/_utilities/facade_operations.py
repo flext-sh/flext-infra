@@ -25,10 +25,13 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesFacadeComponents,
     FlextInfraUtilitiesProtectedEditLinting,
     FlextInfraUtilitiesPythonModel,
+    FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeImports,
+    FlextInfraUtilitiesRopeModulePatch,
+    FlextInfraUtilitiesRopeRuntime,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeTypes,
     FlextInfraUtilitiesRopeStructure,
@@ -109,6 +112,8 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         )
         if called.failure:
             return r[str].fail(f"{facade}: {called.error}")
+        if package in c.Infra.LAZY_ENGINE_DOMAINS:
+            return cls._engine_facade(project, facade, domain, owner, called.value)
         authored = {item.get_name() for item in cls._functions(owner)}
         if authored and not (adopts or called.value or cls._composes(owner, domain)):
             return cls._opening_nothing(
@@ -198,6 +203,373 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
                 )
             )
         )
+
+    @staticmethod
+    def engine_domain(project: p.Infra.RopeProject, directory: Path) -> str:
+        """Return the elected private engine package, empty outside the pilot."""
+        path = directory.relative_to(project.root.real_path)
+        if not any(
+            path.parts[-len(parts) :] == tuple(parts)
+            for name in c.Infra.LAZY_ENGINE_DOMAINS
+            if (parts := name.split("."))
+        ):
+            return ""
+        package = project.get_pymodule(project.get_folder(path.as_posix())).get_name()
+        return package if package in c.Infra.LAZY_ENGINE_DOMAINS else ""
+
+    @classmethod
+    def engine_sources(
+        cls, project: p.Infra.RopeProject, directory: Path
+    ) -> p.Result[Mapping[Path, str]]:
+        """Return the atomic set of engine, typing and part source rewrites."""
+        result = r[Mapping[Path, str]]
+        package = cls.engine_domain(project, directory)
+        if not package:
+            return result.ok({})
+        library, namespace = c.Infra.LAZY_ENGINE_DOMAINS[package]
+        types = directory.parent.parent / "_typings" / f"{directory.name[1:]}.py"
+        runtime = FlextInfraUtilitiesRopeRuntime
+        typing = runtime.require_source_module(
+            project.get_pymodule(runtime.file_resource_at(project, types))
+        )
+        aliases = cls._engine_aliases(typing, library)
+        bindings: dict[str, str] = {}
+        missing: dict[str, str] = {}
+        changes: dict[Path, str] = {}
+        for path in sorted({
+            path for path, _ in cls.facade_component_declarations(project, directory)
+        }):
+            part = runtime.require_source_module(
+                project.get_pymodule(runtime.file_resource_at(project, path))
+            )
+            changed = cls._engine_part(part, package, (aliases, missing, bindings))
+            if changed.failure:
+                return result.from_failure(changed)
+            if changed.value != part.source_code:
+                changes[path] = changed.value
+        if not changes:
+            return result.ok({})
+        engine = directory / "engine.py"
+        if project.source_query(engine, "isfile"):
+            return result.fail(f"{engine}: engine boundary already exists")
+        changes[engine] = cls._engine_source(bindings)
+        if missing:
+            extra = cls._engine_types(typing, namespace, missing)
+            if extra.failure:
+                return result.from_failure(extra)
+            changes[types] = extra.value
+        return cls._formatted_engine_sources(project, changes, engine)
+
+    @staticmethod
+    def _formatted_engine_sources(
+        project: p.Infra.RopeProject, changes: dict[Path, str], engine: Path
+    ) -> p.Result[Mapping[Path, str]]:
+        """Return a single verified candidate for the domain and its types."""
+        result = r[Mapping[Path, str]]
+        for path, text in changes.items():
+            formatted = FlextInfraUtilitiesProtectedEditLinting.normalize_source(
+                Path(project.root.real_path),
+                path,
+                text,
+                before_source=None if path == engine else project.source_text(path),
+            )
+            if formatted.failure:
+                return result.from_failure(formatted)
+            changes[path] = formatted.value
+        return result.ok(changes)
+
+    @staticmethod
+    def _engine_aliases(
+        module: p.Infra.RopeSourceModule, library: str
+    ) -> dict[tuple[str, str], str]:
+        """Return guarded type aliases by their bound provider and symbol."""
+        index = module.get_source_binding_index()
+        aliases: dict[tuple[str, str], str] = {}
+        values = FlextInfraUtilitiesFacadeOperations._alias_values(index)
+        for layout, direct, guarded in index.import_contexts():
+            provider = layout.module_name
+            if not (
+                direct
+                and guarded
+                and provider
+                and provider.partition(".")[0] == library
+            ):
+                continue
+            for name, alias, _ in layout.aliases:
+                for ref in index.name_references(alias or name):
+                    value = values.get(id(ref.context.annotation_owner))
+                    if not value or (value.start, value.end) != (ref.start, ref.end):
+                        continue
+                    scope = ref.context.structural_scope
+                    if (
+                        scope.parent is not module.get_scope()
+                        or scope.get_kind() != c.Infra.RopeScopeKind.CLASS
+                    ):
+                        continue
+                    line = module.lines.get_line_number(ref.start)
+                    for key, binding in scope.get_defined_names().items():
+                        if binding.get_definition_location()[1] == line:
+                            aliases[provider, name] = key
+        return aliases
+
+    @staticmethod
+    def _alias_values(
+        index: p.Infra.RopeSourceBindingIndex,
+    ) -> dict[int, p.Infra.RopeSourceFragment]:
+        """Return the complete value expression of each type alias."""
+        values: dict[int, p.Infra.RopeSourceFragment] = {}
+        for fragment in index.fragments:
+            if fragment.context.role == c.Infra.ROPE_ALIAS_VALUE:
+                identity = id(fragment.context.annotation_owner)
+                if identity not in values or values[identity].depth > fragment.depth:
+                    values[identity] = fragment
+        return values
+
+    @staticmethod
+    def _engine_types(
+        module: p.Infra.RopeSourceModule, namespace: str, missing: Mapping[str, str]
+    ) -> p.Result[str]:
+        """Return additional engine aliases at the existing typing owner."""
+        owners = [
+            scope
+            for scope in module.get_scope().get_scopes()
+            if scope.get_kind() == c.Infra.RopeScopeKind.CLASS
+        ]
+        if len(owners) != 1:
+            return r[str].fail(f"{module.get_name()}: ambiguous {namespace} type owner")
+        owner = owners[0]
+        lines = module.lines
+        offset = lines.get_line_end(owner.get_end())
+        start = lines.get_line_start(owner.get_start())
+        prefix = module.get_name().split(".")[-1].title()
+        imports = "if TYPE_CHECKING:\n"
+        if "TYPE_CHECKING" not in module.get_scope().get_names():
+            imports = "from typing import TYPE_CHECKING\n\n" + imports
+        elif not FlextInfraUtilitiesFacadeOperations._engine_import(
+            module, "typing", "TYPE_CHECKING", before=start
+        ):
+            return r[str].fail(f"{module.get_name()}: conflicting TYPE_CHECKING")
+        aliases = "\n\n    if TYPE_CHECKING:\n"
+        for name, provider in sorted(missing.items()):
+            key = f"{prefix}Engine{name}"
+            if (
+                key in owner.get_defined_names()
+                or name in module.get_scope().get_names()
+            ):
+                return r[str].fail(
+                    f"{module.get_name()}: conflicting type binding {name}"
+                )
+            imports += f"    from {provider} import {name}\n"
+            aliases += f"        type {key} = {name}\n"
+        source = module.source_code
+        return r[str].ok(
+            source[:start]
+            + imports
+            + "\n\n"
+            + source[start:offset]
+            + aliases
+            + source[offset:]
+        )
+
+    @staticmethod
+    def _engine_source(bindings: Mapping[str, str]) -> str:
+        """Return a private module using Core's typed lazy export mechanism."""
+        return (
+            f"{c.Infra.AUTOGEN_HEADER}\n"
+            '"""Engine values resolved on first operation."""\n\n'
+            "from __future__ import annotations\n\n"
+            "from typing import TYPE_CHECKING\n"
+            "from flext_core.lazy import install_lazy_exports\n\n"
+            "if TYPE_CHECKING:\n"
+            + "".join(
+                f"    import {provider}\n"
+                for provider in sorted(set(bindings.values()))
+            )
+            + "".join(
+                f"    {name} = {provider}.{name}\n"
+                for name, provider in sorted(bindings.items())
+            )
+            + "\n__getattr__, __dir__ = install_lazy_exports(__name__, globals(), {\n"
+            + "".join(
+                f'    "{name}": "{provider}",\n'
+                for name, provider in sorted(bindings.items())
+            )
+            + "})\n"
+        )
+
+    @staticmethod
+    def _engine_import(
+        module: p.Infra.RopeSourceModule,
+        provider: str,
+        name: str,
+        *,
+        before: int | None = None,
+    ) -> bool:
+        """Return whether one effective import precedes its point of use."""
+        index = module.get_source_binding_index()
+        layouts = index.import_bindings().get(name, ())
+        return (
+            len(layouts) == 1
+            and FlextInfraUtilitiesRopeRuntimeTypes.imported_name(
+                module.get_scope().lookup(name)
+            )
+            and (before is None or layouts[0].region[1] <= before)
+            and not layouts[0].level
+            and layouts[0].module_name == provider
+            and any(
+                original == name and alias in {None, name}
+                for original, alias, _ in layouts[0].aliases
+            )
+        )
+
+    @classmethod
+    def _engine_part(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        package: str,
+        inventory: tuple[Mapping[tuple[str, str], str], dict[str, str], dict[str, str]],
+    ) -> p.Result[str]:
+        """Return the part with late references to the actual engine values."""
+        library, _namespace = c.Infra.LAZY_ENGINE_DOMAINS[package]
+        index = module.get_source_binding_index()
+        edits: list[p.Infra.SourceRewrite] = []
+        for layout, direct, guarded in index.import_contexts():
+            provider = layout.module_name
+            if guarded or layout.level:
+                continue
+            if not provider and any(
+                name.partition(".")[0] == library for name, _, _ in layout.aliases
+            ):
+                return r[str].fail(f"{module.get_name()}: import of module {library}")
+            if not provider or provider.partition(".")[0] != library:
+                continue
+            if not direct or "engine" in module.get_scope().get_names():
+                return r[str].fail(
+                    f"{module.get_name()}: ambiguous import of {provider}"
+                )
+            for name, alias, _ in layout.aliases:
+                reads = cls._engine_reads(
+                    module, package, (provider, name, alias or name), inventory
+                )
+                if reads.failure:
+                    return r[str].from_failure(reads)
+                edits.extend(reads.value)
+            edits.append(
+                m.Infra.SourceRewrite(
+                    start=layout.region[0], end=layout.region[1], text=""
+                )
+            )
+        if not edits:
+            return r[str].ok(module.source_code)
+        source = FlextInfraUtilitiesRopeRuntime.changed_source(
+            module.source_code, edits
+        )
+        patch = FlextInfraUtilitiesRopeModulePatch
+        with patch.candidate_module(module, source) as updated:
+            source = patch.ensure_from_import(updated, module=package, name="engine")
+        if not any(edit.text.startswith("t.") for edit in edits):
+            return r[str].ok(source)
+        return cls._typed_engine_part(module, source, package.partition(".")[0])
+
+    @classmethod
+    def _typed_engine_part(
+        cls, module: p.Infra.RopeSourceModule, source: str, namespace: str
+    ) -> p.Result[str]:
+        """Return the part with its package type namespace and postponed annotations."""
+        if not cls._engine_import(module, "__future__", "annotations"):
+            return r[str].fail(f"{module.get_name()}: evaluated engine annotation")
+        if "t" in module.get_scope().get_names():
+            if not cls._engine_import(module, namespace, "t"):
+                return r[str].fail(f"{module.get_name()}: conflicting type binding t")
+            return r[str].ok(source)
+        patch = FlextInfraUtilitiesRopeModulePatch
+        with patch.candidate_module(module, source) as updated:
+            return r[str].ok(
+                patch.ensure_from_import(updated, module=namespace, name="t")
+            )
+
+    @staticmethod
+    def _engine_reads(
+        module: p.Infra.RopeSourceModule,
+        package: str,
+        binding: tuple[str, str, str],
+        inventory: tuple[Mapping[tuple[str, str], str], dict[str, str], dict[str, str]],
+    ) -> p.Result[tuple[p.Infra.SourceRewrite, ...]]:
+        """Return edits for one import without changing similarly named locals."""
+        aliases, missing, bindings = inventory
+        provider, name, bound = binding
+        index = module.get_source_binding_index()
+        result = r[tuple[p.Infra.SourceRewrite, ...]]
+        site = f"{module.get_name()}: {provider}.{name} as {bound}"
+        if (
+            name == "*"
+            or len(index.import_bindings().get(bound, ())) != 1
+            or index.quoted_annotation_references(bound)
+            or bound in (module.get_string_sequence(c.Infra.DUNDER_ALL) or ())
+            or bindings.setdefault(name, provider) != provider
+        ):
+            return result.fail(f"{site}: ambiguous binding or reexport")
+        edits: list[p.Infra.SourceRewrite] = []
+        for ref in index.name_references(bound):
+            ctx = ref.context
+            if (
+                ctx.access != "read"
+                or ctx.structural_scope.get_kind() != c.Infra.RopeScopeKind.FUNCTION
+                or ctx.environment.lookup("engine") is not None
+            ):
+                return result.fail(f"{site}: eager or shadowed binding")
+            text = f"engine.{name}"
+            if ctx.role in c.Infra.ROPE_ANNOTATION_ROLES:
+                if ctx.environment.lookup("t") is not module.get_scope().lookup("t"):
+                    return result.fail(f"{site}: type namespace shadowed")
+                key = aliases.get((provider, name))
+                if key is None:
+                    missing[name] = provider
+                    key = f"{package.rsplit('.', 1)[1][1:].title()}Engine{name}"
+                text = f"t.{c.Infra.LAZY_ENGINE_DOMAINS[package][1]}.{key}"
+            elif ctx.role not in {"function-body", "comprehension-inner"}:
+                return result.fail(f"{site}: evaluated in {ctx.role}")
+            edits.append(m.Infra.SourceRewrite(start=ref.start, end=ref.end, text=text))
+        return result.ok(tuple(edits))
+
+    @classmethod
+    def _engine_facade(
+        cls,
+        project: p.Infra.RopeProject,
+        facade: Path,
+        domain: Path,
+        owner: p.Infra.RopeSourceClass,
+        groups: Sequence[p.Infra.RopeSourceClass],
+    ) -> p.Result[str]:
+        """Replace authenticated call groups with their native component MRO.
+
+        Returns:
+            The inherited facade or the original owner refusal.
+
+        """
+        module = FlextInfraUtilitiesRopeRuntime.require_source_module(
+            owner.get_module()
+        )
+        name = owner.get_name()
+        if not project.source_query(domain / "engine.py", "isfile"):
+            return r[str].fail(f"{facade}: {name} needs engine import normalization")
+        if not groups:
+            return cls.facade_component_source(
+                project, facade, domain, family=c.Infra.FacadeFamily.U, owner_name=name
+            )
+        if not module.source_code.startswith(c.Infra.AUTOGEN_MARKER):
+            return r[str].fail(f"{facade}: {name} has authored call groups")
+        source = cls._without_domain(module, owner, groups, domain)
+        source = FlextInfraUtilitiesRopeModulePatch.prune_released_imports(
+            module, source
+        )
+        plans = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
+            Path(project.root.real_path), (), {facade: source}, source_project=project
+        )
+        with project.source_view(declared_files=plans, additional_source_folders=None):
+            return cls.facade_component_source(
+                project, facade, domain, family=c.Infra.FacadeFamily.U, owner_name=name
+            )
 
     @classmethod
     def _published(
