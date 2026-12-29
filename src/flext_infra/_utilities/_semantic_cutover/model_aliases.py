@@ -11,7 +11,10 @@ from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 
 from flext_infra import c, m, p, r
-from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntime,
@@ -58,14 +61,11 @@ class FlextInfraUtilitiesSemanticModelAliases:
             if isinstance(node, ast.ClassDef) and cls._alias_body(node) is not None
         )
         for path, name in candidates:
-            project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
                 workspace.rope_project,
                 working,
-            )
-            try:
+            ) as project:
                 cls._retire(project, path, name, working)
-            finally:
-                project.close()
         return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(
             tuple(
                 m.Infra.SemanticMigrationEdit(
@@ -133,8 +133,9 @@ class FlextInfraUtilitiesSemanticModelAliases:
         consumers = cls._prove_uses(project, wrapper, aliases, targets, working)
         cls._inline_aliases(project, path, name, aliases, working)
         cls._remove_alias_namespace(resource, path, name, working)
-        snapshot = runtime.snapshot_project(project, working)
-        try:
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            project, working
+        ) as snapshot:
             organizer = runtime.import_organizer(snapshot)
             for changed in consumers | {path}:
                 source = working[changed]
@@ -153,8 +154,6 @@ class FlextInfraUtilitiesSemanticModelAliases:
                         working[Path(change.resource.real_path).resolve()] = (
                             change.new_contents
                         )
-        finally:
-            snapshot.close()
 
     @classmethod
     def _resolve_alias_targets(
@@ -244,8 +243,9 @@ class FlextInfraUtilitiesSemanticModelAliases:
         # Keep declarations during SDK planning: a last assignment without a
         # docstring must never leave an unparsable empty class in the overlay.
         for alias in aliases:
-            snapshot = runtime.snapshot_project(project, working)
-            try:
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+                project, working
+            ) as snapshot:
                 current = FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
                     snapshot, path
                 )
@@ -288,8 +288,6 @@ class FlextInfraUtilitiesSemanticModelAliases:
                     working[changed] = cls._retain_inline_imports(
                         snapshot, current, change, working[changed]
                     )
-            finally:
-                snapshot.close()
 
     @staticmethod
     def _retain_inline_imports(

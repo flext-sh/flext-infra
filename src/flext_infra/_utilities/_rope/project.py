@@ -892,11 +892,10 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     previous_analysis,
                 )
                 self._custom_source_folders = list(folders)
-                # The restored view lists what it listed before, unless a new
-                # physical epoch began inside this one.
-                self._python_inventory = (
-                    inventory if epoch == self._source_epoch else None
-                )
+                # A no-op binding may have populated the entry inventory for
+                # the first time. Keep it unless restoration invalidated it.
+                if inventory is not None and epoch == self._source_epoch:
+                    self._python_inventory = inventory
                 self._frozen_folders = frozen
             except BaseException as restore_failure:
                 if primary is None or (
@@ -931,15 +930,20 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         if election is None:
             msg = "candidate transition requires its declared source election"
             raise ValueError(msg)
+        current_folders = tuple(folder.path for folder in self._custom_source_folders)
+        if (
+            plans is files.plans
+            and analysis is files.analysis
+            and folders == current_folders
+        ):
+            return
         root = Path(self.root.real_path)
         self._validate_source_folders(root, folders, plans)
         previous_directories = files.directory_membership
         changed = files.replace(plans, analysis)
         selected = tuple(sorted({*election.source_folders, *folders}))
         files.select_source_roots((root, *(root / folder for folder in selected)))
-        changed_folders = selected != tuple(
-            folder.path for folder in self._custom_source_folders
-        )
+        changed_folders = selected != current_folders
         self._custom_source_folders = [self.get_folder(path) for path in selected]
         if self._frozen_folders is not None:
             python_paths = self._frozen_folders[1]

@@ -17,7 +17,6 @@ from __future__ import annotations
 import ast
 import operator
 from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence, Sequence
-from contextlib import closing
 from pathlib import Path
 
 from flext_cli import cli
@@ -89,10 +88,8 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             if result.failure:
                 return result
             collect_edits(result.value)
-            with closing(
-                FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
-                    source_project, working
-                )
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+                source_project, working
             ) as project:
                 for phase in (
                     cls._retire_flat_constant_declarations,

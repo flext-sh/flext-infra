@@ -2003,10 +2003,9 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         sources: Mapping[Path, str],
     ) -> tuple[str, str, tuple[str, ...]]:
         root = Path(rope_project.root.real_path).resolve()
-        original = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
             rope_project, sources
-        )
-        try:
+        ) as original:
             source_resource = cls._resource(original, root, source)
             source_module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                 original, source_resource
@@ -2026,8 +2025,6 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                 cls._module_class_declaration(canonical, source).name,
             )
             return canonical, source_module_name, reexports
-        finally:
-            original.close()
 
     @staticmethod
     def _module_prelude(canonical: str, source: Path, declaration: ast.ClassDef) -> str:
