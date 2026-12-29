@@ -170,8 +170,8 @@ jobs:
 {%- endif %}
 {%- include "_fragments/private_dependency_auth.j2" %}
 {%- include "_fragments/private_submodules_init.j2" %}
-      # Why: a pull request that changes only documentation skips the make
-      # steps while this required job still reports a result. Other events and
+      # Documentation-only pull requests skip rows marked skip_docs_only.
+      # Other events and
       # explicit candidates run every gate. --no-renames keeps a file moved
       # into the documentation visible as a code deletion.
       - name: Detect code changes
@@ -241,7 +241,9 @@ jobs:
       # CI approval, one visible step per ci workflow row ({{ make.approval_verbs | join(" -> ") }}).
       - name: {{ step.make_command }} (blocking)
         id: {{ approval_id }}
+{%- if step.skip_docs_only %}
         if: steps.changes.outputs.code == 'true'
+{%- endif %}
         # Fail fast (operator order 2026-12-13): the first red approval verb
         # ends the run, so no later verb spends runner time after a failure.
         run: {{ step.make_command }}

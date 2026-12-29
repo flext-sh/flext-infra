@@ -214,8 +214,8 @@ jobs:
 
       - name: Initialize submodules (shallow)
         run: git submodule update --init --recursive --depth 1 --single-branch --jobs 1
-      # Why: a pull request that changes only documentation skips the make
-      # steps while this required job still reports a result. Other events and
+      # Documentation-only pull requests skip rows marked skip_docs_only.
+      # Other events and
       # explicit candidates run every gate. --no-renames keeps a file moved
       # into the documentation visible as a code deletion.
       - name: Detect code changes
@@ -324,14 +324,12 @@ jobs:
       # CI approval, one visible step per ci workflow row (setup -> check -> tests).
       - name: make setup (blocking)
         id: approval-setup
-        if: steps.changes.outputs.code == 'true'
         # Fail fast (operator order 2026-12-13): the first red approval verb
         # ends the run, so no later verb spends runner time after a failure.
         run: make setup
       # CI approval, one visible step per ci workflow row (setup -> check -> tests).
       - name: make check (blocking)
         id: approval-check-primary
-        if: steps.changes.outputs.code == 'true'
         # Fail fast (operator order 2026-12-13): the first red approval verb
         # ends the run, so no later verb spends runner time after a failure.
         run: make check
