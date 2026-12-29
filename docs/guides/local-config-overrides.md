@@ -51,8 +51,9 @@ configuration and the dependency matches all three fields.
 Local check and repair preserve that candidate in inline Git requirements and
 uv overrides. In native Git source tables, preservation applies only to `rev`.
 The integration policy aligns each FLEXT dependency's native uv source to its
-`branch`. A `tag` is reported and replaced even when its name matches the
-integration branch. Dependencies outside FLEXT keep their declared selectors.
+`branch`. A Git source without a selector receives the integration branch
+explicitly. A `tag` is reported and replaced even when its name matches that
+branch. Dependencies outside FLEXT keep their declared sources.
 CI and checkouts without the local declaration apply the same alignment to
 candidate revisions.
 

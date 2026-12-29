@@ -223,7 +223,6 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
             )
             or {}
         )
-        sources = u.Cli.toml_mapping_path(uv, ("sources",)) or {}
         requirements = (
             *lines.value,
             *FlextInfraUtilitiesDependencies.raw_requirement_values(
@@ -233,22 +232,8 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
                 uv.get("constraint-dependencies")
             ),
         )
-        native = tuple(
-            (
-                (
-                    f"{name} @ {c.Infra.GIT_URL_SCHEME_PREFIX}"
-                    f"{source['git']}@{source[key]}"
-                ),
-                key,
-            )
-            for name, value in sources.items()
-            for source in (value if isinstance(value, list) else (value,))
-            if isinstance(source, Mapping) and isinstance(source.get("git"), str)
-            for key in ("branch", "rev", "tag")
-            if isinstance(source.get(key), str)
-        )
-        references: list[tuple[str, str, str, bool]] = []
-        for line, selector in (*((line, None) for line in requirements), *native):
+        references: list[tuple[str, str, str | None, bool]] = []
+        for line in requirements:
             name = cls._internal_dependency_name(
                 line, declared_sources={}, candidate_sources={}
             )
@@ -259,7 +244,11 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
                 return result_type.from_failure(declared)
             if declared.value[0]:
                 url, reference = declared.value
-                references.append((name, url, reference, selector in {"rev", "tag"}))
+                references.append((name, url, reference, False))
+        native = cls._native_integration_references(uv)
+        if native.failure:
+            return result_type.from_failure(native)
+        references.extend(native.value)
         if not references:
             return result_type.ok(())
         return target_ref().map(
@@ -276,6 +265,48 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
                 }.values()
             )
         )
+
+    @classmethod
+    def _native_integration_references(
+        cls, uv: t.JsonMapping
+    ) -> p.Result[Sequence[tuple[str, str, str | None, bool]]]:
+        """Read internal Git sources with their selector and canonical URL.
+
+        Returns:
+            Distribution, URL, reference and whether the selector needs alignment.
+
+        """
+        result_type = r[Sequence[tuple[str, str, str | None, bool]]]
+        sources = u.Cli.toml_mapping_path(uv, ("sources",)) or {}
+        references: list[tuple[str, str, str | None, bool]] = []
+        native = (
+            (name, remote, source)
+            for distribution, value in sources.items()
+            if (
+                name := cls._internal_dependency_name(
+                    distribution, declared_sources={}, candidate_sources={}
+                )
+            )
+            is not None
+            for source in (value if isinstance(value, list) else (value,))
+            if isinstance(source, Mapping)
+            and isinstance(remote := source.get("git"), str)
+        )
+        for name, remote, source in native:
+            canonical = FlextInfraUtilitiesGitRequirementSource.canonical_https_url(
+                remote
+            )
+            if canonical.failure:
+                return result_type.from_failure(canonical)
+            selectors = tuple(key for key in ("branch", "rev", "tag") if key in source)
+            if not selectors:
+                references.append((name, canonical.value, None, True))
+            references.extend(
+                (name, canonical.value, reference, key != "branch")
+                for key in selectors
+                if isinstance(reference := source[key], str)
+            )
+        return result_type.ok(references)
 
     @classmethod
     def _sync_uv_candidates(
