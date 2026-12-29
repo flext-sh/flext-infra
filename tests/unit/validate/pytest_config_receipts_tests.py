@@ -9,6 +9,7 @@ from __future__ import annotations
 from importlib import import_module
 from pathlib import Path
 
+from flext_infra._utilities import FlextInfraUtilitiesPytestConfigDependencies  # ruff: ignore[import-private-name]
 from tests import FlextInfraTestRunner, c, config, t, tm, u
 
 
@@ -59,7 +60,7 @@ class TestsFlextInfraPytestConfigReceipts:
         pytester.syspathinsert(source)
         cache = config.Infra.codegen.make.testmon_cache
         receipts = pytester.path / cache.config_receipts_directory
-        recorder = u.Infra.ConfigDependencyRecorder(
+        recorder = FlextInfraUtilitiesPytestConfigDependencies.ConfigDependencyRecorder(
             rootdir=pytester.path,
             receipts=receipts,
             insensitive=frozenset(cache.config_insensitive_executables),
@@ -100,7 +101,7 @@ class TestsFlextInfraPytestConfigReceipts:
         root = u.Tests.infra_source_checkout(tmp_path)
         cache = config.Infra.codegen.make.testmon_cache
         receipts = root / cache.config_receipts_directory
-        recorder = u.Infra.ConfigDependencyRecorder(
+        recorder = FlextInfraUtilitiesPytestConfigDependencies.ConfigDependencyRecorder(
             rootdir=root,
             receipts=receipts,
             insensitive=frozenset(cache.config_insensitive_executables),
