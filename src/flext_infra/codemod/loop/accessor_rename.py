@@ -63,25 +63,21 @@ class FlextInfraCodemodLoopPhaseAccessorRename(
             rope_workspace.rope_project, sources
         ) as snapshot:
             resolver = FlextInfraRefactorAccessor(snapshot)
+            selected = {
+                path: source
+                for path, source in sources.items()
+                if path.is_relative_to(root)
+                and path.suffix in {c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB}
+            }
+            rewrites = self._plan_accessor_rewrites(snapshot, selected, resolver=resolver)
             edits: list[p.Infra.SemanticMigrationEdit] = []
-            for py_file, source in sources.items():
-                if not py_file.is_relative_to(root) or py_file.suffix not in {
-                    c.Infra.EXT_PYTHON,
-                    c.Infra.EXT_PYTHON_STUB,
-                }:
-                    continue
-                updated_source, rewrite_changes = self._apply_automated_rewrites(
-                    snapshot,
-                    py_file,
-                    source,
-                    resolver=resolver,
-                )
+            for py_file, (updated_source, rewrite_changes) in rewrites.items():
                 if not any(change.automated for change in rewrite_changes):
                     continue
                 edits.append(
                     m.Infra.SemanticMigrationEdit(
                         file_path=py_file,
-                        original_source=source,
+                        original_source=selected[py_file],
                         updated_source=updated_source,
                         changes=tuple(
                             change.reason
