@@ -42,6 +42,18 @@ Private configuration deltas belong in `config/codegen.local.yaml`. Generated
 editor settings follow the artifact catalog's tracking policy; portable editor
 declarations remain in the repository's own codegen delta.
 
+For isolated dependency qualification, declare `candidate_dependencies` under
+`Infra.codegen.repository` in `config/codegen.local.yaml`. Identify each candidate
+by its distribution, canonical Git URL and full commit OID. The dependency gate
+recognizes a candidate only when the local declaration matches the effective
+configuration and the dependency matches all three fields.
+
+Local check and repair preserve that candidate in inline Git requirements and
+uv overrides. In native Git source tables, preservation applies only to `rev`.
+A `branch` or `tag` with the same text still follows the integration line, as
+does any other distribution. CI and checkouts without the local declaration
+apply the ordinary integration-line policy.
+
 Workspace composition comes from `.gitmodules`. Documentation URL ownership and
 branches derive from native Git origins, declared submodule branches, and the
 selected repository's integration contract. There is no provider/member/docs
