@@ -162,8 +162,7 @@ class TestsFlextInfraCiWorkflowCiRows:
                 "inputs.expected_sha == '' && inputs.ref == '' }}"
             ),
         )
-        # The other project-owned steps need the environment `make setup`
-        # provisions, which a documentation-only pull request never has.
+        # Project-owned checks remain conditional on code changes.
         custom = u.json_list_adapter().validate_python(
             tm.ok(u.Cli.yaml_parse(f"steps:\n{spec.custom_post_steps}"))["steps"]
         )
@@ -238,8 +237,8 @@ class TestsFlextInfraCiWorkflowCiRows:
         "profile", [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE]
     )
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_docs_runs_the_primary_check_once(profile: c.Infra.MakeProfile) -> None:
-        """The docs workflow runs one unconditional primary check."""
+    def test_docs_leaves_check_to_ci(profile: c.Infra.MakeProfile) -> None:
+        """The docs workflow builds the site without repeating CI's check."""
         root, spec = TestsFlextInfraCiWorkflowCiRows._spec(profile)
         rendered = TestsFlextInfraCiWorkflowCiRows._render(
             root, TestsFlextInfraCiWorkflowCiRows._DOCS_TEMPLATE, spec
@@ -255,7 +254,7 @@ class TestsFlextInfraCiWorkflowCiRows:
             u.Cli.JSON_MAPPING_ADAPTER.validate_python(triggers["workflow_dispatch"]),
             eq={},
         )
-        # A path that lets a pull request skip the ci make steps is checked here.
+        # Documentation changes still trigger the site build.
         push = u.Cli.JSON_MAPPING_ADAPTER.validate_python(triggers["push"])
         tm.that(push["paths"], has=list(spec.docs_only_globs))
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["jobs"])
@@ -270,15 +269,10 @@ class TestsFlextInfraCiWorkflowCiRows:
             if str(step.get("run", "")).split()[:2]
             in (["make", c.Infra.VERB_CHECK], ["make", c.Infra.VERB_CHECK_FULL])
         ]
-        tm.that(len(check_steps), eq=1)
-        declared = next(
-            step
-            for step in spec.make.workflow
-            if step.verb == c.Infra.VERB_CHECK
-            and step.phase == c.Infra.CheckPhase.PRIMARY
-        )
-        tm.that(check_steps[0]["run"], eq=declared.make_command)
-        tm.that(check_steps[0].get("if"), eq=None)
+        tm.that(check_steps, eq=[])
+        setup = next(step for step in steps if step.get("run") == "make setup")
+        build = next(step for step in steps if step.get("run") == "make build")
+        tm.that(steps.index(setup), lt=steps.index(build))
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

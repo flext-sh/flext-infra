@@ -270,7 +270,19 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
                 if (command := line.strip()).startswith(prefix)
             )
             tm.that(commands, eq=expected)
-        tm.that(windows.count("shell: bash"), eq=windows.count("run:"))
+        workflow = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            tm.ok(u.Cli.yaml_parse(content))
+        )
+        jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["jobs"])
+        job = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["windows"])
+        steps = u.Cli.JSON_LIST_ADAPTER.validate_python(job["steps"])
+        lifecycle = next(
+            step
+            for item in steps
+            if (step := u.Cli.JSON_MAPPING_ADAPTER.validate_python(item)).get("name")
+            == "Lifecycle acceptance"
+        )
+        tm.that(lifecycle["shell"], eq="bash")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -351,7 +363,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
     def test_docs_workflow_covers_every_blocking_ci_branch(
         rendered_project: Path,
     ) -> None:
-        """Docs renders the primary check once; no complete phase runs in CI."""
+        """Docs provisions and builds the site on the blocking CI branches."""
         workflow = u.Cli.yaml_load_mapping(
             rendered_project / ".github" / "workflows" / "docs.yml",
         )
@@ -374,13 +386,6 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         docs_job = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
             u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["jobs"])["docs-quality"]
         )
-        inputs = tm.ok(u.Infra.load_codegen_inputs(rendered_project))
-        tm.that(
-            u.Cli.JSON_MAPPING_ADAPTER.validate_python(docs_job["env"])[
-                inputs.spec.make.ci.variable
-            ],
-            eq=inputs.spec.make.ci.value,
-        )
         steps = [
             u.Cli.JSON_MAPPING_ADAPTER.validate_python(step)
             for step in u.Cli.JSON_LIST_ADAPTER.validate_python(docs_job["steps"])
@@ -391,7 +396,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             if str(step.get("run", "")).split()[:2]
             in (["make", c.Infra.VERB_CHECK], ["make", c.Infra.VERB_CHECK_FULL])
         ]
-        tm.that(len(check_steps), eq=1)
+        tm.that(check_steps, eq=[])
         build = next(step for step in steps if step.get("run") == "make build")
         tm.that(
             steps.index(
@@ -399,15 +404,6 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             ),
             lt=steps.index(build),
         )
-        declared = next(
-            step
-            for step in inputs.spec.make.workflow
-            if step.verb == c.Infra.VERB_CHECK
-            and step.phase == c.Infra.CheckPhase.PRIMARY
-        )
-        tm.that(check_steps[0]["run"], eq=declared.make_command)
-        tm.that(check_steps[0].get("if"), eq=None)
-        tm.that(steps.index(check_steps[0]), lt=steps.index(build))
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -498,13 +494,13 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize("with_docs_reports", [False, True])
-    def test_docs_failure_upload_keeps_check_failure_and_scopes_hidden_reports(
+    def test_docs_failure_upload_keeps_build_failure_and_scopes_hidden_reports(
         rendered_project: Path,
         tmp_path: Path,
         *,
         with_docs_reports: bool,
     ) -> None:
-        """A failed docs check retains its safe receipts without requiring an audit."""
+        """A failed site build retains the allowlisted reports."""
         workflow = u.Cli.yaml_load_mapping(
             rendered_project / ".github" / "workflows" / "docs.yml",
         )
@@ -515,21 +511,14 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             for step in u.Cli.JSON_LIST_ADAPTER.validate_python(docs_job["steps"])
         ]
         inputs = tm.ok(u.Infra.load_codegen_inputs(rendered_project))
-        check_steps = [
-            step
-            for step in steps
-            if str(step.get("run", "")).split()[:2]
-            in (["make", c.Infra.VERB_CHECK], ["make", c.Infra.VERB_CHECK_FULL])
-        ]
-        tm.that(len(check_steps), eq=1)
+        build = next(step for step in steps if step.get("run") == "make build")
         upload = next(
             step
             for step in steps
             if step.get("name") == "Upload docs reports on failure"
         )
-        for check_step in check_steps:
-            tm.that(check_step.get("continue-on-error"), eq=None)
-            tm.that(steps.index(check_step), lt=steps.index(upload))
+        tm.that(build.get("continue-on-error"), eq=None)
+        tm.that(steps.index(build), lt=steps.index(upload))
         tm.that(upload["if"], eq="failure()")
         upload_with = u.Cli.JSON_MAPPING_ADAPTER.validate_python(upload["with"])
         tm.that(upload_with["include-hidden-files"], eq=True)

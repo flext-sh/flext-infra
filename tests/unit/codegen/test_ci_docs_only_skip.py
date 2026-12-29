@@ -1,4 +1,4 @@
-"""Verify a documentation-only pull request skips the make steps of the ci job.
+"""Verify CI skips only declared Make rows on documentation-only pull requests.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -36,11 +36,11 @@ class TestsFlextInfraCiDocsOnlySkip:
         )
 
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_every_make_step_runs_only_when_code_changed(self) -> None:
-        """Make rows are gated by step; the job and triggers have no path filter."""
+    def test_only_declared_make_steps_require_code_changes(self) -> None:
+        """Honor the declared row conditions and keep the required job visible."""
         rendered = self._rendered()
         commands = {
-            step.make_command
+            step.make_command: step.skip_docs_only
             for step in config.Infra.codegen.make.workflow
             if "ci" in step.contexts
         }
@@ -51,7 +51,11 @@ class TestsFlextInfraCiDocsOnlySkip:
         )
         tm.that(len(make_steps), eq=len(commands))
         for step in make_steps:
-            tm.that(step["if"], eq="steps.changes.outputs.code == 'true'")
+            command = str(step["run"])
+            expected = (
+                "steps.changes.outputs.code == 'true'" if commands[command] else None
+            )
+            tm.that(step.get("if"), eq=expected)
         document = u.Cli.json_as_mapping(tm.ok(u.Cli.yaml_parse(rendered)))
         job = u.Cli.json_as_mapping(u.Cli.json_as_mapping(document["jobs"])["ci"])
         tm.that(str(job["if"]), lacks="changes")
