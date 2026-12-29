@@ -152,12 +152,11 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_tracker_runtime_state_is_ignored_in_every_profile() -> None:
-        """Tracker state lives in the project at runtime and is never trackable.
+    def test_gitignore_ignores_tracker_state_and_keeps_authored_skills() -> None:
+        """Every project ignores the tracker's state and its credential.
 
-        Operator order 2026-12-25, which replaces the one of 2026-12-17: the
-        host writes this state in the project, outside Git, and the generated
-        ignore file lists it. Authored skills stay trackable.
+        Gas City lines stay out: the environment that enables it writes them to
+        ``.git/info/exclude``. Authored skills stay trackable.
         """
         workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
         for profile in (
@@ -172,16 +171,10 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
                     workspace=workspace,
                 ),
             )
-            states = (
-                ".beads/config.yaml",
-                ".beads/metadata.json",
-                ".beads/state",
-                ".beads-credential-key",
-                ".dolt/noms/manifest",
-                ".dolt/state",
-                ".gc/settings.json",
-            )
-            authored = ".opencode/skills/project-review/SKILL.md"
+            for state in (".beads/state", ".beads-credential-key", ".dolt/state"):
+                tm.that(u.Tests.is_tracked_under(rendered, state), eq=False)
+            for marker in (".gc/", "gc-skill-ownership", "gascity."):
+                tm.that(rendered, lacks=marker)
             tm.that(
                 u.Tests.tracked_under(rendered, (*states, authored)),
                 eq=frozenset((authored,)),
@@ -218,6 +211,41 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
             )
             policy = "\n".join((*runtime_state, rendered))
             tm.that(u.Tests.tracked_under(policy, runtime_state), eq=frozenset())
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_the_local_exclude_can_hide_provider_runtime_state() -> None:
+        """The rendered body never re-includes what a local exclude names.
+
+        Git reads ``.git/info/exclude`` before ``.gitignore`` and the last match
+        wins, so the local lines come first here.
+        """
+        runtime_state = (
+            ".agents/skills/core.gc-probe",
+            ".claude/skills/core.gc-probe",
+            ".codex/skills/core.gc-probe",
+            ".cursor/skills/core.gc-probe",
+            ".gemini/skills/core.gc-probe",
+            ".opencode/skills/core.gc-probe",
+        )
+        workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
+        for profile in (
+            c.Infra.MakeProfile.STANDALONE,
+            c.Infra.MakeProfile.WORKSPACE,
+        ):
+            rendered = tm.ok(
+                u.Infra.render_project_gitignore(
+                    config.Infra.codegen,
+                    profile=profile,
+                    project_name="probe-root",
+                    workspace=workspace,
+                ),
+            )
+            policy = "\n".join((*runtime_state, rendered))
+            trackable = tuple(
+                path for path in runtime_state if u.Tests.is_tracked_under(policy, path)
+            )
+            tm.that(trackable, eq=())
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
