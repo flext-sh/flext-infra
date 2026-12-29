@@ -153,10 +153,10 @@ class FlextInfraGatesDeps(FlextInfraGates):
             change
             for migration in migrations
             for change in u.Infra.rewrite_git_source_references(
-                payload, migration, candidates=candidates
+                payload, migration, candidates=candidates, align_uv_branch=True
             ).unwrap()
         )
-        u.Cli.toml_sync_document_values(document, payload)
+        u.Cli.toml_sync_document_values(document, payload, prune=True)
         return changes
 
     @staticmethod

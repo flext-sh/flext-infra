@@ -199,9 +199,9 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
 
         Every declared internal requirement, and every native
         ``[tool.uv.sources]`` Git entry of an internal distribution, whose
-        reference differs from the declared integration line yields the
-        existing source-reference migration scoped to its own source directory
-        and current reference; the manifest keeps the URL, the lock alone pins
+        reference or native selector differs from the declared integration
+        branch yields a migration scoped to its own source directory and
+        current reference. The manifest keeps the URL, the lock alone pins
         the exact commit. A native source shadows its requirement's URL, so a
         source left off the line is a misalignment of its own. ``target_ref``
         resolves that line only once the document declares an internal Git
@@ -221,14 +221,18 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
             u.Cli.toml_as_mapping(document) or {}, (c.Infra.TOOL, "uv", "sources")
         )
         native = tuple(
-            f"{name} @ {c.Infra.GIT_URL_SCHEME_PREFIX}{source['git']}@{source[key]}"
-            for name, source in (sources or {}).items()
+            (
+                f"{name} @ {c.Infra.GIT_URL_SCHEME_PREFIX}{source['git']}@{source[key]}",
+                key,
+            )
+            for name, value in (sources or {}).items()
+            for source in (value if isinstance(value, list) else (value,))
             if isinstance(source, Mapping) and isinstance(source.get("git"), str)
             for key in ("branch", "rev", "tag")
             if isinstance(source.get(key), str)
         )
-        references: list[tuple[str, str]] = []
-        for line in (*lines.value, *native):
+        references: list[tuple[str, str, bool]] = []
+        for line, selector in (*((line, None) for line in lines.value), *native):
             name = cls._internal_dependency_name(
                 line, declared_sources={}, candidate_sources={}
             )
@@ -238,7 +242,8 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
             if declared.failure:
                 return result_type.from_failure(declared)
             if declared.value[0]:
-                references.append(declared.value)
+                url, reference = declared.value
+                references.append((url, reference, selector in {"rev", "tag"}))
         if not references:
             return result_type.ok(())
         return target_ref().map(
@@ -249,8 +254,8 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
                         source_ref=reference,
                         target_ref=line_ref,
                     )
-                    for url, reference in references
-                    if reference != line_ref
+                    for url, reference, selector_off_line in references
+                    if reference != line_ref or selector_off_line
                     for prefix in (f"{url.rpartition('/')[0]}/",)
                 }.values()
             )

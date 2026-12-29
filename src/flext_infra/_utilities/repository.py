@@ -233,6 +233,8 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
         tables: Sequence[t.MutableJsonMapping],
         migration: p.Infra.GitSourceReferenceMigration,
         candidates: Sequence[p.Infra.DependencyCommitSourceSpec],
+        *,
+        uv_branch_sources: t.MutableJsonMapping | None = None,
     ) -> p.Result[Sequence[str]]:
         """Rewrite every selected Git reference inside the native source tables.
 
@@ -240,6 +242,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
             tables: Mutable source tables collected from the payload.
             migration: Source-reference migration to apply.
             candidates: Exact local candidate sources to preserve.
+            uv_branch_sources: Native uv sources subject to branch alignment.
 
         Returns:
             The change notes of every rewritten table entry, or the first
@@ -253,7 +256,11 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
                     if not isinstance(entry, MutableMapping):
                         continue
                     rewritten = cls._rewrite_git_source_table(
-                        name, entry, migration, candidates
+                        name,
+                        entry,
+                        migration,
+                        candidates,
+                        align_branch=table is uv_branch_sources,
                     )
                     if rewritten.failure:
                         return r[Sequence[str]].from_failure(rewritten)
@@ -267,6 +274,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
         migration: p.Infra.GitSourceReferenceMigration,
         *,
         candidates: Sequence[p.Infra.DependencyCommitSourceSpec] = (),
+        align_uv_branch: bool = False,
     ) -> p.Result[Sequence[str]]:
         """Migrate only dependency arrays and native UV/Poetry Git source tables.
 
@@ -285,6 +293,11 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
             cls._git_source_tables(payload),
             migration,
             candidates,
+            uv_branch_sources=(
+                u.Cli.toml_mapping_path(payload, (c.Infra.TOOL, "uv", "sources"))
+                if align_uv_branch
+                else None
+            ),
         )
         if rewritten_tables.failure:
             return r[Sequence[str]].from_failure(rewritten_tables)
@@ -299,8 +312,10 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
         source: t.MutableJsonMapping,
         migration: p.Infra.GitSourceReferenceMigration,
         candidates: Sequence[p.Infra.DependencyCommitSourceSpec],
+        *,
+        align_branch: bool,
     ) -> p.Result[Sequence[str]]:
-        """Retain a native source table's selector type and all other fields.
+        """Rewrite a native source, selecting a branch for uv integration.
 
         Returns:
             The resulting ``p.Result[Sequence[str]]``.
@@ -325,13 +340,19 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
             and cls._is_candidate_reference(name, declared.value, candidates)
         ):
             return r[Sequence[str]].ok(())
-        source[reference_key] = migration.target_ref
+        target_key = "branch" if align_branch else reference_key
+        if reference_key == target_key and migration.source_ref == migration.target_ref:
+            return r[Sequence[str]].ok(())
+        if reference_key != target_key:
+            del source[reference_key]
+        source[target_key] = migration.target_ref
+        target = (
+            migration.target_ref
+            if reference_key == target_key
+            else f"{target_key} {migration.target_ref}"
+        )
         return r[Sequence[str]].ok((
-            (
-                f"Git {reference_key} {migration.source_ref} -> "
-                f"{migration.target_ref}: "
-                f"{name}"
-            ),
+            f"Git {reference_key} {migration.source_ref} -> {target}: {name}",
         ))
 
     @classmethod
