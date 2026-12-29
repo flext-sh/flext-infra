@@ -72,16 +72,16 @@ class FlextInfraRefactorAccessorRewrite(
             rule for rule in declared if rule.operation == "normalize-field"
         )
         if expression_rules:
-            snapshot = u.Infra.snapshot_project(
+            with u.Infra.workspace_planned_source_view(
                 rope_project,
                 {py_file: updated_source},
-            )
-            updated_source, expression_changes = self._normalize_field_accessors(
-                snapshot,
-                py_file,
-                updated_source,
-                expression_rules,
-            )
+            ) as candidate:
+                updated_source, expression_changes = self._normalize_field_accessors(
+                    candidate,
+                    py_file,
+                    updated_source,
+                    expression_rules,
+                )
             changes.extend(expression_changes)
         return updated_source, tuple(changes)
 
