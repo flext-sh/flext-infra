@@ -31,6 +31,29 @@ class TestsFlextInfraRefactorImportHeavyDeferral(
     HEAVY = "from heavy_lib import Thing\n"
 
     @classmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "engine", ["jsonschema", "markdown_it"]
+    )
+    def test_operation_keeps_the_lazy_package_read(
+        cls, tmp_path: Path, engine: str
+    ) -> None:
+        """Import normalization must not open a provider before the operation."""
+        project, module = cls._workspace(tmp_path)
+        (module.parent.parent / "api.py").write_text(
+            f"import {engine}\n\nclass DemoApi:\n    pass\n\n__all__ = ['DemoApi']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        source = "import demo_pkg\n\n\ndef build():\n    return demo_pkg.DemoApi()\n"
+        placed = cls._placed(project, module, source)
+        tm.that(placed, has="return demo_pkg.DemoApi()")
+        tm.that(placed, lacks="from demo_pkg import DemoApi")
+        promoted = (
+            "from demo_pkg import DemoApi\n\n\ndef build():\n    return DemoApi()\n"
+        )
+        restored = cls._placed(project, module, promoted)
+        tm.that(restored, has="return demo_pkg.DemoApi()")
+
+    @classmethod
     def _workspace(cls, tmp_path: Path) -> tuple[Path, Path]:
         """Add a library that loads pydantic and one that loads nothing.
 
