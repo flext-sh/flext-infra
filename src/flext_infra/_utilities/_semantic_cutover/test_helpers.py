@@ -53,11 +53,9 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         changes: MutableMapping[Path, list[str]] = {}
         for path in candidates:
             while True:
-                project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
-                    workspace.rope_project,
-                    working,
-                )
-                try:
+                with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+                    workspace.rope_project, working
+                ) as project:
                     move = cls._shared_helper_move(
                         workspace,
                         project,
@@ -97,8 +95,6 @@ class FlextInfraUtilitiesSemanticTestHelpers(
                                 module, alias=move.class_name
                             )
                         )
-                finally:
-                    project.close()
         return tuple(
             m.Infra.SemanticMigrationEdit(
                 file_path=path,

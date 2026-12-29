@@ -495,12 +495,10 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                     target_bindings=frozenset(),
                 ),
             )
-        project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
-            workspace.rope_project,
-            ancestry_sources,
-        )
         selected: MutableMapping[Path, Mapping[str, str]] = {}
-        try:
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            workspace.rope_project, ancestry_sources
+        ) as project:
             resource = project.find_module("flext_core")
             if resource is None:
                 message = "service alias retirement requires the upstream kernel source"
@@ -526,8 +524,6 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             graph, _modules = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(
                 project
             )
-        finally:
-            project.close()
         return selected, graph
 
     @staticmethod
