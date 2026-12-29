@@ -34,15 +34,11 @@ class FlextInfraRefactorAccessorExpression:
             The proposed source and its actual owned transformation receipts.
 
         Raises:
-            TypeError: If the bound resource is not a native source module.
             ValueError: If a selected rule or owned use cannot be resolved safely.
 
         """
         resolver = FlextInfraRefactorAccessorOrigin(rope_project)
-        module = resolver.original_module(py_file)
-        if not u.Infra.source_module(module):
-            msg = f"Accessor expression source has no Rope module: {py_file}"
-            raise TypeError(msg)
+        module = u.Infra.require_source_module(resolver.original_module(py_file))
         tree = module.get_ast()
         replacements: MutableSequence[tuple[int, int, str]] = []
         changes: MutableSequence[p.Infra.AccessorMigrationChange] = []
