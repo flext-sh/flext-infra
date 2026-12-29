@@ -568,13 +568,14 @@ class TestsFlextInfraDepsGate:
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
         "candidate_selector",
-        [None, "rev", "branch", "tag", "tag-on-line", "ambiguous-source"],
+        [None, "rev", "branch", "tag", "tag-on-line", "git-only", "ambiguous-source"],
         ids=[
             "global",
             "candidate-rev",
             "candidate-branch",
             "candidate-tag",
             "tag-on-line",
+            "git-only",
             "ambiguous-source",
         ],
     )
@@ -585,8 +586,10 @@ class TestsFlextInfraDepsGate:
         candidate_selector: str | None,
     ) -> None:
         """Align ordinary sources without rewriting an exact local candidate."""
-        if candidate_selector == "tag-on-line":
-            TestsFlextInfraDepsGate._check_tag_named_like_integration_branch(tmp_path)
+        if candidate_selector in {"tag-on-line", "git-only"}:
+            TestsFlextInfraDepsGate._check_native_source_off_line(
+                tmp_path, tagged=candidate_selector == "tag-on-line"
+            )
             return
         if candidate_selector == "ambiguous-source":
             TestsFlextInfraDepsGate._check_ambiguous_sources()
@@ -703,8 +706,8 @@ class TestsFlextInfraDepsGate:
         tm.that(any(issue.code == marker for issue in global_check.issues), eq=True)
 
     @staticmethod
-    def _check_tag_named_like_integration_branch(tmp_path: Path) -> None:
-        """A matching ref name alone does not select the integration branch."""
+    def _check_native_source_off_line(tmp_path: Path, *, tagged: bool) -> None:
+        """A tag or the remote's default branch must be aligned for internal use."""
         source = "https://github.com/fixture-org/flext-fixture.git"
         external = "https://github.com/fixture-org/ordinary-fixture.git"
         line = config.Infra.codegen.branch_policy.integration_branch
@@ -712,20 +715,21 @@ class TestsFlextInfraDepsGate:
             tmp_path, f"flext-fixture @ git+{source}@{line}"
         )
         pyproject = root / c.PYPROJECT_FILENAME
+        selector = f'tag = "{integration}"\n' if tagged else ""
         with pyproject.open("a", encoding=c.DEFAULT_ENCODING) as stream:
             stream.write(
-                f'\n[tool.uv.sources.flext-fixture]\ngit = "{source}"\n'
-                f'tag = "{integration}"\n'
-                f'\n[tool.uv.sources.ordinary-fixture]\ngit = "{external}"\n'
-                f'tag = "{integration}"\n'
+                f'\n[tool.uv.sources.flext-fixture]\ngit = "{source}"\n{selector}'
+                f'\n[tool.uv.sources.ordinary-fixture]\ngit = "{external}"\n{selector}'
             )
         gate = tm.not_none(FlextInfraGateRegistry.default().create(c.Infra.DEPS, root))
         context = m.Infra.GateContext(
             repository_root=root, reports_dir=tmp_path / "check"
         )
         marker = f"{c.Infra.DEPS}-internal-ref"
-        before = gate.check(root, context)
-        tm.that(any(issue.code == marker for issue in before.issues), eq=True)
+        tm.that(
+            any(issue.code == marker for issue in gate.check(root, context).issues),
+            eq=True,
+        )
 
         gate.fix(
             root,
@@ -743,10 +747,12 @@ class TestsFlextInfraDepsGate:
         tm.that(dict(native), eq={"git": source, "branch": integration})
         tm.that(
             sources["ordinary-fixture"],
-            eq={"git": external, "tag": integration},
+            eq={"git": external, "tag": integration} if tagged else {"git": external},
         )
-        after = gate.check(root, context)
-        tm.that(any(issue.code == marker for issue in after.issues), eq=False)
+        tm.that(
+            any(issue.code == marker for issue in gate.check(root, context).issues),
+            eq=False,
+        )
         TestsFlextInfraDepsGate._assert_native_lock(
             tmp_path, source, integration, native
         )
@@ -770,6 +776,8 @@ class TestsFlextInfraDepsGate:
                 )
             )
         tm.that(u.Tests.git_ref_exists(provider, f"refs/tags/{integration}"), eq=False)
+        (provider / "default.txt").write_text("remote default\n", encoding="utf-8")
+        u.Tests.commit_git_changes(provider, "Differentiate the default Git branch")
 
         consumer = tmp_path / "native-lock"
         u.Tests.write_native_resolution_project(
@@ -805,6 +813,10 @@ class TestsFlextInfraDepsGate:
         tm.that(git_locator, has=f"branch={integration}")
         revision = u.Tests.git_capture(provider, "rev-parse", integration).strip()
         tm.that(git_locator, has=f"#{revision}")
+        tm.that(
+            u.Tests.git_capture(provider, "rev-parse", c.Infra.GIT_HEAD).strip(),
+            ne=revision,
+        )
         TestsFlextInfraDepsGate._assert_ambiguous_uv_source_preserves_lock(
             consumer, integration, environment
         )
