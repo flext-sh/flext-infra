@@ -156,7 +156,7 @@ class FlextInfraGatesDeps(FlextInfraGates):
                 payload, migration, candidates=candidates
             ).unwrap()
         )
-        u.Cli.toml_sync_document_values(document, payload)
+        u.Cli.toml_sync_document_values(document, payload, prune=True)
         return changes
 
     @staticmethod
