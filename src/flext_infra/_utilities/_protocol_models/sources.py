@@ -5673,6 +5673,14 @@ class FlextInfraUtilitiesModelsProtocolSources(
                         decorator.func if isinstance(decorator, ast.Call) else decorator
                     )
                     if any(
+                        self._denotes(expression, scope, provider, "override")
+                        for provider in ("typing", "typing_extensions")
+                    ):
+                        # ``@override`` is a static marker: it changes neither
+                        # the callable nor its descriptor binding, so the
+                        # Protocol keeps the method without the decorator.
+                        continue
+                    if any(
                         self._denotes(expression, scope, "pydantic", capability)
                         for capability in (
                             "field_validator",
