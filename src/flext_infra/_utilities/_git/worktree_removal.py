@@ -81,7 +81,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         repo: Repo,
         root: Path,
         *,
-        reference: Path | None = None,
+        references: tuple[Path, ...] = (),
         removed_roots: tuple[Path, ...] = (),
         declared_ignored: Callable[[str], bool] | None = None,
     ) -> p.Infra.GitIgnoredRetirementReceipt:
@@ -103,9 +103,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             is_report = c.Infra.REPORTS_DIR_NAME in raw.split("/")
             # Opted-in physical report links require the strict surviving-target
             # proof even when a declaration covers their name or parent.
-            report_link = (
-                is_report and reference is not None and (root / raw).is_symlink()
-            )
+            report_link = is_report and bool(references) and (root / raw).is_symlink()
             if (
                 not report_link
                 and declared_ignored is not None
@@ -131,8 +129,9 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     preserved.append(raw)
             elif not is_report and caches.intersection(path.parents):
                 cache += 1
-            elif reference is not None and cls._retained_ignored(
-                path, reference / raw, removed_roots
+            elif any(
+                cls._retained_ignored(path, reference / raw, removed_roots)
+                for reference in references
             ):
                 retained += 1
             else:
@@ -246,7 +245,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         source_root: Path,
         worktree_root: Path,
         *,
-        accept_retained_ignored: bool = False,
+        accept_retained_ignored: bool | tuple[Path, ...] = False,
         declared_ignored: Callable[[str], bool] | None = None,
         allow_dirty_root: bool | tuple[Path, ...] = False,
     ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
@@ -259,6 +258,9 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             One balanced ignored-path receipt per checkout, or the diagnostic.
 
         """
+        references = accept_retained_ignored
+        if isinstance(references, bool):
+            references = (source_root,) if references else ()
         with cls._repo(worktree_root) as worktree_repo:
             removed_roots = (
                 worktree_root.resolve(),
@@ -286,20 +288,15 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     if not relative and isinstance(allow_dirty_root, tuple)
                     else None
                 )
-                pathspecs = (
-                    tuple(
-                        f":(top,literal,exclude){path.as_posix()}"
-                        for path in scoped_paths
-                    )
-                    if scoped_paths
-                    else ()
-                )
                 dirty = repo.git.status(
                     "--porcelain",
                     "--untracked-files=all",
                     "--ignore-submodules=none",
                     "--",
-                    *pathspecs,
+                    *(
+                        f":(top,literal,exclude){path.as_posix()}"
+                        for path in scoped_paths or ()
+                    ),
                 )
                 if dirty and (
                     relative or allow_dirty_root is False or scoped_paths is not None
@@ -311,9 +308,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                 receipt = cls._ignored_receipt(
                     repo,
                     root,
-                    reference=source_root / relative
-                    if accept_retained_ignored
-                    else None,
+                    references=tuple(base / relative for base in references),
                     removed_roots=removed_roots,
                     declared_ignored=None if relative else declared_ignored,
                 )
@@ -354,7 +349,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         source_root: Path,
         worktree_root: Path,
         *,
-        accept_retained_ignored: bool = False,
+        accept_retained_ignored: bool | tuple[Path, ...] = False,
         declared_ignored: Callable[[str], bool] | None = None,
         allow_dirty_root: bool | tuple[Path, ...] = False,
     ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
@@ -365,7 +360,8 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         exact captured paths admit only that root scope, so other changes still
         refuse retirement. Nested dirty repositories, private
         ignored bytes and unretained commits still refuse retirement. This
-        inspection grants no discard authority. The removal operation always
+        inspection grants no discard authority. For retained copies, pass
+        ``True`` for the primary or a tuple of exact local roots. Removal always
         repeats the complete clean-state checks.
 
         Returns:
@@ -398,7 +394,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         source_root: Path,
         worktree_root: Path,
         *,
-        accept_retained_ignored: bool = False,
+        accept_retained_ignored: bool | tuple[Path, ...] = False,
         declared_ignored: Callable[[str], bool] | None = None,
     ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
         """Remove the selected worktree once it is registered, unlocked and clean.
@@ -406,7 +402,8 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         Git refuses to remove a worktree that contains submodules unless
         forced; the preflight has already proven it and every nested
         submodule clean, so only such a superproject worktree is forced.
-        With opt-in, identical copies and links with surviving targets are
+        With the primary (``True``) or explicit retention roots (tuple),
+        identical copies and links with surviving targets are
         counted in the same read-only preflight as sources, caches and reports.
         The optional declared policy accepts ignored paths only in the root
         checkout and cannot authorize removing an independent repository.
