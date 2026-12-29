@@ -303,7 +303,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
     def module_assignment_strings_source(
         source_module: p.Infra.RopePyModule, name: str
     ) -> Sequence[str]:
-        """Read the effective declared strings from the native binding index.
+        """Read the effective declared strings from the native source module.
 
         The native reader elects the binding Python keeps: the last direct
         assignment, extended by later literal ``+=`` statements, which is the
@@ -313,7 +313,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
             The declared strings, or an empty sequence when absent.
 
         """
-        values = source_module.get_source_binding_index().assignment_string_sequence(
+        values = source_module.get_string_sequence(
             name, class_metadata=name == c.Infra.DUNDER_ALL
         )
         if not values and name == c.Infra.DUNDER_ALL:

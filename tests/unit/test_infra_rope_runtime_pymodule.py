@@ -449,6 +449,9 @@ class TestsFlextInfraRopeRuntimePymodule:
                 tm.not_none(project.find_module("planned")), planned
             )
             tm.that(resource.read(), eq="VALUE = 42\n")
+            imports = u.Infra.resolve_module_imports(project, resource)
+            tm.that(imports.pymodule.source_code, eq=resource.read())
+            tm.ok(imports.pymodule is u.Infra.resolve_pymodule(project, resource))
             tm.that(planned.exists(), eq=False)
 
     @staticmethod
