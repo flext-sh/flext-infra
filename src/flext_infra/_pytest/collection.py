@@ -24,9 +24,7 @@ from types import CodeType, ModuleType, SimpleNamespace
 from typing import ClassVar, TypeIs, cast
 from warnings import WarningMessage
 
-from flext_cli import u
-
-from flext_infra import FlextInfraTestRunner, c, m, p, t
+from flext_infra import FlextInfraTestRunner, c, m, p, t, u
 from flext_infra._pytest import FlextInfraUtilitiesPytestSuiteStop
 
 
