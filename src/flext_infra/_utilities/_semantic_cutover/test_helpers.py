@@ -53,11 +53,9 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         changes: MutableMapping[Path, list[str]] = {}
         for path in candidates:
             while True:
-                project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
-                    workspace.rope_project,
-                    working,
-                )
-                try:
+                with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+                    workspace.rope_project, working
+                ) as project:
                     move = cls._shared_helper_move(
                         workspace,
                         project,
@@ -80,11 +78,12 @@ class FlextInfraUtilitiesSemanticTestHelpers(
                     for edit in planned:
                         working[edit.file_path] = edit.updated_source
                         changes.setdefault(edit.file_path, []).extend(edit.changes)
-                    with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+                    snapshot = FlextInfraUtilitiesWorkspaceSnapshot
+                    with snapshot.workspace_candidate_project(
                         workspace.repository_root,
                         planned_sources=working,
                         source_project=project,
-                    ) as (native, _captured):
+                    ) as native:
                         module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                             native,
                             FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
@@ -96,8 +95,6 @@ class FlextInfraUtilitiesSemanticTestHelpers(
                                 module, alias=move.class_name
                             )
                         )
-                finally:
-                    project.close()
         return tuple(
             m.Infra.SemanticMigrationEdit(
                 file_path=path,
@@ -193,7 +190,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
                 ),
                 offset,
                 resources=resources,
-                in_hierarchy=False,
+                options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False, unsure=False),
             )
             if not any(
                 reference.resource is not None

@@ -6,22 +6,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from pathlib import Path
 
-from flext_infra import m, t
+from flext_infra import m
 
 
 class TestsFlextInfraModelsBase:
     """Test-owned input records composed into the generated model facade."""
-
-    class AstGrepFixtureSnapshots(m.Value):
-        """Native snapshot identity and its complete per-source metadata."""
-
-        id: str = m.Field(description="Native rule identity")
-        snapshots: Mapping[str, t.JsonMapping] = m.Field(
-            description="Source cases and their native snapshot metadata",
-        )
 
     class PytestDiagOptions(m.Value):
         """Immutable output destinations and native report-event inputs."""

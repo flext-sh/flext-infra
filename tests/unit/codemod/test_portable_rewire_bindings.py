@@ -8,10 +8,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import codemod, config, workspace as workspace_api
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraCodemodSemanticApply,
+    FlextInfraRopeWorkspace,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    tm,
+    u,
+)
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _BindingCase = tuple[
     Path,
@@ -29,7 +38,8 @@ class TestsFlextInfraPortableBindingRewire:
     """Retired supplier modules do not prevent independent consumer rewiring."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "binding",
         [
             (
@@ -145,17 +155,15 @@ class TestsFlextInfraPortableBindingRewire:
         producer, package, receiver, _receiving, consumer, origin, destination = case
         origin_module = f"{package.name}.legacy"
         destination_module = f"{package.name}.current"
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(producer))
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(producer))
         states = {state.path: state for state in seed.candidate.inputs}
         states[destination] = tm.ok(u.Cli.atomic_read_binary_file_state(destination))
         plans = TestsFlextInfraPortableBindingRewire._native_plans(
             producer, origin, destination, states, binding
         )
-        projected = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.compose_candidate(seed, plans)
-        )
+        projected = tm.ok(FlextInfraCodemodSemanticApply.compose_candidate(seed, plans))
         artifacts = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.rewire_artifact_file_plans(
+            FlextInfraCodemodSemanticApply.rewire_artifact_file_plans(
                 producer,
                 projected,
                 (
@@ -262,7 +270,7 @@ class TestsFlextInfraPortableBindingRewire:
         artifact_path: Path,
     ) -> None:
         artifact, driver = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.load_rename_artifact(
+            FlextInfraCodemodSemanticApply.load_rename_artifact(
                 receiver,
                 m.Infra.ModCommand(repository_root=receiver, rename_plan=artifact_path),
             )
@@ -274,14 +282,14 @@ class TestsFlextInfraPortableBindingRewire:
                     project_roots=(receiver, producer),
                     consumer_root=receiver,
                 ) as project,
-                workspace_api.FlextInfraRopeWorkspace.open_workspace(
+                FlextInfraRopeWorkspace.open_workspace(
                     receiver,
                     rope_repository_root=receiver.parent,
                     source_project=project,
                 ) as workspace,
             ):
                 replayed = tm.ok(
-                    codemod.FlextInfraCodemodSemanticApply.plan_rename_artifact(
+                    FlextInfraCodemodSemanticApply.plan_rename_artifact(
                         receiver, artifact, driver, workspace
                     )
                 )
@@ -290,9 +298,7 @@ class TestsFlextInfraPortableBindingRewire:
             else:
                 tm.ok(consumer in replayed.candidate.updates)
                 tm.ok(
-                    codemod.FlextInfraCodemodSemanticApply.publish_candidate(
-                        receiver, replayed
-                    )
+                    FlextInfraCodemodSemanticApply.publish_candidate(receiver, replayed)
                 )
             tm.that(
                 u.Tests.run_lazy_init_probe(

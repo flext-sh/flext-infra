@@ -12,7 +12,7 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import m, p
+from flext_infra import c, m, p
 from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -30,7 +30,7 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
     @staticmethod
     def _identity(scope: p.Infra.RopeScope, node: ast.expr) -> str:
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        if not isinstance(node, ast.Name | ast.Attribute):
+        if not isinstance(node, c.Infra.AST_NAME_REFERENCE_TYPES):
             return ""
         binding = runtime.expression_name(scope, ast.unparse(node))
         return (
@@ -298,7 +298,9 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
     ) -> tuple[p.Infra.RopeSourceModule, tuple[int, ...]] | None:
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         owner, field, element = proof
-        module = owner.get_module()
+        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            owner.get_module()
+        )
         declaration = owner.get_ast()
         if not isinstance(declaration, ast.ClassDef):
             return None
@@ -359,7 +361,7 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
                 offsets.extend(
                     runtime.source_offset(module.source_code, node)
                     for node in ast.walk(collection.slice)
-                    if isinstance(node, ast.Name | ast.Attribute)
+                    if isinstance(node, c.Infra.AST_NAME_REFERENCE_TYPES)
                     and cls._identity(scope, node) == concrete
                 )
         return (module, tuple(offsets)) if offsets else None

@@ -14,13 +14,21 @@ from json import dumps
 from pathlib import Path
 from typing import ClassVar
 
-from flext_infra import config
-from flext_infra.check import FlextInfraGateRegistry
-from flext_infra.deps.phases import FlextInfraToolTablesPhase
-from flext_infra.workspace import FlextInfraRuntimeDependencyCollector
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraGateRegistry,
+    FlextInfraRuntimeDependencyCollector,
+    FlextInfraTestRunner,
+    FlextInfraToolTablesPhase,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDepsGate:
@@ -141,6 +149,7 @@ class TestsFlextInfraDepsGate:
         })
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_import_blocks_at_check_time(tmp_path: Path) -> None:
         """An import the dependency list never declares is a loud finding."""
         root = TestsFlextInfraDepsGate._project(
@@ -168,6 +177,7 @@ class TestsFlextInfraDepsGate:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_imports_pass_the_gate(tmp_path: Path) -> None:
         """A checkout whose imports the dependency list declares stays green."""
         root = TestsFlextInfraDepsGate._project(
@@ -190,6 +200,7 @@ class TestsFlextInfraDepsGate:
         tm.fail((root / ".reports").exists())
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fix_requires_target_supplier_provenance(tmp_path: Path) -> None:
         """A native finding cannot authorize an ambient dependency repair."""
         root = TestsFlextInfraDepsGate._project(tmp_path, "", "import requests\n")
@@ -216,6 +227,7 @@ class TestsFlextInfraDepsGate:
         tm.that(result.raw_output, has="selected interpreter")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_capture_rejects_an_existing_report(tmp_path: Path) -> None:
         """Checking and detection share one fresh native report contract."""
         root = TestsFlextInfraDepsGate._project(
@@ -251,7 +263,8 @@ class TestsFlextInfraDepsGate:
         tm.that(report_path.read_bytes(), eq=before)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "directory", "roots", "unused"),
         [
             (
@@ -324,7 +337,8 @@ class TestsFlextInfraDepsGate:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("excluded", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("excluded", [False, True])
     def test_native_capture_requires_executed_sources(
         tmp_path: Path, *, excluded: bool
     ) -> None:
@@ -351,6 +365,7 @@ class TestsFlextInfraDepsGate:
         tm.that(scan.error, has="Scanning 0 file")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_development_only_supplier_requires_consumer_rewire(tmp_path: Path) -> None:
         """Identity stays present while its contract forbids runtime promotion.
 
@@ -378,7 +393,7 @@ class TestsFlextInfraDepsGate:
             "runtime_dependency_inputs": inputs,
         })
 
-        with u.Tests.raises(
+        with FlextInfraTestRunner.nodes.raises(
             RuntimeError,
             match="runtime import requires one authored, installed, locked supplier",
         ) as rejected:
@@ -400,6 +415,7 @@ class TestsFlextInfraDepsGate:
         tm.that(inputs.providers, eq=(provider,))
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fix_preserves_authored_requirement_policy_and_lock(tmp_path: Path) -> None:
         """Real deptry promotes exact authored extras and markers, then converges."""
         root = TestsFlextInfraDepsGate._project(tmp_path, "", "import requests\n")
@@ -452,7 +468,8 @@ class TestsFlextInfraDepsGate:
         tm.that(len(tuple((tmp_path / "reports").rglob("*.json"))), eq=2)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("invoked", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("invoked", [False, True])
     def test_executable_only_dependency_stays_runtime(
         tmp_path: Path,
         *,
@@ -474,7 +491,8 @@ class TestsFlextInfraDepsGate:
         tm.that(plan.dependencies, eq=(name,) if invoked else ())
 
     @staticmethod
-    @c.Tests.MARK.parametrize("loaded", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("loaded", [False, True])
     def test_pytest_plugin_only_dependency_stays_runtime(
         tmp_path: Path,
         *,
@@ -547,26 +565,62 @@ class TestsFlextInfraDepsGate:
         return root, flext_line
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "candidate_selector",
+        [None, "rev", "branch", "tag", "tag-on-line", "git-only", "ambiguous-source"],
+        ids=[
+            "global",
+            "candidate-rev",
+            "candidate-branch",
+            "candidate-tag",
+            "tag-on-line",
+            "git-only",
+            "ambiguous-source",
+        ],
+    )
     def test_internal_reference_off_the_line_is_flagged_and_fixed(
         tmp_path: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
+        *,
+        candidate_selector: str | None,
     ) -> None:
-        """Check flags an internal ref off the FLEXT line; fix moves it.
-
-        The manifest keeps the Git URL and moves only its reference onto the
-        FLEXT line the checkout consumes; the lock alone pins exact commits.
-        A native UV Git source shadows its requirement's URL, so a source on
-        another branch follows the line as well.
-        """
+        """Align ordinary sources without rewriting an exact local candidate."""
+        if candidate_selector in {"tag-on-line", "git-only"}:
+            TestsFlextInfraDepsGate._check_native_source_off_line(
+                tmp_path, tagged=candidate_selector == "tag-on-line"
+            )
+            return
+        if candidate_selector == "ambiguous-source":
+            TestsFlextInfraDepsGate._check_ambiguous_sources()
+            return
         source = "https://github.com/fixture-org/flext-fixture.git"
-        pinned = f"flext-fixture @ git+{source}@{'a' * 40}"
+        sibling = "https://github.com/fixture-org/flext-sibling.git"
+        commit = "a" * 40
+        pinned = f"flext-fixture @ git+{source}@{commit}"
         root, integration = TestsFlextInfraDepsGate._flext_line_project(
             tmp_path, pinned
         )
+        monkeypatch.delenv(config.Infra.codegen.make.ci.variable, raising=False)
+        monkeypatch.delenv(config.Infra.codegen.make.ci.remote_variable, raising=False)
+        if candidate_selector is not None:
+            (root / "config" / "codegen.local.yaml").write_text(
+                "Infra:\n  codegen:\n    repository:\n      candidate_dependencies:\n"
+                f"      - distribution: flext-fixture\n        url: {source}\n"
+                f"        commit: {commit}\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
         pyproject = root / c.PYPROJECT_FILENAME
+        key = candidate_selector or "branch"
+        reference = (
+            commit if candidate_selector is not None else f"{integration}-retired"
+        )
+        overrides = dumps([pinned, f"flext-sibling @ git+{sibling}@{commit}"])
         pyproject.write_text(
             pyproject.read_text(encoding="utf-8")
-            + f'\n[tool.uv.sources.flext-fixture]\ngit = "{source}"\n'
-            f'branch = "{integration}-retired"\n',
+            + f"\n[tool.uv]\noverride-dependencies = {overrides}\n"
+            f'\n[tool.uv.sources.flext-fixture]\ngit = "{source}"\n'
+            f'{key} = "{reference}"\n',
             encoding="utf-8",
         )
         infra_source = TestsFlextInfraDepsGate._INFRA_SOURCE
@@ -576,6 +630,11 @@ class TestsFlextInfraDepsGate:
             m.Infra.GateContext(repository_root=root, reports_dir=tmp_path / "check"),
         )
         tm.fail(checked.result.passed)
+        expected = (
+            pinned
+            if candidate_selector is not None
+            else f"flext-fixture @ git+{source}@{integration}"
+        )
         tm.that(
             any(
                 issue.code == f"{c.Infra.DEPS}-internal-ref" for issue in checked.issues
@@ -597,7 +656,7 @@ class TestsFlextInfraDepsGate:
                 "dependencies",
             ),
             eq=(
-                f"flext-fixture @ git+{source}@{integration}",
+                expected,
                 f"flext-infra @ git+{infra_source}@{integration}",
             ),
         )
@@ -605,9 +664,236 @@ class TestsFlextInfraDepsGate:
             u.Cli.toml_read_json(pyproject).unwrap(),
             ("tool", "uv", "sources", "flext-fixture"),
         )
-        tm.that(dict(tm.not_none(native)), eq={"git": source, "branch": integration})
+        tm.that(
+            dict(tm.not_none(native)),
+            eq=(
+                {"git": source, "rev": commit}
+                if key == "rev"
+                else {"git": source, "branch": integration}
+            ),
+        )
+        tm.that(
+            u.Tests.toml_strings_at(
+                pyproject.read_text(encoding="utf-8"),
+                "tool",
+                "uv",
+                "override-dependencies",
+            ),
+            eq=(expected, f"flext-sibling @ git+{sibling}@{integration}"),
+        )
+        if candidate_selector is not None:
+            TestsFlextInfraDepsGate._check_candidate_scopes(root, tmp_path, monkeypatch)
 
     @staticmethod
+    def _check_candidate_scopes(
+        root: Path, tmp_path: Path, monkeypatch: t.Tests.MonkeyPatch
+    ) -> None:
+        """Allow the local candidate while preserving the CI and global verdicts."""
+        gate = tm.not_none(FlextInfraGateRegistry.default().create(c.Infra.DEPS, root))
+        context = m.Infra.GateContext(
+            repository_root=root, reports_dir=tmp_path / "check-local"
+        )
+        marker = f"{c.Infra.DEPS}-internal-ref"
+        local = gate.check(root, context)
+        tm.that(any(issue.code == marker for issue in local.issues), eq=False)
+        ci = config.Infra.codegen.make.ci
+        monkeypatch.setenv(ci.variable, ci.value)
+        remote = gate.check(root, context)
+        tm.that(any(issue.code == marker for issue in remote.issues), eq=True)
+        monkeypatch.delenv(ci.variable)
+        (root / "config" / "codegen.local.yaml").unlink()
+        global_check = gate.check(root, context)
+        tm.that(any(issue.code == marker for issue in global_check.issues), eq=True)
+
+    @staticmethod
+    def _check_native_source_off_line(tmp_path: Path, *, tagged: bool) -> None:
+        """A tag or the remote's default branch must be aligned for internal use."""
+        source = "https://github.com/fixture-org/flext-fixture.git"
+        external = "https://github.com/fixture-org/ordinary-fixture.git"
+        line = config.Infra.codegen.branch_policy.integration_branch
+        root, integration = TestsFlextInfraDepsGate._flext_line_project(
+            tmp_path, f"flext-fixture @ git+{source}@{line}"
+        )
+        pyproject = root / c.PYPROJECT_FILENAME
+        selector = f'tag = "{integration}"\n' if tagged else ""
+        with pyproject.open("a", encoding=c.DEFAULT_ENCODING) as stream:
+            stream.write(
+                f'\n[tool.uv.sources.flext-fixture]\ngit = "{source}"\n{selector}'
+                f'\n[tool.uv.sources.ordinary-fixture]\ngit = "{external}"\n{selector}'
+            )
+        gate = tm.not_none(FlextInfraGateRegistry.default().create(c.Infra.DEPS, root))
+        context = m.Infra.GateContext(
+            repository_root=root, reports_dir=tmp_path / "check"
+        )
+        marker = f"{c.Infra.DEPS}-internal-ref"
+        tm.that(
+            any(issue.code == marker for issue in gate.check(root, context).issues),
+            eq=True,
+        )
+
+        gate.fix(
+            root,
+            m.Infra.GateContext(
+                repository_root=root, reports_dir=tmp_path / "fix", apply_fixes=True
+            ),
+        )
+
+        sources = tm.not_none(
+            u.Cli.toml_mapping_path(
+                u.Cli.toml_read_json(pyproject).unwrap(), ("tool", "uv", "sources")
+            ),
+        )
+        native = u.Tests.toml_mapping(sources["flext-fixture"])
+        tm.that(dict(native), eq={"git": source, "branch": integration})
+        tm.that(
+            sources["ordinary-fixture"],
+            eq={"git": external, "tag": integration} if tagged else {"git": external},
+        )
+        tm.that(
+            any(issue.code == marker for issue in gate.check(root, context).issues),
+            eq=False,
+        )
+        TestsFlextInfraDepsGate._assert_native_lock(
+            tmp_path, source, integration, native
+        )
+
+    @staticmethod
+    def _assert_native_lock(
+        tmp_path: Path, source: str, integration: str, native: t.JsonMapping
+    ) -> None:
+        """Resolve the repaired source with uv against the real local Git fixture."""
+        provider = tmp_path / "provider"
+        u.Tests.write_native_resolution_project(provider, "flext-fixture")
+        u.Tests.initialize_git_repo(provider)
+        if not u.Tests.git_ref_exists(provider, f"refs/heads/{integration}"):
+            tm.ok(
+                u.Infra.git_create_branch(
+                    m.Infra.GitBranchCreateRequest(
+                        repo_root=provider,
+                        branch=integration,
+                        start=c.Infra.GIT_HEAD,
+                    )
+                )
+            )
+        tm.that(u.Tests.git_ref_exists(provider, f"refs/tags/{integration}"), eq=False)
+        (provider / "default.txt").write_text("remote default\n", encoding="utf-8")
+        u.Tests.commit_git_changes(provider, "Differentiate the default Git branch")
+
+        consumer = tmp_path / "native-lock"
+        u.Tests.write_native_resolution_project(
+            consumer,
+            "fixture-consumer",
+            dependencies=("flext-fixture",),
+            uv=(
+                "[tool.uv.sources.flext-fixture]\n"
+                + "".join(f"{key} = {dumps(value)}\n" for key, value in native.items())
+            ),
+        )
+        environment = u.Tests.route_declared_origins(
+            u.Tests.hermetic_git_environment(consumer), {source: provider}
+        )
+        locked = tm.ok(
+            u.Tests.resolve_native_identity_fixture(
+                consumer, git_environment=environment
+            ),
+        )
+        tm.that(
+            u.Cli.process_succeeded(locked.outcome),
+            eq=True,
+            msg=locked.stdout + locked.stderr,
+        )
+        lock = consumer / c.Infra.UV_LOCK_FILENAME
+        packages = u.Tests.toml_tables_at(
+            lock.read_text(encoding=c.DEFAULT_ENCODING), "package"
+        )
+        resolved = next(
+            package for package in packages if package["name"] == "flext-fixture"
+        )
+        git_locator = u.Tests.toml_mapping(resolved["source"])["git"]
+        tm.that(git_locator, has=f"branch={integration}")
+        revision = u.Tests.git_capture(provider, "rev-parse", integration).strip()
+        tm.that(git_locator, has=f"#{revision}")
+        tm.that(
+            u.Tests.git_capture(provider, "rev-parse", c.Infra.GIT_HEAD).strip(),
+            ne=revision,
+        )
+        TestsFlextInfraDepsGate._assert_ambiguous_uv_source_preserves_lock(
+            consumer, integration, environment
+        )
+
+    @staticmethod
+    def _assert_ambiguous_uv_source_preserves_lock(
+        consumer: Path, integration: str, environment: t.StrMapping
+    ) -> None:
+        """Keep the last valid lock when uv rejects two selectors on one source."""
+        lock = consumer / c.Infra.UV_LOCK_FILENAME
+        valid_lock = lock.read_bytes()
+        with (consumer / c.PYPROJECT_FILENAME).open(
+            "a", encoding=c.DEFAULT_ENCODING
+        ) as stream:
+            stream.write(f'tag = "{integration}"\n')
+        rejected = tm.ok(
+            u.Tests.resolve_native_identity_fixture(
+                consumer, git_environment=environment
+            ),
+        )
+        tm.that(u.Cli.process_succeeded(rejected.outcome), eq=False)
+        tm.that(rejected.stderr, has="branch")
+        tm.that(rejected.stderr, has="tag")
+        tm.that(lock.read_bytes(), eq=valid_lock)
+
+    @staticmethod
+    def _check_ambiguous_sources() -> None:
+        """Validate selectors only after selecting the distribution and Git origin."""
+        prefix = "https://github.com/fixture-org/"
+        source = f"{prefix}flext-fixture.git"
+        external = f"{prefix}ordinary-fixture.git"
+        migration = m.Infra.GitSourceReferenceMigration(
+            url_prefix=prefix,
+            integration_source=("flext-fixture", source),
+            source_ref="retired",
+            target_ref="integration",
+        )
+        sources: t.JsonDict = {
+            "flext-fixture": [
+                {"git": source, "tag": "retired"},
+                {"git": external, "branch": "external", "tag": "retired"},
+            ],
+            "ordinary-fixture": {"git": source, "branch": "external", "tag": "retired"},
+        }
+        payload: t.MutableJsonMapping = {"tool": {"uv": {"sources": sources}}}
+
+        tm.ok(u.Infra.rewrite_git_source_references(payload, migration))
+        tm.that(
+            sources,
+            eq={
+                "flext-fixture": [
+                    {"git": source, "branch": "integration"},
+                    {"git": external, "branch": "external", "tag": "retired"},
+                ],
+                "ordinary-fixture": {
+                    "git": source,
+                    "branch": "external",
+                    "tag": "retired",
+                },
+            },
+        )
+
+        scoped_sources: t.JsonDict = {
+            "flext-fixture": {"git": source, "branch": "integration", "tag": "retired"},
+        }
+        invalid: t.MutableJsonMapping = {"tool": {"uv": {"sources": scoped_sources}}}
+        rejected = u.Infra.rewrite_git_source_references(invalid, migration)
+        tm.that(
+            rejected.error, has="ambiguous explicit Git reference for flext-fixture"
+        )
+        tm.that(
+            scoped_sources["flext-fixture"],
+            eq={"git": source, "branch": "integration", "tag": "retired"},
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_consumer_branch_never_becomes_the_flext_line(tmp_path: Path) -> None:
         """A consumer integrating on its own branch keeps the FLEXT line.
 
@@ -651,6 +937,7 @@ class TestsFlextInfraDepsGate:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_import_only_distribution_is_not_a_pytest_plugin() -> None:
         """A distribution without the plugin entry point is not plugin evidence."""
         library = distribution("requests")
@@ -663,7 +950,8 @@ class TestsFlextInfraDepsGate:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "change",
         ["ambiguous", "source", "shipped-source", "wrong-lock", "bytecode"],
     )
@@ -707,10 +995,10 @@ class TestsFlextInfraDepsGate:
         elif change == "bytecode":
             plan = u.Infra.runtime_dependency_plan(scan, inputs).unwrap()
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [sys.executable, "-m", "compileall", "-q", c.Infra.DEFAULT_SRC_DIR],
-                    cwd=root,
-                )
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda output: output.stdout.strip())
             )
             tm.that(
                 bool(tuple((root / c.Infra.DEFAULT_SRC_DIR).rglob("*.pyc"))), eq=True
@@ -746,7 +1034,8 @@ class TestsFlextInfraDepsGate:
         tm.that(scan.settings.path.read_bytes(), eq=before)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("attached_peer", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("attached_peer", [False, True])
     def test_peer_import_remains_a_dependency_after_projection(
         tmp_path: Path,
         *,
@@ -795,6 +1084,7 @@ class TestsFlextInfraDepsGate:
         tm.that(any("requests" in issue.message for issue in result.issues), truth=True)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_config_is_native_execution_error(tmp_path: Path) -> None:
         """The real scanner's configuration failure is not an empty findings run."""
         root = TestsFlextInfraDepsGate._project(tmp_path, "", "import os\n")
@@ -809,6 +1099,7 @@ class TestsFlextInfraDepsGate:
         tm.that(result.issues, truth=True)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_deptry_binary_fails_loud(
         tmp_path: Path,
     ) -> None:
@@ -816,7 +1107,7 @@ class TestsFlextInfraDepsGate:
         root = TestsFlextInfraDepsGate._project(tmp_path, '"pyyaml>=6"', "import os\n")
         environment = tmp_path / "runtime"
         venv.EnvBuilder(system_site_packages=True, symlinks=True).create(environment)
-        executed = u.Cli.run_raw(
+        executed = u.Cli.run(
             (
                 str(environment / "bin" / "python"),
                 "-c",
@@ -832,8 +1123,9 @@ class TestsFlextInfraDepsGate:
                     "round_trip=True))"
                 ),
             ),
-            cwd=root,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=root,
                 env={
                     "PYTHONPATH": os.pathsep.join(
                         str(Path(path).absolute()) for path in sys.path
@@ -849,6 +1141,7 @@ class TestsFlextInfraDepsGate:
         tm.that(c.Infra.DEPTRY in result.issues[0].message, truth=True)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_config_does_not_consume_stale_report(tmp_path: Path) -> None:
         """A stale clean report cannot attest a command with missing inputs."""
         root = TestsFlextInfraDepsGate._project(tmp_path, "", "import os\n")
@@ -869,7 +1162,8 @@ class TestsFlextInfraDepsGate:
         tm.that(stale.read_text(encoding="utf-8"), eq="[]")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "payload",
         [
             "{}",
@@ -892,13 +1186,14 @@ class TestsFlextInfraDepsGate:
         """The public owned JSON boundary rejects malformed or incomplete records."""
         report = tmp_path / "deptry.json"
         report.write_text(payload, encoding="utf-8")
-        with u.Tests.raises(ValueError, match="validation error"):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="validation error"):
             m.Infra.DeptryNativeReport.model_validate_json(
                 report.read_bytes(),
                 strict=True,
             )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_report_retains_dependency_null_locations(tmp_path: Path) -> None:
         """The external protocol permits null positions, not missing fields."""
         report = tmp_path / "deptry.json"

@@ -11,10 +11,9 @@ from typing import TYPE_CHECKING
 
 import flext_cli
 
-from flext_infra.validate import FlextInfraValidateFreshImport
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, FlextInfraValidateFreshImport, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from collections.abc import Callable

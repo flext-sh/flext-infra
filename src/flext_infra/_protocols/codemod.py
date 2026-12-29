@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
 
@@ -146,63 +146,12 @@ class FlextInfraProtocolsCodemod:
             ...
 
     @runtime_checkable
-    class AstGrepCapture(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def text(self) -> str:
-            """Exact captured source text."""
-            ...
-
-        @property
-        def start_byte(self) -> int:
-            """Inclusive UTF-8 byte offset."""
-            ...
-
-        @property
-        def end_byte(self) -> int:
-            """Exclusive UTF-8 byte offset."""
-            ...
-
-    @runtime_checkable
     class CodemodBindingSnapshot(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
         """Structural data contract projected from the owning model."""
 
         @property
         def states(self) -> tuple[p.Cli.AtomicFileState, ...]:
             """Consumer and resolved Python import-owner inputs."""
-            ...
-
-    @runtime_checkable
-    class AstGrepDiagnostic(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        file: str
-        rule_id: str
-        severity: c.Infra.NativeRuleSeverity
-        message: str
-        text: str
-        lines: str
-        line: int
-        column: int
-        end_line: int
-        end_column: int
-        start_byte: int
-        end_byte: int
-
-    @runtime_checkable
-    class AstGrepOwnedPathDiagnostic(AstGrepDiagnostic, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        origin: c.Infra.ModFindingOrigin
-
-    @runtime_checkable
-    class AstGrepReport(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def root(self) -> tuple[FlextInfraProtocolsCodemod.AstGrepDiagnostic, ...]:
-            """Structural member projected from the owning model."""
             ...
 
     @runtime_checkable
@@ -258,8 +207,18 @@ class FlextInfraProtocolsCodemod:
             """Exact distribution/module target pairs."""
             ...
 
+        @property
+        def files(self) -> tuple[t.NonEmptyStr, ...]:
+            """File globs a source path must match; empty admits all."""
+            ...
+
+        @property
+        def ignores(self) -> tuple[t.NonEmptyStr, ...]:
+            """File globs excluded even when files admits."""
+            ...
+
     @runtime_checkable
-    class RopeContractRuleTarget(FlextCliProtocols.BaseModel, Protocol):
+    class RopeCatalogDeclaration(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
         @property
@@ -270,6 +229,34 @@ class FlextInfraProtocolsCodemod:
             universal policy.
             """
             ...
+
+    @runtime_checkable
+    class RopeOwnedPathRule(RopeCatalogDeclaration, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def id(self) -> t.NonEmptyStr:
+            """Stable owned-path rule identity."""
+            ...
+
+        @property
+        def suffix(self) -> Literal[".pyi"]:
+            """Forbidden owned source suffix."""
+            ...
+
+        @property
+        def message(self) -> t.NonEmptyStr:
+            """Owned-path admission diagnostic."""
+            ...
+
+        @property
+        def enforce(self) -> t.Infra.EnforcementIds:
+            """Enforcement laws claimed by this native owner."""
+            ...
+
+    @runtime_checkable
+    class RopeContractRuleTarget(RopeCatalogDeclaration, Protocol):
+        """Structural data contract projected from the owning model."""
 
         @property
         def id(self) -> t.NonEmptyStr:
@@ -316,6 +303,11 @@ class FlextInfraProtocolsCodemod:
         @property
         def goal(self) -> str:
             """Native Rope replacement."""
+            ...
+
+        @property
+        def variants(self) -> Mapping[t.NonEmptyStr, str]:
+            """Additional Rope pattern and goal pairs for the same rule."""
             ...
 
         @property
@@ -392,6 +384,11 @@ class FlextInfraProtocolsCodemod:
             ...
 
         @property
+        def kind(self) -> tuple[t.NonEmptyStr, ...]:
+            """Native node kinds admitting a match."""
+            ...
+
+        @property
         def implementation_owner(self) -> tuple[t.NonEmptyStr, t.NonEmptyStr] | None:
             """Native module and primitive whose backend stays native."""
             ...
@@ -399,6 +396,11 @@ class FlextInfraProtocolsCodemod:
     @runtime_checkable
     class RopeContractRule(RopeContractRuleShape, Protocol):
         """Structural data contract projected from the owning model."""
+
+        @property
+        def enforce(self) -> t.Infra.EnforcementIds:
+            """Enforcement laws claimed by this native owner."""
+            ...
 
         @property
         def receiver_methods(self) -> tuple[str, ...]:
@@ -454,12 +456,26 @@ class FlextInfraProtocolsCodemod:
             ...
 
     @runtime_checkable
+    class RopeFixtureDirectory(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def test_dir(self) -> t.Infra.DocumentPath:
+            """Fixture directory relative to its catalog."""
+            ...
+
+    @runtime_checkable
     class RopeContractRules(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
         @property
         def rules(self) -> Sequence[FlextInfraProtocolsCodemod.RopeContractRule]:
             """Ordered, identity-constrained Rope contract rules."""
+            ...
+
+        @property
+        def owned_paths(self) -> Sequence[FlextInfraProtocolsCodemod.RopeOwnedPathRule]:
+            """Declared unconditional owned-path admission rules."""
             ...
 
         @property
@@ -483,47 +499,11 @@ class FlextInfraProtocolsCodemod:
             """Ordered native parameter retirements."""
             ...
 
-    @runtime_checkable
-    class ModFixtureDirectories(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
-        """Structural data contract projected from the owning model."""
-
         @property
-        def rule_dirs(self) -> tuple[Path, ...]:
-            """Validated rule directories declared by the ast-grep owner."""
-            ...
-
-        @property
-        def util_dirs(self) -> tuple[Path, ...]:
-            """Validated utility directories declared by the ast-grep owner."""
-            ...
-
-        @property
-        def test_dirs(self) -> tuple[Path, ...]:
-            """Validated fixture directories declared by the ast-grep owner."""
-            ...
-
-    @runtime_checkable
-    class ModRuleBatch(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def inline_rules(self) -> t.NonEmptyStr:
-            """Executable YAML document stream."""
-            ...
-
-        @property
-        def rule_count(self) -> t.PositiveInt:
-            """Discovered rule file count."""
-            ...
-
-        @property
-        def all_ids(self) -> frozenset[str]:
-            """Every validated rule ID."""
-            ...
-
-        @property
-        def fixable_ids(self) -> frozenset[str]:
-            """Rule IDs owning an automatic rewrite."""
+        def test_configs(
+            self,
+        ) -> Sequence[FlextInfraProtocolsCodemod.RopeFixtureDirectory]:
+            """Declared native fixture directories owned by this catalog."""
             ...
 
 

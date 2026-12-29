@@ -109,7 +109,7 @@ class FlextInfraUtilitiesLazyInitRender:
                     cls._lazy_init_type_checking(public, first_party)
                 ),
                 lazy_export_mapping=cls.lazy_init_mapping(entries),
-                lazy_export_all=cls.lazy_init_all(entries),
+                lazy_export_all=cls.lazy_init_all((*entries, *helpers)),
             ),
         ).unwrap()
         cls.lazy_init_refuse_removed(rendered)
@@ -174,23 +174,28 @@ class FlextInfraUtilitiesLazyInitRender:
         return (0 if name.isupper() else 1 if name[:1].isupper() else 2, name)
 
     @staticmethod
-    def _lazy_init_section(module: str, first_party: frozenset[str]) -> tuple[int, str]:
+    def _lazy_init_section(
+        module: str, first_party: frozenset[str]
+    ) -> tuple[int, tuple[str, str]]:
         """Rank an import by Ruff isort section, then by module.
 
         Returns:
             Third-party, then first-party, then relative imports.
 
         """
-        if module.startswith("."):
-            return (2, module.lower())
-        return (int(module.split(".", 1)[0] in first_party), module.lower())
+        section = (
+            2 if module.startswith(".") else int(module.split(".", 1)[0] in first_party)
+        )
+        return section, FlextInfraUtilitiesCodegenNamespace.isort_name_key(module)
 
     @staticmethod
-    def _lazy_init_item_key(item: tuple[str, str]) -> tuple[tuple[int, str], bool]:
+    def _lazy_init_item_key(
+        item: tuple[str, str],
+    ) -> tuple[tuple[int, tuple[str, str]], bool]:
         """Order an imported member like Ruff isort ``order-by-type``.
 
         Returns:
-            The member's type group and case-folded name, then its alias flag.
+            The member's type group and natural-order name, then its alias flag.
 
         """
         export, imported = item
@@ -356,15 +361,18 @@ class FlextInfraUtilitiesLazyInitRender:
         return "\n".join(lines)
 
     @classmethod
-    def lazy_init_all(cls, entries: t.LazyAliasMap) -> str:
-        """Render the literal ``__all__`` tuple of the mapping keys as Ruff formats it.
+    def lazy_init_all(cls, names: Sequence[str]) -> str:
+        """Render the literal ``__all__`` tuple of exported names as Ruff formats it.
+
+        The names are the lazy mapping keys plus the eager bootstrap helpers
+        the root package imports at runtime.
 
         Returns:
             The ``__all__ = (...)`` assignment, one line when it fits the width,
             otherwise one name per line with the trailing comma.
 
         """
-        ordered = sorted(entries, key=cls.lazy_init_export_key)
+        ordered = sorted(names, key=cls.lazy_init_export_key)
         inner = ", ".join(f'"{name}"' for name in ordered)
         compact = f"__all__ = ({inner}{',' if len(ordered) == 1 else ''})"
         if len(compact) <= cls.lazy_init_width():
@@ -410,9 +418,11 @@ class FlextInfraUtilitiesLazyInitRender:
         if module.split(".", 1)[0] == root:
             current_parts, module_parts = current.split("."), module.split(".")
             common = 0
-            for left, right in zip(current_parts, module_parts, strict=False):
-                if left != right:
-                    break
+            while (
+                common < len(current_parts)
+                and common < len(module_parts)
+                and current_parts[common] == module_parts[common]
+            ):
                 common += 1
             return "." * (len(current_parts) - common + 1) + ".".join(
                 module_parts[common:]

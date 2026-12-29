@@ -8,16 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import infra
-from tests import c, p, tm, u
+from tests import FlextInfraTestRunner, c, infra, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsNestedProtocolFacade:
     """Exercise qualified imports and rendering convergence through public utilities."""
 
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("package_name", "inherited", "nested_owner"),
         (
             ("contracts", False, False),

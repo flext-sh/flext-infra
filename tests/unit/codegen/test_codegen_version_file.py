@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra.codegen import FlextInfraCodegenVersionFile
-from tests import c, tm, u
+from tests import FlextInfraCodegenVersionFile, FlextInfraTestRunner, c, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -71,6 +70,7 @@ class TestsFlextInfraCodegenVersionFile:
         u.Tests.declare_workspace_projects(ws, (project_name,))
         return ws, proj, pkg
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generates_version_file_for_project(self, tmp_path: Path) -> None:
         """Test generates version file for project."""
         ws, _proj, pkg = self._create_workspace(tmp_path, c.Tests.DEMO_PROJECT_NAME)
@@ -82,6 +82,7 @@ class TestsFlextInfraCodegenVersionFile:
         version_file = pkg / "version.py"
         tm.ok(version_file.exists())
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_file_contains_class_name(self, tmp_path: Path) -> None:
         """Test generated file contains class name."""
         ws, _proj, pkg = self._create_workspace(tmp_path, c.Tests.DEMO_PROJECT_NAME)
@@ -93,6 +94,7 @@ class TestsFlextInfraCodegenVersionFile:
         content = version_file.read_text(encoding="utf-8")
         tm.that(content, has="DemoProjectVersion")
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_file_inherits_flext_version(self, tmp_path: Path) -> None:
         """Test generated file inherits flext version."""
         ws, _proj, pkg = self._create_workspace(tmp_path, c.Tests.DEMO_PROJECT_NAME)
@@ -103,6 +105,7 @@ class TestsFlextInfraCodegenVersionFile:
         content = (pkg / "version.py").read_text(encoding="utf-8")
         tm.that(content, has="FlextVersion")
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_only_does_not_write_file(self, tmp_path: Path) -> None:
         """Test check only does not write file."""
         ws, _proj, pkg = self._create_workspace(tmp_path, c.Tests.DEMO_PROJECT_NAME)
@@ -115,6 +118,7 @@ class TestsFlextInfraCodegenVersionFile:
 
         tm.ok(not (pkg / "version.py").exists())
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dry_run_does_not_write_file(self, tmp_path: Path) -> None:
         """Test dry run does not write file."""
         ws, _proj, pkg = self._create_workspace(tmp_path, c.Tests.DEMO_PROJECT_NAME)
@@ -127,6 +131,7 @@ class TestsFlextInfraCodegenVersionFile:
 
         tm.ok(not (pkg / "version.py").exists())
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_idempotent_when_file_already_correct(self, tmp_path: Path) -> None:
         """Test idempotent when file already correct."""
         ws, _proj, pkg = self._create_workspace(tmp_path, c.Tests.DEMO_PROJECT_NAME)
@@ -140,6 +145,7 @@ class TestsFlextInfraCodegenVersionFile:
         tm.that(first_content, eq=second_content)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_filter_only_generates_for_matching_project(
         tmp_path: Path,
     ) -> None:
@@ -205,6 +211,7 @@ class TestsFlextInfraCodegenVersionFile:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_skips_project_without_src_pkg_dir(tmp_path: Path) -> None:
         """Test skips project without src pkg dir."""
         ws = tmp_path / "workspace"

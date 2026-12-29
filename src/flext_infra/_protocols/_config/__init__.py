@@ -15,15 +15,11 @@ if TYPE_CHECKING:
     from flext_infra._protocols._config.artifact import (
         FlextInfraProtocolsConfigArtifact,
     )
-    from flext_infra._protocols._config.beads import FlextInfraProtocolsConfigBeads
     from flext_infra._protocols._config.contexts import (
         FlextInfraProtocolsConfigContexts,
     )
     from flext_infra._protocols._config.contract import (
         FlextInfraProtocolsConfigContract,
-    )
-    from flext_infra._protocols._config.external_cache import (
-        FlextInfraProtocolsConfigExternalCache,
     )
     from flext_infra._protocols._config.make import FlextInfraProtocolsConfigMake
     from flext_infra._protocols._config.make_clean import (
@@ -61,10 +57,8 @@ if TYPE_CHECKING:
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraProtocolsConfigArtifact": ".artifact",
-    "FlextInfraProtocolsConfigBeads": ".beads",
     "FlextInfraProtocolsConfigContexts": ".contexts",
     "FlextInfraProtocolsConfigContract": ".contract",
-    "FlextInfraProtocolsConfigExternalCache": ".external_cache",
     "FlextInfraProtocolsConfigMake": ".make",
     "FlextInfraProtocolsConfigMakeClean": ".make_clean",
     "FlextInfraProtocolsConfigMakeDocs": ".make_docs",
@@ -82,10 +76,8 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
 }
 __all__ = (
     "FlextInfraProtocolsConfigArtifact",
-    "FlextInfraProtocolsConfigBeads",
     "FlextInfraProtocolsConfigContexts",
     "FlextInfraProtocolsConfigContract",
-    "FlextInfraProtocolsConfigExternalCache",
     "FlextInfraProtocolsConfigMake",
     "FlextInfraProtocolsConfigMakeClean",
     "FlextInfraProtocolsConfigMakeDocs",

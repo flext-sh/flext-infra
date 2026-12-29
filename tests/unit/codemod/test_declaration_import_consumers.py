@@ -9,10 +9,17 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import codemod, infra
-from tests import c, tm, u
+from tests import (
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    tm,
+    u,
+)
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,7 +29,8 @@ class TestsFlextInfraDeclarationImportConsumers:
     """Keep real external utility behavior, aliases and lexical shadows."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("entrypoint", ["value", "forwarded"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("entrypoint", ["value", "forwarded"])
     def test_ordinary_static_calls_do_not_elect_delegation_descriptors(
         tmp_path: Path,
         entrypoint: str,
@@ -61,7 +69,8 @@ class TestsFlextInfraDeclarationImportConsumers:
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
 
     @staticmethod
-    @c.Tests.MARK.parametrize("binding", ["Service", "c"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("binding", ["Service", "c"])
     def test_constants_phase_elects_native_roles_without_inventing_facades(
         tmp_path: Path,
         binding: str,
@@ -83,7 +92,7 @@ class TestsFlextInfraDeclarationImportConsumers:
         }
         with infra.rope_workspace(root) as rope:
             if binding == "c":
-                with u.Tests.raises(
+                with FlextInfraTestRunner.nodes.raises(
                     ValueError, match="unresolved constant import chain"
                 ):
                     u.Infra.plan_semantic_cutover(
@@ -106,7 +115,8 @@ class TestsFlextInfraDeclarationImportConsumers:
         tm.that((package / c.Infra.CONSTANTS_PY).exists(), eq=False)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("bootstrap_receiver", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("bootstrap_receiver", [False, True])
     def test_explicit_external_source_owner_keeps_consumer_intact(
         tmp_path: Path,
         *,
@@ -145,13 +155,13 @@ class TestsFlextInfraDeclarationImportConsumers:
             encoding=c.DEFAULT_ENCODING,
         )
         seed = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.build_source_plan(root, (receiver,))
+            FlextInfraCodemodSemanticApply.build_source_plan(root, (receiver,))
         )
         sources = {
             path: path.read_text(encoding=c.DEFAULT_ENCODING)
             for path in (source, consumer)
         }
-        with codemod.FlextInfraCodemodSemanticApply.planning_workspace(
+        with FlextInfraCodemodSemanticApply.planning_workspace(
             root, seed, sources
         ) as rope:
             tm.that(rope.repository_root, eq=root)
@@ -167,7 +177,8 @@ class TestsFlextInfraDeclarationImportConsumers:
         tm.that((receiver / c.PYPROJECT_FILENAME).exists(), eq=not bootstrap_receiver)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration",
         [
             "from flext_cli import u as first, u as second\n",
@@ -214,5 +225,7 @@ class TestsFlextInfraDeclarationImportConsumers:
             proposed.update({edit.file_path: edit.updated_source for edit in edits})
             tm.that(u.Infra.declaration_relocation_findings(rope, proposed), empty=True)
         path.write_text(proposed[path], encoding="utf-8")
-        output = tm.ok(u.Cli.run_raw((sys.executable, "-I", str(path))))
+        output = tm.ok(
+            u.Cli.run((sys.executable, "-I", str(path)), m.Cli.RunRequest(check=False))
+        )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)

@@ -11,13 +11,21 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
-from flext_infra import config
-from flext_infra.check import FlextInfraGateRegistry
-from flext_infra.deps.phases import FlextInfraEnsureRuffConfigPhase
-from flext_infra.gates import FlextInfraGatesRuffFormat, FlextInfraGatesRuffLint
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraEnsureRuffConfigPhase,
+    FlextInfraGateRegistry,
+    FlextInfraGatesRuffFormat,
+    FlextInfraGatesRuffLint,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    t,
+    tm,
+    u,
+)
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -27,7 +35,10 @@ class TestsFlextInfraRuffProjectPolicy:
     """One native policy replaces both fresh and formerly suppressed inputs."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("missing_contract", ["check", "repair"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "missing_contract", ["check", "repair"]
+    )
     def test_delegation_rejects_a_missing_owner_election(missing_contract: str) -> None:
         """A declared owner cannot disappear from either canonical contract."""
         make = config.Infra.codegen.make
@@ -39,7 +50,9 @@ class TestsFlextInfraRuffProjectPolicy:
                 for gate in (*make.check_gates_fixable, *make.fmt_gates)
                 if gate != owner
             )
-            with u.Tests.raises(ValueError, match="elected native check/repair owner"):
+            with FlextInfraTestRunner.nodes.raises(
+                ValueError, match="elected native check/repair owner"
+            ):
                 FlextInfraGateRegistry.default().delegated_lint_rules(
                     owners,
                     check_gates=(
@@ -55,6 +68,7 @@ class TestsFlextInfraRuffProjectPolicy:
                 )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_delegation_is_derived_from_arbitrary_declared_order() -> None:
         """Projection depends on the typed mapping, not an independent rule roster."""
         owners = config.Infra.tooling.tools.ruff.lint.rule_owners
@@ -70,6 +84,7 @@ class TestsFlextInfraRuffProjectPolicy:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_delegation_rejects_an_owner_without_native_file_repair() -> None:
         """Registration alone cannot turn a non-repairing checker into an owner."""
         registry = FlextInfraGateRegistry.default()
@@ -81,7 +96,7 @@ class TestsFlextInfraRuffProjectPolicy:
                 or gate is None
                 or not gate.can_fix
             ):
-                with u.Tests.raises(
+                with FlextInfraTestRunner.nodes.raises(
                     ValueError, match="elected native check/repair owner"
                 ):
                     registry.delegated_lint_rules(
@@ -91,13 +106,15 @@ class TestsFlextInfraRuffProjectPolicy:
                     )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("delegate", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("delegate", [False, True])
     def test_modernization_uses_the_supplied_validated_owner_policy(
         tmp_path: Path,
         *,
         delegate: bool,
     ) -> None:
         """Changing explicit policy changes only delegation, never rule selection."""
+        u.Tests.initialize_git_repo(tmp_path)
         tooling = config.Infra.tooling
         declared = tooling.tools.ruff.lint
         lint_payload = declared.model_dump(
@@ -159,10 +176,12 @@ class TestsFlextInfraRuffProjectPolicy:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_modernization_replaces_local_suppression_with_native_policy(
         tmp_path: Path,
     ) -> None:
         """Replace local masks with the complete declared native policy."""
+        u.Tests.initialize_git_repo(tmp_path)
         payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Tests.toml_payload(
                 '[project]\nname = "retired-exemptions"\n'
@@ -222,7 +241,8 @@ class TestsFlextInfraRuffProjectPolicy:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "surface",
         u.Infra.native_tool_setting(config.Infra.tooling, "ruff", "src", list[str]),
     )
@@ -281,6 +301,137 @@ class TestsFlextInfraRuffProjectPolicy:
         tm.that(selected.read_text(encoding="utf-8"), eq="import os\n")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_inline_import_is_lifted_only_in_the_exact_subfacade(
+        tmp_path: Path,
+    ) -> None:
+        """Every other place, author or imported subfolder keeps the finding."""
+        project = u.Tests.mk_project(
+            tmp_path,
+            "subfacade-policy",
+            pyproject='[project]\nname = "subfacade-policy"\nversion = "0.0.0"\n',
+        )
+        family = project / c.Infra.DEFAULT_SRC_DIR / "demo_pkg" / "_utilities"
+        subfacade, *refused = modules = (
+            family / "xlsx.py",
+            family / "_xlsx" / "render.py",
+            family / "helper.py",
+            family / "docx.py",
+            family / "sibling.py",
+        )
+        nested = family / "_xlsx" / "_render"
+        nested.mkdir(parents=True)
+        (family / "_docx").mkdir()
+        (family / "_sibling").mkdir()
+        for package in (
+            nested.parent,
+            nested,
+            family / "_docx",
+            family / "_sibling",
+        ):
+            (package / c.Infra.INIT_PY).write_text("", encoding=c.DEFAULT_ENCODING)
+        for module in modules:
+            header = "" if module.stem == "docx" else f"{c.Infra.AUTOGEN_HEADER}\n"
+            module.write_text(
+                f"{header}def render() -> object:\n"
+                "    from demo_pkg._utilities._xlsx import DemoSheet\n\n"
+                "    return DemoSheet()\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        pyproject = project / c.PYPROJECT_FILENAME
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
+            u.Tests.toml_payload(pyproject.read_text(encoding=c.DEFAULT_ENCODING)),
+        )
+        FlextInfraEnsureRuffConfigPhase(
+            config.Infra.tooling,
+            codegen=tm.ok(u.Infra.load_codegen_inputs(project)).spec,
+        ).apply_payload(payload, path=pyproject, analysis_exclusions=())
+        pyproject.write_text(
+            u.Cli.toml_dumps(u.Cli.toml_document_from_mapping(payload)),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        gate = FlextInfraGatesRuffLint(tmp_path)
+        context = m.Infra.GateContext(
+            repository_root=tmp_path,
+            reports_dir=tmp_path / "reports",
+        )
+
+        def codes(module: Path) -> list[str]:
+            issues = gate.check_files((module,), project, context).issues
+            return [issue.code for issue in issues]
+
+        tm.that(codes(subfacade), lacks="import-outside-top-level")
+        for module in refused:
+            tm.that(codes(module), has="import-outside-top-level")
+
+    @staticmethod
+    def test_candidate_sources_decide_the_subfacade_rows(tmp_path: Path) -> None:
+        """A planned subfacade gets its row; an authored or mixed one does not."""
+        project = u.Tests.mk_project(
+            tmp_path,
+            "subfacade-candidate",
+            pyproject='[project]\nname = "subfacade-candidate"\nversion = "0.0.0"\n',
+        )
+        family = project / c.Infra.DEFAULT_SRC_DIR / "demo_pkg" / "_utilities"
+        (family / "_docx").mkdir(parents=True)
+        (family / "_docx" / c.Infra.INIT_PY).touch()
+        header = f"{c.Infra.AUTOGEN_HEADER}\n"
+        docx, xlsx, mixed, body = (
+            f"{header}def render() -> object:\n"
+            f"    from demo_pkg._utilities._{stem} import Sheet\n{extra}\n"
+            "    return Sheet()\n"
+            for stem, extra in (
+                ("docx", ""),
+                ("xlsx", ""),
+                ("mixed", "    from decimal import Decimal\n"),
+                (
+                    "body",
+                    (
+                        "\n    class Local:\n"
+                        "        from demo_pkg._utilities._body import Sheet\n"
+                    ),
+                ),
+            )
+        )
+        (family / "docx.py").write_text(docx, encoding=c.DEFAULT_ENCODING)
+        retired, planned, *refused = (
+            (family / name).relative_to(project).as_posix()
+            for name in ("docx.py", "xlsx.py", "mixed.py", "body.py")
+        )
+        phase = FlextInfraEnsureRuffConfigPhase(
+            config.Infra.tooling,
+            codegen=tm.ok(u.Infra.load_codegen_inputs(project)).spec,
+        )
+        document = config.Infra.tooling
+        published = u.Infra.ruff_per_file_ignores(project, document)
+        tm.that(published, has=retired, lacks=planned)
+        tm.that(phase.per_file_ignores(project), eq=published)
+        changes = u.Infra.workspace_declared_sources(
+            project,
+            (),
+            {
+                family / "docx.py": docx.removeprefix(header),
+                family / "xlsx.py": xlsx,
+                family / "_xlsx" / c.Infra.INIT_PY: "",
+                family / "mixed.py": mixed,
+                family / "_mixed" / c.Infra.INIT_PY: "",
+                family / "body.py": body,
+                family / "_body" / c.Infra.INIT_PY: "",
+            },
+        )
+        with u.Infra.workspace_candidate_project(
+            project, declared_files=changes
+        ) as candidate:
+            projected = u.Infra.ruff_per_file_ignores(
+                project, document, source_project=candidate
+            )
+            tm.that(projected, has=planned, lacks=[retired, *refused])
+            tm.that(
+                projected[planned], eq=list(document.tools.ruff.lint.subfacade_rules)
+            )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_lint_and_format_owners_reach_a_checked_fixed_point(
         tmp_path: Path,
     ) -> None:

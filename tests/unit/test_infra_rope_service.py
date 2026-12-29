@@ -8,7 +8,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests import c, infra, m, t, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, t, tm, u
+
+# Real Rope workspace indexing dominates this module; measured 2.013 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -18,6 +22,7 @@ class TestsFlextInfraInfraRopeService:
     """Validate the public Rope workspace DSL through public methods only."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_query_refresh_preserves_native_project_and_resource_contract(
         tmp_path: Path,
     ) -> None:
@@ -44,11 +49,12 @@ class TestsFlextInfraInfraRopeService:
             workspace.refresh(preserve_indexes=True)
             tm.ok(project is workspace.rope_project)
             tm.that(workspace.source(source_path), eq=source)
-            with u.Tests.raises(FileNotFoundError):
+            with FlextInfraTestRunner.nodes.raises(FileNotFoundError):
                 workspace.source(package / "missing_query_owner.py")
 
     @staticmethod
-    @c.Tests.MARK.parametrize("same_root", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("same_root", [False, True])
     def test_sibling_scopes_keep_their_root_and_independent_lifetime(
         rope_sibling_scopes: tuple[tuple[Path, Path], tuple[Path, Path]],
         *,
@@ -73,7 +79,8 @@ class TestsFlextInfraInfraRopeService:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("include_local_scopes", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("include_local_scopes", [False, True])
     def test_workspace_dsl_keeps_nested_declarations_without_function_locals(
         tmp_path: Path,
         *,
@@ -128,6 +135,34 @@ class TestsFlextInfraInfraRopeService:
             eq=False,
         )
         tm.that(path.read_text(encoding="utf-8"), eq=source)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_only_the_named_kinds_search_for_their_references(tmp_path: Path) -> None:
+        """A caller pays for the references it reads, and reads the same ones."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        path = package / "declarations.py"
+        path.write_text(
+            "class Reader:\n"
+            "    def read(self, value: str) -> str:\n"
+            "        return value\n\n\n"
+            "def first(reader: Reader) -> str:\n"
+            "    return reader.read('one')\n",
+            encoding="utf-8",
+        )
+        with infra.rope_workspace(root) as workspace:
+            classes = workspace.objects(path, reference_kinds=frozenset({"class"}))
+            every = workspace.objects(path)
+        tm.that(
+            {item.kind for item in classes if item.reference_evidence_collected},
+            eq={"class"},
+        )
+        tm.that(all(item.reference_evidence_collected for item in every), eq=True)
+        tm.that(
+            [item.all_reference_sites for item in classes if item.kind == "class"],
+            eq=[item.all_reference_sites for item in every if item.kind == "class"],
+        )
+        tm.that(len(classes), eq=len(every))
 
     @staticmethod
     def _paired_namespace_projects(
@@ -192,7 +227,8 @@ class TestsFlextInfraInfraRopeService:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "symbol", "documented"),
         [
             ("from .sibling import Public\n", "Public", False),
@@ -225,6 +261,7 @@ class TestsFlextInfraInfraRopeService:
         tm.that(not any(issue.message == missing for issue in issues), eq=documented)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_public_workspace_materializes_index(tmp_path: Path) -> None:
         """The public workspace exposes its typed repository index directly."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -251,6 +288,7 @@ class TestsFlextInfraInfraRopeService:
             tm.that(exports, has="m")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_less_ancestor_is_an_indexed_package(tmp_path: Path) -> None:
         """A directory holding only sub-packages is a package of its own."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -268,14 +306,20 @@ class TestsFlextInfraInfraRopeService:
             tm.that(outer.direct_child_dirs, has=nested)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("roots", [(), ("src", "support")])
     def test_declared_namespace_stays_implicit_and_undeclared_gets_initializer(
         tmp_path: Path,
+        roots: tuple[str, ...],
     ) -> None:
         """Only an undeclared module-less ancestor receives an initializer."""
         repository_root, _package_root = u.Tests.create_lazy_init_workspace(tmp_path)
         namespace = "infra"
         declaration = u.Tests.project_spec("flext-test-project").model_copy(
-            update={"repository_namespace_packages": (namespace,)}
+            update={
+                "repository_namespace_packages": (namespace,),
+                "namespace_scan_dirs": roots,
+            }
         )
         tm.ok(
             u.Cli.yaml_dump(
@@ -292,19 +336,34 @@ class TestsFlextInfraInfraRopeService:
             )
         )
         source = 'class Owner:\n    pass\n\n\n__all__ = ["Owner"]\n'
-        for root in (namespace, "support"):
+        for root in (namespace, "support", "examples", "skills"):
             nested = repository_root / root / "contracts"
             nested.mkdir(parents=True)
             (nested / "owner.py").write_text(source, encoding=c.DEFAULT_ENCODING)
+        catalog = repository_root / "skills"
+        stale = catalog / c.Infra.INIT_PY
+        stale.write_text(c.Infra.AUTOGEN_MARKER + "\n", encoding=c.DEFAULT_ENCODING)
+        authored = catalog / "contracts" / c.Infra.INIT_PY
+        original = '"""Standalone scripts."""\n'
+        authored.write_text(original, encoding=c.DEFAULT_ENCODING)
         # Git owns the source inventory: commit the modules lazy-init plans.
         u.Tests.initialize_git_repo(repository_root)
 
         tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
 
+        tm.that(stale.exists(), eq=not roots)
+        if roots:
+            tm.that(authored.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
+        for name in ("support", "examples", namespace):
+            tm.that(
+                (repository_root / name / "contracts" / c.Infra.INIT_PY).is_file(),
+                eq=True,
+            )
         tm.that((repository_root / "support" / c.Infra.INIT_PY).is_file(), eq=True)
         tm.that((repository_root / namespace / c.Infra.INIT_PY).exists(), eq=False)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_script_guard_bindings_are_not_exports(tmp_path: Path) -> None:
         """A name bound under ``if __name__ == "__main__":`` is not a module export.
 
@@ -339,6 +398,7 @@ class TestsFlextInfraInfraRopeService:
 
         tm.that(exports, has=["LIMIT", "run"], lacks=["result", "msg"])
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_exports_preserve_explicit_public_contract(
         self,
         tmp_path: Path,
@@ -363,6 +423,7 @@ class TestsFlextInfraInfraRopeService:
 
         tm.that(exports, eq=("PUBLIC",))
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_exports_include_conditional_module_assignments(
         self,
         tmp_path: Path,
@@ -388,6 +449,7 @@ class TestsFlextInfraInfraRopeService:
         tm.that(exports, eq=("MODE",))
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_open_workspace_indexes_declared_wrapper_packages(
         tmp_path: Path,
     ) -> None:
@@ -416,6 +478,7 @@ class TestsFlextInfraInfraRopeService:
             )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_public_facade_opens_rope_workspace(tmp_path: Path) -> None:
         """Public facade returns the same ergonomic Rope workspace DSL."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -438,7 +501,10 @@ class TestsFlextInfraInfraRopeService:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("family_alias", sorted(u.Infra.facade_families()))
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "family_alias", sorted(u.Infra.facade_families())
+    )
     def test_class_nesting_cutover_uses_declared_family_owner(
         tmp_path: Path,
         family_alias: str,
@@ -475,6 +541,7 @@ class TestsFlextInfraInfraRopeService:
             eq=(f"nested {extra_class_name} under {owner}",),
         )
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_indexes_only_each_repositorys_own_sources(
         self,
         tmp_path: Path,
@@ -529,6 +596,7 @@ class TestsFlextInfraInfraRopeService:
             tm.that(rope.rope_project.source_owned(module_path), eq=True)
             tm.that(rope.module(sibling_module_path), none=True)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_open_standalone_keeps_local_project_scope(self, tmp_path: Path) -> None:
         """Without a workspace context, sibling projects remain outside Rope."""
         projects_root = tmp_path / "projects"
@@ -548,6 +616,7 @@ class TestsFlextInfraInfraRopeService:
             tm.fail(sibling_root in rope.rope_repository_root.parents)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unrelated_ancestor_workspace_does_not_capture_project(
         tmp_path: Path,
     ) -> None:
@@ -570,6 +639,7 @@ class TestsFlextInfraInfraRopeService:
             tm.that(rope.rope_repository_root, eq=project_root.resolve())
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unowned_ancestor_src_does_not_expand_rope_scope(
         tmp_path: Path,
     ) -> None:
@@ -585,6 +655,7 @@ class TestsFlextInfraInfraRopeService:
             tm.that(rope.modules(), eq=())
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_exports_fixture_functions_when_requested(
         tmp_path: Path,
     ) -> None:

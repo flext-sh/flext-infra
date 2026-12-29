@@ -41,6 +41,10 @@ class FlextInfraRefactorCensusFilters:
         )
         payloads: MutableMapping[str, list[p.Infra.Object]] = defaultdict(list)
         for item in (obj for objects in project_objects for obj in objects):
+            if item.name.startswith("__") and item.name.endswith("__"):
+                # A dunder (``__all__``, ``__getattr__``) is the protocol of the
+                # scope that declares it, never a definition two scopes share.
+                continue
             owner = item.scope_path.rpartition(".")[0]
             groups[item.kind, item.name, owner].append(item)
             if item.payload_fingerprint:

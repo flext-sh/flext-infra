@@ -9,16 +9,23 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import config
-from flext_infra.docs import (
+from tests import (
     FlextInfraDocBuilder,
     FlextInfraDocGenerator,
     FlextInfraDocValidator,
+    FlextInfraGatesMarkdownFormat,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
 )
-from flext_infra.gates import FlextInfraGatesMarkdownFormat
-from tests import c, m, p, r, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -82,6 +89,13 @@ class TestsFlextInfraDocsGenerator:
             project_names=("flext-a",),
             selected_projects=["flext-a"],
         )
+        # A header another release wrote names a policy this one replaces.
+        member = workspace / "flext-a" / c.PYPROJECT_FILENAME
+        member.write_text(
+            f"# {c.Infra.GENERATED_KEY} continuous\n"
+            + member.read_text(encoding=c.DEFAULT_ENCODING),
+            encoding=c.DEFAULT_ENCODING,
+        )
         plans = u.Tests.plan_docs_bundle(generator)
 
         paths = {plan.path for plan in plans}
@@ -92,7 +106,12 @@ class TestsFlextInfraDocsGenerator:
             if plan.path.name == c.PYPROJECT_FILENAME:
                 tm.that(plan.owner, eq=ownership.owner)
                 tm.that(plan.policy, eq=ownership.policy)
-                tm.that(plan.desired_content, eq=plan.path.read_bytes())
+                stamped = u.Infra.stamp_generated(
+                    plan.path.read_text(encoding=c.DEFAULT_ENCODING),
+                    ownership.policy,
+                    suffix=plan.path.suffix,
+                )
+                tm.that(plan.desired_content, eq=stamped.encode(c.DEFAULT_ENCODING))
             else:
                 tm.that(plan.owner, eq="docs")
 
@@ -135,9 +154,13 @@ class TestsFlextInfraDocsGenerator:
         return workspace, package, declared
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("selected_projects", [None, (".",), ("flext-a",)])
-    @c.Tests.MARK.parametrize("project_name", ["workspace", config.Infra.name])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "selected_projects", [None, (".",), ("flext-a",)]
+    )
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "project_name", ["workspace", config.Infra.name]
+    )
     def test_workspace_package_api_and_member_docs_share_one_transaction(
         tmp_path: Path,
         selected_projects: Sequence[str] | None,
@@ -374,44 +397,145 @@ class TestsFlextInfraDocsGenerator:
         tm.that((project / "README.md").read_text(encoding="utf-8"), eq=first_readme)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "planned", [False, True], ids=["published", "planned"]
+    )
     def test_public_top_level_modules_own_generated_module_pages(
-        tmp_path: Path,
+        tmp_path: Path, *, planned: bool
     ) -> None:
-        """Every public top-level module gets a page; private modules never do."""
-        project_name = "flext-a"
+        """Render the same public contract before and after source publication."""
         workspace = u.Tests.create_docs_workspace(
             tmp_path,
-            project_names=(project_name,),
+            project_names=("flext-a", "flext-b"),
         )
-        project = workspace / project_name
-        package = project / "src" / project_name.replace("-", "_")
-        public = ("api", "models")
-        for module in (*public, "_internal"):
-            (package / f"{module}.py").write_text(
-                f'"""Fixture module {module}."""\n',
-                encoding="utf-8",
+        project = workspace / "flext-a"
+        package = project / "src" / project.name.replace("-", "_")
+        (package / "retired.py").write_text(
+            '"""Retired public module."""\n', encoding="utf-8"
+        )
+        sources = {
+            package / "api.py": (
+                '"""Public API."""\nclass FlextAApi:\n    """API facade."""\n'
+            ),
+            package / "models.py": (
+                '"""Public models."""\nclass FlextAModels:\n    """Model facade."""\n'
+            ),
+            package / "_internal.py": '"""Private module."""\n',
+            package / "__init__.py": (
+                '"""Candidate package."""\n'
+                "from .models import FlextAModels\n"
+                "from .api import FlextAApi\n"
+                '__all__ = ["FlextAModels", "FlextAApi"]\n'
+            ),
+            package / "retired.py": None,
+        }
+        for owner, description in (
+            (workspace, "Candidate workspace description"),
+            (workspace / "flext-b", "Candidate unselected description"),
+        ):
+            path = owner / c.PYPROJECT_FILENAME
+            source = path.read_text(encoding="utf-8").replace(
+                "[project]\n", f'[project]\ndescription = "{description}"\n', 1
             )
-
+            if owner == workspace:
+                source += (
+                    '\n[project.urls]\nDocumentation = "https://example.com/candidate/"\n'
+                    '\n[tool.flext.docs]\nsite_title = "Candidate workspace"\n'
+                )
+            sources[path] = source
+        pending = tuple(
+            plan
+            for owner in (workspace, project, workspace / "flext-b")
+            for plan in u.Infra.workspace_declared_sources(
+                owner,
+                (),
+                {
+                    path: source
+                    for path, source in sources.items()
+                    if path == owner / c.PYPROJECT_FILENAME
+                    or path.is_relative_to(owner / c.Infra.DEFAULT_SRC_DIR)
+                },
+            )
+        )
+        if not planned:
+            tm.ok(u.Tests.materialize_codegen_plans(r.ok(pending)))
+            pending = ()
+        before_render = {
+            path: path.read_bytes() if path.exists() else None for path in sources
+        }
         generator = FlextInfraDocGenerator(
             repository_root=workspace,
-            selected_projects=[project_name],
+            selected_projects=[project.name],
         )
-        _ = u.Tests.publish_docs_bundle(generator)
-
+        bundle = tm.ok(generator.prepare_bundle(declared_files=pending))
+        plans = tm.ok(generator.plan_files(bundle))
+        tm.that(
+            {path: path.read_bytes() if path.exists() else None for path in sources},
+            eq=before_render,
+        )
+        artifacts = {
+            scoped.scope.path / artifact.relative_path: artifact.desired_content
+            for scoped in bundle.scopes
+            for artifact in scoped.artifacts
+        }
         modules_root = project / "docs/api-reference/generated/modules"
-        generated = {
-            path.relative_to(modules_root).as_posix()
-            for path in modules_root.rglob("*.md")
-            if path.name != "index.md"
-        }
-        expected = {
-            f"{path.stem}.md"
-            for path in package.glob("*.py")
-            if not path.stem.startswith("_")
-        }
-        tm.ok(set(public) <= {name.removesuffix(".md") for name in expected})
-        tm.that(generated, eq=expected)
-        tm.fail("_internal.md" in generated)
+        expected = {"index.md", "api.md", "models.md"}
+        tm.that(
+            {
+                path.name
+                for path, content in artifacts.items()
+                if path.parent == modules_root and content is not None
+            },
+            eq=expected,
+        )
+        tm.that(
+            {
+                path.name
+                for path, _content in u.Infra.docs_project_api_artifacts(
+                    next(
+                        scoped.scope
+                        for scoped in bundle.scopes
+                        if scoped.scope.path == project
+                    ),
+                    width=80,
+                )
+                if path.parent == modules_root
+            },
+            eq=expected,
+        )
+        readme = tm.not_none(artifacts[project / "README.md"])
+        for symbol in (b"FlextAModels", b"FlextAApi"):
+            tm.that(readme, has=symbol)
+        tm.that(readme.index(b"FlextAModels") < readme.index(b"FlextAApi"), eq=True)
+        for relative, expected_text in (
+            ("mkdocs.yml", b"Candidate workspace"),
+            ("mkdocs.yml", b"https://example.com/candidate/"),
+            (
+                "docs/api-reference/generated/overview.md",
+                b"Candidate workspace description",
+            ),
+            ("docs/projects/generated/catalog.md", b"Candidate unselected description"),
+        ):
+            tm.that(tm.not_none(artifacts[workspace / relative]), has=expected_text)
+        tm.ok(
+            u.Tests.materialize_codegen_plans(
+                r.ok(
+                    u.Infra.codegen_compose_file_plans((*pending, *plans), ordered=True)
+                )
+            )
+        )
+
+        tm.that(
+            {path.name for path in modules_root.glob("*.md")},
+            eq=expected,
+        )
+        tm.that(
+            any(
+                u.Infra.codegen_file_requires_effect(plan)
+                for plan in u.Tests.plan_docs_bundle(generator)
+            ),
+            eq=False,
+        )
 
     @staticmethod
     def test_generated_markdown_starts_with_level_one_heading(
@@ -475,7 +599,7 @@ class TestsFlextInfraDocsGenerator:
         tm.that(page, lacks="::: flext_a options:")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_directive_builds_with_real_mkdocstrings(
         tmp_path: Path,
     ) -> None:
@@ -564,39 +688,7 @@ class TestsFlextInfraDocsGenerator:
                 url=c.Infra.GITHUB_REPO_URL, ref="0.12.0-dev"
             ),
         )
-        local_width = u.Infra.docs_markdown_line_length(config.Infra.tooling) + 7
-        (tmp_path / "config").mkdir()
-        tm.ok(
-            u.Cli.yaml_dump(
-                tmp_path / "config" / "tooling.yaml",
-                {
-                    "Infra": {
-                        "tooling": {
-                            "tools": {
-                                "markdown": {
-                                    "rules": [
-                                        ["MD013", {"line_length": local_width}],
-                                        [
-                                            "MD033",
-                                            {"allowed_elements": ["div", "span"]},
-                                        ],
-                                        [
-                                            "MD033",
-                                            {"allowed_elements": ["aside", "section"]},
-                                        ],
-                                    ],
-                                },
-                            },
-                        },
-                    },
-                },
-            ),
-        )
-        tooling = tm.ok(u.Infra.load_tooling_inputs(tmp_path)).document
-        width = u.Infra.docs_markdown_line_length(tooling)
-        tm.that(width, eq=local_width)
-        elected = u.Infra.configuration_pairs(tooling.tools.markdown.rules)
-        tm.that(elected["MD033"], eq={"allowed_elements": ["aside", "section"]})
+        width = u.Infra.docs_markdown_line_length(config.Infra.tooling)
         contract = {
             "version": "1.0",
             "description": " ".join(["resilient"] * (width // len("resilient") + 4)),
@@ -720,5 +812,5 @@ class TestsFlextInfraDocsGenerator:
         """Test docs url scheme rejects http."""
         target = f"{c.Infra.DOCS_INSECURE_WEB_SCHEME}://example.invalid"
 
-        with u.Tests.raises(ValueError, match="use HTTPS"):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="use HTTPS"):
             u.Infra.docs_url_scheme(target)

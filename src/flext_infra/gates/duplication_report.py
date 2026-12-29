@@ -106,19 +106,16 @@ class FlextInfraDuplicationReport:
         """Return whether ``path`` is a generated projection.
 
         Generated projections are owned by their generator and validated by
-        regeneration, never by clone analysis; the first-line marker is the
-        same one the generator publishes.
+        regeneration, never by clone analysis.
 
         Returns:
-            ``True`` when the first line carries the generated marker.
+            ``True`` when the header carries a declared ownership marker.
 
         """
         try:
-            with path.open(encoding="utf-8") as handle:
-                first_line = handle.readline()
+            return u.Infra.generated_source(path)
         except OSError:
             return False
-        return "AUTO-GENERATED FILE" in first_line
 
     @staticmethod
     def report_file_name(side: t.JsonMapping) -> str:

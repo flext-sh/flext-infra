@@ -12,8 +12,7 @@ from __future__ import annotations
 import os as _os
 from typing import ClassVar
 
-from flext_core import FlextSettings, m
-from pydantic_settings import SettingsConfigDict as PydanticSettingsConfigDict
+from flext_core import FlextSettings, FlextSettingsConfig, m, t
 
 from flext_infra._models import FlextInfraModelsSettings
 
@@ -21,11 +20,13 @@ from flext_infra._models import FlextInfraModelsSettings
 class FlextInfraSettings(FlextSettings):
     """Environment-backed infra settings; fields under ``settings.Infra.*``."""
 
-    model_config: ClassVar[PydanticSettingsConfigDict] = PydanticSettingsConfigDict(
-        env_prefix="FLEXT_INFRA_",
-        env_nested_delimiter="__",
-        extra="ignore",
-        frozen=True,
+    model_config: ClassVar[t.SettingsConfigDict] = (
+        FlextSettingsConfig.SettingsConfigDict(
+            env_prefix="FLEXT_INFRA_",
+            env_nested_delimiter="__",
+            extra="ignore",
+            frozen=True,
+        )
     )
 
     # Composition only; declaration and env validation stay private.

@@ -7,15 +7,13 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Sequence
 from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_cli import u
-
-from flext_infra import FlextInfraSettings, c, config, m, r
+from flext_infra import FlextInfraSettings, c, m, r
+from flext_infra._utilities import FlextInfraUtilitiesExecutionBudget
 
 if TYPE_CHECKING:
     from flext_infra import p, t
@@ -24,7 +22,7 @@ if os.name != "nt":
     import pwd
 
 
-class FlextInfraUtilitiesBase:
+class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
     """Base utilities for flext-infra project.
 
     Provides primitive helpers used across all infra utility subclasses.
@@ -100,6 +98,8 @@ class FlextInfraUtilitiesBase:
                 return make.check_gates_fixable
             case c.Infra.CheckGateSet.FMT:
                 return make.fmt_gates
+            case c.Infra.CheckGateSet.UPG:
+                return c.Infra.UPG_REPAIR_GATE_IDS
             case c.Infra.CheckGateSet.CHECK:
                 partitions = {
                     make.ci.value: make.check_gates_ci,
@@ -286,132 +286,6 @@ class FlextInfraUtilitiesBase:
         return None
 
     @staticmethod
-    def ast_grep_scan_threads() -> int:
-        """Declared ast-grep scan threads, bounded by the CPUs this process may use.
-
-        The Make admission prelude exports ``PYTHON_CPU_COUNT`` with the verb's
-        declared CPUs, so the process CPU count carries that limit (ADR-032).
-
-        Returns:
-            ``min(declared scan_threads, os.process_cpu_count())``.
-
-        """
-        declared = getattr(
-            getattr(getattr(config.Infra, "tooling", None), "mod", None),
-            "scan_threads",
-            config.Infra.codegen.make.scan_threads,
-        )
-        return min(declared, os.process_cpu_count() or declared)
-
-    @staticmethod
-    def ast_grep_scan_command(
-        rule_path: Path,
-        *,
-        rule_ids: Sequence[str] = (),
-        targets: Sequence[str] = (".",),
-        json_stream: bool = False,
-        update_all: bool = False,
-    ) -> Sequence[str]:
-        """Build one ast-grep scan command with explicit cwd-relative targets.
-
-        Returns:
-            The resulting ``Sequence[str]``.
-
-        Raises:
-            ValueError: If ast-grep scan targets must be nonempty and cwd-relative; or
-                if ast-grep rule has no owning config; or if ast-grep rule IDs must be
-                nonempty literal IDs.
-
-        """
-        if not targets or any(Path(target).is_absolute() for target in targets):
-            msg = "ast-grep scan targets must be nonempty and cwd-relative"
-            raise ValueError(msg)
-        config_path = next(
-            (
-                ancestor / c.Infra.CODEMOD_CONFIG_FILENAME
-                for ancestor in rule_path.resolve().parents
-                if (ancestor / c.Infra.CODEMOD_CONFIG_FILENAME).is_file()
-            ),
-            None,
-        )
-        if config_path is None:
-            msg = f"ast-grep rule has no owning config: {rule_path}"
-            raise ValueError(msg)
-        command = [
-            c.Infra.SG,
-            c.Infra.SCAN,
-            c.Infra.SG_CONFIG_FLAG,
-            str(config_path),
-        ]
-        command.extend([
-            c.Infra.SG_THREADS_FLAG,
-            str(FlextInfraUtilitiesBase.ast_grep_scan_threads()),
-        ])
-        selected_rule_ids = (
-            tuple(rule_ids)
-            if rule_ids
-            else tuple(
-                sorted(FlextInfraUtilitiesBase.ast_grep_rule_contract(rule_path)[0])
-            )
-        )
-        if any(not rule_id or "|" in rule_id for rule_id in selected_rule_ids):
-            msg = "ast-grep rule IDs must be nonempty literal IDs"
-            raise ValueError(msg)
-        rule_pattern = "|".join(
-            re.escape(rule_id) for rule_id in sorted(selected_rule_ids)
-        )
-        command.extend([
-            c.Infra.SG_FILTER_FLAG,
-            f"^(?:{rule_pattern})$",
-        ])
-        if json_stream:
-            command.append("--json=stream")
-        if update_all:
-            command.append(c.Infra.SG_UPDATE_ALL)
-        command.extend(targets)
-        return tuple(command)
-
-    @staticmethod
-    def ast_grep_rule_contract(
-        rule_path: Path,
-    ) -> tuple[frozenset[str], frozenset[str]]:
-        """Return every document ID and the subset carrying an automatic fix.
-
-        Returns:
-            Every document ID and the subset carrying an automatic fix.
-
-        Raises:
-            ValueError: If ast-grep rule file contains no rule documents; or if ast-grep
-                rule document missing required id; or if duplicate ast-grep rule id.
-
-        """
-        rule_ids: set[str] = set()
-        fixable_ids: set[str] = set()
-        for raw_document in rule_path.read_text(encoding=c.DEFAULT_ENCODING).split(
-            "\n---",
-        ):
-            if not any(
-                line.strip() and not line.lstrip().startswith("#")
-                for line in raw_document.splitlines()
-            ):
-                continue
-            parsed = u.Cli.yaml_parse(raw_document).unwrap()
-            rule_id = parsed.get("id")
-            if not isinstance(rule_id, str) or not rule_id:
-                msg = f"ast-grep rule document missing required id: {rule_path}"
-                raise ValueError(msg)
-            if rule_id in rule_ids:
-                msg = f"duplicate ast-grep rule id {rule_id!r}: {rule_path}"
-                raise ValueError(msg)
-            rule_ids.add(rule_id)
-            if "fix" in parsed:
-                fixable_ids.add(rule_id)
-        if not rule_ids:
-            msg = f"ast-grep rule file contains no rule documents: {rule_path}"
-            raise ValueError(msg)
-        return frozenset(rule_ids), frozenset(fixable_ids)
-
-    @staticmethod
     def process_exit_result(outcome: p.Cli.ProcessOutcome) -> p.Result[int]:
         """Map a finished child process to success or its structured exit failure.
 
@@ -444,22 +318,6 @@ class FlextInfraUtilitiesBase:
                 ).model_dump(),
             )
         return r[int].ok(0)
-
-    @staticmethod
-    def classify_process_exit(exit_code: int) -> str:
-        """Classify a nonzero process status as timeout, signal, or failure.
-
-        Returns:
-            The resulting ``str``.
-
-        """
-        if exit_code == c.Infra.PROCESS_TIMEOUT_EXIT_CODE:
-            return "timeout"
-        if exit_code < 0:
-            return f"signal={-exit_code}"
-        if exit_code >= c.Infra.PROCESS_SIGNAL_EXIT_OFFSET:
-            return f"signal={exit_code - c.Infra.PROCESS_SIGNAL_EXIT_OFFSET}"
-        return "failure"
 
     @staticmethod
     def result_routes(

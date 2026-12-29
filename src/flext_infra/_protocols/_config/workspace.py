@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
 
-from flext_infra._constants import FlextInfraConstantsConfig
+from flext_infra import c
 from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
 
 if TYPE_CHECKING:
@@ -14,9 +14,8 @@ if TYPE_CHECKING:
 
     from flext_cli import p
 
-    from flext_infra import c, t
+    from flext_infra import t
     from flext_infra._protocols._config import (
-        FlextInfraProtocolsConfigBeads,
         FlextInfraProtocolsConfigMake,
         FlextInfraProtocolsConfigRepository,
     )
@@ -62,7 +61,7 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def layer(self) -> FlextInfraConstantsConfig.MemberArchitectureLayer | None:
+        def layer(self) -> c.Infra.MemberArchitectureLayer | None:
             """Structural member projected from the owning model.
 
             Declared architecture layer (domain or platform); absent leaves the
@@ -96,6 +95,16 @@ class FlextInfraProtocolsConfigWorkspace:
     @runtime_checkable
     class DependencyManifestSpec(DependencyGroupDeclarations, Protocol):
         """Structural data contract projected from the owning model."""
+
+        @property
+        def dependency_groups(
+            self,
+        ) -> Mapping[
+            str,
+            tuple[str | FlextInfraProtocolsConfigWorkspace.DependencyGroupInclude, ...],
+        ]:
+            """PEP 735 dependency groups (dev, codegen, ...)."""
+            ...
 
         @property
         def name(self) -> t.NonEmptyStr:
@@ -195,7 +204,7 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def namespace_scan_dirs(self) -> Sequence[str]:
+        def namespace_scan_dirs(self) -> tuple[str, ...]:
             """Own namespace analysis roots."""
             ...
 
@@ -209,7 +218,7 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def workspace_inventory_command(self) -> Sequence[str]:
+        def workspace_inventory_command(self) -> tuple[str, ...]:
             """Structural member projected from the owning model.
 
             Own public host inventory argv; empty leaves host discovery unselected,
@@ -229,16 +238,6 @@ class FlextInfraProtocolsConfigWorkspace:
         """Structural data contract projected from the owning model."""
 
         @property
-        def beads_enabled(self) -> bool:
-            """Repository participates in the Beads contract."""
-            ...
-
-        @property
-        def gascity_enabled(self) -> bool:
-            """Repository consumes the Gas City runtime contract."""
-            ...
-
-        @property
         def ci_enabled(self) -> bool:
             """Repository projects its canonical CI surface."""
             ...
@@ -249,18 +248,23 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def codegen(self) -> FlextInfraConstantsConfig.CodegenKind:
+        def codegen(self) -> c.Infra.CodegenKind:
             """Own canonical generation policy."""
             ...
 
         @property
-        def state(self) -> FlextInfraConstantsConfig.RepositoryState:
+        def state(self) -> c.Infra.RepositoryState:
             """Own lifecycle participation policy."""
             ...
 
         @property
         def read_only(self) -> bool:
             """Repository rejects generated mutations."""
+            ...
+
+        @property
+        def publish_on_tag_push(self) -> bool:
+            """Publish a qualified release on tag push."""
             ...
 
         @property
@@ -327,12 +331,12 @@ class FlextInfraProtocolsConfigWorkspace:
         """Structural data contract projected from the owning model."""
 
         @property
-        def path(self) -> Path:
+        def path(self) -> t.Infra.DocumentPath:
             """Relative candidate worktree path."""
             ...
 
         @property
-        def what(self) -> FlextInfraConstantsConfig.CodegenConformSurface:
+        def what(self) -> c.Infra.CodegenConformSurface:
             """Canonical generator surface for this target."""
             ...
 
@@ -402,15 +406,6 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def beads_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Whether the repository participates in Beads; an overlay that omits it
-            means the same as no overlay (enabled).
-            """
-            ...
-
-        @property
         def ci_enabled(self) -> bool:
             """Whether conform owns the CI surface."""
             ...
@@ -418,17 +413,6 @@ class FlextInfraProtocolsConfigWorkspace:
         @property
         def ci_matrix_auto_run(self) -> bool:
             """Whether the CI matrix runs automatically."""
-            ...
-
-        @property
-        def gascity_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Whether the repository consumes the Gas City runtime contract (city-
-            owned Dolt server, gc tool projection, inherited endpoint keys). False
-            renders the standalone shape: repository-local Dolt server owned by
-            Beads.
-            """
             ...
 
     @runtime_checkable
@@ -618,9 +602,7 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def project_profile(
-            self,
-        ) -> FlextInfraConstantsConfig.ProjectKind | Literal["unclassified"]:
+        def project_profile(self) -> c.Infra.ProjectKind | Literal["unclassified"]:
             """Host's declared governance and architecture profile."""
             ...
 
@@ -676,16 +658,6 @@ class FlextInfraProtocolsConfigWorkspace:
             """
             ...
 
-        @property
-        def fix_namespace(self) -> bool:
-            """Run the consumer's make fix-namespace verb."""
-            ...
-
-        @property
-        def fix_accessors(self) -> bool:
-            """Run the consumer's make fix-accessors verb."""
-            ...
-
     @runtime_checkable
     class WorkspaceSpec(CandidateDependenciesSpec, Protocol):
         """Structural data contract projected from the owning model."""
@@ -705,21 +677,6 @@ class FlextInfraProtocolsConfigWorkspace:
             self,
         ) -> FlextInfraProtocolsConfigContract.DocsAuditOverridesSpec:
             """Validated local documentation audit declarations."""
-            ...
-
-        @property
-        def beads(self) -> FlextInfraProtocolsConfigBeads.BeadsProjectSpec | None:
-            """Repository-local Beads identity when enabled."""
-            ...
-
-        @property
-        def gascity_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Gas City runtime-contract participation resolved from the matched
-            repository policy overlay; True when the checkout declares no manifest
-            or no overlay.
-            """
             ...
 
         @property

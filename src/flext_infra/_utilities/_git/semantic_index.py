@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
-from git import GitCommandError, InvalidGitRepositoryError, NoSuchPathError, Repo
+from git import GitCommandError, InvalidGitRepositoryError, NoSuchPathError
 
 from flext_infra import c, m, p, r
 from flext_infra._utilities._git import FlextInfraUtilitiesGitStateFiles
@@ -86,59 +86,6 @@ class FlextInfraUtilitiesGitSemanticIndex(FlextInfraUtilitiesGitStateFiles):
         return r[p.Infra.GitNumstatReport].ok(
             m.Infra.GitNumstatReport(subject=subject.strip(), numstat=numstat),
         )
-
-    @classmethod
-    def git_fingerprint_inputs(
-        cls,
-        request: p.Infra.GitRepoRequest,
-    ) -> p.Result[p.Infra.GitFingerprintInputsReport]:
-        """Capture byte-exact fingerprint inputs for one worktree.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.GitFingerprintInputsReport]``.
-
-        """
-        try:
-            repo = cls._repo(request.repo_root)
-            paths_z, index_z, head = cls._git_capture_fingerprint(repo)
-        except GitCommandError as exc:
-            return r[p.Infra.GitFingerprintInputsReport].fail(str(exc), exception=exc)
-        except (OSError, ValueError) as exc:
-            return r[p.Infra.GitFingerprintInputsReport].fail(
-                f"failed to capture fingerprint inputs: {exc}",
-                exception=exc,
-            )
-        return r[p.Infra.GitFingerprintInputsReport].ok(
-            m.Infra.GitFingerprintInputsReport(
-                paths_z=paths_z,
-                index_z=index_z,
-                head=head,
-            ),
-        )
-
-    @staticmethod
-    def _git_capture_fingerprint(repo: Repo) -> tuple[bytes, bytes, bytes]:
-        """Capture (paths_z, index_z, head) bytes for fingerprinting.
-
-        Returns:
-            The resulting ``tuple[bytes, bytes, bytes]``.
-
-        """
-        paths_z = repo.git.ls_files(
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ).encode(c.DEFAULT_ENCODING)
-        index_z = repo.git.ls_files("--stage", "-z").encode(c.DEFAULT_ENCODING)
-        # An unborn HEAD has no commit; its fingerprint input is the typed
-        # unborn marker instead of an oid.
-        head = (
-            repo.head.commit.hexsha
-            if repo.head.is_valid()
-            else c.Infra.GIT_UNBORN_HEAD_MARKER
-        ).encode(c.DEFAULT_ENCODING)
-        return paths_z, index_z, head
 
     @classmethod
     def git_update_index_gitlink(

@@ -8,13 +8,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import infra
-from tests import c, p, tm, u
+from tests import FlextInfraTestRunner, c, infra, p, tm, u
 
 _TRANSACTION_MARKER = "-transaction-"
 
 
-@c.Tests.MARK.slow
+@FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraCodegenConformNoTransactionWorktrees:
     """Conform mutates the repository in place; no detached sibling may survive.
 
@@ -60,6 +59,7 @@ class TestsFlextInfraCodegenConformNoTransactionWorktrees:
         u.Tests.commit_git_changes(root, "Seed committed managed drift")
         return root, drifted
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_drift_check_error_path_leaves_no_transaction_worktree(
         self,
         tmp_path: Path,
@@ -82,6 +82,7 @@ class TestsFlextInfraCodegenConformNoTransactionWorktrees:
         tm.that(self._transaction_worktree_siblings(root), eq=before)
         tm.that(drifted.read_bytes(), eq=drifted_bytes)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_apply_convergence_leaves_no_transaction_worktree(
         self,
         tmp_path: Path,

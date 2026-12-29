@@ -9,11 +9,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
+from tests import FlextInfraTestRunner, c, m, p, t, tm, u
 
-from tests import c, m, p, t, tm, u
-
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDocumentationLanguage:
@@ -87,6 +85,12 @@ class TestsFlextInfraDocumentationLanguage:
             tm.that(c.Infra.GENERATED_HEADER in localized, eq=True)
         for page in (portuguese[0], portuguese[1], portuguese[4]):
             tm.that(page, has="Version is a domain term; do not translate `--check`.")
+        for page in (*english[:2], *portuguese[:2]):
+            normalized = " ".join(page.split())
+            tm.that(normalized, has="`make lints`")
+            tm.that(normalized, has="`make setup`")
+            tm.that(normalized, lacks="Local agents")
+            tm.that(normalized, lacks="Agentes locais")
         for page in portuguese[:2]:
             tm.that(page, has="::: sample\n\n    options:")
             tm.that(page, has="      show_source: false")
@@ -117,6 +121,7 @@ class TestsFlextInfraDocumentationLanguage:
         self, tmp_path: Path
     ) -> None:
         """Both standalone and member sites retain the selected Brazilian dialect."""
+        u.Tests.initialize_git_repo(tmp_path)
         portuguese = self._scope(tmp_path, "pt-BR")
         english = u.Infra.docs_project_mkdocs(self._scope(tmp_path), {})
         member = u.Infra.docs_project_mkdocs(portuguese, {})
@@ -132,25 +137,33 @@ class TestsFlextInfraDocumentationLanguage:
             )
             theme = parsed["theme"]
             if not isinstance(theme, dict):
-                pytest.fail("the rendered theme must be a mapping")
+                FlextInfraTestRunner.nodes.fail("the rendered theme must be a mapping")
             tm.that(theme["language"], eq="pt-BR")
         tm.that(english, lacks="  language:")
         tm.that(english, has="name: Switch to dark mode")
         tm.that(u.Infra.docs_project_mkdocs(self._scope(tmp_path), {}), eq=english)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("language", ["pt", "PT-BR", "fr", "", None, 1])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "language", ["pt", "PT-BR", "fr", "", None, 1]
+    )
     def test_unsupported_locale_fails_before_effects(
         tmp_path: Path, language: t.JsonValue
     ) -> None:
         """Strict authorial and projected ingress refuse unknown language values."""
         project = u.Tests.project_spec("locale-project").model_dump()
         project["documentation_language"] = language
-        with u.Tests.raises(c.ValidationError, match="documentation_language"):
+        with FlextInfraTestRunner.nodes.raises(
+            c.ValidationError, match="documentation_language"
+        ):
             m.Infra.ProjectSpec.model_validate(project)
-        with u.Tests.raises(ValueError, match="unsupported documentation_language"):
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="unsupported documentation_language"
+        ):
             u.Infra.docs_documentation_language({"documentation_language": language})
-        with u.Tests.raises(c.ValidationError, match="documentation_language"):
+        with FlextInfraTestRunner.nodes.raises(
+            c.ValidationError, match="documentation_language"
+        ):
             m.Infra.DocScope.model_validate({
                 "name": "invalid",
                 "path": tmp_path,

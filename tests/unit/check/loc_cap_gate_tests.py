@@ -14,9 +14,7 @@ from __future__ import annotations
 import shutil
 from typing import TYPE_CHECKING
 
-from flext_infra import config
-from flext_infra.gates import FlextInfraGatesLocCap
-from tests import c, m, tm, u
+from tests import FlextInfraGatesLocCap, FlextInfraTestRunner, c, config, m, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -44,12 +42,14 @@ class TestsFlextInfraLocCapGate:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_gate_identity() -> None:
         """Test gate identity."""
         tm.that(FlextInfraGatesLocCap.gate_id, eq="loc-cap")
         tm.fail(FlextInfraGatesLocCap.can_fix)
 
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("code_lines", "passed"),
         [(config.Infra.codegen.loc_cap.max_lines + 50, False), (1, True)],
     )
@@ -70,6 +70,7 @@ class TestsFlextInfraLocCapGate:
         tm.that(len(flagged), eq=0 if passed else 1)
         tm.ok(all(path.endswith("sample.py") for path in flagged))
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_source_tree_is_outside_the_cap(self, tmp_path: Path) -> None:
         """A tracked generated-source module never counts against the cap.
 
@@ -94,6 +95,7 @@ class TestsFlextInfraLocCapGate:
         tm.ok(result.result.passed)
         tm.that(result.issues, eq=())
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unavailable_scanner_is_not_silenced(self, tmp_path: Path) -> None:
         """Test unavailable scanner is not silenced."""
         project = self.gate_project(tmp_path, code_lines=1)
@@ -104,12 +106,13 @@ class TestsFlextInfraLocCapGate:
 
         with (
             tm.scope(env={"PATH": str(empty_path)}),
-            u.Tests.raises(RuntimeError, match=c.Infra.SCC_BINARY),
+            FlextInfraTestRunner.nodes.raises(RuntimeError, match=c.Infra.SCC_BINARY),
         ):
             u.Tests.run_gate_check(FlextInfraGatesLocCap, tmp_path, project)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "payload",
         [
             "",
@@ -133,17 +136,21 @@ class TestsFlextInfraLocCapGate:
         payload: str,
     ) -> None:
         """Invalid native reports cannot become an empty successful scan."""
-        with u.Tests.raises(c.ValidationError):
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError):
             m.Infra.SccReport.model_validate_json(payload, strict=True)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("payload", ["[]", '[{"Name":"Python","Files":[]}]'])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "payload", ["[]", '[{"Name":"Python","Files":[]}]']
+    )
     def test_scc_boundary_accepts_valid_empty_collections(payload: str) -> None:
         """Empty scanner collections differ from absent or malformed output."""
         report = m.Infra.SccReport.model_validate_json(payload, strict=True)
 
         tm.that(tuple(file for group in report.root for file in group.files), eq=())
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_header_is_read_relative_to_scanned_project(
         self,
         tmp_path: Path,
@@ -173,6 +180,7 @@ class TestsFlextInfraLocCapGate:
         )
         tm.that(scanned_paths, has=module)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_source_encoding_is_not_a_generated_header_fallback(
         self,
         tmp_path: Path,
@@ -186,5 +194,5 @@ class TestsFlextInfraLocCapGate:
         module.write_bytes(b"# \xff\n" + module.read_bytes())
         gate = FlextInfraGatesLocCap(tmp_path)
 
-        with u.Tests.raises(UnicodeDecodeError):
+        with FlextInfraTestRunner.nodes.raises(UnicodeDecodeError):
             gate.check_files((module,), project, u.Tests.gate_context(tmp_path))

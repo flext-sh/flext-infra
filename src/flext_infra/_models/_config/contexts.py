@@ -15,7 +15,6 @@ from flext_cli import m
 from flext_infra import c, p, t
 from flext_infra._models import FlextInfraModelsDepsToolConfig
 from flext_infra._models._config import (
-    FlextInfraModelsConfigBeads,
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigMake,
     FlextInfraModelsConfigRepository,
@@ -60,10 +59,6 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
                 description="Declared package names and source roots for diagnostics"
             ),
         ]
-        pytest: Annotated[
-            FlextInfraModelsDepsToolConfig.PytestConfig,
-            m.Field(description="Typed pytest execution policy"),
-        ]
         environment_directory: Annotated[
             t.NonEmptyStr,
             m.Field(description="Runtime-root-local development environment"),
@@ -84,10 +79,9 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
                 min_length=1, description="Quoted source paths in dependency order"
             ),
         ]
-        inputs: Annotated[
-            tuple[t.Port[p.Cli.AtomicFileState], ...],
-            m.Field(exclude=True, description="Original declarations consumed here"),
-        ]
+        inputs: tuple[t.Port[p.Cli.AtomicFileState], ...] = m.Field(
+            exclude=True, description="Original declarations consumed here"
+        )
 
     class MakefileProjectRenderSpec(MakeCommandContext):
         """Bootstrap evidence and repository topology rendered into the Makefile."""
@@ -126,10 +120,6 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
                 ),
             ),
         ]
-        repository_root_rel: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Relative workspace root path"),
-        ]
         workspace_subprojects: Annotated[
             tuple[str, ...],
             m.Field(description="Declared workspace subproject paths"),
@@ -149,6 +139,14 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
         mise_selector: Annotated[
             t.NonEmptyStr,
             m.Field(description="Mise backend selector the mise.lock pin is read from"),
+        ]
+        provision_lock_path: Annotated[
+            t.NonEmptyStr,
+            m.Field(
+                description=(
+                    "Host provision lock path relative to the per-user state home"
+                ),
+            ),
         ]
         mise_version: Annotated[
             t.NonEmptyStr,
@@ -255,10 +253,6 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
             t.NonEmptyStr,
             m.Field(description="CLI group that owns the workspace propagate route"),
         ]
-        timeout_exit_code: Annotated[
-            int,
-            m.Field(gt=0, description="Wall-time limiter timeout exit code"),
-        ]
         timeout_command: Annotated[
             t.NonEmptyStr,
             m.Field(description="Wall-time limiter executable"),
@@ -280,10 +274,6 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
         make: Annotated[
             FlextInfraModelsConfigMake.MakeSpec,
             m.Field(description="Generated Make command contract"),
-        ]
-        timeout_exit_code: Annotated[
-            int,
-            m.Field(gt=0, description="Wall-time limiter timeout exit code"),
         ]
         timeout_command: Annotated[
             t.NonEmptyStr,
@@ -315,10 +305,6 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
         ruff_delegated_rules: Annotated[
             t.StrTuple,
             m.Field(description="Native rules checked by elected canonical owners"),
-        ]
-        repository_root_rel: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Relative path to the declared workspace root"),
         ]
         makefile_custom_include: Annotated[
             str,
@@ -437,14 +423,6 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
             tuple[t.NonEmptyStr, ...],
             m.Field(description="Configured read-only PATH additions for direnv"),
         ] = ()
-        beads: Annotated[
-            FlextInfraModelsConfigBeads.BeadsProjectSpec | None,
-            m.Field(description="Repository-local Beads identity when enabled"),
-        ] = None
-        ownership_command_prefix: Annotated[
-            tuple[t.NonEmptyStr, ...],
-            m.Field(min_length=1, description="Configured Beads ownership command"),
-        ]
 
     class ProjectRenderPackageContext(ProjectRenderDependencyContext):
         """Package identity, namespace and entry points of a rendered project."""
@@ -482,6 +460,14 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
         packaged_data_excludes: Annotated[
             Sequence[str],
             m.Field(description="Validated files excluded from packaged data roots"),
+        ] = ()
+        packaged_data_sources: Annotated[
+            Sequence[str],
+            m.Field(
+                description=(
+                    "Directory prefixes remapping packaged data into the package"
+                ),
+            ),
         ] = ()
         class_stem: Annotated[
             t.NonEmptyStr,
@@ -729,7 +715,7 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
         """Execution semantics for one generated Make profile."""
 
         name: Annotated[
-            c.Infra.MakeProfile,
+            t.DocumentInput[c.Infra.MakeProfile],
             m.Field(description="Closed Make profile name"),
         ]
         environment_scope: Annotated[

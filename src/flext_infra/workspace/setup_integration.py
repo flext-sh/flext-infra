@@ -13,7 +13,6 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from flext_infra import c, config, m, p, r, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraWorkspaceSetupIntegration:
@@ -43,7 +42,7 @@ class FlextInfraWorkspaceSetupIntegration:
         checkouts = u.Infra.governed_checkout_roots(root)
         if checkouts.failure:
             return r[int].from_failure(checkouts)
-        context = FlextInfraWorkspaceDetector.resolution_context(root)
+        context = u.Infra.resolution_context(root)
         if context.failure:
             return r[int].from_failure(context)
         return cls.authorize_envrc(
@@ -83,10 +82,13 @@ class FlextInfraWorkspaceSetupIntegration:
         if selected.failure:
             return r[int].from_failure(selected)
         for root in roots:
-            authorized = u.Cli.run_live(
+            authorized = u.Cli.run(
                 (str(selected.value), "allow", str(root)),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_SHORT,
+                m.Cli.RunRequest(
+                    output=c.Cli.ProcessOutputMode.INHERIT,
+                    cwd=root,
+                    timeout=c.Infra.TIMEOUT_SHORT,
+                ),
             )
             if authorized.failure:
                 return r[int].from_failure(authorized)
@@ -124,27 +126,16 @@ class FlextInfraWorkspaceSetupIntegration:
             if (checkout / c.Infra.GIT_HOOK_VALIDATOR_RELPATH).is_file()
             and os.access(checkout / c.Infra.GIT_HOOK_VALIDATOR_RELPATH, os.X_OK)
         )
-        prek: Path | None = None
+        reader: Path | None = None
         if validator_roots:
-            context = FlextInfraWorkspaceDetector.resolution_context(root)
-            selected: p.Result[Path] = (
-                r[Path].from_failure(context)
-                if context.failure
-                else u.Infra.managed_mise_binary(
-                    c.Infra.SETUP_PREK_TOOL, context.value.runtime_root
-                )
-            )
-            if selected.success and not os.access(selected.value, os.X_OK):
-                selected = r[Path].fail(
-                    f"setup: Mise-resolved prek is not executable: {selected.value}"
-                )
-            if selected.failure:
-                return r[int].from_failure(selected)
-            prek = selected.value
+            qualified = cls._hook_reader(root)
+            if qualified.failure:
+                return r[int].from_failure(qualified)
+            reader = qualified.value
         changed = 0
         for checkout in checkouts.value:
             installed = cls._install_checkout(
-                checkout, prek, enabled, available=checkout in validator_roots
+                checkout, reader, enabled, available=checkout in validator_roots
             )
             if installed.failure:
                 return r[int].from_failure(installed)
@@ -152,15 +143,178 @@ class FlextInfraWorkspaceSetupIntegration:
         return r[int].ok(changed)
 
     @classmethod
+    def publish_shell_activation(
+        cls, request: p.Infra.WorkspaceRequest
+    ) -> p.Result[int]:
+        """Publish the shell fragment and its managed startup-file blocks.
+
+        Every new bash gets the locked Mise and direnv on PATH and loads the
+        checkout ``.envrc`` through direnv. Bytes outside each managed block
+        are preserved and a repeated run changes nothing.
+
+        Returns:
+            The number of changed files, or the first original failure.
+
+        """
+        root = request.repository_root.expanduser().resolve()
+        loaded = u.Infra.load_codegen_inputs(root)
+        if loaded.failure:
+            return r[int].from_failure(loaded)
+        if cls._ci_context(loaded.value.spec.make):
+            return r[int].ok(0)
+        context = u.Infra.resolution_context(root)
+        if context.failure:
+            return r[int].from_failure(context)
+        runtime = context.value.runtime_root
+        direnv = u.Infra.managed_mise_binary(c.Infra.CLI_DIRENV, runtime)
+        if direnv.failure:
+            return r[int].from_failure(direnv)
+        mise = u.Infra.managed_mise_self(runtime)
+        if mise.failure:
+            return r[int].from_failure(mise)
+        config_home = u.Infra.env_value("XDG_CONFIG_HOME")
+        fragment = (
+            Path(config_home) if config_home else Path.home() / ".config"
+        ) / c.Infra.SETUP_SHELL_FRAGMENT_RELPATH
+        return cls._publish_shell(
+            fragment, cls._shell_fragment(mise.value, direnv.value)
+        )
+
+    @classmethod
+    def _publish_shell(cls, fragment: Path, content: bytes) -> p.Result[int]:
+        lock = fragment.parent / c.Infra.SETUP_HOOK_LOCK_FILENAME
+        block = cls._shell_block(fragment)
+        try:
+            fragment.parent.mkdir(parents=True, exist_ok=True)
+            with u.Cli.file_changes_lock(lock):
+                planned = cls._shell_changes(fragment, content, block)
+                if planned.failure:
+                    return r[int].from_failure(planned)
+                published = u.Cli.publish_file_changes(planned.value, lock_path=lock)
+        except (OSError, ValueError) as exc:
+            return r[int].fail(f"setup: shell activation: {exc}", exception=exc)
+        if published.failure:
+            return r[int].from_failure(published)
+        for path in published.value:
+            u.info(f"setup: refreshed shell activation at {path}")
+        return r[int].ok(len(published.value))
+
+    @classmethod
+    def _shell_changes(
+        cls, fragment: Path, content: bytes, block: bytes
+    ) -> p.Result[tuple[p.Cli.FileChange, ...]]:
+        desired = {fragment: content} | {
+            Path.home() / name: None for name in c.Infra.SETUP_SHELL_STARTUP_FILES
+        }
+        changes: list[p.Cli.FileChange] = []
+        for path, whole in desired.items():
+            before = u.Cli.atomic_read_binary_file_state(path, required=False)
+            if before.failure:
+                return r[tuple[p.Cli.FileChange, ...]].from_failure(before)
+            wanted = (
+                whole
+                if whole is not None
+                else cls._shell_with_block(before.value.content or b"", block)
+            )
+            if wanted != before.value.content:
+                changes.append(
+                    m.Cli.FileChange(
+                        path=path,
+                        before=before.value,
+                        desired_content=wanted,
+                        desired_mode=before.value.mode or c.Infra.SETUP_SHELL_MODE,
+                    )
+                )
+        return r[tuple[p.Cli.FileChange, ...]].ok(tuple(changes))
+
+    @staticmethod
+    def _shell_fragment(mise: Path, direnv: Path) -> bytes:
+        marker = c.Infra.SETUP_SHELL_MARKER
+        directories = " ".join(shlex.quote(str(path.parent)) for path in (mise, direnv))
+        # PATH is set before direnv so the checkout .envrc sees the locked tools
+        # and again after it, because direnv restores the PATH it inherited
+        # when it unloads a previous environment.
+        path = (
+            f"  for flext_dir in {directories}; do\n"
+            '    case ":$PATH:" in\n'
+            '      *":$flext_dir:"*) ;;\n'
+            '      *) PATH="$flext_dir:$PATH" ;;\n'
+            "    esac\n"
+            "  done\n"
+            "  export PATH\n"
+            "  unset flext_dir\n"
+        )
+        quoted = shlex.quote(str(direnv))
+        return (
+            "# Generated by make setup (flext-infra); rerun make setup to refresh.\n"
+            f'if [ -z "${{{marker}:-}}" ]; then\n'
+            f"{path}"
+            "  case $- in\n"
+            f'    *i*) unset BASH_ENV; eval "$({quoted} hook bash)" ;;\n'
+            f'    *) eval "$({marker}=1 {quoted} export bash)" ;;\n'
+            "  esac\n"
+            f"{path}"
+            "fi\n"
+        ).encode(c.DEFAULT_ENCODING)
+
+    @staticmethod
+    def _shell_block(fragment: Path) -> bytes:
+        quoted = shlex.quote(str(fragment))
+        return b"".join((
+            c.Infra.SETUP_SHELL_BEGIN,
+            b"\n",
+            f"export BASH_ENV={quoted}\n".encode(c.DEFAULT_ENCODING),
+            f"[ -r {quoted} ] && . {quoted}\n".encode(c.DEFAULT_ENCODING),
+            c.Infra.SETUP_SHELL_END,
+            b"\n",
+        ))
+
+    @staticmethod
+    def _shell_with_block(existing: bytes, block: bytes) -> bytes:
+        begin = existing.find(c.Infra.SETUP_SHELL_BEGIN)
+        if begin < 0:
+            separator = b"" if not existing or existing.endswith(b"\n") else b"\n"
+            return existing + separator + block
+        end = existing.find(c.Infra.SETUP_SHELL_END, begin)
+        if end < 0:
+            msg = "setup: unterminated managed shell activation block"
+            raise ValueError(msg)
+        end += len(c.Infra.SETUP_SHELL_END)
+        if existing[end : end + 1] == b"\n":
+            end += 1
+        return existing[:begin] + block + existing[end:]
+
+    @staticmethod
+    def _hook_reader(root: Path) -> p.Result[Path]:
+        """Qualify the pinned Mise reader the hooks record, after proving prek.
+
+        Returns:
+            The pinned Mise reader, or the first provisioning failure.
+
+        """
+        context = u.Infra.resolution_context(root)
+        if context.failure:
+            return r[Path].from_failure(context)
+        runtime = context.value.runtime_root
+        selected = u.Infra.managed_mise_binary(c.Infra.SETUP_PREK_TOOL, runtime)
+        if selected.failure:
+            return r[Path].from_failure(selected)
+        if not os.access(selected.value, os.X_OK):
+            return r[Path].fail(
+                f"setup: Mise-resolved prek is not executable: {selected.value}"
+            )
+        return u.Infra.managed_mise_self(runtime)
+
+    @classmethod
     def _install_checkout(
         cls,
         checkout: Path,
-        prek: Path | None,
+        reader: Path | None,
         stages: tuple[tuple[str, bool], ...],
         *,
         available: bool,
     ) -> p.Result[int]:
-        located = u.Cli.capture(
+        located = u.Cli.run(
             (
                 c.Infra.GIT,
                 "-C",
@@ -170,9 +324,8 @@ class FlextInfraWorkspaceSetupIntegration:
                 "--git-path",
                 "hooks",
             ),
-            cwd=checkout,
-            timeout=c.Infra.TIMEOUT_SHORT,
-        )
+            m.Cli.RunRequest(cwd=checkout, timeout=c.Infra.TIMEOUT_SHORT),
+        ).map(lambda output: output.stdout.strip())
         if located.failure:
             return r[int].from_failure(located)
         hooks = Path(located.value)
@@ -186,7 +339,7 @@ class FlextInfraWorkspaceSetupIntegration:
             with u.Cli.file_changes_lock(lock):
                 for stage, enabled in stages:
                     planned = cls._hook_changes(
-                        hooks / stage, prek, enabled=enabled and available
+                        hooks / stage, reader, enabled=enabled and available
                     )
                     if planned.failure:
                         return r[int].from_failure(planned)
@@ -212,7 +365,7 @@ class FlextInfraWorkspaceSetupIntegration:
 
     @classmethod
     def _hook_changes(
-        cls, hook: Path, prek: Path | None, *, enabled: bool
+        cls, hook: Path, reader: Path | None, *, enabled: bool
     ) -> p.Result[tuple[p.Cli.FileChange, ...]]:
         before = u.Cli.atomic_read_binary_file_state(hook, required=False)
         if before.failure:
@@ -222,12 +375,12 @@ class FlextInfraWorkspaceSetupIntegration:
         desired = content
         mode = before.value.mode
         if enabled:
-            if prek is None:
+            if reader is None:
                 return r[tuple[p.Cli.FileChange, ...]].fail(
-                    f"setup: enabled hook has no provisioned prek: {hook}"
+                    f"setup: enabled hook has no provisioned Mise reader: {hook}"
                 )
             desired = cls._hook_content(
-                hook.name, prek, cls._foreign_content(content or b"")
+                hook.name, reader, cls._foreign_content(content or b"")
             )
             mode = c.Infra.SETUP_HOOK_MODE
         elif managed:
@@ -288,21 +441,84 @@ class FlextInfraWorkspaceSetupIntegration:
         return b"" if c.Infra.SETUP_HOOK_MARKER in remaining else remaining
 
     @staticmethod
-    def _hook_content(stage: str, prek: Path, foreign: bytes) -> bytes:
-        runner = shlex.quote(prek.as_posix())
-        validator = (
-            f'"$(git rev-parse --show-toplevel)/{c.Infra.GIT_HOOK_VALIDATOR_RELPATH}"'
+    def _hook_content(stage: str, reader: Path, foreign: bytes) -> bytes:
+        # One hooks directory serves every worktree of a repository, so the
+        # section names no runner: at hook time the pinned Mise reader selects
+        # the prek that the invoking checkout's own mise.lock pins.
+        validator = '"$flext_hook_root/' + c.Infra.GIT_HOOK_VALIDATOR_RELPATH + '"'
+        quoted_stage = shlex.quote(stage)
+        # Render the existing policy relative to the invoking checkout; /
+        # supplies path suffixes here and never becomes a trusted runtime.
+        scope = u.Infra.managed_mise_process_options(Path("/"))
+        if scope.env is None:
+            msg = "setup: managed Mise scope has no environment"
+            raise ValueError(msg)
+        assignments: list[str] = []
+        for name, value in scope.env.items():
+            if name == c.Infra.MISE_CEILING_PATHS:
+                expression = '"$(dirname "$flext_hook_root")"'
+            elif value.startswith(os.sep):
+                expression = f'"$flext_hook_root"{shlex.quote(Path(value).as_posix())}'
+            else:
+                expression = shlex.quote(value)
+            assignments.append(f"{name}={expression}")
+        resolve = (
+            'flext_hook_root="$(git rev-parse --show-toplevel)" || exit\n'
+            'PREK="$(\n'
+            f"unset {shlex.join(scope.remove_env_keys)} || exit\n"
+            f"{' '.join(assignments)} {shlex.quote(reader.as_posix())} "
+            f'-C "$flext_hook_root" which {c.Infra.SETUP_PREK_TOOL}\n'
+            ')" || exit\n'
+            "export PREK\n"
         )
-        invocation = f'PREK={runner} {validator} {shlex.quote(stage)} "$@" || exit $?'
-        if stage == c.Infra.SETUP_PRE_PUSH_STAGE:
-            invocation = (
+        invocation = f'{validator} {quoted_stage} "$@"'
+        pre_push = stage == c.Infra.SETUP_PRE_PUSH_STAGE
+        if not foreign.strip():
+            # Nothing follows the managed section: this shell becomes the
+            # validator, which becomes the runner, so the prek process holding
+            # the shared cache lock is the hook itself and cannot be orphaned.
+            managed = f"{resolve}exec {invocation}\n"
+        else:
+            # Foreign sections run after the validator, so it cannot replace
+            # this shell; forward termination to the runner and reap it.
+            launch = (
                 'flext_hook_stdin="$(cat)"\n'
-                f"printf '%s\\n' \"$flext_hook_stdin\" | {invocation}\n"
+                f"printf '%s\\n' \"$flext_hook_stdin\" | {invocation} &\n"
+                if pre_push
+                else f"{invocation} &\n"
+            )
+            replay = (
                 'if [ -n "$flext_hook_stdin" ]; then\n'
                 "exec <<FLEXT_PRE_PUSH_STDIN\n"
                 "$flext_hook_stdin\n"
                 "FLEXT_PRE_PUSH_STDIN\n"
-                "else exec </dev/null; fi"
+                "else exec </dev/null; fi\n"
+                if pre_push
+                else ""
+            )
+            managed = (
+                f"{resolve}"
+                "flext_hook_child=\n"
+                "flext_hook_stop=\n"
+                "flext_hook_forward() {\n"
+                '  if [ -n "$flext_hook_child" ]; then\n'
+                '    kill -TERM "$flext_hook_child" 2>/dev/null || :\n'
+                "  else\n"
+                "    flext_hook_stop=1\n"
+                "  fi\n"
+                "}\n"
+                "trap flext_hook_forward TERM INT HUP\n"
+                f"{launch}"
+                "flext_hook_child=$!\n"
+                'if [ -n "$flext_hook_stop" ]; then '
+                'kill -TERM "$flext_hook_child" 2>/dev/null || :; fi\n'
+                'wait "$flext_hook_child"\n'
+                "flext_hook_status=$?\n"
+                "flext_hook_child=\n"
+                "trap - TERM INT HUP\n"
+                'if [ "$flext_hook_status" -ne 0 ]; then '
+                'exit "$flext_hook_status"; fi\n'
+                f"{replay}"
             )
         return b"".join((
             c.Infra.SETUP_HOOK_SHEBANG,
@@ -310,8 +526,7 @@ class FlextInfraWorkspaceSetupIntegration:
             b": ",
             c.Infra.SETUP_HOOK_MARKER,
             b"; rerun make setup to refresh.\n",
-            invocation.encode(c.DEFAULT_ENCODING),
-            b"\n",
+            managed.encode(c.DEFAULT_ENCODING),
             c.Infra.SETUP_HOOK_END,
             b"\n",
             foreign,

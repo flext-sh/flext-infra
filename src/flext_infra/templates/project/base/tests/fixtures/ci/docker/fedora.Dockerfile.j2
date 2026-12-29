@@ -1,13 +1,14 @@
-{% from "docker_proof_macros.j2" import docker_header, docker_bootstrap_proof with context -%}
+{% from "docker_proof_macros.j2" import docker_header, docker_runner_user, docker_bootstrap_proof with context -%}
 {{ docker_header("fedora.Dockerfile.j2", "Fedora") }}
 FROM fedora:41
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # === SECTION: base packages (dnf) ===
+{{ docker_runner_user() }}
 RUN dnf install -y \
       bash ca-certificates curl git make libatomic \
     && dnf clean all \
-    && useradd --create-home --shell /bin/bash runner
+    && useradd --create-home --shell /bin/bash "${RUNNER_USER}"
 # End SECTION: base packages
 
 {{ docker_bootstrap_proof('["make", "help"]') }}

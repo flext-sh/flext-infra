@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     )
     from flext_infra.validate.loc_delta import FlextInfraLocDeltaValidator
     from flext_infra.validate.manual_command import FlextInfraManualCommandValidator
-    from flext_infra.validate.namespace_validator import FlextInfraNamespaceValidator
     from flext_infra.validate.pytest import FlextInfraValidatePytest
     from flext_infra.validate.pytest_diag import FlextInfraPytestDiagExtractor
     from flext_infra.validate.pytest_runner import FlextInfraPytestRunner
@@ -37,7 +36,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraInventoryService": ".inventory",
     "FlextInfraLocDeltaValidator": ".loc_delta",
     "FlextInfraManualCommandValidator": ".manual_command",
-    "FlextInfraNamespaceValidator": ".namespace_validator",
     "FlextInfraPytestDiagExtractor": ".pytest_diag",
     "FlextInfraPytestRunner": ".pytest_runner",
     "FlextInfraSkillValidator": ".skill_validator",
@@ -55,7 +53,6 @@ __all__ = (
     "FlextInfraInventoryService",
     "FlextInfraLocDeltaValidator",
     "FlextInfraManualCommandValidator",
-    "FlextInfraNamespaceValidator",
     "FlextInfraPytestDiagExtractor",
     "FlextInfraPytestRunner",
     "FlextInfraSkillValidator",

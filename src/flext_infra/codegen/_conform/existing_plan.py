@@ -12,18 +12,14 @@ from contextlib import ExitStack, contextmanager
 from functools import partial
 from pathlib import Path
 
-from flext_infra import (
-    c,
-    deps as dependency_services,
-    m,
-    p,
-    r,
-    settings,
-    u,
-    workspace as workspace_services,
-)
+from flext_infra import c, m, p, r, settings, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from flext_infra.codegen._conform import FlextInfraCodegenConformEditor
+from flext_infra.deps import FlextInfraPyprojectModernizer
+from flext_infra.workspace import (
+    FlextInfraRopeWorkspace,
+    FlextInfraWorkspaceEnvironmentContracts,
+)
 
 
 class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
@@ -299,7 +295,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
 
         """
         if contract.pyproject or contract.tooling:
-            return dependency_services.FlextInfraPyprojectModernizer(
+            return FlextInfraPyprojectModernizer(
                 repository_root=target.root,
                 skip_check=True,
                 managed_artifacts=managed_artifacts.resolution,
@@ -589,7 +585,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             )
         with (
             self._source_view(root, declared_files=declared_files) as source_project,
-            workspace_services.FlextInfraRopeWorkspace.open_workspace(
+            FlextInfraRopeWorkspace.open_workspace(
                 root,
                 rope_repository_root=Path(source_project.root.real_path),
                 source_project=source_project,
@@ -628,8 +624,38 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if active is None:
             message = "projected exports require the run snapshot"
             raise RuntimeError(message)
+        remembered = self.state.lazy_init_plans.get(
+            FlextInfraCodegenLazyInit.facts_key(
+                roots=(root.resolve(),), module=None, scoped=True
+            )
+        )
+        if selection is None and remembered is not None:
+            # The workspace plan already read this snapshot: when every
+            # declared initializer carries exactly its planned bytes, the
+            # projection is that plan and planning it again reads nothing new.
+            # A pending source effect changes the published interfaces, so the
+            # remembered plan is stale there.
+            planned = {plan.path: plan for plan in remembered}
+            if all(
+                (owner := planned.get(plan.path)) is not None
+                and owner.desired_content == plan.desired_content
+                if plan.path.name == c.Infra.INIT_PY
+                else not u.Infra.codegen_file_requires_effect(plan)
+                for plan in declared_files
+            ):
+                return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(
+                    tuple(
+                        planned[plan.path]
+                        for plan in declared_files
+                        if plan.path.name == c.Infra.INIT_PY
+                    )
+                )
         return FlextInfraCodegenLazyInit.plan_candidate(
-            root, declared_files=declared_files, snapshot=active, selection=selection
+            root,
+            declared_files=declared_files,
+            snapshot=active,
+            selection=selection,
+            facts=self.state.lazy_init_plans,
         )
 
     def _provided_lazy_sources(
@@ -690,12 +716,17 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if managed.failure:
             return r[Sequence[p.Infra.CodegenFilePlan]].from_failure(managed)
         tooling = render_inputs.tooling_runtime
+        planned_inputs = render_inputs
         if contract.pyproject:
             try:
-                render_inputs.tooling_runtime = self.planned_source_tooling(
-                    render_inputs,
-                    [*initializers, *managed.value, *custom],
-                    source_project=source_project,
+                planned_inputs = render_inputs.model_copy(
+                    update={
+                        "tooling_runtime": self.planned_source_tooling(
+                            render_inputs,
+                            [*initializers, *managed.value, *custom],
+                            source_project=source_project,
+                        ),
+                    }
                 )
             except u.Infra.rope_unresolved_error_types() as exception:
                 notes = tuple(getattr(exception, "__notes__", ()))
@@ -703,13 +734,14 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                     f"planned-source tooling derivation failed for "
                     f"{render_inputs.target.root}: "
                     f"{type(exception).__name__}: {exception}; notes={notes}",
+                    exception=exception,
                 )
         templates = (
             self._plan_existing_templates(
-                render_inputs=render_inputs,
+                render_inputs=planned_inputs,
                 contract=contract,
             )
-            if render_inputs.tooling_runtime is not tooling
+            if planned_inputs.tooling_runtime is not tooling
             else managed
         )
         if templates.failure:
@@ -798,7 +830,10 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         admission; narrower surfaces retain their declared publication scope.
 
         Planning reads the run snapshot's one Rope project, so every
-        repository and stage shares its parsed modules and inference.
+        repository and stage shares its parsed modules and inference. The
+        plan itself is memoized on the invocation state: a later stage over
+        the same snapshot, root and module consumes the first result instead
+        of planning the same state again.
 
         Returns:
             The repository's planned lazy-init file plans, or the planning failure.
@@ -814,6 +849,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         return FlextInfraCodegenLazyInit(
             repository_root=root,
             project_scope_roots=(root,),
+            facts=self.state.lazy_init_plans,
         ).plan_files(source_project=snapshot.engine, snapshot=snapshot)
 
     @staticmethod
@@ -829,7 +865,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             The modernizer's tooling context or its original failure.
 
         """
-        modernizer = dependency_services.FlextInfraPyprojectModernizer(
+        modernizer = FlextInfraPyprojectModernizer(
             repository_root=request.path.parent,
             skip_check=True,
             managed_artifacts=managed_resolution,
@@ -1055,7 +1091,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if managed.failure:
             return result_type.from_failure(managed)
         tooling = self._scaffold_control_tooling(
-            target, project, codegen, managed.value
+            target, workspace, codegen, managed.value
         )
         if tooling.failure:
             return result_type.from_failure(tooling)
@@ -1102,6 +1138,16 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if binding.failure:
             return r[p.Infra.CodegenFilePlan].from_failure(binding)
         entry, managed = binding.value
+        # The metadata selects the declared data files the scaffold renders
+        # next, exactly as the scaffold's own project context does.
+        context = self._project_render_context(
+            render_inputs,
+            planned_data_files=self._planned_scaffold_data_files(
+                target, render_inputs.workspace, codegen
+            ),
+        )
+        if context.failure:
+            return r[p.Infra.CodegenFilePlan].from_failure(context)
         return self._rendered_managed_plan(
             render_inputs,
             managed,
@@ -1109,7 +1155,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 "entry": (entry),
                 "destination": (entry.destination),
                 "failure_prefix": (""),
-                "project_context": (None),
+                "project_context": (context.value),
             }),
             target.root / c.PYPROJECT_FILENAME,
             inputs=observed,
@@ -1136,7 +1182,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
     def _scaffold_control_tooling(
         self,
         target: p.Infra.RepositoryConformTarget,
-        project: p.Infra.ProjectSpec,
+        workspace: p.Infra.WorkspaceSpec,
         codegen: p.Infra.CodegenConfigSpec,
         managed: p.Infra.ProjectManagedArtifactsSnapshot,
     ) -> p.Result[p.Infra.ToolingRuntimeContext]:
@@ -1146,8 +1192,12 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             The scaffold tooling context, or its resolution failure.
 
         """
-        root = target.root
-        return dependency_services.FlextInfraPyprojectModernizer(
+        root, project = target.root, workspace.project
+        if project is None:
+            return r[p.Infra.ToolingRuntimeContext].fail(
+                f"scaffold control has no declared project: {root}"
+            )
+        return FlextInfraPyprojectModernizer(
             repository_root=root,
             skip_check=True,
             managed_artifacts=managed.resolution,
@@ -1168,10 +1218,16 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                     root_packages=project.root_packages,
                     repository_namespace_packages=project.repository_namespace_packages,
                     packaged_data_paths=project.packaged_data_paths,
+                    # The scaffold renders these declared data files after the
+                    # metadata; they are validated as its exact future files.
+                    planned_data_files=self._planned_scaffold_data_files(
+                        target, workspace, codegen
+                    ),
                     declared_python_dirs=tuple(
                         self._scaffold_python_dirs(
                             codegen.templates.entries,
                             target.make_profile,
+                            root=target.root,
                             package=target.repository.package,
                         )
                     ),
@@ -1180,6 +1236,92 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                     ),
                 ),
             ),
+        )
+
+    @staticmethod
+    def _required_data_destinations(
+        codegen: p.Infra.CodegenConfigSpec, project: p.Infra.ProjectSpec
+    ) -> frozenset[str]:
+        """Select the template destinations inside declared packaged data.
+
+        Returns:
+            Each unformatted template destination a data declaration covers.
+
+        """
+        return frozenset(
+            entry.destination
+            for entry in codegen.templates.entries
+            if any(
+                Path(entry.destination).is_relative_to(Path(path))
+                for path in project.packaged_data_paths
+            )
+        )
+
+    @staticmethod
+    def _scaffold_entry_available(
+        entry: p.Infra.TemplateEntrySpec,
+        target: p.Infra.RepositoryConformTarget,
+        workspace: p.Infra.WorkspaceSpec,
+    ) -> bool:
+        """Whether the scaffold of this target can render one template entry.
+
+        Returns:
+            True when the entry has a source, the profile and its declared
+            providers and requirements are present.
+
+        """
+        return (
+            entry.source is not None
+            and target.make_profile in entry.profiles
+            and u.Infra.codegen_bootstrap_provider_available(entry, workspace)
+            and (not entry.requires_release_protocol or target.publishes_release)
+            and (not entry.requires_package or target.repository.package)
+        )
+
+    @staticmethod
+    def _scaffold_entry_destination(
+        entry: p.Infra.TemplateEntrySpec,
+        target: p.Infra.RepositoryConformTarget,
+        project: p.Infra.ProjectSpec,
+        codegen: p.Infra.CodegenConfigSpec,
+    ) -> str:
+        """Render one template destination for the scaffold project.
+
+        Returns:
+            The repository-relative destination the entry renders to.
+
+        """
+        return entry.destination.format(
+            package_name=project.package_name,
+            ns=project.namespace,
+            **u.Infra.runtime_module_names(
+                project_name=target.repository.distribution,
+                codegen=codegen,
+            ),
+        )
+
+    def _planned_scaffold_data_files(
+        self,
+        target: p.Infra.RepositoryConformTarget,
+        workspace: p.Infra.WorkspaceSpec,
+        codegen: p.Infra.CodegenConfigSpec,
+    ) -> tuple[str, ...]:
+        """Return the declared data files the scaffold of this target renders.
+
+        Returns:
+            The rendered destinations of every available template entry a
+            packaged data declaration covers; empty without a project.
+
+        """
+        project = workspace.project
+        if project is None:
+            return ()
+        required = self._required_data_destinations(codegen, project)
+        return tuple(
+            self._scaffold_entry_destination(entry, target, project, codegen)
+            for entry in codegen.templates.entries
+            if entry.destination in required
+            and self._scaffold_entry_available(entry, target, workspace)
         )
 
     def _control_bootstrap_outcome(
@@ -1284,7 +1426,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             if planned.failure:
                 return result_type.from_failure(planned)
             plans.append(planned.value)
-        return self._artifact_dependency_plans(codegen, target.root, plans)
+        return self.artifact_dependency_plans(codegen, target.root, plans)
 
     def _bootstrap_destination_plan(
         self,
@@ -1436,7 +1578,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         plan = self.file_plan(
             target.root,
             destination,
-            rendered.value.rendered,
+            u.Infra.stamp_governed(codegen, destination, rendered.value.rendered),
             mode=managed[0].mode,
         )
         if plan.failure:
@@ -1480,7 +1622,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         profile = target.make_profile
         planned: list[p.Infra.CodegenFilePlan] = []
         # The pyproject plans first: renders that derive from its requirements
-        # (the dependabot cooldown exclusion) read the planned bytes.
+        # (the Renovate cooldown exemption) read the planned bytes.
         for managed in sorted(
             codegen.managed_file_specs,
             key=lambda item: item.path != Path(c.PYPROJECT_FILENAME),
@@ -1491,7 +1633,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 managed,
             ):
                 continue
-            resolved = self._managed_render_entry(codegen, workspace, root, managed)
+            resolved = self._managed_render_entry(codegen, root, managed)
             if resolved.failure:
                 u.Infra.codegen_raise_failure(root / managed.path, resolved)
             (entry, path), present = resolved.value
@@ -1531,7 +1673,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             if rendered.failure:
                 u.Infra.codegen_raise_failure(path, rendered)
             planned.append(rendered.value)
-        return self._artifact_dependency_plans(codegen, root, planned)
+        return self.artifact_dependency_plans(codegen, root, planned)
 
     @staticmethod
     def _managed_file_skipped(
@@ -1547,8 +1689,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         """
         target = render_inputs.target
         codegen = render_inputs.codegen
-        if target.beads is None and managed.path.parts[:1] == (".beads",):
-            return True
         if not target.ci_enabled and managed.path.parts[:2] == (
             ".github",
             "workflows",
@@ -1565,7 +1705,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
     @staticmethod
     def _managed_render_entry(
         codegen: p.Infra.CodegenConfigSpec,
-        workspace: p.Infra.WorkspaceSpec,
         root: Path,
         managed: p.Infra.ManagedFileSpec,
     ) -> p.Result[tuple[tuple[p.Infra.TemplateEntrySpec | None, Path | None], bool]]:
@@ -1594,8 +1733,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 f"managed file requires exactly one render template: {managed.path}",
             )
         entry = entries[0]
-        if entry.requires_beads and workspace.beads is None:
-            return result_type.ok(((None, None), False))
         path = FlextInfraCodegenConformExistingPlan._managed_entry_path(root, entry)
         if path.failure:
             return result_type.from_failure(path)
@@ -1866,11 +2003,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
 
         """
         root = target.root
-        governed_by_path = {
-            item.path: item
-            for item in codegen.managed_file_specs
-            if target.beads is not None or item.path.parts[:1] != (".beads",)
-        }
+        governed_by_path = {item.path: item for item in codegen.managed_file_specs}
         bound = self._bind_governed_ownership(root, planned, governed_by_path)
         if bound.failure:
             return r[Sequence[p.Infra.CodegenFilePlan]].from_failure(bound)
@@ -2010,7 +2143,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         return any(
             entry.destination == relative.as_posix()
             and target.make_profile in entry.profiles
-            and (not entry.requires_beads or target.beads is not None)
             and (not entry.requires_release_protocol or target.publishes_release)
             for entry in codegen.templates.entries
         )
@@ -2080,7 +2212,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         ):
             # Local overrides never carry generated content: the merge strips
             # stale generated sections and deletes the file when nothing
-            # custom remains, so `.envrc` stays the single beads owner.
+            # custom remains, so `.envrc` stays the single activation owner.
             return cls._envrc_local_plan(request)
         return r[tuple[p.Infra.CodegenFilePlan, bool]].ok((None, False))
 
@@ -2132,9 +2264,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         root = request.root
         relative = request.relative
         path = root / relative
-        normalized = (
-            workspace_services.FlextInfraWorkspaceEnvironmentContracts.envrc_local_normalized
-        )(
+        normalized = (FlextInfraWorkspaceEnvironmentContracts.envrc_local_normalized)(
             request.current,
         )
         if normalized and normalized == request.current:
@@ -2158,6 +2288,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                         desired_mode=None,
                         owner=request.governed.owner,
                         policy=request.governed.policy,
+                        tracking=request.governed.tracking,
                     ),
                     True,
                 ),

@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import ClassVar
 
 from flext_infra import c, p, t, u
-from flext_infra._pytest import FlextInfraPytestCollection
 from flext_infra.validate._pytest_runner import FlextInfraPytestRunnerBase
 from flext_infra.workspace import FlextInfraWorkspaceEnvironmentProvenance
 
@@ -53,7 +52,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         """
         return (
             self.slow_phase
-            or self.target_file is not None
+            or bool(self.target_selection)
             or execution_mode
             in {
                 c.Infra.PytestExecutionMode.FULL,
@@ -190,12 +189,23 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         only its consumers. Only the elected pytest policy, which shapes the
         run itself rather than any test's behavior, keys the environment.
 
+        Outside CI no slow phase shares the database, so a local FULL run
+        records under the incremental scope's environment: one
+        ``make tests-full`` warms the selection ``make tests`` reads.
+
         Returns:
             The resulting ``str``.
 
         """
+        scope_mode = (
+            c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
+            if execution_mode == c.Infra.PytestExecutionMode.FULL
+            and not self.ci_context
+            and not self.slow_phase
+            else execution_mode
+        )
         scope = hashlib.sha256(
-            self._marker_expression(execution_mode).encode(),
+            self._marker_expression(scope_mode).encode(),
         ).hexdigest()[:8]
         policy = hashlib.sha256(
             self.pytest_policy().model_dump_json().encode(),
@@ -227,7 +237,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
             The native pytest marker expression of one execution scope.
 
         """
-        if self.target_file is not None:
+        if bool(self.target_selection):
             return ""
         pytest = self.pytest_policy()
         excluded = tuple(
@@ -287,18 +297,14 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
     def _node_targets(self) -> t.StrTuple:
         """Return the pytest node targets of this invocation.
 
-        A declared single-file target replaces the suite directory as the
-        only node target; the default remains the configured test root.
+        A declared selection replaces the suite directory as the only node
+        targets; the default remains the configured test root.
 
         Returns:
             The resulting ``t.StrTuple``.
 
         """
-        return (
-            (str(self.target_file),)
-            if self.target_file is not None
-            else (str(self.target),)
-        )
+        return self.target_selection or (str(self.target),)
 
     def build_selection_command(
         self,
@@ -348,7 +354,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
             "-q",
             *self._plugin_policy_args(execution_mode=execution_mode),
             "--benchmark-disable",
-            "--strict-markers",
+            "--strict",
             *self._COLLECTION_TIMEOUT_OPTION,
             "-o",
             "filterwarnings=",
@@ -416,7 +422,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         if selection_plan is not None:
             manifest_args = (
                 "-p",
-                FlextInfraPytestCollection.__module__,
+                c.Infra.PYTEST_COLLECTION_PLUGIN,
                 (
                     f"{c.Infra.PYTEST_SELECTED_COLLECTION_OPTION}="
                     f"{selection_plan.manifest_path}"
@@ -427,7 +433,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         ):
             manifest_args = (
                 "-p",
-                FlextInfraPytestCollection.__module__,
+                c.Infra.PYTEST_COLLECTION_PLUGIN,
                 (
                     f"{c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION}="
                     f"{report_dir / 'testmon-inventory.json'}"
@@ -489,11 +495,8 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
 
         """
         pytest = self.pytest_policy()
-        workers = (
-            c.ParserBooleanToken.ZERO
-            if serialize
-            else str(self.parallel_worker_budget(pytest))
-        )
+        budget = self.parallel_worker_budget(pytest)
+        workers = c.ParserBooleanToken.ZERO if serialize or budget == 1 else str(budget)
         return self._suite_argv(
             report_dir,
             limits=self._bounded_limits(

@@ -8,12 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_tests import tm
-
 import tests
-from tests import c, conftest, t
+from tests import FlextInfraTestRunner, c, conftest, t, tm
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsPytestProjectContext:

@@ -10,14 +10,22 @@ import os
 import sys
 from pathlib import Path
 
-from tests import FlextInfraWorkspaceEnvironmentProvenance, c, m, p, tm, u
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceEnvironmentProvenance,
+    c,
+    m,
+    p,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraEnvironmentPthPaths:
     """Validate real distribution metadata without installing or importing it."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("case", "accepted"),
         [
             ("absolute_inside", True),
@@ -33,7 +41,7 @@ class TestsFlextInfraEnvironmentPthPaths:
             ("lexical_outside_before_symlink", False),
         ],
     )
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_path_hooks_remain_inside_the_declared_environment(
         tmp_path: Path,
         fixture_tree: p.Tests.FixtureTree,
@@ -122,7 +130,8 @@ class TestsFlextInfraEnvironmentPthPaths:
             tm.that(tm.fail(result), has="CI artifact exposes an external source path")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("case", "accepted"),
         [("inside", True), ("outside", False), ("cycle", False)],
     )
@@ -155,7 +164,8 @@ class TestsFlextInfraEnvironmentPthPaths:
             tm.that(tm.fail(result), has="CI artifact exposes an external source path")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("route", "accepted"),
         [
             ("absolute", False),
@@ -213,6 +223,7 @@ class TestsFlextInfraEnvironmentPthPaths:
             tm.that(tm.fail(result), has="CI artifact records an external path hook")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_path_hooks_reject_nul_entries(tmp_path: Path) -> None:
         """Reject invalid literal paths in an existing recorded hook."""
         environment = u.Infra.runtime_environment_dir(tmp_path, runtime_root=tmp_path)
@@ -228,6 +239,7 @@ class TestsFlextInfraEnvironmentPthPaths:
         tm.that(tm.fail(result), has="CI artifact exposes an external source path")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_inventory_omits_nul_record_paths(tmp_path: Path) -> None:
         """Keep native metadata filtering of paths no filesystem can contain."""
         environment = u.Infra.runtime_environment_dir(tmp_path, runtime_root=tmp_path)
@@ -254,7 +266,7 @@ class TestsFlextInfraEnvironmentPthPaths:
     ) -> None:
         """Observe the actual site loader without executing import hooks."""
         observation = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-I",
@@ -262,7 +274,7 @@ class TestsFlextInfraEnvironmentPthPaths:
                     str(fixture_tree("environment-pth-paths") / "site_probe.py"),
                     str(site_packages),
                 ),
-                cwd=tmp_path,
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             )
         )
         tm.that(

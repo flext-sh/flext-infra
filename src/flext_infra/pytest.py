@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from flext_infra._pytest import (
     FlextInfraPytestClock,
-    FlextInfraPytestCollection,
     FlextInfraPytestEntry,
     FlextInfraPytestProfileChild,
 )
@@ -16,7 +15,6 @@ from flext_infra._pytest import (
 
 class FlextInfraFlextInfraPytest(
     FlextInfraPytestClock,
-    FlextInfraPytestCollection,
     FlextInfraPytestEntry,
     FlextInfraPytestProfileChild,
 ):

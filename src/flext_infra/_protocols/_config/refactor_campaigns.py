@@ -9,13 +9,12 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
 
 if TYPE_CHECKING:
-    from flext_infra import t
+    from flext_infra import c, t
 
 
 class FlextInfraProtocolsConfigRefactorCampaigns:
@@ -97,17 +96,27 @@ class FlextInfraProtocolsConfigRefactorCampaigns:
 
         @property
         def kind(self) -> Literal["semantic", "callback"]:
-            """Structural member projected from the owning model."""
+            """Kind."""
             ...
 
         @property
-        def phase(self) -> str | None:
-            """Structural member projected from the owning model."""
+        def phase(self) -> c.Infra.SemanticCutoverPhase | None:
+            """Phase; absent only for the whole cutover."""
             ...
 
         @property
-        def callback(self) -> str | None:
-            """Structural member projected from the owning model."""
+        def callback(self) -> c.Infra.ModCallback | None:
+            """Callback."""
+            ...
+
+        @property
+        def refusal_severity(self) -> Literal["error", "warning"]:
+            """Refusal severity."""
+            ...
+
+        @property
+        def max_passes(self) -> int:
+            """Publication rounds before checking convergence."""
             ...
 
     @runtime_checkable
@@ -117,7 +126,7 @@ class FlextInfraProtocolsConfigRefactorCampaigns:
         """Structural data contract projected from the owning model."""
 
         @property
-        def rewire_directory(self) -> Path:
+        def rewire_directory(self) -> t.Infra.DocumentPath:
             """Repository-relative immutable native rewire artifacts."""
             ...
 
@@ -136,12 +145,12 @@ class FlextInfraProtocolsConfigRefactorCampaigns:
             ...
 
         @property
-        def semantic_plan(self) -> Path | None:
+        def semantic_plan(self) -> t.Infra.DocumentPath | None:
             """Explicit workspace-relative semantic rename artifact."""
             ...
 
         @property
-        def semantic_decisions(self) -> Path | None:
+        def semantic_decisions(self) -> t.Infra.DocumentPath | None:
             """Workspace-relative SemanticRenameSelections JSON input."""
             ...
 

@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitStateCheckpoint:
@@ -31,7 +31,11 @@ class TestsFlextInfraGitStateCheckpoint:
 
     @staticmethod
     def _blob_text(root: Path, revision: str) -> str:
-        execution = tm.ok(u.Cli.run_raw(["git", "show", revision], cwd=root))
+        execution = tm.ok(
+            u.Cli.run(
+                ["git", "show", revision], m.Cli.RunRequest(check=False, cwd=root)
+            )
+        )
         tm.ok(u.Cli.process_succeeded(execution.outcome))
         return execution.stdout
 

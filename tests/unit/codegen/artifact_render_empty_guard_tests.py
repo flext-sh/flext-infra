@@ -8,11 +8,24 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, config
-from tests import c, e, m, p, t, tm, u
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraConfig,
+    FlextInfraPyprojectModernizer,
+    FlextInfraTestRunner,
+    c,
+    config,
+    e,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
+)
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraArtifactRenderEmptyGuard:
@@ -35,9 +48,10 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
     # A real packaged macro library: its body is macro definitions only, so a
     # direct render keeps only the trailing newline the renderer preserves.
     MACRO_LIBRARY: Path = Path(
-        "base/.github/workflows/_fragments/superproject_checkout.j2"
+        "base/.github/workflows/_fragments/shallow_submodules.j2"
     )
-    # A real packaged template with no template syntax: its render is its source.
+    # A real packaged template with no template syntax: its render is its source
+    # below the policy header that the generator writes.
     STATIC_TEMPLATE: Path = Path("base/config/gitleaks-release.toml.j2")
     SELECTED_WORKFLOW: str = ".github/workflows/selected-capability.yml"
     SELECTED_FRAGMENT: str = "selected-capability.txt"
@@ -108,7 +122,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             root,
             what=c.Infra.CodegenConformSurface.WORKFLOWS,
         )
-        with u.Tests.raises(e.OperationError) as raised:
+        with FlextInfraTestRunner.nodes.raises(e.OperationError) as raised:
             u.Tests.conform_plan_result(root, request)
         return str(raised.value), destination
 
@@ -148,7 +162,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         return root, u.Tests.conform_request(root), workspace
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_empty_render_fails_loud_naming_template_and_cause(
         infra_git_repo: Path,
     ) -> None:
@@ -164,7 +178,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         tm.fail(destination.exists())
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_whitespace_render_fails_loud_with_template_stage_prefix(
         tmp_path: Path,
     ) -> None:
@@ -175,7 +189,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
                 TestsFlextInfraArtifactRenderEmptyGuard.MACRO_LIBRARY,
             )
         )
-        with u.Tests.raises(e.OperationError) as raised:
+        with FlextInfraTestRunner.nodes.raises(e.OperationError) as raised:
             u.Tests.conform_plan_result(root, request, workspace=workspace)
         diagnostic = str(raised.value)
         tm.that(diagnostic, has="stage=templates ")
@@ -186,7 +200,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rendered_content_passes_through_verbatim(
         tmp_path: Path,
     ) -> None:
@@ -205,14 +219,15 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             u.Tests.planned_text(
                 plan, TestsFlextInfraArtifactRenderEmptyGuard.SELECTED_FRAGMENT
             ),
-            eq=content,
+            eq=f"# {c.Infra.GENERATED_KEY} full\n{content}",
         )
         tm.fail(
             (root / TestsFlextInfraArtifactRenderEmptyGuard.SELECTED_FRAGMENT).exists()
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("publishes_contract", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("publishes_contract", [False, True])
     def test_source_plan_seals_installed_family_root_imports(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -236,7 +251,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         )
         (family / "__init__.py").write_text(
             "from typing import TYPE_CHECKING\n"
-            "from .__version__ import __version__\n"
+            "from .version import __version__\n"
             "from .marker import c\n__all__ = ['c']\n"
             "if TYPE_CHECKING:\n    from .typing_only import OnlyForTyping\n"
             + (
@@ -292,6 +307,48 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_generated_initializer_republishes_identical_bytes(
+        tmp_path: Path,
+    ) -> None:
+        """Generator-owned initializers share one repair; authored bytes do not."""
+        root = tmp_path
+        u.Tests.provision_checkout(root)
+        destination = root / c.Infra.INIT_PY
+        body = (
+            "from typing import TYPE_CHECKING\n"
+            "if TYPE_CHECKING:\n"
+            "    from .combined import Combined\n"
+            '__all__ = ("Combined",)\n'
+        )
+
+        def planned() -> p.Infra.CodegenFilePlan:
+            return m.Infra.CodegenFilePlan(
+                project=root,
+                path=destination,
+                before=tm.ok(u.Cli.atomic_read_binary_file_state(destination)),
+                desired_content=f"{c.Infra.AUTOGEN_HEADER}\n{body}".encode(
+                    c.DEFAULT_ENCODING
+                ),
+                desired_mode=c.Infra.CONFIG_SPEC[1],
+            )
+
+        def normalized() -> bytes | None:
+            changes = tm.ok(u.Infra.normalized_codegen_changes((planned(),)))
+            return changes[0].desired_content
+
+        created = tm.not_none(normalized())
+        destination.write_bytes(b"")
+        tm.that(normalized(), eq=created)
+        tm.ok(u.Infra.publish_codegen_plans(root, (planned(),)))
+        tm.that(destination.read_bytes(), eq=created)
+        tm.that(normalized(), eq=created)
+        # The author's own findings stay: only what the edit introduced is repaired.
+        destination.write_text(body, encoding=c.DEFAULT_ENCODING)
+        tm.that(normalized(), ne=created)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_normalized_python_output_is_repaired_and_idempotent(
         tmp_path: Path,
     ) -> None:
@@ -326,6 +383,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         tm.fail(destination.exists())
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_public_check_schema_cannot_redirect_candidate_runtime() -> None:
         """The public CLI payload never exposes a physical runtime override."""
         schema = m.Infra.RunCommand.model_json_schema(by_alias=True)
@@ -334,6 +392,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         tm.fail("runtime-root" in properties)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_normalization_uses_each_destination_policy(
         tmp_path: Path,
     ) -> None:
@@ -368,6 +427,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         tm.fail(any(plan.path.exists() for plan in plans))
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_normalization_reads_the_pyproject_staged_in_the_same_plan_set(
         tmp_path: Path,
     ) -> None:
@@ -419,3 +479,251 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         emitted = tm.not_none(current[1].desired_content)
         tm.that(emitted, has=b"Owner: TypeAlias = int")
         tm.that(emitted, lacks=b"type Owner")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "namespace",
+        (
+            *(
+                root
+                for root in config.Infra.source_scan.roots
+                if root != c.Infra.DEFAULT_SRC_DIR and root.isidentifier()
+            ),
+            "project_support",
+        ),
+    )
+    def test_candidate_namespace_normalization_matches_published_sources(
+        tmp_path: Path,
+        namespace: str,
+    ) -> None:
+        """Planned auxiliary packages keep the same imports after publication."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        metadata = root / c.PYPROJECT_FILENAME
+        original = metadata.read_bytes()
+        destination = root / namespace / "consumer.py"
+        sources = {
+            root / namespace / c.Infra.INIT_PY: '"""Auxiliary package."""\n',
+            root / namespace / "helpers.py": "ANSWER = 42\n",
+            destination: (
+                "from flext_tests import tm\n"
+                f"from {namespace}.helpers import ANSWER\n\n"
+                f"import {package.name}\n\n"
+                f"__all__ = ['ANSWER', '{package.name}', 'tm']\n"
+            ),
+        }
+        with u.Infra.workspace_candidate_project(
+            root, planned_sources=sources
+        ) as project:
+            first_party = u.Infra.first_party_namespaces(
+                path=root, source_project=project
+            )
+            tm.that(first_party, has=namespace, lacks="flext_tests")
+            tm.that(
+                u.Infra.deptry_first_party_namespaces(
+                    path=root, source_project=project
+                ),
+                has=package.name,
+                lacks=namespace,
+            )
+            document = tm.not_none(
+                u.Cli.toml_parse_text(original.decode(c.DEFAULT_ENCODING))
+            )
+            isort = u.Cli.toml_mapping_ensure_path(
+                document,
+                (c.Infra.TOOL, c.Infra.RUFF, c.Infra.LINT_SECTION, c.Infra.ISORT),
+            )
+            isort[c.Infra.KNOWN_FIRST_PARTY_HYPHEN] = list(first_party)
+            plans = u.Infra.workspace_declared_sources(
+                root, (), {**sources, metadata: u.Cli.toml_dumps(document)}
+            )
+            normalized = tm.ok(u.Infra.normalized_codegen_changes(plans))
+        emitted = tm.not_none(
+            next(
+                change.desired_content
+                for change in normalized
+                if change.path == destination
+            )
+        )
+        tm.that(emitted, has=b"from flext_tests import tm\n\n")
+        tm.that(metadata.read_bytes(), eq=original)
+        tm.fail((root / namespace).exists())
+
+        tm.ok(
+            u.Tests.materialize_codegen_plans(
+                r[tuple[p.Infra.CodegenFilePlan, ...]].ok(plans)
+            )
+        )
+        tm.that(
+            u.Infra.first_party_namespaces(path=root),
+            eq=first_party,
+        )
+        published = tm.ok(
+            u.Infra.normalize_source(root, destination, sources[destination])
+        )
+        tm.that(published.encode(c.DEFAULT_ENCODING), eq=emitted)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "planned_manifest", (False, True), ids=("without-manifest", "with-manifest")
+    )
+    def test_candidate_production_namespaces_reach_tooling_context(
+        tmp_path: Path,
+        *,
+        planned_manifest: bool,
+    ) -> None:
+        """Both entries classify planned Python with or without a planned manifest."""
+        root = tmp_path / "flext-candidate"
+        project = u.Tests.project_spec(root.name).model_copy(
+            update={"repository_namespace_packages": ("declared_namespace",)}
+        )
+        TestsFlextInfraConformSupport.declare_new_project(root, root.name, project)
+        (root / "declared_namespace").mkdir()
+        (root / "config/tooling.yaml").write_text(
+            "Infra:\n  tooling:\n    tools:\n      pyrefly:\n        path-rules:\n"
+            "          source-dir: src\n          project-root: .\n"
+            "          env-dirs: [src, tests, scripts, examples]\n"
+            "          project-shared-search-paths: []\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
+        request = m.Infra.ToolingContextRequest(
+            environment_dir=root / c.Infra.ENVIRONMENT_DIRECTORY,
+            planned_sources={},
+            project_name=root.name,
+            package_name=project.package_name,
+            path=root / c.PYPROJECT_FILENAME,
+            codegen=tm.ok(u.Infra.load_codegen_inputs(root)).spec,
+            runtime_dependency_overlay=(),
+            declared_project_dependencies=("flext-tests",),
+            topology=m.Infra.PyprojectDeclaredTopology(
+                declared_python_dirs=("src", "tests", "scripts", "examples"),
+                declared_python_dirs_are_complete=True,
+                repository_namespace_packages=project.repository_namespace_packages,
+            ),
+        )
+        modernizer = FlextInfraPyprojectModernizer(
+            repository_root=root,
+            skip_check=True,
+            managed_artifacts=u.Infra.empty_snapshot().resolution,
+        )
+        inputs = FlextInfraCodegenConform.Generate.resolve_render_inputs(
+            target=TestsFlextInfraConformSupport.conform_target(
+                root, workspace.repository, make_profile=workspace.repository.role
+            ).model_copy(update={"project": project}),
+            workspace=workspace,
+            codegen=request.codegen,
+            tooling_runtime=tm.ok(modernizer.resolve_tooling_context(request)),
+            managed_artifacts=u.Infra.empty_snapshot(),
+        )
+        tm.that(
+            tm.not_none(inputs.tooling_runtime).tool_options["deptry"][
+                "known_first_party"
+            ],
+            eq=["declared_namespace"],
+        )
+        (root / "scripts").mkdir()
+        (root / "scripts/retired.py").write_text("VALUE = 1\n", encoding="utf-8")
+        manifest = {
+            request.path: '[project]\nname="flext-candidate"\nversion="0.1.0"\n'
+        }
+        subfacade = Path("src/flext_candidate/_utilities/xlsx.py")
+        planned = u.Infra.workspace_declared_sources(
+            root,
+            (),
+            {
+                **(manifest if planned_manifest else {}),
+                root / "src/flext_candidate/__init__.py": (
+                    '"""Production package."""\n'
+                ),
+                root / subfacade: (
+                    f"{c.Infra.AUTOGEN_HEADER}\ndef render() -> object:\n"
+                    "    from flext_candidate._utilities._xlsx import Sheet\n\n"
+                    "    return Sheet()\n"
+                ),
+                root / subfacade.with_name("_xlsx") / c.Infra.INIT_PY: "",
+                root / "tests/__init__.py": '"""Auxiliary package."""\n',
+                root / "scripts/retired.py": None,
+            },
+        )
+        with u.Infra.workspace_candidate_project(
+            root, declared_files=planned
+        ) as candidate:
+            tm.that(candidate.source_query(request.path, "isfile"), eq=planned_manifest)
+            tooling = FlextInfraCodegenConform.Generate.planned_source_tooling(
+                inputs, planned, source_project=candidate
+            )
+            for resolved in (
+                tm.ok(
+                    modernizer.resolve_tooling_context(
+                        request, source_project=candidate
+                    )
+                ),
+                tooling,
+            ):
+                tm.that(
+                    resolved.tool_options["deptry"]["known_first_party"],
+                    eq=["declared_namespace", "flext_candidate"],
+                )
+                tm.that(
+                    resolved.tool_options["pyrefly"]["project-includes"],
+                    eq=["src/**/*.py*", "tests/**/*.py*"],
+                )
+                tm.that(
+                    resolved.tool_options["pyrefly"]["search-path"], eq=["src", "."]
+                )
+        tm.fail((root / "src").exists())
+        tm.fail((root / "tests").exists())
+        tm.fail(request.path.exists())
+        tm.that(
+            (root / "scripts/retired.py").read_text(encoding="utf-8"), eq="VALUE = 1\n"
+        )
+
+        planned = u.Infra.workspace_declared_sources(root, planned, manifest)
+        tm.ok(
+            u.Tests.materialize_codegen_plans(
+                r[tuple[p.Infra.CodegenFilePlan, ...]].ok(planned)
+            )
+        )
+        request = request.model_copy(
+            update={
+                "topology": request.topology.model_copy(
+                    update={"declared_python_dirs_are_complete": False}
+                ),
+            }
+        )
+        resolved = tm.ok(modernizer.resolve_tooling_context(request))
+        tm.that(
+            resolved.tool_options["deptry"]["known_first_party"],
+            eq=["declared_namespace", "flext_candidate"],
+        )
+        tm.that(
+            resolved.tool_options["pyrefly"],
+            eq=tooling.tool_options["pyrefly"],
+        )
+        tm.fail((root / "scripts/retired.py").exists())
+        tm.that(
+            FlextInfraCodegenConform.Generate.planned_source_tooling(
+                inputs.model_copy(update={"tooling_runtime": tooling}), planned
+            )
+            is tooling,
+            eq=True,
+        )
+
+        def lifted(context: p.Infra.ToolingRuntimeContext) -> t.JsonMapping:
+            document = u.Tests.toml_payload(context.configuration)
+            return u.Cli.toml_mapping_ensure_path(
+                t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(document),
+                (
+                    c.Infra.TOOL,
+                    c.Infra.RUFF,
+                    c.Infra.LINT_SECTION,
+                    c.Infra.PER_FILE_IGNORES,
+                ),
+            )
+
+        declared = lifted(tm.not_none(inputs.tooling_runtime))
+        tm.that(declared, empty=False)
+        tm.that(
+            lifted(tooling),
+            eq={**declared, subfacade.as_posix(): ["import-outside-top-level"]},
+        )

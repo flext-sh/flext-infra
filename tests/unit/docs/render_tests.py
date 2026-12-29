@@ -10,12 +10,11 @@ import re
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 import properdocs.config
-import pytest
 from properdocs.config.defaults import ProperDocsConfig
 from properdocs.structure.files import get_files
 from properdocs.structure.nav import get_navigation
 
-from tests import c, m, t, tm, u
+from tests import FlextInfraTestRunner, c, m, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -118,7 +117,7 @@ class TestsFlextInfraDocsRender:
         match = re.search(r"exclude_docs: \|\n((?: {2}\S.*\n)+)", rendered)
         tm.ok(match is not None)
         if match is None:
-            pytest.fail("rendered exclude_docs block was not found")
+            FlextInfraTestRunner.nodes.fail("rendered exclude_docs block was not found")
         patterns = tuple(
             line.strip() for line in match.group(1).splitlines() if line.strip()
         )
@@ -126,6 +125,28 @@ class TestsFlextInfraDocsRender:
         # README.md would also hide every nested section README from MkDocs.
         tm.that(patterns, has="/README.md")
         tm.that(patterns, lacks="README.md")
+
+    @staticmethod
+    def test_project_mkdocs_renders_lists_at_markdown_rule_indent(
+        tmp_path: Path,
+    ) -> None:
+        """Nested lists render at the indent the Markdown MD007 rule declares."""
+        u.Tests.initialize_git_repo(tmp_path)
+        scope = m.Infra.DocScope(
+            name="flext-demo",
+            path=tmp_path,
+            report_dir=tmp_path / ".reports/docs",
+        )
+        indent = u.Infra.markdown_list_indent(
+            u.Infra.load_tooling_inputs(tmp_path).unwrap().document.tools.markdown
+        )
+
+        rendered = u.Infra.docs_project_mkdocs(scope, {})
+
+        tm.that(
+            rendered,
+            has=f"  - mdx_truly_sane_lists:\n      nested_indent: {indent}\n",
+        )
 
     @staticmethod
     def test_root_navigation_discovers_maintained_pages(tmp_path: Path) -> None:
@@ -202,7 +223,7 @@ class TestsFlextInfraDocsRender:
         )
         plugins = parsed["plugins"]
         if not isinstance(plugins, list):
-            pytest.fail("the rendered plugins must be a list")
+            FlextInfraTestRunner.nodes.fail("the rendered plugins must be a list")
         revision = [
             entry["git-revision-date-localized"]
             for entry in plugins
@@ -211,7 +232,9 @@ class TestsFlextInfraDocsRender:
         tm.that(len(revision), eq=1)
         options = revision[0]
         if not isinstance(options, dict):
-            pytest.fail("the revision plugin must declare its options")
+            FlextInfraTestRunner.nodes.fail(
+                "the revision plugin must declare its options"
+            )
         tm.that(options["exclude"], eq=["api-reference/generated/**"])
         tm.that(options["enable_creation_date"], eq=False)
         tm.that(options["enable_git_follow"], eq=False)
@@ -268,7 +291,7 @@ class TestsFlextInfraDocsRender:
         tm.that(published.count("/private/**"), eq=1)
         plugins = parsed["plugins"]
         if not isinstance(plugins, list):
-            pytest.fail("the rendered plugins must be a list")
+            FlextInfraTestRunner.nodes.fail("the rendered plugins must be a list")
         exclusion = [
             entry["exclude"]
             for entry in plugins

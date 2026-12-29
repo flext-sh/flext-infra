@@ -15,7 +15,7 @@ from flext_infra.refactor._accessor import (
     FlextInfraRefactorAccessorOrigin,
     FlextInfraRefactorAccessorRewrite,
 )
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 
 
 class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
@@ -65,7 +65,7 @@ class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
 
     def _plan_files(
         self,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         py_files: Sequence[Path],
         *,
         params: p.Infra.AccessorMigrationInput,
@@ -98,19 +98,26 @@ class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
         selected = resolver.select_origin(params)
         if selected.failure:
             return result_type.from_failure(selected)
+        sources: dict[Path, str] = {}
         for py_file in py_files:
             state = states[py_file.resolve()]
             if state.content is None:
                 return result_type.fail(f"accessor source has no bytes: {py_file}")
-            source = state.content.decode(c.DEFAULT_ENCODING)
-            updated_source, changes = self._apply_automated_rewrites(
-                rope_project, py_file, source, resolver=resolver
+            sources[py_file] = state.content.decode(c.DEFAULT_ENCODING)
+        manual_warnings = {
+            path: resolver.collect_manual_warnings(
+                rope_project, path, source, rules=self.automated_rules()
             )
+            for path, source in sources.items()
+        }
+        rewrites = self._plan_accessor_rewrites(
+            rope_project, sources, resolver=resolver
+        )
+        for py_file, (updated_source, changes) in rewrites.items():
+            source = sources[py_file]
             automated = tuple(change for change in changes if change.automated)
             warnings = (
-                *resolver.collect_manual_warnings(
-                    rope_project, py_file, source, rules=self.automated_rules()
-                ),
+                *manual_warnings[py_file],
                 *(change for change in changes if not change.automated),
             )
             reports.append(
@@ -127,6 +134,7 @@ class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
                 )
             )
             if updated_source != source:
+                state = states[py_file.resolve()]
                 plans.append(
                     m.Infra.SemanticFilePlan.model_validate({
                         "project": (
@@ -141,11 +149,13 @@ class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
                         ),
                     })
                 )
-        return result_type.ok((tuple(plans), tuple(reports)))
+        return resolver.require_free_names().map(
+            lambda _: (tuple(plans), tuple(reports))
+        )
 
     def _process_files(
         self,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         py_files: Sequence[Path],
         *,
         params: p.Infra.AccessorMigrationInput,
@@ -184,10 +194,8 @@ class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
         if checked.failure:
             return result_type.from_failure(checked)
         if params.apply:
-            published = (
-                FlextInfraTransformersSemanticPublication.publish_semantic_file_plans(
-                    plans, repository_root=params.repository_root
-                )
+            published = FlextInfraTransformersSemantic.publish_semantic_file_plans(
+                plans, repository_root=params.repository_root
             )
             if published.failure:
                 return result_type.from_failure(published)

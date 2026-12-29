@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from traceback import extract_tb
 
-from tests import FlextInfraCli, c, m, p, t, tm, u
+from tests import FlextInfraCli, FlextInfraTestRunner, c, m, p, t, tm, u
 
 
 class TestsFlextInfraDocsBuildReceipts:
@@ -118,7 +118,7 @@ class TestsFlextInfraDocsBuildReceipts:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_strict_failure_publishes_receipts_collected_by_generated_workflow(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -149,7 +149,7 @@ class TestsFlextInfraDocsBuildReceipts:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_successful_build_keeps_the_existing_report_shape(tmp_path: Path) -> None:
         """A native successful build still publishes summary-only JSON and a site."""
         repository = u.Tests.create_curated_docs_repository(tmp_path)
@@ -181,9 +181,9 @@ class TestsFlextInfraDocsBuildReceipts:
         tm.that(u.Tests.curated_docs_source_bytes(repository), eq=before)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("trace", [False, True])
-    @c.Tests.MARK.usefixtures("restore_logging")
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("trace", [False, True])
+    @FlextInfraTestRunner.nodes.mark.usefixtures("restore_logging")
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_receipt_collision_preserves_the_native_failure_and_publication_note(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],

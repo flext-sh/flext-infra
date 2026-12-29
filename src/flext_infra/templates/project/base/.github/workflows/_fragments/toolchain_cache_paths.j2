@@ -1,4 +1,28 @@
-            {{ make.clean.cache_dirs | join("\n            ") }}
-            ~/.cache/uv
-            ~/.local/share/mise
+{# Share names, key prefixes and disjoint manifests across all readers and
+   the CI writer. A key is cache_prefix(scope) followed by cache_suffix(scope);
+   the prefix alone selects every entry of one scope for pruning. #}
+{% set cache_scopes = [("mise-cache", "Mise tools"), ("tool-cache", "tool caches"), ("analysis-cache", "analysis caches")] %}
+{% set cache_lock_hash = "hashFiles('uv.lock', 'mise.lock', 'pyproject.toml', '.mise.toml')" %}
+{% macro cache_prefix(scope) -%}
+{% raw %}${{ runner.os }}-${{ runner.arch }}-{% endraw %}
+{%- if scope == "mise-cache" %}mise-
+{%- elif scope == "tool-cache" %}{{ python_version }}-tools-
+{%- else %}{{ python_version }}-analysis-{% endif %}
+{%- endmacro %}
+{% macro cache_suffix(scope) -%}
+{%- if scope == "mise-cache" %}{% raw %}${{ hashFiles('mise.lock', '.mise.toml') }}{% endraw %}
+{%- elif scope == "tool-cache" %}{% raw %}${{ {% endraw %}{{ cache_lock_hash }}{% raw %} }}{% endraw %}
+{%- else %}{% raw %}${{ {% endraw %}{{ cache_lock_hash }}{% raw %} }}-${{ inputs.ref || github.sha }}{% endraw %}{% endif %}
+{%- endmacro %}
+{% macro cache_paths(scope) -%}
+{%- set root = (superproject.path ~ "/") if superproject else "" -%}
+{% if scope == "mise-cache" %}            ~/.local/share/mise/*
             !~/.local/share/mise/shims
+{%- elif scope == "analysis-cache" %}{% for name in make.clean.analysis_cache_dirs | list + [make.testmon_cache.database_filename, make.testmon_cache.config_receipts_directory] %}{% if not loop.first %}
+{% endif %}            {{ root }}{{ name }}{% endfor %}
+{%- else %}            {{ make.clean.cache_dirs | reject("in", make.clean.analysis_cache_dirs) | join("\n            ") }}
+            ~/.cache/uv/*
+            !~/.cache/uv/git-v*
+            ~/.cache/uv/git-v*/db
+{%- endif %}
+{%- endmacro %}

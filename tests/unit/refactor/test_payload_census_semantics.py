@@ -9,16 +9,16 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from flext_infra.refactor import FlextInfraRefactorCensus
-from tests import c, m, p, tm, u
+from tests import FlextInfraRefactorCensus, FlextInfraTestRunner, c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraPayloadCensusSemantics:
     """Exercise the existing inventory and duplicate grouping public boundaries."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_duplicate_definitions_retain_mutation_and_json_round_trip(
         tmp_path: Path,
     ) -> None:
@@ -47,7 +47,8 @@ class TestsFlextInfraPayloadCensusSemantics:
         tm.that(restored.definitions[0].file_path, eq=last.file_path)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("change", "expected_candidate"),
         [
             ("alias", True),
@@ -68,6 +69,7 @@ class TestsFlextInfraPayloadCensusSemantics:
     ) -> None:
         """Different holders match only when every native declaration input matches."""
         root = Path(rope_workspace.rope_project.root.real_path)
+        u.Tests.initialize_git_repo(root)
         path = root / "payloads.py"
         default = "'a b'"
         second_default = (
@@ -157,18 +159,20 @@ class TestsFlextInfraPayloadCensusSemantics:
                             "assert left().model_dump() == right().model_dump()"
                         ),
                     ),
-                    cwd=root,
-                    options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(root)}),
+                    m.Cli.RunRequest(cwd=root, env={"PYTHONPATH": str(root)}),
                 ),
             )
             tm.ok(u.Cli.process_succeeded(observed.outcome))
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_non_pydantic_homonyms_have_no_payload_candidate(
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> None:
         """A class named BaseModel cannot enter the native Pydantic candidate route."""
-        path = Path(rope_workspace.rope_project.root.real_path) / "homonyms.py"
+        root = Path(rope_workspace.rope_project.root.real_path)
+        u.Tests.initialize_git_repo(root)
+        path = root / "homonyms.py"
         tm.ok(
             u.Cli.atomic_write_text_file(
                 path,

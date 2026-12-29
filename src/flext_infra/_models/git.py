@@ -8,21 +8,19 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Self
 
 from flext_cli import m
 
 from flext_infra import t
 from flext_infra._models._git import (
     FlextInfraModelsGitIdentity,
-    FlextInfraModelsGitWorktreeFacts,
     FlextInfraModelsGitWorktreeState,
 )
 
 
 class FlextInfraModelsGit(
     FlextInfraModelsGitIdentity,
-    FlextInfraModelsGitWorktreeFacts,
     FlextInfraModelsGitWorktreeState,
 ):
     """Declaration-only models for Git facade and FlextInfraGitService.
@@ -48,7 +46,9 @@ class FlextInfraModelsGit(
             str | None, m.Field(description="Native effective config origin")
         ]
         value: str | None = m.Field(
-            None, exclude=True, description="Private native config value for projection"
+            default=None,
+            exclude=True,
+            description="Private native config value for projection",
         )
         process: Annotated[
             m.Cli.ProcessOutcome,
@@ -125,11 +125,6 @@ class FlextInfraModelsGit(
         """Captured Git stdout text for one semantic operation."""
 
         text: Annotated[str, m.Field(description="Captured stdout text")]
-
-    class GitBytesReport(m.ContractModel):
-        """Captured Git stdout bytes for one semantic operation."""
-
-        payload: Annotated[bytes, m.Field(description="Captured stdout bytes")]
 
     class GitBoolReport(m.ContractModel):
         """Boolean outcome for one semantic Git predicate."""
@@ -211,7 +206,10 @@ class FlextInfraModelsGit(
         model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         ancestor: Annotated[t.NonEmptyStr, m.Field(description="Candidate ancestor")]
-        descendant: t.NonEmptyStr = m.Field("HEAD", description="Candidate descendant")
+        descendant: t.NonEmptyStr = m.Field(
+            default="HEAD",
+            description="Candidate descendant",
+        )
 
     class GitPathPairRequest(GitRepoRequest):
         """Repository plus source/target relative paths."""
@@ -239,6 +237,7 @@ class FlextInfraModelsGit(
     class GitPushRequest(GitRepoRequest):
         """Push a local commit-ish (HEAD by default) to a remote branch ref."""
 
+        no_verify: Annotated[bool, m.Field(description="Skip pre-push.")] = False
         remote: Annotated[t.NonEmptyStr, m.Field(description="Remote name")] = "origin"
         branch: Annotated[t.NonEmptyStr, m.Field(description="Branch to publish")]
         source: Annotated[
@@ -347,24 +346,40 @@ class FlextInfraModelsGit(
         ignored: Annotated[int, m.Field(ge=0, description="Ignored paths Git reported")]
         regenerable_bytecode: Annotated[
             int,
-            m.Field(ge=0, description="Bytecode removed beside its tracked source"),
+            m.Field(ge=0, description="Bytecode removed beside its Python source"),
         ]
         regenerable_cache: Annotated[
             int,
             m.Field(ge=0, description="Files removed under an authenticated cache tag"),
         ]
+        regenerable_declared: Annotated[
+            int,
+            m.Field(
+                ge=0, description="Ignored files covered by the project declaration"
+            ),
+        ] = 0
+        retained_elsewhere: Annotated[
+            int,
+            m.Field(
+                ge=0, description="Ignored copies and links retained outside the lane"
+            ),
+        ] = 0
         preserved: Annotated[
             tuple[str, ...],
             m.Field(description="Paths that block retirement until preserved"),
         ]
 
         @m.model_validator(mode="after")
-        def _balanced(self) -> FlextInfraModelsGit.GitIgnoredRetirementReceipt:
+        def _balanced(self) -> Self:
             if len(set(self.preserved)) != len(self.preserved):
                 msg = f"duplicate preserved path in receipt for {self.root}"
                 raise ValueError(msg)
             classified = (
-                self.regenerable_bytecode + self.regenerable_cache + len(self.preserved)
+                self.regenerable_bytecode
+                + self.regenerable_cache
+                + self.regenerable_declared
+                + self.retained_elsewhere
+                + len(self.preserved)
             )
             if classified != self.ignored:
                 msg = (
@@ -377,25 +392,22 @@ class FlextInfraModelsGit(
         @property
         def summary(self) -> str:
             """One line that shows the balance of this receipt."""
+            declared = (
+                f"{self.regenerable_declared} declared derived + "
+                if self.regenerable_declared
+                else ""
+            )
+            retained = (
+                f"{self.retained_elsewhere} retained elsewhere + "
+                if self.retained_elsewhere
+                else ""
+            )
             return (
                 f"{self.root}: {self.ignored} ignored = "
                 f"{self.regenerable_bytecode} bytecode + "
                 f"{self.regenerable_cache} cache-tag removed + "
-                f"{len(self.preserved)} preserved"
+                f"{declared}{retained}{len(self.preserved)} preserved"
             )
-
-    class GitFingerprintInputsReport(m.ContractModel):
-        """Byte-exact inputs for workspace fingerprinting."""
-
-        paths_z: Annotated[
-            bytes,
-            m.Field(description="NUL-delimited ls-files path list"),
-        ]
-        index_z: Annotated[
-            bytes,
-            m.Field(description="NUL-delimited ls-files --stage list"),
-        ]
-        head: Annotated[bytes, m.Field(description="HEAD oid bytes or UNBORN")]
 
     class GitUpdateIndexGitlinkRequest(GitRepoRequest):
         """Stage one gitlink (mode 160000) into the index."""
@@ -414,9 +426,39 @@ class FlextInfraModelsGit(
             m.Field(description="Relative paths to operate on"),
         ]
 
+    class GitMergeAdoptionRequest(GitPathsRequest):
+        """Adopt an already qualified merge, resolving only explicit index paths."""
+
+        candidate_oid: t.NonEmptyStr
+        expected_reference: t.NonEmptyStr
+        expected_head: t.NonEmptyStr
+        expected_merge_head: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Exact MERGE_HEAD of the open source merge."),
+        ]
+        expected_tree: t.NonEmptyStr
+        expected_index_sha256: t.NonEmptyStr
+        candidate_merge_head: Annotated[
+            t.NonEmptyStr | None,
+            m.Field(
+                description=(
+                    "Qualified second parent, which must descend from the source "
+                    "MERGE_HEAD. Defaults to that same MERGE_HEAD."
+                )
+            ),
+        ] = None
+
+    class GitMergeAdoptionReceipt(m.ContractModel):
+        """Bind the before and after index generations to one reference move."""
+
+        request: FlextInfraModelsGit.GitMergeAdoptionRequest
+        replacement_index_sha256: t.NonEmptyStr
+        index_mode: t.NonNegativeInt
+
     class GitCommitRequest(GitRepoRequest):
         """Repository plus commit message for staging a commit."""
 
+        no_verify: Annotated[bool, m.Field(description="Skip commit hooks.")] = False
         message: Annotated[t.NonEmptyStr, m.Field(description="Commit message")]
 
     class GitRemoteUrlRequest(GitRepoRequest):
@@ -460,6 +502,15 @@ class FlextInfraModelsGit(
             Sequence[t.NonEmptyStr],
             m.Field(description="Relative paths to restore; empty restores all"),
         ] = ()
+        staged: Annotated[
+            bool,
+            m.Field(
+                description=(
+                    "Reset the index and the worktree to HEAD instead of "
+                    "restoring the worktree from the index"
+                )
+            ),
+        ] = False
 
 
 __all__: list[str] = ["FlextInfraModelsGit"]

@@ -72,8 +72,11 @@ Singleton `Literal` field annotations can reuse an existing public `StrEnum`
 member with the same value. This rewrite preserves defaults, aliases,
 discriminator metadata and the field's accepted JSON values. Function
 annotations and multi-value `Literal` declarations are outside this operation.
-Singleton static builtin `frozenset` declarations can replace the right-hand
-collection of an `in` or `not in` predicate. Construction and return expressions
+Static builtin `frozenset` declarations over string sets or a single decimal
+integer can replace the complete right operand of `in` and `not in`. Rope must
+match the set display or the native frozen constructor with the same members
+in declaration order. Subsets and computed members stay untouched.
+Construction and return expressions
 retain their original object identity. Shadowed constructors, mutable values,
 reassigned declarations, conflicting constant owners and competing `c` bindings
 cannot authorize a rewrite. These operations do not create new constants or
@@ -103,6 +106,13 @@ data; projects do not carry copied detectors or symbol mapping tables.
 Native restructuring carries imports once: a sequence introduces declarations;
 a binding-keyed mapping also reuses existing compatible facade imports. The same
 operation contract serves configured rules, symbol migrations and path cutovers.
+
+Facade surface materialization reads the exact scoped module, requires its single
+declared facade class, and inserts every configured base expression whose native
+identity is absent from that class's MRO. The rule's `bindings` pair each base
+expression with the surface identity it must reach; a satisfied class is a fixed
+point, and an unbound expression fails before publication.
+
 Runtime equivalence, read-only planning and a second-pass no-op share one
 `u.Tests` proof consumed through the real Rope fixture; scenario data retains
 distinct validation, factory and binding failures.
@@ -194,3 +204,34 @@ rejected. Typing unification explicitly requires runtime availability, including
 imports do not prove it. A new import of the source file's owning package is also
 rejected without an existing runtime binding, preserving package initialization order.
 Consumers that explicitly require only type-checking bindings retain that behavior.
+
+## Patterns that never match
+
+Measured on 2026-12-25 over real members. The first two return zero without an error, so
+a wrong row looks like a clean tree. Until the catalog refuses them, prove each new
+pattern against a known site before you trust its zero.
+
+| Pattern or argument                               | Observed                                                     | Write instead                                                                 |
+| ------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `${a}.${b}`                                       | Zero matches, also when the argument lists the names         | `${a}.member`, or `${a}` alone with `name=` of the member                     |
+| `${library}.mark` with `name=pytest`              | Zero matches: a module has no name identity                  | `${marker}` with `name=pytest.mark`; it reads every expression, so it is slow |
+| `${fixture}.method(...)` with `instance=`         | Finds a parameter only when it is annotated                  | Keep Ruff `unannotated-parameter` active over the same files                  |
+| `assert` with captures of other names             | The plan stops: the lowering reads `predicate` and `message` | `assert ${predicate}` and `assert ${predicate}, ${message}`                   |
+| `assert` with a comment or statement on its line  | The plan stops, and the other modules are not repaired       | Nothing yet: [plan, task 3][test-law-plan]                                    |
+| An empty `goal` over the only statement of a body | The plan stops with a syntax error                           | Nothing yet: [plan, task 6][test-law-plan]                                    |
+
+## Rope operations that lose code here
+
+Measured on 2026-12-25 with the locked fork, over packages with lazy exports. Rope reads
+the static `TYPE_CHECKING` imports, but not the text of `_LAZY_IMPORTS`.
+
+| Operation                     | Observed                                                                    | Do instead                                                        |
+| ----------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `expand_star_imports`         | Deletes the star import of a lazy package; the names it gave are then lost  | Refuse the site, or build the names from the published map        |
+| `Rename`, `MoveModule`        | Rewire the consumers and leave the old text in `_LAZY_IMPORTS`              | Let `make check` regenerate the initializer in the same change    |
+
+Ask every question of a run to one open project: the first pass parses it and the next
+ones reuse it. The evidence and the cost are in the [import-law PRD][import-law-prd].
+
+[import-law-prd]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/prd/infra/import-law-codemod.md
+[test-law-plan]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/plans/2026-12-25-test-law-codemod.md

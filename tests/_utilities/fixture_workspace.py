@@ -12,8 +12,9 @@ import runpy
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from flext_cli import config as cli_config
+
 from flext_infra import u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import FlextInfraWorktreeService, c, config, infra, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesCodegen,
@@ -79,14 +80,6 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
         )
 
     @dataclasses.dataclass(frozen=True)
-    class BeadsIdentity:
-        """The three Beads identity strings one governed fixture declares."""
-
-        workspace: str
-        database: str
-        issue_prefix: str
-
-    @dataclasses.dataclass(frozen=True)
     class StandaloneManifestDeclaration:
         """Optional standalone-manifest declaration knobs in one contract."""
 
@@ -97,7 +90,6 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
         repository_namespace_packages: Sequence[str] = ()
         packaged_data_paths: Sequence[str] = ()
         packaged_data_excludes: Sequence[str] = ()
-        gascity_enabled: bool | None = None
         cli_module: bool | None = None
 
     @staticmethod
@@ -118,9 +110,6 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
         project_dir = root / name
         project_dir.mkdir(parents=True, exist_ok=True)
         (project_dir / c.PYPROJECT_FILENAME).write_text(pyproject, encoding="utf-8")
-        TestsFlextInfraUtilitiesGit.git_bootstrap(
-            project_dir, ("init", "--quiet", "-b", c.Infra.GIT_MAIN)
-        )
         if markdown_config is not None:
             (project_dir / c.Infra.MARKDOWN_CONFIG_FILENAME).write_text(
                 markdown_config, encoding="utf-8"
@@ -201,9 +190,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
         Returns ``(workspace, project, package)``. ``declare`` registers the
         project as a real submodule; a scan that must observe an undeclared
         project sets it to ``False``. Workspace and project both carry the
-        tracked Mise seeds, as governed repositories do: the rule engine runs
-        ast-grep through the scanned repository's pinned lock, and a bare
-        fixture resolved only a host-global binary (none on CI runners).
+        tracked Mise seeds, as governed repositories do.
 
         Returns:
             The resulting ``tuple[Path, Path, Path]``.
@@ -244,8 +231,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
         """Make a workspace root the Git checkout governed roots are.
 
         The namespace and rule engines scan the workspace root: they open its
-        Git checkout, read its project metadata and run ast-grep through its
-        pinned Mise lock.
+        Git checkout and read its project metadata.
         """
         (workspace / c.PYPROJECT_FILENAME).write_text(pyproject, encoding="utf-8")
         TestsFlextInfraUtilitiesToolingFixture.copy_tracked_mise_seeds(workspace)
@@ -273,11 +259,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
 
         ``declaration`` groups the remaining optional knobs. Its
         ``cli_module`` declares whether an existing package ships its cli
-        entry module; ``None`` keeps the project model's own default. Its
-        ``gascity_enabled`` declares the Gas City participation of a
-        repository that participates in Beads; ``None`` writes no overlay at
-        all (the fleet default). An overlay states every participation
-        explicitly: its Beads default is off, and Gas City requires Beads.
+        entry module; ``None`` keeps the project model's own default.
 
         Returns:
             The resulting ``Path``.
@@ -335,18 +317,6 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             "repository": (repository),
             "project": (project),
         })
-        if resolved.gascity_enabled is not None:
-            manifest = manifest.model_copy(
-                update={
-                    "repository_policy_overlays": (
-                        m.Infra.RepositoryPolicyOverlaySpec(
-                            project=name,
-                            beads_enabled=True,
-                            gascity_enabled=resolved.gascity_enabled,
-                        ),
-                    ),
-                },
-            )
         config_dir = project_dir / c.CONFIG_DIR_NAME
         config_dir.mkdir(parents=True, exist_ok=True)
         manifest_path = config_dir / c.Infra.WORKSPACE_MANIFEST_FILENAME
@@ -445,26 +415,8 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             name,
             url=origin.text.strip(),
         )
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(project_dir))
+        workspace = tm.ok(u.Infra.load_workspace_spec(project_dir))
         return workspace.model_copy(update={"project": spec})
-
-    @staticmethod
-    def required_beads(workspace: p.Infra.WorkspaceSpec) -> p.Infra.BeadsProjectSpec:
-        """Return the ledger identity the observed loader must always resolve.
-
-        Callers use this only for fixtures that explicitly enable Beads.
-
-        Returns:
-            The ledger identity the observed loader must always resolve.
-
-        Raises:
-            ValueError: If test fixture requires Beads participation.
-
-        """
-        if workspace.beads is None:
-            msg = "test fixture requires Beads participation"
-            raise ValueError(msg)
-        return workspace.beads
 
     @staticmethod
     def to_pascal(snake: str) -> str:
@@ -595,7 +547,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                 ),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         c.Infra.GIT,
                         "worktree",
@@ -605,8 +557,8 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                         str(lane),
                         c.Infra.GIT_HEAD,
                     ],
-                    cwd=repository,
-                ),
+                    m.Cli.RunRequest(cwd=repository),
+                ).map(lambda _: True),
             )
             return lane
 
@@ -630,7 +582,11 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
 
             """
             state = (
-                tm.ok(u.Cli.capture([c.Infra.GIT, "show-ref"], cwd=repository)),
+                tm.ok(
+                    u.Cli.run(
+                        [c.Infra.GIT, "show-ref"], m.Cli.RunRequest(cwd=repository)
+                    ).map(lambda output: output.stdout.strip())
+                ),
                 tm.ok(
                     u.Infra.git_list_worktrees(
                         m.Infra.GitRepoRequest(repo_root=repository),
@@ -656,7 +612,11 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             tm.that(lane.exists(), truth=False)
             tm.that(
                 (
-                    tm.ok(u.Cli.capture([c.Infra.GIT, "show-ref"], cwd=repository)),
+                    tm.ok(
+                        u.Cli.run(
+                            [c.Infra.GIT, "show-ref"], m.Cli.RunRequest(cwd=repository)
+                        ).map(lambda output: output.stdout.strip())
+                    ),
                     tm.ok(
                         u.Infra.git_list_worktrees(
                             m.Infra.GitRepoRequest(repo_root=repository),
@@ -679,7 +639,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             cls.initialize_governed_project(
                 child,
                 "fixture-child",
-                beads=TestsFlextInfraUtilitiesWorkspaceFixture.BeadsIdentity(
+                beads=TestsFlextInfraUtilitiesProjectFixture.BeadsIdentity(
                     workspace="fixture-child",
                     database="fixture_child",
                     issue_prefix="fixture-child",
@@ -717,7 +677,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             cls.initialize_governed_project(
                 source,
                 "fixture-member",
-                beads=TestsFlextInfraUtilitiesWorkspaceFixture.BeadsIdentity(
+                beads=TestsFlextInfraUtilitiesProjectFixture.BeadsIdentity(
                     workspace="member-workspace",
                     database="member-database",
                     issue_prefix="member-prefix",
@@ -727,7 +687,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             cls.initialize_governed_project(
                 parent,
                 distribution,
-                beads=TestsFlextInfraUtilitiesWorkspaceFixture.BeadsIdentity(
+                beads=TestsFlextInfraUtilitiesProjectFixture.BeadsIdentity(
                     workspace=workspace,
                     database=database,
                     issue_prefix=issue_prefix,
@@ -810,16 +770,16 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
         def _commit_fixture(repository: Path, message: str) -> None:
             """Commit one deliberate fixture mutation."""
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [c.Infra.GIT, "add", "Makefile", c.PYPROJECT_FILENAME, "config"],
-                    cwd=repository,
-                ),
+                    m.Cli.RunRequest(cwd=repository),
+                ).map(lambda _: True),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [c.Infra.GIT, "commit", "-m", message],
-                    cwd=repository,
-                ),
+                    m.Cli.RunRequest(cwd=repository),
+                ).map(lambda _: True),
             )
             TestsFlextInfraUtilitiesGit.git_bootstrap(
                 repository,
@@ -845,7 +805,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             cls.initialize_governed_project(
                 root,
                 "fixture-project",
-                beads=TestsFlextInfraUtilitiesWorkspaceFixture.BeadsIdentity(
+                beads=TestsFlextInfraUtilitiesProjectFixture.BeadsIdentity(
                     workspace="fixture-workspace",
                     database="fixture-database",
                     issue_prefix="fixture-prefix",
@@ -883,9 +843,8 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
         ) -> Path:
             """Write the minimum typed project used by real Git fixtures.
 
-            The internal dependency declares its own direct Git source: the
-            requirement line is the authority conform canonicalizes, and a
-            source-less internal dependency fails loudly.
+            Declare the upstream and the generated CLI's direct runtime
+            supplier before the bootstrap fixture resolves its lock.
 
             Returns:
                 The resulting ``Path``.
@@ -894,11 +853,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             root.mkdir(parents=True, exist_ok=True)
             pyproject = root / c.PYPROJECT_FILENAME
             repository_url = cls.governed_repository_url(distribution)
-            provider = TestsFlextInfraUtilitiesProjectFixture.provider()
-            internal_source = (
-                f"git+{provider.base_url.rstrip('/')}/flext-core.git@"
-                f"{TestsFlextInfraUtilitiesProjectFixture.provider_branch()}"
-            )
+            fixture = TestsFlextInfraUtilitiesProjectFixture
             workspace_fixture = TestsFlextInfraUtilitiesWorkspaceFixture
             tooling_requirements = ", ".join(
                 f'"{item}"'
@@ -912,9 +867,11 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             # license and upstream from live PEP 621 metadata (no fabricated
             # spec) — every governed fixture must declare all three.
             python_required = config.Infra.codegen.toolchain.python_required_version
-            spec = TestsFlextInfraUtilitiesProjectFixture.project_spec(
-                distribution,
-            )
+            spec = fixture.project_spec(distribution)
+            runtime = [fixture.flext_source(spec.upstream)]
+            if package and spec.cli_module and distribution != cli_config.Cli.name:
+                runtime.append(fixture.flext_source(cli_config.Cli.name))
+            dependencies = ", ".join(f'"{item}"' for item in dict.fromkeys(runtime))
             pyproject.write_text(
                 f'[project]\nname = "{distribution}"\n'
                 f'version = "{config.Infra.initial_project_version}"\n'
@@ -922,7 +879,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                 f'requires-python = "{python_required}"\n'
                 'authors = [{name = "FLEXT Team", email = "team@flext.dev"}]\n'
                 f'license = "{spec.license}"\n'
-                f'dependencies = ["flext-core @ {internal_source}"]\n'
+                f"dependencies = [{dependencies}]\n"
                 f'[project.urls]\nRepository = "{repository_url}"\n{tooling}',
                 encoding="utf-8",
             )
@@ -980,9 +937,8 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             workspace: str,
             database: str,
             issue_prefix: str,
-            custom_issue_types: tuple[str, ...] = (),
         ) -> Path:
-            """Write one repository-local Beads identity input.
+            """Write one plain ledger-identity input the planner never reads.
 
             Returns:
                 The resulting ``Path``.
@@ -995,8 +951,6 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                 "database": database,
                 "issue_prefix": issue_prefix,
             }
-            if custom_issue_types:
-                payload["custom_issue_types"] = [*custom_issue_types]
             tm.ok(u.Cli.yaml_dump(path, payload))
             return path
 
@@ -1089,7 +1043,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             directory: str,
             *,
             distribution: str = "fixture-workspace",
-            beads: TestsFlextInfraUtilitiesWorkspaceFixture.BeadsIdentity | None = None,
+            beads: TestsFlextInfraUtilitiesProjectFixture.BeadsIdentity | None = None,
         ) -> Path:
             """Initialize one governed checkout at ``parent/directory`` and return it.
 
@@ -1097,9 +1051,8 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                 The resulting ``Path``.
 
             """
-            fixture = TestsFlextInfraUtilitiesWorkspaceFixture
             resolved = (
-                fixture.BeadsIdentity(
+                TestsFlextInfraUtilitiesProjectFixture.BeadsIdentity(
                     workspace="fixture-workspace",
                     database="fixture_workspace",
                     issue_prefix="fixture-workspace",
@@ -1126,7 +1079,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             _ = cls.initialize_governed_project(
                 root,
                 name,
-                beads=TestsFlextInfraUtilitiesWorkspaceFixture.BeadsIdentity(
+                beads=TestsFlextInfraUtilitiesProjectFixture.BeadsIdentity(
                     workspace=f"{name}-workspace",
                     database=f"{name}-database",
                     issue_prefix=f"{name}-prefix",
@@ -1154,8 +1107,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                 The attached member checkout path.
 
             """
-            fixture = TestsFlextInfraUtilitiesWorkspaceFixture
-            identity = fixture.BeadsIdentity(
+            identity = TestsFlextInfraUtilitiesProjectFixture.BeadsIdentity(
                 workspace=workspace,
                 database=database,
                 issue_prefix=issue_prefix,
@@ -1186,8 +1138,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             root: Path,
             distribution: str,
             *,
-            beads: TestsFlextInfraUtilitiesWorkspaceFixture.BeadsIdentity,
-            custom_issue_types: tuple[str, ...] = (),
+            beads: TestsFlextInfraUtilitiesProjectFixture.BeadsIdentity,
             beads_owner: bool = True,
         ) -> Path:
             """Create one self-identifying governed project with a real Git origin.
@@ -1208,7 +1159,6 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                     workspace=beads.workspace,
                     database=beads.database,
                     issue_prefix=beads.issue_prefix,
-                    custom_issue_types=custom_issue_types,
                 )
             TestsFlextInfraUtilitiesProjectFixture.write_workspace_manifest(
                 root,
@@ -1219,15 +1169,15 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                 origin_url=cls.governed_repository_url(distribution),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         c.Infra.GIT,
                         "config",
                         "remote.origin.skipDefaultUpdate",
                         c.ParserBooleanToken.TRUE,
                     ],
-                    cwd=root,
-                ),
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda _: True),
             )
             return pyproject
 
@@ -1317,10 +1267,10 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                 ),
             )
             status = tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [c.Infra.GIT, "status", "--porcelain=v1", "--untracked-files=all"],
-                    cwd=root,
-                ),
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda output: output.stdout.strip()),
             )
             return tree, status
 

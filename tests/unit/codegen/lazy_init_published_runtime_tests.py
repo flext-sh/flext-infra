@@ -10,10 +10,12 @@ import difflib
 import sys
 from pathlib import Path
 
-from flext_infra import infra
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, p, tm, u
 
-pytestmark = [c.Tests.MARK.slow, c.Tests.MARK.usefixtures("isolated_gate_admission")]
+pytestmark = [
+    FlextInfraTestRunner.nodes.mark.slow,
+    FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission"),
+]
 
 
 class TestsFlextInfraLazyInitPublishedRuntime:
@@ -39,6 +41,7 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
         return repository_root, package_root
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_root_preserves_lazy_runtime_contract(
         self,
         tmp_path: Path,
@@ -61,6 +64,7 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         tm.that(package_root.joinpath("imports.txt").read_text(), eq="x")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_version_metadata_survives_public_export_traversal(
         tmp_path: Path,
     ) -> None:
@@ -94,6 +98,7 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_root_never_invents_undeclared_api_alias(
         tmp_path: Path,
     ) -> None:
@@ -119,6 +124,7 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_model_alias_preserves_mro_and_pydantic_roundtrip(
         tmp_path: Path,
     ) -> None:
@@ -166,7 +172,8 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("same_named_export", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("same_named_export", [False, True])
     def test_child_package_preserves_export_ownership(
         tmp_path: Path,
         *,
@@ -213,6 +220,7 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_empty_package_preserves_its_unmanaged_initializer(tmp_path: Path) -> None:
         """No published declarations means no generated root contract is invented."""
         repository, package_root = u.Tests.create_lazy_init_workspace(
@@ -250,6 +258,7 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_root_preserves_import_failures(tmp_path: Path) -> None:
         """Test generated root preserves import failures."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(
@@ -277,7 +286,8 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("absent", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("absent", [False, True])
     def test_public_generation_repairs_existing_and_absent_initializers(
         tmp_path: Path,
         session_runtime: p.Tests.SessionRuntime,
@@ -374,7 +384,8 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("cyclic", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("cyclic", [False, True])
     def test_public_generation_rejects_authored_import_failures_before_publication(
         tmp_path: Path,
         session_runtime: p.Tests.SessionRuntime,
@@ -438,6 +449,7 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         tm.fail((child / c.Infra.INIT_PY).exists())
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_conflicted_generated_initializer_is_rebuilt_from_declarations(
         tmp_path: Path,
     ) -> None:
@@ -484,10 +496,14 @@ class TestsFlextInfraLazyInitPublishedRuntime:
             "<<<<<<< HEAD\n=======\n>>>>>>> incoming\n",
             encoding=c.DEFAULT_ENCODING,
         )
-        with infra.rope_workspace(repository) as rope, u.Tests.raises(SyntaxError):
+        with (
+            infra.rope_workspace(repository) as rope,
+            FlextInfraTestRunner.nodes.raises(SyntaxError),
+        ):
             rope.layout(repository)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_internal_facade_requires_its_local_declaration(
         tmp_path: Path,
     ) -> None:

@@ -10,10 +10,22 @@ import sys
 from pathlib import Path
 from typing import override
 
-from flext_infra import FlextInfraCli, infra, services
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfra,
+    FlextInfraCli,
+    FlextInfraCliModProgress,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 
+@FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
 class TestsFlextInfraRenameCampaignMod:
     """Use separate processes and real config files, never patched owner state."""
 
@@ -34,6 +46,7 @@ class TestsFlextInfraRenameCampaignMod:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_repository_owner_declares_the_compat_alias_cutover(
         infra_project_root: Path,
     ) -> None:
@@ -42,9 +55,36 @@ class TestsFlextInfraRenameCampaignMod:
         compat = next(owner for owner in owners if owner.id == "semantic:compat-alias")
         tm.that(compat.phase, eq="compat-alias")
 
-    @c.Tests.MARK.usefixtures("codemod_rule_plan_runtime")
-    @c.Tests.MARK.parametrize("dry_run", [False, True])
-    @c.Tests.MARK.slow
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("selector", "field", "value", "admitted"),
+        [
+            ("callback:census-inline", "callback", "census-inline", True),
+            ("semantic:class-nesting", "phase", "class-nesting", True),
+            ("callback:no-code", "callback", "no-code", False),
+            ("semantic:no-code", "phase", "no-code", False),
+            ("semantic:class-nesting", "phase", "facade-base", False),
+            ("semantic:cutover", "callback", "census-inline", False),
+            ("callback:census-inline", "phase", "class-nesting", False),
+        ],
+    )
+    def test_owner_names_one_operation_that_the_code_runs(
+        tmp_path: Path, selector: str, field: str, value: str, *, admitted: bool
+    ) -> None:
+        """A selector without an implementation is refused when the config loads."""
+        target = tmp_path / c.CONFIG_DIR_NAME / c.Infra.INFRA_CONFIG_FILENAME
+        tm.ok(u.Cli.ensure_dir(target.parent))
+        target.write_text(
+            "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
+            f"      - id: {selector}\n        kind: {selector.partition(':')[0]}\n"
+            f"        {field}: {value}\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        loaded = u.Infra.load_refactor_csv_campaigns(tmp_path)
+        tm.that(loaded.success, truth=admitted)
+
+    @FlextInfraTestRunner.nodes.mark.parametrize("dry_run", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_selected_csv_inspection_preserves_source(
         self, tmp_path: Path, *, dry_run: bool
     ) -> None:
@@ -61,13 +101,13 @@ class TestsFlextInfraRenameCampaignMod:
             dry_run_mode=dry_run,
         )
         tm.fail(
-            infra.mod(request, services.FlextInfraCliModProgress()),
+            infra.mod(request, FlextInfraCliModProgress()),
             has="retains 1 occurrence(s)",
         )
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("apply", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("apply", [False, True])
     def test_public_mod_consumes_declared_text_campaign(
         self,
         mod_workspace: Path,
@@ -88,7 +128,7 @@ class TestsFlextInfraRenameCampaignMod:
         guide = mod_workspace / "guide.md"
         guide.write_text("A campaign_token paragraph.\n", encoding="utf-8")
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -101,6 +141,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "csv:campaign",
                     *(() if apply else ("--check",)),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=apply, msg=result.stderr)
@@ -122,12 +163,12 @@ class TestsFlextInfraRenameCampaignMod:
                         "print(ModWorkspaceSample.PAYLOAD)"
                     ),
                 ),
-                cwd=mod_workspace,
+                m.Cli.RunRequest(cwd=mod_workspace),
             ),
         )
         tm.that(consumer.stdout, eq="campaign_token\n")
 
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_selected_csv_service_propagates_progress_exception(
         self, mod_workspace: Path
     ) -> None:
@@ -139,7 +180,7 @@ class TestsFlextInfraRenameCampaignMod:
         failure = RuntimeError("rename progress output is unavailable")
         reports: list[p.Infra.ApplyRenamesReport] = []
 
-        class UnavailableProgress(services.FlextInfraCliModProgress):
+        class UnavailableProgress(FlextInfraCliModProgress):
             """Reject output after the native campaign produces its report."""
 
             @staticmethod
@@ -153,8 +194,8 @@ class TestsFlextInfraRenameCampaignMod:
             rule_id="csv:campaign",
             dry_run_mode=True,
         )
-        with u.Tests.raises(RuntimeError) as caught:
-            services.FlextInfraModHandlers.mod(infra, request, UnavailableProgress())
+        with FlextInfraTestRunner.nodes.raises(RuntimeError) as caught:
+            FlextInfra.mod(infra, request, UnavailableProgress())
 
         tm.ok(caught.value is failure)
         (report,) = reports
@@ -162,7 +203,7 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(guide.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_public_mod_renames_only_declared_field_binding(
         mod_workspace: Path,
     ) -> None:
@@ -211,7 +252,7 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(preview.preview_diff, lacks="client.Ldif")
         tm.that(source.read_bytes(), eq=original)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -223,6 +264,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "--rule",
                     "csv:campaign",
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -240,13 +282,13 @@ class TestsFlextInfraRenameCampaignMod:
                         "print(ModWorkspaceSample.values())"
                     ),
                 ),
-                cwd=mod_workspace,
+                m.Cli.RunRequest(cwd=mod_workspace),
             ),
         )
         tm.that(consumer.stdout, eq="('configured', 'service')\n")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_repository_campaigns_preserve_prose_and_converge(
         repository_campaign_workspace: Path,
         infra_project_root: Path,
@@ -292,8 +334,8 @@ class TestsFlextInfraRenameCampaignMod:
             tm.that(second.occurrences, eq=0)
             tm.that(guide.read_bytes(), eq=first)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("csv", "roots"),
         [
             ("../outside.csv", ()),
@@ -320,7 +362,7 @@ class TestsFlextInfraRenameCampaignMod:
         guide = mod_workspace / "guide.md"
         guide.write_text("A campaign_token paragraph.\n", encoding="utf-8")
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -330,6 +372,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "--repository-root",
                     str(mod_workspace),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.fail(u.Cli.process_succeeded(result.outcome))
@@ -339,8 +382,8 @@ class TestsFlextInfraRenameCampaignMod:
         )
         tm.that(guide.read_text(encoding="utf-8"), eq="A campaign_token paragraph.\n")
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("escape", ["driver", "root"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("escape", ["driver", "root"])
     def test_public_mod_rejects_symlink_escape_before_publication(
         self,
         mod_workspace: Path,
@@ -372,7 +415,7 @@ class TestsFlextInfraRenameCampaignMod:
             )
             expected = "CSV campaign scan root escapes repository"
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -382,15 +425,16 @@ class TestsFlextInfraRenameCampaignMod:
                     "--repository-root",
                     str(mod_workspace),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.fail(u.Cli.process_succeeded(result.outcome))
         tm.that(result.stdout + result.stderr, has=expected)
         tm.that(guide.read_text(encoding="utf-8"), eq="A campaign_token paragraph.\n")
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("selector", ["csv:campaign", "csv:unknown"])
-    def test_public_selected_rule_rejects_ambiguous_and_unknown_owners(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("selector", ["csv:unknown"])
+    def test_public_selected_rule_rejects_unknown_owners(
         self,
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -398,27 +442,14 @@ class TestsFlextInfraRenameCampaignMod:
     ) -> None:
         """All declared domains participate before any selected owner executes."""
         self._declare(mod_workspace / "config")
-        u.Tests.declare_rules(
-            mod_workspace,
-            {
-                "campaign-collision": (
-                    "id: csv:campaign\nlanguage: Python\nseverity: warning\n"
-                    "rule:\n  pattern: marker = dict()\nfix: marker = {}\n"
-                ),
-            },
-        )
         sample = mod_workspace / "sample.py"
         source = "marker = dict()\n"
         tm.ok(u.Cli.atomic_write_text_file(sample, source))
-        expected = (
-            f"ambiguous refactor mod rule selector {selector}"
-            if selector == "csv:campaign"
-            else f"unknown refactor mod rule selector: {selector}"
-        )
+        expected = f"unknown refactor mod rule selector: {selector}"
         tm.fail(
             infra.prepare_mod(
                 m.Infra.ModCommand(repository_root=mod_workspace, rule_id=selector),
-                services.FlextInfraCliModProgress(),
+                FlextInfraCliModProgress(),
             ),
             has=expected,
         )
@@ -435,10 +466,10 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(capture.out + capture.err, has=expected)
         tm.that(sample.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "changed",
-        ["callback-catalogue", "csv-driver", "text-catalogue", "ast-rule"],
+        ["callback-catalogue", "csv-driver", "text-catalogue"],
     )
     def test_selected_mod_refuses_input_changes_while_waiting(
         self, mod_workspace: Path, changed: str
@@ -449,37 +480,19 @@ class TestsFlextInfraRenameCampaignMod:
         guide = mod_workspace / "guide.md"
         original = "A campaign_token paragraph.\n"
         guide.write_text(original, encoding=c.DEFAULT_ENCODING)
-        suffix = "\n"
         match changed:
             case "callback-catalogue":
-                selector = "callback:facade-components"
+                selector = "callback:duplicate-apply"
                 target = config_dir / c.Infra.INFRA_CONFIG_FILENAME
                 target.write_text(
                     "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
-                    "      - id: callback:facade-components\n"
-                    "        kind: callback\n        callback: facade-components\n",
+                    "      - id: callback:duplicate-apply\n"
+                    "        kind: callback\n        callback: duplicate-apply\n",
                     encoding=c.DEFAULT_ENCODING,
                 )
             case "csv-driver":
                 selector = "csv:campaign"
                 target = config_dir / "renames.csv"
-            case "ast-rule":
-                selector = "waiting-ast-rule"
-                u.Tests.declare_rules(
-                    mod_workspace,
-                    {
-                        selector: (
-                            f"id: {selector}\nlanguage: Python\nseverity: warning\n"
-                            "rule:\n  pattern: marker = dict()\nfix: marker = {}\n"
-                        ),
-                    },
-                )
-                target = (
-                    (mod_workspace / c.Infra.CODEMOD_CONFIG_RELPATH).parent
-                    / c.Cli.RULES_DIR_NAME
-                    / f"{selector}.yml"
-                )
-                suffix = "message: changed after selection\n"
             case _:
                 selector = "waiting-text-selection"
                 target = mod_workspace / c.Infra.CODEMOD_TEXT_RULES_RELPATH
@@ -491,10 +504,10 @@ class TestsFlextInfraRenameCampaignMod:
                     encoding=c.DEFAULT_ENCODING,
                 )
         request = m.Infra.ModCommand(repository_root=mod_workspace, rule_id=selector)
-        progress = services.FlextInfraCliModProgress()
+        progress = FlextInfraCliModProgress()
         prepared = tm.ok(infra.prepare_mod(request, progress))
         target.write_text(
-            target.read_text(encoding=c.DEFAULT_ENCODING) + suffix,
+            target.read_text(encoding=c.DEFAULT_ENCODING) + "\n",
             encoding=c.DEFAULT_ENCODING,
         )
         tm.fail(infra.mod(request, progress, prepared=prepared), has=str(target))

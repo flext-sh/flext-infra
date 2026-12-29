@@ -13,7 +13,7 @@ from collections.abc import MutableSequence, Sequence
 from pathlib import Path
 from typing import Annotated, override
 
-from flext_infra import FlextInfraProjectSelectionServiceBase, c, m, p, r, t, u
+from flext_infra import FlextInfraProjectSelectionServiceBase, c, config, m, p, r, t, u
 
 
 class FlextInfraStubSupplyChain(FlextInfraProjectSelectionServiceBase[bool]):
@@ -297,11 +297,13 @@ class FlextInfraStubSupplyChain(FlextInfraProjectSelectionServiceBase[bool]):
                 c.Infra.VERB_RUN,
                 c.Infra.PYREFLY,
                 c.Infra.CHECK,
+                c.Infra.PYREFLY_THREADS_FLAG,
+                str(u.Infra.pool_width(config.Infra.codegen.make.scan_threads)),
                 c.Infra.DEFAULT_SRC_DIR,
                 "--config",
                 c.PYPROJECT_FILENAME,
             ],
-            cwd=project_dir,
+            m.Cli.RunRequest(cwd=project_dir),
         )
         if result.failure:
             return r[Sequence[str]].from_failure(result)

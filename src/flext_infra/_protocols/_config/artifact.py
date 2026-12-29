@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 from flext_cli import FlextCliProtocols
 
 from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
-from flext_infra._typings import FlextInfraTypesBase
 
 if TYPE_CHECKING:
     from flext_cli import p
@@ -275,85 +274,6 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
     @runtime_checkable
-    class CodegenAstGrepRendererSpec(
-        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def name(self) -> t.NonEmptyStr:
-            """Structural member projected from the owning model.
-
-            u.Infra renderer mapping a project root to native rule documents keyed
-            by '<shape>' or '<shape>--<qualifier>'.
-            """
-            ...
-
-        @property
-        def shapes(self) -> tuple[t.NonEmptyStr, ...]:
-            """Rule shapes the renderer is registered to emit."""
-            ...
-
-        @property
-        def shapes_from(self) -> t.NonEmptyStr | None:
-            """Structural member projected from the owning model.
-
-            u.Infra producer deriving the renderer's shapes from their source of
-            truth, instead of a declared list.
-            """
-            ...
-
-        @property
-        def facts(self) -> t.NonEmptyStr | None:
-            """Structural member projected from the owning model.
-
-            u.Infra facts producer whose typed model the stage passes to the
-            renderer, computed once per generation.
-            """
-            ...
-
-        @property
-        def enforce(self) -> FlextInfraTypesBase.EnforcementIds:
-            """Laws every rendered document enforces (stamped)."""
-            ...
-
-    @runtime_checkable
-    class CodegenAstGrepSpec(
-        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def producers(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            u.Infra producer names; each maps a project root to its native utility
-            rules keyed by utility id.
-            """
-            ...
-
-        @property
-        def renderers(
-            self,
-        ) -> tuple[FlextInfraProtocolsConfigArtifact.CodegenAstGrepRendererSpec, ...]:
-            """Structural member projected from the owning model.
-
-            Renderers emitting generated native rule documents, run after the
-            utility producers.
-            """
-            ...
-
-        @property
-        def scopes(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            u.Infra file-scope producer names; each maps a project root to project-
-            relative file sets keyed by the selector a catalog rule names under
-            metadata.scope.
-            """
-            ...
-
-    @runtime_checkable
     class RetiredProjectionSpec(
         FlextInfraProtocolsConfigContract.ConfigContract, Protocol
     ):
@@ -370,6 +290,40 @@ class FlextInfraProtocolsConfigArtifact:
 
             Literal evidence variants carried by generated files; removal requires
             an exact match to preserve authored files.
+            """
+            ...
+
+    @runtime_checkable
+    class FreshImportBudgetExceptionSpec(
+        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
+    ):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def surface(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model.
+
+            Import surface as the gate names it: package, package:letter or entry
+            module.
+            """
+            ...
+
+        @property
+        def library(self) -> t.NonEmptyStr:
+            """FLEXT library whose modules exceed the budget."""
+            ...
+
+        @property
+        def max_modules(self) -> int:
+            """Budget of that library on that surface alone."""
+            ...
+
+        @property
+        def authorization(self) -> str:
+            """Structural member projected from the owning model.
+
+            Operator decision that allows it: ISO date and quoted words, as
+            2026-12-24: "words".
             """
             ...
 
@@ -497,6 +451,24 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
+        def fresh_import_max_modules(self) -> int:
+            """Structural member projected from the owning model.
+
+            Modules one package import, facade letter or entry point may load from
+            each FLEXT library.
+            """
+            ...
+
+        @property
+        def fresh_import_budget_exceptions(
+            self,
+        ) -> tuple[
+            FlextInfraProtocolsConfigArtifact.FreshImportBudgetExceptionSpec, ...
+        ]:
+            """Import surfaces the operator allowed above the budget."""
+            ...
+
+        @property
         def lint_snapshot_workers(self) -> int:
             """Concurrent protected-edit lint snapshot threads."""
             ...
@@ -504,11 +476,6 @@ class FlextInfraProtocolsConfigArtifact:
         @property
         def loc_cap(self) -> FlextInfraProtocolsConfigArtifact.CodegenLocCapSpec:
             """Per-module code-LOC ceiling policy."""
-            ...
-
-        @property
-        def ast_grep(self) -> FlextInfraProtocolsConfigArtifact.CodegenAstGrepSpec:
-            """Generated native ast-grep utility rules."""
             ...
 
         @property
@@ -593,6 +560,16 @@ class FlextInfraProtocolsConfigArtifact:
             example private GHCR OCI dependencies); only these grant the ci job
             packages: read, every other job and distribution stays contents-only.
             """
+            ...
+
+        @property
+        def ci_infra_maintenance(self) -> tuple[t.NonEmptyStr, ...]:
+            """Distributions with explicit native CI maintenance."""
+            ...
+
+        @property
+        def docs_only_globs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Git glob pathspecs naming documentation-only paths."""
             ...
 
         @property
@@ -774,15 +751,6 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
-        def kind(self) -> c.Infra.ProjectKind:
-            """Structural member projected from the owning model.
-
-            Governance kind the repository declares, validated once when the
-            declaration is loaded.
-            """
-            ...
-
-        @property
         def sources(self) -> tuple[p.Cli.AtomicFileState, ...]:
             """Exact consulted configuration input states."""
             ...
@@ -794,15 +762,6 @@ class FlextInfraProtocolsConfigArtifact:
         @property
         def spec(self) -> FlextInfraProtocolsConfigArtifact.CodegenConfigSpec:
             """Validated effective repository codegen declaration."""
-            ...
-
-        @property
-        def kind(self) -> c.Infra.ProjectKind:
-            """Structural member projected from the owning model.
-
-            Governance kind the repository declares, validated once when the
-            declaration is loaded.
-            """
             ...
 
         @property
@@ -1066,11 +1025,6 @@ class FlextInfraProtocolsConfigArtifact:
         @property
         def candidate_sha(self) -> str | None:
             """Selected repository HEAD; absent without a Git candidate."""
-            ...
-
-        @property
-        def candidate_dirty(self) -> bool | None:
-            """Candidate worktree state; absent without Git ownership."""
             ...
 
         @property

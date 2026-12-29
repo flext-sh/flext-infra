@@ -8,10 +8,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra.docs import FlextInfraDocGenerator, FlextInfraDocValidator
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraDocGenerator,
+    FlextInfraDocValidator,
+    FlextInfraTestRunner,
+    m,
+    tm,
+    u,
+)
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path

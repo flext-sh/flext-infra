@@ -9,36 +9,11 @@ from __future__ import annotations
 from pathlib import Path
 from zipfile import ZipFile
 
-from flext_infra import FlextInfraConfig
-from tests import c, e, m, p, tm, u
+from tests import FlextInfraConfig, FlextInfraTestRunner, c, e, m, p, tm, u
 
 
 class TestsFlextInfraConfigLocalOverrides:
     """Prove repository and local layers merge over packaged defaults."""
-
-    @staticmethod
-    def test_cache_defaults_validate_and_serialize_for_concrete_contracts() -> None:
-        """Concrete cache owners preserve validated defaults and native wire values."""
-        make = FlextInfraConfig.fetch_global().Infra.codegen.make
-        for spec in (make.ruff_cache,):
-            cache_type = type(spec)
-            cache = cache_type.model_validate(
-                {"external_storage_directory": spec.external_storage_directory},
-            )
-            tm.that(
-                cache.data_home_environment_variable,
-                eq=c.Infra.CacheHomeEnvironment.DATA_HOME.value,
-            )
-            tm.that(
-                cache.user_home_environment_variable,
-                eq=c.Infra.CacheHomeEnvironment.USER_HOME.value,
-            )
-            tm.that(type(cache.data_home_environment_variable), eq=str)
-            tm.that(type(cache.user_home_environment_variable), eq=str)
-            tm.that(
-                cache_type.model_validate_json(cache.model_dump_json()),
-                eq=cache,
-            )
 
     @staticmethod
     def test_absent_repository_layers_keep_the_packaged_policy(
@@ -71,7 +46,7 @@ class TestsFlextInfraConfigLocalOverrides:
         )
         payload = baseline.model_dump(exclude_computed_fields=True)
         payload.pop("check_prerequisite_pyrefly_workers")
-        with u.Tests.raises(
+        with FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError,
             match="check_prerequisite_pyrefly_workers",
         ):
@@ -97,6 +72,31 @@ class TestsFlextInfraConfigLocalOverrides:
             u.Infra.native_tool_settings(tooling, "codespell"),
             eq=u.Infra.native_tool_settings(baseline, "codespell"),
         )
+
+    @staticmethod
+    def test_a_local_layer_cannot_repeat_a_packaged_markdown_rule(
+        tmp_path: Path,
+    ) -> None:
+        """A Markdown rule keeps one declaration across every layer."""
+        rule, _options = (
+            FlextInfraConfig.fetch_global().Infra.tooling.tools.markdown.rules[0]
+        )
+        _, _, local = FlextInfraConfig.config_layer_paths_for_repository(
+            tmp_path,
+            filename="tooling.yaml",
+        )
+        local.parent.mkdir(parents=True)
+        tm.ok(
+            u.Cli.yaml_dump(
+                local,
+                {
+                    "Infra": {
+                        "tooling": {"tools": {"markdown": {"rules": [[rule, False]]}}}
+                    }
+                },
+            )
+        )
+        tm.fail(u.Infra.load_tooling_inputs(tmp_path), has=f"duplicated=['{rule}']")
 
     @staticmethod
     def test_local_layer_dict_entries_add_beside_packaged_ones(
@@ -125,6 +125,38 @@ class TestsFlextInfraConfigLocalOverrides:
         inputs = tm.ok(u.Infra.load_codegen_inputs(tmp_path))
         overrides = inputs.spec.layout.project_overrides
         tm.that(set(overrides), eq={*baseline, "example-project"})
+
+    @staticmethod
+    def test_a_layer_change_reaches_the_next_load_of_the_same_repository(
+        tmp_path: Path,
+    ) -> None:
+        """Equal layer bytes share one policy; new, broken or removed ones do not."""
+        u.Tests.initialize_git_repo(tmp_path)
+        packaged = tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec
+        tm.that(tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec is packaged, eq=True)
+        _, _, local = FlextInfraConfig.config_layer_paths_for_repository(
+            tmp_path,
+            filename=c.Infra.CODEGEN_CONFIG_FILENAME,
+        )
+        local.parent.mkdir()
+        limit = packaged.loc_cap.max_lines + 1
+        local.write_text(
+            f"Infra:\n  codegen:\n    loc_cap:\n      max_lines: {limit}\n",
+            encoding="utf-8",
+        )
+        changed = tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec
+        tm.that(changed.loc_cap.max_lines, eq=limit)
+        local.write_text(
+            "Infra:\n  codegen:\n    loc_cap:\n      max_lines: many\n",
+            encoding="utf-8",
+        )
+        for _attempt in range(2):
+            tm.fail(u.Infra.load_codegen_inputs(tmp_path), has="max_lines")
+        local.unlink()
+        tm.that(
+            tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec.loc_cap.max_lines,
+            eq=packaged.loc_cap.max_lines,
+        )
 
     @staticmethod
     def test_target_and_local_layers_use_explicit_repository_root(
@@ -254,7 +286,7 @@ class TestsFlextInfraConfigLocalOverrides:
         tm.that(inputs.error, has="providers")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_packaged_config_rejects_zip_resources(
         tmp_path: Path,
         fixture_tree: p.Tests.FixtureTree,

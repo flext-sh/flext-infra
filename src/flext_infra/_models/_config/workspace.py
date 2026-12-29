@@ -14,9 +14,7 @@ from typing import Annotated, ClassVar, Literal, Self
 from flext_cli import m
 
 from flext_infra import c, p, t
-from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._models._config import (
-    FlextInfraModelsConfigBeads,
     FlextInfraModelsConfigContexts,
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigMake,
@@ -56,7 +54,7 @@ class FlextInfraModelsConfigWorkspace:
             ),
         ]
         layer: Annotated[
-            FlextInfraConstantsConfig.MemberArchitectureLayer | None,
+            c.Infra.MemberArchitectureLayer | None,
             m.Field(
                 description=(
                     "Declared architecture layer (domain or platform); "
@@ -69,11 +67,11 @@ class FlextInfraModelsConfigWorkspace:
         """Refactor file-selection configuration."""
 
         project_scan_dirs: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Relative directories scanned for candidate files"),
         ]
         file_extensions: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Allowed file extensions (empty = all by pattern)"),
         ] = m.Field(default_factory=tuple)
 
@@ -114,9 +112,11 @@ class FlextInfraModelsConfigWorkspace:
         """Share candidate-source validation without changing declaration shape."""
 
         candidate_dependencies: Annotated[
-            tuple[
-                (FlextInfraModelsConfigWorkspace.DependencyCommitSourceSpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigWorkspace.DependencyCommitSourceSpec),
+                    ...,
+                ]
             ],
             m.Field(description="Candidate-only exact dependency Git sources"),
         ] = ()
@@ -167,18 +167,20 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Explicit repository integration contract"),
         ] = None
         namespace_scan_dirs: Annotated[
-            Sequence[str],
+            t.DocumentInput[tuple[str, ...]],
             m.Field(description="Own namespace analysis roots"),
         ] = ()
         candidate_bootstrap_targets: Annotated[
-            tuple[
-                (FlextInfraModelsConfigWorkspace.CandidateBootstrapTargetSpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigWorkspace.CandidateBootstrapTargetSpec),
+                    ...,
+                ]
             ],
             m.Field(description="Declared candidate worktrees and recovery surfaces"),
         ] = ()
         workspace_inventory_command: Annotated[
-            Sequence[str],
+            t.DocumentInput[tuple[str, ...]],
             m.Field(
                 description=(
                     "Own public host inventory argv; empty leaves host discovery "
@@ -204,14 +206,6 @@ class FlextInfraModelsConfigWorkspace:
             use_enum_values=False, extra="forbid"
         )
 
-        beads_enabled: Annotated[
-            bool,
-            m.Field(description="Repository participates in the Beads contract"),
-        ] = True
-        gascity_enabled: Annotated[
-            bool,
-            m.Field(description="Repository consumes the Gas City runtime contract"),
-        ] = True
         ci_enabled: Annotated[
             bool,
             m.Field(description="Repository projects its canonical CI surface"),
@@ -221,17 +215,21 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Repository enables automatic CI matrix execution"),
         ] = False
         codegen: Annotated[
-            FlextInfraConstantsConfig.CodegenKind,
+            t.DocumentInput[c.Infra.CodegenKind],
             m.Field(description="Own canonical generation policy"),
-        ] = FlextInfraConstantsConfig.CodegenKind.CONFORM
+        ] = c.Infra.CodegenKind.CONFORM
         state: Annotated[
-            FlextInfraConstantsConfig.RepositoryState,
+            t.DocumentInput[c.Infra.RepositoryState],
             m.Field(description="Own lifecycle participation policy"),
-        ] = FlextInfraConstantsConfig.RepositoryState.ACTIVE
+        ] = c.Infra.RepositoryState.ACTIVE
         read_only: Annotated[
             bool,
             m.Field(description="Repository rejects generated mutations"),
         ] = False
+        publish_on_tag_push: Annotated[
+            bool,
+            m.Field(description="Publish a qualified release on tag push"),
+        ] = True
         publishes_release: Annotated[
             bool,
             m.Field(description="Repository declares the generated release protocol"),
@@ -241,7 +239,7 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Own uv installation link-mode declaration"),
         ] = None
         duplication_trees: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Own additional duplication-analysis trees"),
         ] = ()
         examples_module: Annotated[
@@ -252,14 +250,16 @@ class FlextInfraModelsConfigWorkspace:
             ),
         ] = None
         extra_verbs: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeVerbSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeVerbSpec,
+                    ...,
+                ]
             ],
             m.Field(description="Own additional public Make commands"),
         ] = ()
         domain_capabilities: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Technology names this repository's domain owns as capabilities, "
@@ -272,9 +272,11 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Own script command routing contract"),
         ] = None
         verb_groups: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeVerbGroupSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeVerbGroupSpec,
+                    ...,
+                ]
             ],
             m.Field(description="Own ordered `make help` sections"),
         ] = ()
@@ -329,9 +331,12 @@ class FlextInfraModelsConfigWorkspace:
         # contract base's value coercion is switched off here.
         model_config: ClassVar[t.ConfigDict] = m.ConfigDict(use_enum_values=False)
 
-        path: Annotated[Path, m.Field(description="Relative candidate worktree path")]
+        path: Annotated[
+            t.Infra.DocumentPath,
+            m.Field(description="Relative candidate worktree path"),
+        ]
         what: Annotated[
-            FlextInfraConstantsConfig.CodegenConformSurface,
+            t.DocumentInput[c.Infra.CodegenConformSurface],
             m.Field(description="Canonical generator surface for this target"),
         ]
 
@@ -352,8 +357,6 @@ class FlextInfraModelsConfigWorkspace:
 
     class DependencyGroupInclude(m.ContractModel):
         """One native PEP 735 inclusion at its original array position."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         include_group: t.NonEmptyStr = m.Field(
             alias="include-group", description="Referenced dependency group"
@@ -481,7 +484,7 @@ class FlextInfraModelsConfigWorkspace:
             description="PEP 621 distribution name",
         )
         dependencies: Sequence[str] = m.Field(
-            (),
+            default=(),
             validation_alias=m.AliasPath("project", "dependencies"),
             description="PEP 621 runtime requirements",
         )
@@ -552,15 +555,6 @@ class FlextInfraModelsConfigWorkspace:
             t.NonEmptyStr,
             m.Field(description="Canonical project distribution"),
         ]
-        beads_enabled: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "Whether the repository participates in Beads; an overlay "
-                    "that omits it means the same as no overlay (enabled)"
-                ),
-            ),
-        ] = True
         ci_enabled: Annotated[
             bool,
             m.Field(description="Whether conform owns the CI surface"),
@@ -569,17 +563,6 @@ class FlextInfraModelsConfigWorkspace:
             bool,
             m.Field(description="Whether the CI matrix runs automatically"),
         ] = False
-        gascity_enabled: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "Whether the repository consumes the Gas City runtime "
-                    "contract (city-owned Dolt server, gc tool projection, "
-                    "inherited endpoint keys). False renders the standalone "
-                    "shape: repository-local Dolt server owned by Beads."
-                ),
-            ),
-        ] = True
 
     class WorkspaceExclusionSpec(FlextInfraModelsConfigContract.ConfigContract):
         """One explicitly excluded workspace-relative path."""
@@ -638,24 +621,28 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Optional project creation metadata"),
         ] = None
         members: Annotated[
-            tuple[
-                FlextInfraModelsConfigContexts.RepositoryRef,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigContexts.RepositoryRef,
+                    ...,
+                ]
             ],
             m.Field(description="Declared member repository contracts"),
         ] = ()
         external_dependency_paths: Annotated[
-            tuple[Path, ...],
+            t.DocumentInput[tuple[Path, ...]],
             m.Field(description="Declared external dependency paths"),
         ] = ()
         content_only: Annotated[
-            tuple[Path, ...],
+            t.DocumentInput[tuple[Path, ...]],
             m.Field(description="Content-only Gitlink paths"),
         ] = ()
         exclusions: Annotated[
-            tuple[
-                FlextInfraModelsConfigWorkspace.WorkspaceExclusionSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigWorkspace.WorkspaceExclusionSpec,
+                    ...,
+                ]
             ],
             m.Field(description="Explicit workspace exclusions"),
         ] = ()
@@ -664,23 +651,29 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Optional integration provider overlay"),
         ] = None
         candidate_bootstrap_targets: Annotated[
-            tuple[
-                (FlextInfraModelsConfigWorkspace.CandidateBootstrapTargetSpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigWorkspace.CandidateBootstrapTargetSpec),
+                    ...,
+                ]
             ],
             m.Field(description="Declared candidate worktrees conformed by Infra"),
         ] = ()
         repository_policy_overlays: Annotated[
-            tuple[
-                (FlextInfraModelsConfigWorkspace.RepositoryPolicyOverlaySpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigWorkspace.RepositoryPolicyOverlaySpec),
+                    ...,
+                ]
             ],
             m.Field(description="Repository-local policy overlays"),
         ] = ()
         external_consumers: Annotated[
-            tuple[
-                FlextInfraModelsConfigWorkspace.ExternalConsumerSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigWorkspace.ExternalConsumerSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 description=(
@@ -766,7 +759,7 @@ class FlextInfraModelsConfigWorkspace:
             t.NonEmptyStr, m.Field(description="Project's governing checkout identity")
         ]
         project_profile: Annotated[
-            FlextInfraConstantsConfig.ProjectKind | Literal["unclassified"],
+            c.Infra.ProjectKind | Literal["unclassified"],
             m.Field(description="Host's declared governance and architecture profile"),
         ]
         upstream_project_id: Annotated[
@@ -814,14 +807,6 @@ class FlextInfraModelsConfigWorkspace:
                 ),
             ),
         ] = None
-        fix_namespace: Annotated[
-            bool,
-            m.Field(description="Run the consumer's make fix-namespace verb"),
-        ] = True
-        fix_accessors: Annotated[
-            bool,
-            m.Field(description="Run the consumer's make fix-accessors verb"),
-        ] = True
 
     class WorkspaceSpec(CandidateDependenciesSpec):
         """Local identity plus topology read from this repository's Git inputs."""
@@ -842,20 +827,6 @@ class FlextInfraModelsConfigWorkspace:
         ] = m.Field(
             default_factory=FlextInfraModelsConfigContract.DocsAuditOverridesSpec
         )
-        beads: Annotated[
-            FlextInfraModelsConfigBeads.BeadsProjectSpec | None,
-            m.Field(description="Repository-local Beads identity when enabled"),
-        ] = None
-        gascity_enabled: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "Gas City runtime-contract participation resolved from the "
-                    "matched repository policy overlay; True when the checkout "
-                    "declares no manifest or no overlay."
-                ),
-            ),
-        ] = True
         repository: Annotated[
             FlextInfraModelsConfigContexts.RepositoryRef,
             m.Field(description="Local repository Git contract"),

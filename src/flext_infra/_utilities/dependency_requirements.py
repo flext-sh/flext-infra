@@ -11,7 +11,7 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
-from flext_infra import t
+from flext_infra import c, t
 
 
 class FlextInfraUtilitiesDependencyRequirements:
@@ -36,7 +36,7 @@ class FlextInfraUtilitiesDependencyRequirements:
                     ),
                 )
             return values
-        if isinstance(raw, (list, tuple)):
+        if isinstance(raw, c.SEQUENCE_PAIR_TYPES):
             return [item for item in raw if isinstance(item, str)]
         return []
 

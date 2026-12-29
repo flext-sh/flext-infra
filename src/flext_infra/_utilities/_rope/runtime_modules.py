@@ -7,13 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import (
-    Generator,
-    Mapping,
-    MutableMapping,
-    MutableSequence,
-    Sequence,
-)
+from collections.abc import Generator, Mapping, MutableMapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from keyword import iskeyword
@@ -766,8 +760,21 @@ class FlextInfraUtilitiesRopeRuntimeModules(
         )
         if not isinstance(result, p.Infra.RopePyName):
             return None
-        target = cls._native_export_target(result)
-        return result if target is None else target
+        return cls.republished_name(result)
+
+    @classmethod
+    def republished_name(cls, name: p.Infra.RopePyName) -> p.Infra.RopePyName:
+        """Name the identity a binding republishes.
+
+        A native-export wrapper declaration denotes the value it wraps; every
+        other binding denotes itself.
+
+        Returns:
+            The wrapped value's binding, or ``name`` itself.
+
+        """
+        target = cls._native_export_target(name)
+        return name if target is None else target
 
     @classmethod
     def _native_export_target(
@@ -803,7 +810,16 @@ class FlextInfraUtilitiesRopeRuntimeModules(
             != c.Infra.NATIVE_EXPORT_IDENTITY
         ):
             return None
-        return cls.expression_name(scope, ast.unparse(call.args[0]))
+        value = ast.unparse(call.args[0])
+        scope = cls.reading_scope(
+            module,
+            cls.source_offset(module.source_code, call.args[0]),
+            value.partition(".")[0],
+        )
+        if scope is None or scope.get_names().get(value) is binding:
+            # The scope rebinds its own name; no other binding is left.
+            return None
+        return cls.expression_name(scope, value)
 
     @staticmethod
     def lexical_scope(scope: p.Infra.RopeScope, name: str) -> p.Infra.RopeScope | None:
@@ -870,12 +886,13 @@ class FlextInfraUtilitiesRopeRuntimeModules(
             # Conteúdo candidate inválido no overlay (staging do
             # quoted-move troca conteúdos no mesmo path): resolve pela
             # rota lazy do pacote publicador quando existe; sem rota, a
-            # identidade é ilegível neste ponto fixo — propaga limpa.
+            # identidade é ilegível neste ponto fixo — propaga limpa. Um
+            # módulo explícito pediu exatamente esse fonte: sua falha fica.
             identity = (
                 FlextInfraUtilitiesRopeRuntimeModules._lazy_export_identity(
                     project, module.rpartition(".")[0], attributes
                 )
-                if "." in module
+                if module_name is None and "." in module
                 else None
             )
             if identity is None:
@@ -932,7 +949,7 @@ class FlextInfraUtilitiesRopeRuntimeModules(
     @classmethod
     def name_definition_resource_path(
         cls,
-        pymodule: t.Infra.RopeParsedModule,
+        pymodule: p.Infra.RopeParsedModule,
         offset: int,
         *,
         expected_binding: p.Infra.RopePyName | None = None,
@@ -965,44 +982,6 @@ class FlextInfraUtilitiesRopeRuntimeModules(
         if resource is None:
             return None
         return resource.real_path
-
-    @staticmethod
-    def scope_at(
-        pymodule: p.Infra.RopeParsedModule,
-        offset: int,
-        *,
-        declaration_line: int | None = None,
-    ) -> p.Infra.RopeScope:
-        """Return Rope's lexical scope for a source position.
-
-        Returns:
-            Rope's lexical scope for a source position.
-
-        Raises:
-            TypeError: If Rope module scope has no lexical offset lookup; or if Rope
-                lexical lookup returned an invalid scope; or if Rope declaration has no
-                defining scope.
-
-        """
-        scope = pymodule.get_scope()
-        lookup = getattr(scope, "get_inner_scope_for_offset", None)
-        if not callable(lookup):
-            msg = "Rope module scope has no lexical offset lookup"
-            raise TypeError(msg)
-        result = lookup(offset)
-        if not isinstance(result, p.Infra.RopeScope):
-            msg = "Rope lexical lookup returned an invalid scope"
-            raise TypeError(msg)
-        if (
-            result.get_start() == declaration_line
-            and result.get_kind() != c.Infra.RopeScopeKind.MODULE
-        ):
-            parent = getattr(result, "parent", None)
-            if not isinstance(parent, p.Infra.RopeScope):
-                msg = "Rope declaration has no defining scope"
-                raise TypeError(msg)
-            return parent
-        return result
 
     @classmethod
     def resolve_symbol(
@@ -1194,7 +1173,7 @@ class FlextInfraUtilitiesRopeRuntimeModules(
         declaration = cls._class_alias_declaration(holder, tree_index, rhs_offset)
         if (
             declaration is None
-            or not isinstance(declaration, ast.Assign | ast.AnnAssign)
+            or not isinstance(declaration, c.Infra.AST_ASSIGNMENT_TYPES)
             or (primary := cls._class_alias_primary(declaration)) is None
         ):
             return None
@@ -1509,9 +1488,19 @@ class FlextInfraUtilitiesRopeRuntimeModules(
     @classmethod
     def module_imports_for_pymodule(
         cls,
-        rope_project: t.Infra.RopeProject,
-        pymodule: t.Infra.RopeParsedModule,
-    ) -> t.Infra.RopeModuleImports:
+        rope_project: p.Infra.RopeProject,
+        pymodule: p.Infra.RopeParsedModule,
+    ) -> p.Infra.RopeModuleImports:
+        """Read the import statements of one parsed module.
+
+        Returns:
+            The native import inventory of the module's source.
+
+        Raises:
+            TypeError: If the module has no source, or the native inventory lacks
+                the declared contract.
+
+        """
         source_module = pymodule.get_module()
         if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(source_module):
             message = "Rope import operations require a source module"
@@ -1641,8 +1630,8 @@ class FlextInfraUtilitiesRopeRuntimeModules(
 
     @classmethod
     def file_resource_at(
-        cls, rope_project: t.Infra.RopeProject, path: Path
-    ) -> t.Infra.RopeFile:
+        cls, rope_project: p.Infra.RopeProject, path: Path
+    ) -> p.Infra.RopeFile:
         """Return the engine's file resource for one absolute source path.
 
         A path inside the project root is a project resource and follows its
@@ -1660,11 +1649,22 @@ class FlextInfraUtilitiesRopeRuntimeModules(
     @classmethod
     def build_string_module(
         cls,
-        rope_project: t.Infra.RopeProject | None,
+        rope_project: p.Infra.RopeProject | None,
         source: str,
         *,
-        resource: t.Infra.RopeResource | None = None,
-    ) -> t.Infra.RopeSourceModule:
+        resource: p.Infra.RopeResource | None = None,
+    ) -> p.Infra.RopeSourceModule:
+        """Parse source text as a module, without a file on disk.
+
+        Without a project the module resolves no import of another module.
+
+        Returns:
+            The native source module.
+
+        Raises:
+            TypeError: If the native result is not a source module.
+
+        """
         loader = cls.runtime_callable("rope.base.libutils", "get_string_module")
         project = (
             rope_project
@@ -1676,35 +1676,6 @@ class FlextInfraUtilitiesRopeRuntimeModules(
             msg = "rope get_string_module returned non-PyModule"
             raise TypeError(msg)
         return pymodule
-
-    @classmethod
-    def runtime_find_occurrences(
-        cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
-        offset: int,
-        *,
-        resources: Sequence[t.Infra.RopeResource] | None,
-        in_hierarchy: bool,
-    ) -> Sequence[t.Infra.RopeLocation]:
-        finder = cls.runtime_callable("rope.contrib.findit", "find_occurrences")
-        raw_locations = finder(
-            rope_project,
-            resource,
-            offset,
-            resources=resources,
-            in_hierarchy=in_hierarchy,
-        )
-        if not isinstance(raw_locations, p.Infra.RopeRuntimeSequence):
-            msg = "rope find_occurrences returned non-sequence locations"
-            raise TypeError(msg)
-        locations: MutableSequence[t.Infra.RopeLocation] = []
-        for location in raw_locations:
-            if not isinstance(location, p.Infra.RopeLocation):
-                msg = "rope find_occurrences returned an invalid location"
-                raise TypeError(msg)
-            locations.append(location)
-        return tuple(locations)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesRopeRuntimeModules"]

@@ -6,16 +6,19 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from tests import c, t, u
+from tests import FlextInfraTestRunner, t, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsNativeObservationScaling:
     """Nested declaration inputs remain complete without repeated JSON escaping."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("decorator", ["classmethod", "staticmethod"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "decorator", ["classmethod", "staticmethod"]
+    )
     def test_declared_writer_state_preserves_constant_and_code_checks(
         real_python_package: t.DirectoryPath,
         decorator: t.StrictStr,
@@ -66,6 +69,7 @@ assert native.compare(before, native.capture(selection).unwrap()).failure
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_repeated_lexical_edges_preserve_classes_and_distinct_aliases(
         real_python_package: t.DirectoryPath,
     ) -> None:
@@ -104,6 +108,7 @@ assert native.compare(before, native.capture(selection).unwrap()).failure
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_wrapper_code_uses_declared_staging_paths_and_detects_mutation(
         real_python_package: t.DirectoryPath,
     ) -> None:
@@ -153,6 +158,7 @@ assert native.compare(before, native.capture(selection, paths=mapping).unwrap())
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_optional_attribute_presence_remains_observable(
         real_python_package: t.DirectoryPath,
     ) -> None:
@@ -190,6 +196,7 @@ assert native.compare(before, native.capture(selection).unwrap()).unwrap() is Tr
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_values_scale_linearly_and_detect_leaf_changes(
         real_python_package: t.DirectoryPath,
     ) -> None:
@@ -227,6 +234,7 @@ assert native.compare(deep, native.capture(large).unwrap()).failure
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_code_locations_preserve_native_filename_checks(
         real_python_package: t.DirectoryPath,
     ) -> None:

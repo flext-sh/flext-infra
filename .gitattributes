@@ -13,7 +13,7 @@
 "/.beads/config.yaml" -merge linguist-generated
 "/.beads/metadata.json" -merge linguist-generated
 "/.envrc" -merge linguist-generated
-"/.github/dependabot.yml" -merge linguist-generated
+"/.github/renovate.json" -merge linguist-generated
 "/.github/scripts/validate-git-hook.sh" -merge linguist-generated
 "/.github/workflows/ci-matrix.yml" -merge linguist-generated
 "/.github/workflows/ci.yml" -merge linguist-generated

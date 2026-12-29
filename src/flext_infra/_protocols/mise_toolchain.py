@@ -92,62 +92,6 @@ class FlextInfraProtocolsMiseToolchain:
             ...
 
     @runtime_checkable
-    class BeadsToolSpec(FlextInfraProtocolsMiseToolchainBase.SchemaRecord, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def ownership_command_prefix(self) -> tuple[t.NonEmptyStr, ...]:
-            """Public ownership command projected into each repository."""
-            ...
-
-        @property
-        def endpoint_origin(self) -> Literal["inherited_city"]:
-            """Gas City-owned endpoint inheritance mode."""
-            ...
-
-        @property
-        def endpoint_status(self) -> Literal["verified"]:
-            """Canonical status for a managed-city inherited rig."""
-            ...
-
-        @property
-        def required_custom_types(self) -> tuple[t.NonEmptyStr, ...]:
-            """Immutable custom bead types required by Gas City."""
-            ...
-
-        @property
-        def dolt_mode(self) -> t.NonEmptyStr:
-            """Structural member projected from the owning model.
-
-            Rendered as dolt_mode in .beads/metadata.json and, for a Gas City rig,
-            as dolt.mode in .beads/config.yaml. Change toolchain.beads.dolt_mode;
-            never the projection.
-            """
-            ...
-
-        @property
-        def export_auto(self) -> bool:
-            """Rendered as export.auto. Override toolchain.beads.export_auto."""
-            ...
-
-        @property
-        def backup_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Rendered as backup.enabled. Override toolchain.beads.backup_enabled.
-            """
-            ...
-
-        @property
-        def dolt_disable_event_flush(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Rendered for a Gas City rig as the nested dolt: disable-event-flush
-            switch gc reads. Override toolchain.beads.dolt_disable_event_flush.
-            """
-            ...
-
-    @runtime_checkable
     class MiseToolVersionProbe(
         FlextInfraProtocolsMiseToolchainBase.SchemaRecord, Protocol
     ):
@@ -364,6 +308,16 @@ class FlextInfraProtocolsMiseToolchain:
             """
             ...
 
+        @property
+        def credential_environment(self) -> t.NonEmptyStr | None:
+            """Structural member projected from the owning model.
+
+            The one secret environment variable a secret-bound tool needs (ADR-025
+            amendment 2026-12-12): setup installs and the proof checks the tool only
+            while it is non-empty; otherwise the tool is reported NOT EXECUTED.
+            """
+            ...
+
     @runtime_checkable
     class MiseToolchainProofOptions(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
@@ -410,7 +364,7 @@ class FlextInfraProtocolsMiseToolchain:
             ...
 
         @property
-        def relative_path(self) -> Path:
+        def relative_path(self) -> t.Infra.DocumentPath:
             """Resource path inside the installed tool."""
             ...
 
@@ -451,7 +405,7 @@ class FlextInfraProtocolsMiseToolchain:
             ...
 
         @property
-        def compiler_member(self) -> Path:
+        def compiler_member(self) -> t.Infra.DocumentPath:
             """Compiler path relative to the SDK archive."""
             ...
 
@@ -500,7 +454,7 @@ class FlextInfraProtocolsMiseToolchain:
 
             Supply-chain cooldown in days, the single value every resolver honours:
             the generated mise minimum_release_age, the [tool.uv] exclude-newer span
-            and every dependabot ecosystem entry. Forks and local projects (direct
+            and the Renovate minimumReleaseAge. Forks and local projects (direct
             git, URL and path sources) are outside it natively.
             """
             ...
@@ -513,9 +467,9 @@ class FlextInfraProtocolsMiseToolchain:
 
             Registry packages released inside the cooldown on purpose, each mapped
             to its advisory id or critical-fix reason: rendered as [tool.uv]
-            exclude-newer-package false and excluded from the dependabot pip
-            cooldown. Repository config overlays add entries; remove one once the
-            fixed release ages past the cooldown.
+            exclude-newer-package false and exempted from the Renovate
+            minimumReleaseAge. Repository config overlays add entries; remove one
+            once the fixed release ages past the cooldown.
             """
             ...
 
@@ -546,7 +500,7 @@ class FlextInfraProtocolsMiseToolchain:
             ...
 
         @property
-        def editable_sources(self) -> Mapping[str, Path]:
+        def editable_sources(self) -> Mapping[str, t.Infra.DocumentPath]:
             """Structural member projected from the owning model.
 
             Additional installed distributions bound to explicit local sources by
@@ -701,11 +655,6 @@ class FlextInfraProtocolsMiseToolchain:
             ...
 
         @property
-        def beads(self) -> FlextInfraProtocolsMiseToolchain.BeadsToolSpec:
-            """Beads ledger projection (.beads config)."""
-            ...
-
-        @property
         def native_isolation(
             self,
         ) -> FlextInfraProtocolsMiseToolchain.NativeIsolationSetup | None:
@@ -752,20 +701,9 @@ class FlextInfraProtocolsMiseToolchain:
             """Map the scoped native tool keys to eligible operating systems."""
             ...
 
-    @runtime_checkable
-    class BeadsEndpointSpec(
-        FlextInfraProtocolsMiseToolchainBase.SchemaRecord, Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
         @property
-        def host(self) -> t.NonEmptyStr:
-            """Beads server host."""
-            ...
-
-        @property
-        def port(self) -> int:
-            """Beads server TCP port declared by deployment."""
+        def mise_credential_tools(self) -> Mapping[str, str]:
+            """Map each secret-bound tool key to its one credential variable."""
             ...
 
 

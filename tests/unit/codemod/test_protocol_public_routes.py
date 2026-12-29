@@ -8,16 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import infra
-from tests import c, p, tm, u
+from tests import FlextInfraTestRunner, infra, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraProtocolPublicRoutes:
     """Exercise complete published paths through the public census entrypoint."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_deep_routes_aliases_and_cycles(
         tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:

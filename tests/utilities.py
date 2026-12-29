@@ -24,6 +24,7 @@ from tests._utilities import (
     TestsFlextInfraUtilitiesGates,
     TestsFlextInfraUtilitiesGit,
     TestsFlextInfraUtilitiesHermeticGit,
+    TestsFlextInfraUtilitiesModuleMoves,
     TestsFlextInfraUtilitiesProjectFixture,
     TestsFlextInfraUtilitiesPromoted,
     TestsFlextInfraUtilitiesRelease,
@@ -54,6 +55,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
         TestsFlextInfraUtilitiesSemanticCutover,
         TestsFlextInfraUtilitiesToml,
         TestsFlextInfraUtilitiesWorkspaceEnv,
+        TestsFlextInfraUtilitiesModuleMoves,
     ):
         """Canonical test helper namespace."""
 
@@ -148,6 +150,8 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                     "ci_trigger_branches": ci_trigger_branches,
                     "system_packages": overrides.system_packages,
                     "packages_read": overrides.packages_read,
+                    "infra_maintenance": dist in codegen.ci_infra_maintenance,
+                    "docs_only_globs": codegen.docs_only_globs,
                     "docs_site_publish": overrides.docs_site_publish,
                     "python_version": codegen.toolchain.python_version,
                     "github_actions": codegen.github_actions,
@@ -266,6 +270,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             profile: c.Infra.MakeProfile,
             *,
             bootstrap: bool = False,
+            makefile_only: bool = False,
             shape: MakeEnvironmentShape | None = None,
         ) -> tuple[Path, Path]:
             """Build the generated Make and activation fixture consumed by real verbs.
@@ -324,29 +329,32 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             u.Tests.initialize_git_repo(project_root, origin_url=repository.url)
             u.Tests.provider(repository.provider)
             baseline = tm.ok(
-                u.Cli.capture(["git", "rev-parse", "HEAD"], cwd=project_root),
+                u.Cli.run(
+                    ["git", "rev-parse", "HEAD"],
+                    m.Cli.RunRequest(cwd=project_root),
+                ).map(lambda output: output.stdout.strip()),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         "git",
                         "config",
                         "remote.origin.skipDefaultUpdate",
                         c.ParserBooleanToken.TRUE,
                     ],
-                    cwd=project_root,
-                ),
+                    m.Cli.RunRequest(cwd=project_root),
+                ).map(lambda _: True),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         "git",
                         "update-ref",
                         f"refs/remotes/origin/{u.Tests.provider_branch()}",
                         baseline,
                     ],
-                    cwd=project_root,
-                ),
+                    m.Cli.RunRequest(cwd=project_root),
+                ).map(lambda _: True),
             )
             repository_root = project_root
             workspace = u.Tests.workspace_spec(
@@ -375,18 +383,30 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                     },
                 )
             )
+            if makefile_only:
+                tm.ok(
+                    u.Cli.atomic_write_text_file(
+                        project_root / c.Infra.MAKEFILE_FILENAME,
+                        u.Tests.conform_makefile_text(project_root, workspace),
+                    )
+                )
+                return project_root, repository_root
             plan = u.Tests.conform_plan(
                 project_root,
                 workspace,
+                what=(
+                    c.Infra.CodegenConformSurface.ALL
+                    if bootstrap
+                    else c.Infra.CodegenConformSurface.MAKEFILE
+                ),
                 executor_root=repository_root,
             )
             # Materialize the complete activation contract through its guarded
-            # publisher, including Beads metadata consumed by the generated
-            # .envrc. The Mise lock publisher scripts retired with Mise
+            # publisher. The Mise lock publisher scripts retired with Mise
             # self-management (config/codegen.yaml retired_projections).
             paths = {
                 project_root / c.Infra.MAKEFILE_FILENAME,
-                project_root / ".envrc",
+                project_root / c.Infra.ENVRC_FILENAME,
             }
             if bootstrap:
                 paths.update(
@@ -403,16 +423,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                         for file in plan.files
                         if file.path.is_relative_to(layout.package_dir)
                     )
-            artifacts = tuple(
-                file
-                for file in plan.files
-                if file.path in paths
-                or (
-                    c.Infra.BEADS_DIRNAME in file.path.parts
-                    and project_root in file.path.parents
-                    and file.desired_content is not None
-                )
-            )
+            artifacts = tuple(file for file in plan.files if file.path in paths)
             tm.that(paths <= {file.path for file in artifacts}, truth=True)
             tm.ok(
                 u.Tests.materialize_codegen_plans(
@@ -458,10 +469,10 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                 )
             else:
                 tm.ok(
-                    u.Cli.run_checked(
+                    u.Cli.run(
                         ["direnv", "allow", str(project_root)],
-                        cwd=project_root,
-                    ),
+                        m.Cli.RunRequest(cwd=project_root),
+                    ).map(lambda _: True),
                 )
             return project_root, repository_root
 
@@ -493,15 +504,15 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                 origin_url=u.Tests.repository_ref(root.name, role=profile).url,
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         "git",
                         "config",
                         "remote.origin.skipDefaultUpdate",
                         c.ParserBooleanToken.TRUE,
                     ],
-                    cwd=root,
-                ),
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda _: True),
             )
             tm.that((root / ".venv").exists(), truth=False)
             return root
@@ -549,10 +560,23 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             root = parent / config.Infra.name
             paths = tm.not_none(u.Infra.git_tracked_scope_paths(source))
             tm.that(bool(paths), truth=True)
-            for path in paths:
-                destination = root / path.relative_to(source)
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                _ = shutil.copy2(path, destination, follow_symlinks=False)
+            root.mkdir(parents=True)
+            # One process clones the extents where the filesystem can, as
+            # ``reflink_copy_tree`` does; a copy per file wrote every byte again.
+            tm.ok(
+                u.Cli.run(
+                    (
+                        "cp",
+                        "--archive",
+                        "--parents",
+                        "--reflink=auto",
+                        f"--target-directory={root}",
+                        "--",
+                        *(str(path.relative_to(source)) for path in paths),
+                    ),
+                    m.Cli.RunRequest(cwd=source),
+                ).map(lambda _: True)
+            )
             tm.that((root / ".venv").exists(), truth=False)
             u.Tests.initialize_git_repo(
                 root,

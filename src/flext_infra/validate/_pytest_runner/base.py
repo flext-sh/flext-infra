@@ -13,8 +13,7 @@ from pathlib import Path
 from typing import Annotated, Self
 
 from flext_infra import c, m, p, s, settings, t, u
-from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
-from flext_infra.validate._pytest_runner.fixture import FlextInfraPytestFixtureElection
+from flext_infra.validate._pytest_runner import FlextInfraPytestFixtureElection
 
 
 class FlextInfraPytestRunnerBase(s[int]):
@@ -31,15 +30,16 @@ class FlextInfraPytestRunnerBase(s[int]):
         ),
     ]
     target: Annotated[Path, m.Field(description="Repository-relative test root.")]
-    target_file: Annotated[
-        Path | None,
+    target_selection: Annotated[
+        tuple[t.NonEmptyStr, ...],
         m.Field(
             description=(
-                "Optional repository-relative single test file; it replaces "
-                "the test root as the only pytest node target when declared."
+                "Optional declared selection: each entry is a path inside the "
+                "test root, with an optional pytest node id after '::'. The "
+                "entries replace the test root as the only pytest node targets."
             ),
         ),
-    ] = None
+    ] = ()
     reports: Annotated[Path, m.Field(description="Repository-relative report root.")]
     fixture: Annotated[
         m.Infra.PytestFixture | None,
@@ -110,7 +110,7 @@ class FlextInfraPytestRunnerBase(s[int]):
         ),
     ] = False
     tooling: Annotated[
-        m.Infra.ToolConfigDocument,
+        t.Port[p.Infra.ToolConfigDocument],
         m.Field(
             description=(
                 "The repository's tooling document, elected once at the runner "
@@ -139,15 +139,14 @@ class FlextInfraPytestRunnerBase(s[int]):
         return u.Cli.env_read(name, dict(os.environ)).unwrap().strip()
 
     @classmethod
-    def _optional_environment_path(cls, name: str) -> Path | None:
-        """Read one optional Make-owned runner path input.
+    def _environment_selection(cls, name: str) -> tuple[str, ...]:
+        """Read the optional Make-owned whitespace-separated test selection.
 
         Returns:
-            The resulting ``Path | None``.
+            Every declared entry, or an empty selection.
 
         """
-        value = cls._environment_value(name)
-        return Path(value) if value else None
+        return tuple(cls._environment_value(name).split())
 
     @classmethod
     def from_project_context(
@@ -155,11 +154,11 @@ class FlextInfraPytestRunnerBase(s[int]):
         context: p.Infra.WorkspaceProjectContext,
         *,
         started_at_monotonic: float,
-        target_file: Path | None = None,
+        target_selection: tuple[str, ...] = (),
         execution_mode: c.Infra.PytestExecutionMode = (
             c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
         ),
-        harness_marker: str | None = None,
+        tooling: p.Infra.ToolConfigDocument | None = None,
     ) -> Self:
         """Bind the native runner to one repository's typed policy and identity.
 
@@ -176,7 +175,8 @@ class FlextInfraPytestRunnerBase(s[int]):
         settings.env_required(c.Infra.TEMPORARY_DIRECTORY_VARIABLE)
         make = u.Infra.load_codegen_inputs(root).unwrap().spec.make
         cache = make.testmon_cache
-        tooling = cls._elect_tooling(root)
+        if tooling is None:
+            tooling = cls._elect_tooling(root)
         fixture = context.pytest_fixture
         declaration = tooling.tools.pytest.fixture
         runtime_tree_roots: tuple[Path, ...] = ()
@@ -194,7 +194,7 @@ class FlextInfraPytestRunnerBase(s[int]):
             "tooling": tooling,
             "termination_grace_seconds": tooling.tools.pytest.termination_grace_seconds,
             "target": cache.target_directory,
-            "target_file": target_file,
+            "target_selection": target_selection,
             "reports": Path(
                 u.Infra.env_value(
                     c.Infra.PYTEST_ENV_REPORTS,
@@ -215,7 +215,6 @@ class FlextInfraPytestRunnerBase(s[int]):
             ),
             "ci_context": u.Infra.env_value(make.ci.variable) == make.ci.value,
             "profile_enabled": settings.Infra.profile,
-            "harness_marker": harness_marker,
         })
 
     def _fixture_runner_for_mode(
@@ -232,7 +231,7 @@ class FlextInfraPytestRunnerBase(s[int]):
         if (
             fixture is None
             or not roots
-            or (self.target_file is None and execution_mode.is_incremental)
+            or (not self.target_selection and execution_mode.is_incremental)
         ):
             return self
         isolation = fixture.isolation.model_copy(
@@ -259,7 +258,7 @@ class FlextInfraPytestRunnerBase(s[int]):
         return report_dir if self.fixture is None else report_dir / phase
 
     @classmethod
-    def _elect_tooling(cls, repository_root: Path) -> m.Infra.ToolConfigDocument:
+    def _elect_tooling(cls, repository_root: Path) -> p.Infra.ToolConfigDocument:
         """Elect the repository's tooling document from its governed YAML layers.
 
         The election always merges the packaged fleet defaults as its base. It
@@ -273,13 +272,13 @@ class FlextInfraPytestRunnerBase(s[int]):
             ValueError: If the repository tooling election fails.
 
         """
-        tooling = FlextInfraUtilitiesProjectManagedArtifacts.load_tooling_inputs(
+        tooling = u.Infra.load_tooling_inputs(
             repository_root,
         )
         if tooling.failure:
             msg = f"repository pytest tooling election failed: {tooling.error}"
             raise ValueError(msg)
-        return m.Infra.ToolConfigDocument.model_validate(tooling.value.document)
+        return tooling.value.document
 
     def _deadline_monotonic(
         self, *, execution_mode: c.Infra.PytestExecutionMode
@@ -287,14 +286,18 @@ class FlextInfraPytestRunnerBase(s[int]):
         """Derive the suite clock for the operation being executed.
 
         A public runner can switch operations after construction. Isolated
-        fixtures use the bounded native lifecycle in every mode. Unconfined
-        FULL has no suite deadline.
+        fixtures and declared selections use the bounded native lifecycle in
+        every mode. Unconfined whole-population FULL has no suite deadline.
 
         Returns:
             The absolute monotonic deadline, if the operation has one.
 
         """
-        if execution_mode == c.Infra.PytestExecutionMode.FULL and self.fixture is None:
+        if (
+            execution_mode == c.Infra.PytestExecutionMode.FULL
+            and self.fixture is None
+            and not self.target_selection
+        ):
             return None
         timeout = self.run_timeout_seconds
         if timeout is None:
@@ -355,8 +358,8 @@ class FlextInfraPytestRunnerBase(s[int]):
             slow_phase=slow_phase,
             ci_context=(u.Infra.env_lookup(ci.variable) or "").strip() == ci.value,
             target=Path(cls._environment_value(c.Infra.PYTEST_ENV_TARGET)),
-            target_file=cls._optional_environment_path(
-                c.Infra.PYTEST_ENV_TARGET_FILE,
+            target_selection=cls._environment_selection(
+                c.Infra.PYTEST_ENV_TARGET_SELECTION,
             ),
             reports=Path(cls._environment_value(c.Infra.PYTEST_ENV_REPORTS)),
             testmon_db=(
@@ -410,7 +413,7 @@ class FlextInfraPytestRunnerBase(s[int]):
             msg = "testmon database path must be absolute"
             raise ValueError(msg)
         self._validate_fixture()
-        return self._validate_target_file()
+        return self._validate_target_selection()
 
     def _validate_fixture(self) -> None:
         if self.fixture is None:
@@ -440,121 +443,102 @@ class FlextInfraPytestRunnerBase(s[int]):
     @property
     def _native_fixture_dispatch(self) -> bool:
         """Whether the fixture owns whole-project native Testmon dispatch."""
-        return self.fixture is not None and self.target_file is None
+        return self.fixture is not None and not self.target_selection
 
-    def _validate_target_file(self) -> Self:
-        """Require the declared single-file target to be repository-contained.
+    def selection_owner(self) -> Path:
+        """The one declared project owning every selected entry.
 
         Returns:
-            The resulting ``Self``.
+            The repository root when nothing is selected, else the owner.
 
         Raises:
-            ValueError: If target file must be a normalized repository-relative
-                path; or if target file escapes the repository; or if test
-                target file must be an existing repository file.
+            ValueError: If the entries have no single declared project owner.
 
         """
-        if self.target_file is None:
-            return self
-        raw_file = str(self.target_file)
-        if (
-            self.target_file.is_absolute()
-            or not self.target_file.parts
-            or any(part in {"", ".", ".."} for part in self.target_file.parts)
-            or any(character in raw_file for character in "\0\r\n\\")
-        ):
-            msg = "target_file must be a normalized repository-relative path"
+        if not self.target_selection:
+            return self.repository_root
+        owners = {
+            u.Infra.nearest_project_root(
+                self.repository_root,
+                self.repository_root / entry.partition("::")[0],
+            )
+            for entry in self.target_selection
+        }
+        owner = next(iter(owners))
+        if len(owners) != 1 or owner is None:
+            msg = "test targets have no single declared project owner"
             raise ValueError(msg)
-        resolved_file = (self.repository_root / self.target_file).resolve()
-        if not resolved_file.is_relative_to(self.repository_root.resolve()):
-            msg = "target_file escapes the repository"
-            raise ValueError(msg)
-        file_path = self.repository_root / self.target_file
-        if not file_path.is_file() or file_path.is_symlink():
-            msg = f"test target file must be an existing file: {self.target_file}"
-            raise ValueError(msg)
-        return self
-
-    def _declared_project_name(self) -> str | None:
-        """Read the declared project identity shared by runtime policies.
-
-        Returns:
-            The resulting ``str | None``.
-
-        """
-        pyproject_path = self.repository_root / c.PYPROJECT_FILENAME
-        payload = u.Infra.pyproject_payload(pyproject_path)
-        if "project" not in payload:
-            return None
-        return u.Infra.project_name_from_payload(pyproject_path, payload)
-
-    def _declared_worker_ceiling(self) -> int | p.Infra.PytestWorkerCeiling:
-        """Resolve the declared project's ceiling over the fleet default.
-
-        The ceiling is elected from the same governed YAML layers as the suite
-        deadline, so a project declares ``Infra.tooling.tools.pytest.
-        parallel-workers`` in its own ``config/tooling.yaml`` overlay and the
-        fleet config never has to name it.
-
-        Returns:
-            The resulting ``int | m.Infra.PytestWorkerCeiling``.
-
-        """
-        elected = self.pytest_policy()
-        name = self._declared_project_name()
-        if name is None:
-            return elected.parallel_workers
-        return elected.parallel_worker_overrides.get(name, elected.parallel_workers)
+        return owner
 
     @staticmethod
-    def resolve_worker_ceiling(
-        ceiling: int | p.Infra.PytestWorkerCeiling,
-        cpu_count: int,
-    ) -> int:
-        """Resolve a declared ceiling against the process CPU count.
-
-        Absolute ``workers`` ceilings pass through; ``cpu_fraction`` ceilings
-        resolve to ``max(1, cpu_count * numerator // denominator)`` so the
-        fraction never yields zero workers on small hosts. The fleet-wide
-        default arrives as a bare int.
+    def _normalized_relative(path: Path) -> bool:
+        """Whether one path is a normalized repository-relative path.
 
         Returns:
-            The resulting ``int``.
+            True when the path is relative, normalized and free of control text.
 
         """
-        if isinstance(ceiling, int):
-            return ceiling
-        if ceiling.workers is not None:
-            return ceiling.workers
-        numerator_text, denominator_text = (ceiling.cpu_fraction or "1/1").split("/")
-        return max(1, cpu_count * int(numerator_text) // int(denominator_text))
+        return not (
+            path.is_absolute()
+            or not path.parts
+            or any(part in {"", ".", ".."} for part in path.parts)
+            or any(character in str(path) for character in "\0\r\n\\")
+        )
 
-    def parallel_worker_budget(self, policy: p.Infra.PytestConfig) -> int:
-        """Bound xdist by configuration, CPU, and physical memory.
+    def _validate_target_selection(self) -> Self:
+        """Require every declared entry to resolve inside the test root.
 
-        A project declares its measured ceiling in its own tooling overlay
-        (``parallel-workers``); FLEXT members may sit in the fleet override map
-        (``[project].name`` → absolute workers or CPU fraction); the fleet-wide
-        default stays one worker so ``max-failures: 1`` remains exact
-        everywhere else. CPU capacity is the process-scoped count (the cgroup
-        affinity the runner actually gets), not the host-wide count.
+        Each entry is ``<path>[::<node id>]``. The path is normalized,
+        repository-relative, inside the declared test root and an existing
+        non-symlink file or directory; a node id requires a file.
 
         Returns:
-            The resulting ``int``.
+            The runner with a validated selection.
 
         Raises:
-            ValueError: If CPU capacity is unavailable; or if physical memory cannot
-                support one pytest worker.
+            ValueError: If an entry is not a normalized path inside the test
+                root, does not exist, or carries a node id on a directory.
 
         """
-        ceiling = self._declared_worker_ceiling()
-        cpu_count = os.process_cpu_count()
-        if cpu_count <= 0:
-            msg = "CPU capacity is unavailable"
-            raise ValueError(msg)
-        declared_workers = self.resolve_worker_ceiling(ceiling, cpu_count)
+        root = (self.repository_root / self.target).resolve()
+        for entry in self.target_selection:
+            raw_path, separator, node = entry.partition("::")
+            path = Path(raw_path)
+            if not self._normalized_relative(path) or (separator and not node):
+                msg = f"target_selection entry must be a normalized path: {entry}"
+                raise ValueError(msg)
+            candidate = self.repository_root / path
+            if (
+                not candidate.resolve().is_relative_to(root)
+                or candidate.is_symlink()
+                or not (candidate.is_file() or candidate.is_dir())
+            ):
+                msg = (
+                    "test target must be an existing file or directory inside "
+                    f"{self.target}: {entry}"
+                )
+                raise ValueError(msg)
+            if separator and not candidate.is_file():
+                msg = f"test node id requires a file: {entry}"
+                raise ValueError(msg)
+        self.selection_owner()
+        return self
+
+    def parallel_worker_budget(self, policy: p.Infra.PytestConfig) -> int:
+        """Bound xdist by the declared ceiling and the machine capacity.
+
+        The ceiling is ``Infra.tooling.tools.pytest.parallel-workers``, elected
+        from the same governed YAML layers as the suite deadline: the fleet
+        default, which a project changes only in its own
+        ``config/tooling.yaml`` overlay. Capacity bounds it by the process CPUs
+        (the cgroup affinity the runner actually gets) and physical memory.
+
+        Returns:
+            The resulting ``int``.
+
+        """
         return min(
-            declared_workers,
+            self.pytest_policy().parallel_workers,
             u.Infra.machine_worker_capacity(policy.parallel_worker_memory_gb),
         )
 

@@ -9,10 +9,22 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraVersion, config
-from flext_infra.check import FlextInfraWorkspaceChecker
-from flext_infra.gates import FlextInfraGatesRuffFormat
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraGatesRuffFormat,
+    FlextInfraTestRunner,
+    FlextInfraVersion,
+    FlextInfraWorkspaceChecker,
+    c,
+    config,
+    m,
+    t,
+    tm,
+    u,
+)
+
+# Real gate pipelines dominate this module; measured up to 2.69 s at load5 38
+# against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,7 +33,7 @@ if TYPE_CHECKING:
 class TestsFlextInfraGateErrorReporting:
     """Verify real gate issue reporting through the public ``check()`` contract."""
 
-    @u.Tests.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def _workspace_report_failures(tmp_path: Path) -> None:
         """Prepare the real Git workspace before checking its failure reports."""
@@ -38,7 +50,7 @@ class TestsFlextInfraGateErrorReporting:
         )
         u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project_dir)
 
-    @u.Tests.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def _workspace_markdown_failure(
         tmp_path: Path,
@@ -51,7 +63,11 @@ class TestsFlextInfraGateErrorReporting:
         u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project_dir)
 
     @staticmethod
-    @c.Tests.MARK.usefixtures("_workspace_report_failures")
+    @FlextInfraTestRunner.nodes.mark.usefixtures("_workspace_report_failures")
+    # Why (suite budget): the call executes a workspace check over a real
+    # registered workspace; a loaded host measured 1.00 s against the 2 s
+    # ordinary budget.
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_report_retains_all_executed_failures(
         tmp_path: Path,
     ) -> None:
@@ -99,6 +115,7 @@ class TestsFlextInfraGateErrorReporting:
             tm.that(native.read_text(encoding="utf-8"), eq=original.raw_output)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ruff_format_reports_each_unformatted_file_once(
         tmp_path: Path,
     ) -> None:
@@ -122,7 +139,7 @@ class TestsFlextInfraGateErrorReporting:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_checker_emits_ruff_stderr_without_findings(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -167,7 +184,7 @@ class TestsFlextInfraGateErrorReporting:
         tm.that(f"{captured.out}\n{captured.err}", has=str(execution.raw_receipt))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_security_error_publishes_verbatim_receipt(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -235,7 +252,7 @@ class TestsFlextInfraGateErrorReporting:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_preserves_unowned_receipt_destination(
         tmp_path: Path,
     ) -> None:
@@ -273,8 +290,9 @@ class TestsFlextInfraGateErrorReporting:
         tm.ok(blocked_receipt.is_dir())
 
     @staticmethod
-    @c.Tests.MARK.usefixtures("_workspace_markdown_failure")
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.usefixtures("_workspace_markdown_failure")
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("readme", "config_text", "expected"),
         [
             ("# Project\n", "[broken\n", [f"{c.Infra.RUMDL} exited with code"]),

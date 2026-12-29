@@ -65,12 +65,12 @@ if TYPE_CHECKING:
         FlextInfraProtocolsProjectGitignore,
     )
     from flext_infra._protocols.promoted import FlextInfraProtocolsPromoted
-    from flext_infra._protocols.refactor import FlextInfraProtocolsRefactor
-    from flext_infra._protocols.refactor_ast_grep import (
-        FlextInfraProtocolsRefactorAstGrep,
+    from flext_infra._protocols.protocol_projection_cache import (
+        FlextInfraProtocolsProtocolProjectionCache,
     )
-    from flext_infra._protocols.refactor_namespace_enforcer import (
-        FlextInfraProtocolsRefactorNamespaceEnforcer,
+    from flext_infra._protocols.refactor import FlextInfraProtocolsRefactor
+    from flext_infra._protocols.refactor_migration import (
+        FlextInfraProtocolsRefactorMigration,
     )
     from flext_infra._protocols.release import FlextInfraProtocolsRelease
     from flext_infra._protocols.release_forge import FlextInfraProtocolsReleaseForge
@@ -122,9 +122,9 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraProtocolsProjectArtifacts": ".project_artifacts",
     "FlextInfraProtocolsProjectGitignore": ".project_gitignore",
     "FlextInfraProtocolsPromoted": ".promoted",
+    "FlextInfraProtocolsProtocolProjectionCache": ".protocol_projection_cache",
     "FlextInfraProtocolsRefactor": ".refactor",
-    "FlextInfraProtocolsRefactorAstGrep": ".refactor_ast_grep",
-    "FlextInfraProtocolsRefactorNamespaceEnforcer": ".refactor_namespace_enforcer",
+    "FlextInfraProtocolsRefactorMigration": ".refactor_migration",
     "FlextInfraProtocolsRelease": ".release",
     "FlextInfraProtocolsReleaseForge": ".release_forge",
     "FlextInfraProtocolsRope": ".rope",
@@ -172,9 +172,9 @@ __all__ = (
     "FlextInfraProtocolsProjectArtifacts",
     "FlextInfraProtocolsProjectGitignore",
     "FlextInfraProtocolsPromoted",
+    "FlextInfraProtocolsProtocolProjectionCache",
     "FlextInfraProtocolsRefactor",
-    "FlextInfraProtocolsRefactorAstGrep",
-    "FlextInfraProtocolsRefactorNamespaceEnforcer",
+    "FlextInfraProtocolsRefactorMigration",
     "FlextInfraProtocolsRelease",
     "FlextInfraProtocolsReleaseForge",
     "FlextInfraProtocolsRope",

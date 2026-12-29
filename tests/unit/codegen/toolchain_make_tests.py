@@ -11,7 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from tests import c, config, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, tm, u
 
 
 class TestsFlextInfraToolchainMake:
@@ -27,7 +27,20 @@ class TestsFlextInfraToolchainMake:
             encoding=c.DEFAULT_ENCODING,
         )
 
-    @u.Tests.fixture
+    @FlextInfraTestRunner.nodes.fixture
+    @staticmethod
+    def rendered_project(tmp_path: Path) -> Path:
+        """Render the standalone Makefile before the measured test call.
+
+        Returns:
+            The project root.
+
+        """
+        project = tmp_path / "project"
+        TestsFlextInfraToolchainMake._render_project(project)
+        return project
+
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def bootstrap_failure_project(tmp_path: Path) -> tuple[Path, Path]:
         """Render the real project before its bootstrap executable is damaged.
@@ -39,7 +52,11 @@ class TestsFlextInfraToolchainMake:
         native = tm.ok(
             u.Infra.managed_mise_self(tm.not_none(u.Infra.project_root(Path(__file__))))
         )
-        pinned = tm.ok(u.Cli.capture([str(native), "--version"])).split()[0]
+        pinned = tm.ok(
+            u.Cli.run([str(native), "--version"], m.Cli.RunRequest()).map(
+                lambda output: output.stdout.strip()
+            )
+        ).split()[0]
         project = tmp_path / "project"
         directory = project / c.CONFIG_DIR_NAME
         directory.mkdir(parents=True)
@@ -53,6 +70,7 @@ class TestsFlextInfraToolchainMake:
         return project, native
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_preserves_a_present_bootstrap_failure(
         tmp_path: Path,
         bootstrap_failure_project: tuple[Path, Path],
@@ -70,9 +88,9 @@ class TestsFlextInfraToolchainMake:
         bootstrap.write_bytes(damaged)
         bootstrap.chmod(0o755)
         observed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["/bin/sh", "-c", '"$1" --version', "sh", str(bootstrap)],
-                cwd=project,
+                m.Cli.RunRequest(check=False, cwd=project),
             ),
         )
         tm.fail(u.Cli.process_succeeded(observed.outcome))
@@ -96,8 +114,8 @@ class TestsFlextInfraToolchainMake:
         tm.that(tuple(bootstrap.parent.iterdir()), eq=(bootstrap,))
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("database_inspection", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("database_inspection", [False, True])
     def test_public_make_keeps_native_recursion_when_path_shadows_bare_invoker(
         tmp_path: Path,
         *,
@@ -118,10 +136,11 @@ class TestsFlextInfraToolchainMake:
         if database_inspection:
             environment.update({"CI": "true", "GITHUB_ACTIONS": "true"})
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(native_make), *flags, "help", f"MAKE_COMMAND={c.Infra.MAKE}"],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env=environment,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
@@ -141,8 +160,8 @@ class TestsFlextInfraToolchainMake:
         tm.that(shim.resolve(), eq=Path(sys.executable).resolve())
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("source", ["xdg", "home"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("source", ["xdg", "home"])
     def test_bootstrap_mise_follows_the_mise_data_dir_fallbacks(
         tmp_path: Path,
         source: str,
@@ -164,10 +183,11 @@ class TestsFlextInfraToolchainMake:
             data_home = home / toolchain.mise_bootstrap.posix_data_home
             environment["XDG_DATA_HOME"] = ""
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env=environment,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
@@ -187,18 +207,21 @@ class TestsFlextInfraToolchainMake:
         tm.that(process.stdout, lacks="/.local/bin/mise")
 
     @staticmethod
-    @c.Tests.MARK.parametrize("version", ["../../escape", "a/b", ".."])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "version", ["../../escape", "a/b", ".."]
+    )
     def test_bootstrap_binary_rejects_path_traversal(version: str) -> None:
         """A version that would leave the data dir is rejected before rendering."""
         toolchain = config.Infra.codegen.toolchain.model_copy(
             update={"mise_version": version},
         )
-        with u.Tests.raises(ValueError, match="must not traverse"):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="must not traverse"):
             _ = toolchain.mise_bootstrap_binary
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("signal", "token"),
         [
             ({"GITHUB_ACTIONS": "true"}, "value"),
@@ -216,10 +239,11 @@ class TestsFlextInfraToolchainMake:
         TestsFlextInfraToolchainMake._render_project(project)
         ci = config.Infra.codegen.make.ci
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={
                         ci.variable: "caller-value",
                         "GITHUB_ACTIONS": "",
@@ -242,17 +266,18 @@ class TestsFlextInfraToolchainMake:
         tm.that(process.stdout, has="CHECK_PHASE := primary\n")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unrelated_hook_stage_keeps_caller_context(tmp_path: Path) -> None:
         """A hook stage that selects no CI token leaves the caller's phase alone."""
         project = tmp_path / "project"
         TestsFlextInfraToolchainMake._render_project(project)
         ci = config.Infra.codegen.make.ci
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={
                         ci.variable: "caller-value",
                         "GITHUB_ACTIONS": "",
@@ -273,3 +298,89 @@ class TestsFlextInfraToolchainMake:
         tm.that(process.stdout, has="CHECK_PHASE = complete\n")
         tm.that(process.stdout, lacks=f"{ci.variable} := ")
         tm.that(process.stdout, lacks="CHECK_PHASE := primary\n")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_setup_never_precompiles_bytecode(tmp_path: Path) -> None:
+        """Setup leaves bytecode to first import on every runner and job."""
+        project = tmp_path / "project"
+        TestsFlextInfraToolchainMake._render_project(project)
+        for runner, workflow, job in (
+            ("github-hosted", "docs", "docs-quality"),
+            ("github-hosted", "release", "publish"),
+            ("self-hosted", "ci", "ci"),
+        ):
+            output = tm.ok(
+                u.Cli.run(
+                    [c.Infra.MAKE, "-pn", "help"],
+                    m.Cli.RunRequest(
+                        cwd=project,
+                        env={
+                            "GITHUB_ACTIONS": "true",
+                            "RUNNER_ENVIRONMENT": runner,
+                            "GITHUB_JOB": job,
+                            "GITHUB_REPOSITORY": "example/project",
+                            "GITHUB_WORKFLOW_REF": (
+                                f"example/project/.github/workflows/{workflow}.yml@refs/heads/dev"
+                            ),
+                        },
+                        remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                    ),
+                )
+            )
+            args = next(
+                line.split()
+                for line in output.stdout.splitlines()
+                if line.startswith("SETUP_SYNC_ARGS := ")
+            )
+            tm.that(args, lacks="--compile-bytecode")
+            tm.that(args, has=["--all-groups", "--all-extras", "--no-editable"])
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("workflow", "job", "release_lock", "admitted"),
+        [
+            ("release", "version", "1", True),
+            ("release", "version", "", False),
+            ("release", "publish", "1", False),
+            ("ci", "version", "1", False),
+        ],
+    )
+    def test_ci_relocks_only_for_the_release_version_job(
+        rendered_project: Path,
+        workflow: str,
+        job: str,
+        release_lock: str,
+        *,
+        admitted: bool,
+    ) -> None:
+        """CI refuses every upgrade except the relock of the stamping job."""
+        process = tm.ok(
+            u.Cli.run(
+                [
+                    c.Infra.MAKE,
+                    "_upg_release_supported",
+                    f"UPG_RELEASE_LOCK={release_lock}",
+                ],
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=rendered_project,
+                    env={
+                        "GITHUB_ACTIONS": "true",
+                        "GITHUB_EVENT_NAME": "push",
+                        "GITHUB_JOB": job,
+                        "GITHUB_REF": "refs/heads/dev",
+                        "GITHUB_REPOSITORY": "example/project",
+                        "GITHUB_WORKFLOW_REF": (
+                            f"example/project/.github/workflows/{workflow}.yml@refs/heads/dev"
+                        ),
+                    },
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                ),
+            )
+        )
+
+        evidence = process.stdout + process.stderr
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=admitted, msg=evidence)
+        if not admitted:
+            tm.that(evidence, has="forbidden in CI")

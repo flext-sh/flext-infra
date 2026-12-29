@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import StrEnum, unique
 from types import MappingProxyType
-from typing import ClassVar, Literal
+from typing import ClassVar
 
 from flext_core import c
 
@@ -38,8 +38,6 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     """Operator-owned Make include rendered beside the generated Makefile."""
     CODEGEN_CONFIG_DIR: ClassVar[str] = "config"
     """Directory name for flext-infra config files relative to the package root."""
-    CODEGEN_LOCAL_OVERRIDES_FILENAME: ClassVar[str] = "codegen-overrides.local.yaml"
-    """Local operator override file name, excluded from the tracked baseline."""
     # These enums define the
     # one public conform contract shared by new and existing repositories. The
     # declarative values live in config/codegen.yaml; constants only type the
@@ -65,46 +63,6 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
         APPLY = "apply"
 
     @unique
-    class CodegenStagedFilePhase(StrEnum):
-        """Generation phase that owns one codegen staged publication.
-
-        The closed vocabulary the journal models and the stager accept in
-        ``phase``: every publication and staging site names its owner
-        through this enum instead of a string literal, so the phase
-        contract is code-owned in one declaration.
-        """
-
-        CANDIDATE_BOOTSTRAP = "candidate-bootstrap"
-        CONFORM = "conform"
-        CONFORM_BOOTSTRAP = "conform-bootstrap"
-        DOCS = "docs"
-        DOCS_COLLECTION = "docs-collection"
-        LAZY_INIT = "lazy-init"
-        LAYOUT = "layout"
-        MISE = "mise"
-        MOD_TEXT = "mod-text"
-        RECOVERY = "recovery"
-        SCAFFOLD = "scaffold"
-        SEMANTIC = "semantic"
-        TRANSACTION = "transaction"
-        VERSION_FILE = "version-file"
-
-    @unique
-    class MiseResolutionMode(StrEnum):
-        """How an apply-mode ``codegen conform`` resolves the Mise toolchain.
-
-        ``AUTO`` probes the declared release endpoint once in preflight and
-        becomes ``ONLINE`` (the newest Mise release and every moving tool
-        selector are resolved and published) or ``OFFLINE`` (the published
-        launchers and lock are kept byte-identical). The explicit values pin
-        one path; none of them is a fallback taken after a failed effect.
-        """
-
-        AUTO = "auto"
-        ONLINE = "online"
-        OFFLINE = "offline"
-
-    @unique
     class CheckoutKind(StrEnum):
         """Physical checkout topology for one repository."""
 
@@ -112,51 +70,7 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
         SUBMODULE = "submodule"
         INDEPENDENT = "independent"
 
-    BEADS_CONFIG_FILENAME: ClassVar[str] = "beads.yaml"
     BEADS_DIRNAME: ClassVar[str] = ".beads"
-    BEADS_DIRECTORY_MODE: ClassVar[int] = 0o700
-    BEADS_LOCAL_VERSION_FILENAME: ClassVar[str] = ".local_version"
-    BEADS_LAST_TOUCHED_FILENAME: ClassVar[str] = "last-touched"
-    BEADS_RUNTIME_ENTRY_NAMES: ClassVar[frozenset[str]] = frozenset({
-        # Provenance: bd's own `.beads/.gitignore`. These are the live Dolt
-        # server and daemon runtime entries bd writes beside the ledger: they
-        # are projections of ledger truth, never composed output, so the
-        # composed-project verify must tolerate them exactly as it tolerates
-        # the passive `issues.jsonl`/`interactions.jsonl` exports.
-        "dolt",
-        "embeddeddolt",
-        "proxieddb",
-        "bd.sock",
-        "bd.sock.startlock",
-        "sync-state.json",
-        "push-state.json",
-        "daemon.lock",
-        "daemon.log",
-        "daemon.pid",
-        "ephemeral.sqlite3",
-        "ephemeral.sqlite3-journal",
-        "ephemeral.sqlite3-shm",
-        "ephemeral.sqlite3-wal",
-        "dolt-server.activity",
-        "dolt-server-config.yaml",
-        "dolt-server.lock",
-        "dolt-server.log",
-        "dolt-server.pid",
-        "dolt-server.port",
-        "dolt-pprof",
-        "proxied_server_client_info.json",
-        ".env",
-        ".exclusive-lock",
-        ".sync.lock",
-        # The bd client serializes every gate transaction through this marker
-        # beside the ledger (measured: a members' gen failed composition on a
-        # hours-stale zero-byte `dolt.gate.lock` whose holder had died). Same
-        # class as `.exclusive-lock`/`.sync.lock`: a projection of ledger
-        # operation, never composed output.
-        "dolt.gate.lock",
-    })
-    "bd-owned Dolt/daemon runtime entries the composed-project verify tolerates."
-    BEADS_CONFIG_VERSION: ClassVar[Literal[1]] = 1
     CONFORM_NAMESPACE_TABLE: ClassVar[tuple[str, ...]] = (
         "tool",
         "flext",
@@ -186,6 +100,11 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     MISE_LOCK_FILENAME: ClassVar[str] = "mise.lock"
     UV_SOURCES_KEY: ClassVar[str] = "sources"
     UV_CONSTRAINT_DEPENDENCIES_KEY: ClassVar[str] = "constraint-dependencies"
+    UV_OVERRIDE_DEPENDENCIES_ARRAY: ClassVar[tuple[tuple[str, ...], str]] = (
+        ("tool", "uv"),
+        "override-dependencies",
+    )
+    "Table path and key of the ``[tool.uv]`` override requirement array."
     UV_CONSTRAINT_DEPENDENCIES_SECTION: ClassVar[str] = (
         "tool.uv.constraint-dependencies"
     )
@@ -205,18 +124,12 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     UPG_PIN_OPERATOR: ClassVar[str] = "=="
     MISE_LOCK_JOURNAL_FILENAME: ClassVar[str] = "transaction.json"
     "Staged journal the mise.lock publisher commits before the lock rename."
-    MISE_LOCK_NEW_FILENAME: ClassVar[str] = "new.lock"
-    "Staged replacement lock published only after its sidecars match."
-    MISE_LOCK_OLD_FILENAME: ClassVar[str] = "old.lock"
-    "Previous lock retained until the staged replacement is published."
     MAKEFILE_BOOTSTRAP_DESTINATIONS: ClassVar[frozenset[str]] = frozenset({
         FlextInfraConstantsSharedInfra.MAKEFILE_FILENAME,
     })
     "Makefile surface roots; the artifact catalog owns their dependency closure."
     BOOTSTRAP_GENERATION_PASSES_MAX: ClassVar[int] = 4
     "Generation passes a new project's bootstrap may take to reach its fixed point."
-    MISE_LOCK_ANNOTATION: ClassVar[str] = "~"
-    "Lockfile cache-key fragment (``<version>~<hash>``); never a selector."
     MISE_MOVING_SELECTOR: ClassVar[str] = "latest"
     "Selector resolved only by ``make upg`` into the committed ``mise.lock``."
     MISE_VERSION_PLACEHOLDER: ClassVar[str] = "{version}"
@@ -230,16 +143,13 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
 
     ``mise --version`` prints a daily "newer mise available" notice on stderr;
     mise moves only through ``mise.lock`` under the supply-chain cooldown, so
-    the notice is not actionable and the strict probes would fail on it.
+    the notice is not actionable and is silenced at its origin instead of
+    being reported as a WARNING by every identity probe.
     Documented mise setting since 2026.9.5 (tracker memory
     operator-ruling-2026-10-09-mise-update-notice-probes).
     """
     MISE_LOCK_PLATFORM_KEY: ClassVar[str] = "platforms.{platform}"
     "mise.lock per-platform table key of one locked tool version."
-    MISE_LOCK_VERSION_KEY: ClassVar[str] = "lockfile_version"
-    "mise.lock format version key."
-    MISE_LOCK_MIGRATION_SOURCE_VERSION: ClassVar[int] = 3
-    "Existing explicit format whose migration is owned by make upg."
     MISE_PLATFORM_BY_HOST: ClassVar[Mapping[tuple[str, str], str]] = MappingProxyType({
         ("Linux", "x86_64"): "linux-x64",
         ("Linux", "aarch64"): "linux-arm64",
@@ -266,12 +176,19 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     A ``failure()`` diagnostic only fires after the step it diagnoses, so it
     belongs here, never in the pre-approval file.
     """
-    CUSTOM_HANDLER_PREFIX: ClassVar[str] = "_custom_"
     TEMPLATE_MODULE_SKELETON: ClassVar[str] = "module_skeleton.py.j2"
     "Scaffold module-skeleton template (replaces the legacy f-string)."
     TEMPLATE_TEST_MODULE_SKELETON: ClassVar[str] = "test_module_skeleton.py.j2"
     "Scaffold template for canonical test c/t/p/m/u facades."
     TEMPLATE_MODEL_PROTOCOL: ClassVar[str] = "model_protocol.py.j2"
+    MODEL_PROTOCOL_RUNTIME_BASE_ROOTS: ClassVar[frozenset[str]] = frozenset({
+        "builtins",
+        "pydantic",
+        "pydantic_core",
+        "typing",
+        "abc",
+    })
+    """Runtime/library module roots whose classes never project model fields."""
     PROTOCOL_EXCLUDED_DUNDERS: ClassVar[frozenset[str]] = frozenset({
         "__init__",
         "__new__",
@@ -295,9 +212,6 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     "Protocol module template consumed by the existing source projector."
     CODEGEN_CONFIG_FILENAME: ClassVar[str] = "codegen.yaml"
     INFRA_CONFIG_FILENAME: ClassVar[str] = "infra.yaml"
-    CODEGEN_GEN_FILENAME: ClassVar[str] = "codegen.gen.yaml"
-    CODEGEN_GEN_SUFFIX: ClassVar[str] = ".gen.yaml"
-    "File suffix for generation requirements contract files managed by conform."
 
     # One base catalog serves both profiles;
     # workspace topology is read only from each repository's own .gitmodules.

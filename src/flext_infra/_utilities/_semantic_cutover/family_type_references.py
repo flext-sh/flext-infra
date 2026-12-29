@@ -157,17 +157,18 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
         """
         refactors = FlextInfraUtilitiesRopeRuntimeRefactors
         finder = refactors.semantic_finder(module)
+        result_arguments = {"result": "object=flext_core.result.FlextResult"}
         result_finder = refactors.semantic_finder(
             module,
-            arguments={"result": "name=flext_core.result.FlextResult"},
+            arguments=result_arguments,
         )
         regions: set[tuple[int, int, int | None]] = set()
-        for matcher, pattern in (
-            (finder, "${declared}: ${annotation}"),
-            (finder, "${declared}: ${annotation} = ${value}"),
-            (result_finder, "${result}[${annotation}]"),
+        for matcher, pattern, arguments in (
+            (finder, "${declared}: ${annotation}", None),
+            (finder, "${declared}: ${annotation} = ${value}", None),
+            (result_finder, "${result}[${annotation}]", result_arguments),
         ):
-            for match in matcher.get_matches(pattern):
+            for match in matcher.get_matches(pattern, arguments):
                 begin, end = refactors.semantic_capture_region(
                     module, match, "annotation"
                 )
@@ -448,7 +449,12 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,
     ) -> Iterator[tuple[str, p.Infra.RopeScope, int]]:
-        """Yield native type primaries in quoted annotations, with original scope."""
+        """Read native type primaries in quoted annotations, with original scope.
+
+        Yields:
+            Each primary, the scope that resolves it and its source offset.
+
+        """
         for begin, _end, literal, scope in cls.quoted_type_regions(
             source, project, module
         ):
@@ -477,8 +483,6 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
     ) -> tuple[tuple[int, int], ...]:
         """Split a native region using Rope-owned literal and delimiter ranges.
 
-        A foreign runtime Worder product fails the split.
-
         Returns:
             Whitespace-trimmed sub-region pairs for every separator-delimited part.
 
@@ -487,7 +491,6 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
 
         """
         refactors = FlextInfraUtilitiesRopeRuntimeRefactors
-        cls._require_worder(source, "type references require native Rope word regions")
         opaque = {
             start: stop for start, stop, _metadata in refactors.ignored_regions(source)
         }

@@ -19,10 +19,9 @@ from pathlib import Path
 
 from packaging.utils import NormalizedName, canonicalize_name
 
-from flext_infra import c, codegen, config, m, p, r, u
+from flext_infra import c, config, m, p, r, u
 from flext_infra.workspace import (
     FlextInfraBindingService,
-    FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironment,
 )
 
@@ -56,7 +55,7 @@ class FlextInfraWorkspaceFlextEditable:
             The number of distributions installed editable (0 when cleared).
 
         """
-        context = FlextInfraWorkspaceDetector.resolution_context(
+        context = u.Infra.resolution_context(
             request.repository_root,
         )
         if context.failure:
@@ -107,7 +106,7 @@ class FlextInfraWorkspaceFlextEditable:
             The provided distribution sources and the metadata paths.
 
         """
-        spec = FlextInfraWorkspaceDetector.load_workspace_spec(flext_root)
+        spec = u.Infra.load_workspace_spec(flext_root)
         if spec.failure:
             return r[tuple[dict[str, Path], tuple[str, ...]]].from_failure(spec)
         observed = FlextInfraBindingService.consumer_package_environment(
@@ -142,10 +141,11 @@ class FlextInfraWorkspaceFlextEditable:
             for name in u.Infra.declared_dependency_names(document.value)
         }
         declared.add(consumer_name)
+        # Editable .pth installs can have no top-level package mapping.
+        # Elect the same distribution before and after setup rebinds it.
         declared.update(
-            canonicalize_name(distribution)
-            for providers in observed.value.package_distributions.values()
-            for distribution in providers
+            canonicalize_name(distribution.name)
+            for distribution in u.installed_distributions(path=metadata_paths)
         )
         distributions = {
             repository.distribution: (
@@ -190,19 +190,17 @@ class FlextInfraWorkspaceFlextEditable:
         inputs = u.Infra.load_codegen_inputs(runtime_root)
         if inputs.failure:
             return r[bool].from_failure(inputs)
-        workspace = FlextInfraWorkspaceDetector.load_workspace_spec(
-            runtime_root, inputs=inputs.value
-        )
+        workspace = u.Infra.load_workspace_spec(runtime_root, inputs=inputs.value)
         if workspace.failure:
             return r[bool].from_failure(workspace)
-        installed = u.Cli.run_live(
+        installed = u.Cli.run(
             (
                 str(uv),
                 "pip",
                 "install",
                 "--no-config",
                 "--link-mode",
-                codegen.FlextInfraCodegenConform.Generate.link_mode(
+                u.Infra.link_mode(
                     workspace.value.repository, inputs.value.spec.toolchain
                 ),
                 "--reinstall",
@@ -218,8 +216,11 @@ class FlextInfraWorkspaceFlextEditable:
                     for argument in ("--editable", str(source))
                 ),
             ),
-            cwd=runtime_root,
-            timeout=c.Infra.TIMEOUT_LONG,
+            m.Cli.RunRequest(
+                output=c.Cli.ProcessOutputMode.INHERIT,
+                cwd=runtime_root,
+                timeout=c.Infra.TIMEOUT_LONG,
+            ),
         )
         if installed.failure:
             return r[bool].from_failure(installed)
@@ -263,10 +264,13 @@ class FlextInfraWorkspaceFlextEditable:
             bound = cls._bind_editables(runtime_root, sources, python=python, uv=uv)
             if bound.failure:
                 return bound
-        checked = u.Cli.run_live(
+        checked = u.Cli.run(
             (str(uv), "pip", "check", "--python", python),
-            cwd=runtime_root,
-            timeout=c.Infra.TIMEOUT_LONG,
+            m.Cli.RunRequest(
+                output=c.Cli.ProcessOutputMode.INHERIT,
+                cwd=runtime_root,
+                timeout=c.Infra.TIMEOUT_LONG,
+            ),
         )
         if checked.failure:
             return r[bool].from_failure(checked)
@@ -301,9 +305,7 @@ class FlextInfraWorkspaceFlextEditable:
             The number of distributions installed editable.
 
         """
-        workspace = FlextInfraWorkspaceDetector.load_workspace_spec(
-            selection.flext_root
-        )
+        workspace = u.Infra.load_workspace_spec(selection.flext_root)
         if workspace.failure:
             return r[int].from_failure(workspace)
         provided = {
@@ -564,7 +566,9 @@ class FlextInfraWorkspaceFlextEditable:
         return r.ok(pending)
 
     @classmethod
-    def admitted_sources(cls, runtime_root: Path) -> p.Result[Mapping[str, Path]]:
+    def admitted_sources(
+        cls, runtime_root: Path, *, verify_installation: bool = False
+    ) -> p.Result[Mapping[str, Path]]:
         """Return the editable sources the local receipt admits, by distribution.
 
         CI never honours a selection, so every editable install there stays a
@@ -580,6 +584,27 @@ class FlextInfraWorkspaceFlextEditable:
         selection = m.Infra.FlextEditableSelection.model_validate_json(
             receipt.read_text(encoding=c.DEFAULT_ENCODING),
         )
+        if verify_installation:
+            environment = receipt.parent
+            elected = cls._elect(
+                runtime_root, selection.flext_root, candidate_environment=environment
+            )
+            if elected.failure:
+                return r[Mapping[str, Path]].from_failure(elected)
+            if elected.value.distributions != selection.distributions:
+                return r[Mapping[str, Path]].fail(
+                    "editable selection changed since setup"
+                )
+            pending = cls._pending_sources(
+                runtime_root, selection, candidate_environment=environment
+            )
+            if pending.failure:
+                return r[Mapping[str, Path]].from_failure(pending)
+            if pending.value:
+                return r[Mapping[str, Path]].fail(
+                    "editable origins differ from setup: "
+                    + ", ".join(sorted(pending.value))
+                )
         return r[Mapping[str, Path]].ok(selection.distributions)
 
 

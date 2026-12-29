@@ -9,10 +9,9 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import infra
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,7 +21,8 @@ class TestsFlextInfraModelFieldsCutover:
     """Migration preserves rejection semantics and reaches a stable source."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "access",
         [
             'getattr(candidate, "model_fields", None)',
@@ -82,11 +82,14 @@ class TestsFlextInfraModelFieldsCutover:
             )
         tm.that(remaining, empty=True)
         path.write_text(edits[0].updated_source, encoding="utf-8")
-        outcome = tm.ok(u.Cli.run_raw((sys.executable, "-I", str(path))))
+        outcome = tm.ok(
+            u.Cli.run((sys.executable, "-I", str(path)), m.Cli.RunRequest(check=False))
+        )
         tm.that(outcome.exit_code, eq=0)
         tm.that(outcome.stderr, eq="")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ambiguous_rejection_keeps_the_source_untouched(
         tmp_path: Path,
     ) -> None:
@@ -109,6 +112,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_conflicting_guard_binding_is_not_overwritten(tmp_path: Path) -> None:
         """Test conflicting guard binding is not overwritten."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -129,7 +133,8 @@ class TestsFlextInfraModelFieldsCutover:
         tm.fail(result, has="conflicts with a local binding")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration",
         [
             "from another import type\n",
@@ -162,7 +167,8 @@ class TestsFlextInfraModelFieldsCutover:
         tm.fail(result)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "body",
         [
             (
@@ -195,6 +201,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.fail(result)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_protocol_fields_are_port_wrapped_and_validate(
         tmp_path: Path,
     ) -> None:
@@ -213,12 +220,7 @@ class TestsFlextInfraModelFieldsCutover:
             "    state: p.Cli.AtomicFileState\n"
             "def consume(state: p.Cli.AtomicFileState) -> p.Cli.AtomicFileState:\n"
             "    return state\n"
-            "class State:\n"
-            "    path = Path('.')\n"
-            "    content = None\n"
-            "    device = None\n"
-            "    inode = None\n"
-            "value = State()\n"
+            "value = m.Cli.AtomicFileState(path=Path.cwd())\n"
             "payload = Payload(state=value, states=(value,), optional=value)\n"
             "assert payload.state is value and payload.states == (value,)\n"
         )
@@ -250,11 +252,14 @@ class TestsFlextInfraModelFieldsCutover:
             in updated
         )
         path.write_text(updated, encoding="utf-8")
-        outcome = tm.ok(u.Cli.run_raw((sys.executable, "-I", str(path))))
+        outcome = tm.ok(
+            u.Cli.run((sys.executable, "-I", str(path)), m.Cli.RunRequest(check=False))
+        )
         tm.that(outcome.exit_code, eq=0)
         tm.that(outcome.stderr, eq="")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_inherited_local_model_fields_are_port_wrapped(tmp_path: Path) -> None:
         """The source classifier follows imported local bases through mixins."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -294,6 +299,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.that(repeated, empty=True)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_annotated_value_model_protocol_fields_are_port_wrapped(
         tmp_path: Path,
     ) -> None:
@@ -348,6 +354,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.that(repeated, empty=True)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_model_outside_models_tree_is_port_wrapped(
         tmp_path: Path,
     ) -> None:

@@ -7,10 +7,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, cast, override
+from typing import Annotated, override
 
-from flext_infra import c, m, p, r, t, u
-from flext_infra.codegen._conform import FlextInfraCodegenConformExecute
+from flext_infra import c, m, p, r, settings, t, u
 from flext_infra.release import FlextInfraReleaseRelease
 
 
@@ -54,6 +53,30 @@ class FlextInfraReleaseOrchestrator(
         """
         return self.conform_collaborators
 
+    def _plan_title(self) -> p.Result[str]:
+        """Bind a token-created release request to the live forge title.
+
+        Returns:
+            The event title, or the authenticated title on release dispatch.
+
+        """
+        if (
+            self.phase != c.Infra.ReleasePhase.PLAN
+            or self.pr_title
+            or settings.Infra.github_actions != c.ParserBooleanToken.TRUE
+        ):
+            return r[str].ok(self.pr_title)
+        if settings.Infra.github_ref_name != c.Infra.RELEASE_BRANCH:
+            return r[str].fail("Missing pull request title outside the release branch")
+        if self.release_forge is None:
+            return r[str].fail("Release plan requires a release forge")
+        head = u.Infra.git_rev_parse(
+            m.Infra.GitCommitishRequest(repo_root=self.root, commitish=c.Infra.GIT_HEAD)
+        )
+        if head.failure:
+            return r[str].from_failure(head)
+        return self.release_forge.release_forge_pr_title(self.root, head.value.oid)
+
     @override
     def execute(self) -> p.Result[bool]:
         """Resolve the declared version once and dispatch the selected phase.
@@ -65,6 +88,9 @@ class FlextInfraReleaseOrchestrator(
         current = u.Infra.current_workspace_version(self.root)
         if current.failure:
             return r[bool].from_failure(current)
+        title = self._plan_title()
+        if title.failure:
+            return r[bool].from_failure(title)
         ctx = m.Infra.ReleasePhaseDispatchConfig(
             phase=self.phase,
             repository_root=self.root,
@@ -73,13 +99,22 @@ class FlextInfraReleaseOrchestrator(
             project_names=self.project_names or (),
             dry_run=self.effective_dry_run,
             index=self.index,
-            pr_title=self.pr_title,
+            pr_title=title.value,
         )
         self.logger.info(
             "release_phase_started",
             phase=str(ctx.phase),
             current=ctx.version,
         )
+        return self._run_phase(ctx)
+
+    def _run_phase(self, ctx: p.Infra.ReleasePhaseDispatchConfig) -> p.Result[bool]:
+        """Dispatch the resolved release context to its phase owner.
+
+        Returns:
+            The outcome of the selected phase.
+
+        """
         match ctx.phase:
             case c.Infra.ReleasePhase.PLAN:
 
@@ -111,60 +146,138 @@ class FlextInfraReleaseOrchestrator(
             self.logger.info("release_version_none", current=ctx.version)
         if not plan.value.releasable or ctx.dry_run:
             return r[bool].ok(value=True)
-        exists = u.Cli.capture([c.Infra.GIT, "tag", "-l", plan.value.tag], cwd=root)
+        exists = u.Cli.run(
+            [c.Infra.GIT, "tag", "-l", plan.value.tag], m.Cli.RunRequest(cwd=root)
+        ).map(lambda output: output.stdout.strip())
         if exists.failure:
             return r[bool].from_failure(exists)
         if exists.value.strip():
             return r[bool].fail(f"release tag already exists: {plan.value.tag}")
-        integration = self._integration_branch(root)
-        if integration.failure:
-            return r[bool].from_failure(integration)
+        target = self._integration_branch(root).flat_map(
+            lambda branch: u.Infra.read_project_metadata_result(root).map(
+                lambda metadata: (branch, metadata.project.name)
+            )
+        )
+        if target.failure:
+            return r[bool].from_failure(target)
+        branch, name = target.value
         published = u.Infra.git_publish_lane(
             m.Infra.GitLaneRequest(
                 repo_root=root,
                 branch=c.Infra.RELEASE_BRANCH,
-                base=integration.value,
+                base=branch,
                 subject=c.Infra.RELEASE_COMMIT_SUBJECT.format(version=plan.value.next),
                 body_file=self._release_dir(root, plan.value.tag)
                 / c.Infra.RELEASE_PULL_REQUEST_BODY_FILENAME,
             ),
-            lambda: self._stamp_release(ctx, plan.value),
+            lambda: self._stamp_release(ctx, plan.value, branch),
+            replay={
+                c.Infra.UV_LOCK_FILENAME: lambda content: u.Infra.render_release_lock(
+                    content, name, plan.value.next
+                ),
+            },
         )
         if published.success:
             self.logger.info("release_version_pull_request", version=plan.value.next)
         return published
 
+    def _project_release_version(
+        self, root: Path, version: str, base: str
+    ) -> p.Result[bool]:
+        """Stamp the manifest and its documentation before the native relock.
+
+        Releases must preserve the admitted dependencies and tooling. Full
+        conformance and dependency resolution belong to separate operations.
+
+        Returns:
+            The guarded publisher outcome or the original planning failure.
+
+        """
+        ports = self.codegen_conform_collaborators()
+        if ports is None:
+            return r[bool].fail("release requires the facade-wired docs planner")
+        metadata = u.Infra.read_project_metadata_result(root)
+        if metadata.failure:
+            return r[bool].from_failure(metadata)
+        name = metadata.value.project.name
+        manifest = u.Infra.project_version_plan(root, version)
+        if manifest.failure:
+            return r[bool].from_failure(manifest)
+        lock = u.Infra.expected_release_lock(root, name, version, base=base)
+        if lock.failure:
+            return r[bool].from_failure(lock)
+        planner = ports.docs_planner(
+            repository_root=root, projects=(name,), include_root=True
+        )
+        rendered = planner.prepare_bundle(declared_files=(manifest.value,)).flat_map(
+            planner.plan_files
+        )
+        if rendered.failure:
+            return r[bool].from_failure(rendered)
+        docs = tuple(
+            plan for plan in rendered.value if plan.path != manifest.value.path
+        )
+        return (
+            u.Infra
+            .verify_release_committed_paths(root, base)
+            .flat_map(
+                lambda _: ports.file_publisher.publish_codegen_plans(
+                    root, (manifest.value, *docs)
+                )
+            )
+            .flat_map(lambda _: self._relock_release(root, lock.value, base))
+            .flat_map(
+                lambda _: self._make_release(root, c.Infra.VERB_GEN, "WHAT=pyproject")
+            )
+            .flat_map(lambda _: u.Infra.verify_release_locks(root, lock.value, base))
+        )
+
+    @staticmethod
+    def _make_release(root: Path, *args: str) -> p.Result[bool]:
+        """Run the release step in the repository's native Make environment.
+
+        Returns:
+            The native step's outcome.
+
+        """
+        return u.Cli.run(
+            (c.Infra.MAKE, *args),
+            m.Cli.RunRequest(
+                cwd=root,
+                env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
+                remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
+                timeout=c.Infra.TIMEOUT_LONG,
+            ),
+        ).map(lambda _: True)
+
+    @classmethod
+    def _relock_release(cls, root: Path, expected: bytes, base: str) -> p.Result[bool]:
+        """Use the supported release mode of the sole lock writer.
+
+        Returns:
+            The update and verification outcome.
+
+        """
+        return cls._make_release(
+            root, "-j1", "_upg_release_supported", "upg", "UPG_RELEASE_LOCK=1"
+        ).flat_map(lambda _: u.Infra.verify_release_locks(root, expected, base))
+
     def _stamp_release(
         self,
         ctx: p.Infra.ReleasePhaseDispatchConfig,
         plan: p.Infra.ReleasePlan,
+        base: str,
     ) -> p.Result[bool]:
         """Write the version SSOT, settle its projections, then the notes and body.
-
-        Ordering version -> generation -> notes makes each step a pure
-        function of the SSOT already on disk: generation settles pyproject.toml's
-        dependencies and every rendered projection (docs render the version),
-        and the packaged-project list the notes name is the settled tree's.
-        Locks remain unchanged; explicit ``make upg`` owns their resolution.
-        A rerun against an unchanged SSOT regenerates identical bytes.
 
         Returns:
             The resulting ``p.Result[bool]``.
 
         """
         root = ctx.repository_root
-        stamped = u.Infra.replace_project_version(root, plan.next)
+        stamped = self._project_release_version(root, plan.next, base)
         if stamped.failure:
             return stamped
-        settled = FlextInfraCodegenConformExecute.execute_request(
-            m.Infra.CodegenGenerateRequest(
-                root=root,
-                scope=c.Infra.CodegenConformScope.ALL,
-            ),
-            execution_context=cast(p.Infra.CodegenExecutionContext, self),
-        )
-        if settled.failure:
-            return r[bool].from_failure(settled)
         projects = u.Infra.resolve_projects(root, ctx.project_names)
         if projects.failure:
             return r[bool].from_failure(projects)
@@ -199,10 +312,10 @@ class FlextInfraReleaseOrchestrator(
 
         """
         root = ctx.repository_root
-        head = u.Cli.capture(
+        head = u.Cli.run(
             [c.Infra.GIT, "log", "-1", "--format=%s%n%H", c.Infra.GIT_HEAD],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda output: output.stdout.strip())
         if head.failure:
             return r[bool].from_failure(head)
         subject, _, head_oid = head.value.strip().partition("\n")
@@ -212,15 +325,15 @@ class FlextInfraReleaseOrchestrator(
         subject, oid = located.value
         if ctx.dry_run:
             return r[bool].ok(value=True)
-        existing = u.Cli.capture(
+        existing = u.Cli.run(
             [c.Infra.GIT, "rev-list", "-n", c.ParserBooleanToken.ONE, ctx.tag],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda output: output.stdout.strip())
         if existing.success and existing.value.strip():
             if existing.value.strip() != oid:
                 return r[bool].fail(f"release tag {ctx.tag} already points elsewhere")
         else:
-            created = u.Cli.run_checked(
+            created = u.Cli.run(
                 # Tag the release commit's own oid: when HEAD moved past it
                 # (hot lane), the tag must still mark the released state.
                 [
@@ -232,14 +345,14 @@ class FlextInfraReleaseOrchestrator(
                     f"release: {ctx.tag}",
                     oid,
                 ],
-                cwd=root,
-            )
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True)
             if created.failure:
                 return created
-        return u.Cli.run_checked(
+        return u.Cli.run(
             [c.Infra.GIT, "push", c.Infra.GIT_ORIGIN, ctx.tag],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _: True)
 
     @staticmethod
     def _release_commit_oid(
@@ -263,7 +376,7 @@ class FlextInfraReleaseOrchestrator(
         if u.Infra.release_subject(subject, version):
             return result_type.ok((subject, head_oid))
         expected = c.Infra.RELEASE_COMMIT_SUBJECT.format(version=version)
-        located = u.Cli.capture(
+        located = u.Cli.run(
             [
                 c.Infra.GIT,
                 "log",
@@ -273,8 +386,8 @@ class FlextInfraReleaseOrchestrator(
                 "--format=%H",
                 c.Infra.GIT_HEAD,
             ],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda output: output.stdout.strip())
         if located.failure:
             return result_type.from_failure(located)
         located_oid = located.value.strip()

@@ -12,8 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,6 +22,7 @@ class TestsFlextInfraPydanticCensus:
     """Validate the Pydantic census rows through the public owners."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_census_classifies_models_enums_and_full_domain_literals(
         tmp_path: Path,
     ) -> None:
@@ -55,3 +55,82 @@ class TestsFlextInfraPydanticCensus:
         )
         tm.that(census.literals[0].values, eq=("a", "b"))
         tm.that(census.parity, eq=())
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_census_takes_only_the_model_base_as_preset(
+        tmp_path: Path,
+    ) -> None:
+        """A base of the model family is a preset; a domain model is not."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        path = package / "sample.py"
+        source = (
+            "from flext_infra import m\n"
+            "\n"
+            "class Preset(m.Infra.FrozenArbitrary):\n"
+            '    """Reads a preset."""\n'
+            "\n"
+            "class Domain(m.Infra.Issue):\n"
+            '    """Extends a domain model."""\n'
+        )
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            census = u.Infra.pydantic_census(workspace, sources={path: source})
+        tm.that(
+            tuple((row.name, row.preset) for row in census.models),
+            eq=(("Preset", "FrozenArbitrary"),),
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_census_reports_every_model_rebuild_call(
+        tmp_path: Path,
+    ) -> None:
+        """A rebuild call is a row; a string or comment naming it is not."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        path = package / "sample.py"
+        source = (
+            "from flext_infra import m\n"
+            "\n"
+            "class Sample(m.BaseModel):\n"
+            "    flag: bool = False\n"
+            "\n"
+            "Sample.model_rebuild()\n"
+            'note = "Sample.model_rebuild()"\n'
+        )
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            census = u.Infra.pydantic_census(
+                workspace,
+                sources={path: source},
+            )
+        tm.that(len(census.rebuilds), eq=1)
+        tm.that(census.rebuilds[0].line, eq=6)
+        tm.that(census.rebuilds[0].file_path, eq=path)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_census_classifies_described_and_bare_fields(
+        tmp_path: Path,
+    ) -> None:
+        """Field metadata carrying a description is distinguished from a bare field."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        path = package / "sample.py"
+        source = (
+            "from flext_infra import m\n"
+            "\n"
+            "class Sample(m.BaseModel):\n"
+            '    described: int = m.Field(0, description="Counted")\n'
+            "    bare: str = ''\n"
+        )
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            census = u.Infra.pydantic_census(
+                workspace,
+                sources={path: source},
+            )
+        by_name = {row.name: row for row in census.fields}
+        tm.that(by_name["described"].described, eq=True)
+        tm.that(by_name["described"].owner, eq="Sample")
+        tm.that(by_name["bare"].described, eq=False)
+        tm.that(by_name["bare"].annotation, eq="str")

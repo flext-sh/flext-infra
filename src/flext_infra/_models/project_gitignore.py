@@ -69,7 +69,7 @@ class FlextInfraModelsProjectGitignore(
         """Repository-owned ignore patterns the fleet scaffold cannot know."""
 
         patterns: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Ignore patterns appended, in declaration order, as one "
@@ -78,9 +78,11 @@ class FlextInfraModelsProjectGitignore(
             ),
         ] = ()
         preserved_blocks: Annotated[
-            tuple[
-                (FlextInfraModelsProjectGitignore.ProjectGitignorePreservedBlock),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsProjectGitignore.ProjectGitignorePreservedBlock,
+                    ...,
+                ]
             ],
             m.Field(
                 description=(

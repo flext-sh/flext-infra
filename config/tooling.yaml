@@ -1,0 +1,8 @@
+# Copyright (c) 2026 FLEXT Team. All rights reserved.
+# SPDX-License-Identifier: MIT
+Infra:
+  tooling:
+    tools:
+      pytest:
+        # This project's own worker ceiling, declared like any project's.
+        parallel-workers: 1

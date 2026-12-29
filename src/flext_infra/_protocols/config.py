@@ -1,4 +1,3 @@
-# AUTO-GENERATED FILE - Source bootstrap protocol domain owner.
 """Canonical owner for partitioned protocol contracts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -10,10 +9,8 @@ from __future__ import annotations
 
 from flext_infra._protocols._config import (
     FlextInfraProtocolsConfigArtifact,
-    FlextInfraProtocolsConfigBeads,
     FlextInfraProtocolsConfigContexts,
     FlextInfraProtocolsConfigContract,
-    FlextInfraProtocolsConfigExternalCache,
     FlextInfraProtocolsConfigMake,
     FlextInfraProtocolsConfigMakeClean,
     FlextInfraProtocolsConfigMakeDocs,
@@ -33,10 +30,8 @@ from flext_infra._protocols._config import (
 
 class FlextInfraProtocolsConfig(
     FlextInfraProtocolsConfigArtifact,
-    FlextInfraProtocolsConfigBeads,
     FlextInfraProtocolsConfigContexts,
     FlextInfraProtocolsConfigContract,
-    FlextInfraProtocolsConfigExternalCache,
     FlextInfraProtocolsConfigMake,
     FlextInfraProtocolsConfigMakeClean,
     FlextInfraProtocolsConfigMakeDocs,

@@ -13,7 +13,7 @@ from typing import Annotated, Literal, Self
 
 from flext_cli import m
 
-from flext_infra import t
+from flext_infra import c, t
 from flext_infra._models._config import FlextInfraModelsConfigContract
 
 
@@ -44,7 +44,7 @@ class FlextInfraModelsConfigRefactorCampaigns:
             ),
         ]
         roots: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 default=(),
                 description=(
@@ -134,9 +134,21 @@ class FlextInfraModelsConfigRefactorCampaigns:
                 description="Stable public selector for a non-catalog mod owner",
             ),
         ]
-        kind: Literal["semantic", "callback"]
-        phase: str | None = None
-        callback: str | None = None
+        kind: Literal["semantic", "callback"] = m.Field(description="Kind.")
+        phase: t.DocumentInput[c.Infra.SemanticCutoverPhase] | None = m.Field(
+            default=None, description="Phase; absent only for the whole cutover."
+        )
+        callback: t.DocumentInput[c.Infra.ModCallback] | None = m.Field(
+            default=None, description="Callback."
+        )
+        refusal_severity: Literal["error", "warning"] = m.Field(
+            default="error", description="Refusal severity."
+        )
+        max_passes: int = m.Field(
+            default=1,
+            ge=1,
+            description="Publication rounds before checking convergence.",
+        )
 
         @m.model_validator(mode="after")
         def validate_owner(self) -> Self:
@@ -149,38 +161,13 @@ class FlextInfraModelsConfigRefactorCampaigns:
                 ValueError: If the selector does not match its declared owner.
 
             """
-            callbacks = {
-                "import-normalization",
-                "facade-components",
-                "namespace-relocations",
-                "duplicate-apply",
-                "accessor-rename",
-            }
-            if self.kind == "semantic":
-                phases = {
-                    "semantic:cutover": None,
-                    "semantic:external-model-owner": "external-model-owner",
-                    "semantic:test-namespace-import": "test-namespace-import",
-                    "semantic:test-assert-to-matcher": "test-assert-to-matcher",
-                    "semantic:compat-alias": "compat-alias",
-                    "semantic:contract-normalization": "contract-normalization",
-                }
-                if (
-                    self.id not in phases
-                    or self.phase != phases[self.id]
-                    or self.callback is not None
-                ):
-                    msg = (
-                        "semantic owner must declare its supported phase without "
-                        "callback"
-                    )
-                    raise ValueError(msg)
-            elif (
-                self.callback not in callbacks
-                or self.id != f"callback:{self.callback}"
-                or self.phase is not None
-            ):
-                msg = "callback owner ID must name one declared callback"
+            owner, other = (
+                (self.phase or "cutover", self.callback)
+                if self.kind == "semantic"
+                else (self.callback, self.phase)
+            )
+            if other is not None or self.id != f"{self.kind}:{owner}":
+                msg = f"mod owner {self.id} must name its one declared {self.kind}"
                 raise ValueError(msg)
             return self
 
@@ -188,33 +175,37 @@ class FlextInfraModelsConfigRefactorCampaigns:
         """Declared CSV-driven rename campaigns for the mod verb's rename phase."""
 
         rewire_directory: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(
                 description="Repository-relative immutable native rewire artifacts"
             ),
         ]
         campaigns: Annotated[
-            tuple[
-                (FlextInfraModelsConfigRefactorCampaigns.RenameCampaignSpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigRefactorCampaigns.RenameCampaignSpec),
+                    ...,
+                ]
             ],
             m.Field(default=(), description="Ordered rename campaigns"),
         ] = ()
         owners: Annotated[
-            tuple[
-                FlextInfraModelsConfigRefactorCampaigns.ModOwnerSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigRefactorCampaigns.ModOwnerSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 default=(), description="Explicit semantic and callback mod owners"
             ),
         ] = ()
         semantic_plan: Annotated[
-            Path | None,
+            t.Infra.DocumentPath | None,
             m.Field(description="Explicit workspace-relative semantic rename artifact"),
         ] = None
         semantic_decisions: Annotated[
-            Path | None,
+            t.Infra.DocumentPath | None,
             m.Field(
                 description="Workspace-relative SemanticRenameSelections JSON input"
             ),

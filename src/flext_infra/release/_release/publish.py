@@ -124,10 +124,10 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
 
         """
         root = ctx.repository_root.resolve()
-        tagged = u.Cli.capture(
+        tagged = u.Cli.run(
             [c.Infra.GIT, "rev-parse", "--verify", f"refs/tags/{ctx.tag}^{{commit}}"],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda output: output.stdout.strip())
         if tagged.failure:
             return r[bool].from_failure(tagged)
         for record in report.records:
@@ -137,10 +137,10 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             expected = tagged.value.strip()
             if project != root:
                 relative = project.relative_to(root).as_posix()
-                entry = u.Cli.capture(
+                entry = u.Cli.run(
                     [c.Infra.GIT, "ls-tree", tagged.value.strip(), "--", relative],
-                    cwd=root,
-                )
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda output: output.stdout.strip())
                 if entry.failure:
                     return r[bool].from_failure(entry)
                 metadata, _, name = entry.value.strip().partition("\t")
@@ -239,7 +239,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             )
             if completed.failure:
                 return completed
-        return forge.release_forge_publish(ctx.repository_root, ctx.tag)
+        return forge.release_forge_publish(ctx.repository_root, ctx.tag, identity.id)
 
     @classmethod
     def _github_complete_draft(
@@ -256,7 +256,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             Success only when the draft holds every attested asset, verified.
 
         """
-        uploaded = forge.release_forge_upload(ctx.repository_root, ctx.tag, missing)
+        uploaded = forge.release_forge_upload(ctx.repository_root, release_id, missing)
         if uploaded.failure:
             return uploaded
         remaining = cls._github_missing_assets(ctx, forge, release_id, artifacts)
@@ -283,10 +283,10 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         """
         result_type = r[tuple[p.Infra.GithubReleaseIdentity, ...]]
         root = ctx.repository_root
-        tagged = u.Cli.capture(
+        tagged = u.Cli.run(
             [c.Infra.GIT, "rev-parse", "--verify", f"refs/tags/{ctx.tag}^{{commit}}"],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda output: output.stdout.strip())
         if tagged.failure:
             return result_type.from_failure(tagged)
         remote_commit = forge.release_forge_tag_commit(root, ctx.tag)
@@ -365,7 +365,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             return r[bool].fail(f"remote release asset is not uploaded: {asset.name}")
         digest = asset.digest
         if digest is None:
-            downloaded = cls._downloaded_asset_digest(ctx, forge, asset.name)
+            downloaded = cls._downloaded_asset_digest(ctx, forge, asset)
             if downloaded.failure:
                 return r[bool].from_failure(downloaded)
             digest = f"sha256:{downloaded.value}"
@@ -379,7 +379,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
     def _downloaded_asset_digest(
         ctx: p.Infra.ReleasePhaseDispatchConfig,
         forge: p.Infra.ReleaseForge,
-        name: str,
+        asset: p.Infra.GithubReleaseAsset,
     ) -> p.Result[str]:
         """Hash downloaded bytes when GitHub provides no native digest.
 
@@ -396,15 +396,14 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
                 destination = Path(temporary) / "asset"
                 downloaded = forge.release_forge_download(
                     ctx.repository_root,
-                    ctx.tag,
-                    name,
+                    asset.id,
                     destination,
                 )
                 if downloaded.failure:
                     return r[str].from_failure(downloaded)
                 return r[str].ok(u.Cli.sha256_file(destination))
         except OSError as exc:
-            return r[str].fail_op(f"hash remote release asset {name}", exc)
+            return r[str].fail_op(f"hash remote release asset {asset.name}", exc)
 
     def _index_upload(
         self,
@@ -430,7 +429,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         if waves.failure:
             return r[bool].from_failure(waves)
         for wave in waves.value:
-            uploaded = u.Cli.run_checked(
+            uploaded = u.Cli.run(
                 [
                     c.Infra.UV,
                     "publish",
@@ -443,8 +442,8 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
                     "always",
                     *(path for project in wave for path in artifacts[project]),
                 ],
-                cwd=ctx.repository_root,
-            )
+                m.Cli.RunRequest(cwd=ctx.repository_root),
+            ).map(lambda _: True)
             if uploaded.failure:
                 return uploaded
             self.logger.info("release_index_wave_published", projects=", ".join(wave))

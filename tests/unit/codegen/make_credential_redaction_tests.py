@@ -8,17 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, m, tm, u
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests import FlextInfraTestRunner, c, m, tm, u
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraMakeCredentialRedaction:
     """Exercise native Git configuration and generated public Make targets."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("verb", ["setup", "upg"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("verb", ["setup", "upg"])
     def test_credential_rewrite_is_rejected_before_effects_without_disclosure(
         tmp_path: Path,
         verb: str,
@@ -39,7 +40,7 @@ class TestsFlextInfraMakeCredentialRedaction:
             "GITHUB_TOKEN": explicit,
         }
         configured = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     c.Infra.GIT,
                     "config",
@@ -47,8 +48,7 @@ class TestsFlextInfraMakeCredentialRedaction:
                     f"url.{credential_url}.insteadOf",
                     "https://github.com/",
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env=environment),
+                m.Cli.RunRequest(check=False, cwd=root, env=environment),
             ),
         )
         tm.ok(u.Cli.process_succeeded(configured.outcome))

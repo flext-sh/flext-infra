@@ -16,7 +16,6 @@ from flext_cli import FlextCliProtocols
 
 from flext_infra._protocols._git import (
     FlextInfraProtocolsGitIdentity,
-    FlextInfraProtocolsGitWorktreeFacts,
     FlextInfraProtocolsGitWorktreeState,
 )
 
@@ -27,9 +26,7 @@ if TYPE_CHECKING:
 
 
 class FlextInfraProtocolsGit(
-    FlextInfraProtocolsGitIdentity,
-    FlextInfraProtocolsGitWorktreeFacts,
-    FlextInfraProtocolsGitWorktreeState,
+    FlextInfraProtocolsGitIdentity, FlextInfraProtocolsGitWorktreeState
 ):
     """Own the structural contracts declared by its model source."""
 
@@ -169,15 +166,6 @@ class FlextInfraProtocolsGit(
         @property
         def text(self) -> str:
             """Captured stdout text."""
-            ...
-
-    @runtime_checkable
-    class GitBytesReport(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def payload(self) -> bytes:
-            """Captured stdout bytes."""
             ...
 
     @runtime_checkable
@@ -328,6 +316,11 @@ class FlextInfraProtocolsGit(
     @runtime_checkable
     class GitPushRequest(GitRepoRequest, Protocol):
         """Structural data contract projected from the owning model."""
+
+        @property
+        def no_verify(self) -> bool:
+            """Skip pre-push."""
+            ...
 
         @property
         def remote(self) -> t.NonEmptyStr:
@@ -509,12 +502,22 @@ class FlextInfraProtocolsGit(
 
         @property
         def regenerable_bytecode(self) -> int:
-            """Bytecode removed beside its tracked source."""
+            """Bytecode removed beside its Python source."""
             ...
 
         @property
         def regenerable_cache(self) -> int:
             """Files removed under an authenticated cache tag."""
+            ...
+
+        @property
+        def regenerable_declared(self) -> int:
+            """Ignored files covered by the project declaration."""
+            ...
+
+        @property
+        def retained_elsewhere(self) -> int:
+            """Ignored copies and links retained outside the lane."""
             ...
 
         @property
@@ -525,25 +528,6 @@ class FlextInfraProtocolsGit(
         @property
         def summary(self) -> str:
             """One line that shows the balance of this receipt."""
-            ...
-
-    @runtime_checkable
-    class GitFingerprintInputsReport(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def paths_z(self) -> bytes:
-            """NUL-delimited ls-files path list."""
-            ...
-
-        @property
-        def index_z(self) -> bytes:
-            """NUL-delimited ls-files --stage list."""
-            ...
-
-        @property
-        def head(self) -> bytes:
-            """HEAD oid bytes or UNBORN."""
             ...
 
     @runtime_checkable
@@ -570,8 +554,75 @@ class FlextInfraProtocolsGit(
             ...
 
     @runtime_checkable
+    class GitMergeAdoptionRequest(GitPathsRequest, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def candidate_oid(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def expected_reference(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def expected_head(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def expected_merge_head(self) -> t.NonEmptyStr:
+            """Exact MERGE_HEAD of the open source merge."""
+            ...
+
+        @property
+        def expected_tree(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def expected_index_sha256(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def candidate_merge_head(self) -> t.NonEmptyStr | None:
+            """Structural member projected from the owning model.
+
+            Qualified second parent, which must descend from the source MERGE_HEAD.
+            Defaults to that same MERGE_HEAD.
+            """
+            ...
+
+    @runtime_checkable
+    class GitMergeAdoptionReceipt(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def request(self) -> FlextInfraProtocolsGit.GitMergeAdoptionRequest:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def replacement_index_sha256(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def index_mode(self) -> t.NonNegativeInt:
+            """Structural member projected from the owning model."""
+            ...
+
+    @runtime_checkable
     class GitCommitRequest(GitRepoRequest, Protocol):
         """Structural data contract projected from the owning model."""
+
+        @property
+        def no_verify(self) -> bool:
+            """Skip commit hooks."""
+            ...
 
         @property
         def message(self) -> t.NonEmptyStr:
@@ -646,6 +697,15 @@ class FlextInfraProtocolsGit(
         @property
         def paths(self) -> Sequence[t.NonEmptyStr]:
             """Relative paths to restore; empty restores all."""
+            ...
+
+        @property
+        def staged(self) -> bool:
+            """Structural member projected from the owning model.
+
+            Reset the index and the worktree to HEAD instead of restoring the
+            worktree from the index.
+            """
             ...
 
 

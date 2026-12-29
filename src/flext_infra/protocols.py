@@ -39,9 +39,9 @@ from flext_infra._protocols import (
     FlextInfraProtocolsProjectArtifacts,
     FlextInfraProtocolsProjectGitignore,
     FlextInfraProtocolsPromoted,
+    FlextInfraProtocolsProtocolProjectionCache,
     FlextInfraProtocolsRefactor,
-    FlextInfraProtocolsRefactorAstGrep,
-    FlextInfraProtocolsRefactorNamespaceEnforcer,
+    FlextInfraProtocolsRefactorMigration,
     FlextInfraProtocolsRelease,
     FlextInfraProtocolsReleaseForge,
     FlextInfraProtocolsRope,
@@ -92,8 +92,7 @@ class FlextInfraProtocols(FlextCliProtocols):
         FlextInfraProtocolsProjectGitignore,
         FlextInfraProtocolsPromoted,
         FlextInfraProtocolsRefactor,
-        FlextInfraProtocolsRefactorAstGrep,
-        FlextInfraProtocolsRefactorNamespaceEnforcer,
+        FlextInfraProtocolsRefactorMigration,
         FlextInfraProtocolsRelease,
         FlextInfraProtocolsReleaseForge,
         FlextInfraProtocolsRope,
@@ -107,6 +106,7 @@ class FlextInfraProtocols(FlextCliProtocols):
         FlextInfraProtocolsValidate,
         FlextInfraProtocolsWorkspace,
         FlextInfraProtocolsWorktree,
+        FlextInfraProtocolsProtocolProjectionCache,
     ):
         """Aggregate source-derived protocol contracts."""
 

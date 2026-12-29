@@ -8,16 +8,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, p, tm, u
+from tests import FlextInfraTestRunner, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsNativeCompilerAdmission:
     """Separate passive native observations from isolated import effects."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("defect", ["absent", "missing-spec", "broken-origin"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "defect", ["absent", "missing-spec", "broken-origin"]
+    )
     def test_imported_class_preserves_its_supplier_failure(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -55,7 +58,9 @@ class TestsNativeCompilerAdmission:
             "observed = "
             "native.capture((m.Infra.SourceClassReference(target=module.__name__),))\n"
             "assert observed.failure, observed\n"
-            "assert observed.error == original.error, (observed, original)\n"
+            "located = f'{original.error}; binding={module.__name__}::Payload; '\n"
+            "assert observed.error == f'{located}supplier={module.__name__}', "
+            "(observed, original)\n"
             "assert observed.error_code == original.error_code\n"
             "assert observed.exception is original.exception\n"
         )

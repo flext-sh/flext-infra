@@ -16,7 +16,6 @@ from typing import Literal, cast
 from flext_infra import c, m, p, r, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from flext_infra.codegen._conform import FlextInfraCodegenConformScaffoldPlan
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
@@ -326,39 +325,29 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                     "selected facade destination must declare one supported family",
                 )
 
-    @staticmethod
-    def _render_facade(
-        destination: Path,
-        family: Literal["c", "t", "u", "p", "m"],
-        sources: Mapping[Path, str],
-        *,
-        project: p.Infra.RopeProject,
-    ) -> p.Result[str]:
-        """Reuse the canonical renderer without selecting a different destination.
+    def _planned_workspace_lazy_init(
+        self,
+        snapshot: p.Infra.WorkspaceSnapshot,
+        root: Path,
+        roots: tuple[Path, ...],
+        module: str | None,
+    ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
+        """Return this invocation's one lazy-init plan for the workspace scope.
+
+        The run-scoped facts ledger serves a complete plan recorded for the same
+        roots, module and candidate overlay verbatim, so a second stage over the
+        same state consumes the first result instead of planning it again.
 
         Returns:
-            Rendered source for exactly the requested declaring module.
+            The planned initializer files, or the planning failure.
 
         """
-        if family == "t":
-            return u.Infra.render_type_facade(
-                destination.parent, destination, sources, project=project
-            )
-        elected = u.Infra.facade_module_path(
-            destination.parent, family, project=project, sources=sources
-        )
-        if elected is None:
-            return r[str].fail("selected facade has no declaring module")
-        if elected.failure:
-            return r[str].from_failure(elected)
-        if elected.value != destination:
-            return r[str].fail("selected facade differs from its declaring module")
-        rendered = u.Infra.render_utility_facade(
-            destination.parent, family=family, project=project, sources=sources
-        )
-        if rendered is None:
-            return r[str].fail(f"selected facade has no private {family} owners")
-        return rendered
+        return FlextInfraCodegenLazyInit(
+            repository_root=root,
+            project_scope_roots=roots,
+            module=module,
+            facts=self.state.lazy_init_plans,
+        ).plan_files(snapshot=snapshot)
 
     def _plan_lazy_init(
         self,
@@ -404,11 +393,9 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         ):
             self.state.snapshot = snapshot
             try:
-                planned = FlextInfraCodegenLazyInit(
-                    repository_root=root,
-                    project_scope_roots=roots,
-                    module=request.module,
-                ).plan_files(snapshot=snapshot)
+                planned = self._planned_workspace_lazy_init(
+                    snapshot, root, roots, request.module
+                )
                 if planned.failure:
                     return result_type.from_failure(planned)
                 self.state.provider_plans = planned.value
@@ -528,7 +515,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             return result_type.ok(cached)
         workspace = self.state.initial_workspace
         if workspace is None:
-            workspace_result = FlextInfraWorkspaceDetector.load_workspace_spec(
+            workspace_result = u.Infra.load_workspace_spec(
                 root,
                 inputs=inputs,
                 allow_unprovisioned_members=(
@@ -543,7 +530,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             self.state.initial_workspace is None
             and request.what not in c.Infra.DECLARED_TARGET_SURFACES
         ):
-            current_target_result = FlextInfraWorkspaceDetector.conform_target(
+            current_target_result = u.Infra.conform_target(
                 root,
                 workspace,
                 inputs=inputs,
@@ -555,9 +542,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             )
             current_repository = current_target.repository
         else:
-            rendered = FlextInfraWorkspaceDetector.conform_repository(
-                root, current_repository
-            )
+            rendered = u.Infra.conform_repository(root, current_repository)
             if rendered.failure:
                 return result_type.from_failure(rendered)
             current_target = m.Infra.RepositoryConformTarget.model_validate({
@@ -565,11 +550,6 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                 "root": root,
                 "toolchain_root": self.state.repository_root,
                 "make_profile": current_repository.role,
-                "beads": (
-                    m.Infra.BeadsProjectSpec.model_validate(workspace.beads)
-                    if workspace.beads is not None
-                    else None
-                ),
                 "project": (
                     m.Infra.ProjectSpec.model_validate(workspace.project)
                     if workspace.project is not None
@@ -578,7 +558,6 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                 "canonical_project_name": current_repository.distribution,
                 "ci_enabled": inputs.spec.repository.ci_enabled,
                 "publishes_release": current_repository.publishes_release,
-                "gascity_enabled": workspace.gascity_enabled,
                 "external_dependency_paths": workspace.external_dependency_paths,
             })
         topology = (workspace, current_target, current_repository)
@@ -607,27 +586,26 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             if probe.failure:
                 return r[p.Infra.CodegenPlanningReport].from_failure(probe)
             candidate_sha: str | None = None
-            candidate_dirty: bool | None = None
             candidate_kind: Literal["git", "unversioned"] = "unversioned"
             # A scaffold does not inherit its containing checkout's identity.
             # Existing Git metadata must still expose its original identity failure.
             if probe.value.value or (project_root / c.GIT_DIR_NAME).exists():
                 identity = u.Infra.git_identity(
                     m.Infra.GitRepoRequest(repo_root=project_root),
+                    include_status=False,
+                    include_topology=False,
                 )
                 if identity.failure:
                     return r[p.Infra.CodegenPlanningReport].from_failure(identity)
                 if identity.value.repo_root.resolve() == project_root:
                     candidate_kind = "git"
                     candidate_sha = identity.value.head_oid
-                    candidate_dirty = identity.value.dirty
             evidence.append(
                 m.Infra.CodegenPlanningRepositoryEvidence(
                     repository=outcome.repository,
                     root=project_root,
                     candidate_kind=candidate_kind,
                     candidate_sha=candidate_sha,
-                    candidate_dirty=candidate_dirty,
                     files=tuple(
                         m.Infra.CodegenPlanningFileEvidence(
                             path=file.path,
@@ -1036,12 +1014,6 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         result_type = r[tuple[p.Infra.CodegenRepositoryPlanTask, ...]]
         tasks: list[p.Infra.CodegenRepositoryPlanTask] = []
         for repository in selected:
-            if repository.kind not in c.Infra.TOOLCHAIN_GOVERNED_KINDS:
-                u.Cli.info(
-                    f"  stage=skip repository={repository.name} "
-                    f"kind={repository.kind.value} is not rewritten by generation",
-                )
-                continue
             initial_workspace = self.state.initial_workspace
             selected_inputs = (
                 inputs if repository.name == current_target.repository.name else None
@@ -1049,21 +1021,38 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             project_root = (root / repository.path).resolve()
             if (
                 surface is c.Infra.CodegenConformSurface.ALL
+                and (
+                    repository.kind in c.Infra.TOOLCHAIN_GOVERNED_KINDS
+                    or repository.kind is c.Infra.ProjectKind.INTERNAL
+                )
                 and not (project_root / c.PYPROJECT_FILENAME).exists()
                 and repository.name != current_target.repository.name
             ):
                 captured = u.Infra.load_codegen_inputs(project_root)
-                local = (
-                    r[p.Infra.WorkspaceSpec].from_failure(captured)
-                    if captured.failure
-                    else self._member_local_workspace(
-                        planning[0], repository, project_root, inputs=captured.value
-                    )
+                local = captured.fold(
+                    on_failure=lambda _, captured=captured: r.from_failure(captured),
+                    on_success=lambda inputs, repo=repository, root=project_root: (
+                        self._member_local_workspace(
+                            planning[0], repo, root, inputs=inputs
+                        )
+                    ),
                 )
                 if local.failure:
                     return result_type.from_failure(local)
                 selected_inputs = captured.value
                 initial_workspace = local.value
+            if repository.kind not in c.Infra.TOOLCHAIN_GOVERNED_KINDS and not (
+                repository.kind is c.Infra.ProjectKind.INTERNAL
+                and initial_workspace is not None
+                and initial_workspace.project is not None
+                and initial_workspace.flext_source is not None
+                and repository.name == initial_workspace.repository.name
+            ):
+                u.Cli.info(
+                    f"  stage=skip repository={repository.name} "
+                    f"kind={repository.kind.value} is not rewritten by generation",
+                )
+                continue
             tasks.append(
                 m.Infra.CodegenRepositoryPlanTask.model_validate({
                     "ports": (self.state.ports),
@@ -1439,7 +1428,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         if local.failure:
             return result_type.from_failure(local)
         local_workspace = local.value
-        target_result = FlextInfraWorkspaceDetector.conform_target(
+        target_result = u.Infra.conform_target(
             repository_root,
             local_workspace,
             inputs=inputs,
@@ -1464,7 +1453,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
     def _rendered_members(
         root: Path,
         workspace: p.Infra.WorkspaceSpec,
-    ) -> p.Result[m.Infra.WorkspaceSpec]:
+    ) -> p.Result[p.Infra.WorkspaceSpec]:
         """Give root projections each member's rendered package participation.
 
         The same generation writes every member's ``[build-system]``, so root
@@ -1476,10 +1465,9 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
 
         """
         result_type = r[m.Infra.WorkspaceSpec]
-        detector = FlextInfraWorkspaceDetector
         members: list[p.Infra.RepositoryRef] = []
         for member in workspace.subprojects:
-            rendered = detector.conform_repository(root / member.path, member)
+            rendered = u.Infra.conform_repository(root / member.path, member)
             if rendered.failure:
                 return result_type.from_failure(rendered)
             members.append(rendered.value)
@@ -1543,7 +1531,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             The resulting ``p.Result[p.Infra.WorkspaceSpec]``.
 
         """
-        declared_member = FlextInfraWorkspaceDetector.load_workspace_spec(
+        declared_member = u.Infra.load_workspace_spec(
             repository_root,
             inputs=inputs,
         )

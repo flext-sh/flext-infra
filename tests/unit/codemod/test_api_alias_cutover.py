@@ -10,8 +10,7 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
-from flext_infra import infra
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
 
 class TestsFlextInfraApiAliasCutover:
@@ -58,8 +57,8 @@ class TestsFlextInfraApiAliasCutover:
         return root, sources
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("statement", "base", "expected"),
         [
             ("from sample_pkg import s", "s", "FlextSampleService"),
@@ -134,26 +133,25 @@ class TestsFlextInfraApiAliasCutover:
             )
         for path, source in updated.items():
             path.write_text(source, encoding=c.DEFAULT_ENCODING)
-        outcome = tm.ok(
-            u.Cli.run((
-                sys.executable,
-                "-c",
-                (
-                    f"import sys; sys.path.insert(0, {str(owner.parent.parent)!r}); "
-                    f"from {owner.parent.name} import FlextSampleService; "
-                    f"from {owner.parent.name}.consumer import Consumer; "
-                    "from pathlib import Path; "
-                    f"service = Consumer(repository_root={str(root)!r}); "
-                    f"assert service.repository_root == Path({str(root)!r}); "
-                    "assert service.delayed() is FlextSampleService"
-                ),
-            ))
+        command = (
+            sys.executable,
+            "-c",
+            (
+                f"import sys; sys.path.insert(0, {str(owner.parent.parent)!r}); "
+                f"from {owner.parent.name} import FlextSampleService; "
+                f"from {owner.parent.name}.consumer import Consumer; "
+                "from pathlib import Path; "
+                f"service = Consumer(repository_root={str(root)!r}); "
+                f"assert service.repository_root == Path({str(root)!r}); "
+                "assert service.delayed() is FlextSampleService"
+            ),
         )
+        outcome = tm.ok(u.Cli.run(command, m.Cli.RunRequest(check=False)))
         tm.ok(u.Cli.process_succeeded(outcome.outcome))
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("consumer", "reason"),
         [
             (
@@ -177,7 +175,7 @@ class TestsFlextInfraApiAliasCutover:
         )
         with (
             infra.rope_workspace(root) as workspace,
-            u.Tests.raises(ValueError, match=reason),
+            FlextInfraTestRunner.nodes.raises(ValueError, match=reason),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
@@ -191,15 +189,15 @@ class TestsFlextInfraApiAliasCutover:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("owner_file", "owner_module"),
         [
             ("api.py", "flext_sample.api"),
             ("models.py", "flext_sample.models"),
         ],
     )
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "consumer_source",
         [
             "from {owner_module} import sample\n\nfacade = sample\n",
@@ -228,20 +226,10 @@ class TestsFlextInfraApiAliasCutover:
                 "    pass\n\n"
                 "sample = FlextSample\n"
                 "facade = sample\n"
-                '__all__ = ["FlextSample", "sample"]\n'
+                '__all__ = ["FlextSample", "facade"]\n'
             ),
             consumer: consumer_source,
         }
-        finding = m.Infra.ModOccurrence(
-            rule_file="ban-compat-alias.yml",
-            rule_id="ban-compat-alias",
-            repository="flext-sample",
-            file=owner.relative_to(tmp_path),
-            range={},
-            text="sample = FlextSample",
-            actionable=False,
-            classification=c.Infra.ModScanFindingClass.DETECTION_ONLY,
-        )
         # Source discovery inventories a real Git checkout, as in production.
         u.Tests.initialize_git_repo(tmp_path)
 
@@ -252,7 +240,6 @@ class TestsFlextInfraApiAliasCutover:
                 import_normalizer=u.Infra.normalize_import_source,
                 rope_workspace=rope,
                 sources=sources,
-                findings=(finding,),
             )
         tm.ok(planned)
         edits = planned.value
@@ -267,8 +254,8 @@ class TestsFlextInfraApiAliasCutover:
         tm.that(by_path[consumer], lacks="import sample")
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("module", "receiver"),
         [
             ("flext_sample.api as sample_api", "sample_api"),
@@ -321,7 +308,7 @@ class TestsFlextInfraApiAliasCutover:
                 "class FlextSample:\n"
                 "    pass\n\n"
                 "sample = FlextSample\n"
-                '__all__ = ["FlextSample", "sample"]\n'
+                '__all__ = ["FlextSample"]\n'
             ),
             consumer: (
                 f"import {module}\n"
@@ -332,16 +319,6 @@ class TestsFlextInfraApiAliasCutover:
                 f"    return {receiver}.sample\n\n" + unchanged
             ),
         }
-        finding = m.Infra.ModOccurrence(
-            rule_file="ban-compat-alias.yml",
-            rule_id="ban-compat-alias",
-            repository="flext-sample",
-            file=owner.relative_to(tmp_path),
-            range={},
-            text="sample = FlextSample",
-            actionable=False,
-            classification=c.Infra.ModScanFindingClass.DETECTION_ONLY,
-        )
         # Source discovery inventories a real Git checkout, as in production.
         u.Tests.initialize_git_repo(tmp_path)
 
@@ -352,7 +329,6 @@ class TestsFlextInfraApiAliasCutover:
                 import_normalizer=u.Infra.normalize_import_source,
                 rope_workspace=rope,
                 sources=sources,
-                findings=(finding,),
             )
             tm.ok(planned)
             rewritten = {edit.file_path: edit.updated_source for edit in planned.value}
@@ -369,13 +345,12 @@ class TestsFlextInfraApiAliasCutover:
                 import_normalizer=u.Infra.normalize_import_source,
                 rope_workspace=rope,
                 sources=rewritten,
-                findings=(finding,),
             )
         tm.ok(converged, eq=())
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("consumer_source", "diagnostic"),
         [
             (
@@ -463,20 +438,10 @@ class TestsFlextInfraApiAliasCutover:
                 "class FlextSample:\n"
                 "    pass\n\n"
                 "sample = FlextSample\n"
-                '__all__ = ["FlextSample", "sample"]\n'
+                '__all__ = ["FlextSample"]\n'
             ),
             consumer: consumer_source,
         }
-        finding = m.Infra.ModOccurrence(
-            rule_file="ban-compat-alias.yml",
-            rule_id="ban-compat-alias",
-            repository="flext-sample",
-            file=owner.relative_to(tmp_path),
-            range={},
-            text="sample = FlextSample",
-            actionable=False,
-            classification=c.Infra.ModScanFindingClass.DETECTION_ONLY,
-        )
         # Source discovery inventories a real Git checkout, as in production.
         u.Tests.initialize_git_repo(tmp_path)
 
@@ -487,13 +452,12 @@ class TestsFlextInfraApiAliasCutover:
                 import_normalizer=u.Infra.normalize_import_source,
                 rope_workspace=rope,
                 sources=sources,
-                findings=(finding,),
             )
         tm.fail(planned, has=diagnostic)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("module_import", "receiver"),
         [
             ("import flext_sample.api as sample_api", "sample_api"),
@@ -502,7 +466,7 @@ class TestsFlextInfraApiAliasCutover:
             ("import flext_sample.api", "flext_sample.api"),
         ],
     )
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "reflection",
         [
             'getattr(sample_api, "sample")',
@@ -531,7 +495,7 @@ class TestsFlextInfraApiAliasCutover:
                 "class FlextSample:\n"
                 "    pass\n\n"
                 "sample = FlextSample\n"
-                '__all__ = ["FlextSample", "sample"]\n'
+                '__all__ = ["FlextSample"]\n'
             ),
             consumer: (
                 "import builtins\n"
@@ -541,16 +505,6 @@ class TestsFlextInfraApiAliasCutover:
                 f"    return {reflection.replace('sample_api', receiver)}\n"
             ),
         }
-        finding = m.Infra.ModOccurrence(
-            rule_file="ban-compat-alias.yml",
-            rule_id="ban-compat-alias",
-            repository="flext-sample",
-            file=owner.relative_to(tmp_path),
-            range={},
-            text="sample = FlextSample",
-            actionable=False,
-            classification=c.Infra.ModScanFindingClass.DETECTION_ONLY,
-        )
         # Source discovery inventories a real Git checkout, as in production.
         u.Tests.initialize_git_repo(tmp_path)
 
@@ -561,6 +515,30 @@ class TestsFlextInfraApiAliasCutover:
                 import_normalizer=u.Infra.normalize_import_source,
                 rope_workspace=rope,
                 sources=sources,
-                findings=(finding,),
             )
         tm.fail(planned, has="reflective")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_published_alias_is_a_declared_facade_alias(tmp_path: Path) -> None:
+        """A name the owner publishes in its own ``__all__`` is never retired."""
+        owner = tmp_path / "flext-sample/src/flext_sample/api.py"
+        consumer = tmp_path / "flext-sample/tests/test_api.py"
+        sources = {
+            owner: (
+                "class FlextSample:\n"
+                "    pass\n\n"
+                "sample = FlextSample\n"
+                '__all__ = ["FlextSample", "sample"]\n'
+            ),
+            consumer: "from flext_sample.api import sample\n\nfacade = sample\n",
+        }
+        u.Tests.initialize_git_repo(tmp_path)
+        with infra.rope_workspace(tmp_path) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=sources,
+            )
+        tm.that(tm.ok(planned), eq=())

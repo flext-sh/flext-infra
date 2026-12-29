@@ -10,9 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from flext_infra import FlextInfraConfig, c
-from flext_infra._utilities.project_managed_artifacts import (
-    FlextInfraUtilitiesProjectManagedArtifacts,
-)
+from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
 
 if TYPE_CHECKING:
     from flext_infra import p

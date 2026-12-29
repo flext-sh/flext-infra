@@ -11,8 +11,17 @@ from pathlib import Path
 
 from typing_extensions import TypeForm
 
-from flext_infra import check, codegen, infra, u
-from tests import c, config, m, p, t
+from flext_infra import u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraGateRegistry,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    t,
+)
 from tests._utilities import TestsFlextInfraUtilitiesToml
 
 
@@ -30,19 +39,21 @@ class TestsFlextInfraUtilitiesConform:
         return u.Infra.facade_families()[family].module
 
     @staticmethod
-    def ruff_policy_toml() -> str:
+    def ruff_policy_toml(*first_party: str) -> str:
         """Render the fleet Ruff policy as a pyproject fragment.
 
         Reads the same typed SSOT production reads (P0): fixture
         workspaces carry the real rule selection, elected rule owners, native
-        convention, preview, and import policy without exemption tables.
+        convention, preview, and import policy without exemption tables. The
+        namespaces in ``first_party`` are declared as conform declares them, so
+        Ruff sorts a module that is planned but not written yet as local.
 
         Returns:
             The resulting ``str``.
 
         """
         ruff_cfg = config.Infra.tooling.tools.ruff
-        delegated = check.FlextInfraGateRegistry.default().delegated_lint_rules(
+        delegated = FlextInfraGateRegistry.default().delegated_lint_rules(
             ruff_cfg.lint.rule_owners,
             check_gates=config.Infra.codegen.make.check_gates_default,
             repair_gates=(
@@ -69,6 +80,12 @@ class TestsFlextInfraUtilitiesConform:
                 ),
             }),
         )
+        if first_party:
+            u.Cli.toml_mapping_sync_string_list(
+                u.Cli.toml_mapping_ensure_table(lint, "isort"),
+                c.Infra.KNOWN_FIRST_PARTY_HYPHEN,
+                sorted(first_party),
+            )
         return u.Cli.toml_dumps(
             u.Cli.toml_document_from_mapping({"tool": {"ruff": options}})
         )
@@ -146,7 +163,7 @@ class TestsFlextInfraUtilitiesConform:
             The planning result exactly as the public conform boundary binds it.
 
         """
-        return codegen.FlextInfraCodegenConform.Generate(
+        return FlextInfraCodegenConform.Generate(
             repository_root=root,
             state=m.Infra.CodegenConformState(
                 repository_root=root,

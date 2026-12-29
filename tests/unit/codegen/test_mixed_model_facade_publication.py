@@ -9,13 +9,14 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
-@c.Tests.MARK.parametrize("stale_model_base", [False, True])
-@c.Tests.MARK.parametrize("annotated", [False, True])
+@FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.parametrize("stale_model_base", [False, True])
+@FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
 def test_mixed_model_publication_preserves_identity_and_cold_fixed_point(
     tmp_path: Path,
     native_consumer: p.Tests.NativeConsumer,
@@ -34,6 +35,7 @@ def test_mixed_model_publication_preserves_identity_and_cold_fixed_point(
         ("queries", "Queries", "Row"),
         ("schema", "Catalog", "Column"),
     )
+    containers = "PublicContainers"
     imports = ""
     aliases = ""
     for module, owner, nested in owners:
@@ -62,9 +64,10 @@ def test_mixed_model_publication_preserves_identity_and_cold_fixed_point(
         encoding=c.Infra.ENCODING_DEFAULT,
     )
     (directory / "containers.py").write_text(
-        "class FrozenList(list[str]): pass\n"
-        "class FrozenMapping(dict[str, str]): pass\n"
-        "__all__ = ['FrozenList', 'FrozenMapping']\n",
+        f"class {containers}:\n"
+        "    class FrozenList(list[str]): pass\n"
+        "    class FrozenMapping(dict[str, str]): pass\n"
+        f"__all__ = [{containers!r}]\n",
         encoding=c.Infra.ENCODING_DEFAULT,
     )
     (directory / c.Infra.INIT_PY).write_text("", encoding=c.Infra.ENCODING_DEFAULT)
@@ -94,16 +97,15 @@ def test_mixed_model_publication_preserves_identity_and_cold_fixed_point(
         f"sys.path.insert(0, {str(package.parent)!r})\n"
         "from pydantic import BaseModel\n"
         f"from {package.name}.models import m\n"
-        f"from {package.name}.{family.directory}.containers import FrozenList, "
-        f"FrozenMapping\n"
+        f"from {package.name}.{family.directory}.containers import {containers}\n"
         + imports
-        + "owners = (Actions, Connections, Queries, Catalog)\n"
+        + f"owners = (Actions, Connections, Queries, Catalog, {containers})\n"
         "assert set(m.Sample.__bases__) == set(owners), m.Sample.__bases__\n"
         "assert m.Sample.__mro__ == (m.Sample, *m.Sample.__bases__, object)\n"
         "assert not issubclass(m.Sample, BaseModel)\n"
         "assert Credential not in m.Sample.__mro__\n"
-        "assert m.Sample.FrozenList is FrozenList\n"
-        "assert m.Sample.FrozenMapping is FrozenMapping\n"
+        f"assert m.Sample.FrozenList is {containers}.FrozenList\n"
+        f"assert m.Sample.FrozenMapping is {containers}.FrozenMapping\n"
         "assert m.Sample.FrozenList(['item']) == ['item']\n"
         "assert m.Sample.FrozenMapping(key='value') == {'key': 'value'}\n"
         "assert m.Sample.Password is Credential\n"
@@ -147,10 +149,10 @@ def test_mixed_model_publication_preserves_identity_and_cold_fixed_point(
     )
 
 
+@FlextInfraTestRunner.nodes.mark.slow
 def test_models_infra_inherited_members_keep_native_static_types(
     tmp_path: Path,
     native_consumer: p.Tests.NativeConsumer,
-    session_runtime: p.Tests.SessionRuntime,
 ) -> None:
     """Inherited model members preserve their static types and native identities."""
     root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -190,16 +192,8 @@ def test_models_infra_inherited_members_keep_native_static_types(
 
     facade.write_text(rendered, encoding=c.Infra.ENCODING_DEFAULT)
     tm.that(u.Tests.run_lazy_init(root), eq=0)
-    tm.ok(
-        u.Tests.create_python_environment(
-            root,
-            dependency_projects=u.Tests.python_dependency_projects(
-                root, session_runtime=session_runtime
-            ),
-            session_runtime=session_runtime,
-        )
-    )
     u.Tests.provision_checkout(root)
+    u.Tests.provision_runtime_environment(root)
     reports = tm.ok(u.Cli.ensure_dir(root / c.Infra.REPORTS_DIR_NAME))
     report = reports / "inherited-model-static.json"
     consumer = package / "consumer.py"
@@ -222,7 +216,7 @@ def test_models_infra_inherited_members_keep_native_static_types(
         encoding=c.Infra.ENCODING_DEFAULT,
     )
     checked = tm.ok(
-        u.Cli.run_raw(
+        u.Cli.run(
             (
                 sys.executable,
                 "-m",
@@ -240,7 +234,7 @@ def test_models_infra_inherited_members_keep_native_static_types(
                 "--report-output",
                 str(report),
             ),
-            cwd=root,
+            m.Cli.RunRequest(check=False, cwd=root),
         )
     )
     u.Cli.emit_raw(checked.stdout)

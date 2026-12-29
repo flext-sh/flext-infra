@@ -10,11 +10,9 @@ import sys
 from contextlib import ExitStack, closing
 from typing import TYPE_CHECKING
 
-from flext_infra import infra
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, m, p, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, infra, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,12 +22,51 @@ class TestsFlextInfraRopeRuntimePymodule:
     """Validate the module predicate over rope modules and packages."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    def test_import_helpers_respect_lexical_ownership() -> None:
+        """A local alias cannot replace the provider of an exported name."""
+        source = (
+            "from typing import TYPE_CHECKING\n"
+            "def local():\n"
+            "    from wrong import Other as Public\n"
+            "    return Public\n"
+            "from .right import Original as Public\n"
+            "import app.tools as tools\n"
+            "if TYPE_CHECKING:\n"
+            "    from hints import Annotation as Public\n"
+            "    from hints import HintOnly\n"
+        )
+        tm.that(
+            u.Infra.imported_symbol_binding_source(
+                source,
+                current_module="app.reader",
+                symbol_name="Public",
+                package_module=False,
+            ),
+            eq=("app.right", "Original"),
+        )
+        tm.that(
+            u.Infra.imported_symbol_binding_source(
+                source,
+                current_module="app.reader",
+                symbol_name="HintOnly",
+                package_module=False,
+            ),
+            eq=("hints", "HintOnly"),
+        )
+        tm.that(
+            u.Infra.export_target_modules_source(
+                source, "app", ("Public", "tools", "Missing")
+            ),
+            eq={"Public": "right", "tools": "app", "Missing": "app"},
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("package_name", "export", "owner"),
         [
             ("flext_core", "r", "flext_core.result.FlextResult"),
             ("flext_cli", "m", "flext_cli.models.FlextCliModels"),
-            ("flext_api", "p", "flext_api.protocols.FlextApiProtocols"),
         ],
     )
     def test_native_sdk_resolves_real_lazy_publication_identity(
@@ -42,7 +79,9 @@ class TestsFlextInfraRopeRuntimePymodule:
             package = u.Infra.require_semantic_module(project.get_module(package_name))
             native = package.get_attribute(export)
             supplier = u.Infra.qualified_name(project, owner)
-            tm.ok(u.Infra.same_name(supplier, native))
+            # The SDK publishes a module alias (``r = FlextResult``): the
+            # export is its own binding whose object is the supplier class.
+            tm.that(native.get_object() is supplier.get_object(), eq=True)
             tm.ok(
                 u.Infra.same_name(
                     native, u.Infra.qualified_name(project, f"{package_name}.{export}")
@@ -50,6 +89,7 @@ class TestsFlextInfraRopeRuntimePymodule:
             )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_qualified_explicit_module_retains_original_snapshot_syntax_failure(
         tmp_path: Path,
     ) -> None:
@@ -76,7 +116,7 @@ class TestsFlextInfraRopeRuntimePymodule:
                 )
             ) as project,
         ):
-            with u.Tests.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 u.Infra.exception_type("rope.base.exceptions", "ModuleSyntaxError")
             ) as error:
                 u.Infra.qualified_name(
@@ -104,8 +144,9 @@ class TestsFlextInfraRopeRuntimePymodule:
         ).get_name()
 
     @staticmethod
-    @c.Tests.MARK.parametrize("reuse_binding", [False, True])
-    @c.Tests.MARK.parametrize("admitted", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("reuse_binding", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("admitted", [False, True])
     def test_contract_restructuring_preserves_identity_and_import_bindings(
         tmp_path: Path,
         *,
@@ -160,14 +201,17 @@ class TestsFlextInfraRopeRuntimePymodule:
         output = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", f"import {package.name}.consumer"),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    cwd=root,
+                    env={"PYTHONPATH": str(package.parent)},
+                ),
             )
         )
         tm.that(output.stdout, eq=f"{expected_value} foreign\n")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "value",
         [
             '(\n        "first"\n        " second"\n    )',
@@ -215,9 +259,9 @@ class TestsFlextInfraRopeRuntimePymodule:
                             f"print(Owner.VALUE)"
                         ),
                     ),
-                    cwd=root,
-                    options=m.Cli.ProcessOptions(
-                        env={"PYTHONPATH": str(package.parent)}
+                    m.Cli.RunRequest(
+                        cwd=root,
+                        env={"PYTHONPATH": str(package.parent)},
                     ),
                 )
             )
@@ -225,7 +269,27 @@ class TestsFlextInfraRopeRuntimePymodule:
         tm.that(values[1], eq=values[0])
 
     @staticmethod
-    @c.Tests.MARK.parametrize("package", [False, True])
+    def test_candidate_reuses_only_identical_source(tmp_path: Path) -> None:
+        """A no-op retains bindings and a rewrite observes an isolated module."""
+        source = "from pathlib import Path\nvalue = Path()\n"
+        path = tmp_path / "provider.py"
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        with (
+            closing(u.Infra.init_rope_project(tmp_path)) as original,
+            closing(u.Infra.snapshot_project(original, {path: source})) as project,
+        ):
+            module = u.Infra.require_source_module(project.get_module("provider"))
+            index = module.get_source_binding_index()
+            with u.Infra.candidate_module(module, source) as unchanged:
+                tm.ok(unchanged.get_source_binding_index() is index)
+            with u.Infra.candidate_module(module, "value = 1\n") as changed:
+                tm.that(changed.get_source_binding_index().import_bindings(), eq={})
+            tm.ok("Path" in index.import_bindings())
+            tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("package", [False, True])
     def test_selected_source_resource_preserves_native_public_scope(
         tmp_path: Path,
         *,
@@ -250,7 +314,8 @@ class TestsFlextInfraRopeRuntimePymodule:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("captured", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("captured", [False, True])
     def test_relative_lookup_preserves_native_folder_and_missing_module(
         tmp_path: Path,
         *,
@@ -298,10 +363,13 @@ class TestsFlextInfraRopeRuntimePymodule:
                 eq="PublishedContract",
             )
             tm.that(project.find_relative_module("missing", folder, 1), none=True)
-            with u.Tests.raises(u.Infra.rope_unresolved_error_types()):
+            with FlextInfraTestRunner.nodes.raises(
+                u.Infra.rope_unresolved_error_types()
+            ):
                 project.get_relative_module("missing", folder, 1)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_blocked_stdlib_module_preserves_native_import_state(
         tmp_path: Path,
     ) -> None:
@@ -322,6 +390,7 @@ class TestsFlextInfraRopeRuntimePymodule:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_regular_package_precedes_namespace_in_snapshot_view(
         tmp_path: Path,
     ) -> None:
@@ -364,6 +433,7 @@ class TestsFlextInfraRopeRuntimePymodule:
             )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_snapshot_project_overlays_proposed_sources_without_writing(
         tmp_path: Path,
     ) -> None:
@@ -382,6 +452,7 @@ class TestsFlextInfraRopeRuntimePymodule:
             tm.that(planned.exists(), eq=False)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_package_root_resolves_its_qualified_name(
         tmp_path: Path,
     ) -> None:
@@ -418,7 +489,8 @@ class TestsFlextInfraRopeRuntimePymodule:
             tm.not_none(u.Infra.resolve_module_imports(project, resource))
 
     @staticmethod
-    @c.Tests.MARK.parametrize("regular_package", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("regular_package", [False, True])
     def test_module_precedes_namespace_but_not_regular_package(
         tmp_path: Path,
         *,
@@ -455,6 +527,7 @@ class TestsFlextInfraRopeRuntimePymodule:
             )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pymodule_contract_accepts_packages(tmp_path: Path) -> None:
         """A rope PyPackage satisfies the pymodule contract beside PyModule.
 
@@ -508,13 +581,18 @@ class TestsFlextInfraRopeRuntimePymodule:
                 admitted = u.Infra.require_semantic_module(native)
                 tm.that(admitted is native)
                 tm.not_none(admitted.get_attributes().get(member))
-            with u.Tests.raises(TypeError, match="native semantic module"):
+            with FlextInfraTestRunner.nodes.raises(
+                TypeError, match="native semantic module"
+            ):
                 u.Infra.require_semantic_module(plain_resource)
-            with u.Tests.raises(TypeError, match="non-parsed module"):
+            with FlextInfraTestRunner.nodes.raises(
+                TypeError, match="non-parsed module"
+            ):
                 u.Infra.require_parsed_module(project.get_module("builtins"))
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "symbol", "ambiguous"),
         [
             ("value = 1\n", "value", False),
@@ -545,7 +623,9 @@ class TestsFlextInfraRopeRuntimePymodule:
                 else module.get_attribute(symbol)
             )
             if ambiguous:
-                with u.Tests.raises(RuntimeError, match="definition binding token"):
+                with FlextInfraTestRunner.nodes.raises(
+                    RuntimeError, match="definition binding token"
+                ):
                     u.Infra.find_identifier_offset_in_lines(
                         source.splitlines(keepends=True),
                         line=1,

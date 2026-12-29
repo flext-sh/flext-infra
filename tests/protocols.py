@@ -18,6 +18,7 @@ from flext_tests import p as flext_tests_p
 from flext_infra import FlextInfraProtocols
 from tests._protocols import (
     TestsFlextInfraProtocolsBase,
+    TestsFlextInfraProtocolsReceipts,
     TestsFlextInfraProtocolsSemanticCutover,
 )
 
@@ -29,6 +30,7 @@ class TestsFlextInfraProtocols(FlextInfraProtocols):
         flext_tests_p.Tests,
         TestsFlextInfraProtocolsBase,
         TestsFlextInfraProtocolsSemanticCutover,
+        TestsFlextInfraProtocolsReceipts,
     ):
         """Tests use inherited flext-tests and production protocols."""
 
@@ -47,8 +49,8 @@ class TestsFlextInfraProtocols(FlextInfraProtocols):
                 ...
 
             @property
-            def target_file(self) -> Path | None:
-                """Explicit test file, when a single-file run is selected."""
+            def target_selection(self) -> tuple[str, ...]:
+                """Explicit test entries, when a selected run is requested."""
                 ...
 
             @property

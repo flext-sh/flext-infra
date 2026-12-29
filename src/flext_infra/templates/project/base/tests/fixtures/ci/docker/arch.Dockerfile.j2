@@ -1,13 +1,14 @@
-{% from "docker_proof_macros.j2" import docker_header, docker_bootstrap_proof with context -%}
+{% from "docker_proof_macros.j2" import docker_header, docker_runner_user, docker_bootstrap_proof with context -%}
 {{ docker_header("arch.Dockerfile.j2", "Arch Linux") }}
 FROM archlinux:base
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # === SECTION: base packages (pacman) ===
+{{ docker_runner_user() }}
 RUN pacman -Syu --noconfirm --needed \
       bash ca-certificates curl git make \
     && pacman -Scc --noconfirm \
-    && useradd --create-home --shell /bin/bash runner
+    && useradd --create-home --shell /bin/bash "${RUNNER_USER}"
 # End SECTION: base packages
 
 {{ docker_bootstrap_proof('["make", "help"]') }}

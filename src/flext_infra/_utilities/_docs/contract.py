@@ -137,19 +137,25 @@ class FlextInfraUtilitiesDocsContract:
             insert_at = heading_at + 1
             while insert_at < len(lines) and (not lines[insert_at].strip()):
                 insert_at += 1
-            lines[heading_at + 1 : insert_at] = [""]
-            lines.insert(heading_at + 2, toc)
-            lines.insert(heading_at + 3, "")
+            opening = [""]
+            if insert_at < len(lines) and c.Infra.GENERATED_HEADER_RE.match(
+                lines[insert_at].encode(c.DEFAULT_ENCODING)
+            ):
+                # The notice identifies the page only within its first lines,
+                # and a table of contents has any length.
+                opening = ["", lines[insert_at], ""]
+                insert_at += 1
+                while insert_at < len(lines) and (not lines[insert_at].strip()):
+                    insert_at += 1
+            lines[heading_at + 1 : insert_at] = [*opening, toc, ""]
             updated = "\n".join(lines) + ("\n" if content.endswith("\n") else "")
             return (updated, int(updated != original))
         # MD041 wants an H1 for heading-less bodies. Keep YAML frontmatter first.
         body = "\n".join(lines[body_start:]).lstrip()
-        prefix = "\n".join(lines[:body_start])
-        invented = f"# Documentation\n\n{toc}\n\n{body}"
-        updated = f"{prefix}\n{invented}" if prefix else invented
-        if content.endswith("\n") and not updated.endswith("\n"):
-            updated = f"{updated}\n"
-        return (updated, int(updated != original))
+        titled = "\n".join((*lines[:body_start], "# Documentation", "", body))
+        if content.endswith("\n"):
+            titled = f"{titled}\n"
+        return (cls.contract_update_toc(titled)[0], 1)
 
     @staticmethod
     def contract_anchorize(text: str) -> str:
@@ -254,6 +260,8 @@ class FlextInfraUtilitiesDocsContract:
     @staticmethod
     def docs_workspace_contract(
         repository_root: Path,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> t.JsonMapping:
         """Return the root docs contract using root ``pyproject.toml`` metadata.
 
@@ -264,6 +272,7 @@ class FlextInfraUtilitiesDocsContract:
         return FlextInfraUtilitiesDocsContract.docs_current_project_contract(
             repository_root,
             t.Infra.INFRA_MAPPING_ADAPTER.validate_python({}),
+            source_project=source_project,
         )
 
     @staticmethod
@@ -272,6 +281,7 @@ class FlextInfraUtilitiesDocsContract:
         rendered_contract: t.JsonMapping,
         *,
         metadata_projection: p.Infra.CodegenFilePlan | None = None,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> t.JsonMapping:
         """Bind rendered API analysis to the pyproject bytes the run publishes.
 
@@ -287,7 +297,9 @@ class FlextInfraUtilitiesDocsContract:
 
         """
         payload = FlextInfraUtilitiesDocsScope.project_state(
-            project_root, metadata_projection=metadata_projection
+            project_root,
+            metadata_projection=metadata_projection,
+            source_project=source_project,
         ).payload
         project_value = payload.get(c.Infra.PROJECT)
         if not isinstance(project_value, Mapping):

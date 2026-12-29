@@ -9,10 +9,9 @@ from __future__ import annotations
 import ast
 from typing import TYPE_CHECKING
 
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,6 +21,7 @@ class TestsFlextInfraFacadeForeignPublication:
     """A generated facade publishes only its owner, letter and family parts."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_moved_class_disappears_from_the_regenerated_facade(
         tmp_path: Path,
     ) -> None:
@@ -101,6 +101,7 @@ class TestsFlextInfraFacadeForeignPublication:
         tm.that(rendered, has="FlextSampleUtilitiesKept")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_moved_base_leaves_the_regenerated_facade(tmp_path: Path) -> None:
         """A facade stops composing a class moved out of its family.
 

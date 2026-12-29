@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import operator
+import re
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from functools import cache
 from importlib.util import find_spec
@@ -21,7 +22,7 @@ from packaging.utils import canonicalize_name
 from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesDiscovery,
-    FlextInfraUtilitiesProjectManagedArtifacts,
+    FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScope
@@ -38,6 +39,20 @@ from flext_infra._utilities._rope._analysis import (
 
 class FlextInfraUtilitiesCodegenNamespace:
     """Canonical namespace helpers for codegen discovery, parsing, and fixes."""
+
+    @staticmethod
+    def project_package_names(project: Path) -> Sequence[str]:
+        """Top-level packages the project owns: its package, tiers, namespaces.
+
+        Returns:
+            The import package names an absolute import of the project uses.
+
+        """
+        return (
+            FlextInfraUtilitiesPyprojectConform.project_package_name(project),
+            *c.Infra.NON_PUBLIC_LAZY_ROOTS,
+            *FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(project),
+        )
 
     # Only syntax-derived values are shared; every lookup still consumes its
     # actual source snapshot before reusing an identical declaration.
@@ -61,11 +76,11 @@ class FlextInfraUtilitiesCodegenNamespace:
 
         """
         if project is None or sources is not None:
-            with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
                 Path(project.root.real_path) if project is not None else pkg_dir.parent,
                 planned_sources=sources,
                 source_project=project,
-            ) as (captured, _contents):
+            ) as captured:
                 return cls.facade_module_path(pkg_dir, family, project=captured)
         owners = tuple(
             path
@@ -90,23 +105,55 @@ class FlextInfraUtilitiesCodegenNamespace:
         return r[Path].ok(owners[0]) if owners else None
 
     @staticmethod
-    def isort_member_key(name: str) -> tuple[int, str]:
-        """Order an imported member name like Ruff isort (``order-by-type``).
+    def isort_name_key(name: str) -> tuple[str, str]:
+        """Order one module or member name like Ruff isort (natural order).
 
-        Constants (all upper case) precede CamelCase classes, which precede
-        lower-case names; within a type group names compare case-insensitively
-        (``TEST_FACADE_BASES`` < ``TESTS_ROOT``). Every generated import block
-        sorts by this one key, so the `make check` generation and fix passes agree.
+        Names compare without case first and exactly on a tie. A run of digits
+        compares by its value (``mod2`` < ``mod10``); a run with a leading zero
+        precedes every other run and compares digit by digit.
 
         Returns:
-            The type group and the case-folded name.
+            The caseless name and the exact name, each with every digit run
+            encoded so that plain string comparison gives the natural order.
 
         """
-        if name.isupper():
-            return 0, name.casefold()
-        if name[:1].isupper():
-            return 1, name.casefold()
-        return 2, name.casefold()
+
+        def natural(text: str) -> str:
+            """Encode each digit run by its magnitude, then by its digits.
+
+            Returns:
+                The text whose plain comparison is the natural comparison.
+
+            """
+            return re.sub(
+                r"[0-9]+",
+                lambda run: (
+                    f"0{chr(0 if run[0].startswith('0') else len(run[0]))}{run[0]}\0"
+                ),
+                text,
+            )
+
+        return natural(name.lower()), natural(name)
+
+    @staticmethod
+    def isort_member_key(name: str) -> tuple[int, tuple[str, str]]:
+        """Order an imported member name like Ruff isort (``order-by-type``).
+
+        Constants (all upper case, longer than one letter) precede CamelCase
+        classes, which precede lower-case names; within a type group names
+        compare by ``isort_name_key`` (``TEST_FACADE_BASES`` < ``TESTS_ROOT``).
+        Every generated import block sorts by this one key, so the
+        `make check` generation and fix passes agree.
+
+        Returns:
+            The type group and the natural-order name key.
+
+        """
+        if len(name) > 1 and name.isupper():
+            group = 0
+        else:
+            group = 1 if name[:1].isupper() else 2
+        return group, FlextInfraUtilitiesCodegenNamespace.isort_name_key(name)
 
     @staticmethod
     @cache
@@ -578,7 +625,7 @@ class FlextInfraUtilitiesCodegenNamespace:
                 package_dir, rope_project=rope_project
             ),
             repository_namespace_packages=tuple(
-                cls.repository_namespace_packages(
+                FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(
                     resolved_root, source_project=rope_project
                 )
             ),
@@ -589,7 +636,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         cls,
         file_path: Path,
         *,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         project_layout: p.Infra.RopeProjectLayout | None = None,
     ) -> tuple[str | None, str | None, str | None, Sequence[str]]:
         """Return (family_alias, expected_family, expected_alias, family_tokens).
@@ -748,25 +795,6 @@ class FlextInfraUtilitiesCodegenNamespace:
         return f"{surface_prefix}{class_stem}" if surface_prefix else class_stem
 
     @staticmethod
-    def repository_namespace_packages(
-        project_root: Path,
-        *,
-        source_project: p.Infra.RopeProject | None = None,
-    ) -> Sequence[str]:
-        """Read independent repository packages from their typed declaration.
-
-        Returns:
-            Explicit namespace packages, never directories inferred from layout.
-
-        """
-        artifacts = FlextInfraUtilitiesProjectManagedArtifacts
-        declaration = artifacts.load_repository_declaration_inputs(
-            project_root, source_project=source_project
-        ).unwrap()
-        project = declaration.spec.project
-        return () if project is None else project.repository_namespace_packages
-
-    @staticmethod
     def _policy_surface_name(package_parts: Sequence[str]) -> str:
         """Return the lazy-root surface name of one module, else ``src``.
 
@@ -897,7 +925,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         cls,
         file_path: Path,
         *,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         rel_path: Path | None = None,
         current_pkg: str = "",
         project_layout: p.Infra.RopeProjectLayout | None = None,
@@ -981,7 +1009,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         cls,
         file_path: Path,
         *,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         rel_path: Path | None = None,
         current_pkg: str = "",
         project_layout: p.Infra.RopeProjectLayout | None = None,
@@ -1163,8 +1191,8 @@ class FlextInfraUtilitiesCodegenNamespace:
     @classmethod
     def _rebased_facade_source(
         cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         base_import: str,
         base_name: str,
     ) -> str | None:
@@ -1206,6 +1234,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             updated = cls._insert_import_line(
                 source=updated,
                 import_line=base_import,
+                path=Path(resource.real_path),
             )
         if updated == source:
             return None
@@ -1227,7 +1256,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         return f"{indent}class {class_name}({base_name}):"
 
     @classmethod
-    def _insert_import_line(cls, *, source: str, import_line: str) -> str:
+    def _insert_import_line(cls, *, source: str, import_line: str, path: Path) -> str:
         """Insert an import after the module docstring and future imports.
 
         Uses the docstring-aware position helper so the import can never land
@@ -1243,6 +1272,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             return source
         insert_at = FlextInfraUtilitiesRopeSource.find_import_insert_position(
             lines,
+            path,
             past_existing=False,
         )
         before = lines[:insert_at]
@@ -1255,92 +1285,6 @@ class FlextInfraUtilitiesCodegenNamespace:
             inserted.append("")
         inserted.extend(after)
         return "\n".join(inserted) + ("\n" if source.endswith("\n") else "")
-
-    @classmethod
-    def classify_violation_outcomes(
-        cls,
-        *,
-        project_path: Path,
-        initial_violations: Sequence[p.Infra.CensusViolation],
-        remaining_violations: Sequence[p.Infra.CensusViolation],
-    ) -> tuple[
-        tuple[p.Infra.CensusViolation, ...], tuple[p.Infra.CensusViolation, ...]
-    ]:
-        """Split initial violations into fixed and still-skipped groups.
-
-        Returns:
-            The resulting ``tuple[tuple[p.Infra.CensusViolation, ...],
-                tuple[p.Infra.CensusViolation, ...]]``.
-
-        """
-        if not initial_violations:
-            return ((), ())
-        source_cache: MutableMapping[str, Sequence[str]] = {}
-        remaining_keys = frozenset(
-            cls._build_violation_key(
-                violation=violation,
-                project_path=project_path,
-                source_cache=source_cache,
-            )
-            for violation in remaining_violations
-        )
-        fixed: MutableSequence[p.Infra.CensusViolation] = []
-        skipped: MutableSequence[p.Infra.CensusViolation] = []
-        for violation in initial_violations:
-            key = cls._build_violation_key(
-                violation=violation,
-                project_path=project_path,
-                source_cache=source_cache,
-            )
-            if violation.fixable and key not in remaining_keys:
-                fixed.append(violation)
-                continue
-            skipped.append(violation)
-        return (tuple(fixed), tuple(skipped))
-
-    @staticmethod
-    def _read_source_lines(project_path: Path, module: str) -> Sequence[str]:
-        """Read source lines.
-
-        Returns:
-            The resulting ``Sequence[str]``.
-
-        """
-        module_path = project_path / module
-        if not module_path.is_file():
-            return ()
-        return module_path.read_text(encoding=c.DEFAULT_ENCODING).splitlines()
-
-    @classmethod
-    def _build_violation_key(
-        cls,
-        *,
-        violation: p.Infra.CensusViolation,
-        project_path: Path,
-        source_cache: MutableMapping[str, Sequence[str]],
-    ) -> p.Infra.ViolationKey:
-        """Build violation key.
-
-        Returns:
-            The resulting ``m.Infra.ViolationKey``.
-
-        """
-        if violation.module not in source_cache:
-            source_cache[violation.module] = cls._read_source_lines(
-                project_path,
-                violation.module,
-            )
-        source_lines = source_cache[violation.module]
-        context = "\n".join(
-            source_lines[
-                max(0, violation.line - 2) : min(len(source_lines), violation.line + 3)
-            ],
-        )
-        return m.Infra.ViolationKey(
-            module=violation.module,
-            rule=violation.rule,
-            content_hash=u.Cli.sha256_content(context),
-        )
 
 
 __all__: list[str] = ["FlextInfraUtilitiesCodegenNamespace"]

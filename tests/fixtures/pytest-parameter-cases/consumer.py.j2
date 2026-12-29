@@ -1,0 +1,8 @@
+import pytest
+
+from runner_sample import answer
+
+
+@pytest.mark.parametrize("expected", {{ values.cases }})
+def test_declared_contract(expected: int) -> None:
+    assert answer() == expected

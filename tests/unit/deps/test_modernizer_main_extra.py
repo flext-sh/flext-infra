@@ -11,10 +11,18 @@ from io import StringIO
 from traceback import extract_tb
 from typing import TYPE_CHECKING
 
-from flext_infra import config
-from flext_infra.cli import FlextInfraCli
-from flext_infra.deps import FlextInfraPyprojectModernizer
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraPyprojectModernizer,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,12 +32,15 @@ class TestsFlextInfraDepsModernizerMainExtra:
     """Validate edge cases through the public modernizer API."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("content", "expected"),
         [
-            u.Tests.param(None, 2, id="missing-root-pyproject"),
-            u.Tests.param("", 2, id="empty-root-pyproject"),
-            u.Tests.param("[invalid toml {", 2, id="invalid-root-pyproject"),
+            FlextInfraTestRunner.nodes.param(None, 2, id="missing-root-pyproject"),
+            FlextInfraTestRunner.nodes.param("", 2, id="empty-root-pyproject"),
+            FlextInfraTestRunner.nodes.param(
+                "[invalid toml {", 2, id="invalid-root-pyproject"
+            ),
         ],
     )
     def test_run_handles_root_edge_cases(
@@ -46,6 +57,7 @@ class TestsFlextInfraDepsModernizerMainExtra:
         tm.that(modernizer.run(), eq=expected)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_audit_returns_zero_after_workspace_is_canonical(
         modernizer_workspace: Path,
     ) -> None:
@@ -65,7 +77,8 @@ class TestsFlextInfraDepsModernizerMainExtra:
         tm.that(audit_exit, eq=0)
 
     @staticmethod
-    @c.Tests.MARK.usefixtures("restore_logging")
+    @FlextInfraTestRunner.nodes.mark.usefixtures("restore_logging")
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_run_fails_when_selected_project_has_invalid_toml(
         modernizer_workspace_with_projects: Path,
     ) -> None:
@@ -95,7 +108,7 @@ class TestsFlextInfraDepsModernizerMainExtra:
 
         # The canonical docs-scope reader owns the typed invalid-TOML error and
         # names the file; the run lets it leave instead of logging an exit code.
-        with u.Tests.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError,
             match="docs pyproject TOML is invalid",
         ) as raised:
@@ -129,8 +142,11 @@ class TestsFlextInfraDepsModernizerMainExtra:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("trace", [False, True], ids=("normal", "trace"))
-    @c.Tests.MARK.usefixtures("restore_logging")
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "trace", [False, True], ids=("normal", "trace")
+    )
+    @FlextInfraTestRunner.nodes.mark.usefixtures("restore_logging")
     def test_cli_rejects_invalid_selected_project_without_aborting(
         modernizer_workspace_with_projects: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -245,6 +261,7 @@ class TestsFlextInfraDepsModernizerMainExtra:
             tm.that(path.read_bytes(), eq=before)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_run_scopes_default_audit_to_root_without_external_siblings(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -286,6 +303,7 @@ class TestsFlextInfraDepsModernizerMainExtra:
         tm.that(output, lacks="not in the subpath")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_conform_source_preserves_taplo_process_error(tmp_path: Path) -> None:
         """Return the exact formatter process failure from the public conform path."""
         # A governed tree carries the Mise declaration with its lock; the

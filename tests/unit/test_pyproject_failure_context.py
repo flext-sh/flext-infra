@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra.codemod import FlextInfraModTextGateEngine
-from tests import c, m, p, tm, u
+from tests import FlextInfraModTextGateEngine, FlextInfraTestRunner, c, m, p, tm, u
 
 
 class TestsFlextInfraPyprojectFailureContext:
@@ -83,7 +82,7 @@ class TestsFlextInfraPyprojectFailureContext:
             tm.that(result.error_code, none=True)
             tm.that(result.error_data, none=True)
             tm.that(result.exception, none=True)
-        with u.Tests.raises(ValueError) as raised:
+        with FlextInfraTestRunner.nodes.raises(ValueError) as raised:
             u.Infra.project_state(tmp_path)
         tm.that(str(raised.value), eq=tm.not_none(expected.error))
         tm.that(raised.value.__cause__, none=True)
@@ -94,7 +93,7 @@ class TestsFlextInfraPyprojectFailureContext:
         tm.that(pyproject.read_bytes(), eq=before)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "invalid_toml",
         [False, True],
         ids=("ownership", "syntax"),
@@ -197,7 +196,9 @@ class TestsFlextInfraPyprojectFailureContext:
         tm.fail(expected)
         original = tm.not_none(expected.exception)
 
-        with u.Tests.raises(ValueError, match="invalid workspace manifest") as raised:
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="invalid workspace manifest"
+        ) as raised:
             u.Infra.workspace_dependency_order(
                 tmp_path,
                 (repository,),

@@ -78,9 +78,10 @@ class FlextInfraProtocolsConfigProvider:
         def ci_trigger_branches(self) -> tuple[t.NonEmptyStr, ...]:
             """Structural member projected from the owning model.
 
-            Branches whose pushes trigger the generated CI workflow. Config owns
-            this list: the renderer adds only the repository's own integration
-            branch, so no fleet name is hardcoded in code.
+            Base branches whose pull requests trigger the generated CI workflow;
+            their pushes run no CI. Config owns this list: the renderer adds only
+            the repository's own integration branch, so no fleet name is hardcoded
+            in code.
             """
             ...
 

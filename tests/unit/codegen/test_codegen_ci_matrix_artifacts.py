@@ -9,175 +9,59 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from tests import c, config, t, tm, u
+from tests import FlextInfraTestRunner, c, config, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
 
 
-@c.Tests.MARK.slow
+@FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupport):
     """Prove generated dependency, distro and host workflow artifacts."""
 
-    _binding_prefix = (
-        f"{c.Infra.CODEMOD_IMPORT_HEADER_SHAPE}{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}"
-    )
-
     @staticmethod
-    def _native_owner(attribute: str) -> type:
-        """Return the public ``u.Infra`` base that declares ``attribute``."""
-        return next(owner for owner in u.Infra.__mro__ if attribute in vars(owner))
-
-    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fresh_render_projects_no_generated_ast_grep_rules(
         rendered_project: Path,
     ) -> None:
-        """Generated ast-grep utilities and rules live only in memory.
-
-        ``make mod`` renders them for its cascade, so a fresh render publishes
-        none of them, while the same project still renders them in memory.
-        """
+        """A fresh render publishes none of the retired ast-grep projections."""
         root = rendered_project.absolute()
-        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
-            rendered = u.Infra.codemod_native_generated(
-                snapshot, root, config.Infra.codegen.ast_grep, catalogs={}
-            )
-        tm.that(len(rendered.utilities), gt=0)
         for retired in config.Infra.codegen.retired_projections:
             if isinstance(retired, str) and retired.startswith("config/rules/ast-grep"):
                 tm.that((root / retired).exists(), eq=False)
 
-    @staticmethod
-    def test_rendering_key_is_independent_of_the_checkout_directory_name(
-        rendered_project: Path,
-        tmp_path: Path,
-    ) -> None:
-        """Identical content in a differently named checkout shares one rendering."""
-        source = rendered_project.absolute()
-        renamed = tmp_path / f"{source.name}-renamed-checkout"
-        u.Tests.reflink_copy_tree(source, renamed)
-        keys: list[str] = []
-        for root in (source, renamed):
-            with u.Infra.codemod_workspace_snapshot(root) as snapshot:
-                u.Infra.codemod_native_generated(
-                    snapshot, root, config.Infra.codegen.ast_grep, catalogs={}
-                )
-                keys.extend(digest for _, digest in snapshot.codemod_renderings)
-        tm.that(len(keys), eq=2)
-        tm.that(keys[0], eq=keys[1])
-
-    @staticmethod
-    def test_selected_static_rule_skips_generated_scope_producers(
-        mod_workspace: Path,
-        monkeypatch: t.Tests.MonkeyPatch,
-    ) -> None:
-        """An authored selection does not build generated scope facts."""
-        root = mod_workspace.absolute()
-
-        def fail_scope_producers(*_args: object, **_kwargs: object) -> object:
-            msg = "static authored selection must not build generated scopes"
-            raise AssertionError(msg)
-
-        with monkeypatch.context() as selected:
-            selected.setattr(
-                TestsFlextInfraCodegenCiMatrixArtifacts._native_owner(
-                    "codemod_native_scopes"
-                ),
-                "codemod_native_scopes",
-                classmethod(fail_scope_producers),
-            )
-            with u.Infra.codemod_workspace_snapshot(root) as snapshot:
-                plan = tm.ok(
-                    u.Infra.codemod_rule_plan(
-                        snapshot,
-                        rule_ids=("pydantic-field-positional-default",),
-                    )
-                )
-
-        selected_rule = "pydantic-field-positional-default"
-        tm.that(plan.selected_rule_ids, eq=(selected_rule,))
-        tm.that(
-            tuple(
-                rule.id
-                for rule in plan.rules
-                if not rule.id.startswith(
-                    TestsFlextInfraCodegenCiMatrixArtifacts._binding_prefix
-                )
-            ),
-            eq=(selected_rule,),
-        )
-        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
-            unknown = u.Infra.codemod_rule_plan(
-                snapshot, rule_ids=("missing-static-rule",)
-            )
-        tm.ok(unknown.failure)
-        tm.that(unknown.error, has="unknown codemod rule IDs: missing-static-rule")
-
-    @staticmethod
-    def test_selected_partition_retains_scopes_and_unselected_rendering_is_full(
-        mod_workspace: Path,
-    ) -> None:
-        """A real generated partition retains the native scopes it consumes."""
-        root = mod_workspace.absolute()
-        spec = config.Infra.codegen.ast_grep
-        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
-            plan = tm.ok(u.Infra.codemod_rule_plan(snapshot))
-            generated_rule_id = next(
-                rule.id for rule in plan.rules if rule.partition_of is not None
-            )
-            selected = u.Infra.codemod_native_generated(
-                snapshot, root, spec, rule_ids=(generated_rule_id,), catalogs={}
-            )
-            default = u.Infra.codemod_native_generated(
-                snapshot, root, spec, catalogs={}
-            )
-            explicit_none = u.Infra.codemod_native_generated(
-                snapshot, root, spec, rule_ids=None, catalogs={}
-            )
-
-        tm.that(
-            tuple(
-                identity
-                for identity in selected.rules
-                if not identity.startswith(
-                    TestsFlextInfraCodegenCiMatrixArtifacts._binding_prefix
-                )
-            ),
-            eq=(generated_rule_id,),
-        )
-        tm.that(selected.scopes, empty=False)
-        tm.that(selected.scopes, eq=default.scopes)
-        tm.that(len(default.rules), gt=len(selected.rules))
-        tm.that(explicit_none, eq=default)
-
-    class TestsDependabotCooldown:
-        """Prove the supply-chain cooldown projected into Dependabot."""
+    class TestsRenovateCooldown:
+        """Prove the supply-chain cooldown projected into Renovate."""
 
         @staticmethod
-        def test_dependabot_applies_the_fleet_cooldown_everywhere(
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_renovate_applies_the_fleet_cooldown_everywhere(
             rendered_project: Path,
         ) -> None:
-            """Every ecosystem entry carries the one configured cooldown."""
+            """The generated Renovate config carries the one configured cooldown."""
             root = rendered_project
             days = config.Infra.codegen.toolchain.dependency_cooldown_days
 
-            document = u.Cli.yaml_load_mapping(root / ".github" / "dependabot.yml")
-            updates = u.Cli.JSON_LIST_ADAPTER.validate_python(document["updates"])
-            ecosystems = {
-                str(
-                    u.Cli.JSON_MAPPING_ADAPTER.validate_python(item)[
-                        "package-ecosystem"
-                    ]
+            tm.that((root / ".github" / "dependabot.yml").exists(), eq=False)
+            document = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+                tm.ok(
+                    u.Cli.json_loads(
+                        (root / ".github" / "renovate.json").read_text(
+                            encoding="utf-8",
+                        ),
+                    ),
+                ),
+            )
+            tm.that(document["minimumReleaseAge"], eq=f"{days} days")
+            rules = [
+                u.Cli.JSON_MAPPING_ADAPTER.validate_python(item)
+                for item in u.Cli.JSON_LIST_ADAPTER.validate_python(
+                    document["packageRules"],
                 )
-                for item in updates
-            }
-            tm.that(ecosystems, eq={"github-actions", "pip"})
-            for item in updates:
-                update = u.Cli.JSON_MAPPING_ADAPTER.validate_python(item)
-                cooldown = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
-                    update["cooldown"]
-                )
-                tm.that(cooldown["default-days"], eq=days)
+            ]
+            groups = {str(rule["groupName"]) for rule in rules if "groupName" in rule}
+            tm.that(groups, eq={"github-actions", "python"})
 
         @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_cooldown_exclusion_is_the_direct_git_requirement_set(
             tmp_path: Path,
         ) -> None:
@@ -202,12 +86,13 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             tm.that(names, eq=("example-fork", "example-local"))
 
         @staticmethod
-        def test_dependabot_cooldown_skips_forks_and_local_projects() -> None:
-            """Git-referenced requirements are excluded from pip cooldowns only.
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_renovate_cooldown_skips_forks_and_local_projects() -> None:
+            """Git-referenced requirements opt out of the Renovate cooldown only.
 
-            Forks and local projects never enter the supply-chain cooldown; the
-            exclusion rides the pip entries, while every entry keeps the one
-            configured default-days.
+            Forks and local projects never enter the supply-chain cooldown; one
+            packageRule exempts exactly them, while the config keeps the one
+            configured minimumReleaseAge.
             """
             excluded = ("example-fork", "example-local")
             spec = u.CodegenTestSupport.Ci.workflow_spec(
@@ -225,28 +110,28 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             days = config.Infra.codegen.toolchain.dependency_cooldown_days
             template = (
                 Path(__file__).resolve().parents[3]
-                / "src/flext_infra/templates/project/base/.github/dependabot.yml.j2"
+                / "src/flext_infra/templates/project/base/.github/renovate.json.j2"
             )
             rendered = u.Cli.template_render(template, spec)
             tm.ok(rendered)
             rendered_text: str = rendered.value
             document = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
-                tm.ok(u.Cli.yaml_parse(rendered_text)),
+                tm.ok(u.Cli.json_loads(rendered_text)),
             )
-            updates = u.Cli.JSON_LIST_ADAPTER.validate_python(document["updates"])
-            tm.that(len(updates), eq=3)
-            for item in updates:
-                update = u.Cli.JSON_MAPPING_ADAPTER.validate_python(item)
-                cooldown = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
-                    update["cooldown"]
+            tm.that(document["minimumReleaseAge"], eq=f"{days} days")
+            rules = [
+                u.Cli.JSON_MAPPING_ADAPTER.validate_python(item)
+                for item in u.Cli.JSON_LIST_ADAPTER.validate_python(
+                    document["packageRules"],
                 )
-                tm.that(cooldown["default-days"], eq=days)
-                if update["package-ecosystem"] == "pip":
-                    tm.that(list(excluded), eq=cooldown["exclude"])
-                else:
-                    tm.that(cooldown, lacks="exclude")
+            ]
+            exempt = [rule for rule in rules if "minimumReleaseAge" in rule]
+            tm.that(len(exempt), eq=1)
+            tm.that(exempt[0]["matchPackageNames"], eq=list(excluded))
+            tm.that(exempt[0]["minimumReleaseAge"], eq=None)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_distro_dockerfiles_emitted(rendered_project: Path) -> None:
         """Generated project carries one Dockerfile per supported distro."""
         root = rendered_project
@@ -264,6 +149,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_distro_bootstrap_is_fail_closed_and_self_contained(
         rendered_project: Path,
     ) -> None:
@@ -286,7 +172,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             if distro == "alpine":
                 tm.that(content, has="bash")
                 tm.that(content, has="build-base")
-            tm.that(content, has="USER runner")
+            tm.that(content, has="USER ${RUNNER_USER}")
             tm.that(content, lacks="./bin/mise install --locked --yes")
             tm.that(content, has="RUN --mount=type=bind,source=.,target=/source,ro")
             tm.that(content, has="cp -R /source/. /workspace/")
@@ -307,6 +193,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             tm.that(content, lacks='GITHUB_TOKEN="')
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dockerfiles_install_the_node_atomic_library_on_seed_bases(
         rendered_project: Path,
     ) -> None:
@@ -321,6 +208,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             tm.that("libatomic" not in content, eq=True, msg=distro)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dockerfiles_render_byte_idempotently(rendered_project: Path) -> None:
         """Repeated project generation preserves the generated Dockerfiles."""
         root = rendered_project
@@ -340,6 +228,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         tm.that(after, eq=before)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_matrix_has_only_supported_generic_legs(
         rendered_project: Path,
     ) -> None:
@@ -355,6 +244,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         tm.that(jobs, lacks="kind")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_host_legs_bootstrap_only_through_make_setup(
         rendered_project: Path,
     ) -> None:
@@ -383,6 +273,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         tm.that(windows.count("shell: bash"), eq=windows.count("run:"))
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_jobs_supply_the_native_github_credential(
         rendered_project: Path,
     ) -> None:
@@ -415,10 +306,11 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
                     tm.that(environment, lacks="GITHUB_TOKEN")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workflow_ci_policy_matrix_default_dispatch_only(
         rendered_project: Path,
     ) -> None:
-        """Blocking CI covers integration; matrix defaults to dispatch-only."""
+        """Blocking CI runs only on pull_request; matrix defaults to dispatch-only."""
         workflows = rendered_project / ".github" / "workflows"
         blocking = u.Cli.yaml_load_mapping(workflows / "ci.yml")
         triggers = u.Cli.JSON_MAPPING_ADAPTER.validate_python(blocking["on"])
@@ -428,10 +320,10 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
                 u.Tests.provider_branch(),
             ))
         )
-        for event in ("push", "pull_request"):
-            trigger = u.Cli.JSON_MAPPING_ADAPTER.validate_python(triggers[event])
-            branches = u.Cli.JSON_LIST_ADAPTER.validate_python(trigger["branches"])
-            tm.that(tuple(branches), eq=expected)
+        tm.that(triggers, lacks="push")
+        trigger = u.Cli.JSON_MAPPING_ADAPTER.validate_python(triggers["pull_request"])
+        branches = u.Cli.JSON_LIST_ADAPTER.validate_python(trigger["branches"])
+        tm.that(tuple(branches), eq=expected)
         pull_request = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
             triggers["pull_request"]
         )
@@ -441,16 +333,13 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         tm.that(matrix["on"], eq={"workflow_dispatch": {}})
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_draft_selection_preserves_gate_jobs_without_subject_merge_lock(
         rendered_project: Path,
     ) -> None:
         """Workflow gates retain native results without a separate WIP veto."""
         workflow = tm.ok(
-            u.Cli.yaml_parse(
-                (rendered_project / ".github/workflows/ci.yml").read_text(
-                    encoding="utf-8",
-                ),
-            ),
+            u.Cli.yaml_safe_load(rendered_project / ".github/workflows/ci.yml"),
         )
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["jobs"])
         ci = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["ci"])
@@ -458,6 +347,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         tm.fail("merge-guard" in jobs)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_docs_workflow_covers_every_blocking_ci_branch(
         rendered_project: Path,
     ) -> None:
@@ -517,15 +407,23 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         )
         tm.that(check_steps[0]["run"], eq=declared.make_command)
         tm.that(check_steps[0].get("if"), eq=None)
-        tm.that(steps.index(build), lt=steps.index(check_steps[0]))
+        tm.that(steps.index(check_steps[0]), lt=steps.index(build))
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_failure_upload_includes_its_hidden_report_paths(
-        rendered_project: Path,
+        tmp_path: Path,
     ) -> None:
-        """The artifact consumer includes declared reports and fails if absent."""
-        workflow = u.Cli.yaml_load_mapping(
-            rendered_project / ".github" / "workflows" / "ci.yml",
+        """Both native CI uploads retain receipts and exclude raw artifacts."""
+        branch = config.Infra.codegen.branch_policy.integration_branch
+        spec = u.Tests.Ci.workflow_spec(
+            dist="flext-demo",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch=branch,
+            ci_trigger_branches=u.Tests.Ci.ci_trigger_branches(branch),
+        )
+        workflow = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            tm.ok(u.Cli.yaml_parse(u.Tests.render_ci_workflow(spec))),
         )
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["jobs"])
         action = config.Infra.codegen.github_actions["upload-artifact"]
@@ -555,9 +453,51 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             )
             tm.that(inputs["include-hidden-files"], eq=True)
             tm.that(inputs["if-no-files-found"], eq="error")
+        reports = tmp_path / spec.make.testmon_cache.reports_directory / "captured-run"
+        reports.mkdir(parents=True)
+        expected = {
+            reports / name
+            for name in (
+                "junit.xml",
+                "run-context.json",
+                "run-accounting.json",
+                "selection-plan.json",
+                "testmon-selection.json",
+                "testmon-inventory.json",
+                "selection-outcome.json",
+                "suite-outcome.json",
+                "cache-before.json",
+                "cache-after.json",
+            )
+        }
+        for report in expected | {
+            reports / name
+            for name in ("pytest.log", "suite.pstats", ".coverage", "private.json")
+        }:
+            report.touch()
+        by_name = {str(upload["name"]): upload for upload in uploads}
+        for name, condition in (
+            ("Upload execution reports", "!cancelled()"),
+            ("Upload gate receipts on failure", "failure()"),
+        ):
+            upload = by_name[name]
+            tm.that(upload["if"], has=condition)
+            paths = str(
+                u.Cli.JSON_MAPPING_ADAPTER.validate_python(upload["with"])["path"]
+            ).splitlines()
+            tm.that(
+                {
+                    report
+                    for pattern in paths
+                    for report in tmp_path.glob(pattern)
+                    if report.is_file()
+                },
+                eq=expected,
+            )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("with_docs_reports", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("with_docs_reports", [False, True])
     def test_docs_failure_upload_keeps_check_failure_and_scopes_hidden_reports(
         rendered_project: Path,
         tmp_path: Path,
@@ -627,6 +567,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_docs_workflow_jobs_authenticate_toolchain_resolution(
         rendered_project: Path,
     ) -> None:
@@ -650,6 +591,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             tm.that(job, lacks="MISE_GITHUB_TOKEN")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_matrix_runs_the_declared_lifecycle_on_every_distro(
         rendered_project: Path,
     ) -> None:
@@ -688,6 +630,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             tm.that(body, has="RUN --mount=type=secret")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_makefile_normalizes_windows_runtime_paths(
         rendered_project: Path,
     ) -> None:
@@ -698,7 +641,11 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         tm.that(content, has='cygpath --path "$(CALLER_PATH)"')
         tm.that(content, has="RUNTIME_BIN := $(RUNTIME_VENV)/Scripts")
         tm.that(content, has="RUNTIME_PYTHON := $(RUNTIME_BIN)/python.exe")
-        tm.that(content, has="override PATH := $(RUNTIME_BIN):$(SANITIZED_CALLER_PATH)")
+        tm.that(content, has="override MISE_BIN := $(MISE_DATA_ROOT)/installs/")
+        tm.that(
+            content,
+            has="override PATH := $(RUNTIME_BIN):$(MISE_BIN):$(SANITIZED_CALLER_PATH)",
+        )
         tm.that(
             content,
             has="_builtin-help:\n\t@printf '%s\\n' 'flext-demo [standalone]' ''",

@@ -9,71 +9,16 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra.codemod import FlextInfraModGateEngine
-from tests import c, m, s, t, tm, u
+from tests import FlextInfraTestRunner, c, m, s, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraServiceBaseAlias:
     """Tests for ``FlextInfraServiceBaseAlias``."""
 
     @staticmethod
-    def test_service_base_generic_alias_flext_is_permitted(
-        mod_workspace: Path,
-    ) -> None:
-        """Generic service-root bases trigger no static facade rule finding."""
-        project = u.Tests.mk_project(
-            mod_workspace,
-            "service-consumer",
-            pyproject=(
-                '[project]\nname = "service-consumer"\nversion = "0.1.0"\n'
-                "dependencies = []\n"
-            ),
-            with_src=True,
-        )
-        u.Tests.initialize_git_repo(project)
-        service = project / "service.py"
-        permitted = (
-            "from flext_cli import s\n"
-            "from flext_infra import s\n"
-            "class FlextDemoService(s[str]):\n"
-            "    pass\n"
-            "class FlextDemoCliService(s[str]):\n"
-            "    pass\n"
-        )
-        service.write_text(permitted, encoding=c.DEFAULT_ENCODING)
-        u.Tests.declare_workspace_projects(mod_workspace, (project.name,))
-        rules = (
-            "facade-base-by-class-name",
-            "ban-class-wrong-facade-layer",
-            "ban-long-facade-name-import",
-        )
-        clean = tm.ok(
-            FlextInfraModGateEngine.scan(mod_workspace, fix=False, selection=rules)
-        )
-        tm.that(
-            tuple(entry for entry in clean.entries if entry.repository == project.name),
-            length=0,
-        )
-        service.write_text(
-            permitted + "from flext_infra import FlextInfraModels\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        flagged = tm.ok(
-            FlextInfraModGateEngine.scan(mod_workspace, fix=False, selection=rules)
-        )
-        tm.that(
-            tuple(
-                entry.rule_id
-                for entry in flagged.entries
-                if entry.repository == project.name
-            ),
-            eq=("ban-long-facade-name-import",),
-        )
-
-    @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("value", "expected"),
         [
             (None, None),
@@ -124,7 +69,7 @@ class TestsFlextInfraServiceBaseAlias:
         tm.that(u.Infra.resolve_repository_root_or_cwd(), eq=service.root)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "value",
         [None, "", "   ", " result/../reports ", Path("reports")],
     )
@@ -152,9 +97,9 @@ class TestsFlextInfraServiceBaseAlias:
             tm.that(service.output_dir, eq=supplied.resolve())
 
     @staticmethod
-    @c.Tests.MARK.parametrize("apply", [False, True])
-    @c.Tests.MARK.parametrize("check", [False, True])
-    @c.Tests.MARK.parametrize("dry_run", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("apply", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("check", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("dry_run", [False, True])
     def test_command_write_mode_is_request_local(
         *,
         apply: bool,

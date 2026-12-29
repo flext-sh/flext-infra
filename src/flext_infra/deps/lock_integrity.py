@@ -10,8 +10,7 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import override
 
-from flext_infra import c, p, r, s, t, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
+from flext_infra import c, m, p, r, s, t, u
 
 
 class FlextInfraLockIntegrityVerifier(s[bool]):
@@ -41,9 +40,7 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
             Success after every native check, or the first original failure.
 
         """
-        resolved = FlextInfraWorkspaceDetector.resolution_context(
-            request.repository_root
-        )
+        resolved = u.Infra.resolution_context(request.repository_root)
         if resolved.failure:
             return r[bool].from_failure(resolved)
         options = u.Infra.managed_mise_process_options(resolved.value.runtime_root)
@@ -59,11 +56,14 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
             plans.append((root, selected.value))
         for root, mise in plans:
             for operation in ("--upgrade", "--check"):
-                completed = runner.run_live(
+                completed = runner.run(
                     (str(mise), "-C", str(root), "lock", operation),
-                    cwd=root,
-                    timeout=c.Infra.TIMEOUT_LONG,
-                    options=options,
+                    m.Cli.RunRequest.model_validate({
+                        **dict(options),
+                        "cwd": root,
+                        "timeout": c.Infra.TIMEOUT_LONG,
+                        "output": c.Cli.ProcessOutputMode.INHERIT,
+                    }),
                 )
                 if completed.failure:
                     return r[bool].from_failure(completed)
@@ -80,9 +80,7 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
             Success when every shared Git pin converges, or the first drift.
 
         """
-        resolved = FlextInfraWorkspaceDetector.resolution_context(
-            request.repository_root
-        )
+        resolved = u.Infra.resolution_context(request.repository_root)
         if resolved.failure:
             return r.from_failure(resolved)
         runtime_root = resolved.value.runtime_root
@@ -171,7 +169,7 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
             Success, or the first lock's failure.
 
         """
-        return FlextInfraWorkspaceDetector.resolution_context(
+        return u.Infra.resolution_context(
             self.repository_root,
         ).flat_map(
             lambda selected: self._verify_lock(

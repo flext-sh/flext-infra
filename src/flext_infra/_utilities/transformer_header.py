@@ -7,13 +7,11 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-import operator
 from collections.abc import MutableSequence
 
 from flext_infra import c
 from flext_infra._utilities import FlextInfraUtilitiesTransformerHeaderParser
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
-from flext_infra.protocols_bootstrap import annotation_reference_only
 
 
 class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderParser):
@@ -108,23 +106,27 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         imported = declaration[0].names[0]
         alias = imported.asname or imported.name.partition(".")[0]
         statement = ast.unparse(declaration[0])
-        if not cls.alias_used(source, alias):
+        tree = ast.parse(source)
+        if not cls._alias_used(tree, source, alias):
             return source
-        if cls.has_alias_import(source, alias):
+        if alias in FlextInfraUtilitiesTransformerHeader._header_import_aliases(tree):
             deferred = (
                 not runtime_required
                 and "from __future__ import annotations" in source
-                and cls._alias_is_annotation_only(source, alias)
+                and cls._alias_is_annotation_only(tree, alias)
             )
-            if cls.has_runtime_alias_import(source, alias) or deferred:
+            if cls._has_runtime_alias_import(tree, alias) or deferred:
                 return source
             # A use outside annotations is a runtime requirement the source
             # itself proves; the deferred binding is promoted to runtime.
-            source = cls._promote_deferred_alias_import(source, alias)
+            source = cls._promote_deferred_alias_import(tree, source, alias)
+            tree = ast.parse(source)
         if cls.alias_locally_bound(source, alias):
             return source
         if not runtime_required:
-            typed = cls._alias_import_under_type_checking(source, statement, alias)
+            typed = cls._alias_import_under_type_checking(
+                tree, source, statement, alias
+            )
             if typed is not None:
                 return typed
         info = cls._parse_header(source)
@@ -140,7 +142,9 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         return f"{source[:offset]}{line}{source[offset:]}"
 
     @staticmethod
-    def _promote_deferred_alias_import(source: str, alias: str) -> str:
+    def _promote_deferred_alias_import(
+        module: ast.Module, source: str, alias: str
+    ) -> str:
         """Drop the ``if TYPE_CHECKING:`` binding of an alias that now needs runtime.
 
         A generated holder that composes a sibling class by MRO needs the base at
@@ -153,7 +157,6 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The source without any deferred binding of ``alias``.
 
         """
-        module = ast.parse(source)
         lines = source.splitlines(keepends=True)
         edits: MutableSequence[tuple[int, int, str]] = []
         for node in module.body:
@@ -204,18 +207,25 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             lines[start - 1 : end] = [text] if text else []
         return "".join(lines)
 
-    @staticmethod
-    def has_runtime_alias_import(source: str, alias: str | None = None) -> bool:
+    @classmethod
+    def has_runtime_alias_import(cls, source: str, alias: str | None = None) -> bool:
         """Prove one or any canonical facade alias in the runtime import header.
 
         Returns:
             The resulting ``bool``.
 
         """
-        module = ast.parse(source)
-        header = (
-            module.body[1:] if ast.get_docstring(module) is not None else module.body
-        )
+        return cls._has_runtime_alias_import(ast.parse(source), alias)
+
+    @staticmethod
+    def _has_runtime_alias_import(tree: ast.Module, alias: str | None = None) -> bool:
+        """Prove a runtime header binding from one parsed module.
+
+        Returns:
+            The resulting ``bool``.
+
+        """
+        header = tree.body[1:] if ast.get_docstring(tree) is not None else tree.body
         expected = (
             frozenset({alias}) if alias is not None else c.FAMILY_CANONICAL_ALIASES
         )
@@ -240,6 +250,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
     @classmethod
     def _alias_import_under_type_checking(
         cls,
+        tree: ast.Module,
         source: str,
         statement: str,
         alias: str,
@@ -260,7 +271,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         """
         if "from __future__ import annotations" not in source:
             return None
-        if not cls._alias_is_annotation_only(source, alias):
+        if not cls._alias_is_annotation_only(tree, alias):
             return None
         lines = source.splitlines(keepends=True)
         for index, line in enumerate(lines):
@@ -277,10 +288,12 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             )
             lines.insert(index + 1, f"{indent}{statement}\n")
             return "".join(lines)
-        return cls._create_type_checking_block(source, statement)
+        return cls._create_type_checking_block(tree, source, statement)
 
     @classmethod
-    def _create_type_checking_block(cls, source: str, statement: str) -> str:
+    def _create_type_checking_block(
+        cls, tree: ast.Module, source: str, statement: str
+    ) -> str:
         """Create the type-checking block an annotation-only import needs.
 
         Without a block to extend, the injector fell through to a module-level
@@ -307,153 +320,67 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         if not prefix.endswith("\n\n"):
             prefix = f"{prefix}\n"
         guard = ""
-        if not cls._imports_type_checking(source):
+        if not cls._imports_type_checking(tree):
             guard = "from typing import TYPE_CHECKING\n\n"
         block = f"if TYPE_CHECKING:\n    {statement}\n"
         return f"{prefix}{guard}{block}{source[offset:]}"
 
     @staticmethod
-    def _imports_type_checking(source: str) -> bool:
+    def _imports_type_checking(tree: ast.Module) -> bool:
         """Return whether the module already imports ``TYPE_CHECKING``.
 
         Returns:
             Whether the module already imports ``TYPE_CHECKING``.
 
         """
-        module = ast.parse(source)
-        for node in ast.walk(module):
-            if not isinstance(node, ast.ImportFrom) or node.module != "typing":
-                continue
-            if any(entry.name == "TYPE_CHECKING" for entry in node.names):
-                return True
-        return False
+        return any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "typing"
+            and any(entry.name == "TYPE_CHECKING" for entry in node.names)
+            for node in ast.walk(tree)
+        )
 
     @classmethod
-    def bind_sibling_letters(cls, source: str) -> str:
-        """Bind each used but unbound facade letter from its siblings' provider.
-
-        A rewrite that introduces a family letter (``p.X`` beside an existing
-        ``m.X``) reads it from the module-level provider that binds most of the
-        module's other letters; a tie or no provider leaves the source to the
-        lint delta gate.
+    def _alias_used(cls, tree: ast.Module, source: str, alias: str) -> bool:
+        """Elect one alias use from an already parsed module.
 
         Returns:
-            Source with every resolvable missing letter imported at runtime.
+            Whether the module loads ``alias`` or quotes it dotted.
 
         """
-        letters = {family.value for family in c.Infra.FacadeFamily}
-        tree = ast.parse(source)
-        counts: dict[str, int] = {}
-        for node in tree.body:
-            if (
-                isinstance(node, ast.ImportFrom)
-                and node.module is not None
-                and node.level == 0
-            ):
-                bound = sum(
-                    alias.name in letters and alias.asname is None
-                    for alias in node.names
-                )
-                if bound:
-                    counts[node.module] = counts.get(node.module, 0) + bound
-        ranked = sorted(counts.items(), key=operator.itemgetter(1), reverse=True)
-        provider = cls._mirror_provider(tree.body, ranked)
-        if provider is None:
-            return source
-        for letter in sorted(letters):
-            if (
-                cls.alias_used(source, letter)
-                and not cls.has_alias_import(source, letter)
-                and not cls.alias_locally_bound(source, letter)
-            ):
-                source = cls.ensure_alias_import(
-                    source, provider, letter, runtime_required=True
-                )
-        return source
+        return alias in cls._loaded_names(tree) or cls._header_dotted_reference(
+            source, alias
+        )
 
     @staticmethod
-    def _mirror_provider(
-        body: list[ast.stmt],
-        ranked: list[tuple[str, int]],
-    ) -> str | None:
-        """Select the provider an introduced mirror letter binds from.
-
-        An introduced mirror follows the model provider when available.
-        An ambiguous ranked-count tie does not select a provider.
+    def _loaded_names(tree: ast.Module) -> frozenset[str]:
+        """Return every name the module loads.
 
         Returns:
-            The resulting ``str | None``.
+            The loaded name identifiers.
 
         """
-
-        def provider_of(letter: str) -> str | None:
-            """Return the module-level provider binding ``letter``, if any.
-
-            Returns:
-                The resulting ``str | None``.
-
-            """
-            return next(
-                (
-                    node.module
-                    for node in body
-                    if isinstance(node, ast.ImportFrom)
-                    and node.module is not None
-                    and node.level == 0
-                    and any(
-                        alias.name == letter and alias.asname is None
-                        for alias in node.names
-                    )
-                ),
-                None,
-            )
-
-        model_provider = provider_of(c.Infra.FacadeFamily.M.value)
-        if model_provider is not None:
-            return model_provider
-        if not ranked:
-            return None
-        if len(ranked) > 1 and ranked[0][1] == ranked[1][1]:
-            return None
-        return ranked[0][0]
+        return frozenset(
+            node.id
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+        )
 
     @staticmethod
-    def alias_used(source: str, alias: str) -> bool:
-        """Return whether a loaded name or quoted dotted reference uses ``alias``.
+    def _header_dotted_reference(source: str, alias: str) -> bool:
+        """Return whether source quotes a dotted reference through ``alias``.
 
         Returns:
-            Whether a loaded name or quoted dotted reference uses ``alias``.
+            Whether a quoted ``alias.`` reference exists.
 
         """
-        return any(
-            isinstance(node, ast.Name)
-            and isinstance(node.ctx, ast.Load)
-            and node.id == alias
-            for node in ast.walk(ast.parse(source))
-        ) or (
+        return (
             c.Infra.compile(rf"\b{c.Infra.escape(alias)}\.(?![0-9])").search(source)
             is not None
         )
 
     @classmethod
-    def has_alias_import(cls, source: str, alias: str) -> bool:
-        """Return whether ``alias`` is already bound by a ``from`` import.
-
-        Module-level bindings count, including ``if TYPE_CHECKING:``. The
-        header scan stops at the first non-header statement, so an alias
-        imported in that block read as absent and a duplicate was injected
-        next to it. This proves a lexical declaration only; callers requiring
-        runtime availability use ``has_runtime_alias_import``. Source that does
-        not parse raises its ``SyntaxError``.
-
-        Returns:
-            Whether ``alias`` is already bound by a ``from`` import.
-
-        """
-        return alias in cls.import_alias_names(source)
-
-    @staticmethod
-    def import_alias_names(source: str) -> frozenset[str]:
+    def import_alias_names(cls, source: str) -> frozenset[str]:
         """Return names bound by module-level imports in one native parse.
 
         Conditional module-level bindings count; nested definitions do not.
@@ -463,7 +390,19 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The lexical import bindings of the module.
 
         """
-        pending: list[ast.AST] = [ast.parse(source)]
+        return FlextInfraUtilitiesTransformerHeader._header_import_aliases(
+            ast.parse(source)
+        )
+
+    @staticmethod
+    def _header_import_aliases(tree: ast.Module) -> frozenset[str]:
+        """Return names bound by module-level imports of a parsed module.
+
+        Returns:
+            The lexical import bindings of the module.
+
+        """
+        pending: list[ast.AST] = [tree]
         aliases: set[str] = set()
         while pending:
             node = pending.pop()
@@ -517,7 +456,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         return frozenset(runtime_ids)
 
     @classmethod
-    def _alias_is_annotation_only(cls, source: str, alias: str) -> bool:
+    def _alias_is_annotation_only(cls, tree: ast.Module, alias: str) -> bool:
         """Report whether every use of ``alias`` is a deferred type reference.
 
         Class-body annotations on a runtime model are excluded from that set:
@@ -529,10 +468,63 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The resulting ``bool``.
 
         """
-        module = ast.parse(source)
-        return annotation_reference_only(
-            module, alias, cls._runtime_model_annotation_ids(module)
+        return cls.annotation_reference_only(
+            tree, alias, cls._runtime_model_annotation_ids(tree)
         )
+
+    @classmethod
+    def annotation_reference_only(
+        cls,
+        tree: ast.Module,
+        alias: str,
+        runtime_annotation_ids: frozenset[int] = frozenset(),
+    ) -> bool:
+        """Prove every loaded alias belongs to a deferred type expression.
+
+        Returns:
+            Whether every reference is deferred, excluding runtime model fields.
+
+        """
+        if not any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "__future__"
+            and any(entry.name == "annotations" for entry in node.names)
+            for node in tree.body
+        ):
+            return False
+        nodes = tuple(ast.walk(tree))
+        deferred_ids = {
+            id(child)
+            for node in nodes
+            for annotation in cls._type_reference_nodes(node)
+            if annotation is not None and id(annotation) not in runtime_annotation_ids
+            for child in ast.walk(annotation)
+        }
+        uses = [
+            node for node in nodes if isinstance(node, ast.Name) and node.id == alias
+        ]
+        return bool(uses) and all(id(node) in deferred_ids for node in uses)
+
+    @staticmethod
+    def _type_reference_nodes(node: ast.AST) -> tuple[ast.expr | None, ...]:
+        """Identify existing native type-expression subtrees.
+
+        Returns:
+            Annotation, generic-bound and generic-default nodes.
+
+        """
+        annotations: tuple[ast.expr | None, ...] = ()
+        if isinstance(node, ast.AnnAssign | ast.arg):
+            annotations = (node.annotation,)
+        elif isinstance(node, c.Infra.AST_FUNCTION_TYPES):
+            annotations = (node.returns,)
+        elif isinstance(node, ast.TypeAlias):
+            annotations = (node.value,)
+        elif isinstance(node, ast.TypeVar):
+            annotations = (node.bound, node.default_value)
+        elif isinstance(node, ast.ParamSpec | ast.TypeVarTuple):
+            annotations = (node.default_value,)
+        return annotations
 
     @staticmethod
     def alias_locally_bound(source: str, alias: str) -> bool:

@@ -20,12 +20,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping, MutableSet, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar, override
 
 from flext_infra import c, m, p, r, u
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.refactor import FlextInfraRefactorCensus
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -43,7 +43,7 @@ class FlextInfraCodemodDuplicateApply(
     byte-identical and the failure loud.
     """
 
-    name: str = "duplicate-apply"
+    name: ClassVar[str] = "duplicate-apply"
 
     # ---------------------------------------------------------------- surface
 
@@ -104,13 +104,18 @@ class FlextInfraCodemodDuplicateApply(
             The retained cure outcome with its deletions, or the first failure.
 
         """
-        snapshot = u.Infra.snapshot_project(rope_workspace.rope_project, sources)
-        with type(rope_workspace).open_workspace(
-            root,
-            rope_repository_root=Path(snapshot.root.real_path),
-            source_project=snapshot,
-            workspace_index=rope_workspace.workspace_index,
-        ) as planning_workspace:
+        workspace_index = rope_workspace.workspace_index
+        with (
+            u.Infra.workspace_planned_source_view(
+                rope_workspace.rope_project, sources
+            ) as snapshot,
+            type(rope_workspace).open_workspace(
+                root,
+                rope_repository_root=Path(snapshot.root.real_path),
+                source_project=snapshot,
+                workspace_index=workspace_index,
+            ) as planning_workspace,
+        ):
             return cls._plan_census_sources(
                 root, planning_workspace, groups, sources=sources
             )
@@ -150,10 +155,7 @@ class FlextInfraCodemodDuplicateApply(
         deletions: list[p.Infra.DuplicateDeletion] = []
         bindings = 0
         for group in groups:
-            if any(
-                not Path(item.file_path).resolve().is_relative_to(root)
-                for item in group.definitions
-            ):
+            if not cls._definitions_within(root, group):
                 return r[
                     tuple[
                         m.Infra.DuplicateCureOutcome,
@@ -163,6 +165,12 @@ class FlextInfraCodemodDuplicateApply(
                     f"duplicate declaration is outside its selected "
                     f"target: {group.name}"
                 )
+            if not group.value_identical and not group.semantic_candidate:
+                # A shared name with different payloads is a homonym, not a
+                # duplicate: the census classifies it as "payloads differ" and
+                # there is no cure to plan, because deleting either binding
+                # would change the program.
+                continue
             planned = cls._plan_group(
                 rope_workspace,
                 group,
@@ -210,6 +218,19 @@ class FlextInfraCodemodDuplicateApply(
         ))
 
     # -------------------------------------------------------------- planning
+
+    @staticmethod
+    def _definitions_within(root: Path, group: p.Infra.DuplicateGroup) -> bool:
+        """Return whether every definition of one group lives under the target.
+
+        Returns:
+            Whether every definition path resolves inside ``root``.
+
+        """
+        return all(
+            Path(item.file_path).resolve().is_relative_to(root)
+            for item in group.definitions
+        )
 
     @classmethod
     def _plan_group(
@@ -337,6 +358,49 @@ class FlextInfraCodemodDuplicateApply(
             ),
         )
         return next((reason for blocked, reason in checks if blocked), None)
+
+    @staticmethod
+    @override
+    def _is_published_export(
+        item: p.Infra.Object,
+        *,
+        source_project: p.Infra.RopeProject,
+    ) -> bool:
+        """Keep package-published definitions outside automatic duplicate removal.
+
+        Returns:
+            Whether an ancestor initializer explicitly publishes the native binding.
+
+        """
+        if item.scope_path != item.name:
+            return False
+        module = u.Infra.require_source_module(
+            source_project.get_pymodule(
+                u.Infra.file_resource_at(source_project, Path(item.file_path))
+            )
+        )
+        binding = module.get_scope().get_names()[item.name]
+        package_name = item.module_name.rpartition(".")[0]
+        package_dir = Path(item.file_path).parent
+        while package_name:
+            resource = u.Infra.file_resource_at(
+                source_project, package_dir / c.Infra.INIT_PY
+            )
+            if resource.exists():
+                initializer = u.Infra.require_source_module(
+                    source_project.get_pymodule(resource)
+                )
+                if any(
+                    u.Infra.same_name(
+                        binding,
+                        u.Infra.expression_name(initializer.get_scope(), export_name),
+                    )
+                    for export_name in u.Infra.public_export_names_source(initializer)
+                ):
+                    return True
+            package_name = package_name.rpartition(".")[0]
+            package_dir = package_dir.parent
+        return False
 
     @classmethod
     def _definitions(
@@ -971,7 +1035,13 @@ class FlextInfraCodemodDuplicateApply(
                 The resulting ``p.Result[bool]``.
 
             """
-            residue = cls._published_residue(rope_project, edits, deletions)
+            residue = cls._published_residue(
+                rope_project,
+                edits,
+                deletions,
+                source_root=root,
+                published_root=published_root,
+            )
             if residue is not None:
                 return r[bool].fail(residue)
             return FlextInfraWorkspaceChecker(
@@ -988,18 +1058,14 @@ class FlextInfraCodemodDuplicateApply(
                 source_checkout=root,
             )
 
-        return (
-            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
-                plans,
-                repository_root=root,
-                options=m.Infra.SemanticPublicationOptions(
-                    validator=verify,
-                    projection_roots=tuple(
-                        sorted(u.Infra.governed_project_roots(root))
-                    ),
-                ),
-            ).map(bool)
-        )
+        return FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            plans,
+            repository_root=root,
+            options=m.Infra.SemanticPublicationOptions(
+                validator=verify,
+                projection_roots=tuple(sorted(u.Infra.governed_project_roots(root))),
+            ),
+        ).map(bool)
 
     @staticmethod
     def _publication_projects(
@@ -1025,22 +1091,34 @@ class FlextInfraCodemodDuplicateApply(
         project: p.Infra.RopeProject,
         edits: Sequence[p.Infra.SemanticMigrationEdit],
         deletions: Sequence[p.Infra.DuplicateDeletion],
+        *,
+        source_root: Path,
+        published_root: Path,
     ) -> str | None:
         """Return the first planned rewrite the published sources contradict.
+
+        The publication validates a previewed candidate tree before any live
+        file changes, so every planned path is read at its place under
+        ``published_root``.
 
         Returns:
             The residue description, or ``None`` when the published bytes
             carry every planned deletion and rebind.
 
         """
+        base = source_root.resolve()
         for deletion in deletions:
-            published = Path(deletion.path).read_text(encoding=c.DEFAULT_ENCODING)
+            published = (
+                published_root / Path(deletion.path).resolve().relative_to(base)
+            ).read_text(encoding=c.DEFAULT_ENCODING)
             module = u.Infra.build_string_module(project, published)
             scope = module.get_scope()
             if deletion.name in scope.get_defined_names():
                 return f"published source still defines the copy: {deletion.path}"
         for edit in edits:
-            published = Path(edit.file_path).read_text(encoding=c.DEFAULT_ENCODING)
+            published = (
+                published_root / Path(edit.file_path).resolve().relative_to(base)
+            ).read_text(encoding=c.DEFAULT_ENCODING)
             if published != edit.updated_source and not cls._normalized_equal(
                 published,
                 edit.updated_source,

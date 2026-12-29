@@ -1,0 +1,13 @@
+{# One owner of CI submodule materialization (operator order 2026-12-13):
+   actions/checkout fetches submodules with the root's full fetch-depth, so it
+   never fetches them; this step fetches each gitlink's own commit only, on
+   one branch, serially. `mode` is the declared checkout_submodules value. #}
+{% macro shallow_submodules(mode, working_directory="") -%}
+{%- if mode | string | lower not in ("false", "") %}
+      - name: Initialize submodules (shallow)
+{%- if working_directory %}
+        working-directory: {{ working_directory }}
+{%- endif %}
+        run: git submodule update --init{{ " --recursive" if mode | string | lower == "recursive" }} --depth 1 --single-branch --jobs 1
+{%- endif %}
+{%- endmacro %}

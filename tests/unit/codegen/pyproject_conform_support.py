@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, m, p, u
+from tests import c, config, m, p, u
 
 
 class TestsFlextInfraPyprojectConformSupport:
@@ -101,3 +100,6 @@ class TestsFlextInfraPyprojectConformSupport:
             )
             for floor in config.Infra.codegen.scaffold.project.dev
         )
+
+
+__all__: list[str] = ["TestsFlextInfraPyprojectConformSupport"]

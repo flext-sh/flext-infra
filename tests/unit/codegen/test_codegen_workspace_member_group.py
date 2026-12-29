@@ -8,17 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config, infra
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, config, infra, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenWorkspaceMemberGroup:
     """Tests for ``FlextInfraCodegenWorkspaceMemberGroup``."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_physical_runtime_verbs_do_not_reinstall_the_declared_graph(
         tmp_path: Path,
     ) -> None:
@@ -45,7 +44,7 @@ class TestsFlextInfraCodegenWorkspaceMemberGroup:
         tm.fail("PROJECT_INFRA_PYTHONPATH" in rendered)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_root_group_survives_conform_at_a_fixed_point(
         tmp_path: Path,
     ) -> None:
@@ -54,13 +53,13 @@ class TestsFlextInfraCodegenWorkspaceMemberGroup:
         _ = u.Tests.WorktreeFixture.governed_workspace_with_member(root)
         root_pyproject = root / c.PYPROJECT_FILENAME
         members = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(root),
+            u.Infra.load_workspace_spec(root),
         ).subprojects
         tm.that(members, length=1)
         member = members[0]
         tm.ok(
             tm.ok(
-                FlextInfraWorkspaceDetector.conform_repository(
+                u.Infra.conform_repository(
                     root / member.path,
                     member,
                 ),

@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests import c, m, t, tm, u
+from typing_extensions import TypeForm
+
+from tests import FlextInfraTestRunner, c, m, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -18,6 +20,7 @@ class TestsFlextInfraRopeContractDocumentIngress:
     """Separate source values from validated operational provenance."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_document_origin_is_separate_from_json_values(tmp_path: Path) -> None:
         """Typed catalog ownership never becomes a node in the parsed document."""
         document: t.JsonMapping = {
@@ -52,6 +55,7 @@ class TestsFlextInfraRopeContractDocumentIngress:
         tm.that(type(rows[0]["phase"]), eq=str)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_document_requires_its_elected_origin() -> None:
         """A document cannot elect its own root or omit operational provenance."""
         document: t.JsonMapping = {
@@ -65,7 +69,9 @@ class TestsFlextInfraRopeContractDocumentIngress:
             ]
         }
 
-        with u.Tests.raises(TypeError, match="validated catalog origin"):
+        with FlextInfraTestRunner.nodes.raises(
+            TypeError, match="validated catalog origin"
+        ):
             u.Cli.config_decode(document, m.Infra.RopeContractRules)
 
         declared_root: t.JsonMapping = {
@@ -79,7 +85,9 @@ class TestsFlextInfraRopeContractDocumentIngress:
                 }
             ]
         }
-        with u.Tests.raises(m.ValidationError, match="operational owner root"):
+        with FlextInfraTestRunner.nodes.raises(
+            m.ValidationError, match="operational owner root"
+        ):
             u.Cli.config_decode(
                 declared_root,
                 m.Infra.RopeContractRules,
@@ -87,6 +95,7 @@ class TestsFlextInfraRopeContractDocumentIngress:
             )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ordinary_json_keeps_its_declared_path_contract(tmp_path: Path) -> None:
         """The document context does not alter ordinary JSON/Python model APIs."""
         document: dict[str, t.JsonValue] = {
@@ -96,7 +105,7 @@ class TestsFlextInfraRopeContractDocumentIngress:
             "arguments": {},
             "owner_root": str(tmp_path),
         }
-        encoded = u.type_adapter(t.JsonValue).dump_json(document)
+        encoded = u.type_adapter(TypeForm(t.JsonValue)).dump_json(document)
 
         rule = m.Infra.RopeContractRule.model_validate_json(encoded)
 

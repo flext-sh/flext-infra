@@ -20,6 +20,8 @@ from flext_cli import u
 
 from flext_infra import FlextInfraConfig, c, config, m, p, t
 from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenFilePlan,
+    FlextInfraUtilitiesMarkdownTooling,
     FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesRepository,
 )
@@ -46,18 +48,6 @@ class FlextInfraUtilitiesDocsRender:
         )
 
     _MIN_REPO_PARTS: ClassVar[int] = 2
-
-    @staticmethod
-    def docs_llms_index(context: p.Infra.DocsLlmsContext) -> str:
-        """Render official references without fetching upstream documentation.
-
-        Returns:
-            The generated llms.txt index.
-
-        """
-        return FlextInfraUtilitiesDocsRender._render_template(
-            c.Infra.TEMPLATE_DOCS_LLMS, context
-        )
 
     @staticmethod
     def docs_rebase_patterns(
@@ -221,7 +211,7 @@ class FlextInfraUtilitiesDocsRender:
         return f"{relative}.md"
 
     @staticmethod
-    def _resolve_governance_link(
+    def docs_governance_link(
         prefix: str,
         path: str,
         *,
@@ -231,8 +221,9 @@ class FlextInfraUtilitiesDocsRender:
         """Return a resolvable governance link for README or project docs.
 
         READMEs render on GitHub and can use relative paths; generated
-        ``docs/index.md`` pages are built by MkDocs with ``docs_dir`` isolation,
-        so governance pointers must be absolute GitHub URLs.
+        ``docs/index.md`` pages and member guide link pages are built by MkDocs
+        with ``docs_dir`` isolation, so governance pointers must be absolute
+        GitHub URLs on the captured governance reference.
 
         Returns:
             A resolvable governance link for README or project docs.
@@ -267,7 +258,7 @@ class FlextInfraUtilitiesDocsRender:
             The four resolvable governance pointers.
 
         """
-        resolve = FlextInfraUtilitiesDocsRender._resolve_governance_link
+        resolve = FlextInfraUtilitiesDocsRender.docs_governance_link
         prefix = c.Infra.GITHUB_REPO_URL
         source = scope.governance_source
         return m.Infra.DocsGovernanceLinks(
@@ -466,6 +457,21 @@ class FlextInfraUtilitiesDocsRender:
         )
 
     @staticmethod
+    def _markdown_list_indent(project_root: Path) -> int:
+        """Return the MD007 nested-list indent elected for ``project_root``.
+
+        Returns:
+            The indent the Markdown policy declares.
+
+        """
+        tooling = FlextInfraUtilitiesProjectManagedArtifacts.load_tooling_inputs(
+            project_root
+        ).unwrap()
+        return FlextInfraUtilitiesMarkdownTooling.markdown_list_indent(
+            tooling.document.tools.markdown
+        )
+
+    @staticmethod
     def docs_project_mkdocs(
         scope: p.Infra.DocScope,
         contract: t.JsonMapping,
@@ -486,7 +492,7 @@ class FlextInfraUtilitiesDocsRender:
             c.Infra.GITHUB_REPO_URL,
         )
         publish, copy = FlextInfraUtilitiesDocsRender._mkdocs_exclusions(scope.path)
-        return FlextInfraUtilitiesDocsRender._render_template(
+        rendered = FlextInfraUtilitiesDocsRender._render_template(
             c.Infra.TEMPLATE_MKDOCS_PROJECT,
             m.Infra.MkdocsProjectRenderContext(
                 documentation_language=scope.documentation_language,
@@ -506,7 +512,13 @@ class FlextInfraUtilitiesDocsRender:
                 exclude_docs=publish,
                 exclude_plugin_patterns=copy,
                 mkdocstrings_paths=(c.Infra.DEFAULT_SRC_DIR,),
+                markdown_list_indent=FlextInfraUtilitiesDocsRender._markdown_list_indent(
+                    scope.path
+                ),
             ),
+        )
+        return FlextInfraUtilitiesCodegenFilePlan.stamp_generated(
+            rendered, "full", suffix=".yml"
         )
 
     @staticmethod
@@ -637,7 +649,7 @@ class FlextInfraUtilitiesDocsRender:
         publish, copy = FlextInfraUtilitiesDocsRender._mkdocs_exclusions(
             repository_root
         )
-        return FlextInfraUtilitiesDocsRender._render_template(
+        rendered = FlextInfraUtilitiesDocsRender._render_template(
             c.Infra.TEMPLATE_MKDOCS_ROOT,
             m.Infra.MkdocsRenderContext(
                 documentation_language=documentation_language,
@@ -652,7 +664,13 @@ class FlextInfraUtilitiesDocsRender:
                 exclude_docs=publish,
                 exclude_plugin_patterns=copy,
                 mkdocstrings_paths=src_paths,
+                markdown_list_indent=FlextInfraUtilitiesDocsRender._markdown_list_indent(
+                    repository_root
+                ),
             ),
+        )
+        return FlextInfraUtilitiesCodegenFilePlan.stamp_generated(
+            rendered, "full", suffix=".yml"
         )
 
     @staticmethod

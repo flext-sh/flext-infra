@@ -402,6 +402,14 @@ class FlextInfraModelsCensus:
             FlextInfraModelsCensus.ReferenceSite,
             ...,
         ] = m.Field(default_factory=tuple, description="Reference sites using form")
+        file_path: Annotated[
+            Path | None,
+            m.Field(description="Declaring source file, when the row names one"),
+        ] = None
+        line: Annotated[
+            t.NonNegativeInt,
+            m.Field(description="Declaration line, zero when unknown"),
+        ] = 0
         fixable: Annotated[
             bool, m.Field(description="Whether the existing owner can cure it")
         ] = False
@@ -458,6 +466,32 @@ class FlextInfraModelsCensus:
             bool, m.Field(description="Whether the declaration is generated")
         ] = False
 
+    class PydanticRebuildCensus(FlextInfraModelsBase.FrozenArbitrary):
+        """One ``model_rebuild`` call: a declaration defect, banned outright."""
+
+        package: Annotated[str, m.Field(description="Owning FLEXT package")] = ""
+        file_path: Annotated[Path, m.Field(description="Declaring source file")]
+        line: Annotated[t.PositiveInt, m.Field(description="Call line")]
+        generated: Annotated[
+            bool, m.Field(description="Whether the declaration is generated")
+        ] = False
+
+    class PydanticFieldCensus(FlextInfraModelsBase.FrozenArbitrary):
+        """One annotated model field and its metadata coverage."""
+
+        package: Annotated[str, m.Field(description="Owning FLEXT package")] = ""
+        owner: Annotated[str, m.Field(description="Declaring class name")] = ""
+        name: Annotated[str, m.Field(description="Field name")] = ""
+        annotation: Annotated[str, m.Field(description="Annotation text")] = ""
+        described: Annotated[
+            bool, m.Field(description="Whether the metadata declares a description")
+        ] = False
+        file_path: Annotated[Path, m.Field(description="Declaring source file")]
+        line: Annotated[t.PositiveInt, m.Field(description="Declaration line")] = 1
+        generated: Annotated[
+            bool, m.Field(description="Whether the declaration is generated")
+        ] = False
+
     class PydanticParityCensus(FlextInfraModelsBase.FrozenArbitrary):
         """One divergence between a model and its projected protocol."""
 
@@ -506,6 +540,14 @@ class FlextInfraModelsCensus:
         ] = m.Field(
             default_factory=tuple, description="Exact duplicate declaration payloads"
         )
+        rebuilds: tuple[
+            FlextInfraModelsCensus.PydanticRebuildCensus,
+            ...,
+        ] = m.Field(default_factory=tuple, description="Banned model_rebuild calls")
+        fields: tuple[
+            FlextInfraModelsCensus.PydanticFieldCensus,
+            ...,
+        ] = m.Field(default_factory=tuple, description="Annotated field inventory")
 
     class CensusFixPlan(FlextInfraModelsBase.FrozenArbitrary):
         """Typed extermination plan over the census rows."""
@@ -789,18 +831,6 @@ class FlextInfraModelsCensus:
                 ),
             ),
         ] = 0
-        duplicate_cure_files: Annotated[
-            t.NonNegativeInt,
-            m.Field(description="Files rewritten by the applied duplicate cure"),
-        ] = 0
-        duplicate_cure_copies: Annotated[
-            t.NonNegativeInt,
-            m.Field(description="Duplicate copies the applied duplicate cure deleted"),
-        ] = 0
-        duplicate_cure_bindings: Annotated[
-            t.NonNegativeInt,
-            m.Field(description="Consumer imports the applied duplicate cure rebound"),
-        ] = 0
         projects: tuple[
             FlextInfraModelsCensus.ProjectReport,
             ...,
@@ -822,13 +852,6 @@ class FlextInfraModelsCensus:
         ] = m.Field(
             default_factory=tuple,
             description="Cross-project duplicate groups",
-        )
-        duplicate_cure_plans: tuple[
-            FlextInfraModelsCensus.DuplicateCurePlan,
-            ...,
-        ] = m.Field(
-            default_factory=tuple,
-            description="Manual assisted-cure plans for structural duplicates",
         )
         unused_count: Annotated[
             t.NonNegativeInt,

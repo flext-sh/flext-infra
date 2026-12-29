@@ -23,7 +23,6 @@ if TYPE_CHECKING:
         FlextInfraProtocolsMiseToolchain,
     )
     from flext_infra._protocols._config import (
-        FlextInfraProtocolsConfigBeads,
         FlextInfraProtocolsConfigMake,
         FlextInfraProtocolsConfigRepository,
         FlextInfraProtocolsConfigScaffold,
@@ -66,11 +65,6 @@ class FlextInfraProtocolsConfigContexts:
         @property
         def environment_imports(self) -> tuple[tuple[t.NonEmptyStr, Path], ...]:
             """Declared package names and source roots for diagnostics."""
-            ...
-
-        @property
-        def pytest(self) -> FlextInfraProtocolsDepsToolConfig.PytestConfig:
-            """Typed pytest execution policy."""
             ...
 
         @property
@@ -143,11 +137,6 @@ class FlextInfraProtocolsConfigContexts:
             ...
 
         @property
-        def repository_root_rel(self) -> t.NonEmptyStr:
-            """Relative workspace root path."""
-            ...
-
-        @property
         def workspace_subprojects(self) -> tuple[str, ...]:
             """Declared workspace subproject paths."""
             ...
@@ -169,6 +158,11 @@ class FlextInfraProtocolsConfigContexts:
         @property
         def mise_selector(self) -> t.NonEmptyStr:
             """Mise backend selector the mise.lock pin is read from."""
+            ...
+
+        @property
+        def provision_lock_path(self) -> t.NonEmptyStr:
+            """Host provision lock path relative to the per-user state home."""
             ...
 
         @property
@@ -259,11 +253,6 @@ class FlextInfraProtocolsConfigContexts:
             ...
 
         @property
-        def timeout_exit_code(self) -> int:
-            """Wall-time limiter timeout exit code."""
-            ...
-
-        @property
         def timeout_command(self) -> t.NonEmptyStr:
             """Wall-time limiter executable."""
             ...
@@ -285,11 +274,6 @@ class FlextInfraProtocolsConfigContexts:
         @property
         def make(self) -> FlextInfraProtocolsConfigMake.MakeSpec:
             """Generated Make command contract."""
-            ...
-
-        @property
-        def timeout_exit_code(self) -> int:
-            """Wall-time limiter timeout exit code."""
             ...
 
         @property
@@ -332,11 +316,6 @@ class FlextInfraProtocolsConfigContexts:
         @property
         def ruff_delegated_rules(self) -> t.StrTuple:
             """Native rules checked by elected canonical owners."""
-            ...
-
-        @property
-        def repository_root_rel(self) -> t.NonEmptyStr:
-            """Relative path to the declared workspace root."""
             ...
 
         @property
@@ -468,16 +447,6 @@ class FlextInfraProtocolsConfigContexts:
             """Configured read-only PATH additions for direnv."""
             ...
 
-        @property
-        def beads(self) -> FlextInfraProtocolsConfigBeads.BeadsProjectSpec | None:
-            """Repository-local Beads identity when enabled."""
-            ...
-
-        @property
-        def ownership_command_prefix(self) -> tuple[t.NonEmptyStr, ...]:
-            """Configured Beads ownership command."""
-            ...
-
     @runtime_checkable
     class ProjectRenderPackageContext(ProjectRenderDependencyContext, Protocol):
         """Structural data contract projected from the owning model."""
@@ -517,6 +486,11 @@ class FlextInfraProtocolsConfigContexts:
         @property
         def packaged_data_excludes(self) -> Sequence[str]:
             """Validated files excluded from packaged data roots."""
+            ...
+
+        @property
+        def packaged_data_sources(self) -> Sequence[str]:
+            """Directory prefixes remapping packaged data into the package."""
             ...
 
         @property

@@ -47,6 +47,7 @@ if TYPE_CHECKING:
         FlextInfraUtilitiesDocsGithubLinks,
     )
     from flext_infra._utilities._docs.guides import FlextInfraUtilitiesDocsGuides
+    from flext_infra._utilities._docs.native_sdk import FlextInfraDocsNative
     from flext_infra._utilities._docs.render import FlextInfraUtilitiesDocsRender
     from flext_infra._utilities._docs.scope import FlextInfraUtilitiesDocsScope
     from flext_infra._utilities._docs.scope_build import (
@@ -71,6 +72,7 @@ if TYPE_CHECKING:
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraDocsNative": ".native_sdk",
     "FlextInfraUtilitiesDocsApi": ".api",
     "FlextInfraUtilitiesDocsAudit": ".audit",
     "FlextInfraUtilitiesDocsAuditDetectors": ".audit_detectors",
@@ -99,6 +101,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesDocsValidate": ".validate",
 }
 __all__ = (
+    "FlextInfraDocsNative",
     "FlextInfraUtilitiesDocsApi",
     "FlextInfraUtilitiesDocsAudit",
     "FlextInfraUtilitiesDocsAuditDetectors",

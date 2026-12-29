@@ -8,17 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config, infra
-from tests import c, m, t, tm, u
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests import FlextInfraTestRunner, c, config, infra, m, t, tm, u
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenConformProgress:
     """Prove conform emits stage and repository progress on stdout."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_apply_emits_stage_and_repository_progress(
         infra_git_repo: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -37,7 +37,10 @@ class TestsFlextInfraCodegenConformProgress:
         applied = tm.ok(
             TestsFlextInfraConformSupport.conform_in_workspace(request, workspace)
         )
-        tm.that(applied.written_files, eq=(root / c.Infra.MAKEFILE_FILENAME,))
+        tm.that(
+            applied.written_files,
+            eq=(root / c.Infra.ENVRC_FILENAME, root / c.Infra.MAKEFILE_FILENAME),
+        )
         captured = capsys.readouterr().out
         for stage in (
             "stage=planning state=start",

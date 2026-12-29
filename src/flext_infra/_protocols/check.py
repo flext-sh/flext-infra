@@ -19,12 +19,12 @@ from flext_infra import c
 from flext_infra._protocols import FlextInfraProtocolsMixins
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import ItemsView, Mapping, MutableMapping
+    from datetime import datetime
 
     from flext_cli import p
 
     from flext_infra import t
-    from flext_infra._protocols import FlextInfraProtocolsValidate
     from flext_infra._protocols._git import FlextInfraProtocolsGitIdentity
 
 
@@ -126,6 +126,44 @@ class FlextInfraProtocolsCheck:
         ) -> Sequence[str] | None: ...
 
     @runtime_checkable
+    class TestmonSourceTree(Protocol):
+        """The files pytest-testmon already read in this session."""
+
+        @property
+        def cache(self) -> MutableMapping[str, p.AttributeProbe | None]:
+            """Fingerprinted modules by rootdir-relative path."""
+            ...
+
+    @runtime_checkable
+    class TestmonData(Protocol):
+        """The data pytest-testmon leaves on the pytest config."""
+
+        @property
+        def source_tree(self) -> FlextInfraProtocolsCheck.TestmonSourceTree:
+            """Files read for the stability decision."""
+            ...
+
+        def determine_stable(self) -> None:
+            """Decide again which tests the changed files affect."""
+            ...
+
+    @runtime_checkable
+    class ConfigView(Protocol):
+        """Config documents whose domains are validated when they are read."""
+
+        def __getattr__(self, name: str) -> t.Infra.ConfigLeafValue:
+            """Validate one domain and keep it."""
+            ...
+
+        def __getitem__(self, key: str) -> t.JsonValue:
+            """Return one domain's document."""
+            ...
+
+        def items(self) -> ItemsView[str, t.JsonValue]:
+            """Return every document by domain name."""
+            ...
+
+    @runtime_checkable
     class NativeStorageSlot[ValueT](Protocol):
         """Read one interpreter-owned slot with its precise native result."""
 
@@ -137,63 +175,8 @@ class FlextInfraProtocolsCheck:
         ) -> ValueT: ...
 
     @runtime_checkable
-    class NativeModuleSpec(Protocol):
-        """Physical source fields supplied by the native import finder."""
-
-        @property
-        def origin(self) -> str | None: ...
-
-        @property
-        def loader(self) -> p.AttributeProbe | None: ...
-
-        @property
-        def submodule_search_locations(self) -> Sequence[str] | None: ...
-
-    @runtime_checkable
-    class PytestRunContextReceiver(Protocol):
-        """Receive the runner's immutable Pydantic receipt through explicit DI."""
-
-        def __call__(
-            self, context: (FlextInfraProtocolsValidate.PytestRunContext)
-        ) -> None: ...
-
-    @runtime_checkable
-    class RunCommand(FlextCliProtocols.BaseModel, Protocol):
+    class RunCommand(FlextInfraProtocolsMixins.WriteMixin, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def repository_root(self) -> Path:
-            """Repository root."""
-            ...
-
-        @property
-        def projects(self) -> Sequence[str] | None:
-            """Projects to process; repeat --projects NAME as needed."""
-            ...
-
-        @property
-        def verbose(self) -> bool:
-            """Verbose output."""
-            ...
-
-        @property
-        def apply(self) -> bool:
-            """Apply changes instead of running in dry-run mode."""
-            ...
-
-        @property
-        def gates(self) -> Sequence[str]:
-            """Structural member projected from the owning model.
-
-            Gate names for post-transform validation; empty resolves the requested
-            gate set from the typed Make spec at runtime.
-            """
-            ...
-
-        @property
-        def dry_run(self) -> bool:
-            """Whether writes are disabled (inverse of apply)."""
-            ...
 
         @property
         def fail_fast(self) -> bool:
@@ -255,42 +238,8 @@ class FlextInfraProtocolsCheck:
             ...
 
     @runtime_checkable
-    class FixPyreflyConfigCommand(FlextCliProtocols.BaseModel, Protocol):
+    class FixPyreflyConfigCommand(FlextInfraProtocolsMixins.WriteMixin, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def repository_root(self) -> Path:
-            """Repository root."""
-            ...
-
-        @property
-        def projects(self) -> Sequence[str] | None:
-            """Projects to process; repeat --projects NAME as needed."""
-            ...
-
-        @property
-        def verbose(self) -> bool:
-            """Verbose output."""
-            ...
-
-        @property
-        def apply(self) -> bool:
-            """Apply changes instead of running in dry-run mode."""
-            ...
-
-        @property
-        def gates(self) -> Sequence[str]:
-            """Structural member projected from the owning model.
-
-            Gate names for post-transform validation; empty resolves the requested
-            gate set from the typed Make spec at runtime.
-            """
-            ...
-
-        @property
-        def dry_run(self) -> bool:
-            """Whether writes are disabled (inverse of apply)."""
-            ...
 
     @runtime_checkable
     class LineWrapLiteral(FlextCliProtocols.BaseModel, Protocol):
@@ -455,6 +404,15 @@ class FlextInfraProtocolsCheck:
         @property
         def requested_gates(self) -> Sequence[str]:
             """Resolved gate inventory requested before execution."""
+            ...
+
+        @property
+        def repair(self) -> bool:
+            """Structural member projected from the owning model.
+
+            Whether the gates repair; a project where none applies then has nothing
+            to repair, while a verification stays incomplete.
+            """
             ...
 
         @property
@@ -643,6 +601,11 @@ class FlextInfraProtocolsCheck:
             ...
 
         @property
+        def failed(self) -> bool:
+            """Whether an executed gate did not pass; no gate, no failure."""
+            ...
+
+        @property
         def total_findings(self) -> int:
             """Total native findings across every executed gate."""
             ...
@@ -674,6 +637,83 @@ class FlextInfraProtocolsCheck:
         @property
         def properties(self) -> FlextInfraProtocolsCheck.CheckReportSummary | None:
             """Typed invocation targets and executions; absent is unknown."""
+            ...
+
+    @runtime_checkable
+    class QualityGateMetric(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def gate(self) -> t.NonEmptyStr:
+            """Gate name."""
+            ...
+
+        @property
+        def passed(self) -> bool:
+            """Whether every run passed."""
+            ...
+
+        @property
+        def findings(self) -> t.NonNegativeInt:
+            """Summed native findings."""
+            ...
+
+        @property
+        def duration_ms(self) -> t.NonNegativeInt:
+            """Summed execution milliseconds."""
+            ...
+
+    @runtime_checkable
+    class QualityLedgerEntry(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def recorded_at(self) -> datetime:
+            """When the invocation finished."""
+            ...
+
+        @property
+        def root(self) -> t.NonEmptyStr:
+            """Absolute project root."""
+            ...
+
+        @property
+        def phase(self) -> c.Infra.CheckPhase:
+            """Checker phase."""
+            ...
+
+        @property
+        def projects(self) -> t.NonNegativeInt:
+            """Projects reached."""
+            ...
+
+        @property
+        def gates(self) -> tuple[FlextInfraProtocolsCheck.QualityGateMetric, ...]:
+            """Per-gate aggregate, ordered by gate name."""
+            ...
+
+    @runtime_checkable
+    class QualityGateTrend(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def gate(self) -> t.NonEmptyStr:
+            """Gate name."""
+            ...
+
+        @property
+        def latest(self) -> FlextInfraProtocolsCheck.QualityGateMetric:
+            """Most recent recorded metric."""
+            ...
+
+        @property
+        def previous(self) -> FlextInfraProtocolsCheck.QualityGateMetric | None:
+            """Metric recorded before the latest, if any."""
+            ...
+
+        @property
+        def finding_delta(self) -> int:
+            """Latest minus previous findings, the previous as zero when absent."""
             ...
 
 

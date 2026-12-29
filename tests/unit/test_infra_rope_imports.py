@@ -8,10 +8,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, p, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,6 +20,7 @@ class TestsFlextInfraRopeImports:
     """Validate fail-fast behavior for Rope import utility wrappers."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_self_imports_preserve_recursive_protocol_hints(
         tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -72,7 +72,8 @@ class TestsFlextInfraRopeImports:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("statements", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("statements", [False, True])
     def test_projected_syntax_error_retains_source_resource(
         tmp_path: Path, *, statements: bool
     ) -> None:
@@ -89,13 +90,16 @@ class TestsFlextInfraRopeImports:
                 if statements
                 else u.Infra.source_import_targets
             )
-            with u.Tests.raises(u.Infra.rope_syntax_errors()) as rejected:
+            with FlextInfraTestRunner.nodes.raises(
+                u.Infra.rope_syntax_errors()
+            ) as rejected:
                 inventory(rope.rope_project, planned, resource=resource)
             tm.that(str(rejected.value), has=f"<{resource.path}> line <3>")
             tm.that(str(rejected.value), has="unmatched ')'")
         tm.that(source_path.read_text(encoding="utf-8"), eq=physical)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_projected_multiline_generics_preserve_import_source(
         tmp_path: Path,
     ) -> None:
@@ -144,6 +148,7 @@ class TestsFlextInfraRopeImports:
         tm.that(source_path.read_text(encoding="utf-8"), eq=physical)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_normalize_imports_removes_orphaned_imports_and_formats(
         tmp_path: Path,
     ) -> None:
@@ -184,6 +189,7 @@ class TestsFlextInfraRopeImports:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_normalize_imports_preserves_quoted_cast_types(
         tmp_path: Path,
     ) -> None:
@@ -217,10 +223,11 @@ class TestsFlextInfraRopeImports:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("module_source", "expected_change"),
         [
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 (
                     "from __future__ import annotations\n\n"
                     "import os\n\n\n"
@@ -230,7 +237,7 @@ class TestsFlextInfraRopeImports:
                 False,
                 id="already-clean",
             ),
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 (
                     "from __future__ import annotations\n\n"
                     "import os\n"
@@ -266,37 +273,46 @@ class TestsFlextInfraRopeImports:
         tm.ok(result, eq=expected_change, is_=bool)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("module_source", "occurrence", "expected"),
         [
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "from x import p\nclass A:\n    y = p.X\n", "p.X", True, id="class"
             ),
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "from x import p\ndef f():\n    return p.Z\n",
                 "p.Z",
                 True,
                 id="function",
             ),
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "if flag:\n    from x import p\nq = p.Y\n",
                 "p.Y",
                 False,
                 id="conditional",
             ),
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "from x import p\nfrom y import p\nq = p.Y\n",
                 "p.Y",
                 False,
                 id="twice",
             ),
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "def f():\n    from x import p\n    return p.Z\nq = p.Y\n",
                 "p.Y",
                 False,
                 id="local",
             ),
-            u.Tests.param("q = p.Y\nfrom x import p\n", "p.Y", False, id="later"),
+            FlextInfraTestRunner.nodes.param(
+                "q = p.Y\nfrom x import p\n", "p.Y", False, id="later"
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "from x import p, p as other\nq = p.Y\n",
+                "p.Y",
+                True,
+                id="source-name-repeated-by-one-import",
+            ),
         ],
     )
     def test_single_module_import_binding_follows_python_scoping(
@@ -313,4 +329,24 @@ class TestsFlextInfraRopeImports:
                 module, u.Infra.scope_at(module, offset), "p", offset
             ),
             eq=expected,
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("body", "expected"),
+        [
+            ("    p = make()\n", 1),
+            ("    global p\n    p = make()\n", 2),
+        ],
+        ids=["local-shadow", "global-rebind"],
+    )
+    def test_function_binding_hides_the_module_declaration(
+        body: str, expected: int
+    ) -> None:
+        """A name the function binds never competes with the module import."""
+        source = f"from x import p\ndef f():\n{body}    return p.Z\n"
+        module = u.Infra.build_string_module(None, source)
+        scope = u.Infra.scope_at(module, source.index("p.Z"))
+        tm.that(
+            len(u.Infra.single_reaching_declarations(module, scope, "p")), eq=expected
         )

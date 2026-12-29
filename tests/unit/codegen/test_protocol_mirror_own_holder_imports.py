@@ -16,9 +16,9 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsProtocolMirrorOwnHolderImports:
@@ -57,6 +57,7 @@ class TestsProtocolMirrorOwnHolderImports:
             )
 
     @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_model_holder_import_is_not_retained(cls, tmp_path: Path) -> None:
         """A model importing the holder its mirror declares projects no self-import."""
         root, package = u.Tests.create_lazy_init_workspace(
@@ -95,6 +96,7 @@ class TestsProtocolMirrorOwnHolderImports:
         tm.ok(f"{holder}.Entry" in generated)
 
     @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_package_mirror_does_not_import_its_holder(
         cls, tmp_path: Path
     ) -> None:

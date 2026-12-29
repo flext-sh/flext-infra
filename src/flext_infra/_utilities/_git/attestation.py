@@ -8,41 +8,34 @@ from __future__ import annotations
 
 import os
 import platform
-import re
 import shlex
 import shutil
 import sys
 import tempfile
-from base64 import b64decode
+from base64 import b64decode, b64encode
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import ClassVar
 
 from flext_cli import u
-from git import GitCommandError, GitError
+from git import GitError
 
 from flext_infra import c, m, p, r, settings
 from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
-    FlextInfraUtilitiesProjectManagedArtifacts,
+    FlextInfraUtilitiesRuntimeOwner,
 )
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitAttestationEvidence,
     FlextInfraUtilitiesGitSemanticIdentity,
-    FlextInfraUtilitiesGitWorktreeIO,
+    FlextInfraUtilitiesGitSemanticPublish,
+    FlextInfraUtilitiesGitSemanticRefs,
+    FlextInfraUtilitiesGitWorktreeDiscovery,
 )
-from flext_infra._utilities.runtime_owner import FlextInfraUtilitiesRuntimeOwner
 
 
 class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidence):
-    """Create and verify immutable SSH-signed gate tags."""
-
-    _TAG_PREFIX: ClassVar[str] = (
-        "attest/gates/"
-        + c.Infra.GateAttestationSchema.V3.value.rsplit("/", maxsplit=1)[-1]
-    )
-    _SSH_SIGNATURE_MARKER: ClassVar[str] = "\n-----BEGIN SSH SIGNATURE-----"
+    """Sign and verify SSH-signed gate receipts (``ssh-keygen -Y``)."""
 
     @classmethod
     def git_signing_identity(
@@ -127,9 +120,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             The effective scope/origin/value, or a native absent-key observation.
 
         """
-        query = u.Cli.run_raw(
+        query = u.Cli.run(
             ("git", "config", "get", "--null", "--show-origin", "--show-scope", key),
-            cwd=root,
+            m.Cli.RunRequest(check=False, cwd=root),
         )
         if query.failure:
             return r[p.Infra.GitSigningConfigObservation].from_failure(query)
@@ -230,7 +223,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             "--phase",
             phase.value,
             "--scope",
-            c.Infra.CodegenConformScope.ALL.value,
+            request.scope.value,
             "--reports-dir",
             str(report_root / c.Infra.VERB_CHECK),
             *(
@@ -244,7 +237,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 "repository_root": root,
                 "gates": gates,
                 "phase": phase,
-                "scope": c.Infra.CodegenConformScope.ALL,
+                "scope": request.scope,
             },
         )
         begun = cls.git_begin_gate_capture(
@@ -267,12 +260,14 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             report_root / c.Infra.GATE_CAPTURE_START_FILENAME,
             started_capture.model_dump_json(round_trip=True) + "\n",
         ).unwrap()
-        native = u.Cli.run_to_file(
+        native = u.Cli.run(
             command,
-            report_root / "execution.log",
-            cwd=root,
-            # A profiled capture profiles the captured check command itself.
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                output=c.Cli.ProcessOutputMode.FILE,
+                output_file=report_root / "execution.log",
+                cwd=root,
+                # A profiled capture profiles the captured check command itself.
                 live=True,
                 env=(
                     {
@@ -284,7 +279,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                     else None
                 ),
             ),
-        )
+        ).map(lambda output: output.outcome)
         if native.failure:
             return r[p.Infra.GateCaptureReport].from_failure(native)
         process = m.Cli.ProcessOutcome.model_validate(
@@ -411,7 +406,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 cls._submodules_dirty(root),
             ))
         except (GitError, OSError, ValueError) as exc:
-            return r[tuple[str, bool]].fail(f"worktree observation failed: {exc}")
+            return r[tuple[str, bool]].fail(
+                f"worktree observation failed: {exc}", exception=exc
+            )
 
     @staticmethod
     def _has_git_entry(root: Path) -> bool:
@@ -726,860 +723,404 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         )
 
     @classmethod
-    def _attestation_tag(
-        cls,
-        request: p.Infra.GateAttestationVerifyRequest,
-        receipt_digest: str,
-    ) -> str:
-        context = u.Cli.sha256_content(
-            f"{request.context_digest}\n{request.policy}\n{request.policy_digest}",
-        )
-        return (
-            f"{cls._TAG_PREFIX}/{receipt_digest.removeprefix('sha256:')}/"
-            f"{context}/{request.expected_gates[0]}"
-        )
-
-    @staticmethod
-    def _attestation_paths(
-        request: p.Infra.GateAttestationCreateRequest
-        | p.Infra.GateAttestationVerifyRequest,
-    ) -> p.Result[tuple[Path, Path]]:
-        repo_root = Path(request.workspace).expanduser().resolve()
-        allowed = Path(request.allowed_signers).expanduser().resolve()
-        if not allowed.is_file():
-            return r[tuple[Path, Path]].fail(
-                f"allowed_signers file not found: {allowed}",
-            )
-        return r[tuple[Path, Path]].ok((repo_root, allowed))
-
-    @classmethod
-    def _attestation_predicate(
-        cls,
-        request: p.Infra.GateAttestationCreateRequest,
-        context: p.Infra.GateAttestationRuntimeContext,
-    ) -> p.Result[p.Infra.GateAttestationPredicate]:
-
-        repo_root = Path(request.workspace).expanduser().resolve()
-        repo = cls._repo(repo_root)
-        evidence_result = cls._original_gate_evidence(repo_root, request)
-        if evidence_result.failure:
-            return r[p.Infra.GateAttestationPredicate].from_failure(evidence_result)
-        evidence, receipt = evidence_result.value
-        receipt_matches = evidence.context_digest == request.context_digest
-        policy_matches = (
-            evidence.policy == request.policy
-            and evidence.policy_digest == request.policy_digest
-            and tuple(request.gates) == (evidence.gate,)
-        )
-        if not (receipt_matches and policy_matches):
-            return r[p.Infra.GateAttestationPredicate].fail(
-                "original workspace receipt does not match context or stage",
-            )
-        for validation in (
-            lambda: cls._accepted_gate_evidence(
-                repo_root, evidence, phase=evidence.intent.phase
-            ),
-            lambda: cls._verified_report_evidence(repo_root, evidence.reports),
-        ):
-            checked = validation()
-            if checked.failure:
-                return r[p.Infra.GateAttestationPredicate].from_failure(checked)
-        toolchain = cls._toolchain_digest(repo_root, context)
-        source = cls._report_bytes(repo_root, receipt)
-        if source.failure:
-            return r[p.Infra.GateAttestationPredicate].from_failure(source)
-        with FlextInfraUtilitiesGitWorktreeIO.git_stdin(source.value) as stream:
-            anchor = repo.git.hash_object(
-                c.Infra.GIT_STDIN_OPTION,
-                istream=stream,
-                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
-            )
-        predicate = m.Infra.GateAttestationPredicate.model_validate({
-            "anchor_oid": (anchor),
-            "signer": (request.signer),
-            "toolchain_digest": (toolchain),
-            "context_digest": (evidence.context_digest),
-            "receipt": (receipt),
-            "covered_gates": (request.gates),
-            "commands": ((evidence,)),
-        })
-        return cls._attestation_predicate_from_value(repo_root, predicate, context).map(
-            lambda _: predicate
-        )
-
-    @classmethod
-    def _toolchain_digest(
-        cls,
-        repo_root: Path,
-        context: p.Infra.GateAttestationRuntimeContext,
-    ) -> str:
-        inputs = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
-            repo_root
-        ).unwrap()
-        consumed = [inputs.spec.model_dump_json(round_trip=True)]
-        consumed.extend(
-            f"{source.path.name}:"
-            + (
-                u.Cli.sha256_bytes(source.content)
-                if source.content is not None
-                else "absent"
-            )
-            for source in inputs.sources
-        )
-        for path in (context.pyproject_path, context.lock_path):
-            state = u.Cli.atomic_read_binary_file_state(path, required=True).unwrap()
-            if state.content is None:
-                msg = f"selected resolver input has no bytes: {path}"
-                raise ValueError(msg)
-            consumed.append(
-                f"runtime:{path.relative_to(context.runtime_root).as_posix()}:"
-                f"{u.Cli.sha256_bytes(state.content)}"
-            )
-        return f"sha256:{u.Cli.sha256_content('\n'.join(consumed))}"
-
-    @classmethod
-    def git_create_gate_attestation(
-        cls,
-        request: p.Infra.GateAttestationCreateRequest,
-        context: p.Infra.GateAttestationRuntimeContext,
-    ) -> p.Result[p.Infra.GateAttestationReport]:
-        """Sign original workspace execution on its selected Git storage anchor.
-
-        Args:
-            request: The validated request for the original workspace receipt.
-            context: The elected runtime context the caller resolved at the
-                workspace boundary; its toolchain inputs are hashed into the
-                predicate's trust anchor.
+    def git_revision_tree(cls, lane: Path, revision: str) -> p.Result[str]:
+        """Resolve one revision to the tree object it names.
 
         Returns:
-            The resulting ``p.Result[p.Infra.GateAttestationReport]``.
+            The tree sha, or the native Git failure.
 
         """
-        paths = cls._attestation_paths(request)
-        if paths.failure:
-            return r[p.Infra.GateAttestationReport].from_failure(paths)
-        repo_root, allowed = paths.value
-        predicate_result = cls._attestation_predicate(request, context)
-        if predicate_result.failure:
-            return r[p.Infra.GateAttestationReport].from_failure(predicate_result)
-        predicate = predicate_result.value
-        serialized = u.Cli.json_dumps(
-            predicate.model_dump(mode="json", round_trip=True),
-            sort_keys=True,
-        )
-        if serialized.failure:
-            return r[p.Infra.GateAttestationReport].from_failure(serialized)
-        verification_request = m.Infra.GateAttestationVerifyRequest(
-            workspace=str(repo_root),
-            allowed_signers=str(allowed),
-            receipt=request.receipt,
-            context_digest=predicate.context_digest,
-            expected_gates=predicate.covered_gates,
-            policy=predicate.commands[0].policy,
-            policy_digest=predicate.commands[0].policy_digest,
-        )
-        return cls._publish_gate_tag(
-            verification_request, predicate, serialized.value, context
-        )
+        return cls._git_output(
+            lane.expanduser().resolve(), "rev-parse", "--verify", f"{revision}^{{tree}}"
+        ).map(str.strip)
 
     @classmethod
-    def _create_gate_tag(
+    def gate_receipt_sign(
         cls,
-        repo_root: Path,
-        tag: str,
-        predicate: p.Infra.GateAttestationPredicate,
-        serialized: str,
-    ) -> p.Result[str]:
-        source = cls._report_bytes(repo_root, predicate.receipt)
-        if source.failure:
-            return r[str].from_failure(source)
-        repo = cls._repo(repo_root)
-        with FlextInfraUtilitiesGitWorktreeIO.git_stdin(source.value) as stream:
-            stored = repo.git.hash_object(
-                c.Infra.GIT_WRITE_OPTION,
-                c.Infra.GIT_STDIN_OPTION,
-                istream=stream,
-                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
-            )
-        if stored != predicate.anchor_oid:
-            return r[str].fail(
-                "stored receipt blob differs from the validated original"
-            )
-        repo.git.tag(
-            "--sign",
-            "--annotate",
-            "--message",
-            serialized,
-            tag,
-            predicate.anchor_oid,
-            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
-        )
-        return r[str].ok(tag)
-
-    @classmethod
-    def _publish_gate_tag(
-        cls,
-        request: p.Infra.GateAttestationVerifyRequest,
-        predicate: p.Infra.GateAttestationPredicate,
-        serialized: str,
-        context: p.Infra.GateAttestationRuntimeContext,
-    ) -> p.Result[p.Infra.GateAttestationReport]:
-        repo_root = Path(request.workspace).expanduser().resolve()
-        allowed = Path(request.allowed_signers).expanduser().resolve()
-        repo = cls._repo(repo_root)
-        tag = cls._attestation_tag(request, predicate.receipt.digest)
-        try:
-            reused = tag in {item.name for item in repo.tags}
-            if not reused:
-                created = cls._create_gate_tag(repo_root, tag, predicate, serialized)
-                if created.failure:
-                    return r[p.Infra.GateAttestationReport].from_failure(created)
-        except (GitCommandError, OSError, ValueError) as exc:
-            return r[p.Infra.GateAttestationReport].fail(str(exc), exception=exc)
-        verified = cls._verified_gate_predicate(
-            request,
-            repo_root,
-            allowed,
-            tag,
-            context,
-        )
-        if verified.failure:
-            return r[p.Infra.GateAttestationReport].from_failure(verified)
-        if reused:
-            stored = verified.value.model_dump(mode="json", round_trip=True)
-            current = predicate.model_dump(mode="json", round_trip=True)
-            fields = sorted(
-                name
-                for name in stored.keys() | current.keys()
-                if stored.get(name) != current.get(name)
-            )
-            if fields:
-                return r[p.Infra.GateAttestationReport].fail(
-                    f"existing immutable stage proof differs from original "
-                    f"evidence: {tag}; fields={','.join(fields)}",
-                )
-        return r[p.Infra.GateAttestationReport].ok(
-            cls._attestation_report(tag, verified.value, reused=reused)
-        )
-
-    @classmethod
-    def git_verify_gate_attestation(
-        cls,
-        request: p.Infra.GateAttestationVerifyRequest,
-        context: p.Infra.GateAttestationRuntimeContext,
-    ) -> p.Result[p.Infra.GateAttestationReport]:
-        """Verify signature, original workspace receipt, and exact gate coverage.
-
-        Args:
-            request: The verification request carrying the expected digest.
-            context: The current runtime context the caller resolved at the
-                workspace boundary; hashing it must reproduce the attested
-                toolchain digest or verification fails.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.GateAttestationReport]``.
-
-        """
-        paths = cls._attestation_paths(request)
-        if paths.failure:
-            return r[p.Infra.GateAttestationReport].from_failure(paths)
-        repo_root, allowed = paths.value
-        original = cls._original_gate_evidence(repo_root, request)
-        if original.failure:
-            return r[p.Infra.GateAttestationReport].from_failure(original)
-        tag = cls._attestation_tag(request, original.value[1].digest)
-        predicate_result = cls._verified_gate_predicate(
-            request,
-            repo_root,
-            allowed,
-            tag,
-            context,
-        )
-        if predicate_result.failure:
-            return r[p.Infra.GateAttestationReport].from_failure(predicate_result)
-        predicate = predicate_result.value
-        published = cls._published_attestation_report(request, predicate)
-        if published.failure:
-            return r[p.Infra.GateAttestationReport].from_failure(published)
-        return r[p.Infra.GateAttestationReport].ok(
-            cls._attestation_report(tag, predicate),
-        )
-
-    @classmethod
-    def git_admit_gate_candidate(
-        cls,
-        request: p.Infra.GateCandidateAdmissionRequest,
-        context: p.Infra.GateAttestationRuntimeContext,
-    ) -> p.Result[p.Infra.GateCandidateAdmissionReport]:
-        """Admit a candidate against an attested proof.
-
-        Verifies the V3 attestation first, then checks candidate identity
-        match, clean requirement, TTL, and runtime identity.
-
-        Args:
-            request: The admission request with candidate identity and proof.
-            context: The current runtime context for toolchain verification.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.GateCandidateAdmissionReport]``.
-
-        """
-        reasons: list[str] = []
-        repo_root = Path(request.workspace).expanduser().resolve()
-        candidate = request.candidate
-
-        # Step 1: verify the V3 attestation.
-        verify_request = m.Infra.GateAttestationVerifyRequest(
-            workspace=request.workspace,
-            allowed_signers=request.allowed_signers,
-            expected_gates=request.expected_gates,
-            context_digest=request.context_digest,
-            policy=request.policy,
-            policy_digest=request.policy_digest,
-            receipt=request.receipt,
-        )
-        verified = cls.git_verify_gate_attestation(verify_request, context)
-        if verified.failure:
-            msg = f"attestation verification failed: {verified.error}"
-            reasons.append(msg)
-            return cls._admission_report(
-                eligible=False,
-                reasons=tuple(reasons),
-                candidate_head=candidate.head_oid,
-            )
-
-        attestation = verified.value
-        # Read the original receipt to get attested evidence.
-        original = cls._original_gate_evidence(repo_root, verify_request)
-        if original.failure:
-            msg = f"original receipt read failed: {original.error}"
-            reasons.append(msg)
-            return cls._admission_report(
-                eligible=False,
-                reasons=tuple(reasons),
-                candidate_head=candidate.head_oid,
-            )
-        evidence = original.value[0]
-
-        attested_head = evidence.commit_sha
-
-        # Step 2: match candidate identity against attested evidence.
-        cls._check_identity_match(
-            evidence,
-            candidate,
-            reasons,
-            merge_check=request.merge_check,
-        )
-        # For merge checks, base/merge must match.
-        if request.merge_check:
-            cls._check_merge_constraints(evidence, candidate, reasons)
-
-        # Step 3: clean requirement.
-        if request.require_clean:
-            cls._check_clean_requirement(evidence, candidate, request, reasons)
-
-        # Step 4: TTL check.
-        cls._check_ttl(evidence, request, reasons)
-
-        # Step 5: the receipt binds a worktree tree, never a dirty candidate.
-        if candidate.dirty and not request.merge_check:
-            reasons.append("candidate has uncommitted WIP; admission requires clean")
-
-        eligible = len(reasons) == 0
-
-        return r[p.Infra.GateCandidateAdmissionReport].ok(
-            m.Infra.GateCandidateAdmissionReport.model_validate({
-                "eligible": (eligible),
-                "reasons": (tuple(reasons)),
-                "attestation": (attestation if eligible else None),
-                "candidate_head": (candidate.head_oid),
-                "attested_head": (attested_head),
-            })
-        )
-
-    @classmethod
-    def _admission_report(
-        cls,
-        *,
-        eligible: bool,
-        reasons: tuple[str, ...],
-        candidate_head: str,
-    ) -> p.Result[p.Infra.GateCandidateAdmissionReport]:
-        return r[p.Infra.GateCandidateAdmissionReport].ok(
-            m.Infra.GateCandidateAdmissionReport(
-                eligible=eligible,
-                reasons=reasons,
-                candidate_head=candidate_head,
-            )
-        )
-
-    @staticmethod
-    def _check_identity_match(
-        evidence: p.Infra.GateCommandEvidence,
-        candidate: p.Infra.GateCandidateIdentity,
-        reasons: list[str],
-        *,
-        merge_check: bool,
-    ) -> None:
-        if merge_check:
-            for field, value in (
-                ("repository", evidence.repository),
-                ("head", evidence.commit_sha),
-                ("tree", evidence.tree_sha),
-            ):
-                if value is None:
-                    reasons.append(f"merge admission requires attested {field}")
-        repo_mismatch = (
-            evidence.repository is not None
-            and evidence.repository != candidate.repository
-        )
-        if repo_mismatch:
-            reasons.append(
-                f"repository mismatch: attested={evidence.repository} "
-                f"candidate={candidate.repository}"
-            )
-        attested_head = evidence.commit_sha
-        if attested_head is not None and attested_head != candidate.head_oid:
-            reasons.append(
-                f"head mismatch: attested={attested_head} "
-                f"candidate={candidate.head_oid}"
-            )
-        attested_tree = evidence.tree_sha
-        if attested_tree is not None and attested_tree != candidate.tree_oid:
-            reasons.append(
-                f"tree mismatch: attested={attested_tree} "
-                f"candidate={candidate.tree_oid}"
-            )
-
-    @staticmethod
-    def _check_merge_constraints(
-        evidence: p.Infra.GateCommandEvidence,
-        candidate: p.Infra.GateCandidateIdentity,
-        reasons: list[str],
-    ) -> None:
-        if candidate.dirty:
-            reasons.append("merge admission requires clean candidate")
-        if candidate.merge_oid is None:
-            return
-        if evidence.after_commit_sha is None:
-            reasons.append("merge admission requires attested after commit")
-            return
-        if evidence.after_commit_sha != candidate.merge_oid:
-            reasons.append(
-                f"merge mismatch: attested_after={evidence.after_commit_sha} "
-                f"candidate_merge={candidate.merge_oid}"
-            )
-
-    @staticmethod
-    def _check_clean_requirement(
-        evidence: p.Infra.GateCommandEvidence,
-        candidate: p.Infra.GateCandidateIdentity,
-        request: p.Infra.GateCandidateAdmissionRequest,
-        reasons: list[str],
-    ) -> None:
-        if evidence.native_outcome != c.Infra.ToolOutcome.CLEAN:
-            reasons.append(
-                f"clean policy requires CLEAN outcome, got {evidence.native_outcome}"
-            )
-        if candidate.dirty and request.merge_check:
-            reasons.append("merge admission requires clean candidate (no WIP)")
-
-    @staticmethod
-    def _check_ttl(
-        evidence: p.Infra.GateCommandEvidence,
-        request: p.Infra.GateCandidateAdmissionRequest,
-        reasons: list[str],
-    ) -> None:
-        try:
-            completed = datetime.fromisoformat(evidence.completed_at)
-            age = (datetime.now(tz=UTC) - completed).total_seconds()
-            if age > request.ttl_seconds:
-                reasons.append(
-                    f"attestation expired: age={age:.0f}s > ttl={request.ttl_seconds}s"
-                )
-        except (ValueError, TypeError) as exc:
-            reasons.append(f"timestamp parse failed: {exc}")
-
-    @classmethod
-    def _verified_gate_predicate(
-        cls,
-        request: p.Infra.GateAttestationVerifyRequest,
-        repo_root: Path,
-        allowed: Path,
-        tag: str,
-        context: p.Infra.GateAttestationRuntimeContext,
-    ) -> p.Result[p.Infra.GateAttestationPredicate]:
-        """Verify the tag signature and gate coverage against the predicate.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.GateAttestationPredicate]``.
-
-        """
-        verification = cls._verified_tag_signature(repo_root, allowed, tag)
-        if verification.failure:
-            return r[p.Infra.GateAttestationPredicate].from_failure(verification)
-        predicate_result = cls._predicate_from_tag(repo_root, tag)
-        if predicate_result.failure:
-            return r[p.Infra.GateAttestationPredicate].from_failure(predicate_result)
-        predicate = predicate_result.value
-        return cls._verify_predicate_evidence(
-            request,
-            predicate,
-            verification.value,
-            context,
-        )
-
-    @staticmethod
-    def _verified_tag_signature(
-        repo_root: Path,
-        allowed: Path,
-        tag: str,
-    ) -> p.Result[p.Cli.CommandOutput]:
-        """Run native ``git verify-tag`` against exactly the trusted signers.
-
-        Returns:
-            The successful verification output, or the native refusal.
-
-        """
-        verification = u.Cli.run_raw(
-            [
-                "git",
-                "-c",
-                "gpg.format=ssh",
-                "-c",
-                f"gpg.ssh.allowedSignersFile={allowed}",
-                "verify-tag",
-                "--raw",
-                tag,
-            ],
-            cwd=repo_root,
-        )
-        if verification.failure:
-            return r[p.Cli.CommandOutput].from_failure(verification)
-        if not u.Cli.process_succeeded(verification.value.outcome):
-            return r[p.Cli.CommandOutput].fail(
-                f"git verify-tag failed: {verification.value.stdout}"
-                f"{verification.value.stderr}",
-            )
-        return r[p.Cli.CommandOutput].ok(verification.value)
-
-    @classmethod
-    def git_verify_tree_attestation(
-        cls,
-        request: p.Infra.GateTreeAttestationVerifyRequest,
-        context: p.Infra.GateAttestationRuntimeContext,
-    ) -> p.Result[p.Infra.GateTreeAttestationReport]:
-        """Prove every required gate of one exact tree from signed tags alone.
-
-        The proof travels only as Git objects: the signed tag carries the
-        predicate and the receipt blob, so no local report directory is read.
-        Host facts inside the receipt stay signed evidence; the verifier
-        recomputes only the repository-portable toolchain digest.
-
-        Args:
-            request: The tree, trusted signers and required gates.
-            context: The elected runtime context whose toolchain inputs must
-                reproduce each attested toolchain digest.
-
-        Returns:
-            One verified proof per required gate, or every refusal reason.
-
-        """
-        result_type = r[p.Infra.GateTreeAttestationReport]
-        repo_root = Path(request.workspace).expanduser().resolve()
-        allowed = Path(request.allowed_signers).expanduser().resolve()
-        if not allowed.is_file():
-            return result_type.fail(f"allowed_signers file not found: {allowed}")
-        repo = cls._repo(repo_root)
-        try:
-            tree = repo.rev_parse(f"{request.revision}^{{tree}}").hexsha
-            tags = tuple(
-                item.name
-                for item in repo.tags
-                if item.name.startswith(f"{cls._TAG_PREFIX}/")
-            )
-        except (GitCommandError, OSError, ValueError) as exc:
-            return result_type.fail(str(exc), exception=exc)
-        toolchain = cls._toolchain_digest(repo_root, context)
-        accepted: dict[str, p.Infra.GateAttestationReport] = {}
-        reasons: list[str] = []
-        for tag in tags:
-            predicate = cls._predicate_from_tag(repo_root, tag)
-            if predicate.failure:
-                continue
-            facts = predicate.value.commands[0]
-            if facts.tree_sha != tree or facts.gate not in request.expected_gates:
-                continue
-            if facts.gate in accepted:
-                continue
-            refusal = cls._signature_refusal(
-                repo_root, allowed, tag, predicate.value.signer
-            ) or cls._tree_proof_refusal(repo_root, predicate.value, tree, toolchain)
-            if refusal is not None:
-                reasons.append(f"{tag}: {refusal}")
-                continue
-            accepted[facts.gate] = cls._attestation_report(tag, predicate.value)
-        missing = [gate for gate in request.expected_gates if gate not in accepted]
-        if missing:
-            return result_type.fail(
-                f"tree {tree} has no valid signed proof for gates "
-                f"{','.join(missing)}; run them locally on a clean commit and "
-                "publish the attestation tags"
-                + (f"; refused: {'; '.join(reasons)}" if reasons else ""),
-            )
-        return result_type.ok(
-            m.Infra.GateTreeAttestationReport.model_validate({
-                "tree_sha": tree,
-                "attestations": tuple(
-                    accepted[gate] for gate in request.expected_gates
-                ),
-            })
-        )
-
-    @classmethod
-    def _signature_refusal(
-        cls,
-        repo_root: Path,
-        allowed: Path,
-        tag: str,
-        signer: str,
-    ) -> str | None:
-        """Name why one tag is not signed by its declared trusted signer.
-
-        Returns:
-            The refusal reason, or ``None`` when the signature is trusted.
-
-        """
-        verification = cls._verified_tag_signature(repo_root, allowed, tag)
-        if verification.failure:
-            return verification.error
-        output = verification.value
-        match = re.search(
-            r'^Good "git" signature for (\S+) with ',
-            f"{output.stdout}\n{output.stderr}",
-            flags=re.MULTILINE,
-        )
-        if match is None or match.group(1) != signer:
-            return f"verified signature does not identify signer {signer}"
-        return None
-
-    @classmethod
-    def _tree_proof_refusal(
-        cls,
-        repo_root: Path,
-        predicate: p.Infra.GateAttestationPredicate,
+        lane: Path,
+        receipt: Path,
         tree: str,
-        toolchain: str,
-    ) -> str | None:
-        """Name why one trusted proof does not prove the tree, or ``None``.
+    ) -> p.Result[p.Infra.GateReceiptDocument]:
+        """Sign the exact bytes of one clean receipt with the native SSH signing key.
+
+        The receipt is refused, and nothing is signed, unless it is a clean gate
+        receipt that started and ended clean on ``tree``. The signature is an
+        ``ssh-keygen -Y sign`` envelope in the dedicated gate-receipt namespace,
+        made with the key ``user.signingkey`` declares, exactly as Git signs.
 
         Returns:
-            The first refusal reason, or ``None`` when the proof is accepted.
+            The signed receipt document, or the failure that refused the
+            receipt, the signing identity or the signature.
 
         """
-        facts = predicate.commands[0]
-        refusal: str | None = None
-        if predicate.toolchain_digest != toolchain:
-            refusal = "toolchain inputs differ from the attested ones"
-        elif facts.dirty is not False or facts.after_dirty is not False:
-            refusal = "original execution ran on a dirty workspace"
-        elif facts.after_tree_sha != tree:
-            refusal = "workspace tree changed during the original execution"
-        elif facts.native_outcome != c.Infra.ToolOutcome.CLEAN:
-            refusal = f"original outcome is {facts.native_outcome}, not CLEAN"
-        if refusal is not None:
-            return refusal
+        root = lane.expanduser().resolve()
         try:
-            anchor = cls._repo(repo_root).rev_parse(predicate.anchor_oid)
-            if anchor.type != "blob":
-                return "signed summary differs from its original receipt blob"
-            original = m.Infra.GateCommandEvidence.model_validate_json(
-                anchor.data_stream.read()
+            content = receipt.read_bytes()
+        except OSError as exc:
+            return r[p.Infra.GateReceiptDocument].fail(
+                f"gate receipt unreadable: {receipt}", exception=exc
             )
-        except (GitCommandError, OSError, ValueError) as exc:
-            return str(exc)
-        if anchor.type != "blob" or original != facts:
-            return "signed summary differs from its original receipt blob"
-        return None
-
-    @classmethod
-    def _verify_predicate_evidence(
-        cls,
-        request: p.Infra.GateAttestationVerifyRequest,
-        predicate: p.Infra.GateAttestationPredicate,
-        output: p.Cli.CommandOutput,
-        context: p.Infra.GateAttestationRuntimeContext,
-    ) -> p.Result[p.Infra.GateAttestationPredicate]:
-        repo_root = Path(request.workspace).expanduser().resolve()
-        checked = cls._attestation_predicate_from_value(
-            repo_root,
-            predicate,
-            context,
-        )
-        if checked.failure:
-            return r[p.Infra.GateAttestationPredicate].from_failure(checked)
-        match = re.search(
-            r'^Good "git" signature for (\S+) with ',
-            f"{output.stdout}\n{output.stderr}",
-            flags=re.MULTILINE,
-        )
-        if match is None or match.group(1) != predicate.signer:
-            return r[p.Infra.GateAttestationPredicate].fail(
-                f"verified signature does not identify signer: {predicate.signer}",
+        accepted = cls._tree_receipt(content, tree)
+        if accepted.failure:
+            return r[p.Infra.GateReceiptDocument].from_failure(accepted)
+        identity = cls.git_signing_identity(m.Infra.GitRepoRequest(repo_root=root))
+        if identity.failure:
+            return r[p.Infra.GateReceiptDocument].from_failure(identity)
+        report = identity.value
+        if report.signing_format != c.Infra.GATE_ATTESTATION_SIGNING_FORMAT:
+            return r[p.Infra.GateReceiptDocument].fail(
+                "gate receipt signing requires native Git setting "
+                f"{c.Infra.GIT_CONFIG_SIGNING_FORMAT}="
+                f"{c.Infra.GATE_ATTESTATION_SIGNING_FORMAT}",
             )
-        if tuple(request.expected_gates) != tuple(predicate.covered_gates):
-            return r[p.Infra.GateAttestationPredicate].fail(
-                "attestation gate coverage does not exactly match required gates",
-            )
-        facts = predicate.commands[0]
-        if (
-            predicate.context_digest != request.context_digest
-            or facts.context_digest != request.context_digest
-            or facts.policy != request.policy
-            or facts.policy_digest != request.policy_digest
-        ):
-            return r[p.Infra.GateAttestationPredicate].fail(
-                "attestation context or policy does not match the required stage",
-            )
-        for validation in (
-            lambda: cls._verified_original_receipt(repo_root, predicate),
-            lambda: cls._accepted_gate_evidence(
-                repo_root, facts, phase=facts.intent.phase
+        signature = cls._ssh_sign(root, report, content)
+        if signature.failure:
+            return r[p.Infra.GateReceiptDocument].from_failure(signature)
+        return r[p.Infra.GateReceiptDocument].ok(
+            m.Infra.GateReceiptDocument(
+                gate=accepted.value.gate,
+                receipt_digest=u.Cli.sha256_bytes(content),
+                receipt_base64=b64encode(content).decode("ascii"),
+                signature=signature.value,
             ),
-        ):
-            checked = validation()
-            if checked.failure:
-                return r[p.Infra.GateAttestationPredicate].from_failure(checked)
-        return r[p.Infra.GateAttestationPredicate].ok(predicate)
+        )
 
     @classmethod
-    def _verified_original_receipt(
+    def _ssh_sign(
         cls,
-        repo_root: Path,
-        predicate: p.Infra.GateAttestationPredicate,
-    ) -> p.Result[bool]:
-        if predicate.receipt.kind != c.Infra.GateEvidenceReportKind.RECEIPT:
-            return r[bool].fail("signed proof has no original producer receipt")
-        source = cls._report_bytes(repo_root, predicate.receipt)
-        if source.failure:
-            return r[bool].from_failure(source)
-        anchor = cls._repo(repo_root).rev_parse(predicate.anchor_oid)
-        if anchor.type != "blob" or anchor.data_stream.read() != source.value:
-            return r[bool].fail("attestation anchor is not the original receipt bytes")
-        try:
-            original = m.Infra.GateCommandEvidence.model_validate_json(source.value)
-        except ValueError as exc:
-            return r[bool].fail(str(exc), exception=exc)
-        if original != predicate.commands[0]:
-            return r[bool].fail(
-                "signed summary differs from its original producer receipt"
-            )
-        return r[bool].ok(value=True)
-
-    @staticmethod
-    def _published_attestation_report(
-        request: p.Infra.GateAttestationVerifyRequest,
-        predicate: p.Infra.GateAttestationPredicate,
-    ) -> p.Result[bool]:
-        """Write the attestation report when the request names an output path.
+        root: Path,
+        report: p.Infra.GitSigningIdentityReport,
+        content: bytes,
+    ) -> p.Result[str]:
+        """Sign ``content`` from standard input with the declared SSH key.
 
         Returns:
-            The resulting ``p.Result[bool]``.
+            The armored ``SSH SIGNATURE`` envelope.
 
         """
-        if request.output is None:
-            return r[bool].ok(value=True)
-        serialized = u.Cli.json_dumps(
-            predicate.model_dump(mode="json", round_trip=True),
-            sort_keys=True,
-        )
-        if serialized.failure:
-            return r[bool].from_failure(serialized)
-        written = u.Cli.atomic_write_text_file(
-            Path(request.output).expanduser().resolve(),
-            serialized.value,
-        )
-        if written.failure:
-            return r[bool].from_failure(written)
-        return r[bool].ok(value=True)
+        with tempfile.TemporaryDirectory() as scratch:
+            if report.inline_public_key:
+                declared = cls._git_output(
+                    root, "config", "--get", c.Infra.GIT_CONFIG_SIGNING_KEY
+                )
+                if declared.failure:
+                    return declared
+                key_file = Path(scratch) / "signing_key.pub"
+                key_file.write_text(
+                    declared.value.strip().removeprefix("key::") + "\n",
+                    encoding=c.DEFAULT_ENCODING,
+                )
+                key_arguments: tuple[str, ...] = ("-U", "-f", str(key_file))
+            elif report.key_path is not None:
+                key_arguments = ("-f", str(report.key_path.expanduser()))
+            else:
+                return r[str].fail(
+                    "gate receipt signing requires native Git setting "
+                    f"{c.Infra.GIT_CONFIG_SIGNING_KEY}; it is unset",
+                )
+            run = u.Cli.run(
+                (
+                    c.Infra.SSH_KEYGEN,
+                    "-Y",
+                    "sign",
+                    "-n",
+                    c.Infra.GATE_RECEIPT_SIGNATURE_NAMESPACE,
+                    *key_arguments,
+                ),
+                m.Cli.RunRequest(
+                    cwd=root,
+                    input_data=content,
+                    timeout=settings.Infra.git_command_timeout_seconds,
+                ),
+            )
+        if run.failure:
+            return r[str].from_failure(run)
+        return r[str].ok(run.value.stdout)
 
     @classmethod
-    def _predicate_from_tag(
+    def gate_receipts_verify(
         cls,
-        repo_root: Path,
-        tag: str,
-    ) -> p.Result[p.Infra.GateAttestationPredicate]:
+        documents: Sequence[p.Infra.GateReceiptDocument],
+        tree: str | None,
+        *,
+        allowed_signers: Path,
+        target: p.Infra.GitCommitishRequest,
+        gates: tuple[str, ...] = c.Infra.GATE_ATTESTATION_REQUIRED_GATES,
+    ) -> p.Result[tuple[p.Infra.GateReceiptDocument, ...]]:
+        """Prove every gate of one tree, repository and commit from signed receipts.
 
-        try:
-            tag_ref = next(
-                item for item in cls._repo(repo_root).tags if item.name == tag
+        Each document must carry a receipt whose bytes match its digest, whose
+        ``ssh-keygen -Y verify`` signature in the gate-receipt namespace comes
+        from a principal of ``allowed_signers``, and which is a clean receipt of
+        the target tree naming its repository and one stable commit. Git
+        proves the tree and ancestry. A caller-supplied tree must match it.
+
+        Returns:
+            One proving document per gate in ``gates`` order, or a failure
+            naming the tree, every gate without proof and every rejected
+            document.
+
+        """
+        result = r[tuple[p.Infra.GateReceiptDocument, ...]]
+        if not allowed_signers.is_file():
+            return result.fail(
+                f"gate receipt verification requires an allowed signers file: "
+                f"{allowed_signers}",
             )
-        except (OSError, StopIteration) as exc:
-            return r[p.Infra.GateAttestationPredicate].fail(str(exc), exception=exc)
-        if tag_ref.tag is None:
-            return r[p.Infra.GateAttestationPredicate].fail(
-                f"attestation is not an annotated tag: {tag}",
+        bound = cls._attestation_target(target, tree)
+        if bound.failure:
+            return result.from_failure(bound)
+        target, tree = bound.value
+        origin = FlextInfraUtilitiesGitSemanticPublish.git_remote_url(
+            m.Infra.GitRemoteUrlRequest(repo_root=target.repo_root),
+        )
+        if origin.failure:
+            return result.from_failure(origin)
+        repository = FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity(
+            origin.value.text,
+        )
+        proven: dict[str, p.Infra.GateReceiptDocument] = {}
+        rejected: list[str] = []
+        for document in documents:
+            if document.gate not in gates or document.gate in proven:
+                continue
+            checked = cls._verified_receipt(
+                document, tree, allowed_signers, target, repository=repository
             )
-        message = tag_ref.tag.message.split(cls._SSH_SIGNATURE_MARKER, maxsplit=1)[0]
-        try:
-            predicate = m.Infra.GateAttestationPredicate.model_validate_json(message)
-        except ValueError as exc:
-            return r[p.Infra.GateAttestationPredicate].fail(str(exc), exception=exc)
-        target = tag_ref.tag.object
-        if target.type != "blob" or target.hexsha != predicate.anchor_oid:
-            return r[p.Infra.GateAttestationPredicate].fail(
-                "attestation tag target is not its original receipt blob"
+            if checked.failure:
+                rejected.append(f"{document.gate}: {checked.error}")
+                continue
+            proven[document.gate] = document
+        missing = [gate for gate in gates if gate not in proven]
+        if missing:
+            detail = f"; rejected {'; '.join(rejected)}" if rejected else ""
+            return result.fail(
+                f"tree {tree} has no signed receipt proving gates "
+                f"{', '.join(missing)}{detail}",
             )
-        return r[p.Infra.GateAttestationPredicate].ok(predicate)
+        return result.ok(tuple(proven[gate] for gate in gates))
 
     @classmethod
-    def _attestation_predicate_from_value(
-        cls,
-        repo_root: Path,
-        predicate: p.Infra.GateAttestationPredicate,
-        context: p.Infra.GateAttestationRuntimeContext,
-    ) -> p.Result[bool]:
+    def _attestation_target(
+        cls, target: p.Infra.GitCommitishRequest, expected_tree: str | None
+    ) -> p.Result[tuple[p.Infra.GitCommitishRequest, str]]:
+        """Pin the target commit and verify its tree before reading receipts.
 
-        actual_toolchain = cls._toolchain_digest(repo_root, context)
-        facts = predicate.commands[0]
-        inputs = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
-            repo_root
-        )
-        if inputs.failure:
-            return r[bool].from_failure(inputs)
-        actual_context = cls._gate_capture_context_digest(
-            repo_root, facts.gate, facts.intent, inputs.value, facts.runtime_identity
-        )
-        mismatches = tuple(
-            field
-            for field, matches in (
-                ("toolchain", predicate.toolchain_digest == actual_toolchain),
-                ("context", predicate.context_digest == actual_context),
+        Returns:
+            The immutable commit request and its tree, or the Git refusal.
+
+        """
+        result = r[tuple[p.Infra.GitCommitishRequest, str]]
+        resolved = FlextInfraUtilitiesGitSemanticRefs.git_resolve_commit(target)
+        if resolved.failure:
+            return result.from_failure(resolved).map_error(
+                lambda error: (
+                    f"cannot resolve attestation target {target.commitish}: {error}"
+                )
             )
-            if not matches
+        pinned = m.Infra.GitCommitishRequest(
+            repo_root=target.repo_root, commitish=resolved.value.oid
         )
-        if mismatches:
-            return r[bool].fail(
-                "attestation does not match selected candidate: "
-                + ", ".join(mismatches),
+        tree = cls.git_revision_tree(pinned.repo_root, pinned.commitish)
+        if tree.failure:
+            return result.from_failure(tree).map_error(
+                lambda error: (
+                    f"cannot resolve attestation target {target.commitish}: {error}"
+                )
             )
-        return r[bool].ok(value=True)
+        if expected_tree is not None and tree.value != expected_tree:
+            return result.fail(f"target commit does not name tree {expected_tree}")
+        return result.ok((pinned, tree.value))
+
+    @classmethod
+    def _verified_receipt(
+        cls,
+        document: p.Infra.GateReceiptDocument,
+        tree: str,
+        allowed_signers: Path,
+        target: p.Infra.GitCommitishRequest,
+        *,
+        repository: str,
+    ) -> p.Result[p.Infra.GateCommandEvidence]:
+        """Verify one document's digest, signature, tree and target binding.
+
+        Returns:
+            The proven receipt, or the first refusal.
+
+        """
+        decoded = cls._digested_receipt(document)
+        if decoded.failure:
+            return r[p.Infra.GateCommandEvidence].from_failure(decoded)
+        content = decoded.value
+        signed = cls._ssh_verify(content, document.signature, allowed_signers)
+        if signed.failure:
+            return r[p.Infra.GateCommandEvidence].from_failure(signed)
+        accepted = cls._tree_receipt(content, tree)
+        if accepted.failure:
+            return accepted
+        if accepted.value.gate != document.gate:
+            return r[p.Infra.GateCommandEvidence].fail(
+                f"receipt names gate {accepted.value.gate}, document {document.gate}"
+            )
+        return cls._verify_target(accepted.value, target, repository).map(
+            lambda _: accepted.value
+        )
 
     @staticmethod
-    def _attestation_report(
-        tag: str,
-        predicate: p.Infra.GateAttestationPredicate,
-        *,
-        reused: bool = False,
-    ) -> p.Infra.GateAttestationReport:
-        return m.Infra.GateAttestationReport(
-            tag=tag,
-            anchor_oid=predicate.anchor_oid,
-            signer=predicate.signer,
-            covered_gates=predicate.covered_gates,
-            context_digest=predicate.context_digest,
-            reused=reused,
+    def _digested_receipt(document: p.Infra.GateReceiptDocument) -> p.Result[bytes]:
+        """Decode the exact signed bytes and prove they match the declared digest.
+
+        Returns:
+            The receipt bytes, or the decoding or digest refusal.
+
+        """
+        try:
+            content = b64decode(document.receipt_base64, validate=True)
+        except ValueError as exc:
+            return r[bytes].fail("receipt is not valid base64", exception=exc)
+        if u.Cli.sha256_bytes(content) != document.receipt_digest:
+            return r[bytes].fail("receipt bytes differ from the signed digest")
+        return r[bytes].ok(content)
+
+    @staticmethod
+    def _ssh_verify(
+        content: bytes,
+        signature: str,
+        allowed_signers: Path,
+    ) -> p.Result[str]:
+        """Verify ``signature`` over ``content`` against the trusted principals.
+
+        Returns:
+            The verified principal, or the native refusal.
+
+        """
+        with tempfile.TemporaryDirectory() as scratch:
+            signature_file = Path(scratch) / "receipt.sig"
+            signature_file.write_text(signature, encoding=c.DEFAULT_ENCODING)
+            timeout = settings.Infra.git_command_timeout_seconds
+            principals = u.Cli.run(
+                (
+                    c.Infra.SSH_KEYGEN,
+                    "-Y",
+                    "find-principals",
+                    "-f",
+                    str(allowed_signers),
+                    "-s",
+                    str(signature_file),
+                ),
+                m.Cli.RunRequest(timeout=timeout),
+            )
+            if principals.failure:
+                return r[str].from_failure(principals)
+            principal = principals.value.stdout.splitlines()[0].strip()
+            verified = u.Cli.run(
+                (
+                    c.Infra.SSH_KEYGEN,
+                    "-Y",
+                    "verify",
+                    "-f",
+                    str(allowed_signers),
+                    "-I",
+                    principal,
+                    "-n",
+                    c.Infra.GATE_RECEIPT_SIGNATURE_NAMESPACE,
+                    "-s",
+                    str(signature_file),
+                ),
+                m.Cli.RunRequest(input_data=content, timeout=timeout),
+            )
+        if verified.failure:
+            return r[str].from_failure(verified)
+        return r[str].ok(principal)
+
+    @staticmethod
+    def _verify_target(
+        proof: p.Infra.GateCommandEvidence,
+        target: p.Infra.GitCommitishRequest,
+        repository: str,
+    ) -> p.Result[bool]:
+        commit = proof.commit_sha
+        result = r[bool]
+        if not commit or proof.after_commit_sha != commit:
+            return result.fail("gate receipt does not name one stable commit")
+        normalize = FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity
+        if not repository or any(
+            remote is None or normalize(remote).casefold() != repository.casefold()
+            for remote in (proof.repository, proof.after_repository)
+        ):
+            return result.fail(
+                f"gate receipt repository differs from origin {repository}"
+            )
+        if commit == target.commitish:
+            return result.ok(value=True)
+        ancestry = FlextInfraUtilitiesGitSemanticRefs.git_is_ancestor(
+            m.Infra.GitAncestryRequest(
+                repo_root=target.repo_root, ancestor=commit, descendant=target.commitish
+            ),
         )
+        if ancestry.failure:
+            return result.from_failure(ancestry)
+        if not ancestry.value.value:
+            return result.fail(
+                f"receipt commit {commit} is not an ancestor of {target.commitish}"
+            )
+        return result.ok(value=True)
+
+    @staticmethod
+    def _tree_receipt(
+        content: bytes,
+        tree: str,
+    ) -> p.Result[p.Infra.GateCommandEvidence]:
+        """Accept only a CLEAN receipt that started and ended clean on ``tree``.
+
+        Returns:
+            The receipt, or a failure naming every unmet condition.
+
+        """
+        try:
+            evidence = m.Infra.GateCommandEvidence.model_validate_json(content)
+        except ValueError as exc:
+            return r[p.Infra.GateCommandEvidence].fail(
+                "gate receipt is not valid GateCommandEvidence", exception=exc
+            )
+        refusals = [
+            reason
+            for reason, unmet in (
+                (
+                    f"native_outcome is {evidence.native_outcome}",
+                    evidence.native_outcome != c.Infra.ToolOutcome.CLEAN,
+                ),
+                (f"dirty is {evidence.dirty}", evidence.dirty is not False),
+                (
+                    f"after_dirty is {evidence.after_dirty}",
+                    evidence.after_dirty is not False,
+                ),
+                (
+                    (
+                        f"tree_sha {evidence.tree_sha} and after_tree_sha "
+                        f"{evidence.after_tree_sha} differ from tree {tree}"
+                    ),
+                    evidence.tree_sha != tree or evidence.after_tree_sha != tree,
+                ),
+            )
+            if unmet
+        ]
+        if refusals:
+            return r[p.Infra.GateCommandEvidence].fail(
+                f"gate {evidence.gate} receipt is not attestable: {'; '.join(refusals)}"
+            )
+        return r[p.Infra.GateCommandEvidence].ok(evidence)
+
+    @staticmethod
+    def _git_output(root: Path, *arguments: str) -> p.Result[str]:
+        run = u.Cli.run(
+            ("git", *arguments),
+            m.Cli.RunRequest(
+                cwd=root,
+                timeout=settings.Infra.git_command_timeout_seconds,
+            ),
+        )
+        return r[str].from_failure(run) if run.failure else r[str].ok(run.value.stdout)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitAttestation"]

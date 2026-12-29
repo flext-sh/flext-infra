@@ -10,9 +10,9 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, ClassVar, Self
 
-from flext_cli import m, t
+from flext_cli import m
 
-from flext_infra import c
+from flext_infra import c, t
 
 
 class FlextInfraModelsBase:
@@ -27,7 +27,7 @@ class FlextInfraModelsBase:
         )
 
         repository_root: Path = m.Field(
-            default_factory=Path.cwd,
+            default_factory=Path,
             validate_default=True,
             description="Repository root",
         )
@@ -49,13 +49,13 @@ class FlextInfraModelsBase:
             m.BeforeValidator(lambda value: value.strip().lower()),
         ] = "text"
         project_filter: str | None = m.Field(
-            None, description="Project filter (comma-separated)", exclude=True
+            default=None, description="Project filter (comma-separated)", exclude=True
         )
         report_path: Path | None = m.Field(
-            None, description="Report output path", exclude=True
+            default=None, description="Report output path", exclude=True
         )
         output_dir: Path | None = m.Field(
-            None, description="Output directory", exclude=True
+            default=None, description="Output directory", exclude=True
         )
 
         @m.field_validator("repository_root", mode="before")
@@ -279,24 +279,6 @@ class FlextInfraModelsBase:
                     msg = "unsuccessful lint execution requires its failure receipt"
                     raise ValueError(msg)
             return self
-
-    class TransformStep(m.ContractModel):
-        """Declarative step for enforcement pipeline."""
-
-        detector: Annotated[str, m.Field(description="Detector rule_id to run")]
-        transformer: Annotated[
-            str,
-            m.Field(description="Transformer class name to apply"),
-        ]
-        gates: Annotated[
-            str,
-            m.Field(
-                description=(
-                    "Comma-separated gate names for post-validation; empty selects"
-                    " the SSOT snapshot gates (make.check_gates_ci)."
-                ),
-            ),
-        ] = ""
 
 
 __all__ = ["FlextInfraModelsBase"]

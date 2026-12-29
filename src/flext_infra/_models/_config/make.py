@@ -11,17 +11,14 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from flext_cli import m, t
+from flext_cli import m
 
-from flext_infra import c, p
-from flext_infra._constants import FlextInfraConstantsConfig
+from flext_infra import FlextInfraConfigMakeContract, c, p, t
 from flext_infra._models._config import (
-    FlextInfraExternalCacheDirectorySpec,
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigMakeClean,
     FlextInfraModelsConfigMakeDocs,
 )
-from flext_infra.make_contract import FlextInfraConfigMakeContract
 
 
 def _effective_custom_handler_policies[PolicyT: p.Infra.CustomHandlerPolicy](
@@ -53,7 +50,7 @@ def _effective_custom_handler_policies[PolicyT: p.Infra.CustomHandlerPolicy](
         )
         for profile in (
             *dict(overrides),
-            *FlextInfraConstantsConfig.MakeProfile,
+            *c.Infra.MakeProfile,
         )
     }
 
@@ -78,38 +75,24 @@ class FlextInfraModelsConfigMake(
             ),
         ]
         arguments: Annotated[
-            tuple[str, ...], m.Field(description="Native module argument tokens")
+            t.DocumentInput[tuple[str, ...]],
+            m.Field(description="Native module argument tokens"),
         ] = ()
         integrity: Annotated[
             bool, m.Field(description="Include this check in quick runtime integrity")
         ] = False
         stage: Annotated[
-            FlextInfraConstantsConfig.GateStage,
+            t.DocumentInput[c.Infra.GateStage],
             m.Field(
                 description=(
                     "Earliest approval stage the check's cost admits; a "
                     "repository-owned validator runs locally and at pre-push"
                 ),
             ),
-        ] = FlextInfraConstantsConfig.GateStage.PUSH
+        ] = c.Infra.GateStage.PUSH
         timeout_seconds: Annotated[
             int, m.Field(gt=0, description="Native module check wall-time limit")
         ] = c.Infra.TIMEOUT_DEFAULT
-
-    class RuffCacheSpec(FlextInfraExternalCacheDirectorySpec.Directory[str]):
-        """External Ruff cache with the declared default environment keys."""
-
-        data_home_environment_variable: Annotated[
-            str,
-            m.Field(min_length=1, description="XDG persistent cache-home variable"),
-        ] = FlextInfraConstantsConfig.CacheHomeEnvironment.DATA_HOME.value
-        user_home_environment_variable: Annotated[
-            str,
-            m.Field(
-                min_length=1,
-                description="User home variable for the XDG default",
-            ),
-        ] = FlextInfraConstantsConfig.CacheHomeEnvironment.USER_HOME.value
 
     class MakeCiSpec(FlextInfraModelsConfigContract.ConfigContract):
         """The only permitted environment delta between local and CI execution."""
@@ -186,7 +169,7 @@ class FlextInfraModelsConfigMake(
 
         name: Annotated[t.NonEmptyStr, m.Field(description="Public Make verb")]
         arguments: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Named Make inputs consumed by this operation"),
         ] = ()
         description: Annotated[
@@ -203,7 +186,7 @@ class FlextInfraModelsConfigMake(
             ),
         ] = True
         profiles: Annotated[
-            tuple[FlextInfraConstantsConfig.MakeProfile, ...],
+            t.DocumentInput[tuple[t.DocumentInput[c.Infra.MakeProfile], ...]],
             m.Field(
                 min_length=1,
                 description=(
@@ -211,7 +194,7 @@ class FlextInfraModelsConfigMake(
                     "a verb exists only where its operation applies"
                 ),
             ),
-        ] = tuple(FlextInfraConstantsConfig.MakeProfile)
+        ] = tuple(c.Infra.MakeProfile)
         group: Annotated[
             t.NonEmptyStr | None,
             m.Field(
@@ -222,9 +205,11 @@ class FlextInfraModelsConfigMake(
             ),
         ] = None
         cli: Annotated[
-            tuple[
-                Annotated[str, m.Field(pattern=r"^[a-z][a-z0-9-]*$")],
-                ...,
+            t.DocumentInput[
+                tuple[
+                    Annotated[str, m.Field(pattern=r"^[a-z][a-z0-9-]*$")],
+                    ...,
+                ]
             ],
             m.Field(
                 description=(
@@ -270,7 +255,7 @@ class FlextInfraModelsConfigMake(
 
         verb: Annotated[t.NonEmptyStr, m.Field(description="Declared public Make verb")]
         phase: Annotated[
-            c.Infra.CheckPhase,
+            t.DocumentInput[c.Infra.CheckPhase],
             m.Field(description="Checker evidence phase; other verbs are complete"),
         ] = c.Infra.CheckPhase.COMPLETE
 
@@ -315,7 +300,7 @@ class FlextInfraModelsConfigMake(
         """One public command in the declared runtime acceptance sequence."""
 
         contexts: Annotated[
-            tuple[Literal["local", "ci"], ...],
+            t.DocumentInput[tuple[Literal["local", "ci"], ...]],
             m.Field(
                 min_length=1, description="Contexts where this acceptance step applies"
             ),
@@ -328,7 +313,9 @@ class FlextInfraModelsConfigMake(
             t.NonEmptyStr, m.Field(description="Required workflow identity")
         ]
         contexts: Annotated[
-            tuple[Literal["local", "ci", "pre_commit", "pre_push"], ...],
+            t.DocumentInput[
+                tuple[Literal["local", "ci", "pre_commit", "pre_push"], ...]
+            ],
             m.Field(
                 min_length=1, description="Contexts requiring the prior green phase"
             ),
@@ -345,14 +332,16 @@ class FlextInfraModelsConfigMake(
             ),
         ]
         contexts: Annotated[
-            tuple[Literal["local", "ci", "pre_commit", "pre_push"], ...],
+            t.DocumentInput[
+                tuple[Literal["local", "ci", "pre_commit", "pre_push"], ...]
+            ],
             m.Field(
                 min_length=1,
                 description="Execution contexts consuming this single workflow row",
             ),
         ]
         pre_commit_files: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Regexes (pre-commit native files) admitting this row in the "
@@ -361,6 +350,17 @@ class FlextInfraModelsConfigMake(
                 ),
             ),
         ] = ()
+
+        skip_docs_only: Annotated[
+            bool,
+            m.Field(
+                description=(
+                    "Skip this row in the pre_commit context when the commit "
+                    "changes only docs_only_globs paths (ADR-032 amendment "
+                    "2026-12-12)"
+                ),
+            ),
+        ] = False
 
         @m.model_validator(mode="after")
         def compile_pre_commit_files(self) -> Self:
@@ -375,9 +375,11 @@ class FlextInfraModelsConfigMake(
             return self
 
         requires: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeWorkflowRequirementSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeWorkflowRequirementSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 description=(
@@ -429,19 +431,19 @@ class FlextInfraModelsConfigMake(
         """
 
         format_check: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Flags for ruff format --check (read-only fmt)"),
         ]
         format_apply: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Flags for ruff format APPLY"),
         ]
         lint_check: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Flags for ruff check without mutation"),
         ]
         lint_fix: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Flags for ruff check --fix; MANDATORY unsafe-fix channel"
@@ -496,7 +498,7 @@ class FlextInfraModelsConfigMake(
             m.Field(description="Ruff CLI flags for fmt/fix/check Make verbs"),
         ]
         fmt_gates: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Gates whose mutating side the `make check` format pass drives "
@@ -524,16 +526,20 @@ class FlextInfraModelsConfigMake(
             ),
         ] = False
         workflow: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeWorkflowStepSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeWorkflowStepSpec,
+                    ...,
+                ]
             ],
             m.Field(min_length=1, description="Ordered canonical validation workflow"),
         ]
         lifecycle_steps: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeLifecycleStepSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeLifecycleStepSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 min_length=1, description="Ordered public runtime acceptance steps"
@@ -544,15 +550,9 @@ class FlextInfraModelsConfigMake(
             m.Field(description="Config-owned CI-only environment delta"),
         ]
         native_environment_unset: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description="Inherited selectors excluded from native project execution"
-            ),
-        ]
-        setup_timeout_seconds: Annotated[
-            int,
-            m.Field(
-                gt=0, description="Native environment installation wall-time budget"
             ),
         ]
 
@@ -567,11 +567,11 @@ class FlextInfraModelsConfigMake(
                 m.Field(description="pytest-testmon's native database filename"),
             ]
             target_directory: Annotated[
-                Path,
+                t.Infra.DocumentPath,
                 m.Field(description="Repository-relative pytest target"),
             ]
             reports_directory: Annotated[
-                Path,
+                t.Infra.DocumentPath,
                 m.Field(description="Repository-relative pytest reports root"),
             ]
             config_receipts_directory: Annotated[
@@ -584,7 +584,7 @@ class FlextInfraModelsConfigMake(
                 ),
             ]
             config_insensitive_executables: Annotated[
-                tuple[t.NonEmptyStr, ...],
+                t.DocumentInput[tuple[t.NonEmptyStr, ...]],
                 m.Field(
                     description=(
                         "Programs whose child processes never read project config; "
@@ -618,23 +618,27 @@ class FlextInfraModelsConfigMake(
             ),
         ]
         gate_acceptance_policy: Annotated[
-            FlextInfraConstantsConfig.GateAcceptancePolicy,
+            t.DocumentInput[c.Infra.GateAcceptancePolicy],
             m.Field(description="Policy recorded by original gate execution receipts"),
-        ] = FlextInfraConstantsConfig.GateAcceptancePolicy.CLEAN
+        ] = c.Infra.GateAcceptancePolicy.CLEAN
         gate_receipts_directory: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(description="Repository-relative immutable execution receipts"),
         ] = Path(".reports/gates")
+        quality_ledger_path: Annotated[
+            t.Infra.DocumentPath,
+            m.Field(description="Repository-relative quality metrics trend ledger"),
+        ] = Path(".reports/quality/ledger.jsonl")
         generation_profile_path: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(description="Repository-relative canonical generation profile"),
         ]
         modification_profile_path: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(description="Repository-relative canonical modification profile"),
         ]
         check_profile_path: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(
                 description=(
                     "Repository-relative profile of the check route; the "
@@ -643,7 +647,7 @@ class FlextInfraModelsConfigMake(
             ),
         ]
         tests_profile_path: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(
                 description=(
                     "Repository-relative profile of the tests route; each "
@@ -658,56 +662,94 @@ class FlextInfraModelsConfigMake(
                 description="Invocation-owned checker report destination transport",
             ),
         ]
-        ruff_cache: Annotated[
-            FlextInfraModelsConfigMake.RuffCacheSpec,
-            m.Field(
-                description="Shared external Ruff cache; Ruff keys its own entries"
-            ),
-        ]
 
     class MakeAdmissionOverrideSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Explicit per-verb exception to the admission limits; unset keeps defaults."""
 
-        max_load5: Annotated[
-            t.PositiveFloat | None,
-            m.Field(description="Highest 5-minute load average that admits the verb"),
-        ] = None
         max_processes: Annotated[
             t.PositiveInt | None,
-            m.Field(description="CPU limit of each verb recipe"),
+            m.Field(description="Worker limit of each verb recipe"),
         ] = None
 
     class MakeAdmissionLimitsSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Resolved admission and run limits of one public Make verb."""
 
-        max_load5: Annotated[
-            t.PositiveFloat,
-            m.Field(description="Highest 5-minute load average that admits the verb"),
-        ]
         max_processes: Annotated[
             t.PositiveInt,
-            m.Field(description="CPU limit of each verb recipe"),
+            m.Field(description="Worker limit of each verb recipe"),
+        ]
+
+    class MakeAdmissionClassMarkerSpec(FlextInfraModelsConfigContract.ConfigContract):
+        """Make variable the commit hook passes to mark its admission class."""
+
+        variable: Annotated[
+            str,
+            m.Field(
+                pattern=r"^[A-Z][A-Z0-9_]*$",
+                description="Make variable the generated commit hook passes",
+            ),
+        ]
+        value: Annotated[
+            t.DocumentInput[c.Infra.GateAdmissionClass],
+            m.Field(description="Admission class the commit hook's rows declare"),
         ]
 
     class MakeAdmissionSpec(MakeAdmissionLimitsSpec):
         """Host admission and run limits of every public Make verb.
 
-        ADR-032: on the shared host every verb refuses to start above
-        ``max_load5`` and sizes its Python worker pools by ``max_processes``;
+        ADR-032, amended by operator decision 2026-12-10: no verb refuses on
+        load. Heavy routes wait in the per-host FIFO gate queue
+        (``Infra.gate_admission``), whose capacity follows the ADR-0044 host
+        pressure snapshot; the verb only points the queue at that snapshot
+        (``pressure_file``, published by the host budget owner) through
+        ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` when the snapshot exists; the
+        queue resolves the same ``pressure_file`` under the state home without
+        it, and a missing snapshot logs one WARNING and admits. The
+        verb sizes its Python worker pools by ``max_processes``.
         ``overrides`` declares explicit verb exceptions. ``host_load_gate``
-        false renders a Makefile without the load refusal, for fixture
-        projects the test fabric builds inside an admitted verb.
+        false renders a Makefile without the export, for fixture projects the
+        test fabric builds inside an admitted verb.
 
-        Operator order 2026-12-08: no recipe is ever wrapped in
-        ``systemd-run --user``, so no cgroup memory bound is declared here.
+        Operator order 2026-12-08: no recipe is ever wrapped in a transient
+        service or scope launcher, so no cgroup bound is declared here.
         """
 
         host_load_gate: Annotated[
             bool,
             m.Field(
                 description=(
-                    "Whether rendered verbs refuse above max_load5; false only "
-                    "for test-fabric fixture projects (ADR-032)"
+                    "Whether verbs point the gate queue at the host pressure "
+                    "snapshot; false only for test-fabric fixture projects "
+                    "(ADR-032)"
+                ),
+            ),
+        ]
+        pressure_file: Annotated[
+            str,
+            m.Field(
+                pattern=(
+                    r"^(?:[A-Za-z0-9_-]|\.[A-Za-z0-9_-])[A-Za-z0-9._-]*"
+                    r"(?:/(?:[A-Za-z0-9_-]|\.[A-Za-z0-9_-])[A-Za-z0-9._-]*)*$"
+                ),
+                description=(
+                    "ADR-0044 pressure snapshot path under $XDG_STATE_HOME "
+                    "(default ~/.local/state)"
+                ),
+            ),
+        ]
+        light_test_verb: Annotated[
+            str,
+            m.Field(
+                pattern=rf"^{c.Infra.VERB_TEST}$",
+                description="Test verb whose explicit selections run without a ticket",
+            ),
+        ]
+        hook_admission: Annotated[
+            FlextInfraModelsConfigMake.MakeAdmissionClassMarkerSpec,
+            m.Field(
+                description=(
+                    "Class marker the generated commit hook passes to its rows "
+                    "(ADR-032 amendment 2026-12-11 item 3)"
                 ),
             ),
         ]
@@ -718,31 +760,6 @@ class FlextInfraModelsConfigMake(
             ],
             m.Field(description="Explicit per-verb exceptions to the defaults"),
         ] = m.Field(default_factory=dict)
-        gated_verbs: Annotated[
-            tuple[t.NonEmptyStr, ...],
-            m.Field(
-                description=(
-                    "Heavy verb forms the load gate refuses above max_load5; "
-                    "every other verb always starts inside the run limits"
-                ),
-            ),
-        ] = ()
-        refusal_guidance: Annotated[
-            tuple[
-                Annotated[
-                    str,
-                    m.StringConstraints(min_length=1, pattern=r"^[^$#\n]+$"),
-                ],
-                ...,
-            ],
-            m.Field(
-                min_length=1,
-                description=(
-                    "Lighter-route guidance printed with every refusal; plain "
-                    "Make text without '$', '#' or newlines"
-                ),
-            ),
-        ]
 
         @m.computed_field
         @property
@@ -752,7 +769,6 @@ class FlextInfraModelsConfigMake(
             """Each overridden verb's limits merged over the defaults."""
             return {
                 verb: FlextInfraModelsConfigMake.MakeAdmissionLimitsSpec(
-                    max_load5=override.max_load5 or self.max_load5,
                     max_processes=override.max_processes or self.max_processes,
                 )
                 for verb, override in self.overrides.items()
@@ -762,9 +778,11 @@ class FlextInfraModelsConfigMake(
         """Public verb catalog, CLI routing and lifecycle policies of Make."""
 
         verbs: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeVerbSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeVerbSpec,
+                    ...,
+                ]
             ],
             m.Field(description="Ordered canonical public verbs"),
         ]
@@ -799,21 +817,21 @@ class FlextInfraModelsConfigMake(
             ),
         ]
         violations_sweep_repair_verbs: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description="Default ordered violations-sweep Make operations",
             ),
         ]
         type_contract_rules: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description="Exact AST migrations of source-declared type contracts",
             ),
         ]
         common_arguments: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Named controls accepted by every generated Make verb"),
         ] = ()
         bootstrap_bin_dir: Annotated[
@@ -846,9 +864,11 @@ class FlextInfraModelsConfigMake(
             m.Field(description="Per-profile overrides of the custom handler policy"),
         ]
         project_check_gates: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeProjectCheckGateSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeProjectCheckGateSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 default=(),
@@ -859,7 +879,7 @@ class FlextInfraModelsConfigMake(
             ),
         ] = ()
         check_prerequisite_gates: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description=(
@@ -869,7 +889,7 @@ class FlextInfraModelsConfigMake(
             ),
         ]
         lints_gates: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description=(
@@ -891,19 +911,9 @@ class FlextInfraModelsConfigMake(
             t.PositiveInt,
             m.Field(
                 default=4,
-                description=("Bounded thread budget for ast-grep scan execution"),
+                description=("Bounded thread budget for parallel scan execution"),
             ),
         ] = 4
-        scan_batch_files: Annotated[
-            t.PositiveInt,
-            m.Field(
-                default=64,
-                description=(
-                    "Sources per ast-grep scan invocation; each completed batch "
-                    "persists its cache fragments before the next starts"
-                ),
-            ),
-        ] = 64
         admission: Annotated[
             FlextInfraModelsConfigMake.MakeAdmissionSpec,
             m.Field(description="Host admission and run limits of every public verb"),
@@ -987,7 +997,7 @@ class FlextInfraModelsConfigMake(
                 for verb in self.verbs
                 if FlextInfraConfigMakeContract.make_verb_supports_profiles(
                     verb.profiles,
-                    tuple(FlextInfraConstantsConfig.MakeProfile),
+                    tuple(c.Infra.MakeProfile),
                 )
             }
             if set(self.violations_sweep_repair_verbs) - admissible:
@@ -1012,15 +1022,16 @@ class FlextInfraModelsConfigMake(
             """Validate the workflow verbs against the declared public verbs.
 
             CI provisions first and runs the read-only check and complete test
-            owners in order. The pre-commit rows run setup, then the read-only
-            check.
+            owners in order. The pre-commit rows and the CI lifecycle rows run the
+            same cycle once: setup, check, tests.
 
             Raises:
                 ValueError: If make workflow verbs must be unique; or if make
                     workflow verbs are not declared public verbs; or if make
                     workflow verbs must be available in every profile; or if CI
                     approval boundaries or milestone order are invalid; or if
-                    the pre-commit rows are not setup followed by check.
+                    the pre-commit rows or the CI lifecycle rows are not setup,
+                    then check, then tests.
 
             """
             workflow_verbs = tuple(step.make_verb for step in self.workflow)
@@ -1053,7 +1064,7 @@ class FlextInfraModelsConfigMake(
             )
             if partial_workflow:
                 required_profiles = tuple(
-                    str(profile) for profile in FlextInfraConstantsConfig.MakeProfile
+                    str(profile) for profile in c.Infra.MakeProfile
                 )
                 msg = (
                     "make workflow and lifecycle verbs must be available "
@@ -1087,17 +1098,22 @@ class FlextInfraModelsConfigMake(
                     "and the fast tests only"
                 )
                 raise ValueError(msg)
-            hook = tuple(
-                step.verb for step in self.workflow if "pre_commit" in step.contexts
-            )
-            # The hook runs what CI runs, setup first (ADR-038 decision 7,
-            # operator order 11): setup, the fast check, optionally the tests.
-            if hook not in {
-                (c.Infra.VERB_SETUP, c.Infra.VERB_CHECK),
-                (c.Infra.VERB_SETUP, c.Infra.VERB_CHECK, c.Infra.VERB_TEST),
-            }:
-                msg = "the pre-commit hook requires setup, then check, then tests"
-                raise ValueError(msg)
+            # The hook and the acceptance matrix run what CI runs, once and in the
+            # same order (ADR-038 decision 7; operator 2026-12-25).
+            cycle = (c.Infra.VERB_SETUP, c.Infra.VERB_CHECK, c.Infra.VERB_TEST)
+            for name, verbs in (
+                (
+                    "pre-commit hook",
+                    tuple(s.verb for s in self.workflow if "pre_commit" in s.contexts),
+                ),
+                (
+                    "CI lifecycle",
+                    tuple(s.verb for s in self.lifecycle_steps if "ci" in s.contexts),
+                ),
+            ):
+                if verbs != cycle:
+                    msg = f"the {name} requires setup, then check, then tests"
+                    raise ValueError(msg)
 
         def _validate_workflow_requirements(self) -> None:
             """Validate the declared phase dependency topology and contexts.
@@ -1298,7 +1314,7 @@ class FlextInfraModelsConfigMake(
         @property
         def check_gate_stages(
             self,
-        ) -> Mapping[str, FlextInfraConstantsConfig.GateStage]:
+        ) -> Mapping[str, c.Infra.GateStage]:
             """Earliest approval stage of every active gate.
 
             Built-in stages come from their registry rows; a repository-owned
@@ -1328,8 +1344,8 @@ class FlextInfraModelsConfigMake(
                 for gate in self.check_gates_default
                 if stages[gate]
                 in {
-                    FlextInfraConstantsConfig.GateStage.COMMIT,
-                    FlextInfraConstantsConfig.GateStage.CI,
+                    c.Infra.GateStage.COMMIT,
+                    c.Infra.GateStage.CI,
                 }
             )
 
@@ -1346,13 +1362,16 @@ class FlextInfraModelsConfigMake(
             return tuple(
                 gate
                 for gate in self.check_gates_default
-                if stages[gate] == FlextInfraConstantsConfig.GateStage.COMMIT
+                if stages[gate] == c.Infra.GateStage.COMMIT
             )
 
         @m.computed_field
         @property
         def check_gates_fixable(self) -> tuple[str, ...]:
-            """Repair-capable gates outside the declared formatter operation.
+            """Repair-capable gates outside the formatter and upgrade operations.
+
+            Resolution-metadata repairs belong to ``make upg``, which locks in
+            the same pass; the ``make check`` fix phase never changes them.
 
             Asking for a gate that cannot fix anything still pays its full cost;
             a fix pass built from the ALLOWED vocabulary once timed out doing
@@ -1362,10 +1381,11 @@ class FlextInfraModelsConfigMake(
                 The resulting ``tuple[str, ...],``.
 
             """
+            excluded = {*self.fmt_gates, *c.Infra.UPG_REPAIR_GATE_IDS}
             return tuple(
                 gate
                 for gate in c.Infra.CANONICAL_FIXABLE_GATE_IDS
-                if gate not in self.fmt_gates
+                if gate not in excluded
             )
 
         @m.computed_field

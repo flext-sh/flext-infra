@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from flext_infra.deps.phases import FlextInfraConsolidateGroupsPhase
-from tests import c, t, tm, u
+from tests import FlextInfraConsolidateGroupsPhase, FlextInfraTestRunner, c, t, tm, u
 
 
 class TestsFlextInfraDepsModernizerConsolidate:
@@ -34,6 +33,7 @@ class TestsFlextInfraDepsModernizerConsolidate:
         tm.that(phase.apply_payload(payload, canonical_dev), empty=True)
         return payload, changes
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_tables_create_dev_group_and_deptry_policy(self) -> None:
         """An empty payload gains the dev group and the deptry dev-group policy."""
         payload, changes = self._consolidated("")
@@ -49,6 +49,7 @@ class TestsFlextInfraDepsModernizerConsolidate:
             eq=[str(c.Infra.DEV)],
         )
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_deprecated_deptry_policy_is_removed_in_the_same_projection(self) -> None:
         """The modernizer emits only the native scanner's current option."""
         payload, _changes = self._consolidated(
@@ -61,6 +62,7 @@ class TestsFlextInfraDepsModernizerConsolidate:
             eq=[str(c.Infra.DEV)],
         )
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_legacy_optional_groups_merge_into_dev(self) -> None:
         """Every legacy optional group merges into dev and is removed."""
         legacy = c.Infra.LEGACY_DEV_DEPENDENCY_GROUPS
@@ -80,6 +82,7 @@ class TestsFlextInfraDepsModernizerConsolidate:
         for group in legacy:
             tm.that(changes, has=f"project.optional-dependencies.{group} removed")
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_legacy_poetry_groups_merge_into_dev_dependencies(self) -> None:
         """Legacy Poetry group dependencies move under the dev group."""
         legacy_group = c.Infra.LEGACY_DEV_DEPENDENCY_GROUPS[0]

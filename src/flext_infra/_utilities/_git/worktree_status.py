@@ -11,12 +11,91 @@ from pathlib import Path
 
 from git import GitCommandError, Repo
 
-from flext_infra import c, m, p, r
+from flext_infra import c, m, p, r, settings
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
 class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
     """Own worktree status operations."""
+
+    @classmethod
+    def git_worktree_counts(
+        cls,
+        repo_root: Path,
+        integration_branch: str = c.Infra.GIT_MAIN,
+    ) -> tuple[int | None, int | None]:
+        """Read worktree changes and upstream divergence without refreshing the index.
+
+        Returns:
+            Dirty entries and commits ahead. Unknown counts never imply zero.
+
+        """
+        try:
+            with (
+                cls._repo(repo_root) as repo,
+                repo.git.custom_environment(
+                    GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
+                ),
+            ):
+                status = repo.git.status(
+                    "--porcelain=v2",
+                    "--branch",
+                    "--ahead-behind",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                )
+                return cls._dirty_count(status), cls._ahead(
+                    repo, status, integration_branch
+                )
+        except (GitCommandError, OSError, ValueError):
+            return None, None
+
+    @classmethod
+    def _ahead(cls, repo: Repo, status: str, integration_branch: str) -> int | None:
+        """Count unpublished commits against the upstream, else the origin's line.
+
+        Returns:
+            The count, or nothing when neither baseline exists.
+
+        """
+        ahead = cls._ahead_from_status(status)
+        if ahead is not None:
+            return ahead
+        try:
+            return int(
+                repo.git.rev_list(
+                    "--count",
+                    f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
+                    "--",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                )
+            )
+        except GitCommandError:
+            return None
+
+    @staticmethod
+    def _ahead_from_status(status: str) -> int | None:
+        """Read the ahead count a branch header declares, if any.
+
+        Returns:
+            The declared ahead count, or None when the header omits it.
+
+        """
+        for line in status.splitlines():
+            if line.startswith("# branch.ab +"):
+                return int(line.split()[2])
+        return None
+
+    @staticmethod
+    def _dirty_count(status: str) -> int:
+        """Count the changed entries of a porcelain v2 status.
+
+        Returns:
+            The number of non-header entries.
+
+        """
+        return sum(
+            1 for line in status.splitlines() if line and not line.startswith("# ")
+        )
 
     @classmethod
     def _lifecycle_porcelain(cls, repo: Repo, repo_path: Path, porcelain: str) -> str:
@@ -146,7 +225,8 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
 
         The comparison is ``base...commitish``, so a checkout measured against
         its integration tip reports only the paths its own commits add: a
-        branch superseded by ancestry yields no path.
+        branch superseded by ancestry yields no path. A move is a removal and an
+        addition, so both of its paths are reported.
 
         Returns:
             The resulting ``p.Result[tuple[str, ...]]``.
@@ -159,6 +239,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
                 name
                 for name in repo.git.diff(
                     "--name-only",
+                    "--no-renames",
                     "-z",
                     f"{base}...{commitish}",
                     "--",

@@ -16,13 +16,12 @@ from __future__ import annotations
 
 import ast
 import operator
-from collections.abc import Mapping, MutableMapping, Sequence
-from contextlib import closing
+from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 
 from flext_cli import cli
 
-from flext_infra import c, e, m, p, r, t
+from flext_infra import c, e, m, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesProjectManagedArtifacts,
@@ -39,12 +38,14 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticConstantSources,
     FlextInfraUtilitiesSemanticContracts,
     FlextInfraUtilitiesSemanticCutoverEdits,
+    FlextInfraUtilitiesSemanticLiteralElection,
 )
 
 
 class FlextInfraUtilitiesSemanticConstantConsumers(
     FlextInfraUtilitiesSemanticCutoverEdits,
     FlextInfraUtilitiesSemanticConstantSources,
+    FlextInfraUtilitiesSemanticLiteralElection,
 ):
     """Derive constant paths from declarations and rewrite proven bindings."""
 
@@ -61,7 +62,6 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
 
         """
         working = dict(sources)
-        originals = dict(cls._editable_sources(sources))
         changes: MutableMapping[Path, list[str]] = {}
         retired: set[Path] = set()
         source_project = rope_workspace.rope_project
@@ -69,7 +69,6 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         def collect_edits(edits: Sequence[p.Infra.SemanticMigrationEdit]) -> None:
             """Accumulate phase edits against their original source witnesses."""
             for edit in edits:
-                originals.setdefault(edit.file_path, sources[edit.file_path])
                 working[edit.file_path] = edit.updated_source
                 changes.setdefault(edit.file_path, []).extend(edit.changes)
                 if edit.retire_file:
@@ -82,14 +81,15 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 source_project=source_project,
             ) as workspace,
         ):
+            workspace.ambiguous_literal_recorder = (
+                rope_workspace.ambiguous_literal_recorder
+            )
             result = cls._constant_declarations(workspace, working)
             if result.failure:
                 return result
             collect_edits(result.value)
-            with closing(
-                FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
-                    source_project, working
-                )
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+                source_project, working
             ) as project:
                 for phase in (
                     cls._retire_flat_constant_declarations,
@@ -99,18 +99,10 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                     if result.failure:
                         return result
                     collect_edits(result.value)
-        return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(
-            tuple(
-                m.Infra.SemanticMigrationEdit(
-                    file_path=path,
-                    original_source=source,
-                    updated_source=working[path],
-                    retire_file=path in retired,
-                    changes=tuple(changes.get(path, ())),
-                )
-                for path, source in sorted(originals.items())
-                if working[path] != source or path in retired
-            )
+        return cls._semantic_edits(
+            ((path, sources[path]) for path in sorted(changes)),
+            lambda path, _: (working[path], tuple(changes[path])),
+            retired=retired,
         )
 
     @classmethod
@@ -136,7 +128,9 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 convention = workspace.convention(path)
                 if convention.module_policy.expected_alias != "c":
                     return source, ()
-                public = cls._constant_public_paths(project, convention.package_name)
+                public = cls._constant_public_paths(
+                    project, convention.package_name, local_namespaces_only=True
+                )
                 facade = public.get("c")
                 if (
                     facade is None
@@ -293,6 +287,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         paths: MutableMapping[str, Mapping[str, p.Infra.RopePyName]] = {}
         codegen_inputs: MutableMapping[Path, p.Infra.CodegenInputs] = {}
         source_context = (rope_workspace, codegen_inputs)
+        kept: list[p.Infra.AmbiguousLiteral] = []
         with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
             project, sources
         ):
@@ -306,23 +301,40 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                     path, source, source_context, project, paths
                 )
                 reused, literal_changes = cls._reuse_literal_constants(
-                    path, updated, source_context, project, paths
+                    (path, updated), source_context, project, paths, kept
                 )
                 return reused, (*changes, *literal_changes)
 
-            with FlextInfraUtilitiesRopeRuntimeRefactors.semantic_matching_context():
-                return cls._semantic_edits(cls._editable_sources(sources), rewrite)
+            def inspected() -> Iterator[tuple[Path, str]]:
+                """Publish the kept literals once every module was inspected.
+
+                The edits owner collects refusals and raises them only after the
+                last module, so a refusal never hides the literals of the others.
+
+                Yields:
+                    Every editable source.
+
+                """
+                yield from cls._editable_sources(sources)
+                if (recorder := rope_workspace.ambiguous_literal_recorder) is not None:
+                    recorder(tuple(kept))
+
+            with (
+                FlextInfraUtilitiesRopeRuntimeRefactors.semantic_matching_context(),
+                cls.literal_pattern_context(),
+            ):
+                return cls._semantic_edits(inspected(), rewrite)
 
     @classmethod
     def _reuse_literal_constants(
         cls,
-        path: Path,
-        source: str,
+        consumer: tuple[Path, str],
         source_context: tuple[
             p.Infra.RopeWorkspaceDsl, MutableMapping[Path, p.Infra.CodegenInputs]
         ],
         project: p.Infra.RopeProject,
         paths: MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
+        kept: MutableSequence[p.Infra.AmbiguousLiteral],
     ) -> t.Infra.TransformResult:
         """Admit scalar returns, singleton Literal fields and frozen predicates.
 
@@ -330,6 +342,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Proposed source with only identity-proven literal consumer edits.
 
         """
+        path, source = consumer
         layout = source_context[0].convention(path).project_layout
         if layout is None:
             return source, ()
@@ -343,14 +356,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         )
         if module.source_code != source:
             module = runtime.build_string_module(project, source, resource=resource)
-        returns_by_type = {
-            literal_type: refactors.semantic_regions(
-                module,
-                "return ${literal}",
-                arguments={"literal": f"type={literal_type}"},
-            )
-            for literal_type in ("__builtin__.str", "__builtin__.int")
-        }
+        returns = cls._literal_returns(module)
         enum_fields = any(
             refactors.semantic_regions(
                 module, pattern, arguments={"literal": "name=typing.Literal"}
@@ -360,15 +366,14 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 "${name}: ${literal}[${value}] = ${default}",
             )
         )
-        frozen_arguments = {"frozen": "name=__builtin__.frozenset"}
-        frozen_predicates = any(
-            refactors.semantic_regions(module, pattern, arguments=frozen_arguments)
-            for pattern in (
-                "${subject} in ${frozen}(${value})",
-                "${subject} not in ${frozen}(${value})",
+        frozen_predicates = {
+            match.get_capture_region("values")
+            for pattern in ("${subject} in ${values}", "${subject} not in ${values}")
+            for match in refactors.semantic_finder(module, arguments={}).get_matches(
+                pattern, {}
             )
-        )
-        if not (any(returns_by_type.values()) or enum_fields or frozen_predicates):
+        }
+        if not (returns or enum_fields or frozen_predicates):
             return source, ()
         package = cls._constant_facade_package(
             cls._constant_imports(project, module), layout.package_name, path
@@ -380,38 +385,50 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         public = paths[package]
         if not public:
             return source, ()
-        contexts = (
+        contexts = tuple(
             (
-                "literal returns",
-                cls._literal_return_matches(
-                    project, module, public, returns_by_type, path
-                )
-                if any(returns_by_type.values())
-                else None,
-            ),
-            (
-                "singleton Literal fields",
-                cls._enum_annotation_matches(project, module, public, source, path)
-                if enum_fields
-                else None,
-            ),
-            (
-                "singleton frozenset predicates",
-                cls._frozenset_membership_matches(
-                    project, module, public, frozen_arguments, path
-                )
-                if frozen_predicates
-                else None,
-            ),
+                description,
+                cls._elected_literals(module, matches, path, kept),
+            )
+            for description, matches in (
+                (
+                    "literal returns",
+                    cls._literal_return_matches(project, module, public, returns)
+                    if returns
+                    else {},
+                ),
+                (
+                    "singleton Literal fields",
+                    cls._enum_annotation_matches(project, module, public, source)
+                    if enum_fields
+                    else {},
+                ),
+                (
+                    "frozen set predicates",
+                    cls._frozenset_membership_matches(
+                        project, module, public, frozen_predicates
+                    )
+                    if frozen_predicates
+                    else {},
+                ),
+            )
         )
         rewrites = tuple(
-            m.Infra.SourceRewrite(start=start, end=end, text=reference)
+            m.Infra.SourceRewrite(
+                start=start,
+                end=end,
+                text=(
+                    (" " if source[start - 1 : start].isidentifier() else "")
+                    + reference
+                    + (" " if source[end : end + 1].isidentifier() else "")
+                ),
+            )
             for _description, matches in contexts
-            if matches is not None
             for (start, end), reference in matches.items()
         )
         if not rewrites:
             return source, ()
+        cls._admit_literal_facade(project, module, public["c"], rewrites, path)
         module = runtime.build_string_module(
             project,
             refactors.content_change(resource, source, rewrites).new_contents,
@@ -432,50 +449,101 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,
         public: Mapping[str, p.Infra.RopePyName],
-        returns_by_type: Mapping[str, tuple[tuple[int, int], ...]],
-        path: Path,
-    ) -> Mapping[tuple[int, int], str]:
-        """Match native scalar returns, refusing competing public owners.
+        returns: Mapping[tuple[int, int], str | int],
+    ) -> Mapping[tuple[int, int], Sequence[str]]:
+        """Match native scalar returns to every constant of the same value.
 
         Returns:
-            Native source regions mapped to unique constant publications.
+            Native source regions mapped to their candidate publications.
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         refactors = FlextInfraUtilitiesRopeRuntimeRefactors
-        scope = f"literal return has ambiguous public constant owners in {path}"
-        matched: MutableMapping[tuple[int, int], str] = {}
-        for literal_type, returns in returns_by_type.items():
-            for literal, reference in cls._literal_constant_patterns(
-                project, public, literal_type=literal_type
-            ):
-                if cls._constant_derives_from(project, public[reference], "enum.Enum"):
-                    continue
-                for start, end in refactors.semantic_regions(
-                    module, f"return {literal}", arguments={}
-                ):
-                    if (start, end) not in returns:
-                        continue
-                    if (
+        matched: MutableMapping[tuple[int, int], list[str]] = {}
+        for scalar in (str, int):
+            typed = [item for item in returns.items() if type(item[1]) is scalar]
+            if not typed:
+                continue
+            # Each publication is looked up by its literal value instead of
+            # rescanning the whole module per catalog constant.
+            candidates = cls._literal_candidates(
+                cls._pass_literal_constant_patterns(
+                    project,
+                    public,
+                    literal_type=f"__builtin__.{scalar.__name__}",
+                    frozen=False,
+                )
+            )
+            for (start, end), value in typed:
+                for literal, reference in candidates.get((scalar, value), ()):
+                    if cls._constant_derives_from(
+                        project, public[reference], "enum.Enum"
+                    ) or (
                         runtime.scope_at(module, start).get_kind()
                         != c.Infra.RopeScopeKind.FUNCTION
                     ):
                         continue
-                    cls._admit_literal_facade(project, module, public["c"], start, path)
                     for region in refactors.semantic_regions(
                         module, literal, arguments={}, start=start, end=end
                     ):
-                        cls._record_matched_region(
-                            matched, region, reference, scope, path
-                        )
+                        cls._record_matched_region(matched, region, reference)
         return matched
+
+    @staticmethod
+    def _literal_candidates(
+        patterns: Sequence[tuple[str, str]],
+    ) -> Mapping[tuple[type[str | int], str | int], Sequence[tuple[str, str]]]:
+        """Index elected scalar literal publications by their typed value.
+
+        Returns:
+            Literal source and public reference grouped by (type, value).
+
+        """
+        candidates: dict[tuple[type[str | int], str | int], list[tuple[str, str]]] = {}
+        for literal, reference in patterns:
+            elected = ast.literal_eval(literal)
+            if isinstance(elected, bool) or not isinstance(elected, (str, int)):
+                continue
+            candidates.setdefault((type(elected), elected), []).append((
+                literal,
+                reference,
+            ))
+        return candidates
+
+    @staticmethod
+    def _literal_returns(
+        module: p.Infra.RopePyModule,
+    ) -> Mapping[tuple[int, int], str | int]:
+        """Read the ``return`` statements whose value is a str or int literal.
+
+        The syntax tree already tells a literal from any other expression, so
+        no returned value needs type inference.
+
+        Returns:
+            Each literal by its statement region, in source order.
+
+        """
+        source = module.source_code
+        found: dict[tuple[int, int], str | int] = {}
+        for node in ast.walk(module.get_ast()):
+            if not (
+                isinstance(node, ast.Return) and isinstance(node.value, ast.Constant)
+            ):
+                continue
+            value = node.value.value
+            if isinstance(value, bool) or not isinstance(value, (str, int)):
+                continue
+            start = FlextInfraUtilitiesRopeRuntimeModules.source_offset(source, node)
+            statement = ast.get_source_segment(source, node) or ""
+            found[start, start + len(statement)] = value
+        return dict(sorted(found.items()))
 
     @staticmethod
     def _admit_literal_facade(
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,
         facade: p.Infra.RopePyName,
-        offset: int,
+        rewrites: Sequence[p.Infra.SourceRewrite],
         path: Path,
     ) -> None:
         """Reject shadowing or a missing preceding unconditional facade import.
@@ -486,45 +554,36 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        existing = runtime.scope_at(module, offset).lookup("c")
-        if existing is not None and not runtime.same_name(facade, existing):
-            message = f"literal constant facade c is shadowed in {path}"
-            raise e.ValidationError(
-                message, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
-            )
-        if isinstance(
-            existing, (p.Infra.RopeImportedName, p.Infra.RopeImportedModule)
-        ) and not runtime.imported_binding_precedes(project, module, "c", offset):
-            message = (
-                f"literal constant facade c has no preceding "
-                f"unconditional import in {path}"
-            )
-            raise e.ValidationError(
-                message, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
-            )
+        for rewrite in rewrites:
+            existing = runtime.scope_at(module, rewrite.start).lookup("c")
+            if existing is not None and not runtime.same_name(facade, existing):
+                message = f"literal constant facade c is shadowed in {path}"
+                raise e.ValidationError(
+                    message, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
+                )
+            if isinstance(
+                existing, (p.Infra.RopeImportedName, p.Infra.RopeImportedModule)
+            ) and not runtime.imported_binding_precedes(
+                project, module, "c", rewrite.start
+            ):
+                message = (
+                    f"literal constant facade c has no preceding "
+                    f"unconditional import in {path}"
+                )
+                raise e.ValidationError(
+                    message, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
+                )
 
     @staticmethod
     def _record_matched_region(
-        matched: MutableMapping[tuple[int, int], str],
+        matched: MutableMapping[tuple[int, int], list[str]],
         region: tuple[int, int],
         reference: str,
-        scope: str,
-        path: Path,
     ) -> None:
-        """Record one matched region, refusing ambiguous public owners.
-
-        Raises:
-            e.ValidationError: The same region has competing native owners; its
-                context names the module.
-
-        """
-        previous = matched.get(region)
-        if previous is not None and previous != reference:
-            message = f"{scope}: {previous}, {reference}"
-            raise e.ValidationError(
-                message, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
-            )
-        matched[region] = reference
+        """Add one candidate constant to a matched region, each only once."""
+        candidates = matched.setdefault(region, [])
+        if reference not in candidates:
+            candidates.append(reference)
 
     @classmethod
     def _frozenset_membership_matches(
@@ -532,47 +591,29 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,
         public: Mapping[str, p.Infra.RopePyName],
-        arguments: Mapping[str, str],
-        path: Path,
-    ) -> Mapping[tuple[int, int], str]:
-        """Match native frozen predicates, refusing competing public owners.
+        predicates: set[tuple[int, int]],
+    ) -> Mapping[tuple[int, int], Sequence[str]]:
+        """Match native frozen predicates to every constant of the same value.
 
         Returns:
-            Frozen-predicate regions mapped to unique constant publications.
+            Frozen-predicate regions mapped to their candidate publications.
 
         """
         refactors = FlextInfraUtilitiesRopeRuntimeRefactors
-        scope = f"frozenset predicate has ambiguous public owners in {path}"
-        matched: MutableMapping[tuple[int, int], str] = {}
+        arguments = {"frozen": "name=__builtin__.frozenset"}
+        matched: MutableMapping[tuple[int, int], list[str]] = {}
         for literal_type in ("__builtin__.str", "__builtin__.int"):
-            for expression, reference in cls._literal_constant_patterns(
+            for expression, reference in cls._pass_literal_constant_patterns(
                 project, public, literal_type=literal_type, frozen=True
             ):
                 if cls._constant_derives_from(project, public[reference], "enum.Enum"):
                     continue
-                candidates = (
-                    (start, end)
-                    for pattern in (
-                        f"${{subject}} in {expression}",
-                        f"${{subject}} not in {expression}",
-                    )
-                    for start, end in refactors.semantic_regions(
+                for pattern in (expression, f"${{frozen}}({expression})"):
+                    for region in refactors.semantic_regions(
                         module, pattern, arguments=arguments
-                    )
-                )
-                for start, end in candidates:
-                    cls._admit_literal_facade(project, module, public["c"], start, path)
-                    constructors = refactors.semantic_regions(
-                        module,
-                        expression,
-                        arguments=arguments,
-                        start=start,
-                        end=end,
-                    )
-                    if not constructors:
-                        continue
-                    region = max(constructors, key=operator.itemgetter(0))
-                    cls._record_matched_region(matched, region, reference, scope, path)
+                    ):
+                        if region in predicates:
+                            cls._record_matched_region(matched, region, reference)
         return matched
 
     @classmethod
@@ -582,19 +623,19 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         module: p.Infra.RopePyModule,
         public: Mapping[str, p.Infra.RopePyName],
         source: str,
-        path: Path,
-    ) -> Mapping[tuple[int, int], str]:
+    ) -> Mapping[tuple[int, int], Sequence[str]]:
         """Match StrEnum members to singleton Literal annotations by identity.
 
         Returns:
-            Annotation regions mapped to their native enum members.
+            Annotation regions mapped to their candidate enum members.
 
         """
         refactors = FlextInfraUtilitiesRopeRuntimeRefactors
-        scope = f"literal annotation has ambiguous enum owners in {path}"
-        matched: MutableMapping[tuple[int, int], str] = {}
+        matched: MutableMapping[tuple[int, int], list[str]] = {}
         statements = FlextInfraUtilitiesRopeStructure.logical_statements(source)
-        for literal, reference in cls._literal_constant_patterns(project, public):
+        for literal, reference in cls._pass_literal_constant_patterns(
+            project, public, literal_type=c.Infra.ROPE_BUILTIN_STR_TYPE, frozen=False
+        ):
             if not cls._constant_derives_from(
                 project, public[reference], "enum.StrEnum"
             ):
@@ -612,7 +653,6 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                         for statement in statements
                     ):
                         continue
-                    cls._admit_literal_facade(project, module, public["c"], start, path)
                     annotations = refactors.semantic_regions(
                         module,
                         f"${{literal}}[{literal}]",
@@ -625,9 +665,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                         for region in refactors.semantic_regions(
                             module, literal, arguments={}, start=begin, end=finish
                         ):
-                            cls._record_matched_region(
-                                matched, region, reference, scope, path
-                            )
+                            cls._record_matched_region(matched, region, reference)
         return matched
 
     @classmethod
@@ -996,7 +1034,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 if reference is None:
                     continue
                 changes = cls._constant_binding_edits(
-                    project, module, (name, binding), reference, paths["c"]
+                    project, module, (name, binding), reference, paths
                 )
                 if not changes:
                     continue
@@ -1011,7 +1049,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         module: p.Infra.RopePyModule,
         imported: tuple[str, p.Infra.RopePyName],
         reference: str,
-        facade: p.Infra.RopePyName,
+        paths: Mapping[str, p.Infra.RopePyName],
     ) -> tuple[p.Infra.SourceRewrite, ...]:
         """Rewrite native imported occurrences without crossing local rebindings.
 
@@ -1020,8 +1058,9 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
 
         Raises:
             ValueError: The consumer module has no source resource.
-            e.ValidationError: The canonical facade binding is shadowed; its
-                context names the module.
+            e.ValidationError: The canonical facade binding is shadowed, the
+                elected owner declares another member, or a read has no syntax
+                node; its context names the module.
 
         """
         name, binding = imported
@@ -1032,18 +1071,24 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             message = "constant consumer module has no source resource"
             raise ValueError(message)
         finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
-            project, name, binding, imports=False, in_hierarchy=False
+            project,
+            name,
+            binding,
+            imports=False,
+            options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False),
         )
         occurrences = tuple(finder.find_occurrences(resource=resource))
         if any(item.is_defined() for item in occurrences):
             return ()
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        chains = cls._constant_member_chains(module.source_code, module.get_ast(), name)
         rewrites: list[p.Infra.SourceRewrite] = []
         for occurrence in occurrences:
-            scope = runtime.scope_at(module, occurrence.offset)
+            scope = FlextInfraUtilitiesRopeRuntimeModules.scope_at(
+                module, occurrence.offset
+            )
             existing = scope.lookup("c")
             if existing is not None and not cls._constant_owner_binding(
-                facade, existing
+                paths["c"], existing
             ):
                 message = f"constant facade c is shadowed in {resource.real_path}"
                 raise e.ValidationError(
@@ -1051,6 +1096,25 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                     context={c.Infra.MOD_FAILURE_MODULE_KEY: resource.real_path},
                 )
             start, end = occurrence.get_word_range()
+            members = chains.get(start)
+            if members is None:
+                message = f"unproven read of {name} in {resource.real_path}"
+                raise e.ValidationError(
+                    message,
+                    context={c.Infra.MOD_FAILURE_MODULE_KEY: resource.real_path},
+                )
+            if members and not cls._constant_member_preserved(
+                paths[reference], binding, members
+            ):
+                consumed = ".".join(members)
+                message = (
+                    f"{reference}.{consumed} is another declaration than "
+                    f"{name}.{consumed} in {resource.real_path}"
+                )
+                raise e.ValidationError(
+                    message,
+                    context={c.Infra.MOD_FAILURE_MODULE_KEY: resource.real_path},
+                )
             rewrites.append(m.Infra.SourceRewrite(start=start, end=end, text=reference))
         return tuple(rewrites)
 

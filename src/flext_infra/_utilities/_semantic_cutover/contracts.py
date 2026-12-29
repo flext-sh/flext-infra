@@ -17,10 +17,11 @@ from collections.abc import (
     Sequence,
 )
 from functools import lru_cache, partial
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from flext_cli import cli, u
+from rope.base.pyobjects import PyObject
 from typing_extensions import TypeForm
 
 from flext_infra import c, config, m, p, r, t
@@ -31,7 +32,6 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodProject
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectDocument
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
@@ -48,6 +48,7 @@ from flext_infra._utilities._rope._analysis import (
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
+    FlextInfraUtilitiesSemanticBaseAddition,
     FlextInfraUtilitiesSemanticConstantSources,
     FlextInfraUtilitiesSemanticCutoverClassScope,
     FlextInfraUtilitiesSemanticCutoverModelFields,
@@ -184,6 +185,11 @@ class FlextInfraUtilitiesSemanticContracts(
                         file_path=path,
                         original_source=original,
                         updated_source=working[path],
+                        retire_file=any(
+                            edit.retire_file
+                            for edit in standard.value
+                            if edit.file_path == path
+                        ),
                         changes=tuple(
                             dict.fromkeys(changes or ("contract normalization",))
                         ),
@@ -206,10 +212,6 @@ class FlextInfraUtilitiesSemanticContracts(
         Returns:
             Authenticated rules from the packaged and elected project catalogues.
 
-        Raises:
-            ValueError: If a catalogue disappears, IDs collide, or ownership or
-                family declarations are invalid.
-
         """
         packaged = (
             config.ssot_config_dir().parent / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
@@ -230,14 +232,14 @@ class FlextInfraUtilitiesSemanticContracts(
             ),
         )
         rules: MutableSequence[p.Infra.RopeContractRule] = []
+        origins: MutableMapping[str, MutableSequence[Path]] = {}
         for catalogue, owner_root in catalogues:
             declared, state = (
-                FlextInfraUtilitiesSemanticContracts._extend_declared_contract_rules(
-                    catalogue,
-                    owner_root,
-                    rules,
+                FlextInfraUtilitiesSemanticContracts.declared_contract_catalog(
+                    catalogue, owner_root
                 )
             )
+            rules.extend(declared.rules)
             if catalogue_inputs is not None:
                 catalogue_inputs.append(state)
             if signature_additions is not None:
@@ -246,26 +248,58 @@ class FlextInfraUtilitiesSemanticContracts(
                 signature_removals.extend(declared.signature_removals)
             if method_transfers is not None:
                 method_transfers.extend(declared.method_transfers)
-        ids = [rule.id for rule in rules]
-        ids.extend(addition.id for addition in signature_additions or ())
-        ids.extend(removal.id for removal in signature_removals or ())
-        ids.extend(transfer.id for transfer in method_transfers or ())
-        if len(ids) != len(set(ids)):
-            message = "duplicate Rope contract rule identities"
+            for identity in (
+                *(rule.id for rule in declared.rules),
+                *(rule.id for rule in declared.owned_paths),
+                *(item.id for item in declared.signature_additions),
+                *(item.id for item in declared.signature_removals),
+                *(item.id for item in declared.method_transfers),
+            ):
+                origins.setdefault(identity, []).append(catalogue)
+        FlextInfraUtilitiesSemanticContracts._reject_duplicate_identities(origins)
+        FlextInfraUtilitiesSemanticContracts._reject_unknown_families(rules)
+        return tuple(rules)
+
+    @staticmethod
+    def _reject_duplicate_identities(
+        origins: Mapping[str, Sequence[Path]],
+    ) -> None:
+        """Fail on one identity declared by more than one catalogue.
+
+        Raises:
+            ValueError: Two catalogues declare the same identity.
+
+        """
+        duplicates = sorted(
+            identity for identity, resources in origins.items() if len(resources) > 1
+        )
+        if duplicates:
+            message = "duplicate Rope contract rule identities: " + "; ".join(
+                f"{identity} declared by "
+                + ", ".join(sorted(str(origin) for origin in origins.get(identity, ())))
+                for identity in duplicates
+            )
             raise ValueError(message)
+
+    @staticmethod
+    def _reject_unknown_families(rules: Sequence[p.Infra.RopeContractRule]) -> None:
+        """Fail when a rule names a facade family the package does not declare.
+
+        Raises:
+            ValueError: The rule declares an unknown family.
+
+        """
         families = FlextInfraUtilitiesCodegenNamespace.facade_families()
         for rule in rules:
             unknown = set(rule.families).difference(families)
             if unknown:
                 message = f"{rule.id}: undeclared Rope contract families: {unknown}"
                 raise ValueError(message)
-        return tuple(rules)
 
     @staticmethod
-    def _extend_declared_contract_rules(
+    def declared_contract_catalog(
         catalogue: Path,
         owner_root: Path | None,
-        rules: MutableSequence[p.Infra.RopeContractRule],
     ) -> tuple[p.Infra.RopeContractRules, p.Cli.AtomicFileState]:
         """Decode one catalogue and admit only rules owned by its project.
 
@@ -294,7 +328,6 @@ class FlextInfraUtilitiesSemanticContracts(
                     f"{rule.id}: ownership transfer requires its project catalogue"
                 )
                 raise ValueError(message)
-            rules.append(rule)
         return declared, state
 
     @staticmethod
@@ -804,33 +837,7 @@ class FlextInfraUtilitiesSemanticContracts(
             c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES,
             c.Infra.RopeContractOperation.NORMALIZE_OPAQUE_MUTABLE_PORTS,
         }:
-            workspace = context[3]
-            checker = workspace.model_envelope_checker
-            if checker is None:
-                message = "model-envelope admission requires its native checker"
-                raise RuntimeError(message)
-            stage = tuple(sorted(context[1].items()))
-            findings = context[4].get(stage)
-            if findings is None:
-                findings = context[4][stage] = checker(context[1])
-            transform = (
-                cls.model_envelope_changes
-                if rule.operation
-                == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES
-                else FlextInfraUtilitiesSemanticOpaquePorts.opaque_port_changes
-            )
-            return transform(
-                project,
-                rule,
-                cls._contract_scope_resources(project, rule, tuple(context[1])),
-                findings,
-                (
-                    workspace.model_protocol_identities
-                    if rule.operation
-                    == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES
-                    else workspace.model_protocol_routes
-                ),
-            )
+            return cls._envelope_member_changes(project, rule, context)
         if rule.annotation_member_source is not None:
             return cls._annotation_member_changes(
                 project, rule, sources, tuple(context[1])
@@ -842,6 +849,10 @@ class FlextInfraUtilitiesSemanticContracts(
         if rule.operation == c.Infra.RopeContractOperation.MATERIALIZE_DELEGATIONS:
             return FlextInfraUtilitiesSemanticDelegations.materialize_delegations(
                 project, sources, tuple(context[1]), rule.id
+            )
+        if rule.operation == c.Infra.RopeContractOperation.MATERIALIZE_FACADE_SURFACE:
+            return cls._declared_surface_changes(
+                project, rule, tuple(context[1]), context[3]
             )
         resources = cls._contract_scope_resources(project, rule, tuple(context[1]))
         members: list[p.Infra.RopeChangeContents] = []
@@ -896,6 +907,157 @@ class FlextInfraUtilitiesSemanticContracts(
                 ).unwrap()
             )
         return members
+
+    @classmethod
+    def _envelope_member_changes(
+        cls,
+        project: p.Infra.RopeProject,
+        rule: p.Infra.RopeContractRule,
+        context: tuple[
+            MutableMapping[tuple[str, str], t.Infra.RopeImplementationPaths],
+            Mapping[Path, str],
+            Mapping[str, Path],
+            p.Infra.RopeWorkspaceDsl,
+            MutableMapping[tuple[tuple[Path, str], ...], Sequence[p.Infra.Issue]],
+        ],
+    ) -> list[p.Infra.RopeChangeContents]:
+        """Plan model-envelope or opaque-port edits from the staged findings.
+
+        Returns:
+            Native content changes produced by the operation's transform.
+
+        Raises:
+            RuntimeError: The workspace declares no model-envelope checker.
+
+        """
+        workspace = context[3]
+        checker = workspace.model_envelope_checker
+        if checker is None:
+            message = "model-envelope admission requires its native checker"
+            raise RuntimeError(message)
+        stage = tuple(sorted(context[1].items()))
+        findings = context[4].get(stage)
+        if findings is None:
+            findings = context[4][stage] = checker(context[1])
+        transform = (
+            cls.model_envelope_changes
+            if rule.operation == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES
+            else FlextInfraUtilitiesSemanticOpaquePorts.opaque_port_changes
+        )
+        return transform(
+            project,
+            rule,
+            cls._contract_scope_resources(project, rule, tuple(context[1])),
+            findings,
+            (
+                workspace.model_protocol_identities
+                if rule.operation
+                == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES
+                else workspace.model_protocol_routes
+            ),
+        )
+
+    @classmethod
+    def _require_bound_surfaces(
+        cls,
+        rule: p.Infra.RopeContractRule,
+        path: Path,
+        module: p.Infra.RopePyModule,
+        additions: Sequence[str],
+    ) -> None:
+        """Require every surface expression to be bound in its facade module.
+
+        Raises:
+            ValueError: A surface expression is unbound in the module.
+
+        """
+        defined = module.get_scope().get_defined_names()
+        for addition in additions:
+            if addition.partition(".")[0] not in defined:
+                message = (
+                    f"{rule.id}: surface expression is unbound in {path}: {addition}"
+                )
+                raise ValueError(message)
+
+    @classmethod
+    def _declared_surface_changes(
+        cls,
+        project: p.Infra.RopeProject,
+        rule: p.Infra.RopeContractRule,
+        paths: Sequence[Path],
+        workspace: p.Infra.RopeWorkspaceDsl,
+    ) -> list[p.Infra.RopeChangeContents]:
+        """Insert each declared surface missing from a scoped facade ancestry.
+
+        The surface expression and its native identity come from the rule's
+        bindings; the facade class is the one declaration of each scoped module.
+        Presence is decided on the native MRO, never on a base's spelling.
+
+        Returns:
+            Native content changes for facade declarations whose MRO lacks a
+            declared surface.
+
+        Raises:
+            ValueError: A scoped source declares no single facade class or does
+                not bind a declared surface identity.
+
+        """
+        payload = FlextInfraUtilitiesDeclarationPayload
+        surfaces = {
+            expression: payload.identity_name(project, identity)
+            for expression, identity in rule.bindings.items()
+        }
+        changes: list[p.Infra.RopeChangeContents] = []
+        for resource in cls._contract_scope_resources(project, rule, paths):
+            path = Path(resource.real_path).resolve()
+            if path.suffix != c.Infra.EXT_PYTHON:
+                continue
+            semantic = workspace.semantic(path)
+            if len(semantic.class_infos) != 1:
+                message = (
+                    f"{rule.id}: facade module must declare exactly one class: {path}"
+                )
+                raise ValueError(message)
+            declaration = semantic.class_infos[0].name
+            module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+            )
+            binding = module.get_scope().get_defined_names().get(declaration)
+            owner = binding.get_object() if binding is not None else None
+            if owner is None or not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
+                message = (
+                    f"{rule.id}: facade declaration is not a native class: "
+                    f"{declaration}"
+                )
+                raise ValueError(message)
+            ancestry = payload.class_ancestry(owner)
+            additions = tuple(
+                expression
+                for expression, surface in surfaces.items()
+                if surface.get_object() not in ancestry
+            )
+            if not additions:
+                continue
+            cls._require_bound_surfaces(rule, path, module, additions)
+            declaration_node = next(
+                item
+                for item in ast.walk(module.get_ast())
+                if isinstance(item, ast.ClassDef) and item.name == declaration
+            )
+            changes.append(
+                FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+                    resource,
+                    module.source_code,
+                    (
+                        FlextInfraUtilitiesSemanticBaseAddition.class_base_addition(
+                            module.source_code.splitlines(keepends=True),
+                            declaration_node,
+                            additions,
+                        ),
+                    ),
+                )
+            )
+        return changes
 
     @classmethod
     def _annotation_member_changes(
@@ -1261,8 +1423,9 @@ class FlextInfraUtilitiesSemanticContracts(
             raise ValueError(message)
         return package_root
 
-    @staticmethod
+    @classmethod
     def _contract_scope_resources(
+        cls,
         project: p.Infra.RopeProject,
         rule: p.Infra.RopeContractRule,
         paths: Sequence[Path],
@@ -1272,6 +1435,9 @@ class FlextInfraUtilitiesSemanticContracts(
         The project manifest supplies the distribution identity and Rope supplies the
         module identity. Both must match one declared pair, preventing a rule scoped
         for one package from leaking into another package with an alike source shape.
+        Declared file globs then admit the repository-relative POSIX path, and a path
+        matching an ignore is excluded even when it matches a file glob.
+        Declared facade families keep only the modules those families own.
 
         Returns:
             Every candidate resource for an unscoped rule, or its admitted subset.
@@ -1281,6 +1447,17 @@ class FlextInfraUtilitiesSemanticContracts(
         resources = tuple(
             project.get_resource(path.relative_to(root).as_posix()) for path in paths
         )
+        if rule.families:
+            # Family membership is a fact of the module, so it is settled before
+            # Rope infers the type of any occurrence inside it.
+            resources = tuple(
+                resource
+                for resource in resources
+                if cls._admitted_family(
+                    rule,
+                    FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource),
+                )
+            )
         if rule.scope is None:
             return resources
         targets = {(item.distribution, item.module) for item in rule.scope.targets}
@@ -1288,6 +1465,13 @@ class FlextInfraUtilitiesSemanticContracts(
         distributions: dict[Path, str] = {}
         for resource in resources:
             path = Path(resource.real_path).resolve()
+            relative = PurePosixPath(path.relative_to(root).as_posix())
+            if rule.scope.files and not any(
+                relative.full_match(pattern) for pattern in rule.scope.files
+            ):
+                continue
+            if any(relative.full_match(pattern) for pattern in rule.scope.ignores):
+                continue
             owner = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
                 root, path, source_project=project
             )
@@ -1410,6 +1594,20 @@ class FlextInfraUtilitiesSemanticContracts(
             )
             self.quoted[module] = references.quoted_type_regions(
                 module.source_code, self.project, module
+            )
+
+        def _kind_admitted(self, match: p.Infra.RopeContractMatch) -> bool:
+            """Whether a match's native node kind is admitted by the rule.
+
+            Returns:
+                Whether the native node kind is admitted.
+
+            """
+            if not self.rule.kind:
+                return True
+            return (
+                isinstance(match, p.Infra.RopeKindAwareMatch)
+                and match.get_kind() in self.rule.kind
             )
 
         def _primaries(
@@ -1741,6 +1939,8 @@ class FlextInfraUtilitiesSemanticContracts(
             for match in refactors.semantic_finder(module).get_matches(
                 pattern, arguments
             ):
+                if not self._kind_admitted(match):
+                    continue
                 first, last = match.get_region()
                 if first <= region[0] < last == region[1] and all(
                     refactors.semantic_capture_region(module, match, f"value{index}")
@@ -1841,7 +2041,7 @@ class FlextInfraUtilitiesSemanticContracts(
                 if terminal is None:
                     message = f"{self.rule.id}: enum member has no native terminal"
                     raise ValueError(message)
-                if not FlextInfraUtilitiesCodemodProject.stable_binding_chain(
+                if not FlextInfraUtilitiesRopeStructure.stable_binding_chain(
                     (self.project, module, scope), text, first, self.sources
                 ):
                     message = f"{self.rule.id}: enum annotation binding is ambiguous"
@@ -1940,6 +2140,8 @@ class FlextInfraUtilitiesSemanticContracts(
                 for call in refactors.semantic_finder(module).get_matches(
                     pattern, {}, start=primary[0], end=match.get_region()[1]
                 ):
+                    if not self._kind_admitted(call):
+                        continue
                     calls.add(call.get_region())
                     if capture is not None:
                         regions.append(
@@ -2119,6 +2321,8 @@ class FlextInfraUtilitiesSemanticContracts(
                     start=literal.get_region()[0],
                     end=literal.get_region()[1],
                 ):
+                    if not self._kind_admitted(match):
+                        continue
                     if self._matches_domain(module, scope, match, domain[1]):
                         yield domain
 
@@ -2208,6 +2412,8 @@ class FlextInfraUtilitiesSemanticContracts(
                 start=context[1][0],
                 end=context[1][1],
             ):
+                if not self._kind_admitted(literal):
+                    continue
                 selected = literal.get_region()
                 if any(
                     start <= selected[0] < selected[1] <= stop
@@ -2253,6 +2459,8 @@ class FlextInfraUtilitiesSemanticContracts(
                 "${field}: ${contract} = ${default}",
             ):
                 for match in refactors.semantic_finder(module).get_matches(pattern, {}):
+                    if not self._kind_admitted(match):
+                        continue
                     changes, required = self._field_rewrites(module, match)
                     edits.update(((edit.start, edit.end), edit) for edit in changes)
                     imports.update(required)
@@ -2520,7 +2728,7 @@ class FlextInfraUtilitiesSemanticContracts(
             identity = rule.implementation_owner
             if identity not in implementation_owners:
                 implementation_owners[identity] = (
-                    FlextInfraUtilitiesCodemodProject.implementation_owner_modules(
+                    FlextInfraUtilitiesRopeStructure.implementation_owner_modules(
                         project,
                         m.Infra.CodemodPrimitiveOwner(arg=identity),
                     )
@@ -2912,7 +3120,7 @@ class FlextInfraUtilitiesSemanticContracts(
     ) -> tuple[
         Mapping[str, p.Infra.RopePyName],
         tuple[p.Infra.RopePyName, ...],
-        t.Infra.RopeNativeObject,
+        p.Infra.RopePyObject,
     ]:
         builtin_module = project.get_module("__builtin__")
         names = FlextInfraUtilitiesSemanticContracts._deferred_builtin_names(
@@ -2926,9 +3134,7 @@ class FlextInfraUtilitiesSemanticContracts(
                 "typing.Literal",
             )
         )
-        unknown = u.type_adapter(
-            TypeForm(t.Port[t.Infra.RopeNativeObject])
-        ).validate_python(
+        unknown = u.type_adapter(TypeForm(t.Port[PyObject])).validate_python(
             FlextInfraUtilitiesRopeRuntimeTypes.runtime_callable(
                 c.Infra.ROPE_PYOBJECTS_MODULE, "get_unknown"
             )(),
@@ -2956,7 +3162,7 @@ class FlextInfraUtilitiesSemanticContracts(
             tuple[
                 Mapping[str, p.Infra.RopePyName],
                 tuple[p.Infra.RopePyName, ...],
-                t.Infra.RopeNativeObject,
+                p.Infra.RopePyObject,
             ],
         ],
         metadata: list[tuple[ast.expr, p.Infra.RopeScope]],
@@ -3070,7 +3276,7 @@ class FlextInfraUtilitiesSemanticContracts(
             tuple[
                 Mapping[str, p.Infra.RopePyName],
                 tuple[p.Infra.RopePyName, ...],
-                t.Infra.RopeNativeObject,
+                p.Infra.RopePyObject,
             ],
         ],
         state: tuple[
@@ -3111,7 +3317,7 @@ class FlextInfraUtilitiesSemanticContracts(
             tuple[
                 Mapping[str, p.Infra.RopePyName],
                 tuple[p.Infra.RopePyName, ...],
-                t.Infra.RopeNativeObject,
+                p.Infra.RopePyObject,
             ],
         ],
     ) -> tuple[ast.TypeAlias, p.Infra.RopeScope] | None:
@@ -3148,13 +3354,13 @@ class FlextInfraUtilitiesSemanticContracts(
             runtime.same_name(expected, actual) for expected in intrinsics[1]
         ):
             stable = all(
-                FlextInfraUtilitiesCodemodProject.single_reaching_binding(
+                FlextInfraUtilitiesRopeStructure.single_reaching_binding(
                     holder, closure, candidate, len(holder.source_code)
                 )
                 for candidate in dict.fromkeys((primary.partition(".")[0], primary))
             )
         else:
-            stable = FlextInfraUtilitiesCodemodProject.stable_binding_chain(
+            stable = FlextInfraUtilitiesRopeStructure.stable_binding_chain(
                 (project, holder, closure), primary, len(holder.source_code), sources
             )
         if not stable:
@@ -3165,7 +3371,7 @@ class FlextInfraUtilitiesSemanticContracts(
     @staticmethod
     def _is_unknown_native_object(
         value: p.AttributeProbe,
-        unknown: t.Infra.RopeNativeObject,
+        unknown: p.Infra.RopePyObject,
     ) -> bool:
         if not isinstance(
             value,
@@ -3357,7 +3563,7 @@ class FlextInfraUtilitiesSemanticContracts(
         holder = lexical.pyobject.get_module()
         callee = ast.unparse(node.func)
         if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(holder) or not all(
-            FlextInfraUtilitiesCodemodProject.single_reaching_binding(
+            FlextInfraUtilitiesRopeStructure.single_reaching_binding(
                 holder, lexical, candidate, len(holder.source_code)
             )
             for candidate in dict.fromkeys((callee.partition(".")[0], callee))
@@ -3381,7 +3587,7 @@ class FlextInfraUtilitiesSemanticContracts(
             raise ValueError(failure)
         module = lexical.pyobject.get_module()
         if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(module) or not (
-            FlextInfraUtilitiesCodemodProject.stable_binding_chain(
+            FlextInfraUtilitiesRopeStructure.stable_binding_chain(
                 (project, module, lexical),
                 ast.unparse(node),
                 len(module.source_code),
@@ -3483,7 +3689,7 @@ class FlextInfraUtilitiesSemanticContracts(
     @staticmethod
     def _admitted_family(
         rule: p.Infra.RopeContractRule,
-        module: p.Infra.RopePyModule,
+        module: p.Infra.RopeParsedModule,
     ) -> bool:
         """Elect a physical source's family from its native qualified identity.
 
@@ -3595,7 +3801,7 @@ class FlextInfraUtilitiesSemanticContracts(
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,
         call: ast.Call,
-        parents: Mapping[int, t.Infra.RopeAstNode],
+        parents: Mapping[int, p.Infra.RopeAstNode],
     ) -> ast.Call | None:
         while (
             isinstance(member := parents.get(id(call)), ast.Attribute)
@@ -3681,7 +3887,7 @@ class FlextInfraUtilitiesSemanticContracts(
     @staticmethod
     def _discarded_logging_emission(
         node: p.Infra.RopeAstNode,
-        parents: Mapping[int, t.Infra.RopeAstNode],
+        parents: Mapping[int, p.Infra.RopeAstNode],
         methods: Sequence[str],
         result_contract: str | None,
     ) -> bool:
@@ -3722,7 +3928,7 @@ class FlextInfraUtilitiesSemanticContracts(
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,
         node: p.Infra.RopeAstNode,
-        parents: Mapping[int, t.Infra.RopeAstNode],
+        parents: Mapping[int, p.Infra.RopeAstNode],
         methods: Sequence[str],
     ) -> None:
         member = parents[id(node)]
@@ -3767,7 +3973,7 @@ class FlextInfraUtilitiesSemanticContracts(
         module: p.Infra.RopePyModule,
         call: ast.Call | None,
         context: tuple[
-            Mapping[int, t.Infra.RopeAstNode],
+            Mapping[int, p.Infra.RopeAstNode],
             Mapping[tuple[type[ast.AST], int], ast.AST],
             Sequence[str],
             str | None,
@@ -3827,7 +4033,7 @@ class FlextInfraUtilitiesSemanticContracts(
         module: p.Infra.RopePyModule,
         target_binding: tuple[ast.Name, p.Infra.RopePyName, int],
         context: tuple[
-            Mapping[int, t.Infra.RopeAstNode],
+            Mapping[int, p.Infra.RopeAstNode],
             Mapping[tuple[type[ast.AST], int], ast.AST],
             Sequence[str],
             str | None,
@@ -3836,7 +4042,11 @@ class FlextInfraUtilitiesSemanticContracts(
         parents, nodes, methods, result_contract = context
         target, binding, offset = target_binding
         finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
-            project, target.id, binding, imports=False, in_hierarchy=False
+            project,
+            target.id,
+            binding,
+            imports=False,
+            options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False),
         )
         definitions = 0
         uses: MutableSequence[p.Infra.RopeAstNode] = []

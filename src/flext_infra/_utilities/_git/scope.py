@@ -6,14 +6,15 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import configparser
+import fnmatch
+import os
 import threading
 from collections.abc import MutableMapping, Sequence
 from pathlib import Path
 
-from git import GitCommandError, Repo, Submodule
+from flext_cli import u
 
-from flext_infra import c, m
+from flext_infra import c, m, p, r
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitRepo,
     FlextInfraUtilitiesGitSemanticIdentity,
@@ -23,7 +24,81 @@ from flext_infra._utilities._git import (
 class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
     """Static helpers for resolving tracked files and directories within Git scopes."""
 
-    class ScopeFacts:
+    @staticmethod
+    def git_files_matching(
+        root: Path,
+        *,
+        includes: Sequence[str],
+        excludes: Sequence[str] = (),
+    ) -> p.Result[Sequence[Path]]:
+        """Select Git-visible files under ``root``: tracked, untracked, never ignored.
+
+        Outside a Git worktree every file on disk is a candidate. Patterns match the
+        POSIX path relative to ``root``; an empty ``includes`` selects every file.
+
+        Returns:
+            The resulting ``p.Result[Sequence[Path]]``.
+
+        """
+        result = r[Sequence[Path]]
+        if not root.is_dir():
+            return result.fail(f"file selection root is not a directory: {root}")
+        scope = root.resolve()
+        listed = u.Cli.run(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+            m.Cli.RunRequest(
+                cwd=scope,
+                timeout=c.DEFAULT_TIMEOUT_SECONDS,
+                check=False,
+                output=c.Cli.ProcessOutputMode.BYTES,
+                env={**os.environ, "LC_ALL": "C"},
+                remove_env_keys=c.Infra.GIT_REPOSITORY_ENV_KEYS,
+            ),
+        )
+        if listed.failure:
+            return result.from_failure(listed)
+        listing = listed.value
+        outcome = listing.outcome
+        if outcome.timed_out or outcome.forwarded_signal is not None:
+            return result.fail(f"Git file selection interrupted: {scope}")
+        if outcome.raw_return_code == c.Cli.EXIT_CODE_SUCCESS:
+            candidates = (
+                scope / os.fsdecode(relative)
+                for relative in listing.stdout_bytes.split(b"\0")
+                if relative
+            )
+        elif (
+            outcome.raw_return_code == c.Infra.GIT_NOT_A_REPOSITORY_EXIT_CODE
+            and listing.stderr_bytes.startswith(b"fatal: not a git repository (")
+        ):
+            candidates = scope.rglob("*")
+        else:
+            return result.fail(os.fsdecode(listing.stderr_bytes))
+
+        def selected(path: Path) -> bool:
+            relative = path.relative_to(scope).as_posix()
+            return (
+                (
+                    not includes
+                    or any(fnmatch.fnmatchcase(relative, rule) for rule in includes)
+                )
+                and not any(fnmatch.fnmatchcase(relative, rule) for rule in excludes)
+                and path.is_file()
+            )
+
+        return result.ok(sorted(path for path in candidates if selected(path)))
+
+    @classmethod
+    def git_scope_facts(cls) -> p.Infra.GitScopeFacts:
+        """Open the Git scope facts one read-only invocation shares.
+
+        Returns:
+            Facts that read each repository once, on first request.
+
+        """
+        return cls._ScopeFacts()
+
+    class _ScopeFacts:
         """One invocation's Git scope facts, read from Git once and shared.
 
         The composition root of a read-only invocation builds one instance and
@@ -105,121 +180,6 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
         return str(Path(working_tree_dir).resolve())
 
     @classmethod
-    def git_binding_issues(cls, workspace_root: Path) -> tuple[m.Infra.Issue, ...]:
-        """Report gitlink and member-head inconsistencies of a superproject.
-
-        Returns:
-            One issue per inconsistent or stale binding edge, in declaration order.
-
-        Raises:
-            OSError: The superproject repository cannot be opened.
-
-        """
-        descriptors = workspace_root / c.Infra.GITMODULES_FILENAME
-        if not descriptors.is_file():
-            return ()
-        declared = configparser.ConfigParser()
-        declared.read(descriptors, encoding="utf-8")
-        members = tuple(
-            path
-            for section in declared.sections()
-            if (path := declared.get(section, "path", fallback=""))
-        )
-        if not members:
-            return ()
-        opened = cls._open_repo(workspace_root)
-        if opened.failure:
-            raise OSError(opened.error or "failed to open the superproject")
-        repository = opened.value
-        if not repository.head.is_valid():
-            return ()
-        branch = None if repository.head.is_detached else repository.active_branch.name
-        pinned_tree = repository.head.commit.tree
-        issues: list[m.Infra.Issue] = []
-        for member in members:
-            entry = pinned_tree[member]
-            if not isinstance(entry, Submodule):
-                issues.append(
-                    cls._binding_issue(
-                        member,
-                        "unresolved",
-                        "the recorded gitlink is absent from HEAD",
-                    )
-                )
-                continue
-            member_open = cls._open_repo(workspace_root / member)
-            if member_open.failure:
-                issues.append(
-                    cls._binding_issue(
-                        member,
-                        "unresolved",
-                        "the member repository cannot be opened",
-                    )
-                )
-                continue
-            state, detail, severity = cls._binding_state(
-                member_open.value, entry.hexsha, branch
-            )
-            if state == "consistent":
-                continue
-            issues.append(cls._binding_issue(member, state, detail, severity))
-        return tuple(issues)
-
-    @staticmethod
-    def _binding_state(
-        member: Repo,
-        pinned: str,
-        branch: str | None,
-    ) -> tuple[str, str, str]:
-        """Classify one binding edge into its repair state, detail and severity.
-
-        Returns:
-            The state name, the SHA detail and the severity owning its repair.
-
-        """
-        observed = member.head.commit.hexsha if member.head.is_valid() else ""
-        name = f"origin/{branch}" if branch else ""
-        tip = (
-            member.refs[name].commit.hexsha
-            if name and name in member.refs
-            else "unavailable"
-        )
-        detail = f"gitlink {pinned} member {observed or 'unavailable'} tip {tip}"
-        if observed and observed != pinned:
-            try:
-                member.git.merge_base("--is-ancestor", pinned, observed)
-            except GitCommandError:
-                return "member-behind", detail, c.Infra.GateSeverity.ERROR
-            return "member-ahead", detail, c.Infra.GateSeverity.ERROR
-        if tip not in {"unavailable", pinned}:
-            return "pin-stale", detail, c.Infra.GateSeverity.WARNING
-        if member.index.diff(None) or member.untracked_files:
-            return "dirty-unpinned", detail, c.Infra.GateSeverity.WARNING
-        return "consistent", detail, c.Infra.GateSeverity.WARNING
-
-    @staticmethod
-    def _binding_issue(
-        member: str,
-        state: str,
-        detail: str,
-        severity: str = c.Infra.GateSeverity.ERROR,
-    ) -> m.Infra.Issue:
-        """Build the issue that names one binding edge and its repair route.
-
-        Returns:
-            The typed issue carrying the exact SHAs.
-
-        """
-        return m.Infra.Issue(
-            file=member,
-            line=0,
-            column=0,
-            code=state,
-            message=detail,
-            severity=severity,
-        )
-
-    @classmethod
     def git_tracked_repo_relative_paths(cls, repo_root: str) -> Sequence[str]:
         """Return literal index and dirty paths, preserving every filename byte.
 
@@ -286,7 +246,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
         return tuple(sorted(scope_paths))
 
     @classmethod
-    def _git_tracked_scope_relative_paths(cls, scope_root: str) -> Sequence[str] | None:
+    def git_tracked_scope_relative_paths(cls, scope_root: str) -> Sequence[str] | None:
         """Return tracked paths relative to ``scope_root``; ``None`` outside Git.
 
         The index and status union is the sole tracked authority: a git-ignored
@@ -310,6 +270,9 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
     def git_source_scope_paths(cls, scope_root: Path) -> tuple[Path, ...] | None:
         """Inventory tracked and unpublished source paths without following links.
 
+        A folder of the scope that cannot be read fails with its own native
+        error; it never leaves a shorter inventory behind.
+
         Args:
             scope_root: The root path of the scope to inventory.
 
@@ -322,16 +285,25 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
         if root is None:
             return None
         repository = Path(root)
-        output = cls._repo(repository).git.ls_files(
+        _status, output, warning = cls._repo(repository).git.ls_files(
             "--cached",
             "--others",
             "--exclude-standard",
             "-z",
             strip_newline_in_stdout=False,
+            with_extended_output=True,
         )
         scope = scope_root.resolve()
         if not scope.is_relative_to(repository):
             return ()
+        if warning:
+            # Git only warns about a folder it cannot open and still succeeds
+            # without its files; the native walk raises that folder's error.
+            def on_error(error: OSError) -> None:
+                raise error
+
+            for _folder in scope.walk(on_error=on_error):
+                pass
         # The scope prefix is decided once on Git's literal repository-relative
         # text; only paths inside it are materialized and stat-ed.
         prefix = scope.relative_to(repository).as_posix()
@@ -354,7 +326,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
 
         """
         resolved_root = scope_root.resolve()
-        relative_paths = cls._git_tracked_scope_relative_paths(str(resolved_root))
+        relative_paths = cls.git_tracked_scope_relative_paths(str(resolved_root))
         if relative_paths is None:
             return None
         return [
@@ -367,50 +339,23 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
     def git_tracked_top_level_dir_names(cls, scope_root: Path) -> frozenset[str] | None:
         """Return tracked top-level directory names under one scope when Git is active.
 
+        A path staged for deletion stays in the tracked union, so only paths still
+        on disk name their directory. A submodule is such a path.
+
         Returns:
             Tracked top-level directory names under one scope when Git is active.
 
         """
-        relative_paths = cls._git_tracked_scope_relative_paths(
-            str(scope_root.resolve()),
-        )
+        resolved_root = scope_root.resolve()
+        relative_paths = cls.git_tracked_scope_relative_paths(str(resolved_root))
         if relative_paths is None:
             return None
         return frozenset(
             relative.parts[0]
             for relative_path in relative_paths
             if (relative := Path(relative_path)).parts
+            and os.path.lexists(resolved_root / relative)
         )
-
-    @classmethod
-    def project_descriptor_is_tracked(
-        cls,
-        repository_root: Path,
-        project_root: Path,
-    ) -> bool:
-        """Return whether one candidate project has a tracked descriptor file.
-
-        Returns:
-            Whether one candidate project has a tracked descriptor file.
-
-        """
-        relative_paths = cls._git_tracked_scope_relative_paths(
-            str(repository_root.resolve()),
-        )
-        if relative_paths is None:
-            return True
-        tracked_paths = frozenset(relative_paths)
-        resolved_workspace = repository_root.resolve()
-        resolved_project = project_root.resolve()
-        relative_prefix = ""
-        if resolved_project != resolved_workspace:
-            relative_prefix = (
-                resolved_project.relative_to(resolved_workspace).as_posix() + "/"
-            )
-        tracked_gitlink = relative_prefix.removesuffix("/")
-        if tracked_gitlink and tracked_gitlink in tracked_paths:
-            return True
-        return f"{relative_prefix}{c.PYPROJECT_FILENAME}" in tracked_paths
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitScope"]

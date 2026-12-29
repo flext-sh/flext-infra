@@ -26,7 +26,6 @@ if TYPE_CHECKING:
         FlextInfraConstantsCodegenRenderNames,
     )
     from flext_infra._constants.config import FlextInfraConstantsConfig
-    from flext_infra._constants.cst_surface import FlextInfraConstantsCst
     from flext_infra._constants.deps import FlextInfraConstantsDeps
     from flext_infra._constants.docs import FlextInfraConstantsDocs
     from flext_infra._constants.git import FlextInfraConstantsGit
@@ -36,7 +35,6 @@ if TYPE_CHECKING:
     from flext_infra._constants.promoted_messages import (
         FlextInfraConstantsPromotedMessages,
     )
-    from flext_infra._constants.pytest_surface import FlextInfraConstantsPytest
     from flext_infra._constants.refactor import FlextInfraConstantsRefactor
     from flext_infra._constants.release import FlextInfraConstantsRelease
     from flext_infra._constants.rope import FlextInfraConstantsRope
@@ -56,7 +54,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraConstantsCodegenProject": ".codegen_project",
     "FlextInfraConstantsCodegenRenderNames": ".codegen_render_names",
     "FlextInfraConstantsConfig": ".config",
-    "FlextInfraConstantsCst": ".cst_surface",
     "FlextInfraConstantsDeps": ".deps",
     "FlextInfraConstantsDocs": ".docs",
     "FlextInfraConstantsGit": ".git",
@@ -64,7 +61,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraConstantsNamespace": ".namespace",
     "FlextInfraConstantsPromoted": ".promoted",
     "FlextInfraConstantsPromotedMessages": ".promoted_messages",
-    "FlextInfraConstantsPytest": ".pytest_surface",
     "FlextInfraConstantsRefactor": ".refactor",
     "FlextInfraConstantsRelease": ".release",
     "FlextInfraConstantsRope": ".rope",
@@ -83,7 +79,6 @@ __all__ = (
     "FlextInfraConstantsCodegenProject",
     "FlextInfraConstantsCodegenRenderNames",
     "FlextInfraConstantsConfig",
-    "FlextInfraConstantsCst",
     "FlextInfraConstantsDeps",
     "FlextInfraConstantsDocs",
     "FlextInfraConstantsGit",
@@ -91,7 +86,6 @@ __all__ = (
     "FlextInfraConstantsNamespace",
     "FlextInfraConstantsPromoted",
     "FlextInfraConstantsPromotedMessages",
-    "FlextInfraConstantsPytest",
     "FlextInfraConstantsRefactor",
     "FlextInfraConstantsRelease",
     "FlextInfraConstantsRope",

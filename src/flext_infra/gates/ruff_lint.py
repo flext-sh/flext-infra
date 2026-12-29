@@ -11,10 +11,10 @@ from pathlib import Path
 from typing import ClassVar, override
 
 from flext_infra import c, config, m, p, u
-from flext_infra.gates import FlextInfraGatesRuffGate
+from flext_infra.gates import FlextInfraGates
 
 
-class FlextInfraGatesRuffLint(FlextInfraGatesRuffGate):
+class FlextInfraGatesRuffLint(FlextInfraGates):
     """Ruff Lint quality gate."""
 
     gate_id: ClassVar[str] = c.Infra.LINT

@@ -9,11 +9,21 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from flext_infra.gates import FlextInfraGatesLayout
-from tests import FlextInfraConfig, c, config, m, p, t, tm, u
+from tests import (
+    FlextInfraConfig,
+    FlextInfraGatesLayout,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 from tests.unit.codegen import TestsFlextInfraCodegenLayoutSupport
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenLayout:
@@ -28,7 +38,7 @@ class TestsFlextInfraCodegenLayout:
 
         """
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",
@@ -41,8 +51,9 @@ class TestsFlextInfraCodegenLayout:
                         "print(report.model_dump_json(exclude_computed_fields=True))\n"
                     ),
                 ],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={
                         "FLEXT_INFRA_CONFIG_DIR": str(
                             FlextInfraConfig.ssot_config_dir(),
@@ -130,6 +141,7 @@ class TestsFlextInfraCodegenLayout:
             )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_reports_move_retirement_and_review(
         tmp_path: Path,
     ) -> None:
@@ -150,6 +162,7 @@ class TestsFlextInfraCodegenLayout:
         tm.that(ignore, eq=[])
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_execute_fails_on_layout_findings(
         tmp_path: Path,
     ) -> None:
@@ -162,6 +175,7 @@ class TestsFlextInfraCodegenLayout:
         tm.fail(result, has="move guides -> docs/guides")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_apply_moves_retires_and_converges_idempotently(
         tmp_path: Path,
     ) -> None:
@@ -188,6 +202,7 @@ class TestsFlextInfraCodegenLayout:
         tm.that([finding.rule for finding in residual.findings], eq=["review"])
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_apply_docs_collision_fails_and_preserves_both_sources(
         tmp_path: Path,
     ) -> None:
@@ -209,7 +224,8 @@ class TestsFlextInfraCodegenLayout:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("extra_file", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("extra_file", [False, True])
     def test_apply_override_move_prunes_only_an_empty_dir(
         tmp_path: Path,
         *,
@@ -261,6 +277,7 @@ class TestsFlextInfraCodegenLayout:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_gate_reports_violations_as_blocking_errors(tmp_path: Path) -> None:
         """Every layout finding fails the gate and is reported at error severity."""
         project = TestsFlextInfraCodegenLayoutSupport.build_loose_project(tmp_path)
@@ -279,7 +296,8 @@ class TestsFlextInfraCodegenLayout:
             eq={c.Infra.GateSeverity.ERROR.value},
         )
 
-    @c.Tests.MARK.parametrize("keep_count", [0, 1, 3])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("keep_count", [0, 1, 3])
     def test_keep_root_files_override(self, tmp_path: Path, keep_count: int) -> None:
         """Arbitrary consumer keep-lists preserve only their declared root files."""
         self._assert_keep_override(
@@ -289,7 +307,8 @@ class TestsFlextInfraCodegenLayout:
             keep_count=keep_count,
         )
 
-    @c.Tests.MARK.parametrize("keep_count", [0, 1, 3])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("keep_count", [0, 1, 3])
     def test_override_resolves_by_declared_name_not_checkout_directory(
         self,
         tmp_path: Path,
@@ -304,6 +323,7 @@ class TestsFlextInfraCodegenLayout:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_special_and_reference_root_dirs_skipped(tmp_path: Path) -> None:
         """data/ is skipped; external-docs/ is allowed as reference corpus."""
         project = TestsFlextInfraCodegenLayoutSupport.build_loose_project(tmp_path)
@@ -320,6 +340,7 @@ class TestsFlextInfraCodegenLayout:
         tm.fail("external-docs" in paths)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_catalog_roots_are_canonical_for_their_make_profile(
         tmp_path: Path,
     ) -> None:
@@ -370,6 +391,7 @@ class TestsFlextInfraCodegenLayout:
         tm.that(workspace_only - reviewed, eq=set())
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_infrastructure_root_is_canonical(tmp_path: Path) -> None:
         """Pulumi and Ansible share the canonical root infrastructure directory."""
         project = TestsFlextInfraCodegenLayoutSupport.build_loose_project(tmp_path)
@@ -384,6 +406,7 @@ class TestsFlextInfraCodegenLayout:
         tm.fail("infra" in paths)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_repositories_are_canonical_root_entries(
         tmp_path: Path,
     ) -> None:
@@ -408,6 +431,7 @@ class TestsFlextInfraCodegenLayout:
         tm.that(findings[undeclared_name].rule, eq="review")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_duplicate_root_md_fails_when_docs_copy_differs(
         tmp_path: Path,
     ) -> None:
@@ -431,7 +455,10 @@ class TestsFlextInfraCodegenLayoutPreservation:
     """Test Git preservation and authenticated layout publication."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("relative", ["index.md", "guides/intro.md"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "relative", ["index.md", "guides/intro.md"]
+    )
     def test_identical_docs_duplicate_retires_only_the_committed_source(
         tmp_path: Path, relative: str
     ) -> None:
@@ -456,6 +483,7 @@ class TestsFlextInfraCodegenLayoutPreservation:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_identical_docs_bytes_with_different_modes_remain_a_collision(
         tmp_path: Path,
     ) -> None:
@@ -478,7 +506,8 @@ class TestsFlextInfraCodegenLayoutPreservation:
         tm.ok(u.Cli.atomic_verify_binary_file_states((original, canonical)))
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "state", ["modified", "staged", "index_only", "untracked", "staged_only"]
     )
     def test_retirement_preserves_content_not_committed_in_its_current_state(
@@ -509,7 +538,8 @@ class TestsFlextInfraCodegenLayoutPreservation:
         tm.that(tm.ok(u.Infra.git_capture_index_file(request)), eq=index)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("ignored", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("ignored", [False, True])
     def test_directory_retirement_preserves_uncommitted_descendants(
         tmp_path: Path, *, ignored: bool
     ) -> None:
@@ -533,6 +563,7 @@ class TestsFlextInfraCodegenLayoutPreservation:
         tm.that(unique.read_bytes(), eq=b"uncommitted log\n")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_directory_retirement_preserves_exact_bytes_in_git(
         tmp_path: Path,
     ) -> None:
@@ -554,6 +585,7 @@ class TestsFlextInfraCodegenLayoutPreservation:
         tm.that(u.Tests.git_capture(project, "ls-files", "--", "logs"), eq="")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_changed_layout_input_blocks_a_previously_planned_retirement(
         tmp_path: Path,
     ) -> None:
@@ -579,6 +611,7 @@ class TestsFlextInfraCodegenLayoutPreservation:
         tm.that((project / "guides" / "intro.md").read_bytes(), eq=b"intro\n")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_git_tracking_failure_cannot_fall_back_to_a_filesystem_move(
         tmp_path: Path,
     ) -> None:
@@ -598,6 +631,7 @@ class TestsFlextInfraCodegenLayoutPreservation:
         tm.fail((project / "docs").exists())
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_serialized_report_cannot_apply_without_its_captured_inputs(
         tmp_path: Path,
     ) -> None:

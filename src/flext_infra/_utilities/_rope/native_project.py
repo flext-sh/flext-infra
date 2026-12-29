@@ -9,17 +9,20 @@ from __future__ import annotations
 import importlib.machinery
 import importlib.util
 import sys
-from collections.abc import Generator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Self, cast, overload, override
 
 from rope.base.builtins import BuiltinModule
-from rope.base.project import NoProject, Project
+from rope.base.exceptions import ModuleSyntaxError
+from rope.base.libutils import get_string_module
+from rope.base.project import NoProject, Project, get_no_project
 from rope.base.resources import File, Folder, Resource
 
-from flext_infra import c, p, t
+from flext_infra import c, p
 from flext_infra._utilities import FlextInfraUtilitiesProjectDiscovery
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
 
 class FlextInfraRopeNativeProject(Project):
@@ -40,8 +43,27 @@ class FlextInfraRopeNativeProject(Project):
     observers: list[p.Infra.RopeChangeObserver]
     _frozen_folders: tuple[list[File | Folder], list[File | Folder]] | None = None
     _frozen_modules: dict[tuple[str, str | None], File | Folder | None] | None = None
+    _frozen_scope_inventories: dict[Path, tuple[Path, ...]] | None = None
     _snapshot_python_path_folders: list[File | Folder] | None = None
     _custom_source_folders: list[File | Folder]
+
+    @staticmethod
+    def validate_python_candidate(path: Path, source: str) -> None:
+        """Parse the proposed text and propagate original syntax diagnostics.
+
+        Raises:
+            ModuleSyntaxError: Rope rejected the module without a syntax diagnostic.
+
+        """
+        project = get_no_project()
+        try:
+            get_string_module(
+                project, source, File(project, str(path)), force_errors=True
+            )
+        except ModuleSyntaxError as error:
+            if isinstance(error.__context__, SyntaxError):
+                raise error.__context__ from None
+            raise
 
     @property
     @override
@@ -66,7 +88,7 @@ class FlextInfraRopeNativeProject(Project):
         self,
         resource: Resource | p.Infra.RopeResource,
         force_errors: bool = False,
-    ) -> t.Infra.RopeNativeParsedModule:
+    ) -> p.Infra.RopeParsedModule:
         """Resolve a native resource while preserving the SDK return classes.
 
         Candidate syntax failures propagate unchanged from the native lookup.
@@ -81,10 +103,8 @@ class FlextInfraRopeNativeProject(Project):
         if not isinstance(resource, Resource):
             message = "Rope module lookup requires a native resource"
             raise TypeError(message)
-        native = cast("p.Infra.RopeProject", super())
-        return native.get_pymodule(
-            cast("p.Infra.RopeResource", resource),
-            force_errors=force_errors,
+        return FlextInfraUtilitiesRopeRuntimeTypes.require_parsed_module(
+            super().get_pymodule(resource, force_errors)
         )
 
     @override
@@ -92,7 +112,7 @@ class FlextInfraRopeNativeProject(Project):
         self,
         name: str,
         folder: Folder | p.Infra.RopeRoot | p.Infra.RopeResource | None = None,
-    ) -> t.Infra.RopeNativeSemanticModule:
+    ) -> p.Infra.RopeSemanticModule:
         """Resolve the native semantic module elected by the SDK.
 
         Candidate syntax failures propagate unchanged from the native lookup.
@@ -101,7 +121,6 @@ class FlextInfraRopeNativeProject(Project):
             The original native builtin, package, or source module.
 
         """
-        native = cast("p.Infra.RopeProject", super())
         if self.find_module(name, folder) is None and (
             name.partition(".")[0] in sys.stdlib_module_names
         ):
@@ -114,7 +133,9 @@ class FlextInfraRopeNativeProject(Project):
                 spec.loader, importlib.machinery.ExtensionFileLoader
             ):
                 return BuiltinModule(name, self.pycore)
-        return native.get_module(name, self._native_folder(folder))
+        return FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+            super().get_module(name, self._native_folder(folder))
+        )
 
     @override
     def get_relative_module(
@@ -122,16 +143,17 @@ class FlextInfraRopeNativeProject(Project):
         name: str,
         folder: Folder | p.Infra.RopeRoot | None,
         level: int,
-    ) -> t.Infra.RopeNativeParsedModule:
+    ) -> p.Infra.RopeParsedModule:
         """Resolve a relative import from its native declaring resource.
 
         Returns:
             The original native package or source module.
 
         """
-        native = cast("p.Infra.RopeProject", super())
         origin = self._native_folder(folder) or self._native_folder(self.root)
-        return native.get_relative_module(name, origin, level)
+        return FlextInfraUtilitiesRopeRuntimeTypes.require_parsed_module(
+            super().get_relative_module(name, origin, level)
+        )
 
     @override
     def find_module(
@@ -339,11 +361,37 @@ class FlextInfraRopeNativeProject(Project):
         python_path_folders = self.get_python_path_folders()
         self._frozen_folders = (source_folders, python_path_folders)
         self._frozen_modules = {}
+        self._frozen_scope_inventories = {}
         try:
             yield self
         finally:
             self._frozen_folders = None
             self._frozen_modules = None
+            self._frozen_scope_inventories = None
+
+    def source_scope_inventory(
+        self,
+        directory: Path,
+        read: Callable[[Path], tuple[Path, ...]],
+    ) -> tuple[Path, ...]:
+        """Return one scope's source inventory, read once per frozen pass.
+
+        The inventory is a fact of the physical tree this read-only pass
+        observes, like the module elections above: while the layout is frozen
+        every discovery of the same scope shares the first read. Outside a
+        frozen pass each request reads again.
+
+        Returns:
+            The inventory ``read`` returned for ``directory`` in this pass.
+
+        """
+        memo = self._frozen_scope_inventories
+        if memo is None:
+            return read(directory)
+        scope = directory.resolve()
+        if scope not in memo:
+            memo[scope] = read(directory)
+        return memo[scope]
 
     @override
     def get_source_folders(self) -> list[File | Folder]:

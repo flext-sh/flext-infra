@@ -7,8 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime
-from pathlib import Path
 from typing import Annotated
 
 from flext_infra import m, p, s, t
@@ -16,15 +14,14 @@ from flext_infra._base import FlextInfraBaseProjects
 
 
 class FlextInfraProjectSelectionServiceBase[
-    TDomainResult: t.JsonValue | p.BaseModel | Path | datetime,
+    TDomainResult: t.JsonPayload | p.BaseModel,
 ](
     s[TDomainResult],
     FlextInfraBaseProjects,
 ):
     """Shared service foundation for commands that target workspace projects.
 
-    The bound is JsonPayload's value union without its Pydantic serialization
-    metadata.
+    A result is a payload or a model named by its protocol.
     """
 
     selected_projects: Annotated[

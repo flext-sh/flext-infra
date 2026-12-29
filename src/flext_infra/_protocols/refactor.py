@@ -10,15 +10,9 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
-from collections.abc import (
-    Mapping,
-    MutableMapping,
-    MutableSequence,
-    MutableSet,
-    Sequence,
-)
+from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
 
@@ -28,12 +22,11 @@ from flext_infra._protocols._codegen import FlextInfraProtocolsCodegenTransactio
 if TYPE_CHECKING:
     from flext_cli import p
 
-    from flext_infra import c, t
+    from flext_infra import t
     from flext_infra._protocols import (
         FlextInfraProtocolsCensus,
-        FlextInfraProtocolsRefactorAstGrep,
-        FlextInfraProtocolsScan,
         FlextInfraProtocolsTransformers,
+        FlextInfraProtocolsWorkspaceSnapshot,
     )
 
 
@@ -41,113 +34,8 @@ class FlextInfraProtocolsRefactor:
     """Own the structural contracts declared by its model source."""
 
     @runtime_checkable
-    class NamespaceRelocationRequest(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
+    class ModTextCommand(FlextInfraProtocolsMixins.WriteMixin, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def project_root(self) -> Path:
-            """Selected owning project."""
-            ...
-
-        @property
-        def findings(
-            self,
-        ) -> Sequence[
-            tuple[c.Infra.CodemodRelocation, FlextInfraProtocolsScan.ModScanFinding]
-        ]:
-            """Native relocation selections."""
-            ...
-
-        @property
-        def py_files(self) -> Sequence[Path]:
-            """Selected Python sources."""
-            ...
-
-        @property
-        def sources(self) -> Mapping[Path, str]:
-            """Immutable input sources."""
-            ...
-
-    @runtime_checkable
-    class NamespaceRelocationState(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        working: MutableMapping[Path, str]
-        originals: MutableMapping[Path, p.Cli.AtomicFileState]
-        modes: MutableMapping[Path, int | None]
-
-    @runtime_checkable
-    class SemanticBehaviorOwners(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def modules(self) -> Mapping[str, tuple[str, bool]]:
-            """Qualified source text and package identities."""
-            ...
-
-        @property
-        def owners(self) -> Mapping[tuple[str, str], tuple[tuple[str, str], ...]]:
-            """Utility class candidates by package and method."""
-            ...
-
-        @property
-        def contextual(self) -> frozenset[tuple[str, str, str, str]]:
-            """Methods requiring dispatch through their facade."""
-            ...
-
-    @runtime_checkable
-    class SemanticBehaviorResolution(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        path: Path
-
-        @property
-        def inventory(self) -> FlextInfraProtocolsRefactor.SemanticBehaviorOwners:
-            """Declared behavior owners."""
-            ...
-
-        typing_directory: str
-        identities: frozenset[tuple[str, str]]
-        lineages: MutableMapping[tuple[str, str], tuple[tuple[str, str], ...]]
-        obsolete: MutableSet[tuple[str, str]]
-
-    @runtime_checkable
-    class ModTextCommand(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def repository_root(self) -> Path:
-            """Repository root."""
-            ...
-
-        @property
-        def projects(self) -> Sequence[str] | None:
-            """Projects to process; repeat --projects NAME as needed."""
-            ...
-
-        @property
-        def verbose(self) -> bool:
-            """Verbose output."""
-            ...
-
-        @property
-        def apply(self) -> bool:
-            """Apply changes instead of running in dry-run mode."""
-            ...
-
-        @property
-        def gates(self) -> Sequence[str]:
-            """Structural member projected from the owning model.
-
-            Gate names for post-transform validation; empty resolves the requested
-            gate set from the typed Make spec at runtime.
-            """
-            ...
-
-        @property
-        def dry_run(self) -> bool:
-            """Whether writes are disabled (inverse of apply)."""
-            ...
 
         @property
         def rule_ids(self) -> tuple[t.NonEmptyStr, ...]:
@@ -182,7 +70,7 @@ class FlextInfraProtocolsRefactor:
     class RopeRenameOptions(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        resources: Sequence[t.Infra.RopeResource]
+        resources: Sequence[FlextInfraProtocolsWorkspaceSnapshot.RopeResource]
         in_hierarchy: bool
         docs: bool
 
@@ -190,7 +78,7 @@ class FlextInfraProtocolsRefactor:
     class RopeMoveOptions(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        resources: Sequence[t.Infra.RopeResource]
+        resources: Sequence[FlextInfraProtocolsWorkspaceSnapshot.RopeResource]
         destination_offset: int | None
         match_filter: t.Infra.RopeOccurrenceFilter | None
 
@@ -350,601 +238,12 @@ class FlextInfraProtocolsRefactor:
             ...
 
     @runtime_checkable
-    class RuleDeltaOptions(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def inventory(self) -> tuple[tuple[str, str], ...]:
-            """Declared repository and rule pairs included in the delta."""
-            ...
-
-        @property
-        def repository_root(self) -> Path | None:
-            """Root resolving text finding paths into the topology."""
-            ...
-
-        @property
-        def projects(self) -> Sequence[Path]:
-            """Declared project topology owning text findings."""
-            ...
-
-    @runtime_checkable
-    class ViolationsTotals(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def findings(self) -> int:
-            """Total mod scan findings."""
-            ...
-
-        @property
-        def actionable(self) -> int:
-            """Findings a mod rewrite would repair."""
-            ...
-
-        @property
-        def detection_only(self) -> int:
-            """Findings no rewrite repairs."""
-            ...
-
-        @property
-        def non_actionable_with_fix(self) -> int:
-            """Findings whose rewrite matches the current source."""
-            ...
-
-        @property
-        def deferred(self) -> int:
-            """Findings deferred because their source drifted."""
-            ...
-
-    @runtime_checkable
-    class ViolationsRuleDelta(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def repository(self) -> str:
-            """Owning repository identity."""
-            ...
-
-        @property
-        def rule_id(self) -> str:
-            """Exact detector rule identity."""
-            ...
-
-        @property
-        def engine(self) -> str:
-            """Native detector owning this rule identity."""
-            ...
-
-        @property
-        def before(self) -> t.NonNegativeInt:
-            """Before occurrences."""
-            ...
-
-        @property
-        def after(self) -> t.NonNegativeInt:
-            """After occurrences."""
-            ...
-
-        @property
-        def resolved(self) -> t.NonNegativeInt:
-            """Removed occurrences."""
-            ...
-
-        @property
-        def persisted(self) -> t.NonNegativeInt:
-            """Unchanged occurrences."""
-            ...
-
-        @property
-        def introduced(self) -> t.NonNegativeInt:
-            """New occurrences."""
-            ...
-
-        @property
-        def before_entries(self) -> tuple[t.NonNegativeInt, ...]:
-            """Finding indexes in the before evidence snapshot."""
-            ...
-
-        @property
-        def after_entries(self) -> tuple[t.NonNegativeInt, ...]:
-            """Finding indexes in the after evidence snapshot."""
-            ...
-
-        @property
-        def semantic_correspondence_proven(self) -> bool:
-            """Text multiplicity does not prove semantic identity."""
-            ...
-
-    @runtime_checkable
-    class ProjectEnforcementReport(
-        FlextInfraProtocolsMixins.ProjectNameMixin, Protocol
+    class RefactorNamespaceEnforceInput(
+        FlextInfraProtocolsMixins.WriteMixin,
+        FlextInfraProtocolsMixins.ModuleSelectionMixin,
+        Protocol,
     ):
         """Structural data contract projected from the owning model."""
-
-        project_root: str
-
-        @property
-        def rule_deltas(
-            self,
-        ) -> tuple[FlextInfraProtocolsRefactor.ViolationsRuleDelta, ...]:
-            """Full catalog occurrence comparison, including zero rows."""
-            ...
-
-        relocation_resolved: t.NonNegativeInt
-        relocation_persisted: t.NonNegativeInt
-        relocation_introduced: t.NonNegativeInt
-        relocation_findings: t.NonNegativeInt
-        files_scanned: t.NonNegativeInt
-
-        @property
-        def before_rule_counts(self) -> Mapping[str, t.NonNegativeInt]:
-            """Structural member projected from the owning model.
-
-            Complete per-rule counts before relocation, including zero findings.
-            """
-            ...
-
-        @property
-        def after_rule_counts(self) -> Mapping[str, t.NonNegativeInt]:
-            """Structural member projected from the owning model.
-
-            Complete per-rule counts after relocation, including zero findings.
-            """
-            ...
-
-        @property
-        def cross_rule_delta(self) -> Mapping[str, int]:
-            """Structural member projected from the owning model.
-
-            Net changes; introduced occurrence counts remain in the shared rows.
-            """
-            ...
-
-        @property
-        def has_violations(self) -> bool:
-            """Whether catalog findings remain or new occurrences appeared."""
-            ...
-
-    @runtime_checkable
-    class WorkspaceEnforcementReport(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        workspace: t.NonEmptyStr
-
-        @property
-        def projects(
-            self,
-        ) -> Sequence[FlextInfraProtocolsRefactor.ProjectEnforcementReport]:
-            """Per-project enforcement reports for the workspace."""
-            ...
-
-        @property
-        def has_violations(self) -> bool:
-            """Whether any project carries a violation."""
-            ...
-
-    @runtime_checkable
-    class ViolationsSweepSources(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def source_verified(self) -> bool:
-            """Atomic inputs reverified after native observations."""
-            ...
-
-        @property
-        def plan(self) -> FlextInfraProtocolsRefactorAstGrep.CodemodRulePlan:
-            """Elected full rule catalog and provider digests."""
-            ...
-
-        @property
-        def scope(self) -> Sequence[str]:
-            """Governed Python scan scope."""
-            ...
-
-        @property
-        def states(self) -> tuple[p.Cli.AtomicFileState, ...]:
-            """Scan authentication states; receipts retain byte digests."""
-            ...
-
-        @property
-        def sha256(self) -> Mapping[str, str]:
-            """Source and catalog byte digests."""
-            ...
-
-        @property
-        def repository_roots(self) -> tuple[Path, ...]:
-            """Observed governed project topology."""
-            ...
-
-        @property
-        def ast_report(self) -> FlextInfraProtocolsScan.ModScanEvidence | None:
-            """Complete normalized scan evidence, None if unobserved."""
-            ...
-
-        @property
-        def text_report(self) -> FlextInfraProtocolsScan.ModTextReport | None:
-            """Actual native text scan, None if unobserved."""
-            ...
-
-        @property
-        def lint(
-            self,
-        ) -> (
-            Mapping[str, t.Infra.LintSnapshot[FlextInfraProtocolsBase.LintGateResult]]
-            | None
-        ):
-            """Canonical Ruff snapshots by source path."""
-            ...
-
-        @property
-        def observation_errors(self) -> Sequence[str]:
-            """Native observation failures, never empty success proof."""
-            ...
-
-    @runtime_checkable
-    class ViolationsRuleEvaluation(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def repository(self) -> str:
-            """Observed repository identity."""
-            ...
-
-        @property
-        def rule_id(self) -> str:
-            """Exact requested rule identity."""
-            ...
-
-        @property
-        def engine(self) -> str:
-            """Native detector owning this rule identity."""
-            ...
-
-        @property
-        def catalog_digest(self) -> str | None:
-            """Elected native rule document digest."""
-            ...
-
-        @property
-        def provider(self) -> str | None:
-            """Elected native rule provider."""
-            ...
-
-        @property
-        def resource(self) -> Path | None:
-            """Elected native rule document resource."""
-            ...
-
-        @property
-        def detection_only(self) -> bool | None:
-            """Native rule lacks an automated repair."""
-            ...
-
-        @property
-        def status(
-            self,
-        ) -> Literal["observed", "not_applicable", "failed", "NOT_EXECUTED"]:
-            """Native observation or explicit unavailable disposition."""
-            ...
-
-        @property
-        def delta(self) -> FlextInfraProtocolsRefactor.ViolationsRuleDelta | None:
-            """Occurrence evidence only for successful native scans."""
-            ...
-
-        @property
-        def error(self) -> str | None:
-            """Original observation failure."""
-            ...
-
-    @runtime_checkable
-    class ViolationsEngineCoverage(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def repository(self) -> str:
-            """Governed project identity."""
-            ...
-
-        @property
-        def engine(self) -> str:
-            """Actual native engine name."""
-            ...
-
-        @property
-        def status(self) -> Literal["observed", "incomplete", "NOT_EXECUTED"]:
-            """Complete rule audit or explicit unavailable evidence."""
-            ...
-
-        @property
-        def cause(self) -> str | None:
-            """Why complete native coverage is unavailable."""
-            ...
-
-    @runtime_checkable
-    class ViolationsSweepStage(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def repository_root(self) -> Path:
-            """Operation's project root."""
-            ...
-
-        @property
-        def cwd(self) -> Path:
-            """Actual Make working directory."""
-            ...
-
-        @property
-        def command(self) -> Sequence[str]:
-            """Exact invoked Make argv."""
-            ...
-
-        @property
-        def verb(self) -> str:
-            """Canonical Make operation."""
-            ...
-
-        @property
-        def duration(self) -> t.NonNegativeFloat:
-            """Elapsed monotonic seconds."""
-            ...
-
-        @property
-        def invoked(self) -> bool:
-            """Whether Make was invoked."""
-            ...
-
-        @property
-        def outcome(self) -> p.Cli.ProcessOutcome | None:
-            """Original process exit, timeout and signal state."""
-            ...
-
-        @property
-        def error(self) -> str | None:
-            """Original operation or inspection failure."""
-            ...
-
-        @property
-        def audit_before(
-            self,
-        ) -> FlextInfraProtocolsRefactor.ViolationsSweepSources | None:
-            """Authenticated source snapshot immediately before audit."""
-            ...
-
-        @property
-        def audit_after(
-            self,
-        ) -> FlextInfraProtocolsRefactor.ViolationsSweepSources | None:
-            """After audit snapshot, retained for failed operations."""
-            ...
-
-        @property
-        def source_inventory_unchanged(self) -> bool | None:
-            """Source, inventory and plan equality; None is unproven."""
-            ...
-
-        @property
-        def inspection_error(self) -> str | None:
-            """Inspection failure independent of process error."""
-            ...
-
-        @property
-        def rule_evaluations(
-            self,
-        ) -> tuple[FlextInfraProtocolsRefactor.ViolationsRuleEvaluation, ...]:
-            """Every rule's actual disposition in this repository."""
-            ...
-
-        @property
-        def engine_coverage(
-            self,
-        ) -> tuple[FlextInfraProtocolsRefactor.ViolationsEngineCoverage, ...]:
-            """Native coverage, including engines without an audit."""
-            ...
-
-        @property
-        def introduced_lint(
-            self,
-        ) -> Mapping[str, t.Infra.LintSnapshot[Sequence[str]]] | None:
-            """Introduced Ruff occurrences, None if unobserved."""
-            ...
-
-        @property
-        def introduced_text(
-            self,
-        ) -> tuple[FlextInfraProtocolsScan.ModTextFinding, ...] | None:
-            """Introduced text occurrences, None if unobserved."""
-            ...
-
-    @runtime_checkable
-    class ViolationsSweepScope(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def schema_version(self) -> int:
-            """Report schema version."""
-            ...
-
-        @property
-        def repository_root(self) -> Path:
-            """Repository the sweep repaired and proved."""
-            ...
-
-        @property
-        def repair_verbs(self) -> Sequence[str]:
-            """Canonical verbs the sweep ran, in order."""
-            ...
-
-        @property
-        def focused_rule_ids(self) -> Sequence[str]:
-            """Requested focus; full catalog stays observed."""
-            ...
-
-        @property
-        def repository_roots(self) -> tuple[Path, ...]:
-            """Discovered governed project topology."""
-            ...
-
-        @property
-        def stages(
-            self,
-        ) -> tuple[FlextInfraProtocolsRefactor.ViolationsSweepStage, ...]:
-            """Independent operation receipts in invocation order."""
-            ...
-
-    @runtime_checkable
-    class ViolationsSweepReport(ViolationsSweepScope, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def before(self) -> FlextInfraProtocolsRefactor.ViolationsTotals | None:
-            """Scan totals before the repair sequence."""
-            ...
-
-        @property
-        def after(self) -> FlextInfraProtocolsRefactor.ViolationsTotals | None:
-            """Scan totals after the repair sequence."""
-            ...
-
-        @property
-        def rule_deltas(
-            self,
-        ) -> tuple[FlextInfraProtocolsRefactor.ViolationsRuleDelta, ...]:
-            """Occurrence-aware rule and repository comparisons."""
-            ...
-
-        @property
-        def rule_evaluations(
-            self,
-        ) -> tuple[FlextInfraProtocolsRefactor.ViolationsRuleEvaluation, ...]:
-            """Final project and native rule coverage dispositions."""
-            ...
-
-        @property
-        def engine_coverage(
-            self,
-        ) -> tuple[FlextInfraProtocolsRefactor.ViolationsEngineCoverage, ...]:
-            """Complete native audits or explicit missing capabilities."""
-            ...
-
-        @property
-        def completed_verbs(self) -> Sequence[str]:
-            """Successfully completed repair verbs."""
-            ...
-
-        @property
-        def failed_verb(self) -> str | None:
-            """First failed repair verb."""
-            ...
-
-        @property
-        def repair_error(self) -> str | None:
-            """Original repair failure diagnostic."""
-            ...
-
-        @property
-        def after_scan_error(self) -> str | None:
-            """After scan failure diagnostic."""
-            ...
-
-        @property
-        def before_scan_error(self) -> str | None:
-            """Initial scan failure; native audits still observe members."""
-            ...
-
-        @property
-        def before_evidence(
-            self,
-        ) -> FlextInfraProtocolsScan.ModScanEvidenceReceipt | None:
-            """Invocation-local full before evidence and byte digest."""
-            ...
-
-        @property
-        def after_evidence(
-            self,
-        ) -> FlextInfraProtocolsScan.ModScanEvidenceReceipt | None:
-            """Invocation-local full after evidence and byte digest."""
-            ...
-
-        @property
-        def before_plan(
-            self,
-        ) -> FlextInfraProtocolsRefactorAstGrep.CodemodRulePlan | None:
-            """Before elected rules, providers, sources and digests."""
-            ...
-
-        @property
-        def after_plan(
-            self,
-        ) -> FlextInfraProtocolsRefactorAstGrep.CodemodRulePlan | None:
-            """After elected rules, providers, sources and digests."""
-            ...
-
-        @property
-        def before_source_sha256(self) -> Mapping[str, str] | None:
-            """Authenticated before source and catalog inventory."""
-            ...
-
-        @property
-        def after_source_sha256(self) -> Mapping[str, str] | None:
-            """Authenticated after inventory, or None when unobserved."""
-            ...
-
-        @property
-        def increased_totals(self) -> Sequence[str]:
-            """Names of the totals that increased, empty when none did."""
-            ...
-
-    @runtime_checkable
-    class RefactorNamespaceEnforceInput(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def module(self) -> str | None:
-            """Structural member projected from the owning model.
-
-            Dotted module path to scope verb to a single module (e.g.
-            flext_core.result). Mutually compatible with --projects/--repository-
-            root; narrows the run.
-            """
-            ...
-
-        @property
-        def repository_root(self) -> Path:
-            """Repository root."""
-            ...
-
-        @property
-        def projects(self) -> Sequence[str] | None:
-            """Projects to process; repeat --projects NAME as needed."""
-            ...
-
-        @property
-        def verbose(self) -> bool:
-            """Verbose output."""
-            ...
-
-        @property
-        def apply(self) -> bool:
-            """Apply changes instead of running in dry-run mode."""
-            ...
-
-        @property
-        def gates(self) -> Sequence[str]:
-            """Structural member projected from the owning model.
-
-            Gate names for post-transform validation; empty resolves the requested
-            gate set from the typed Make spec at runtime.
-            """
-            ...
-
-        @property
-        def dry_run(self) -> bool:
-            """Whether writes are disabled (inverse of apply)."""
-            ...
 
     @runtime_checkable
     class CensusOptions(FlextCliProtocols.BaseModel, Protocol):
@@ -996,42 +295,8 @@ class FlextInfraProtocolsRefactor:
             ...
 
     @runtime_checkable
-    class CensusInput(CensusOptions, Protocol):
+    class CensusInput(CensusOptions, FlextInfraProtocolsMixins.WriteMixin, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def repository_root(self) -> Path:
-            """Repository root."""
-            ...
-
-        @property
-        def projects(self) -> Sequence[str] | None:
-            """Projects to process; repeat --projects NAME as needed."""
-            ...
-
-        @property
-        def verbose(self) -> bool:
-            """Verbose output."""
-            ...
-
-        @property
-        def apply(self) -> bool:
-            """Apply changes instead of running in dry-run mode."""
-            ...
-
-        @property
-        def gates(self) -> Sequence[str]:
-            """Structural member projected from the owning model.
-
-            Gate names for post-transform validation; empty resolves the requested
-            gate set from the typed Make spec at runtime.
-            """
-            ...
-
-        @property
-        def dry_run(self) -> bool:
-            """Whether writes are disabled (inverse of apply)."""
-            ...
 
         @property
         def check_only(self) -> bool:
@@ -1049,61 +314,13 @@ class FlextInfraProtocolsRefactor:
             ...
 
     @runtime_checkable
-    class AccessorMigrationInput(FlextCliProtocols.BaseModel, Protocol):
+    class AccessorMigrationInput(
+        FlextInfraProtocolsMixins.WriteMixin,
+        FlextInfraProtocolsMixins.ModuleSelectionMixin,
+        FlextInfraProtocolsMixins.NamespaceSelectionMixin,
+        Protocol,
+    ):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def namespace(self) -> str | None:
-            """Structural member projected from the owning model.
-
-            Alias namespace (c|m|p|t|u|r|e|h|s|x[.<Domain>]) to scope the verb to a
-            single facade slot.
-            """
-            ...
-
-        @property
-        def module(self) -> str | None:
-            """Structural member projected from the owning model.
-
-            Dotted module path to scope verb to a single module (e.g.
-            flext_core.result). Mutually compatible with --projects/--repository-
-            root; narrows the run.
-            """
-            ...
-
-        @property
-        def repository_root(self) -> Path:
-            """Repository root."""
-            ...
-
-        @property
-        def projects(self) -> Sequence[str] | None:
-            """Projects to process; repeat --projects NAME as needed."""
-            ...
-
-        @property
-        def verbose(self) -> bool:
-            """Verbose output."""
-            ...
-
-        @property
-        def apply(self) -> bool:
-            """Apply changes instead of running in dry-run mode."""
-            ...
-
-        @property
-        def gates(self) -> Sequence[str]:
-            """Structural member projected from the owning model.
-
-            Gate names for post-transform validation; empty resolves the requested
-            gate set from the typed Make spec at runtime.
-            """
-            ...
-
-        @property
-        def dry_run(self) -> bool:
-            """Whether writes are disabled (inverse of apply)."""
-            ...
 
         @property
         def preview_limit(self) -> t.PositiveInt:
@@ -1120,22 +337,6 @@ class FlextInfraProtocolsRefactor:
         error: str | None
         changes: Sequence[str]
         refactored_code: str | None
-
-    @runtime_checkable
-    class RefactorProjectInfo(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        name: t.NonEmptyStr
-        path: Path
-        src_path: Path
-        package_roots: MutableSet[str]
-
-    @runtime_checkable
-    class FileImportData(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        imported_modules: MutableSet[str]
-        imported_symbols: MutableSet[str]
 
     @runtime_checkable
     class ProjectClassification(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
@@ -1165,42 +366,22 @@ class FlextInfraProtocolsRefactor:
         per_project_replacements: defaultdict[str, int]
 
     @runtime_checkable
-    class ModRuleRoute(FlextCliProtocols.BaseModel, Protocol):
+    class ModConvergenceRequest(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
         """Structural data contract projected from the owning model."""
 
         @property
-        def selector(self) -> t.NonEmptyStr:
-            """Exact ``--rule`` selector."""
+        def apply(self) -> bool:
+            """Publish the planned changes."""
             ...
 
         @property
-        def owner(self) -> Literal["ast", "text", "csv", "semantic", "callback"]:
-            """Elected owner family."""
-            ...
-
-        @property
-        def callback(self) -> str | None:
-            """Selected callback owner when applicable."""
+        def max_passes(self) -> int:
+            """Publication rounds before declaring convergence."""
             ...
 
     @runtime_checkable
-    class ModCommand(FlextCliProtocols.BaseModel, Protocol):
+    class ModCommand(FlextInfraProtocolsMixins.ScopeMixin, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def repository_root(self) -> Path:
-            """Repository root."""
-            ...
-
-        @property
-        def projects(self) -> Sequence[str] | None:
-            """Projects to process; repeat --projects NAME as needed."""
-            ...
-
-        @property
-        def verbose(self) -> bool:
-            """Verbose output."""
-            ...
 
         @property
         def check(self) -> bool:
@@ -1229,12 +410,7 @@ class FlextInfraProtocolsRefactor:
 
         @property
         def rule_ids(self) -> tuple[t.NonEmptyStr, ...] | None:
-            """Exact ast-grep catalog rule IDs; repeat for each selection."""
-            ...
-
-        @property
-        def laws(self) -> tuple[t.Infra.EnforcementId, ...] | None:
-            """Theme law ids (ENFORCE-NNN); repeat --laws for each law."""
+            """Exact text rule IDs; repeat for each selection."""
             ...
 
         @property
@@ -1276,42 +452,8 @@ class FlextInfraProtocolsRefactor:
             ...
 
     @runtime_checkable
-    class ApplyRenamesInput(FlextCliProtocols.BaseModel, Protocol):
+    class ApplyRenamesInput(FlextInfraProtocolsMixins.WriteMixin, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def repository_root(self) -> Path:
-            """Repository root."""
-            ...
-
-        @property
-        def projects(self) -> Sequence[str] | None:
-            """Projects to process; repeat --projects NAME as needed."""
-            ...
-
-        @property
-        def verbose(self) -> bool:
-            """Verbose output."""
-            ...
-
-        @property
-        def apply(self) -> bool:
-            """Apply changes instead of running in dry-run mode."""
-            ...
-
-        @property
-        def gates(self) -> Sequence[str]:
-            """Structural member projected from the owning model.
-
-            Gate names for post-transform validation; empty resolves the requested
-            gate set from the typed Make spec at runtime.
-            """
-            ...
-
-        @property
-        def dry_run(self) -> bool:
-            """Whether writes are disabled (inverse of apply)."""
-            ...
 
         @property
         def rename_definitions(self) -> bool:
@@ -1399,20 +541,6 @@ class FlextInfraProtocolsRefactor:
             ...
 
     @runtime_checkable
-    class ParsedPythonModule(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def source(self) -> str:
-            """Raw source text."""
-            ...
-
-        @property
-        def tree(self) -> t.Infra.RopePyModule:
-            """Parsed PyObject module representation."""
-            ...
-
-    @runtime_checkable
     class ImportLawScope(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -1452,6 +580,11 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
+        def cycle(self) -> frozenset[str]:
+            """Members of the runtime import cycle it closes."""
+            ...
+
+        @property
         def family_letter(self) -> str | None:
             """Structural member projected from the owning model.
 
@@ -1461,18 +594,17 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
-        def direct_imports(self) -> bool:
+        def bootstrap_dependency(self) -> bool:
             """Structural member projected from the owning model.
 
-            Whether the module keeps direct leaf imports: a settings/config module
-            or a family base.py, which must never route through the namespace root
-            or a lazy package.
+            Whether the package root executes this module before its lazy exports
+            exist; only such a module imports directly.
             """
             ...
 
         @property
-        def bootstrap_dependency(self) -> bool:
-            """Whether the captured root graph bootstraps this module."""
+        def generated(self) -> bool:
+            """Whether the module opens with the generated header."""
             ...
 
         @property
@@ -1481,6 +613,44 @@ class FlextInfraProtocolsRefactor:
 
             Qualified publishing package derived from the explicit module facts.
             """
+            ...
+
+    @runtime_checkable
+    class ImportLawView(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def sources(self) -> Mapping[Path, str]:
+            """Authenticated source view shared with Rope by identity."""
+            ...
+
+        @property
+        def graph(self) -> Mapping[str, frozenset[str]]:
+            """Runtime imports of the captured source view."""
+            ...
+
+        @property
+        def project(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
+            """Rope source view."""
+            ...
+
+        @property
+        def first_party(self) -> frozenset[str]:
+            """Project root packages."""
+            ...
+
+        @property
+        def binding_reads(self) -> Callable[[str, ast.Module], frozenset[str]]:
+            """Resolve runtime reads for an eligible binding."""
+            ...
+
+        @property
+        def route(
+            self,
+        ) -> Callable[
+            [str, str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ]:
+            """Resolve a published import in this view."""
             ...
 
     @runtime_checkable
@@ -1498,6 +668,26 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
+        def imports(self) -> tuple[ast.Import | ast.ImportFrom, ...]:
+            """Import statements in source order."""
+            ...
+
+        @property
+        def first_party(self) -> frozenset[str]:
+            """Project and module root packages."""
+            ...
+
+        @property
+        def view(self) -> FlextInfraProtocolsRefactor.ImportLawView:
+            """Source view shared across modules and rewrites."""
+            ...
+
+        @property
+        def runtime_reads(self) -> Mapping[str, tuple[ast.Name, ...]]:
+            """Runtime loads by binding in AST walk order."""
+            ...
+
+        @property
         def parents(self) -> Mapping[int, ast.AST]:
             """Child node id to parent node map."""
             ...
@@ -1510,16 +700,6 @@ class FlextInfraProtocolsRefactor:
         @property
         def root_exports(self) -> Mapping[str, str]:
             """Names the namespace root publishes lazily."""
-            ...
-
-        @property
-        def sources(self) -> Mapping[Path, str] | None:
-            """Captured sources used by this normalization pass."""
-            ...
-
-        @property
-        def source_project(self) -> t.Infra.RopeProject | None:
-            """Native source view owning this pass."""
             ...
 
         @property

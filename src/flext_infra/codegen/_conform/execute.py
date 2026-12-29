@@ -15,8 +15,9 @@ from typing import Self, override
 
 from typing_extensions import TypeForm
 
-from flext_infra import c, m, p, r, settings, t, u, workspace as workspace_services
+from flext_infra import c, m, p, r, settings, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformPlan
+from flext_infra.workspace import FlextInfraWorkspaceSetupIntegration
 
 
 class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
@@ -59,11 +60,7 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             inputs = u.Infra.load_codegen_inputs(root)
             if inputs.failure:
                 return r[FlextInfraCodegenConformExecute].from_failure(inputs)
-            observed = (
-                workspace_services.FlextInfraWorkspaceDetector.load_workspace_spec(
-                    root, inputs=inputs.value
-                )
-            )
+            observed = u.Infra.load_workspace_spec(root, inputs=inputs.value)
             if observed.failure:
                 return r[FlextInfraCodegenConformExecute].from_failure(observed)
             state.initial_workspace = observed.value
@@ -96,17 +93,8 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
         """
         if execution_context is None:
             return r[p.Infra.CodegenResult].fail(
-                "source bootstrap requires bound generation collaborators"
+                "generation requires bound collaborators"
             )
-        # Facades and their initializers precede the protocols projected
-        # through them: those surfaces publish first, and the next generation
-        # projects the members.
-        if request.what is c.Infra.CodegenConformSurface.ALL:
-            bootstrap = u.Infra.bootstrap_protocol_model_sources(
-                request.root, ports=execution_context.codegen_conform_collaborators()
-            )
-            if bootstrap.failure:
-                return r[p.Infra.CodegenResult].from_failure(bootstrap)
         admitted = m.Infra.CodegenGenerateRequest.model_validate(
             request, from_attributes=True
         )
@@ -240,7 +228,7 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             Whether any file was authorized, or the first native failure.
 
         """
-        return workspace_services.FlextInfraWorkspaceSetupIntegration.authorize_envrc(
+        return FlextInfraWorkspaceSetupIntegration.authorize_envrc(
             self.state.repository_root, tuple(sorted(written_files))
         ).map(lambda count: count > 0)
 
@@ -322,6 +310,10 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
     ) -> p.Result[p.Infra.CodegenPlan]:
         """Plan the control cohort a scaffold needs before its members.
 
+        A sole invoking target without members reuses its seed outcome. Its
+        target, workspace and candidate manifests have not changed; member
+        cohorts still render in dependency order over their staged providers.
+
         Returns:
             The control cohort plan, or the first selection, seed or ordering
             failure.
@@ -332,10 +324,10 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
         identities = self._control_identities(selected)
         if identities.failure:
             return result_type.from_failure(identities)
-        seed = self._control_seed(current_target, workspace, inputs)
+        seed = self._plan_existing_control(current_target, workspace, inputs)
         if seed.failure:
             return result_type.from_failure(seed)
-        graph = self._control_graph(root, workspace, inputs, selected, seed.value)
+        graph = self._control_graph(root, workspace, inputs, selected, seed.value.files)
         ordered = u.Cli.dag_order(graph)
         if ordered.failure:
             return result_type.from_failure(ordered)
@@ -343,12 +335,19 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
         self.state.provider_plans = tuple(
             m.Infra.CodegenFilePlan.model_validate(file)
             for file in u.Infra.codegen_compose_file_plans(
-                (*(previous or ()), *seed.value), ordered=True
+                (*(previous or ()), *seed.value.files), ordered=True
             )
         )
         try:
             outcomes = tuple(
-                self._control_outcome(
+                seed.value
+                if (
+                    len(ordered.value) == 1
+                    and current_target.root == root
+                    and identities.value[name].name == current_target.repository.name
+                    and not workspace.subprojects
+                )
+                else self._control_outcome(
                     m.Infra.CodegenRepositoryPlanTask.model_validate({
                         "root": (root),
                         "workspace": (workspace),
@@ -407,27 +406,6 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
                 "workspace declares duplicate repository identities"
             )
         return result_type.ok(by_name)
-
-    def _control_seed(
-        self,
-        current_target: p.Infra.RepositoryConformTarget,
-        workspace: p.Infra.WorkspaceSpec,
-        inputs: p.Infra.CodegenInputs,
-    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
-        """Plan the invoking target's existing control files for a sourced workspace.
-
-        Returns:
-            The invoking target's control file plans, empty without a declared
-            FLEXT source, or the original planning failure.
-
-        """
-        result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
-        if workspace.flext_source is None:
-            return result_type.ok(())
-        initial = self._plan_existing_control(current_target, workspace, inputs)
-        if initial.failure:
-            return result_type.from_failure(initial)
-        return result_type.ok(initial.value.files)
 
     @staticmethod
     def _control_graph(
@@ -572,7 +550,7 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
                 read_only_states=tuple(
                     state for file in files for state in file.inputs
                 ),
-            ).flat_map(lambda _: ports.file_publisher.normalized_codegen_changes(files))
+            ).map(lambda _: files)
         )
         if changes.failure:
             return result_type.from_failure(changes)
@@ -1030,7 +1008,11 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
                 owner=file.owner,
                 policy=file.policy,
                 tracking=file.tracking,
-                index_before=file.index_before,
+                index_before=(
+                    m.Infra.GitWorktreeIndexEntry.model_validate(file.index_before)
+                    if file.index_before is not None
+                    else None
+                ),
                 tracking_dependencies=file.tracking_dependencies,
                 inputs=(*file.inputs, *(captured if index == 0 else ())),
             )
@@ -1170,14 +1152,17 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             for repository in plan.repositories
             if repository.path == Path()
         )
-        # Documentation analyzes the published project (its pyproject and
-        # sources on disk); a new project's first generation publishes them,
-        # and the bootstrap's next generation documents what it published.
-        published = (request.root / c.PYPROJECT_FILENAME).is_file()
+        pyproject = request.root / c.PYPROJECT_FILENAME
         if (
             request.what is not c.Infra.CodegenConformSurface.ALL
             or not owned
-            or not published
+            or (
+                not pyproject.is_file()
+                and not any(
+                    file.path == pyproject and file.desired_content is not None
+                    for file in plan.files
+                )
+            )
         ):
             return result_type.ok(tuple(plan.files))
         ports = self.state.ports
@@ -1191,7 +1176,10 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             projects=owned,
             include_root=True,
         )
-        bundle = planner.prepare_bundle(declared_files=tuple(plan.files))
+        bundle = planner.prepare_bundle(
+            declared_files=tuple(plan.files),
+            source_project=u.Infra.snapshot_engine(self.state.snapshot, request.root),
+        )
         if bundle.failure:
             return result_type.from_failure(bundle)
         rendered = planner.plan_files(bundle.value)

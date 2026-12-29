@@ -9,8 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Final
 
-from flext_infra import gates
-from tests import c, config, tm, u
+from tests import FlextInfraGatesRuffLint, FlextInfraTestRunner, c, config, tm, u
 
 
 class TestsFlextInfraWrapStructuredBlocks:
@@ -31,7 +30,7 @@ class TestsFlextInfraWrapStructuredBlocks:
     )
 
     @classmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fix_keeps_a_long_block_line_and_its_finding(cls, tmp_path: Path) -> None:
         """``make check`` leaves block lines byte for byte and reports them."""
         project = u.Tests.mk_project(
@@ -61,7 +60,7 @@ class TestsFlextInfraWrapStructuredBlocks:
                 ),
             },
         )
-        gate = gates.FlextInfraGatesRuffLint(tmp_path)
+        gate = FlextInfraGatesRuffLint(tmp_path)
         execution = gate.fix(project, context)
         tm.fail(execution.result.passed)
         tm.that(source.read_text(encoding=c.DEFAULT_ENCODING), eq=content)
@@ -74,7 +73,9 @@ class TestsFlextInfraWrapStructuredBlocks:
         opening = " /// script"
         words = "x" * (cls.LIMIT - 2)
         source = f"# {words}{opening}\n# [tool.probe]\n# ///\nvalue = 1\n"
-        with u.Tests.raises(ValueError, match="structured comment block"):
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="structured comment block"
+        ):
             u.Infra.wrap_long_lines(source, (1,), limit=cls.LIMIT)
 
 

@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, ClassVar
 
@@ -67,7 +68,7 @@ class FlextInfraModelsCheck:
             m.Field(description="Stop check gates after the first failure"),
         ] = c.Infra.CHECK_FAIL_FAST_DEFAULT
         gate_set: c.Infra.CheckGateSet = m.Field(
-            c.Infra.CheckGateSet.CHECK,
+            default=c.Infra.CheckGateSet.CHECK,
             alias="gate-set",
             description=(
                 "Gate inventory resolved at runtime when --gates is empty: "
@@ -89,7 +90,7 @@ class FlextInfraModelsCheck:
             ),
         ] = c.Infra.CodegenConformScope.SELF
         reports_dir: str = m.Field(
-            f"{c.Infra.REPORTS_DIR_NAME}/check",
+            default=f"{c.Infra.REPORTS_DIR_NAME}/check",
             alias="reports-dir",
             description="Base directory for unique invocation check reports",
         )
@@ -99,7 +100,9 @@ class FlextInfraModelsCheck:
             description="Enable check-only mode for supported tools",
         )
         ruff_args: str | None = m.Field(
-            None, alias="ruff-args", description="Extra arguments forwarded to Ruff"
+            default=None,
+            alias="ruff-args",
+            description="Extra arguments forwarded to Ruff",
         )
         file: Annotated[
             str | None,
@@ -108,7 +111,7 @@ class FlextInfraModelsCheck:
             ),
         ] = None
         report_output: Path | None = m.Field(
-            None,
+            default=None,
             alias="report-output",
             description="Absent invocation-owned typed summary destination",
         )
@@ -157,27 +160,27 @@ class FlextInfraModelsCheck:
             description="Artifact URI",
         )
         start_line: int | None = m.Field(
-            None,
+            default=None,
             validation_alias=m.AliasPath("physicalLocation", "region", "startLine"),
             description="Start line (1-based)",
         )
         start_column: int | None = m.Field(
-            None,
+            default=None,
             validation_alias=m.AliasPath("physicalLocation", "region", "startColumn"),
             description="Native start column",
         )
         end_line: int | None = m.Field(
-            None,
+            default=None,
             validation_alias=m.AliasPath("physicalLocation", "region", "endLine"),
             description="Native end line when supplied by the scanner",
         )
         end_column: int | None = m.Field(
-            None,
+            default=None,
             validation_alias=m.AliasPath("physicalLocation", "region", "endColumn"),
             description="Native end column when supplied by the scanner",
         )
         uri_base_id: str = m.Field(
-            "%SRCROOT%",
+            default="%SRCROOT%",
             validation_alias=m.AliasPath(
                 "physicalLocation",
                 "artifactLocation",
@@ -298,7 +301,7 @@ class FlextInfraModelsCheck:
             description="Gate error messages",
         )
         duration: float = m.Field(
-            0.0,
+            default=0.0,
             description="Duration in seconds",
             validate_default=True,
         )
@@ -358,7 +361,7 @@ class FlextInfraModelsCheck:
             )
         )
         raw_receipt: Path | None = m.Field(
-            None,
+            default=None,
             description="Durable verbatim native output published by the checker",
             validate_default=True,
         )
@@ -441,9 +444,18 @@ class FlextInfraModelsCheck:
                 The resulting ``bool``.
 
             """
-            return bool(self.gates) and all(
-                v.result.passed for v in self.gates.values()
-            )
+            return bool(self.gates) and not self.failed
+
+        @m.computed_field
+        @property
+        def failed(self) -> bool:
+            """Whether an executed gate did not pass; no gate, no failure.
+
+            Returns:
+                The resulting ``bool``.
+
+            """
+            return any(not v.result.passed for v in self.gates.values())
 
         @m.computed_field
         @property
@@ -532,7 +544,7 @@ class FlextInfraModelsCheck:
             FlextInfraModelsCheck.SarifLocation,
             ...,
         ] = m.Field(
-            (),
+            default=(),
             validation_alias="relatedLocations",
             description="Native related source spans",
             validate_default=True,
@@ -572,7 +584,7 @@ class FlextInfraModelsCheck:
             description="Tool name",
         )
         information_uri: str = m.Field(
-            "",
+            default="",
             validation_alias=m.AliasPath("tool", "driver", "informationUri"),
             description="Tool documentation URL",
             validate_default=True,
@@ -639,6 +651,15 @@ class FlextInfraModelsCheck:
                 description="Resolved gate inventory requested before execution",
             ),
         ]
+        repair: Annotated[
+            bool,
+            m.Field(
+                description=(
+                    "Whether the gates repair; a project where none applies then "
+                    "has nothing to repair, while a verification stays incomplete"
+                ),
+            ),
+        ] = False
         pending_gates: Annotated[
             Sequence[str],
             m.Field(
@@ -691,13 +712,69 @@ class FlextInfraModelsCheck:
                 and len({target.path for target in self.targets}) == len(self.targets)
                 and all(
                     target.name == result.project
-                    and bool(target.applicable_gates)
+                    and (self.repair or bool(target.applicable_gates))
                     and set(target.applicable_gates).issubset(self.requested_gates)
                     and set(result.gates) == set(target.applicable_gates)
                     and all(execution.complete for execution in result.gates.values())
                     for target, result in zip(self.targets, self.results, strict=True)
                 )
             )
+
+    class QualityGateMetric(m.ContractModel):
+        """One gate's derived metric row in the quality ledger."""
+
+        gate: Annotated[t.NonEmptyStr, m.Field(description="Gate name")]
+        passed: Annotated[bool, m.Field(description="Whether every run passed")]
+        findings: Annotated[
+            t.NonNegativeInt, m.Field(description="Summed native findings")
+        ]
+        duration_ms: Annotated[
+            t.NonNegativeInt, m.Field(description="Summed execution milliseconds")
+        ]
+
+    class QualityLedgerEntry(m.ContractModel):
+        """One compact quality-metric row appended per checker invocation.
+
+        Every field is derived from the published ``CheckReportSummary``: the
+        ledger measures recorded outcomes, it never re-runs a gate or invents
+        a threshold.
+        """
+
+        recorded_at: Annotated[
+            datetime, m.Field(description="When the invocation finished")
+        ]
+        root: Annotated[t.NonEmptyStr, m.Field(description="Absolute project root")]
+        phase: Annotated[c.Infra.CheckPhase, m.Field(description="Checker phase")]
+        projects: Annotated[t.NonNegativeInt, m.Field(description="Projects reached")]
+        gates: Annotated[
+            tuple[FlextInfraModelsCheck.QualityGateMetric, ...],
+            m.Field(description="Per-gate aggregate, ordered by gate name"),
+        ]
+
+    class QualityGateTrend(m.ContractModel):
+        """Latest versus previous metric of one gate in the quality ledger."""
+
+        gate: Annotated[t.NonEmptyStr, m.Field(description="Gate name")]
+        latest: Annotated[
+            FlextInfraModelsCheck.QualityGateMetric,
+            m.Field(description="Most recent recorded metric"),
+        ]
+        previous: Annotated[
+            FlextInfraModelsCheck.QualityGateMetric | None,
+            m.Field(description="Metric recorded before the latest, if any"),
+        ] = None
+
+        @m.computed_field
+        @property
+        def finding_delta(self) -> int:
+            """Latest minus previous findings, the previous as zero when absent.
+
+            Returns:
+                The resulting ``int``.
+
+            """
+            previous = 0 if self.previous is None else self.previous.findings
+            return self.latest.findings - previous
 
     class SarifReport(m.ArbitraryTypesModel):
         """Complete SARIF 2.1.0 report; serializes and validates the same JSON."""
@@ -708,13 +785,13 @@ class FlextInfraModelsCheck:
         )
 
         schema_uri: c.Infra.SarifSchema = m.Field(
-            c.Infra.SarifSchema.V2_1_0,
+            default=c.Infra.SarifSchema.V2_1_0,
             alias="$schema",
             description="SARIF schema URI",
             validate_default=True,
         )
         version: c.Infra.SarifVersion = m.Field(
-            c.Infra.SarifVersion.V2_1_0,
+            default=c.Infra.SarifVersion.V2_1_0,
             description="SARIF version",
             validate_default=True,
         )
@@ -726,7 +803,7 @@ class FlextInfraModelsCheck:
             description="SARIF runs",
         )
         properties: FlextInfraModelsCheck.CheckReportSummary | None = m.Field(
-            None,
+            default=None,
             description="Typed invocation targets and executions; absent is unknown",
         )
 

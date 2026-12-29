@@ -6,12 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 
-from flext_infra import c, check, config, m, p, r, t, u
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
+from flext_infra import c, config, m, p, r, t, u
+from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.codegen._conform import FlextInfraCodegenConformPyprojectPolicy
 from flext_infra.deps.phases import FlextInfraEnsurePackagingPhase
 
@@ -137,7 +137,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 },
             )
         toolchain = codegen.toolchain
-        return FlextInfraUtilitiesPyprojectConform.pyproject_conform(
+        return u.Infra.pyproject_conform(
             source,
             workspace=workspace,
             required_dev_dependencies=u.Infra.project_development_requirements(
@@ -146,7 +146,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 standalone=target.make_profile is c.Infra.MakeProfile.STANDALONE,
             ),
             uv_resolution=m.Infra.UvResolutionSpec.model_validate({
-                "link_mode": (cls.link_mode(target.repository, toolchain)),
+                "link_mode": (u.Infra.link_mode(target.repository, toolchain)),
                 "cooldown_days": toolchain.dependency_cooldown_days,
                 "cooldown_exceptions": tuple(
                     sorted(toolchain.dependency_cooldown_exceptions)
@@ -282,7 +282,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             codegen,
         )
         try:
-            gates = check.FlextInfraGateRegistry.default()
+            gates = FlextInfraGateRegistry.default()
             delegated_rules = gates.delegated_lint_rules(
                 tooling.tools.ruff.lint.rule_owners,
                 check_gates=codegen.make.check_gates_default,
@@ -295,10 +295,8 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             return r[p.Infra.MakeRenderContext].fail(str(exc), exception=exc)
         return r[p.Infra.MakeRenderContext].ok(
             m.Infra.MakeRenderContext.model_validate({
-                "pytest": (tooling.tools.pytest),
                 "release_verbs": (self._release_product_verbs(repository)),
                 "make": (codegen.make),
-                "timeout_exit_code": (c.Infra.PROCESS_TIMEOUT_EXIT_CODE),
                 "timeout_command": (c.Infra.TIMEOUT_COMMAND),
                 "timeout_kill_after_seconds": (c.Infra.TIMEOUT_KILL_AFTER_SECONDS),
                 "tooling_runtime": (tooling_runtime),
@@ -306,11 +304,10 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 "infra_cli": (config.Infra.name),
                 "examples_module": (repository.examples_module),
                 "python_version": (codegen.toolchain.python_version),
-                "uv_link_mode": (self.link_mode(repository, codegen.toolchain)),
+                "uv_link_mode": (u.Infra.link_mode(repository, codegen.toolchain)),
                 "ruff_delegated_rules": (delegated_rules),
                 "make_profile": (profile),
                 "workspace_cli_group": (c.Infra.CLI_GROUP_WORKSPACE),
-                "repository_root_rel": (self._repository_root_rel(workspace)),
                 "makefile_custom_include": (c.Infra.MAKEFILE_CUSTOM_INCLUDE),
                 "workspace_subprojects": (
                     tuple(item.path.as_posix() for item in workspace.subprojects)
@@ -649,7 +646,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 "docs_audit": (workspace.docs_audit),
                 "dist": (repository.distribution),
                 "make_profile": (profile),
-                "uv_link_mode": (self.link_mode(repository, codegen.toolchain)),
+                "uv_link_mode": (u.Infra.link_mode(repository, codegen.toolchain)),
                 "tooling_runtime": (tooling_runtime),
                 "scaffold": (codegen.scaffold),
                 "gitignore_sections": (
@@ -672,10 +669,6 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 "environment_path_prepends": (
                     codegen.toolchain.environment_path_prepends
                 ),
-                "beads": (workspace.beads),
-                "ownership_command_prefix": (
-                    codegen.toolchain.beads.ownership_command_prefix
-                ),
                 "canonical_project_name": (target.canonical_project_name),
                 "const_name": (project.constant_name),
                 "package": (repository.package),
@@ -687,6 +680,11 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 "project_declaration_resource": (
                     (FlextInfraEnsurePackagingPhase.declaration_resource)(
                         package=repository.package,
+                    )
+                ),
+                "packaged_data_sources": (
+                    FlextInfraEnsurePackagingPhase.data_source_prefixes(
+                        packaged_data_paths
                     )
                 ),
                 "packaged_data_excludes": (
@@ -893,13 +891,10 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
         resolved = self._resolved_render_project(render_inputs)
         if resolved.failure:
             return r[p.Infra.ProjectSpec].from_failure(resolved)
-        validated = self._validated_scaffold_project(
+        return self._validated_scaffold_project(
             resolved.value,
             render_inputs,
         )
-        if validated.failure:
-            return r[p.Infra.ProjectSpec].from_failure(validated)
-        return r[p.Infra.ProjectSpec].ok(validated.value)
 
     @staticmethod
     def _resolved_packaged_data(
@@ -945,56 +940,6 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             project_root_rel: str = workspace.project.repository_root_rel
             return project_root_rel
         return "."
-
-    @staticmethod
-    def _beads_project_id(repository_root: Path) -> str | None:
-        """Return the checkout's own ledger identity, or None if unminted.
-
-        `.beads/identity.toml` is the canonical owner (`[project] id`); the
-        generated marker is its projection. An absent file is not a failure —
-        it means Beads has not minted an identity for this checkout yet.
-
-        Why the marker read-back: identity.toml is a gitignored per-checkout
-        file, so CI clones and fresh runners run unminted while the TRACKED
-        marker still carries the ledger identity the repository was cloned
-        with. Rendering ``project_id: null`` over it dirties the tree (the
-        generated-drift check goes red) and, worse, a pushed rewrite would
-        strand every clone's identity — the same class of loss already
-        observed in a consumer rig. When identity.toml is absent, read the id
-        back from the existing marker so an unminted checkout preserves the
-        identity it cloned instead of clobbering it.
-
-        Returns:
-            The checkout's own ledger identity, or None if unminted.
-
-        Raises:
-            RuntimeError: If failed to read beads identity at.
-            ValueError: If beads identity at.
-
-        """
-        identity = repository_root / c.Infra.BEADS_DIRNAME / "identity.toml"
-        if identity.is_file():
-            source = u.Cli.files_read_text(identity)
-            if source.failure:
-                msg = f"failed to read beads identity at {identity}: {source.error}"
-                raise RuntimeError(msg)
-            payload = u.Cli.toml_mapping_from_text(source.value)
-            if payload is None:
-                msg = f"beads identity at {identity} is not valid TOML"
-                raise ValueError(msg)
-            project = payload.get("project")
-            if not isinstance(project, Mapping):
-                return None
-            value = project.get("id")
-            return value.strip() if isinstance(value, str) and value.strip() else None
-        marker = repository_root / c.Infra.BEADS_METADATA_RELPATH
-        if not marker.is_file():
-            return None
-        document = u.Cli.json_loads(marker.read_text(encoding="utf-8"))
-        if document.failure or not isinstance(document.value, dict):
-            return None
-        value = document.value.get("project_id")
-        return value.strip() if isinstance(value, str) and value.strip() else None
 
 
 __all__: list[str] = ["FlextInfraCodegenConformContextRender"]

@@ -34,7 +34,7 @@
           key_path="${identity_root}/key-{{ "%02d" | format(loop.index0) }}"
           ssh_command="ssh -F none -i \"${key_path}\" -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=\"${known_hosts}\""
           git config "submodule.{{ key.submodule }}.url" "{{ key.remote }}"
-          git -c core.sshCommand="${ssh_command}" submodule update --init --depth 1 -- "{{ key.path }}"
+          git -c core.sshCommand="${ssh_command}" submodule update --init --depth 1 --single-branch -- "{{ key.path }}"
           git -C "{{ key.path }}" config --local core.sshCommand "${ssh_command}"
           git -C "{{ key.path }}" remote set-url origin "{{ key.remote }}"
 {% endfor %}

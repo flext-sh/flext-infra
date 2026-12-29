@@ -15,6 +15,10 @@ at the first defect, that what runs is what the lock pins:
 5. runtime lint inventory — every executable declared by ``c.Infra.LINT_TOOLS``
    exists in the invoking virtual environment, never a host PATH substitute.
 
+A secret-bound tool whose ``credential_environment`` variable is empty is
+reported ``NOT EXECUTED`` (never proven, never green) and blocks nothing
+(ADR-025 amendment 2026-12-12).
+
 There is no fallback, retry, or warning-only mode.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -181,16 +185,17 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
             key: value.replace(f"{install_root}", str(install_root))
             for key, value in probe.environment.items()
         }
-        run = u.Cli.run_raw(
+        run = u.Cli.run(
             (str(executable), *probe.arguments),
-            cwd=executable.parent,
-            timeout=c.Infra.TIMEOUT_SHORT,
-            options=m.Cli.ProcessOptions(env=scoped),
+            m.Cli.RunRequest(
+                check=False,
+                cwd=executable.parent,
+                timeout=c.Infra.TIMEOUT_SHORT,
+                env=scoped,
+            ),
         )
         if run.failure:
             return r[bool].from_failure(run)
-        if run.value.stderr.strip():
-            return r[bool].fail(run.value.stderr)
         output = f"{run.value.stdout}\n{run.value.stderr}"
         pattern = probe.pattern.replace(
             c.Infra.MISE_VERSION_PLACEHOLDER,
@@ -292,22 +297,20 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
             The resulting ``p.Result[str]``.
 
         """
-        run = u.Cli.run_raw(
+        run = u.Infra.native_probe(
             (str(mise_binary), "-C", str(self.repository_root), *arguments),
-            cwd=self.repository_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
+            m.Cli.RunRequest(
+                check=False, cwd=self.repository_root, timeout=c.Infra.TIMEOUT_SHORT
+            ),
         )
         if run.failure:
-            return r[str].from_failure(run)
-        line = run.value.stdout.strip()
-        if (
-            not u.Cli.process_succeeded(run.value.outcome)
-            or run.value.stderr.strip()
-            or not line
-        ):
             return r[str].fail(
-                f"mise {' '.join(arguments)} failed: "
-                f"{(run.value.stderr or run.value.stdout).strip()}",
+                f"mise {' '.join(arguments)} failed: {(run.error or '').strip()}",
+            )
+        line = run.value.stdout.strip()
+        if not line:
+            return r[str].fail(
+                f"mise {' '.join(arguments)} failed: {run.value.stderr.strip()}",
             )
         return r[str].ok(line)
 
@@ -458,13 +461,24 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
                 ),
             ),
         )
-        host_os = platform_name.value.split("-", maxsplit=1)[0]
+        dormant = u.Infra.mise_dormant_credentials(toolchain.tools, os.environ)
+        for name, variable in dormant.items():
+            self.logger.info(
+                "mise_toolchain_not_executed",
+                tool=name,
+                verdict="NOT EXECUTED",
+                credential_environment=variable,
+            )
         declared = (
             *runtime_entries,
             *(
                 entry
                 for entry in toolchain.tools
-                if not entry.os or host_os in entry.os
+                if entry.name not in dormant
+                and (
+                    not entry.os
+                    or platform_name.value.split("-", maxsplit=1)[0] in entry.os
+                )
             ),
         )
         order = u.Cli.dag_order({

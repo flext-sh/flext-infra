@@ -8,18 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenConform
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, p, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenCatalogExtensions:
     """Prove generic extensions without a repository registry or second manifest."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_scaffold_source_resolves_before_the_project_exists(
         tmp_path: Path,
     ) -> None:
@@ -74,27 +72,35 @@ class TestsFlextInfraCodegenCatalogExtensions:
             ),
         )
         member_head = tm.ok(
-            u.Cli.capture([c.Infra.GIT, "rev-parse", "HEAD"], cwd=member_source),
+            u.Cli.run(
+                [c.Infra.GIT, "rev-parse", "HEAD"], m.Cli.RunRequest(cwd=member_source)
+            ).map(lambda output: output.stdout.strip()),
         )
         bare_repo = tmp_path / f"{member.name}.git"
         tm.ok(
-            u.Cli.run_checked([
-                c.Infra.GIT,
-                "clone",
-                "--bare",
-                member_source.as_posix(),
-                bare_repo.as_posix(),
-            ]),
+            u.Cli.run(
+                [
+                    c.Infra.GIT,
+                    "clone",
+                    "--bare",
+                    member_source.as_posix(),
+                    bare_repo.as_posix(),
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked([
-                c.Infra.GIT,
-                "--git-dir",
-                bare_repo.as_posix(),
-                "update-ref",
-                f"refs/heads/{u.Tests.provider_branch()}",
-                member_head,
-            ]),
+            u.Cli.run(
+                [
+                    c.Infra.GIT,
+                    "--git-dir",
+                    bare_repo.as_posix(),
+                    "update-ref",
+                    f"refs/heads/{u.Tests.provider_branch()}",
+                    member_head,
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
         )
         return bare_repo, member_head
 
@@ -110,7 +116,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
         """
         bare_repo, member_head = remote
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "-c",
@@ -122,41 +128,42 @@ class TestsFlextInfraCodegenCatalogExtensions:
                     bare_repo.as_posix(),
                     member.name,
                 ],
-                cwd=repository_root,
-            ),
+                m.Cli.RunRequest(cwd=repository_root),
+            ).map(lambda _: True),
         )
         member_checkout = repository_root / member.name
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "remote", "set-url", "origin", member.url],
-                cwd=member_checkout,
-            ),
+                m.Cli.RunRequest(cwd=member_checkout),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "config",
                     "remote.origin.skipDefaultUpdate",
                     c.ParserBooleanToken.TRUE,
                 ],
-                cwd=member_checkout,
-            ),
+                m.Cli.RunRequest(cwd=member_checkout),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "update-ref",
                     f"refs/remotes/origin/{u.Tests.provider_branch()}",
                     member_head,
                 ],
-                cwd=member_checkout,
-            ),
+                m.Cli.RunRequest(cwd=member_checkout),
+            ).map(lambda _: True),
         )
         return member_checkout
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_infra_repository_identity_is_detected_from_the_checkout(
         tmp_path: Path,
     ) -> None:
@@ -185,6 +192,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
         tm.that(source.internal_distribution_prefix, eq="flext-")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_flext_line_follows_the_declared_infra_source_not_the_consumer(
         tmp_path: Path,
     ) -> None:
@@ -212,7 +220,10 @@ class TestsFlextInfraCodegenCatalogExtensions:
         tm.that(line.organization, eq=provider.organization)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("group", ["dev", "codegen", "DeV", "CODEGEN"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "group", ["dev", "codegen", "DeV", "CODEGEN"]
+    )
     def test_flext_line_ignores_only_generated_group_occurrences(
         tmp_path: Path,
         group: str,
@@ -263,7 +274,8 @@ class TestsFlextInfraCodegenCatalogExtensions:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("source_only", "policy"),
         [
             (False, ""),
@@ -272,7 +284,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
         ],
         ids=("complete", "source", "source-temporal"),
     )
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "groups",
         ["", "[dependency-groups]\n", '[dependency-groups]\nqa = ["authored>=1"]\n'],
     )
@@ -297,7 +309,8 @@ class TestsFlextInfraCodegenCatalogExtensions:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("group", "comment"),
         [
             ("dev", ""),
@@ -341,7 +354,8 @@ class TestsFlextInfraCodegenCatalogExtensions:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("infra_first", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("infra_first", [False, True])
     def test_infra_authority_preserves_distinct_distribution_refs(
         tmp_path: Path,
         *,
@@ -374,7 +388,8 @@ class TestsFlextInfraCodegenCatalogExtensions:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("requirements", "error"),
         [
             (
@@ -429,6 +444,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_flext_line_fails_loud_on_conflicting_infra_sources(
         tmp_path: Path,
     ) -> None:
@@ -452,7 +468,8 @@ class TestsFlextInfraCodegenCatalogExtensions:
         tm.that(result.error, has="conflicting flext-* line sources")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "section",
         [
             None,
@@ -502,7 +519,8 @@ class TestsFlextInfraCodegenCatalogExtensions:
             tm.that(result.error, has="outside owner-declared TOML sections")
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=content)
 
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "exclude_newer",
         [None, "2026-01-01T00:00:00Z"],
         ids=("empty", "managed-member-temporal"),
@@ -545,6 +563,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
         tm.that(result.error, has="is undeclared by this checkout")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_bootstrap_recovers_exactly_the_locked_mise_release(
         tmp_path: Path,
     ) -> None:
@@ -558,13 +577,20 @@ class TestsFlextInfraCodegenCatalogExtensions:
             c.Infra.MAKEFILE_FILENAME,
         )
         toolchain = config.Infra.codegen.toolchain
-        locked_mise = 'MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)"'
+        # Each writer runs behind its admission prefix; the reader needs none.
+        bootstrap = '"$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)"'
         tm.that(
             makefile,
             has=[
-                f'{locked_mise} install --yes "{toolchain.mise_selector}"',
-                f'{locked_mise} tool "{toolchain.mise_selector}" --active',
-                f'{locked_mise} install --force --yes "{toolchain.mise_selector}"',
+                (
+                    f"MISE_LOCKED=1 $(MISE_ENSURE) {bootstrap} "
+                    f'install --yes "{toolchain.mise_selector}"'
+                ),
+                f'MISE_LOCKED=1 {bootstrap} tool "{toolchain.mise_selector}" --active',
+                (
+                    f"MISE_LOCKED=1 $(MISE_INSTALL_WRITE) {bootstrap} "
+                    f'install --force --yes "{toolchain.mise_selector}"'
+                ),
                 'MISE_LOCKFILE=0 "$$mise_reader" --version',
                 "does not report the locked %s after the locked reinstall",
             ],
@@ -578,11 +604,14 @@ class TestsFlextInfraCodegenCatalogExtensions:
         tm.that(tools[toolchain.mise_selector], eq=toolchain.mise_version)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_provisions_only_and_check_owns_conformance(
         tmp_path: Path,
     ) -> None:
         """``make setup`` provisions tooling; ``make check`` owns conformance."""
-        plan = u.Tests.scaffold_plan(tmp_path / "fixture-project")
+        plan = u.Tests.scaffold_plan(
+            tmp_path / "fixture-project", what=c.Infra.CodegenConformSurface.MAKEFILE
+        )
         content = tm.not_none(u.Tests.planned_text(plan, c.Infra.MAKEFILE_FILENAME))
         tm.that(content, lacks="_builtin_setup_conform")
         before, setup_target, setup_env = content.partition("_setup_lifecycle:")
@@ -629,6 +658,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
         tm.that(verb_names, has=["setup", "check"])
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_codegen_composes_project_mise_tools_through_toml(
         tmp_path: Path,
     ) -> None:
@@ -652,6 +682,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
         rendered = u.Tests.toml_payload(tm.ok(result))
         tm.that(rendered["tools"], eq={"python": "3.13", "node": "26"})
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_local_manifest_conforms_without_global_repository_rows(
         self,
         tmp_path: Path,
@@ -690,30 +721,33 @@ class TestsFlextInfraCodegenCatalogExtensions:
             (member.name,),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "add", c.Infra.GITMODULES, member.name],
-                cwd=repository_root,
-            ),
+                m.Cli.RunRequest(cwd=repository_root),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "-q", "-m", "Attach governed member"],
-                cwd=repository_root,
-            ),
+                m.Cli.RunRequest(cwd=repository_root),
+            ).map(lambda _: True),
         )
         root_head = tm.ok(
-            u.Cli.capture([c.Infra.GIT, "rev-parse", "HEAD"], cwd=repository_root),
+            u.Cli.run(
+                [c.Infra.GIT, "rev-parse", "HEAD"],
+                m.Cli.RunRequest(cwd=repository_root),
+            ).map(lambda output: output.stdout.strip()),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "update-ref",
                     f"refs/remotes/origin/{u.Tests.provider_branch()}",
                     root_head,
                 ],
-                cwd=repository_root,
-            ),
+                m.Cli.RunRequest(cwd=repository_root),
+            ).map(lambda _: True),
         )
         declared_gitmodules = gitmodules.read_bytes()
         # Topology rendering must not require the fixture member to be installed
@@ -726,9 +760,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
         )
         # Planning consumes the detector's authenticated workspace, never a
         # hand-built specification without its observed inputs.
-        detected = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(repository_root)
-        )
+        detected = tm.ok(u.Infra.load_workspace_spec(repository_root))
         result = u.Tests.conform_plan_result(
             repository_root, request, workspace=detected
         )

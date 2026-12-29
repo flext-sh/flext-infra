@@ -1,4 +1,4 @@
-"""The collection plugin never imports the model facade to honor a runner request.
+"""Native collection publishes manifests without composing the utilities facade.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -9,10 +9,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, m, tm, u
+from tests import FlextInfraPytestRunner, FlextInfraTestRunner, c, config, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraPytestCollectionManifest:
@@ -43,8 +42,8 @@ class TestsFlextInfraPytestCollectionManifest:
         (project / "conftest.py").write_text(
             "import sys\nfrom pathlib import Path\n\n"
             "def pytest_sessionfinish(session):\n"
-            "    Path(session.config.rootpath, 'models-loaded.txt').write_text(\n"
-            "        str('flext_infra.models' in sys.modules))\n",
+            "    Path(session.config.rootpath, 'utilities-loaded.txt').write_text(\n"
+            "        str('flext_infra.utilities' in sys.modules))\n",
             encoding="utf-8",
         )
         tm.ok(
@@ -60,7 +59,7 @@ class TestsFlextInfraPytestCollectionManifest:
                     "-p",
                     config.Infra.tooling.tools.pytest.enforcement_plugin,
                     "-p",
-                    "flext_infra._pytest.collection",
+                    c.Infra.PYTEST_COLLECTION_PLUGIN,
                     *(
                         ("-p", "pytest_markdown_docs.plugin", "--markdown-docs")
                         if markdown is not None
@@ -68,27 +67,27 @@ class TestsFlextInfraPytestCollectionManifest:
                     ),
                     *options,
                 ],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=project,
                     env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE},
                     remove_env_keys=("PYTEST_ADDOPTS",),
                 ),
             ),
         )
-        return (project / "models-loaded.txt").read_text(encoding="utf-8")
+        return (project / "utilities-loaded.txt").read_text(encoding="utf-8")
 
-    @c.Tests.MARK.parametrize("reportlog", [False, True])
-    def test_unrequested_manifest_never_imports_the_model_facade(
+    @FlextInfraTestRunner.nodes.mark.parametrize("reportlog", [False, True])
+    def test_unrequested_manifest_keeps_utilities_facade_unloaded(
         self,
         tmp_path: Path,
         *,
         reportlog: bool,
     ) -> None:
-        """Test unrequested manifest never imports the model facade."""
+        """Unrequested manifests keep utilities and output files untouched."""
         tm.that(self._collect(tmp_path, reportlog=reportlog), eq="False")
         tm.that(list(tmp_path.glob("*.json")), eq=[])
 
-    @c.Tests.MARK.parametrize("reportlog", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("reportlog", [False, True])
     def test_runner_requested_manifest_publishes_the_collected_items(
         self,
         tmp_path: Path,
@@ -121,7 +120,7 @@ class TestsFlextInfraPytestCollectionManifest:
             f"{c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION}={target}",
             markdown=(
                 "```text\nnot Python\n```\n"
-                "```python\nraise RuntimeError('not executed')\n```\n"
+                "```python notest\nraise RuntimeError('not executed')\n```\n"
                 "```python\nvalue = 1\n```\n"
                 "```python continuation\nassert value == 1\n```\n"
             ),
@@ -144,21 +143,19 @@ class TestsFlextInfraPytestCollectionManifest:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    def test_real_markdown_first_cause_and_monitor_cleanup(
-        cached_runner_project: Path,
-    ) -> None:
-        """SDK fallback cannot hide TypeError or leak monitoring into a warm run."""
-        declaration = cached_runner_project / c.PYPROJECT_FILENAME
+    def _failing_markdown_runner(project: Path) -> FlextInfraPytestRunner:
+        """Declare a markdown source whose first attempt raises TypeError.
+
+        Returns:
+            The runner selecting only that markdown source.
+
+        """
+        declaration = project / c.PYPROJECT_FILENAME
         declaration.write_text(
             declaration.read_text(encoding="utf-8") + 'addopts = ["--markdown-docs"]\n',
             encoding="utf-8",
         )
-        source = (
-            cached_runner_project
-            / u.Tests.PytestRunner.runner_for(cached_runner_project).target
-            / "sample.md"
-        )
+        source = project / u.Tests.PytestRunner.runner_for(project).target / "sample.md"
         source.write_text(
             "```python\nfrom pathlib import Path\n"
             "marker = Path('first-attempt.txt')\n"
@@ -167,21 +164,56 @@ class TestsFlextInfraPytestCollectionManifest:
             "    raise TypeError('original first-attempt failure')\n```\n",
             encoding="utf-8",
         )
-        runner = u.Tests.PytestRunner.runner_for(
+        return u.Tests.PytestRunner.runner_for(
+            project,
+            target_selection=(str(source.relative_to(project)),),
+        )
+
+    @staticmethod
+    def _markdown_receipt(
+        project: Path,
+        runner: FlextInfraPytestRunner,
+    ) -> m.Infra.PytestMarkdownReconciliation:
+        """Read the markdown reconciliation receipt of the runner's latest run.
+
+        Returns:
+            The published reconciliation receipt.
+
+        """
+        latest = (project / runner.reports / "latest.txt").read_text().strip()
+        return m.Infra.PytestMarkdownReconciliation.model_validate_json(
+            (
+                project / runner.reports / latest / "markdown-reconciliation.json"
+            ).read_text(),
+        )
+
+    @FlextInfraTestRunner.nodes.fixture
+    @staticmethod
+    def failed_markdown_project(cached_runner_project: Path) -> Path:
+        """Perform the failing first markdown run and return its project.
+
+        Returns:
+            The project whose markdown source already failed its first run.
+
+        """
+        TestsFlextInfraPytestCollectionManifest._failing_markdown_runner(
             cached_runner_project,
-            target_file=source.relative_to(cached_runner_project),
+        ).execute().unwrap()
+        return cached_runner_project
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_real_markdown_first_cause_survives_sdk_fallback(
+        cached_runner_project: Path,
+    ) -> None:
+        """SDK fallback retries the markdown item but keeps the first TypeError."""
+        runner = TestsFlextInfraPytestCollectionManifest._failing_markdown_runner(
+            cached_runner_project,
         )
         tm.ok(runner.execute().unwrap() != 0)
-        latest = (
-            (cached_runner_project / runner.reports / "latest.txt").read_text().strip()
-        )
-        receipt = m.Infra.PytestMarkdownReconciliation.model_validate_json(
-            (
-                cached_runner_project
-                / runner.reports
-                / latest
-                / "markdown-reconciliation.json"
-            ).read_text(),
+        receipt = TestsFlextInfraPytestCollectionManifest._markdown_receipt(
+            cached_runner_project,
+            runner,
         )
         (attempt,) = receipt.diagnostics.markdown_attempts
         tm.that(attempt.attempts, eq=2)
@@ -191,22 +223,27 @@ class TestsFlextInfraPytestCollectionManifest:
             contains="original first-attempt failure",
         )
         tm.ok(bool(receipt.violations))
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_real_markdown_warm_run_has_no_leaked_monitoring(
+        failed_markdown_project: Path,
+    ) -> None:
+        """A warm run after a failed first attempt passes in one clean attempt."""
+        source = (
+            failed_markdown_project
+            / u.Tests.PytestRunner.runner_for(failed_markdown_project).target
+            / "sample.md"
+        )
         source.write_text("```python\nassert 1 == 1\n```\n", encoding="utf-8")
         warm = u.Tests.PytestRunner.runner_for(
-            cached_runner_project,
-            target_file=source.relative_to(cached_runner_project),
+            failed_markdown_project,
+            target_selection=(str(source.relative_to(failed_markdown_project)),),
         )
         tm.that(warm.execute().unwrap(), eq=0)
-        latest = (
-            (cached_runner_project / warm.reports / "latest.txt").read_text().strip()
-        )
-        receipt = m.Infra.PytestMarkdownReconciliation.model_validate_json(
-            (
-                cached_runner_project
-                / warm.reports
-                / latest
-                / "markdown-reconciliation.json"
-            ).read_text(),
+        receipt = TestsFlextInfraPytestCollectionManifest._markdown_receipt(
+            failed_markdown_project,
+            warm,
         )
         tm.that(receipt.violations, eq=())
         tm.fail(receipt.cache_hit)
@@ -215,7 +252,7 @@ class TestsFlextInfraPytestCollectionManifest:
         tm.that(attempt.first_exception_type, eq=None)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_collection_manifest_preserves_file_failure(
         cached_runner_project: Path,
     ) -> None:
@@ -230,5 +267,7 @@ class TestsFlextInfraPytestCollectionManifest:
         )
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
 
-        with u.Tests.raises(FileNotFoundError, match=r"testmon-selection\.json"):
+        with FlextInfraTestRunner.nodes.raises(
+            FileNotFoundError, match=r"testmon-selection\.json"
+        ):
             runner.execute()

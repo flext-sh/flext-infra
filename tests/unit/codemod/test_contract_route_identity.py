@@ -8,16 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, m, p, tm, u
 
 
 class TestsFlextInfraContractRouteIdentity:
     """Prove empty and populated routes with and without binding publication."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("has_bindings", [False, True])
-    @c.Tests.MARK.parametrize("empty", [False, True])
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("has_bindings", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("empty", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_route_identity(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         *,

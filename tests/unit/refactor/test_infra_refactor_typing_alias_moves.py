@@ -8,14 +8,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-@c.Tests.MARK.slow
+@FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
     """Behavior contract for typing-alias namespace-move rewriting."""
 
@@ -56,6 +55,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         u.Tests.provision_checkout(project_root)
         return (project_root, package_root)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rewrite_manual_protocol_violations_uses_public_runtime_api(
         self,
         tmp_path: Path,
@@ -109,6 +109,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         tm.that(protocols_text, has="class External(Protocol):")
         tm.that(self._non_module_files(package_root), eq=())
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rewrite_manual_typing_alias_violations_uses_public_runtime_api(
         self,
         tmp_path: Path,
@@ -153,6 +154,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         )
         tm.that(self._non_module_files(package_root), eq=())
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_typing_alias_move_keeps_class_publications_pep613(
         self,
         tmp_path: Path,
@@ -191,7 +193,8 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         tm.that(typings_text, lacks="type Published")
         tm.that(typings_text, has="type Payload = dict[str, int]")
 
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration",
         [
             "type Alias = Literal['[']",
@@ -261,7 +264,8 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         for path, source in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
-    @c.Tests.MARK.parametrize("existing_target", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("existing_target", [False, True])
     def test_typing_alias_cutover_preserves_all_consumer_bindings(
         self,
         tmp_path: Path,
@@ -326,7 +330,8 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             eq=["True"] * 9,
         )
 
-    @c.Tests.MARK.parametrize("ambiguous_binding", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("ambiguous_binding", [False, True])
     def test_rejected_typing_alias_cutover_restores_every_source(
         self,
         tmp_path: Path,
@@ -357,7 +362,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         for path, source in originals.items():
             self._write_file(path, source)
 
-        with u.Tests.raises(RuntimeError):
+        with FlextInfraTestRunner.nodes.raises(RuntimeError):
             u.Infra.rewrite_manual_typing_alias_violations(
                 project_root=project_root,
                 names_by_file={source_file: {"Alias"}},
@@ -367,7 +372,8 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         for path, source in originals.items():
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "consumer_source",
         [
             "import demo_pkg.other\nPublished = demo_pkg.other.Value\n",
@@ -424,7 +430,8 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         tm.that(consumer.read_text(encoding="utf-8"), eq=consumer_source)
         tm.fail(package.joinpath("typings.py").exists())
 
-    @c.Tests.MARK.parametrize("exposes_alias", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("exposes_alias", [False, True])
     def test_ancestor_star_import_uses_selected_export_identity(
         self,
         tmp_path: Path,
@@ -471,7 +478,10 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         tm.that(consumer.read_text(encoding="utf-8"), eq=original)
         tm.fail(package.joinpath("typings.py").exists())
 
-    @c.Tests.MARK.parametrize("separator", ["\u2028", "\u2029", "\f"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "separator", ["\u2028", "\u2029", "\f"]
+    )
     def test_typing_alias_plan_preserves_physical_lines_and_import_comments(
         self,
         tmp_path: Path,
@@ -523,7 +533,8 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             eq=["True"] * 3,
         )
 
-    @c.Tests.MARK.parametrize("mixed", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("mixed", [False, True])
     def test_non_ascii_inline_import_plan_preserves_bytes_or_rejects(
         self,
         tmp_path: Path,
@@ -572,6 +583,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
 
         tm.that(consumer.read_text(encoding="utf-8"), eq=original)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_typing_alias_cutover_preserves_scoped_relative_imports(
         self,
         tmp_path: Path,
@@ -627,6 +639,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             eq=["True"] * 6,
         )
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_typing_alias_cutover_preserves_interleaved_binding_captures(
         self,
         tmp_path: Path,
@@ -663,7 +676,35 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             eq=["True"] * 3,
         )
 
-    @c.Tests.MARK.parametrize("moved_first", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_typing_alias_move_names_the_file_without_an_import_line(
+        self, tmp_path: Path
+    ) -> None:
+        """A destination with no line for the import is refused by file and line."""
+        project_root, package_root = self._build_project(tmp_path)
+        source_file = package_root / "service.py"
+        typings_file = package_root / "typings.py"
+        originals = {
+            source_file: (
+                "from collections.abc import Sequence\ntype Alias = Sequence[str]\n"
+            ),
+            typings_file: "from __future__ import annotations; LIMIT = 1\n",
+        }
+        for path, source in originals.items():
+            self._write_file(path, source)
+        with FlextInfraTestRunner.nodes.raises(ValueError) as refusal:
+            u.Infra.rewrite_manual_typing_alias_violations(
+                project_root=project_root,
+                names_by_file={source_file: {"Alias"}},
+            )
+        tm.that(
+            str(refusal.value), eq=f"{typings_file}:1: no line can hold a new import"
+        )
+        for path, source in originals.items():
+            tm.that(path.read_text(encoding="utf-8"), eq=source)
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("moved_first", [False, True])
     def test_typing_alias_mixed_import_rejects_repeated_bound_names(
         self,
         tmp_path: Path,
@@ -688,7 +729,9 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             path: path.read_bytes()
             for path in (source_file, package_root / "consumer.py")
         }
-        with u.Tests.raises(RuntimeError, match="conflicting Rope imported binding"):
+        with FlextInfraTestRunner.nodes.raises(
+            RuntimeError, match="conflicting Rope imported binding"
+        ):
             u.Infra.rewrite_manual_typing_alias_violations(
                 project_root=project_root,
                 names_by_file={source_file: {"Alias"}},
@@ -707,8 +750,9 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             eq=["True"],
         )
 
-    @c.Tests.MARK.parametrize("existing_target", [False, True])
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("existing_target", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "consumer_source",
         [
             "import demo_pkg.service as module\nPublished = module.Alias\n",
@@ -757,7 +801,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         for path, source in originals.items():
             self._write_file(path, source)
 
-        with u.Tests.raises(RuntimeError, match="unsupported Rope"):
+        with FlextInfraTestRunner.nodes.raises(RuntimeError, match="unsupported Rope"):
             u.Infra.rewrite_manual_typing_alias_violations(
                 project_root=project_root,
                 names_by_file={source_file: {"Alias"}},
@@ -767,8 +811,9 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
         tm.that(typings_file.exists(), eq=existing_target)
 
-    @c.Tests.MARK.parametrize("existing_target", [False, True])
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("existing_target", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "mutation",
         [
             "__all__.append('Alias')",
@@ -797,7 +842,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             originals[destination] = "from __future__ import annotations\n"
         for path, content in originals.items():
             self._write_file(path, content)
-        with u.Tests.raises(RuntimeError, match="unsupported Rope"):
+        with FlextInfraTestRunner.nodes.raises(RuntimeError, match="unsupported Rope"):
             u.Infra.rewrite_manual_typing_alias_violations(
                 project_root=root,
                 names_by_file={source: {"Alias"}},
@@ -806,7 +851,8 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             tm.that(path.read_text(encoding="utf-8"), eq=original)
         tm.that(destination.exists(), eq=existing_target)
 
-    @c.Tests.MARK.parametrize("scoped", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("scoped", [False, True])
     def test_relative_target_binding_conflict_rejects_typing_alias_cutover(
         self,
         tmp_path: Path,
@@ -835,7 +881,9 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         for path, source in originals.items():
             self._write_file(path, source)
 
-        with u.Tests.raises(RuntimeError, match="ambiguous Rope target binding"):
+        with FlextInfraTestRunner.nodes.raises(
+            RuntimeError, match="ambiguous Rope target binding"
+        ):
             u.Infra.rewrite_manual_typing_alias_violations(
                 project_root=project_root,
                 names_by_file={source_file: {"Alias"}},

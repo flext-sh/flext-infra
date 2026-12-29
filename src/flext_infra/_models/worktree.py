@@ -9,12 +9,11 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, Literal
 
 from flext_cli import m
 
-from flext_infra import t
-from flext_infra._protocols import FlextInfraProtocolsWorktree
+from flext_infra import p, t
 
 
 class FlextInfraModelsWorktree:
@@ -37,54 +36,6 @@ class FlextInfraModelsWorktree:
             ""
         )
 
-    class RepositoryDelta(m.ContractModel):
-        """Operation-only patch for one repository in a workspace transaction."""
-
-        relative_path: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Repository path relative to the repository root"),
-        ]
-        source_root: Annotated[
-            Path,
-            m.Field(description="Original repository worktree root"),
-        ]
-        worktree_root: Annotated[
-            Path,
-            m.Field(description="Temporary repository worktree root"),
-        ]
-        checkpoint_sha: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Synthetic dirty-state checkpoint SHA"),
-        ]
-        changed_files: Annotated[
-            Sequence[str],
-            m.Field(description="Files changed by the isolated command"),
-        ] = ()
-        patch: Annotated[
-            bytes,
-            m.Field(b"", description="Binary Git patch relative to the checkpoint"),
-        ] = b""
-
-    class RepositoryWorktree(m.ContractModel):
-        """One source repository paired with its isolated worktree checkpoint."""
-
-        relative_path: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Repository path relative to the repository root"),
-        ]
-        source_root: Annotated[
-            Path,
-            m.Field(description="Original repository worktree root"),
-        ]
-        worktree_root: Annotated[
-            Path,
-            m.Field(description="Temporary detached repository worktree root"),
-        ]
-        checkpoint_sha: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Current isolated checkpoint SHA"),
-        ]
-
     class WorktreeFactsPolicy(m.ContractModel):
         """Worktree-layout facts the canonical primitive consumes.
 
@@ -92,8 +43,6 @@ class FlextInfraModelsWorktree:
         layout or dependency directory name, and empty tuples make collection
         a no-op that reports nothing.
         """
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         tool_internal: Annotated[
             Sequence[str],
@@ -111,13 +60,11 @@ class FlextInfraModelsWorktree:
         scan once and correlation evidence stays optional and boundary-typed.
         """
 
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
-
         repo_roots: Annotated[
             tuple[Path, ...],
             m.Field(description="Repository roots whose registry is scanned"),
         ]
-        policy: t.Port[FlextInfraProtocolsWorktree.WorktreeFactsPolicy] = m.Field(
+        policy: t.Port[p.Infra.WorktreeFactsPolicy] = m.Field(
             description="Layout and dependency vocabulary to apply",
         )
         now: Annotated[float, m.Field(description="Current epoch seconds")]

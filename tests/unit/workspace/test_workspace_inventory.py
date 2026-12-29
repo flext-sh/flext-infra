@@ -8,15 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, e, m, tm, u
+from tests import FlextInfraTestRunner, c, config, e, m, tm, u
 
 
 class TestsFlextInfraWorkspaceInventory:
     """Host selection and typed ingress retain native failures."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("text", [None, '{"entries":[]}', "{", "[]", ""])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "text", [None, '{"entries":[]}', "{", "[]", ""]
+    )
     def test_host_selection_preserves_native_failures(
         tmp_path: Path,
         text: str | None,
@@ -36,7 +38,6 @@ class TestsFlextInfraWorkspaceInventory:
                 )
                 | {"repository": {"workspace_inventory_command": command}},
             ),
-            kind=c.Infra.ProjectKind.INTERNAL_FLEXT,
         )
 
         discovered = u.Infra.discover_external_consumers(tmp_path, inputs)

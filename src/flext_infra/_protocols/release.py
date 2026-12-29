@@ -9,7 +9,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
 
@@ -39,8 +39,42 @@ class FlextInfraProtocolsRelease:
         projects: Sequence[str] | None
 
     @runtime_checkable
+    class GithubReleasePullRequest(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def title(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def head(self) -> t.Infra.ReleaseCommitOid:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def state(self) -> Literal["open"]:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def draft(self) -> Literal[False]:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def external(self) -> Literal[False]:
+            """Structural member projected from the owning model."""
+            ...
+
+    @runtime_checkable
     class GithubReleaseAsset(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
+
+        @property
+        def id(self) -> t.PositiveInt:
+            """Native asset identifier."""
+            ...
 
         @property
         def name(self) -> t.NonEmptyStr:
@@ -183,13 +217,8 @@ class FlextInfraProtocolsRelease:
             ...
 
     @runtime_checkable
-    class BuildRecord(FlextCliProtocols.BaseModel, Protocol):
+    class BuildRecord(FlextInfraProtocolsMixins.ProjectNameMixin, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def project(self) -> t.NonEmptyStr:
-            """Project name."""
-            ...
 
         @property
         def path(self) -> t.Infra.ReleaseAbsolutePath:

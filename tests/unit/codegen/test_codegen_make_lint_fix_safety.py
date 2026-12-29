@@ -15,10 +15,16 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
-from flext_infra import config
-from flext_infra.check import FlextInfraGateRegistry
-from flext_infra.gates import FlextInfraGatesRuffLint
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraGateRegistry,
+    FlextInfraGatesRuffLint,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,6 +34,7 @@ class TestsFlextInfraCodegenMakeLintFixSafety:
     """The mandatory unsafe lint-repair contract and its projection."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lint_fix_requires_the_confirmed_unsafe_channel() -> None:
         """The declared baseline cannot silently disable its repair channel."""
         ruff = config.Infra.codegen.make.ruff
@@ -37,13 +44,14 @@ class TestsFlextInfraCodegenMakeLintFixSafety:
             flag for flag in ruff.lint_fix if flag != c.Infra.RUFF_UNSAFE_FIXES_FLAG
         )
 
-        with u.Tests.raises(m.ValidationError) as failure:
+        with FlextInfraTestRunner.nodes.raises(m.ValidationError) as failure:
             _ = m.Infra.MakeRuffSpec.model_validate(payload)
 
         tm.that(str(failure.value), has=c.Infra.RUFF_UNSAFE_FIXES_FLAG)
         tm.that(str(failure.value), has="operator law 2026-10-05")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lint_fix_arguments_survive_typed_round_trip() -> None:
         """Typed JSON validation preserves the current SSOT repair arguments."""
         ruff = config.Infra.codegen.make.ruff
@@ -51,7 +59,7 @@ class TestsFlextInfraCodegenMakeLintFixSafety:
         tm.that(restored.lint_fix, eq=ruff.lint_fix)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_scaffold_pyproject_renders_the_fix_safety_policy(
         tmp_path: Path,
     ) -> None:
@@ -129,7 +137,7 @@ class TestsFlextInfraCodegenMakeLintFixSafety:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_descriptor_policy_keeps_misspelled_dunders_visible(
         tmp_path: Path,
     ) -> None:

@@ -10,9 +10,9 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 def _external_parent_child_sources(
@@ -41,10 +41,7 @@ def _external_parent_child_sources(
         f'__all__: list[str] = ["{class_name}", "c"]\n',
         encoding=c.Infra.ENCODING_DEFAULT,
     )
-    tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-    generated = child_root.joinpath(c.Infra.INIT_PY).read_text(
-        encoding=c.DEFAULT_ENCODING,
-    )
+    generated = u.Tests.LazyInit.generated(repository_root, child_root)
     entries, _refs = u.Infra.lazy_import_mapping_source(generated)
     return dict(entries)
 
@@ -59,7 +56,8 @@ class TestsFlextInfraLazyInitAliasInheritance:
     """
 
     @staticmethod
-    @c.Tests.MARK.parametrize("publishes_result", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("publishes_result", [False, True])
     def test_authored_parent_only_serves_its_published_inherited_letters(
         tmp_path: Path, *, publishes_result: bool
     ) -> None:
@@ -116,7 +114,8 @@ class TestsFlextInfraLazyInitAliasInheritance:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("renamed_checkout", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("renamed_checkout", [False, True])
     def test_declared_alias_identity_survives_checkout_rename(
         tmp_path: Path,
         *,
@@ -159,6 +158,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_parent_retains_operational_result_alias_in_child(
         tmp_path: Path,
     ) -> None:
@@ -224,6 +224,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_child_inherits_exactly_the_indexed_parent_letters(
         tmp_path: Path,
     ) -> None:
@@ -265,10 +266,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
             encoding=c.Infra.ENCODING_DEFAULT,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        generated = child_root.joinpath(c.Infra.INIT_PY).read_text(
-            encoding=c.DEFAULT_ENCODING,
-        )
+        generated = u.Tests.LazyInit.generated(repository_root, child_root)
 
         tm.that(
             generated.splitlines(),
@@ -277,6 +275,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
         tm.that(generated, lacks="from flext_test_inherit_parent import c, m, p, ")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_external_parent_letters_come_from_the_nearest_exporter(
         tmp_path: Path,
     ) -> None:
@@ -304,6 +303,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
         tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dependency_groups_and_entry_points_are_never_inherited(
         tmp_path: Path,
     ) -> None:
@@ -340,6 +340,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
         tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_upstream_letters_survive_regeneration_of_a_literal_map_parent(
         tmp_path: Path,
     ) -> None:
@@ -364,6 +365,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
         tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_letters_cross_a_namespace_directory_intermediate_facade(
         tmp_path: Path,
     ) -> None:
@@ -403,15 +405,13 @@ class TestsFlextInfraLazyInitAliasInheritance:
             '__all__: list[str] = ["FlextTestNamespaceChildConstants", "c"]\n',
             encoding=c.Infra.ENCODING_DEFAULT,
         )
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        generated = child_root.joinpath(c.Infra.INIT_PY).read_text(
-            encoding=c.DEFAULT_ENCODING,
-        )
+        generated = u.Tests.LazyInit.generated(repository_root, child_root)
         entries, _refs = u.Infra.lazy_import_mapping_source(generated)
         inherited = {name for names in dict(entries).values() for name in names}
         tm.that(inherited, has="r")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_parent_resolving_nowhere_fails_loud(tmp_path: Path) -> None:
         """A declared parent that resolves nowhere escapes as the first failure."""
         repository_root, child_root = u.Tests.create_lazy_init_workspace(
@@ -430,7 +430,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
 
         # Planning runs once and exposes the first failure with its traceback;
         # nothing converts it into a result on the way out.
-        with u.Tests.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError,
             match=(
                 "lazy-init: declared facade parent 'flext_ghost_parent_zzz'"

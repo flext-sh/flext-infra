@@ -6,11 +6,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, ClassVar
 
 from flext_cli import m
-from flext_core import t
+
+from flext_infra import t
 
 
 class FlextInfraModelsGitWorktreeState:
@@ -50,6 +52,30 @@ class FlextInfraModelsGitWorktreeState:
             str,
             m.Field(description="Exact advertised checkpoint commit"),
         ]
+
+    class GitWorktreeRetirementRequest(m.ContractModel):
+        """Registration owner and ignored policy for checkpoint source retirement."""
+
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
+        source_root: Annotated[
+            Path,
+            m.Field(description="Surviving repository whose registry owns the source"),
+        ]
+        accept_retained_ignored: Annotated[
+            bool | tuple[Path, ...],
+            m.Field(
+                description=(
+                    "Accept ignored bytes proven in surviving copies: true reads the "
+                    "source repository of the request, a tuple names the retention "
+                    "roots to read"
+                )
+            ),
+        ] = False
+        declared_ignored: t.Port[Callable[[str], bool]] | None = m.Field(
+            default=None,
+            exclude=True,
+            description="The same root-only derived-file policy used for removal",
+        )
 
     class GitWorktreeStateRequest(m.ContractModel):
         """Literal repository-relative owned paths; directories select subtrees."""
@@ -152,24 +178,6 @@ class FlextInfraModelsGitWorktreeState:
             m.Field(
                 description="Object identifier for raw bytes or current gitlink HEAD",
             ),
-        ]
-
-    class GitWorktreeObservedContent(m.ContractModel):
-        """Observed working bytes with their filesystem state before hashing."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
-        path: Annotated[Path, m.Field(description="Repository-relative working path")]
-        content: Annotated[
-            bytes | None,
-            m.Field(description="Observed working bytes; absent means no file"),
-        ]
-        mode: Annotated[
-            str,
-            m.Field(description="Git mode the observed bytes classify as"),
-        ]
-        permissions: Annotated[
-            int,
-            m.Field(description="Exact filesystem permission bits of the observation"),
         ]
 
     class GitWorktreeStateSnapshot(m.ContractModel):

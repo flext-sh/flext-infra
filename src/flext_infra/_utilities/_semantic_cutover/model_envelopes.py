@@ -13,7 +13,7 @@ from typing import NamedTuple
 
 from flext_cli import u
 
-from flext_infra import m, p
+from flext_infra import c, m, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesWorkspaceSnapshot,
@@ -107,10 +107,15 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
         if owner is None or line is None:
             return False
         field_scope = owner.get_scope().get_inner_scope_for_line(line)
-        expressions = tuple(
-            runtime.build_string_module(project, value).get_ast().body[0]
-            for value in types
-        )
+        try:
+            expressions = tuple(
+                runtime.build_string_module(project, value).get_ast().body[0]
+                for value in types
+            )
+        except runtime.exception_type("rope.base.exceptions", "ModuleSyntaxError"):
+            # The checker prints an unsolved type variable as ``@_``: such a
+            # type names no source declaration, so it has no protocol twin.
+            return False
         if not all(isinstance(value, ast.Expr) for value in expressions):
             return False
         supplied, requested = (
@@ -139,7 +144,7 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         origin = None
-        if isinstance(expression, ast.Name | ast.Attribute):
+        if isinstance(expression, c.Infra.AST_NAME_REFERENCE_TYPES):
             binding = runtime.resolve_symbol(scope, expression)
             declared = (
                 None
@@ -222,8 +227,8 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
             return cls._container_match(
                 project, (supplied, requested), scopes, twins, actual_origin
             )
-        if not isinstance(supplied, ast.Name | ast.Attribute) or not isinstance(
-            requested, ast.Name | ast.Attribute
+        if not isinstance(supplied, c.Infra.AST_NAME_REFERENCE_TYPES) or not isinstance(
+            requested, c.Infra.AST_NAME_REFERENCE_TYPES
         ):
             return False, False
         expected = cls._atom_identity(project, requested, scopes[1], twins)

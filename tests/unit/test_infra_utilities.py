@@ -6,11 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import re
-from pathlib import Path
-
-import flext_infra
-from tests import c, tm, u
+from tests import tm, u
 
 
 class TestsFlextInfraUtilitiesInfra:
@@ -32,24 +28,3 @@ class TestsFlextInfraUtilitiesInfra:
         block = u.Infra.extract_definition(source, "ExamplesFlextModels", kind="class")
 
         tm.that(block, eq=source.rstrip("\n"))
-
-    @staticmethod
-    def test_ast_grep_command_loads_utility_rules_from_owner_config() -> None:
-        """Build scans through sgconfig so shared utility matches always resolve."""
-        root = Path(flext_infra.__file__).resolve().parent
-        rule = (
-            root
-            / c.Infra.CODEMOD_CONFIG_RELPATH.parent
-            / c.Cli.RULES_DIR_NAME
-            / "config-dict-type-from-typings.yml"
-        )
-
-        command = u.Infra.ast_grep_scan_command(rule)
-
-        tm.that(command, has=c.Infra.SG_CONFIG_FLAG)
-        tm.that(command, has=c.Infra.SG_FILTER_FLAG)
-        rule_filter = command[command.index(c.Infra.SG_FILTER_FLAG) + 1]
-        tm.ok(re.fullmatch(rule_filter, rule.stem) is not None)
-        tm.ok(re.fullmatch(rule_filter, f"{rule.stem}-other") is None)
-        tm.ok(re.fullmatch(rule_filter, f"other-{rule.stem}") is None)
-        tm.that(command, lacks="--rule")

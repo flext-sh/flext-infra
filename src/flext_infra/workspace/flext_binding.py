@@ -16,7 +16,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, r, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraBindingService:
@@ -32,7 +31,7 @@ class FlextInfraBindingService:
             The resulting ``p.Result[Path]``.
 
         """
-        context = FlextInfraWorkspaceDetector.resolution_context(consumer_root)
+        context = u.Infra.resolution_context(consumer_root)
         if context.failure:
             return r[Path].from_failure(context)
         environment = (
@@ -102,7 +101,7 @@ class FlextInfraBindingService:
             return r[Mapping[str, str]].from_failure(environment)
         outcome = u.Cli.run(
             (str(python), "-I", "-c", c.Infra.BINDING_MARKER_SCRIPT),
-            cwd=consumer_root,
+            m.Cli.RunRequest(cwd=consumer_root),
         )
         if outcome.failure:
             return r[Mapping[str, str]].from_failure(outcome)
@@ -142,7 +141,7 @@ class FlextInfraBindingService:
             return result_type.from_failure(physical)
         outcome = u.Cli.run(
             (str(python), "-I", "-c", c.Infra.BINDING_PACKAGE_SCRIPT, *packages),
-            cwd=consumer_root,
+            m.Cli.RunRequest(cwd=consumer_root),
         )
         if outcome.failure:
             return result_type.from_failure(outcome)

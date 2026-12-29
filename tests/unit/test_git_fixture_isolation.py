@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 
 class TestsFlextInfraGitFixtureIsolation:
     """Tests for ``FlextInfraGitFixtureIsolation``."""
 
-    @u.Tests.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def locked_provider(tmp_path: Path) -> tuple[Path, str, Path]:
         """Give a standalone producer a real provider commit and native lock.
@@ -66,14 +66,16 @@ class TestsFlextInfraGitFixtureIsolation:
     ) -> None:
         """A real locked commit cannot satisfy a different declared Git ref."""
         producer, requirement, storage = locked_provider
-        with u.Tests.raises(ValueError, match="differs from its locked Git source"):
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="differs from its locked Git source"
+        ):
             u.Tests.locked_dependency_project(
                 producer, storage, f"{requirement}-different"
             )
         tm.that(storage.exists(), eq=False)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_locked_dependency_reuse_rejects_modified_source(
         locked_provider: tuple[Path, str, Path],
     ) -> None:
@@ -89,19 +91,32 @@ class TestsFlextInfraGitFixtureIsolation:
         source.write_text(
             "IDENTITY = 'modified-provider'\n", encoding=c.DEFAULT_ENCODING
         )
-        with u.Tests.raises(ValueError, match="differs from its locked checkout"):
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="differs from its locked checkout"
+        ):
             u.Tests.locked_dependency_project(producer, storage, requirement)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "existing", [False, True], ids=["fresh", "existing"]
+    )
     def test_initialize_git_repo_ignores_inherited_git_local_environment(
-        tmp_path: Path,
+        tmp_path: Path, *, existing: bool
     ) -> None:
-        """Test initialize git repo ignores inherited git local environment."""
+        """The fixture settles its own repository, never the inherited one."""
         poison = tmp_path / "poison"
         poison.mkdir()
-        tm.ok(u.Cli.run_checked(["git", "init", "-b", "main"], cwd=poison))
+        tm.ok(
+            u.Cli.run(["git", "init", "-b", "main"], m.Cli.RunRequest(cwd=poison)).map(
+                lambda _: True
+            )
+        )
         target = tmp_path / "target"
         target.mkdir()
+        if existing:
+            u.Tests.git_run(target, "init", "-b", "main")
+            u.Tests.git_run(target, "config", "user.email", "other@flext.local")
+        inherited = (poison / c.GIT_DIR_NAME / "config").read_bytes()
         poisoned_environment = {
             "GIT_DIR": str(poison / c.GIT_DIR_NAME),
             "GIT_WORK_TREE": str(poison),
@@ -113,12 +128,16 @@ class TestsFlextInfraGitFixtureIsolation:
 
         tm.ok((target / c.GIT_DIR_NAME).is_dir())
         resolved = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 ["git", "rev-parse", "--show-toplevel"],
-                cwd=target,
-                options=m.Cli.ProcessOptions(
-                    remove_env_keys=c.Tests.GIT_LOCAL_ENV_KEYS,
+                m.Cli.RunRequest(
+                    cwd=target, remove_env_keys=c.Tests.GIT_LOCAL_ENV_KEYS
                 ),
-            ),
+            ).map(lambda output: output.stdout.strip()),
         )
         tm.that(Path(resolved).resolve(), eq=target.resolve())
+        tm.that((poison / c.GIT_DIR_NAME / "config").read_bytes(), eq=inherited)
+        tm.that(
+            u.Tests.git_capture(target, "config", "--get-all", "user.email"),
+            eq="tests@flext.local",
+        )

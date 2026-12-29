@@ -8,15 +8,31 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import sys
+import time
 from io import StringIO
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraConfig, config
-from tests import FlextInfraCli, FlextInfraNativeSetup, c, m, p, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraConfig,
+    FlextInfraNativeSetup,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    tm,
+    u,
+)
 
-pytestmark = c.Tests.MARK.slow
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSetupIntegration:
@@ -25,12 +41,32 @@ class TestsFlextInfraSetupIntegration:
     @staticmethod
     def _checkout(tmp_path: Path) -> Path:
         root, _ = u.Tests.render_make_environment(
-            tmp_path, c.Infra.MakeProfile.STANDALONE
+            tmp_path, c.Infra.MakeProfile.STANDALONE, makefile_only=True
         )
         hooks = root / ".git" / "hooks"
         hooks.mkdir(parents=True, exist_ok=True)
         u.Tests.git_run(root, "config", "core.hooksPath", str(hooks))
         return root
+
+    @staticmethod
+    def _policy_env(
+        *, remote: bool = False, mise_data: Path | None = None
+    ) -> Mapping[str, str]:
+        """Declare the CI policy and tool store of one setup process.
+
+        Mise colours its diagnostics whenever a CI variable is present, even
+        empty, so a native control run must share this environment.
+
+        Returns:
+            The child environment overrides.
+
+        """
+        policy = config.Infra.codegen.make.ci
+        return {
+            policy.variable: "",
+            policy.remote_variable: policy.remote_value if remote else "",
+            **({} if mise_data is None else {"MISE_DATA_DIR": str(mise_data)}),
+        }
 
     @staticmethod
     def _run(
@@ -41,9 +77,8 @@ class TestsFlextInfraSetupIntegration:
         mise_data: Path | None = None,
         log_level: str | None = None,
     ) -> p.Cli.CommandOutput:
-        policy = config.Infra.codegen.make.ci
         return tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -54,18 +89,13 @@ class TestsFlextInfraSetupIntegration:
                     "--repository-root",
                     str(root),
                 ),
-                cwd=Path(__file__).resolve().parents[3],
-                timeout=c.Infra.TIMEOUT_SHORT,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        policy.variable: "",
-                        policy.remote_variable: policy.remote_value if remote else "",
-                        **(
-                            {"MISE_DATA_DIR": str(mise_data)}
-                            if mise_data is not None
-                            else {}
-                        ),
-                    },
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=Path(__file__).resolve().parents[3],
+                    timeout=c.Infra.TIMEOUT_SHORT,
+                    env=TestsFlextInfraSetupIntegration._policy_env(
+                        remote=remote, mise_data=mise_data
+                    ),
                     remove_env_keys=("PREK_HOOK_STAGE",),
                 ),
             )
@@ -133,7 +163,11 @@ class TestsFlextInfraSetupIntegration:
     def _member(root: Path, name: str, *, managed: bool = True) -> Path:
         member = root / name
         member.mkdir()
-        tm.ok(u.Cli.run_checked((c.Infra.GIT, "init", str(member)), cwd=root))
+        tm.ok(
+            u.Cli.run(
+                (c.Infra.GIT, "init", str(member)), m.Cli.RunRequest(cwd=root)
+            ).map(lambda _: True)
+        )
         section = f"submodule.{name}"
         u.Tests.git_run(
             root, "config", "--file", ".gitmodules", f"{section}.path", name
@@ -149,6 +183,7 @@ class TestsFlextInfraSetupIntegration:
             )
         return member
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_prek_preserves_foreign_sections_and_stops_on_failure(
         self, tmp_path: Path
     ) -> None:
@@ -160,7 +195,10 @@ class TestsFlextInfraSetupIntegration:
         hooks.mkdir()
         u.Tests.git_run(root, "config", "core.hooksPath", str(hooks))
         hook = hooks / "pre-commit"
-        foreign = b"printf 'foreign\\n' > foreign-hook-ran\n"
+        foreign = (
+            b"printf 'foreign\\n' > foreign-hook-ran\n"
+            b"printf '%s\\n' \"${MISE_GLOBAL_CONFIG_FILE-}\" > foreign-mise-config\n"
+        )
         hook.write_bytes(c.Infra.SETUP_HOOK_SHEBANG + foreign)
         backup = hooks / "pre-commit.backup"
         backup.write_bytes(self._managed())
@@ -169,24 +207,183 @@ class TestsFlextInfraSetupIntegration:
 
         for _ in range(2):
             process = self._run(root, "install-hooks")
-            tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
+            tm.that(
+                u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr
+            )
         content = hook.read_bytes()
         tm.that(content.count(c.Infra.SETUP_HOOK_BEGIN), eq=1)
+        # One hooks directory serves every worktree: the section names no
+        # runner and resolves the invoking checkout's own pinned prek.
+        runner = tm.ok(u.Infra.managed_mise_binary(c.Infra.SETUP_PREK_TOOL, root))
+        tm.that(content, lacks=runner.as_posix().encode(c.DEFAULT_ENCODING))
         tm.ok(content.endswith(foreign))
         tm.ok(os.access(hook, os.X_OK))
         tm.fail(backup.exists())
         tm.that(retired.read_bytes(), eq=b"#!/bin/sh\nprintf retained\n")
-        executed = tm.ok(u.Cli.run_raw((str(hook),), cwd=root))
-        tm.that(executed.outcome.raw_return_code, eq=0, msg=executed.stderr)
-        tm.that(executed.stdout, has=str(root))
+        parent = root.parent / c.Infra.MISE_TOML_FILENAME
+        parent.write_text(
+            '[env]\nFLEXT_HOOK_PARENT = "untrusted"\n', encoding=c.DEFAULT_ENCODING
+        )
+        host_config = tmp_path / "foreign mise.toml"
+        host_config.write_text("[invalid TOML\n", encoding=c.DEFAULT_ENCODING)
+        local_scope = {
+            c.Infra.MISE_CEILING_PATHS: str(tmp_path.parent),
+            "MISE_TRUSTED_CONFIG_PATHS": str(root / c.Infra.MISE_TOML_FILENAME),
+        }
+        for environment in (
+            local_scope,
+            {
+                **local_scope,
+                "MISE_CONFIG_DIR": str(tmp_path),
+                "MISE_GLOBAL_CONFIG_FILE": str(host_config),
+                "MISE_SYSTEM_CONFIG_FILE": str(host_config),
+                "MISE_SYSTEM_CONFIG_DIR": str(tmp_path),
+                "MISE_OVERRIDE_CONFIG_FILENAMES": str(host_config),
+                "MISE_ENV_FILE": str(host_config),
+                "MISE_NO_CONFIG": "1",
+            },
+        ):
+            executed = tm.ok(
+                u.Cli.run(
+                    (str(hook),),
+                    m.Cli.RunRequest(check=False, cwd=root, env=environment),
+                )
+            )
+            tm.that(
+                u.Cli.process_succeeded(executed.outcome), eq=True, msg=executed.stderr
+            )
+            tm.that(executed.stdout, has=str(root))
         tm.that((root / "foreign-hook-ran").read_text(), eq="foreign\n")
+        tm.that((root / "foreign-mise-config").read_text().strip(), eq=str(host_config))
 
         (root / "foreign-hook-ran").unlink()
         self._configuration(root, entry="false")
-        failed = tm.ok(u.Cli.run_raw((str(hook),), cwd=root))
+        failed = tm.ok(u.Cli.run((str(hook),), m.Cli.RunRequest(check=False, cwd=root)))
         tm.that(failed.outcome.raw_return_code, ne=0)
         tm.fail((root / "foreign-hook-ran").exists())
 
+    @staticmethod
+    def _await_pid(path: Path, *, timeout: float = 10.0) -> int:
+        """Wait for a process marker file and return the recorded identifier.
+
+        Returns:
+            The process identifier written by the marker owner.
+
+        Raises:
+            AssertionError: The marker was not written before the deadline.
+
+        """
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                content = path.read_text(encoding=c.DEFAULT_ENCODING).strip()
+            except FileNotFoundError:
+                content = ""
+            if content:
+                return int(content)
+            time.sleep(0.05)
+        msg = f"process marker was not written: {path}"
+        raise AssertionError(msg)
+
+    @staticmethod
+    def _process_gone(pid: int, *, timeout: float = 10.0) -> bool:
+        """Return whether the process disappeared before the deadline."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+            time.sleep(0.05)
+        return False
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_validator_binds_runner_lifetime_to_the_hook(self, tmp_path: Path) -> None:
+        """Terminating the hook terminates the runner instead of orphaning it."""
+        root = self._checkout(tmp_path)
+        self._validator(root)
+        markers = tmp_path / "markers"
+        markers.mkdir()
+        recorded = markers / "runner.pid"
+        release = markers / "runner.release"
+        runner = tmp_path / "prek"
+        runner.write_text(
+            "#!/bin/sh\n"
+            f"printf '%s\\n' \"$$\" > {shlex.quote(str(recorded))}\n"
+            f"while [ ! -e {shlex.quote(str(release))} ]; do sleep 0.05; done\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        runner.chmod(c.Infra.SETUP_HOOK_MODE)
+        process = tm.ok(
+            u.Cli.process_start(
+                (
+                    str(root / c.Infra.GIT_HOOK_VALIDATOR_RELPATH),
+                    c.Infra.SETUP_PRE_COMMIT_STAGE,
+                ),
+                cwd=root,
+                options=m.Cli.ProcessOptions(env={"PREK": str(runner)}),
+            )
+        )
+        try:
+            runner_pid = self._await_pid(recorded)
+            tm.ok(process.terminate())
+            tm.ok(process.wait(timeout=c.Infra.TIMEOUT_SHORT))
+            tm.ok(self._process_gone(runner_pid))
+        finally:
+            release.touch()
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_installed_hook_binds_validator_lifetime(self, tmp_path: Path) -> None:
+        """Hook termination reaches the validator with and without foreign sections."""
+        root = self._checkout(tmp_path)
+        validator = root / c.Infra.GIT_HOOK_VALIDATOR_RELPATH
+        validator.parent.mkdir(parents=True, exist_ok=True)
+        validator.write_text(
+            "#!/bin/sh\n"
+            'markers="${FLEXT_TEST_MARKERS:?}"\n'
+            'printf \'%s\\n\' "$$" > "${markers}/$1.pid"\n'
+            'while [ ! -e "${markers}/$1.release" ]; do sleep 0.05; done\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        validator.chmod(c.Infra.SETUP_HOOK_MODE)
+        hook = root / ".git" / "hooks" / "pre-commit"
+        foreign_sections = (
+            b"",
+            b"printf foreign > foreign-hook-ran\n",
+        )
+        for index, foreign in enumerate(foreign_sections):
+            markers = tmp_path / f"markers-{index}"
+            markers.mkdir()
+            release = markers / f"{c.Infra.SETUP_PRE_COMMIT_STAGE}.release"
+            if foreign:
+                hook.write_bytes(c.Infra.SETUP_HOOK_SHEBANG + foreign)
+            installed = self._run(root, "install-hooks")
+            tm.that(
+                u.Cli.process_succeeded(installed.outcome),
+                eq=True,
+                msg=installed.stderr,
+            )
+            process = tm.ok(
+                u.Cli.process_start(
+                    (str(hook),),
+                    cwd=root,
+                    options=m.Cli.ProcessOptions(
+                        env={"FLEXT_TEST_MARKERS": str(markers)}
+                    ),
+                    capture=False,
+                )
+            )
+            try:
+                validator_pid = self._await_pid(
+                    markers / f"{c.Infra.SETUP_PRE_COMMIT_STAGE}.pid"
+                )
+                tm.ok(process.terminate())
+                tm.ok(process.wait(timeout=c.Infra.TIMEOUT_SHORT))
+                tm.ok(self._process_gone(validator_pid))
+            finally:
+                release.touch()
+
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_prek_refuses_installation_without_provisioning(
         self, tmp_path: Path
     ) -> None:
@@ -205,7 +402,7 @@ class TestsFlextInfraSetupIntegration:
             "PATH": os.pathsep.join((str(native_reader.parent), os.environ["PATH"])),
         }):
             native = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     (
                         str(native_reader),
                         "-C",
@@ -213,11 +410,12 @@ class TestsFlextInfraSetupIntegration:
                         "which",
                         c.Infra.SETUP_PREK_TOOL,
                     ),
-                    cwd=root,
-                    timeout=c.Infra.TIMEOUT_SHORT,
-                    options=m.Cli.ProcessOptions(
+                    m.Cli.RunRequest(
+                        check=False,
+                        cwd=root,
+                        timeout=c.Infra.TIMEOUT_SHORT,
                         env={
-                            "MISE_DATA_DIR": str(mise_data),
+                            **self._policy_env(mise_data=mise_data),
                             c.Infra.MISE_CEILING_PATHS: str(root.parent),
                         },
                     ),
@@ -237,6 +435,7 @@ class TestsFlextInfraSetupIntegration:
         installs = mise_data / "installs"
         tm.fail(installs.exists() or installs.is_symlink())
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_absent_validator_retires_only_managed_sections(
         self, tmp_path: Path
     ) -> None:
@@ -260,7 +459,7 @@ class TestsFlextInfraSetupIntegration:
             log_level=c.LogLevel.INFO,
         )
 
-        tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
         tm.that(
             (process.stdout + process.stderr).count("hooks skipped (no validator)"),
             eq=1,
@@ -270,7 +469,8 @@ class TestsFlextInfraSetupIntegration:
         tm.fail(legacy.exists())
         tm.fail((mise_data / "installs").exists())
 
-    @c.Tests.MARK.usefixtures("restore_logging")
+    @FlextInfraTestRunner.nodes.mark.usefixtures("restore_logging")
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_closed_log_sink_preserves_failure_and_published_hooks(
         self, tmp_path: Path
     ) -> None:
@@ -322,6 +522,7 @@ class TestsFlextInfraSetupIntegration:
         tm.ok(cause.__traceback__ is not None)
         tm.that(hook.read_bytes(), eq=c.Infra.SETUP_HOOK_SHEBANG + foreign)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pre_push_uses_the_invoking_worktree_and_replays_stdin(
         self, tmp_path: Path
     ) -> None:
@@ -344,22 +545,24 @@ class TestsFlextInfraSetupIntegration:
             b"git rev-parse --show-toplevel > invoked-worktree\n"
         )
         installed = self._run(root, "install-hooks")
-        tm.that(installed.outcome.raw_return_code, eq=0, msg=installed.stderr)
+        tm.that(
+            u.Cli.process_succeeded(installed.outcome), eq=True, msg=installed.stderr
+        )
         refs = "refs/heads/main 111 refs/heads/preserve/checkpoint 222\n"
 
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (str(hook), "origin", "unused"),
-                cwd=sibling,
-                options=m.Cli.ProcessOptions(input_data=refs),
+                m.Cli.RunRequest(check=False, cwd=sibling, input_data=refs),
             )
         )
 
-        tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
         tm.that((sibling / "received-hook-stdin").read_text(), eq=refs)
         tm.that((sibling / "invoked-worktree").read_text().strip(), eq=str(sibling))
         tm.fail((root / "received-hook-stdin").exists())
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_checkout_is_refused_before_hook_effects(
         self, tmp_path: Path
     ) -> None:
@@ -384,10 +587,11 @@ class TestsFlextInfraSetupIntegration:
             "false",
         )
         process = self._run(root, "install-hooks")
-        tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
         tm.ok(hook.is_file())
         tm.fail((root / "absent").exists())
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_direnv_authorizes_non_python_members_with_spaces(
         self, tmp_path: Path
     ) -> None:
@@ -401,12 +605,12 @@ class TestsFlextInfraSetupIntegration:
                 encoding=c.DEFAULT_ENCODING,
             )
         process = self._run(root, "authorize-environments")
-        tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
         tm.that(tm.ok(u.Infra.governed_checkout_roots(root)), eq=(root, member))
         direnv = tm.ok(u.Infra.managed_mise_binary("direnv", root))
         for checkout in (root, member):
             value = tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     (
                         str(direnv),
                         "exec",
@@ -414,12 +618,12 @@ class TestsFlextInfraSetupIntegration:
                         "printenv",
                         "FLEXT_SETUP_INTEGRATION",
                     ),
-                    cwd=checkout,
-                )
+                    m.Cli.RunRequest(cwd=checkout),
+                ).map(lambda output: output.stdout.strip())
             )
             tm.that(value, eq="authorized")
         refused = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(direnv),
                     "exec",
@@ -427,11 +631,12 @@ class TestsFlextInfraSetupIntegration:
                     "printenv",
                     "FLEXT_SETUP_INTEGRATION",
                 ),
-                cwd=excluded,
+                m.Cli.RunRequest(check=False, cwd=excluded),
             )
         )
         tm.that(refused.outcome.raw_return_code, ne=0)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_hook_filesystem_failure_is_not_reported_as_success(
         self, tmp_path: Path
     ) -> None:
@@ -445,6 +650,7 @@ class TestsFlextInfraSetupIntegration:
         tm.ok(hook.is_dir())
         tm.that(process.stderr, has="pre-commit")
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_remote_runner_has_no_local_integration_effects(
         self, tmp_path: Path
     ) -> None:
@@ -453,10 +659,13 @@ class TestsFlextInfraSetupIntegration:
         self._validator(root)
         for command in ("install-hooks", "authorize-environments"):
             process = self._run(root, command, remote=True)
-            tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
+            tm.that(
+                u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr
+            )
         tm.fail((root / ".git" / "hooks" / "pre-commit").exists())
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_qualification_refusal_preserves_original_cause(tmp_path: Path) -> None:
         """An invalid receipt returns its original refusal without setup effects."""
         root = tmp_path / "checkout"

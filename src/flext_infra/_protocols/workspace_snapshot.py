@@ -6,30 +6,27 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager
+from typing import TYPE_CHECKING, Literal, Protocol, Self, runtime_checkable
+
+from flext_cli import FlextCliProtocols
 
 if TYPE_CHECKING:
     from collections.abc import Hashable
 
     from flext_cli import p
 
-    from flext_infra._protocols import FlextInfraProtocolsRefactorAstGrep
     from flext_infra._protocols._codegen import (
         FlextInfraProtocolsCodegenLazyInit,
         FlextInfraProtocolsCodegenTransaction,
     )
 
-
-from collections.abc import Iterator, Mapping, Sequence
-from contextlib import AbstractContextManager
-from typing import Literal, Protocol, Self, runtime_checkable
-
-from flext_cli import FlextCliProtocols
-
 if TYPE_CHECKING:
     from pathlib import Path
 
     from flext_infra import t
+    from flext_infra._protocols import FlextInfraProtocolsRopeRuntime
 
 
 class FlextInfraProtocolsWorkspaceSnapshot:
@@ -95,11 +92,19 @@ class FlextInfraProtocolsWorkspaceSnapshot:
         def write(self, contents: str) -> None: ...
 
     @runtime_checkable
+    class RopeImportPreferences(Protocol):
+        """Native import insertion style elected for one project."""
+
+        preferred_import_style: str
+
+    @runtime_checkable
     class RopePreferences(Protocol):
         """Native preference updates required by project source election."""
 
         @property
-        def imports(self) -> t.Infra.RopeNativeImportPrefs: ...
+        def imports(
+            self,
+        ) -> FlextInfraProtocolsWorkspaceSnapshot.RopeImportPreferences: ...
 
         def add(self, key: str, value: str) -> None: ...
 
@@ -163,6 +168,10 @@ class FlextInfraProtocolsWorkspaceSnapshot:
 
         def source_owned(self, path: Path) -> bool: ...
 
+        def recorded_source_inputs(
+            self,
+        ) -> AbstractContextManager[t.Infra.RopeSourceInputs]: ...
+
         def rescan_sources(self) -> None: ...
 
         def source_query(
@@ -179,6 +188,12 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             self,
             path: Path,
         ) -> Iterator[tuple[Path, list[str], list[str]]]: ...
+
+        def source_scope_inventory(
+            self,
+            directory: Path,
+            read: Callable[[Path], tuple[Path, ...]],
+        ) -> tuple[Path, ...]: ...
 
     @runtime_checkable
     class RopeProject(RopeModuleFinder, RopeSourceAccess, Protocol):
@@ -209,11 +224,10 @@ class FlextInfraProtocolsWorkspaceSnapshot:
 
         def get_pymodule(
             self,
-            resource: t.Infra.RopeNativeResource
-            | FlextInfraProtocolsWorkspaceSnapshot.RopeResource,
+            resource: FlextInfraProtocolsWorkspaceSnapshot.RopeResource,
             *,
             force_errors: bool = False,
-        ) -> t.Infra.RopeNativeParsedModule: ...
+        ) -> FlextInfraProtocolsRopeRuntime.RopeParsedModule: ...
 
         def get_pycore(self) -> p.AttributeProbe: ...
 
@@ -239,14 +253,14 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             folder: FlextInfraProtocolsWorkspaceSnapshot.RopeRoot
             | FlextInfraProtocolsWorkspaceSnapshot.RopeResource
             | None = None,
-        ) -> t.Infra.RopeNativeSemanticModule: ...
+        ) -> FlextInfraProtocolsRopeRuntime.RopeSemanticModule: ...
 
         def get_relative_module(
             self,
             name: str,
             folder: FlextInfraProtocolsWorkspaceSnapshot.RopeRoot,
             level: int,
-        ) -> t.Infra.RopeNativeParsedModule: ...
+        ) -> FlextInfraProtocolsRopeRuntime.RopeParsedModule: ...
 
         def get_python_files(
             self,
@@ -313,7 +327,9 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             ...
 
         @property
-        def modules(self) -> tuple[t.Infra.RopeSourceModule, ...]:
+        def modules(
+            self,
+        ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceModule, ...]:
             """Native modules of the source epoch."""
             ...
 
@@ -352,7 +368,7 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             ...
 
         @property
-        def engine(self) -> t.Infra.RopeProject:
+        def engine(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
             """The one source engine project; planned effects enter its overlay."""
             ...
 
@@ -430,6 +446,11 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             ...
 
         @property
+        def provider_aliases(self) -> dict[str, frozenset[str]]:
+            """One-letter runtime aliases each provided package publishes."""
+            ...
+
+        @property
         def receiver_bindings(self) -> dict[tuple[Path, str], Path | None]:
             """Module each source binds a facade letter from."""
             ...
@@ -442,27 +463,6 @@ class FlextInfraProtocolsWorkspaceSnapshot:
         @property
         def pyproject_texts(self) -> dict[tuple[Path, str], str]:
             """Recovered pyproject text per path and digest."""
-            ...
-
-        @property
-        def codemod_catalogs(
-            self,
-        ) -> dict[tuple[str, Path], t.Infra.CodemodCatalogRead]:
-            """Authenticated catalogs in this snapshot."""
-            ...
-
-        @property
-        def codemod_utility_catalogs(self) -> dict[Path, Mapping[str, t.JsonMapping]]:
-            """Authenticated utility catalogs."""
-            ...
-
-        @property
-        def codemod_renderings(
-            self,
-        ) -> dict[
-            tuple[Path, str], FlextInfraProtocolsRefactorAstGrep.CodemodNativeGenerated
-        ]:
-            """Native codemod rendering per member root and render-input digest."""
             ...
 
     @runtime_checkable

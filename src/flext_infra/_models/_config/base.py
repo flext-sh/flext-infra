@@ -7,9 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from flext_infra._models._config import (
-    FlextInfraExternalCacheDirectorySpec,
     FlextInfraModelsConfigArtifact,
-    FlextInfraModelsConfigBeads,
     FlextInfraModelsConfigContexts,
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigMake,
@@ -26,14 +24,12 @@ from flext_infra._models._config import (
 
 class FlextInfraModelsConfig(
     FlextInfraModelsConfigContract,
-    FlextInfraExternalCacheDirectorySpec,
     FlextInfraModelsConfigProvider,
     FlextInfraModelsConfigRender,
     FlextInfraModelsConfigRoot,
     FlextInfraModelsConfigScaffold,
     FlextInfraModelsConfigStatic,
     FlextInfraModelsConfigMake,
-    FlextInfraModelsConfigBeads,
     FlextInfraModelsConfigTemplates,
     FlextInfraModelsConfigContexts,
     FlextInfraModelsConfigWorkspace,

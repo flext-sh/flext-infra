@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
 
-from flext_infra._protocols import FlextInfraProtocolsBase
+from flext_infra._protocols import FlextInfraProtocolsBase, FlextInfraProtocolsMixins
 
 if TYPE_CHECKING:
     from flext_infra import c, t
@@ -127,18 +127,13 @@ class FlextInfraProtocolsCensus:
         findings: tuple[str, ...]
 
     @runtime_checkable
-    class ReferenceSite(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
+    class ReferenceSite(
+        FlextInfraProtocolsMixins.AbsoluteFilePathTextMixin,
+        FlextInfraProtocolsMixins.RequiredNonNegativeLineMixin,
+        FlextInfraProtocolsBase.FrozenArbitrary,
+        Protocol,
+    ):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def line(self) -> t.NonNegativeInt:
-            """Line number."""
-            ...
-
-        @property
-        def file_path(self) -> t.NonEmptyStr:
-            """Absolute file path."""
-            ...
 
         @property
         def surface(self) -> str:
@@ -151,28 +146,15 @@ class FlextInfraProtocolsCensus:
             ...
 
     @runtime_checkable
-    class Object(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
+    class Object(
+        FlextInfraProtocolsMixins.AbsoluteFilePathTextMixin,
+        FlextInfraProtocolsMixins.RequiredNonNegativeLineMixin,
+        FlextInfraProtocolsMixins.ProjectNameMixin,
+        FlextInfraProtocolsMixins.NestedClassPathMixin,
+        FlextInfraProtocolsBase.FrozenArbitrary,
+        Protocol,
+    ):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def class_path(self) -> str:
-            """Nested class path."""
-            ...
-
-        @property
-        def project(self) -> t.NonEmptyStr:
-            """Project name."""
-            ...
-
-        @property
-        def line(self) -> t.NonNegativeInt:
-            """Line number."""
-            ...
-
-        @property
-        def file_path(self) -> t.NonEmptyStr:
-            """Absolute file path."""
-            ...
 
         @property
         def name(self) -> t.NonEmptyStr:
@@ -284,23 +266,14 @@ class FlextInfraProtocolsCensus:
             ...
 
     @runtime_checkable
-    class RemovalCandidate(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
+    class RemovalCandidate(
+        FlextInfraProtocolsMixins.AbsoluteFilePathTextMixin,
+        FlextInfraProtocolsMixins.RequiredNonNegativeLineMixin,
+        FlextInfraProtocolsMixins.ProjectNameMixin,
+        FlextInfraProtocolsBase.FrozenArbitrary,
+        Protocol,
+    ):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def project(self) -> t.NonEmptyStr:
-            """Project name."""
-            ...
-
-        @property
-        def line(self) -> t.NonNegativeInt:
-            """Line number."""
-            ...
-
-        @property
-        def file_path(self) -> t.NonEmptyStr:
-            """Absolute file path."""
-            ...
 
         @property
         def object_name(self) -> t.NonEmptyStr:
@@ -342,13 +315,12 @@ class FlextInfraProtocolsCensus:
             ...
 
     @runtime_checkable
-    class Violation(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
+    class Violation(
+        FlextInfraProtocolsMixins.ProjectNameMixin,
+        FlextInfraProtocolsBase.FrozenArbitrary,
+        Protocol,
+    ):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def project(self) -> t.NonEmptyStr:
-            """Project name."""
-            ...
 
         @property
         def object_name(self) -> t.NonEmptyStr:
@@ -563,6 +535,16 @@ class FlextInfraProtocolsCensus:
             ...
 
         @property
+        def file_path(self) -> Path | None:
+            """Declaring source file, when the row names one."""
+            ...
+
+        @property
+        def line(self) -> t.NonNegativeInt:
+            """Declaration line, zero when unknown."""
+            ...
+
+        @property
         def fixable(self) -> bool:
             """Whether the existing owner can cure it."""
             ...
@@ -695,6 +677,74 @@ class FlextInfraProtocolsCensus:
             ...
 
     @runtime_checkable
+    class PydanticRebuildCensus(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def package(self) -> str:
+            """Owning FLEXT package."""
+            ...
+
+        @property
+        def file_path(self) -> Path:
+            """Declaring source file."""
+            ...
+
+        @property
+        def line(self) -> t.PositiveInt:
+            """Call line."""
+            ...
+
+        @property
+        def generated(self) -> bool:
+            """Whether the declaration is generated."""
+            ...
+
+    @runtime_checkable
+    class PydanticFieldCensus(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def package(self) -> str:
+            """Owning FLEXT package."""
+            ...
+
+        @property
+        def owner(self) -> str:
+            """Declaring class name."""
+            ...
+
+        @property
+        def name(self) -> str:
+            """Field name."""
+            ...
+
+        @property
+        def annotation(self) -> str:
+            """Annotation text."""
+            ...
+
+        @property
+        def described(self) -> bool:
+            """Whether the metadata declares a description."""
+            ...
+
+        @property
+        def file_path(self) -> Path:
+            """Declaring source file."""
+            ...
+
+        @property
+        def line(self) -> t.PositiveInt:
+            """Declaration line."""
+            ...
+
+        @property
+        def generated(self) -> bool:
+            """Whether the declaration is generated."""
+            ...
+
+    @runtime_checkable
     class PydanticParityCensus(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -780,6 +830,18 @@ class FlextInfraProtocolsCensus:
             self,
         ) -> tuple[FlextInfraProtocolsCensus.PydanticDuplicateModelCensus, ...]:
             """Exact duplicate declaration payloads."""
+            ...
+
+        @property
+        def rebuilds(
+            self,
+        ) -> tuple[FlextInfraProtocolsCensus.PydanticRebuildCensus, ...]:
+            """Banned model_rebuild calls."""
+            ...
+
+        @property
+        def fields(self) -> tuple[FlextInfraProtocolsCensus.PydanticFieldCensus, ...]:
+            """Annotated field inventory."""
             ...
 
     @runtime_checkable
@@ -1055,13 +1117,12 @@ class FlextInfraProtocolsCensus:
             ...
 
     @runtime_checkable
-    class ProjectReport(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
+    class ProjectReport(
+        FlextInfraProtocolsMixins.ProjectNameMixin,
+        FlextInfraProtocolsBase.FrozenArbitrary,
+        Protocol,
+    ):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def project(self) -> t.NonEmptyStr:
-            """Project name."""
-            ...
 
         @property
         def objects(self) -> tuple[FlextInfraProtocolsCensus.Object, ...]:
@@ -1118,9 +1179,6 @@ class FlextInfraProtocolsCensus:
 
         constant_consumer_files: t.NonNegativeInt
         constant_consumer_bindings: t.NonNegativeInt
-        duplicate_cure_files: t.NonNegativeInt
-        duplicate_cure_copies: t.NonNegativeInt
-        duplicate_cure_bindings: t.NonNegativeInt
 
         @property
         def projects(self) -> tuple[FlextInfraProtocolsCensus.ProjectReport, ...]:
@@ -1133,13 +1191,6 @@ class FlextInfraProtocolsCensus:
         @property
         def duplicates(self) -> tuple[FlextInfraProtocolsCensus.DuplicateGroup, ...]:
             """Cross-project duplicate groups."""
-            ...
-
-        @property
-        def duplicate_cure_plans(
-            self,
-        ) -> tuple[FlextInfraProtocolsCensus.DuplicateCurePlan, ...]:
-            """Manual assisted-cure plans for structural duplicates."""
             ...
 
         unused_count: t.NonNegativeInt

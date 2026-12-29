@@ -1,4 +1,4 @@
-"""Guarded semantic phase for detection-only ``make mod`` findings.
+"""Guarded Rope semantic phase of ``make mod``.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -20,14 +20,15 @@ from flext_infra import c, config, m, p, r, t, u
 from flext_infra._utilities._rope import FlextInfraRopeProject
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.codegen import FlextInfraStagedPackage
-from flext_infra.codemod import FlextInfraCodemodRename
+from flext_infra.codemod import FlextInfraCodemodRename, FlextInfraCodemodSemanticRoots
 from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 from flext_infra.workspace import FlextInfraRopeWorkspace
 
 
 class FlextInfraCodemodSemanticApply(
     FlextInfraCodemodRename,
+    FlextInfraCodemodSemanticRoots,
 ):
     """Plan semantic cutovers, preflight the batch, then publish guarded files."""
 
@@ -497,7 +498,7 @@ class FlextInfraCodemodSemanticApply(
         originals = {
             state.path: state
             for project in u.Infra.import_project_roots(root)
-            for path in u.Infra.ast_grep_scan_targets(project)
+            for path in u.Infra.governed_scan_targets(project)
             for state in (
                 u.Cli.atomic_read_binary_file_state(
                     project / path, required=True
@@ -623,7 +624,6 @@ class FlextInfraCodemodSemanticApply(
                     path.rsplit(".", 1)[-1],
                     binding,
                     imports=False,
-                    in_hierarchy=False,
                 )
                 sites.update(
                     (consumer, occurrence.offset)
@@ -653,14 +653,14 @@ class FlextInfraCodemodSemanticApply(
             project,
             origin,
             destination_file=target,
-            inputs=u.Infra.NativeSourceView(
+            inputs=(
                 {
                     path: source
                     for path, source in sources.items()
                     if source is not None
                 },
                 tuple(originals.values()),
-                declared_files=declared,
+                declared,
             ),
         ).unwrap()
 
@@ -904,7 +904,7 @@ class FlextInfraCodemodSemanticApply(
             ]
             if not selections:
                 return r[p.Infra.SemanticSourcePlan].ok(source_plan)
-            planned = cls.build_rename_plan(
+            return cls.build_rename_plan(
                 root,
                 workspace,
                 m.Infra.SemanticRenameSelections.model_validate({
@@ -913,9 +913,6 @@ class FlextInfraCodemodSemanticApply(
                 }),
                 source_plan=source_plan,
             )
-            if planned.failure:
-                return r[p.Infra.SemanticSourcePlan].from_failure(planned)
-            return r[p.Infra.SemanticSourcePlan].ok(planned.value)
 
     @staticmethod
     def _module_naming_selection(
@@ -1003,52 +1000,24 @@ class FlextInfraCodemodSemanticApply(
 
         """
         selected: list[tuple[Path, str]] = []
+        unresolved: list[str] = []
         for path in sorted(sources):
             if cls._skips_module_naming(path, root, workspace):
                 continue
-            name = path.stem
-            replacement = name.lstrip("_")
-            part = re.search(r"_parts?(?:_?\d+)?$", name)
-            if part is not None:
-                owner = name[: part.start()]
-                replacement = (
-                    cls._module_responsibility_name(workspace, path, owner)
-                    if part.group()[-1].isdigit()
-                    else owner.lstrip("_")
-                )
-            else:
-                replacement = cls._directory_owned_module_name(
-                    workspace, path, replacement
-                )
-            if replacement == name:
+            try:
+                replacement = cls._module_public_name(workspace, path)
+            except ValueError as error:
+                # Every unnamed fragment is reported by one failing run.
+                unresolved.append(str(error))
+                continue
+            if replacement == path.stem:
                 continue
             # A sibling data directory (YAML/JSON resources, no Python source)
             # owns the public basename; the private module keeps its prefix.
             data_dir = path.parent / replacement
             if data_dir.is_dir() and not any(data_dir.rglob("*.py")):
                 continue
-            # A public name of the parent package (the `config`/`settings`
-            # singletons) cannot also be a submodule: importing the submodule
-            # rebinds the parent attribute and shadows the lazy export.
-            parent_init = path.parent / c.Infra.INIT_PY
-            parent_resource = workspace.rope_project.get_file(
-                parent_init.relative_to(root).as_posix()
-            )
-            if parent_resource.exists() and replacement in (
-                u.Infra.public_export_names_source(
-                    u.Infra.require_source_module(
-                        workspace.rope_project.get_pymodule(
-                            parent_resource, force_errors=True
-                        )
-                    )
-                )
-            ):
-                if part is not None or replacement != name.lstrip("_"):
-                    msg = (
-                        f"module naming destination shadows its parent publication: "
-                        f"{path} -> {replacement}"
-                    )
-                    raise ValueError(msg)
+            if cls._keeps_private_module_name(root, path, replacement, workspace):
                 continue
             if not replacement.isidentifier() or keyword.iskeyword(replacement):
                 msg = (
@@ -1065,13 +1034,73 @@ class FlextInfraCodemodSemanticApply(
                 None,
             )
             if collision is not None:
-                msg = (
+                unresolved.append(
                     f"unresolved semantic grouping: {path} and {collision} both "
                     f"derive `{replacement}`; one responsibility per module"
                 )
-                raise ValueError(msg)
+                continue
             selected.append((path, replacement))
+        if unresolved:
+            raise ValueError("\n".join(unresolved))
         return tuple(selected)
+
+    @classmethod
+    def _module_public_name(
+        cls, workspace: p.Infra.RopeWorkspaceDsl, path: Path
+    ) -> str:
+        """Derive the public basename a module's own responsibility gives it.
+
+        Returns:
+            The basename without its privacy prefix, fragment suffix or
+            directory-owned prefix.
+
+        """
+        name = path.stem
+        part = re.search(r"(?:(?:^|_)parts?(?:_?\d+)?|_\d{2})$", name)
+        if part is None:
+            return cls._directory_owned_module_name(workspace, path, name.lstrip("_"))
+        owner = name[: part.start()]
+        if part.group()[-1].isdigit():
+            return cls._module_responsibility_name(workspace, path, owner)
+        return owner.lstrip("_")
+
+    @staticmethod
+    def _keeps_private_module_name(
+        root: Path, path: Path, replacement: str, workspace: p.Infra.RopeWorkspaceDsl
+    ) -> bool:
+        """Report whether the parent package already publishes the basename.
+
+        A public name of the parent package (the `config`/`settings`
+        singletons) cannot also be a submodule: importing the submodule
+        rebinds the parent attribute and shadows the lazy export.
+
+        Returns:
+            Whether the module keeps its private name.
+
+        Raises:
+            ValueError: If a derived name, not the module's own, is shadowed.
+
+        """
+        parent_resource = workspace.rope_project.get_file(
+            (path.parent / c.Infra.INIT_PY).relative_to(root).as_posix()
+        )
+        if not parent_resource.exists() or replacement not in (
+            u.Infra.public_export_names_source(
+                u.Infra.require_source_module(
+                    workspace.rope_project.get_pymodule(
+                        parent_resource, force_errors=True
+                    )
+                )
+            )
+        ):
+            return False
+        if replacement != path.stem.lstrip("_"):
+            msg = (
+                f"module naming destination shadows its parent publication: "
+                f"{path} -> {replacement}"
+            )
+            raise ValueError(msg)
+        return True
 
     @staticmethod
     def _directory_owned_module_name(
@@ -1358,8 +1387,9 @@ class FlextInfraCodemodSemanticApply(
             raise ValueError(msg)
         return bool(owners)
 
-    @staticmethod
+    @classmethod
     def _source_scopes(
+        cls,
         root: Path,
         consumer_roots: tuple[Path, ...],
     ) -> p.Result[tuple[Path, ...]]:
@@ -1370,14 +1400,22 @@ class FlextInfraCodemodSemanticApply(
 
         """
         outcome = r[tuple[Path, ...]]
-        if any(not path.is_absolute() or not path.is_dir() for path in consumer_roots):
-            return outcome.fail(
-                "consumer roots must be existing absolute checkout roots"
-            )
+        validated = u.Infra.validate_consumer_roots(consumer_roots)
+        if validated.failure:
+            return outcome.from_failure(validated)
+        workspace, *members = u.Infra.import_project_roots(root)
+        # An attached member elects its declared siblings as consumers; a
+        # workspace-root or standalone invocation keeps its own scope.
+        siblings = (
+            tuple(members)
+            if workspace.resolve() != root.resolve()
+            and any(root.resolve().is_relative_to(m.resolve()) for m in members)
+            else ()
+        )
         scopes = tuple(
             dict.fromkeys(
                 u.Infra.rope_repository_root(path).resolve()
-                for path in (root, *consumer_roots)
+                for path in (root, *siblings, *consumer_roots)
             )
         )
         if any(
@@ -1400,29 +1438,42 @@ class FlextInfraCodemodSemanticApply(
             The original source closure.
 
         """
+        projects = tuple(
+            project
+            for scope in scopes
+            for project in (
+                u.Infra.import_project_roots(scope)
+                if (scope / c.Infra.GITMODULES).is_file()
+                else (scope,)
+            )
+        )
+        # The closed observation must cover every module the planning view can
+        # read: the rule-catalog targets and, when the workspace snapshot lists
+        # the project, its complete Python inventory (scenario data included).
+        # A narrower capture makes the first planned read of an uncaptured
+        # source fail as "uncaptured source appeared in the source scope".
+        targets = dict.fromkeys(
+            project.resolve() / target
+            for project in projects
+            for target in u.Infra.governed_scan_targets(project.resolve())
+        )
+        if snapshot is not None:
+            targets.update(
+                dict.fromkeys(
+                    path
+                    for project in projects
+                    for path in u.Infra.workspace_python_files(
+                        snapshot, project.resolve()
+                    )
+                )
+            )
         return FlextInfraStagedPackage.plan_sources(
             scopes[0],
             {},
             options=m.Infra.StageSourceOptions.model_validate({
                 "workspaces": scopes,
                 "snapshot": (snapshot),
-                "inputs": (
-                    tuple(
-                        cls._input_state(path, snapshot)
-                        for path in dict.fromkeys(
-                            project.resolve() / target
-                            for scope in scopes
-                            for project in (
-                                u.Infra.import_project_roots(scope)
-                                if (scope / c.Infra.GITMODULES).is_file()
-                                else (scope,)
-                            )
-                            for target in u.Infra.ast_grep_scan_targets(
-                                project.resolve()
-                            )
-                        )
-                    )
-                ),
+                "inputs": tuple(cls._input_state(path, snapshot) for path in targets),
             }),
         )
 
@@ -2034,8 +2085,9 @@ class FlextInfraCodemodSemanticApply(
         ):
             if len(original_records) != len(current_records):
                 differences.append(f"candidate.{name}.length")
+                continue
             for index, (old, new) in enumerate(
-                zip(original_records, current_records, strict=False)
+                zip(original_records, current_records, strict=True)
             ):
                 old_fields = old.model_dump(mode="python")
                 new_fields = new.model_dump(mode="python")
@@ -2119,22 +2171,20 @@ class FlextInfraCodemodSemanticApply(
             )
             for path, source in updates.items()
         )
-        return (
-            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
-                plans,
-                repository_root=u.Infra.import_project_roots(root)[0].resolve(),
-                options=m.Infra.SemanticPublicationOptions(
-                    inputs=artifact.candidate.inputs,
-                    validator=validator,
-                    projection_roots=tuple(
-                        sorted({
-                            root,
-                            *(u.Infra.project_root(path) or root for path in updates),
-                        })
-                    ),
+        return FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            plans,
+            repository_root=u.Infra.import_project_roots(root)[0].resolve(),
+            options=m.Infra.SemanticPublicationOptions(
+                inputs=artifact.candidate.inputs,
+                validator=validator,
+                projection_roots=tuple(
+                    sorted({
+                        root,
+                        *(u.Infra.project_root(path) or root for path in updates),
+                    })
                 ),
-                publish=publish,
-            )
+            ),
+            publish=publish,
         )
 
     @classmethod
@@ -2158,10 +2208,7 @@ class FlextInfraCodemodSemanticApply(
             The resulting ``p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]``.
 
         """
-        inventory: p.Infra.ModOccurrenceReport[p.Infra.ModOccurrence] = (
-            m.Infra.ModOccurrenceReport(files=frozenset(), entries=())
-        )
-        original = cls.source_inventory(root, inventory)
+        original = cls.source_inventory(root)
         planned = cls.plan_census_constants(root, rope_workspace, sources=original)
         if planned.failure:
             return planned
@@ -2190,7 +2237,7 @@ class FlextInfraCodemodSemanticApply(
                 fixed_point = cls.plan_census_constants(
                     candidate_root,
                     candidate_workspace,
-                    sources=cls.source_inventory(candidate_root, inventory),
+                    sources=cls.source_inventory(candidate_root),
                 )
             if fixed_point.failure:
                 return r[bool].from_failure(fixed_point)
@@ -2300,11 +2347,7 @@ class FlextInfraCodemodSemanticApply(
         return r[bool].ok(value=True)
 
     @classmethod
-    def source_fingerprint[FindingT: p.Infra.ModOccurrence](
-        cls,
-        root: Path,
-        preflight: p.Infra.ModOccurrenceReport[FindingT],
-    ) -> tuple[tuple[str, str], ...]:
+    def source_fingerprint(cls, root: Path) -> tuple[tuple[str, str], ...]:
         """Identify the complete governed source state between mod phases.
 
         Returns:
@@ -2313,14 +2356,13 @@ class FlextInfraCodemodSemanticApply(
         """
         return tuple(
             (path.as_posix(), u.Cli.sha256_bytes(source.encode(c.DEFAULT_ENCODING)))
-            for path, source in sorted(cls.source_inventory(root, preflight).items())
+            for path, source in sorted(cls.source_inventory(root).items())
         )
 
     @classmethod
-    def relocation_findings[FindingT: p.Infra.ModOccurrence](
+    def relocation_findings(
         cls,
         root: Path,
-        preflight: p.Infra.ModOccurrenceReport[FindingT],
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> tuple[p.Infra.DeclarationRelocationFinding, ...]:
         """Return every payload declaration whose relocation owner is unresolved.
@@ -2331,7 +2373,7 @@ class FlextInfraCodemodSemanticApply(
         """
         return u.Infra.declaration_relocation_findings(
             rope_workspace,
-            cls.source_inventory(root, preflight),
+            cls.source_inventory(root),
         )
 
     @classmethod
@@ -2372,10 +2414,9 @@ class FlextInfraCodemodSemanticApply(
         ).map(lambda accepted: bool(changed) and accepted)
 
     @classmethod
-    def apply[FindingT: p.Infra.ModOccurrence](
+    def apply(
         cls,
         root: Path,
-        preflight: p.Infra.ModOccurrenceReport[FindingT],
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         workspace_factory: Callable[[Path, Path | None], p.Infra.RopeWorkspaceDsl],
@@ -2404,10 +2445,8 @@ class FlextInfraCodemodSemanticApply(
             # Contract normalization admits model envelopes through the
             # composition-owned checker, which the captured graph must carry.
             captured.model_envelope_checker = rope_workspace.model_envelope_checker
-            original = cls.source_inventory(
-                root, preflight, source_project=source_project
-            )
-            planned = cls.plan_semantic_edits(root, preflight, captured, original)
+            original = cls.source_inventory(root, source_project=source_project)
+            planned = cls.plan_semantic_edits(root, captured, original)
             if planned.failure:
                 return r[bool].from_failure(planned)
         return cls._publish(
@@ -2419,26 +2458,19 @@ class FlextInfraCodemodSemanticApply(
             },
             validator=partial(
                 cls._validate_candidate,
-                preflight=preflight,
                 workspace_factory=workspace_factory,
                 reports_root=root,
             ),
         )
 
     @classmethod
-    def plan_semantic_edits[FindingT: p.Infra.ModOccurrence](
+    def plan_semantic_edits(
         cls,
         root: Path,
-        preflight: p.Infra.ModOccurrenceReport[FindingT],
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         original: Mapping[Path, str],
-        *,
-        phases: frozenset[c.Infra.SemanticCutoverPhase] | None = None,
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
-        """Compose semantic phases on planned bytes without publishing originals.
-
-        ``phases`` restricts the cutover loop to a selected theme's phases;
-        ``None`` composes every phase of the complete catalog.
+        """Compose every semantic phase on planned bytes without publishing originals.
 
         Returns:
             Complete edits relative to the supplied planned input, or its first failure.
@@ -2467,24 +2499,15 @@ class FlextInfraCodemodSemanticApply(
         if alignment.failure:
             return result_type.from_failure(alignment)
         cls.apply_plan(working, alignment.value, changed)
-
-        # Phase 1: Future annotations
-        future_annotations = cls._phase_future_annotations(root, preflight, working)
-        cls.apply_plan(working, future_annotations, changed)
         counts: MutableMapping[str, int] = {
             "import_alignment_files": len(alignment.value),
-            "future_annotations": len(future_annotations),
         }
-        residue = cls._future_annotation_residue(
-            root, preflight, working, changed=bool(future_annotations)
-        )
+        residue = r[bool].ok(value=True)
         # Class nesting establishes declaration scopes before references are
         # normalized; aliases and private imports follow those owner changes.
         for phase in c.Infra.SemanticCutoverPhase:
             if residue.failure:
                 return result_type.from_failure(residue)
-            if phases is not None and phase not in phases:
-                continue
             cli.display_text(f"mod: plan semantic phase {phase}")
             phase_sources = cls._semantic_phase_sources(root, phase, working)
             planned = u.Infra.plan_semantic_cutover(
@@ -2492,7 +2515,6 @@ class FlextInfraCodemodSemanticApply(
                 import_normalizer=u.Infra.normalize_import_source,
                 rope_workspace=rope_workspace,
                 sources=phase_sources,
-                findings=preflight.entries,
             )
             if planned.failure:
                 return result_type.from_failure(planned)
@@ -2506,7 +2528,6 @@ class FlextInfraCodemodSemanticApply(
                         import_normalizer=u.Infra.normalize_import_source,
                         rope_workspace=rope_workspace,
                         sources={path: working[path] for path in phase_sources},
-                        findings=preflight.entries,
                     ),
                 )
             if phase is c.Infra.SemanticCutoverPhase.CLASS_NESTING:
@@ -2531,30 +2552,6 @@ class FlextInfraCodemodSemanticApply(
             )
         )
 
-    @classmethod
-    def _future_annotation_residue[FindingT: p.Infra.ModOccurrence](
-        cls,
-        root: Path,
-        preflight: p.Infra.ModOccurrenceReport[FindingT],
-        working: MutableMapping[Path, str],
-        *,
-        changed: bool,
-    ) -> p.Result[bool]:
-        """Recheck annotations only when the first pass actually changed sources.
-
-        Returns:
-            The exact annotation-residue result.
-
-        """
-        if not changed:
-            return r[bool].ok(value=True)
-        return cls._check_residue(
-            "future-annotations",
-            r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(
-                cls._phase_future_annotations(root, preflight, working)
-            ),
-        )
-
     @staticmethod
     def _semantic_phase_sources(
         root: Path,
@@ -2572,9 +2569,6 @@ class FlextInfraCodemodSemanticApply(
             # modified: a consumer run must not plan edits in its siblings.
             c.Infra.SemanticCutoverPhase.CONTRACT_NORMALIZATION,
             c.Infra.SemanticCutoverPhase.MODEL_FIELDS,
-            c.Infra.SemanticCutoverPhase.DYNAMIC_ENVIRONMENT,
-            c.Infra.SemanticCutoverPhase.MODULE_END,
-            c.Infra.SemanticCutoverPhase.NOTICE_LAST,
         }:
             return {
                 path: source
@@ -2584,11 +2578,10 @@ class FlextInfraCodemodSemanticApply(
         return working
 
     @classmethod
-    def _validate_candidate[FindingT: p.Infra.ModOccurrence](
+    def _validate_candidate(
         cls,
         root: Path,
         *,
-        preflight: p.Infra.ModOccurrenceReport[FindingT],
         workspace_factory: Callable[[Path, Path | None], p.Infra.RopeWorkspaceDsl],
         reports_root: Path,
     ) -> p.Result[bool]:
@@ -2599,13 +2592,12 @@ class FlextInfraCodemodSemanticApply(
 
         """
         with workspace_factory(root, None) as workspace:
-            return cls._validate_published(root, preflight, workspace, reports_root)
+            return cls._validate_published(root, workspace, reports_root)
 
     @classmethod
-    def _validate_published[FindingT: p.Infra.ModOccurrence](
+    def _validate_published(
         cls,
         root: Path,
-        preflight: p.Infra.ModOccurrenceReport[FindingT],
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         reports_root: Path,
     ) -> p.Result[bool]:
@@ -2615,14 +2607,12 @@ class FlextInfraCodemodSemanticApply(
             The resulting ``p.Result[bool]``.
 
         """
-        published = dict(cls.source_inventory(root, preflight))
+        published = dict(cls.source_inventory(root))
         rope_workspace.refresh()
         return (
             cls
             ._verify_fixed_point(
-                root,
                 published,
-                preflight,
                 rope_workspace,
             )
             .flat_map(
@@ -2695,54 +2685,6 @@ class FlextInfraCodemodSemanticApply(
         )
 
     @staticmethod
-    def _phase_future_annotations[FindingT: p.Infra.ModOccurrence](
-        root: Path,
-        preflight: p.Infra.ModOccurrenceReport[FindingT],
-        working: MutableMapping[Path, str],
-    ) -> tuple[p.Infra.SemanticMigrationEdit, ...]:
-        """Plan the future-annotations phase; the pipeline applies the edits.
-
-        Returns:
-            The resulting ``tuple[p.Infra.SemanticMigrationEdit, ...]``.
-
-        Raises:
-            ValueError: If authenticated source disappeared during mod preflight.
-
-        """
-        future_annotations: list[p.Infra.SemanticMigrationEdit] = []
-        for file_path in sorted({
-            (root / finding.file).resolve()
-            for finding in preflight.entries
-            if finding.rule_id == "require-future-annotations"
-        }):
-            original_source = working.get(file_path)
-            if original_source is None:
-                state = u.Cli.atomic_read_binary_file_state(
-                    file_path,
-                    required=True,
-                ).unwrap()
-                content = state.content
-                if content is None:
-                    msg = (
-                        "authenticated source disappeared during mod preflight: "
-                        f"{file_path}"
-                    )
-                    raise ValueError(msg)
-                original_source = content.decode(c.DEFAULT_ENCODING)
-                working[file_path] = original_source
-            updated_source = u.Infra.ensure_future_annotations(original_source)
-            if updated_source != original_source:
-                future_annotations.append(
-                    m.Infra.SemanticMigrationEdit(
-                        file_path=file_path,
-                        original_source=original_source,
-                        updated_source=updated_source,
-                        changes=("inserted canonical future annotations import",),
-                    ),
-                )
-        return tuple(future_annotations)
-
-    @staticmethod
     def _check_residue(
         phase: str,
         planned: p.ResultView[tuple[p.Infra.SemanticMigrationEdit, ...]],
@@ -2795,11 +2737,9 @@ class FlextInfraCodemodSemanticApply(
         return r[bool].ok(value=True)
 
     @classmethod
-    def _verify_fixed_point[FindingT: p.Infra.ModOccurrence](
+    def _verify_fixed_point(
         cls,
-        root: Path,
         working: MutableMapping[Path, str],
-        preflight: p.Infra.ModOccurrenceReport[FindingT],
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> p.Result[bool]:
         """Replan every phase against the proposed or reread published sources.
@@ -2810,13 +2750,8 @@ class FlextInfraCodemodSemanticApply(
         """
         edits = r[tuple[p.Infra.SemanticMigrationEdit, ...]]
         verified = cls._check_residue(
-            "future-annotations",
-            edits.ok(cls._phase_future_annotations(root, preflight, working)),
-        ).flat_map(
-            lambda _: cls._check_residue(
-                "deferred-models",
-                edits.ok(cls._deferred_model_edits(working)),
-            ),
+            "deferred-models",
+            edits.ok(cls._deferred_model_edits(working)),
         )
         for phase in c.Infra.SemanticCutoverPhase:
             if verified.failure:
@@ -2828,19 +2763,17 @@ class FlextInfraCodemodSemanticApply(
                     import_normalizer=u.Infra.normalize_import_source,
                     rope_workspace=rope_workspace,
                     sources=working,
-                    findings=preflight.entries,
                 ),
             )
         return verified
 
     @staticmethod
-    def source_inventory[FindingT: p.Infra.ModOccurrence](
+    def source_inventory(
         root: Path,
-        _preflight: p.Infra.ModOccurrenceReport[FindingT],
         *,
         source_project: p.Infra.RopeProject | None = None,
     ) -> Mapping[Path, str]:
-        """Read the canonical governed Python inventory used by native scanning.
+        """Read the canonical governed Python inventory every mod phase plans over.
 
         Returns:
             The resulting ``Mapping[Path, str]``.
@@ -2849,12 +2782,10 @@ class FlextInfraCodemodSemanticApply(
             ValueError: If authenticated source disappeared during mod preflight.
 
         """
-        del _preflight
         root = root.resolve()
-        # Findings cannot introduce foreign or generated paths into semantic input.
         paths = {
             root / target
-            for target in u.Infra.ast_grep_scan_targets(
+            for target in u.Infra.governed_scan_targets(
                 root, source_project=source_project
             )
         }
@@ -2960,14 +2891,18 @@ class FlextInfraCodemodSemanticApply(
             original: The original sources the plan was derived from; ``None``
                 declares a creation whose destination must be absent.
             updated: The desired bytes per path, or ``None`` to retire a file.
-            validator: Optional acceptance gate over the published tree.
+            validator: Optional acceptance gate over the published tree. With no
+                update the current tree is the candidate, so the gate reads it.
 
         Returns:
             Whether the batch was published, or the first failure.
 
         """
         if not updated:
-            return r[bool].ok(value=False)
+            accepted = r[bool].ok(value=True) if validator is None else validator(root)
+            return FlextInfraTransformersSemantic.require_acceptance(accepted).map(
+                lambda _: False
+            )
         plans: list[p.Infra.CodegenFilePlan] = []
         for path in sorted(updated, key=cls._path_key):
             project_root = u.Infra.project_root(path)
@@ -3001,21 +2936,19 @@ class FlextInfraCodemodSemanticApply(
                     else config.Infra.codegen.modes.file_default,
                 )
             )
-        return (
-            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
-                plans,
-                repository_root=root,
-                options=m.Infra.SemanticPublicationOptions(
-                    projection_roots=tuple(
-                        sorted({
-                            *u.Infra.governed_project_roots(root),
-                            *(plan.project for plan in plans),
-                        })
-                    ),
-                    validator=validator,
+        return FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            plans,
+            repository_root=root,
+            options=m.Infra.SemanticPublicationOptions(
+                projection_roots=tuple(
+                    sorted({
+                        *u.Infra.governed_project_roots(root),
+                        *(plan.project for plan in plans),
+                    })
                 ),
-            ).map(lambda _: True)
-        )
+                validator=validator,
+            ),
+        ).map(lambda _: True)
 
     @staticmethod
     def _path_key(path: Path) -> tuple[bool, str]:

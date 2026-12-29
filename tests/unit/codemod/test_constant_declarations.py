@@ -6,23 +6,23 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraConstantDeclarations:
     """Typing identities select class constants without capturing homonyms."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "provider",
-        ["flext_tap_oracle_wms", "flext_target_oracle", "flext_dbt_oracle"],
+        ["flext_core", "flext_cli", "flext_tests"],
     )
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "binding",
         [
             ("from typing import Final", "Final"),
@@ -52,30 +52,26 @@ class TestsFlextInfraConstantDeclarations:
             "frozenset({provider.DEFAULT_ENCODING})\n"
         )
         constant_candidate({path: source}, (path,))
-        tm.ok(
-            infra_subprocess.capture(
-                (
-                    sys.executable,
-                    "-W",
-                    "error",
-                    "-c",
-                    (
-                        f"from {package.name}._constants.values import Values; "
-                        f"from {provider} import c as provider; "
-                        "assert Values.TOKEN == provider.DEFAULT_ENCODING; "
-                        "assert Values.FIELDS == "
-                        "frozenset({provider.DEFAULT_ENCODING}); "
-                        "assert Values.model_fields == {}; "
-                        "assert Values().model_dump() == {}"
-                    ),
-                ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
-            )
+        u.Tests.check_constant_runtime(
+            infra_subprocess,
+            root,
+            package,
+            (
+                f"from {package.name}._constants.values import Values; "
+                f"from {provider} import c as provider; "
+                "assert Values.TOKEN == provider.DEFAULT_ENCODING; "
+                "assert Values.FIELDS == "
+                "frozenset({provider.DEFAULT_ENCODING}); "
+                "assert Values.model_fields == {}; "
+                "assert Values().model_dump() == {}"
+            ),
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("relative", ["_constants/values.py", "consumer.py"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "relative", ["_constants/values.py", "consumer.py"]
+    )
     def test_nonconstant_final_bindings_keep_their_contract(
         constants_workspace: tuple[Path, Path],
         constant_candidate: t.Tests.SourceCandidate,
@@ -102,6 +98,7 @@ class TestsFlextInfraConstantDeclarations:
         constant_candidate({path: source}, ())
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_shadowed_classvar_fails_before_a_source_edit(
         constants_workspace: tuple[Path, Path],
         constant_candidate: t.Tests.SourceCandidate,
@@ -117,6 +114,8 @@ class TestsFlextInfraConstantDeclarations:
             "class Values:\n"
             "    TOKEN: Final[str] = 'consumer-token'\n"
         )
-        with u.Tests.raises(ValueError, match="destination ClassVar is shadowed"):
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="destination ClassVar is shadowed"
+        ):
             constant_candidate({path: source}, ())
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)

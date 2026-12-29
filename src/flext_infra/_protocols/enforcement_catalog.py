@@ -8,6 +8,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
@@ -37,14 +38,19 @@ class FlextInfraProtocolsEnforcementCatalog:
         def owner(self) -> t.NonEmptyStr:
             """Structural member projected from the owning model.
 
-            Claiming declaration inside the engine: ast-grep rule id, Ruff rule
-            name, gate id or codegen template destination.
+            Claiming declaration inside the engine: Ruff rule name, gate id or
+            codegen template destination.
             """
             ...
 
         @property
         def code(self) -> t.NonEmptyStr | None:
             """Finding code the gate reports for the claim."""
+            ...
+
+        @property
+        def source(self) -> Path | None:
+            """Authenticated catalog declaring the owner and law."""
             ...
 
         @property

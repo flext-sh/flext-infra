@@ -40,6 +40,59 @@ class FlextInfraProtocolsConfigStatic:
             ...
 
     @runtime_checkable
+    class ExecutionBudgetSpec(
+        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
+    ):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def cpu_count(self) -> t.PositiveInt:
+            """CPU quota in cores."""
+            ...
+
+        @property
+        def nice_floor(self) -> int:
+            """Minimum niceness."""
+            ...
+
+        @property
+        def memory_gib(self) -> t.PositiveInt:
+            """Physical memory one run may use, in GiB."""
+            ...
+
+        @property
+        def max_parallel(self) -> t.PositiveInt:
+            """Ceiling of every worker pool and xdist worker count."""
+            ...
+
+        @property
+        def cpu_pressure_ceiling(self) -> float:
+            """Structural member projected from the owning model.
+
+            Percentage of the last 10 seconds some task waited for a CPU (kernel
+            some avg10) above which the host is hot.
+            """
+            ...
+
+        @property
+        def io_pressure_ceiling(self) -> float:
+            """Structural member projected from the owning model.
+
+            Percentage of the last 10 seconds some task waited for disk (kernel some
+            avg10) above which the host is hot.
+            """
+            ...
+
+        @property
+        def kernel_pressure_root(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model.
+
+            Absolute directory of the kernel pressure files the admission reads (cpu
+            and io).
+            """
+            ...
+
+    @runtime_checkable
     class RouteBudgetSpec(FlextInfraProtocolsConfigContract.ConfigContract, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -83,12 +136,12 @@ class FlextInfraProtocolsConfigStatic:
 
         @property
         def mod_full(self) -> FlextInfraProtocolsConfigStatic.GateRepeatWindow:
-            """Window of make mod without LAWS or RULES."""
+            """Window of make mod without RULES."""
             ...
 
         @property
         def mod_selection(self) -> FlextInfraProtocolsConfigStatic.GateRepeatWindow:
-            """Window of make mod repeating one LAWS/RULES selection."""
+            """Window of make mod repeating one RULES selection."""
             ...
 
     @runtime_checkable
@@ -105,26 +158,30 @@ class FlextInfraProtocolsConfigStatic:
             ...
 
     @runtime_checkable
+    class GateAdmissionInteractiveSpec(
+        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
+    ):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def capacity(self) -> t.PositiveInt:
+            """Concurrent commit-hook gates admitted on the host."""
+            ...
+
+    @runtime_checkable
     class GateAdmissionSpec(FlextInfraProtocolsConfigContract.ConfigContract, Protocol):
         """Structural data contract projected from the owning model."""
 
         @property
-        def capacity_normal(self) -> t.PositiveInt:
-            """Concurrent heavy gates admitted at normal pressure."""
+        def capacity(self) -> t.PositiveInt:
+            """Concurrent batch heavy gates admitted on the host."""
             ...
 
         @property
-        def capacity_high(self) -> t.PositiveInt:
-            """Concurrent heavy gates admitted under host pressure."""
-            ...
-
-        @property
-        def capacity_full(self) -> t.PositiveInt:
-            """Structural member projected from the owning model.
-
-            Concurrent heavy gates admitted while a full form (check-full, tests-
-            full) holds or waits for its slot.
-            """
+        def interactive(
+            self,
+        ) -> FlextInfraProtocolsConfigStatic.GateAdmissionInteractiveSpec:
+            """Separate class and FIFO of the commit hook's gates."""
             ...
 
         @property
@@ -135,6 +192,25 @@ class FlextInfraProtocolsConfigStatic:
         @property
         def poll_seconds(self) -> t.PositiveInt:
             """Interval between admission decisions of a waiter."""
+            ...
+
+        @property
+        def poll_seconds_max(self) -> t.PositiveInt:
+            """Ceiling of the backed-off interval between decisions."""
+            ...
+
+        @property
+        def overdue_seconds(self) -> t.PositiveInt:
+            """Structural member projected from the owning model.
+
+            Wait after which a batch gate takes the gap between two commits, unless
+            host pressure is critical.
+            """
+            ...
+
+        @property
+        def turn_seconds(self) -> t.PositiveInt:
+            """Longest time a reserved turn stays unused."""
             ...
 
         @property

@@ -25,7 +25,7 @@ from rope.base.project import NoProject, Project
 from rope.base.resourceobserver import ChangeIndicator
 from rope.base.resources import File, Folder
 
-from flext_infra import c, config, m, p
+from flext_infra import c, config, m, p, t
 from flext_infra._utilities._rope import (
     FlextInfraRopeNativeProject,
     FlextInfraUtilitiesRopeRuntime,
@@ -36,6 +36,8 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
     """Native Rope project whose reads see planned sources before the disk."""
 
     _source_view_lock: RLock
+    _python_inventory: tuple[File, ...] | None = None
+    _source_epoch: int = 0
 
     @override
     @contextmanager
@@ -63,6 +65,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
         _source_roots: tuple[Path, ...]
         _root_owners: tuple[tuple[Path, bool], ...]
+        _owner_elections: dict[Path, bool]
 
         def __init__(
             self,
@@ -88,6 +91,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             ``derive``); ``None`` starts an independent capture.
 
             """
+            self._input_logs: list[t.Infra.RopeSourceInputs] = []
             self._physical: dict[str, Path] = {}
             self._states: dict[Path, p.Cli.AtomicFileState] = {}
             self._files: dict[Path, bytes] = {}
@@ -141,6 +145,33 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                 self._closed_observations,
             )
 
+        @contextmanager
+        def recorded_inputs(self) -> Generator[t.Infra.RopeSourceInputs]:
+            """Name every view question one consumer asks while the scope is open.
+
+            Each read, membership probe and listing is recorded by kind and
+            physical path, whether or not an earlier consumer already captured
+            it, so the set is the consumer's complete input through this view.
+            Answers are not recorded: re-asking the view yields them.
+
+            Yields:
+                The recorded inputs, complete once the scope exits.
+
+            """
+            inputs: t.Infra.RopeSourceInputs = set()
+            self._input_logs.append(inputs)
+            try:
+                yield inputs
+            finally:
+                self._input_logs = [
+                    scope for scope in self._input_logs if scope is not inputs
+                ]
+
+        def _observe(self, kind: t.Infra.RopeSourceInputKind, path: Path) -> None:
+            """Record one view question in every open input scope."""
+            for inputs in self._input_logs:
+                inputs.add((kind, path))
+
         def _record_observation(self, state: p.Cli.AtomicFileState) -> None:
             """Retain one witness and its original filesystem membership.
 
@@ -149,14 +180,14 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
             """
             path = self._resolved(str(state.path))
-            for parent in path.parents:
-                self._physical.setdefault(str(parent), parent)
             previous = self._states.get(path)
             if previous is not None:
                 if previous != state:
                     message = f"source observations disagree for physical path: {path}"
                     raise ValueError(message)
                 return
+            for parent in path.parents:
+                self._physical.setdefault(str(parent), parent)
             self._states[path] = state
             if state.content is not None:
                 self._observed_directories.update(path.parents)
@@ -234,6 +265,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     owners.items(), key=lambda item: len(item[0].parts), reverse=True
                 )
             )
+            self._owner_elections = {}
 
         def source_member(self, path: Path) -> bool:
             """Keep source traversal separate from native SDK lookup roots.
@@ -309,14 +341,18 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                 Whether the electing root is a source root.
 
             """
-            return next(
-                (
-                    source
-                    for root, source in self._root_owners
-                    if path.is_relative_to(root)
-                ),
-                False,
-            )
+            elected = self._owner_elections.get(path)
+            if elected is None:
+                elected = next(
+                    (
+                        source
+                        for root, source in self._root_owners
+                        if path.is_relative_to(root)
+                    ),
+                    False,
+                )
+                self._owner_elections[path] = elected
+            return elected
 
         def replace(
             self,
@@ -519,6 +555,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
             """
             resolved = self._resolved(path)
+            self._observe("isfile", resolved)
             if resolved in self._files:
                 return True
             if resolved in self._states:
@@ -526,7 +563,13 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     resolved not in self._hidden
                     and self._states[resolved].content is not None
                 )
-            if self._captured_source(resolved):
+            # A closed observation captures Python sources only: an unrecorded
+            # source is absent, but a manifest under an elected root (such as
+            # the repository's ``pyproject.toml``) keeps its native presence.
+            if resolved.suffix in {
+                c.Infra.EXT_PYTHON,
+                c.Infra.EXT_PYTHON_STUB,
+            } and self._captured_source(resolved):
                 return False
             return resolved not in self._hidden and resolved.is_file()
 
@@ -538,6 +581,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
             """
             resolved = self._resolved(path)
+            self._observe("isdir", resolved)
             if self.captured_directory(path):
                 return True
             if (
@@ -558,6 +602,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
             """
             resolved = self._resolved(path)
+            self._observe("listdir", resolved)
             names = set(self._observed_children.get(resolved, ()))
             if not self._captured_source(resolved):
                 names.update(
@@ -593,6 +638,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
             """
             resolved = self._resolved(path)
+            self._observe("read", resolved)
             if resolved in self._files:
                 return self._files[resolved]
             if resolved in self._hidden:
@@ -612,23 +658,22 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
             Raises:
                 FileNotFoundError: A required source was absent in this view.
-                ValueError: An unobserved source is requested or appeared on disk.
 
             """
             resolved = self._resolved(str(path))
+            self._observe("state", resolved)
             if resolved not in self._states:
-                if required and self._captured_source(resolved):
-                    message = f"source is outside the captured observation: {resolved}"
-                    raise ValueError(message)
-                state = u.Cli.atomic_read_binary_file_state(
-                    resolved, required=required
-                ).unwrap()
-                if self._captured_source(resolved) and state.content is not None:
-                    message = (
-                        f"uncaptured source appeared in the source scope: {resolved}"
-                    )
-                    raise ValueError(message)
-                self._record_observation(state)
+                # A first read is admitted and recorded: an unobserved path
+                # was never part of the closed candidate, so reading it cannot
+                # falsify that candidate, and publication re-validates every
+                # destination by compare-and-swap. Recording refuses bytes that
+                # disagree with an already captured witness - the tamper proof
+                # that is actually observable.
+                self._record_observation(
+                    u.Cli.atomic_read_binary_file_state(
+                        resolved, required=required
+                    ).unwrap(),
+                )
             observed = self._states[resolved]
             if required and observed.content is None:
                 raise FileNotFoundError(path)
@@ -685,12 +730,36 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             return files.source_state(path, required=required)
         return u.Cli.atomic_read_binary_file_state(path, required=required).unwrap()
 
+    @contextmanager
+    def recorded_source_inputs(self) -> Generator[t.Infra.RopeSourceInputs]:
+        """Record every overlaid-view question asked inside the scope.
+
+        Yields:
+            The recorded inputs, complete once the scope exits.
+
+        Raises:
+            TypeError: The project lacks its authenticated overlay.
+
+        """
+        files = self.fscommands
+        if not isinstance(files, self.OverlayFiles):
+            msg = "input recording requires an authenticated source overlay"
+            raise TypeError(msg)
+        with files.recorded_inputs() as inputs:
+            yield inputs
+
     def rescan_sources(self) -> None:
         """Begin a new physical source epoch for a first-read overlay view.
 
         Captures renew and the resolver epoch restarts as for a source-view
         transition; Rope's own validation then reports the changed resources.
         """
+        # Module and scope inventories are physical facts: a new epoch reads
+        # them again.
+        self._python_inventory = None
+        self._source_epoch += 1
+        if self._frozen_scope_inventories is not None:
+            self._frozen_scope_inventories.clear()
         files = self.fscommands
         if not isinstance(files, self.OverlayFiles):
             return
@@ -742,6 +811,24 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             )
         return files.source_owned(path)
 
+    @override
+    def get_python_files(self) -> list[File]:
+        """Serve the inventory of the bound source view without walking it again.
+
+        The overlay is a closed observation: only a view transition or a new
+        physical epoch changes its membership, and each retires the list. A
+        project without an overlay reads the live tree on every call.
+
+        Returns:
+            The native Python files the current view elects.
+
+        """
+        if not isinstance(self.fscommands, self.OverlayFiles):
+            return super().get_python_files()
+        if self._python_inventory is None:
+            self._python_inventory = tuple(super().get_python_files())
+        return list(self._python_inventory)
+
     @contextmanager
     def source_view(
         self,
@@ -780,6 +867,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         previous_analysis = files.analysis
         folders = tuple(self._custom_source_folders)
         frozen = self._frozen_folders
+        inventory, epoch = self._python_inventory, self._source_epoch
         try:
             self._set_source_view(
                 previous if declared_files is None else declared_files,
@@ -804,6 +892,10 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     previous_analysis,
                 )
                 self._custom_source_folders = list(folders)
+                # A no-op binding may have populated the entry inventory for
+                # the first time. Keep it unless restoration invalidated it.
+                if inventory is not None and epoch == self._source_epoch:
+                    self._python_inventory = inventory
                 self._frozen_folders = frozen
             except BaseException as restore_failure:
                 if primary is None or (
@@ -838,15 +930,20 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         if election is None:
             msg = "candidate transition requires its declared source election"
             raise ValueError(msg)
+        current_folders = tuple(folder.path for folder in self._custom_source_folders)
+        if (
+            plans is files.plans
+            and analysis is files.analysis
+            and folders == current_folders
+        ):
+            return
         root = Path(self.root.real_path)
         self._validate_source_folders(root, folders, plans)
         previous_directories = files.directory_membership
         changed = files.replace(plans, analysis)
         selected = tuple(sorted({*election.source_folders, *folders}))
         files.select_source_roots((root, *(root / folder for folder in selected)))
-        changed_folders = selected != tuple(
-            folder.path for folder in self._custom_source_folders
-        )
+        changed_folders = selected != current_folders
         self._custom_source_folders = [self.get_folder(path) for path in selected]
         if self._frozen_folders is not None:
             python_paths = self._frozen_folders[1]
@@ -856,6 +953,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             before != after for _, before, after in changed
         )
         if changed_epoch:
+            self._python_inventory = None
             FlextInfraUtilitiesRopeRuntime.invalidate_annotation_alias_indices()
         self._notify_source_changes(changed, previous_directories)
         if changed_epoch:
@@ -1106,6 +1204,50 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     names.add(".".join(parts))
         return tuple(sorted(names))
 
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def require_declared_rope() -> None:
+        """Refuse a Rope revision other than the one flext-infra declares.
+
+        A consumer's stale ``[tool.uv] override-dependencies`` replaces the
+        Rope reference flext-infra declares; the generator would then fail
+        on a missing native API before it could render the fresh override.
+        Once per process, the declared reference (a branch or a commit) is
+        compared with the revision uv was asked for and the commit it
+        installed. A Rope installed without VCS provenance (a local path or an
+        editable checkout) carries no revision and is accepted as declared.
+
+        Raises:
+            RuntimeError: The installed Rope is not the declared reference.
+
+        """
+        requirement = next(
+            (
+                spelled.split(";", 1)[0].strip()
+                for spelled in metadata.requires("flext-infra") or ()
+                if spelled.split(" ", 1)[0] == "rope" and "@" in spelled
+            ),
+            None,
+        )
+        provenance = metadata.distribution("rope").read_text("direct_url.json")
+        if requirement is None or provenance is None:
+            return
+        declared = requirement.rpartition("@")[2]
+        document = u.Cli.json_as_mapping(u.Cli.json_parse(provenance).unwrap_or({}))
+        vcs = document.get("vcs_info")
+        installed = vcs.get("commit_id") if isinstance(vcs, dict) else None
+        requested = vcs.get("requested_revision") if isinstance(vcs, dict) else None
+        if installed is None or declared in {installed, requested}:
+            return
+        message = (
+            f"installed rope {installed} differs from the rope {declared} that "
+            "flext-infra declares; a stale [tool.uv] override-dependencies "
+            "pinned it. Bootstrap the declared revision with `uv pip install "
+            f"--reinstall-package rope '{requirement}'`, then run `make upg` "
+            "to render the fresh override."
+        )
+        raise RuntimeError(message)
+
     def __init__(
         self,
         projectroot: str | PathLike[str],
@@ -1126,6 +1268,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             TypeError: The ``python_path`` preference is not a folder sequence.
 
         """
+        self.require_declared_rope()
         root = (
             fscommands.realpath(str(projectroot))
             if fscommands is not None

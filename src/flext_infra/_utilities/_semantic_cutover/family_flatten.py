@@ -12,7 +12,10 @@ from pathlib import Path
 from flext_cli import u
 
 from flext_infra import c, config, m, p
-from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -49,20 +52,17 @@ class FlextInfraUtilitiesSemanticFamilyFlatten(
         )
         if not candidates:
             return ()
-        rule = m.Infra.FamilyFlattenRule.model_validate(
-            u.Cli.yaml_safe_load(
-                config.ssot_config_dir().parent
-                / c.Infra.CODEMOD_ROPE_RULES_RELPATH
-                / "flatten-family-namespace-wrapper.yaml",
-            ).unwrap(),
-        )
-        project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
-            workspace.rope_project,
-            sources,
-        )
+        document = u.Cli.yaml_safe_load(
+            config.ssot_config_dir().parent
+            / c.Infra.CODEMOD_ROPE_RULES_RELPATH
+            / "flatten-family-namespace-wrapper.yaml",
+        ).unwrap()
+        rule = u.Cli.config_decode(document, m.Infra.FamilyFlattenRule)
         rewrites: MutableMapping[Path, list[p.Infra.SourceRewrite]] = {}
         wrappers = 0
-        try:
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            workspace.rope_project, sources
+        ) as project:
             for path in candidates:
                 count = cls._flatten_family_part(
                     workspace,
@@ -93,8 +93,6 @@ class FlextInfraUtilitiesSemanticFamilyFlatten(
                     ),
                 )
             return tuple(edits)
-        finally:
-            project.close()
 
     @classmethod
     def _wrapper_scopes(

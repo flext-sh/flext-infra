@@ -33,6 +33,7 @@ class FlextInfraEnsurePyreflyConfigPhase:
         *,
         context: p.Infra.PyprojectAnalyzerContext,
         paths_manager: FlextInfraExtraPathsManager | None,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> p.Infra.PhaseConfig:
         """Build the canonical pyrefly phase definition.
 
@@ -46,17 +47,19 @@ class FlextInfraEnsurePyreflyConfigPhase:
         if project_dir is not None and paths_manager is not None:
             expected_search: Sequence[str] = paths_manager.pyrefly_search_paths(
                 project_dir=project_dir,
+                source_project=source_project,
             )
             expected_includes: Sequence[str] = paths_manager.pyrefly_project_includes(
                 project_dir=project_dir,
                 is_root=context.is_root,
+                source_project=source_project,
             )
         else:
             expected_search = [path_rules.source_dir]
             expected_includes = [f"{path_rules.source_dir}/**/*.py*"]
         # Keep pre-write Pyrefly scope identical to the first
         # post-write discovery without fabricating directories on disk.
-        if context.declared_python_dirs_are_complete:
+        if context.declared_python_dirs_are_complete and source_project is None:
             declared_import_roots = (
                 (path_rules.source_dir,)
                 if path_rules.source_dir in declared_python_dirs
@@ -115,6 +118,7 @@ class FlextInfraEnsurePyreflyConfigPhase:
                 self._tool_config,
                 c.Infra.PYREFLY,
                 context.repository_root if context.is_root else project_dir,
+                source_project=source_project,
             )
         ]
         if sub_configs:
@@ -131,6 +135,7 @@ class FlextInfraEnsurePyreflyConfigPhase:
         *,
         context: p.Infra.PyprojectAnalyzerContext,
         paths_manager: FlextInfraExtraPathsManager | None = None,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> Sequence[str]:
         """Apply canonical pyrefly settings to one normalized payload.
 
@@ -143,6 +148,7 @@ class FlextInfraEnsurePyreflyConfigPhase:
             self._phase(
                 context=context,
                 paths_manager=paths_manager,
+                source_project=source_project,
             ),
         )
 

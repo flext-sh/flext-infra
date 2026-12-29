@@ -1,4 +1,3 @@
-# AUTO-GENERATED FILE - Source bootstrap legacy protocol holder.
 """Base protocols for flext-infra project.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
@@ -7,7 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from pathlib import Path
+from types import FunctionType
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+from flext_cli import FlextCliProtocols
+
+from flext_infra import t
 
 if TYPE_CHECKING:
     from flext_cli import p
@@ -19,33 +25,19 @@ if TYPE_CHECKING:
         FlextInfraProtocolsDocsGeneration,
         FlextInfraProtocolsGates,
         FlextInfraProtocolsRefactor,
-        FlextInfraProtocolsScan,
         FlextInfraProtocolsWorkspace,
     )
     from flext_infra._protocols._codegen import (
         FlextInfraProtocolsCodegenPipeline,
-        FlextInfraProtocolsCodegenScaffold,
         FlextInfraProtocolsCodegenTransaction,
     )
-    from flext_infra._protocols._config import (
-        FlextInfraProtocolsConfigArtifact,
-        FlextInfraProtocolsConfigRepository,
-    )
-
-
-from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
-from pathlib import Path
-from types import FunctionType
-from typing import Literal
-
-from flext_cli import FlextCliProtocols, t
+    from flext_infra._protocols._config import FlextInfraProtocolsConfigArtifact
 
 if TYPE_CHECKING:
     from flext_infra import c
     from flext_infra._protocols import (
         FlextInfraProtocolsCheck,
         FlextInfraProtocolsRope,
-        FlextInfraProtocolsRopeRuntime,
         FlextInfraProtocolsWorkspaceSnapshot,
     )
 
@@ -118,28 +110,6 @@ class FlextInfraProtocolsBase:
         ) -> p.Result[tuple[Path, ...]]: ...
 
     @runtime_checkable
-    class CodegenFileOutcome(Protocol):
-        """Planned destination and bytes exposed to public generation consumers."""
-
-        @property
-        def path(self) -> Path: ...
-
-        @property
-        def desired_content(self) -> bytes | None: ...
-
-    @runtime_checkable
-    class CodegenPlanOutcome(Protocol):
-        """Public plan membership, separate from the internal publication schema."""
-
-        @property
-        def files(self) -> Sequence[FlextInfraProtocolsBase.CodegenFileOutcome]: ...
-
-        @property
-        def repositories(
-            self,
-        ) -> Sequence[FlextInfraProtocolsConfigRepository.RepositoryRef]: ...
-
-    @runtime_checkable
     class CodegenExecutionContext(Protocol):
         """Actual caller runtime and its explicitly bound conform capabilities."""
 
@@ -169,27 +139,17 @@ class FlextInfraProtocolsBase:
             request: FlextInfraProtocolsConfigArtifact.CodegenConformRequest,
         ) -> p.Result[FlextInfraProtocolsCodegenPipeline.CodegenResult]: ...
 
+        def mod(
+            self,
+            request: FlextInfraProtocolsRefactor.ModCommand,
+            progress: FlextInfraProtocolsBase.ModProgress,
+        ) -> p.Result[t.Cli.ResultValue]: ...
+
     @runtime_checkable
     class FunctionDescriptor(Protocol):
         """Native descriptor capability used to authenticate its defining function."""
 
         __func__: FunctionType
-
-    @runtime_checkable
-    class GitIndexLock(Protocol):
-        """Native gitdb LockedFD capability consumed by index publication."""
-
-        def open(self, *, write: Literal[True], stream: Literal[False]) -> int:
-            """Acquire the native index lock and return its owned raw descriptor."""
-            ...
-
-        def commit(self) -> None:
-            """Close the descriptor and publish its locked replacement."""
-            ...
-
-        def rollback(self) -> None:
-            """Close the descriptor and remove only its unpublished lock."""
-            ...
 
     @runtime_checkable
     class SourceInitializerPlanner(Protocol):
@@ -256,50 +216,10 @@ class FlextInfraProtocolsBase:
             ...
 
     @runtime_checkable
-    class ExternalCacheDirectory(Protocol):
-        """Shared consumer contract for declared tool cache placement."""
-
-        @property
-        def data_home_environment_variable(self) -> str: ...
-
-        @property
-        def user_home_environment_variable(self) -> str: ...
-
-        @property
-        def home_cache_directory(self) -> Path: ...
-
-        @property
-        def external_storage_directory(self) -> Path: ...
-
-    @runtime_checkable
     class PytestStopController(Protocol):
         """Native distributed controller's mutable stop request."""
 
         shouldstop: bool | str
-
-    @runtime_checkable
-    class PytestWorkerConfig(Protocol):
-        """Native xdist config's output channel for plugin-owned JSON payloads."""
-
-        @property
-        def workeroutput(self) -> MutableMapping[str, object]: ...
-
-    @runtime_checkable
-    class SupervisedProcess(Protocol):
-        """Process lifecycle consumed by the infrastructure resource supervisor."""
-
-        @property
-        def pid(self) -> int:
-            """Native process identifier."""
-            ...
-
-        def poll(self) -> int | None:
-            """Return the native exit code once the process has ended."""
-            ...
-
-        def wait(self) -> p.Result[int]:
-            """Reap the process and preserve its native result."""
-            ...
 
     @runtime_checkable
     class RenameCampaignRunner(Protocol):
@@ -337,75 +257,12 @@ class FlextInfraProtocolsBase:
         ) -> tuple[Mapping[Path, str | None], tuple[tuple[Path, Path], ...]]: ...
 
     @runtime_checkable
-    class GateAttestationRuntimeContext(Protocol):
-        """Read-only elected resolution inputs the toolchain trust anchor hashes.
-
-        The attestation layer never resolves the workspace itself: the caller
-        elects the current runtime context once at the workspace boundary and
-        provides it explicitly, keeping the dependency direction downward.
-        """
-
-        @property
-        def runtime_root(self) -> Path:
-            """Physical runtime owner of the elected resolution input."""
-            ...
-
-        @property
-        def pyproject_path(self) -> Path:
-            """Declaration file the resolver elected."""
-            ...
-
-        @property
-        def lock_path(self) -> Path:
-            """Lock file the resolver elected."""
-            ...
-
-    @runtime_checkable
-    class RuleDeltaSpec(Protocol):
-        """Read-only structural contract for rule delta comparison options."""
-
-        @property
-        def inventory(self) -> tuple[tuple[str, str], ...]: ...
-
-        @property
-        def repository_root(self) -> Path | None: ...
-
-        @property
-        def projects(self) -> Sequence[Path]: ...
-
-    @runtime_checkable
-    class ChainDeclarationSpec(Protocol):
-        """Read-only structural contract for binding-chain declaration inputs."""
-
-        @property
-        def project(self) -> FlextInfraProtocolsRopeRuntime.RopeProject: ...
-
-        @property
-        def holder(self) -> FlextInfraProtocolsRopeRuntime.RopePyModule: ...
-
-        @property
-        def holder_text(self) -> str: ...
-
-        @property
-        def declaration(self) -> FlextInfraProtocolsRope.LogicalStatement: ...
-
-        @property
-        def holder_offset(self) -> int: ...
-
-        @property
-        def holder_scope(self) -> FlextInfraProtocolsRopeRuntime.RopeScope: ...
-
-        @property
-        def expression(self) -> str: ...
-
-        @property
-        def sources(self) -> Mapping[Path, str]: ...
-
-    @runtime_checkable
     class ModProgress(Protocol):
         """Report long-running mod phases to the calling transport."""
 
         def emit(self, message: str) -> None: ...
+
+        def emit_pending(self, path: Path) -> None: ...
 
         def emit_rename(
             self, report: (FlextInfraProtocolsRefactor.ApplyRenamesReport)
@@ -414,6 +271,15 @@ class FlextInfraProtocolsBase:
     @runtime_checkable
     class ModExecutionContext(Protocol):
         """Capabilities supplied by the public API's MRO composition."""
+
+        @staticmethod
+        def model_envelope_diagnostics(
+            root: Path,
+            sources: Mapping[Path, str],
+            *,
+            runtime_root: Path | None = None,
+            storage_root: Path | None = None,
+        ) -> Sequence[FlextInfraProtocolsCheck.Issue]: ...
 
         def rope_workspace(
             self,
@@ -427,21 +293,14 @@ class FlextInfraProtocolsBase:
         ) -> FlextInfraProtocolsBase.SourcePreview: ...
 
     @runtime_checkable
-    class ModLoopPhase(Protocol):
-        """One repair owner with pure planning and standalone publication ports.
-
-        A phase receives the loop's current scan state and the shared Rope
-        workspace, applies its own repairs, and returns whether it changed
-        sources — the loop then refreshes Rope, rescans, and continues toward
-        the joint fixed point.
-        """
+    class ModLoopPlanner(Protocol):
+        """Plan repairs for the batch publisher against a shared Rope snapshot."""
 
         name: str
 
         def plan(
             self,
             root: Path,
-            preflight: FlextInfraProtocolsScan.ModScanReport,
             rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
             *,
             sources: Mapping[Path, str],
@@ -449,47 +308,15 @@ class FlextInfraProtocolsBase:
             tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...]
         ]: ...
 
+    @runtime_checkable
+    class ModLoopPhase(ModLoopPlanner, Protocol):
+        """Publish standalone repairs before the loop refreshes its scan state."""
+
         def apply(
             self,
             root: Path,
-            preflight: FlextInfraProtocolsScan.ModScanReport,
             rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
         ) -> p.Result[bool]: ...
-
-    @runtime_checkable
-    class OutputStream(Protocol):
-        """Minimal text stream contract used by infrastructure output backends."""
-
-        def write(self, msg: str, /) -> int:
-            """Write a text fragment and return the number of characters written."""
-            ...
-
-        def flush(self) -> None:
-            """Flush buffered text to the underlying sink."""
-            ...
-
-        def isatty(self) -> bool:
-            """Return whether the stream is attached to a TTY."""
-            ...
-
-    @runtime_checkable
-    class RenderableTemplate(Protocol):
-        """Structural contract for template renderers that expose ``render``."""
-
-        def render(
-            self,
-            **kwargs: (
-                t.JsonPayload
-                | Sequence[t.JsonValue]
-                | t.StrPairSequence
-                | Sequence[t.StrSequencePair]
-                | Sequence[t.StrPairSequencePair]
-                | t.JsonMapping
-                | type
-            ),
-        ) -> str:
-            """Render a template with keyword context."""
-            ...
 
     @runtime_checkable
     class CandidateBootstrapPlanner(Protocol):
@@ -522,6 +349,9 @@ class FlextInfraProtocolsBase:
             declared_files: tuple[
                 FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...
             ] = (),
+            source_project: (
+                FlextInfraProtocolsWorkspaceSnapshot.RopeProject | None
+            ) = None,
         ) -> p.Result[FlextInfraProtocolsDocsGeneration.DocsGenerationBundle]:
             """Freeze one configured inventory and its consumed inputs."""
             ...
@@ -592,7 +422,6 @@ class FlextInfraProtocolsBase:
         def plan(
             self,
             root: Path,
-            preflight: FlextInfraProtocolsScan.ModScanReport,
             rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
             *,
             sources: Mapping[Path, str],
@@ -670,48 +499,6 @@ class FlextInfraProtocolsBase:
             ...
 
     @runtime_checkable
-    class SafetyRunner(Protocol):
-        """Protocol for command execution backends used by the safety manager."""
-
-        def capture(
-            self,
-            cmd: Sequence[str],
-            cwd: Path | None = None,
-            timeout: int | None = None,
-        ) -> p.Result[str]:
-            """Run a command and capture its stdout."""
-            ...
-
-        def run_checked(
-            self,
-            cmd: Sequence[str],
-            cwd: Path | None = None,
-            timeout: int | None = None,
-        ) -> p.Result[bool]:
-            """Run a command and return success/failure."""
-            ...
-
-    @runtime_checkable
-    class Scanner(Protocol):
-        """Protocol for file scanners that detect violations."""
-
-        def scan_file(self, *, file_path: Path) -> FlextInfraProtocolsScan.ScanResult:
-            """Scan a single file and return scan result."""
-            ...
-
-    @runtime_checkable
-    class JsonService(Protocol):
-        """Service for JSON serialization and persistence."""
-
-        def write_json(
-            self,
-            path: Path,
-            payload: Mapping[str, t.JsonValue],
-        ) -> p.Result[bool]:
-            """Write payload to JSON file."""
-            ...
-
-    @runtime_checkable
     class DepsService(Protocol):
         """Service for dependency detection across projects."""
 
@@ -756,96 +543,6 @@ class FlextInfraProtocolsBase:
         def log(self) -> p.Logger: ...
 
     @runtime_checkable
-    class ViolationWithLine(Protocol):
-        """Protocol for violations that have a line number."""
-
-        def model_dump(self) -> t.JsonMapping:
-            """Dump violation data to a dictionary."""
-            ...
-
-    @runtime_checkable
-    class CodegenFixer(Protocol):
-        """Protocol for codegen namespace fixer services."""
-
-        def execute(self) -> p.Result[bool]:
-            """Execute codegen fix pass."""
-            ...
-
-    @runtime_checkable
-    class CodegenCensusService(Protocol):
-        """Protocol for codegen census services reused across pipeline stages."""
-
-        def run(
-            self,
-            repository_root: Path | None = None,
-            *,
-            output_format: str = "json",
-            projects: Sequence[FlextInfraProtocolsWorkspace.ProjectInfo] | None = None,
-        ) -> p.Result[tuple[FlextInfraProtocolsCodegenScaffold.CensusReport, ...]]:
-            """Run census and return typed reports."""
-            ...
-
-    @runtime_checkable
-    class PyprojectModernizer(Protocol):
-        """Protocol for pyproject.toml modernization services."""
-
-        def execute(self) -> p.Result[bool]:
-            """Execute modernization pass."""
-            ...
-
-    @runtime_checkable
-    class GithubService(Protocol):
-        """Protocol for GitHub operations services."""
-
-        def execute(self) -> p.Result[bool]:
-            """Execute GitHub operations."""
-            ...
-
-    @runtime_checkable
-    class RefactorService(Protocol):
-        """Protocol for rope-based refactor services."""
-
-        def execute(self) -> p.Result[bool]:
-            """Execute refactoring pass."""
-            ...
-
-    @runtime_checkable
-    class CensusObjectRules(Protocol):
-        """Object classification operations consumed by project reporting."""
-
-        @staticmethod
-        def _include_rule(
-            rule: str,
-            *,
-            rule_names: Sequence[str] | None,
-            selected_rules: frozenset[str] | None = None,
-        ) -> bool: ...
-
-        @staticmethod
-        def unused(item: FlextInfraProtocolsCensus.Object) -> bool: ...
-
-        @staticmethod
-        def _object_key(item: FlextInfraProtocolsCensus.Object) -> str: ...
-
-        @staticmethod
-        def _violation(
-            item: FlextInfraProtocolsCensus.Object, *, kind: str, description: str
-        ) -> FlextInfraProtocolsCensus.Violation: ...
-
-        @classmethod
-        def _removal_candidate(
-            cls, item: FlextInfraProtocolsCensus.Object, *, include_unused: bool
-        ) -> FlextInfraProtocolsCensus.RemovalCandidate | None: ...
-
-    @runtime_checkable
-    class ReleaseOrchestrator(Protocol):
-        """Protocol for release orchestration services."""
-
-        def execute(self) -> p.Result[bool]:
-            """Execute release orchestration."""
-            ...
-
-    @runtime_checkable
     class XmlElementLike(Protocol):
         """Typed read-only subset of the safe XML element API from defusedxml.
 
@@ -869,25 +566,6 @@ class FlextInfraProtocolsBase:
         ) -> Iterator[FlextInfraProtocolsBase.XmlElementLike]:
             """Iterate over matching elements."""
             ...
-
-    @runtime_checkable
-    class RefactorCliArgs(Protocol):
-        """Structural protocol for the parsed refactor CLI argument bag.
-
-        Replaces the prior ``argparse.Namespace`` annotation: the orchestrator
-        and renderer consume only attribute access, so a structural protocol
-        captures the contract without binding to argparse.
-        """
-
-        project: Path | None
-        workspace: Path | None
-        file: Path | None
-        files: Sequence[Path] | None
-        pattern: str
-        dry_run: bool
-        show_diff: bool
-        analysis_output: Path | None
-        impact_map_output: Path | None
 
     @runtime_checkable
     class FrozenArbitrary(FlextCliProtocols.BaseModel, Protocol):
@@ -982,29 +660,6 @@ class FlextInfraProtocolsBase:
         @property
         def execution_error(self) -> t.NonEmptyStr | None:
             """Execution or report failure, independent of findings."""
-            ...
-
-    @runtime_checkable
-    class TransformStep(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def detector(self) -> str:
-            """Detector rule_id to run."""
-            ...
-
-        @property
-        def transformer(self) -> str:
-            """Transformer class name to apply."""
-            ...
-
-        @property
-        def gates(self) -> str:
-            """Structural member projected from the owning model.
-
-            Comma-separated gate names for post-validation; empty selects the SSOT
-            snapshot gates (make.check_gates_ci).
-            """
             ...
 
     @runtime_checkable

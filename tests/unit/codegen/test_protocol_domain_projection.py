@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsProtocolDomainProjection:
@@ -93,7 +93,8 @@ class TestsProtocolDomainProjection:
         return root, package
 
     @classmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "metadata_fields",
         [
             "        @property\n        def required(self) -> str: ...\n",
@@ -157,7 +158,8 @@ class TestsProtocolDomainProjection:
         )
 
     @classmethod
-    @c.Tests.MARK.parametrize("target", ["pydantic", "models"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("target", ["pydantic", "models"])
     def test_selection_rejects_owner_outside_public_domain(
         cls, tmp_path: Path, target: str
     ) -> None:
@@ -170,7 +172,7 @@ class TestsProtocolDomainProjection:
         )
         with (
             u.Infra.facade_source_project(root) as binding,
-            u.Tests.raises(ValueError, match="domain"),
+            FlextInfraTestRunner.nodes.raises(ValueError, match="domain"),
         ):
             u.Infra.protocol_model_sources_from_source(
                 root,

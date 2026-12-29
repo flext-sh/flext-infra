@@ -9,7 +9,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
@@ -31,31 +30,10 @@ class FlextInfraProtocolsDepsToolConfig:
     """Own the structural contracts declared by its model source."""
 
     @runtime_checkable
-    class ModStageConfig(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        name: t.NonEmptyStr
-        kind: c.Infra.ModStageKind
-        shapes: t.StrTuple
-        select: t.StrTuple
-
-    @runtime_checkable
     class ModPhasesConfig(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
         import_alignment: bool
-        pass_cap: int
-
-        @property
-        def stages(
-            self,
-        ) -> tuple[FlextInfraProtocolsDepsToolConfig.ModStageConfig, ...]:
-            """Structural member projected from the owning model.
-
-            Ordered native cascade stages of make mod: ast-grep stages apply
-            natively, the ruff stage repairs imports.
-            """
-            ...
 
     @runtime_checkable
     class ModConfig(FlextCliProtocols.BaseModel, Protocol):
@@ -66,15 +44,6 @@ class FlextInfraProtocolsDepsToolConfig:
             """Phase toggles read from config/tooling.yaml."""
             ...
 
-        scan_threads: t.PositiveInt
-
-    @runtime_checkable
-    class PytestWorkerCeiling(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        workers: int | None
-        cpu_fraction: str | None
-
     @runtime_checkable
     class PytestFixtureConfig(
         FlextInfraProtocolsMiseToolchainBase.SchemaRecord, Protocol
@@ -82,27 +51,27 @@ class FlextInfraProtocolsDepsToolConfig:
         """Structural data contract projected from the owning model."""
 
         @property
-        def checkout_root(self) -> Path:
+        def checkout_root(self) -> t.Infra.DocumentPath:
             """Physical private checkout owning the native Testmon state."""
             ...
 
         @property
-        def setup_root(self) -> Path:
+        def setup_root(self) -> t.Infra.DocumentPath:
             """Repository that issued the current native tool setup receipt."""
             ...
 
         @property
-        def git_inputs(self) -> tuple[Path, ...]:
+        def git_inputs(self) -> tuple[t.Infra.DocumentPath, ...]:
             """Approved repository-relative Git metadata for native discovery."""
             ...
 
         @property
-        def runtime_trees(self) -> tuple[Path, ...]:
+        def runtime_trees(self) -> tuple[t.Infra.DocumentPath, ...]:
             """Disjoint physical executable runtime roots."""
             ...
 
         @property
-        def runtime_files(self) -> tuple[Path, ...]:
+        def runtime_files(self) -> tuple[t.Infra.DocumentPath, ...]:
             """Individual qualified executable and loader inputs."""
             ...
 
@@ -142,22 +111,6 @@ class FlextInfraProtocolsDepsToolConfig:
         parallel_distribution: Literal["load", "loadscope"]
         loadscope_reorder: bool
         parallel_schedule_chunk: int
-
-        @property
-        def parallel_worker_overrides(
-            self,
-        ) -> Mapping[str, FlextInfraProtocolsDepsToolConfig.PytestWorkerCeiling]:
-            """Structural member projected from the owning model.
-
-            Per declared-project worker ceilings (``[project].name`` → absolute
-            ``workers`` or CPU ``cpu_fraction``) resolved by the runner over the
-            fleet-wide ``parallel-workers`` default: a consumer whose measured suite
-            cannot fit the single-worker process boundary declares its ceiling here,
-            inside the fleet cycle. The legacy bare-integer form still reads as an
-            absolute ``workers`` ceiling.
-            """
-            ...
-
         profile_sort: Literal[
             "calls",
             "cumulative",
@@ -181,11 +134,6 @@ class FlextInfraProtocolsDepsToolConfig:
         @property
         def parallel_arguments(self) -> t.StrTuple:
             """Native scheduler arguments derived from the typed policy."""
-            ...
-
-        @property
-        def external_gate_deselection(self) -> str:
-            """Pytest ``-m`` expression that skips external gates."""
             ...
 
         @property
@@ -258,6 +206,7 @@ class FlextInfraProtocolsDepsToolConfig:
         findings_exit_codes: tuple[int, ...]
         default_enabled: bool
         extend_enable: t.StrTuple
+        flavor: str
         rules: t.Infra.SettingsPairs
         native_settings: t.Infra.SettingsPairs
 
@@ -311,6 +260,24 @@ class FlextInfraProtocolsDepsToolConfig:
         stdlib_backports: tuple[t.NonEmptyStr, ...]
         reverse_import_mode: Literal["type_checking"]
         forward_import_form: Literal["absolute"]
+
+    @runtime_checkable
+    class ImportLawConfig(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def pending_services(self) -> tuple[t.NonEmptyStr, ...] | None:
+            """Services that still import outside the isolation law."""
+            ...
+
+        @property
+        def pending_tests(self) -> tuple[t.NonEmptyStr, ...] | None:
+            """Structural member projected from the owning model.
+
+            Project-relative test modules that still import outside the isolation
+            law.
+            """
+            ...
 
     @runtime_checkable
     class FacadeMembersConfig(FlextCliProtocols.BaseModel, Protocol):
@@ -395,6 +362,13 @@ class FlextInfraProtocolsDepsToolConfig:
         @property
         def lazy_init(self) -> FlextInfraProtocolsDepsToolConfig.LazyInitConfig:
             """Declarative lazy-init generation policy."""
+            ...
+
+        @property
+        def import_law(
+            self,
+        ) -> FlextInfraProtocolsDepsToolConfig.ImportLawConfig | None:
+            """Service isolation the project declares, if any."""
             ...
 
         @property

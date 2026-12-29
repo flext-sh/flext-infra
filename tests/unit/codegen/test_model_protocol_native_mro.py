@@ -9,17 +9,17 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from flext_infra import infra
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsModelProtocolNativeMro:
     """Compare generated contracts with the real Pydantic consumer."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("requested", ["visible", "foreign"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("requested", ["visible", "foreign"])
     def test_existing_narrow_port_retains_model_owner(
         tmp_path: Path, requested: str, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -65,7 +65,7 @@ class TestsModelProtocolNativeMro:
             )
         with u.Infra.facade_source_project(root) as binding:
             if requested == "foreign":
-                with u.Tests.raises(
+                with FlextInfraTestRunner.nodes.raises(
                     ValueError, match="declares members its model lacks"
                 ):
                     u.Infra.protocol_model_sources_from_source(root, binding[0])
@@ -96,18 +96,21 @@ class TestsModelProtocolNativeMro:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_dependency_plan_schema_uses_the_port_owner() -> None:
         """A structural manifest remains schema-safe at the public model boundary."""
         schema = m.Infra.RuntimeDependencyPlan.model_json_schema()
         tm.ok(isinstance(schema, dict))
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_deptry_scan_schema_uses_the_port_owner() -> None:
         """A gate model schema accepts its structural source manifest port."""
         schema = m.Infra.DeptryScan.model_json_schema()
         tm.ok(isinstance(schema, dict))
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_codegen_source_authority_schema_uses_the_port_owner() -> None:
         """Source authority completes its runtime Pydantic core schema."""
         m.Infra.CodegenSourceAuthority.model_rebuild()
@@ -120,12 +123,14 @@ class TestsModelProtocolNativeMro:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_mise_toolchain_sources_schema_uses_the_port_owner() -> None:
         """Computed source fields rebuild with their structural state port."""
         m.Infra.MiseToolchainWorkspacePlan.model_rebuild()
         tm.ok(m.Infra.MiseToolchainWorkspacePlan.__pydantic_complete__)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_inventory_does_not_open_missing_protocol_model_facade(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -171,6 +176,7 @@ class TestsModelProtocolNativeMro:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_mirror_projects_field_annotations_without_field_metadata(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -250,6 +256,7 @@ class TestsModelProtocolNativeMro:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_mirror_skips_unannotated_computed_property(
         tmp_path: Path,
     ) -> None:
@@ -293,6 +300,7 @@ class TestsModelProtocolNativeMro:
         ast.parse(generated, filename="generated-payload.py")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_mirror_resolves_model_holder_from_another_module(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -370,6 +378,7 @@ class TestsModelProtocolNativeMro:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lazy_family_root_holder_resolves_nested_model_base(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -447,7 +456,10 @@ class TestsModelProtocolNativeMro:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("bases", ["Left, Right", "Right, Left"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "bases", ["Left, Right", "Right, Left"]
+    )
     def test_diamond_override_matches_the_runtime_model(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -531,7 +543,8 @@ class TestsModelProtocolNativeMro:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("authored", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("authored", [False, True])
     def test_unpublished_models_mirror_module_and_preserve_authored_ports(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -622,6 +635,7 @@ class TestsModelProtocolNativeMro:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_incompatible_authored_contract_blocks_projection(tmp_path: Path) -> None:
         """A conflicting authored entity is diagnosed without source mutation."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -660,12 +674,15 @@ class TestsModelProtocolNativeMro:
             )
         with (
             infra.rope_workspace(root) as workspace,
-            u.Tests.raises(ValueError, match="incompatible authored protocol contract"),
+            FlextInfraTestRunner.nodes.raises(
+                ValueError, match="incompatible authored protocol contract"
+            ),
         ):
             tm.ok(u.Infra.protocol_model_sources(workspace))
         tm.that(destination.read_text(), eq=authored)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_authored_concrete_container_matches_projected_read_only_abc(
         tmp_path: Path,
     ) -> None:
@@ -722,6 +739,7 @@ class TestsModelProtocolNativeMro:
         tm.ok(f"def mapping(self) -> Mapping[str, {owner}.Target]:" in rendered)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_authored_read_only_abc_never_matches_a_kept_concrete_container(
         tmp_path: Path,
     ) -> None:
@@ -768,12 +786,15 @@ class TestsModelProtocolNativeMro:
             )
         with (
             infra.rope_workspace(root) as workspace,
-            u.Tests.raises(ValueError, match="incompatible authored protocol contract"),
+            FlextInfraTestRunner.nodes.raises(
+                ValueError, match="incompatible authored protocol contract"
+            ),
         ):
             tm.ok(u.Infra.protocol_model_sources(workspace))
         tm.that(destination.read_text(), eq=authored)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_model_projection_owns_existing_structural_contract(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -853,6 +874,7 @@ class TestsModelProtocolNativeMro:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_model_projection_replaces_duplicate_authored_property(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -916,6 +938,7 @@ class TestsModelProtocolNativeMro:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_authored_protocol_annotation_facades_stay_type_checking(
         tmp_path: Path,
     ) -> None:
@@ -1014,6 +1037,7 @@ class TestsModelProtocolNativeMro:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_type_checking_annotation_imports_reach_the_projection(
         tmp_path: Path,
     ) -> None:
@@ -1056,63 +1080,12 @@ class TestsModelProtocolNativeMro:
         tm.ok("KeysView[str]" in rendered)
         tm.ok("from collections.abc import KeysView" in rendered)
 
-    @staticmethod
-    def test_consumer_bootstrap_never_plans_the_infra_facade(tmp_path: Path) -> None:
-        """A non-infra package with protocol sources bootstraps in its own tree."""
-        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        sources = {
-            package / "_models" / "payload.py": (
-                "from flext_core import m\n"
-                "class FlextTestProjectModelsPayload:\n"
-                "    class Packet(m.ContractModel):\n"
-                "        visible: str\n"
-                "__all__ = ['FlextTestProjectModelsPayload']\n"
-            ),
-            package / "models.py": (
-                f"from {package.name}._models.payload import "
-                "FlextTestProjectModelsPayload\n"
-                "class FlextTestProjectModels(FlextTestProjectModelsPayload):\n"
-                "    pass\n"
-                "m = FlextTestProjectModels\n"
-                "__all__ = ['FlextTestProjectModels', 'm']\n"
-            ),
-            package / "_protocols" / "reader.py": (
-                "from typing import Protocol, runtime_checkable\n"
-                "class FlextTestProjectProtocolsReader:\n"
-                "    @runtime_checkable\n    class Reader(Protocol):\n"
-                "        @property\n        def visible(self) -> str: ...\n"
-                "__all__ = ['FlextTestProjectProtocolsReader']\n"
-            ),
-            package / "protocols.py": (
-                f"from {package.name}._protocols.reader import "
-                "FlextTestProjectProtocolsReader\n"
-                "class FlextTestProjectProtocols(FlextTestProjectProtocolsReader):\n"
-                "    pass\n"
-                "p = FlextTestProjectProtocols\n"
-                "__all__ = ['FlextTestProjectProtocols', 'p']\n"
-            ),
-        }
-        for path, content in sources.items():
-            tm.ok(u.Cli.ensure_dir(path.parent))
-            tm.ok(
-                u.Cli.atomic_write_text_file(
-                    path, content, durability=c.Cli.WriteDurability.SCRATCH
-                )
-            )
-
-        tm.ok(
-            u.Infra.bootstrap_protocol_model_sources(
-                root, ports=infra.codegen_conform_collaborators()
-            )
-        )
-
-        tm.fail((root / c.Infra.DEFAULT_SRC_DIR / c.Infra.PACKAGE_IMPORT_NAME).exists())
-
 
 class TestsModelProtocolBuiltLazyMap:
     """Regression for the lazy-map holder gap (A1.1)."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_built_lazy_map_holder_resolves_nested_model_base(
         tmp_path: Path,
     ) -> None:
@@ -1170,3 +1143,59 @@ class TestsModelProtocolBuiltLazyMap:
             )
         destination = (package / "_protocols" / "consumer.py").relative_to(root)
         tm.ok(destination in projected)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_frozen_heir_inherits_mutable_mixin_protocol(tmp_path: Path) -> None:
+        """A frozen model's contract inherits its mixin and keeps only overrides."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        sources = {
+            package / "models.py": "class Models:\n    pass\nm = Models\n",
+            package / "protocols.py": "class Protocols:\n    pass\np = Protocols\n",
+            package / "_models" / "command.py": (
+                "from pydantic import BaseModel\n"
+                "from flext_cli import m\n"
+                "class ModelsCommand:\n"
+                "    class ScopeMixin(BaseModel):\n"
+                "        root: str\n"
+                "        verbose: bool = False\n"
+                "    class Command(ScopeMixin, m.ContractModel):\n"
+                "        verbose: int = 0\n"
+                "        title: str\n"
+                "__all__ = ['ModelsCommand']\n"
+            ),
+        }
+        for path, source in sources.items():
+            tm.ok(u.Cli.ensure_dir(path.parent))
+            tm.ok(
+                u.Cli.atomic_write_text_file(
+                    path, source, durability=c.Cli.WriteDurability.SCRATCH
+                )
+            )
+        with u.Infra.facade_source_project(root) as binding:
+            projected = tm.ok(
+                u.Infra.protocol_model_sources_from_source(root, binding[0])
+            )
+        generated = projected[(package / "_protocols" / "command.py").relative_to(root)]
+        contracts = {
+            node.name: node
+            for node in ast.walk(ast.parse(generated))
+            if isinstance(node, ast.ClassDef)
+        }
+        command = contracts["Command"]
+        tm.ok(
+            any(
+                ast.unparse(base).rsplit(".", 1)[-1] == "ScopeMixin"
+                for base in command.bases
+            )
+        )
+        declared = {
+            member.name
+            for member in command.body
+            if isinstance(member, ast.FunctionDef)
+        } | {
+            member.target.id
+            for member in command.body
+            if isinstance(member, ast.AnnAssign) and isinstance(member.target, ast.Name)
+        }
+        tm.that(declared, eq={"verbose", "title"})

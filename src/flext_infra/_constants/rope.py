@@ -92,9 +92,17 @@ class FlextInfraConstantsRope:
     PYDANTIC_MODEL_IDENTITY: ClassVar[str] = "pydantic.BaseModel"
     "Qualified identity every relocated payload model must inherit."
 
+    FLEXT_MODELS_BASE_MODULE: ClassVar[str] = "flext_core._models.base"
+    "flext-core module that defines the model presets; Rope never follows lazy facades."
+
+    FLEXT_ARBITRARY_TYPES_MODEL: ClassVar[str] = "FlextModelsBase.ArbitraryTypesModel"
+    "Preset that a model-namespace class must inherit, resolved in its defining module."
+
     PYDANTIC_SETTINGS_IDENTITY: ClassVar[str] = "pydantic_settings.BaseSettings"
     "Qualified identity that excludes a settings model from payload relocation."
 
+    ROPE_BUILTIN_STR_TYPE: ClassVar[str] = "__builtin__.str"
+    "Rope's qualified type name for a native str literal."
     TYPING_GUARD_MODULE: ClassVar[str] = "typing"
     "Module that owns the static-analysis import guard."
 
@@ -104,23 +112,9 @@ class FlextInfraConstantsRope:
     TYPING_GUARD_IDENTITY: ClassVar[str] = f"{TYPING_GUARD_MODULE}.{TYPING_GUARD_NAME}"
     "Qualified identity of the only guard that keeps a guarded import importable."
 
-    DECLARATION_RELOCATION_IDENTITIES: ClassVar[tuple[str, ...]] = (
-        PYDANTIC_MODEL_IDENTITY,
-        PYDANTIC_SETTINGS_IDENTITY,
-        TYPING_GUARD_IDENTITY,
-    )
-    "Identities declaration relocation resolves; its planning epoch captures them."
-
     # NOTE: ROPE_IGNORED_RESOURCES was removed: the rope project election
     # derives ignored resources from the codegen artifact SSOT
     # (source_scan_ignored) through the typed RopeProjectElection owner.
-
-    PROPERTY_DECORATORS: ClassVar[frozenset[str]] = frozenset({
-        "property",
-        "cached_property",
-        "computed_field",
-    })
-    "Decorator names that mark Python descriptors / Pydantic computed fields."
 
     PYDANTIC_PAYLOAD_DECORATORS: ClassVar[tuple[str, ...]] = (
         "pydantic.field_validator",

@@ -9,9 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
-
-from tests import config, m, tm, u
+from tests import FlextInfraTestRunner, config, m, tm, u
 
 
 class TestsFlextInfraCodegenHookFilePatterns:
@@ -22,7 +20,7 @@ class TestsFlextInfraCodegenHookFilePatterns:
         / "src/flext_infra/templates/project/base/.pre-commit-config.yaml.j2"
     )
 
-    @pytest.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("patterns", "matching_paths", "non_matching_paths"),
         [
             (
@@ -102,13 +100,17 @@ class TestsFlextInfraCodegenHookFilePatterns:
         selected["pre_commit_files"] = list(patterns)
         payload["workflow"] = [*rows]
         payload["pre_commit"] = True
-        make = m.Infra.MakeSpec.model_validate(payload)
+        make = m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
         identity = u.Cli.json_pick_str(selected, "identity")
         step = next(step for step in make.workflow if step.identity == identity)
         rendered = tm.ok(
             u.Cli.template_render(
                 self.hook_template,
-                m.Infra.MakeWorkflowRenderSpec(dist="hook-pattern-consumer", make=make),
+                m.Infra.MakeWorkflowRenderSpec(
+                    dist="hook-pattern-consumer",
+                    make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
+                ),
             )
         )
         document = tm.ok(u.Cli.yaml_parse(rendered))
@@ -129,3 +131,30 @@ class TestsFlextInfraCodegenHookFilePatterns:
             tm.that(re.search(actual, path) is not None, eq=True)
         for path in non_matching_paths:
             tm.that(re.search(actual, path) is None, eq=True)
+
+    def test_commit_hook_skips_tests_for_the_documentation_globs_ci_skips(self) -> None:
+        """The tests row excludes exactly ``docs_only_globs``; no row else does."""
+        codegen = config.Infra.codegen
+        rendered = tm.ok(
+            u.Cli.template_render(
+                self.hook_template,
+                m.Infra.MakeWorkflowRenderSpec(
+                    dist="hook-pattern-consumer",
+                    make=codegen.make,
+                    docs_only_globs=codegen.docs_only_globs,
+                ),
+            )
+        )
+        document = tm.ok(u.Cli.yaml_parse(rendered))
+        repositories = u.Cli.json_as_sequence(document["repos"])
+        hooks = {
+            u.Cli.json_pick_str(hook, "id"): hook
+            for row in u.Cli.json_as_sequence(
+                u.Cli.json_as_mapping(repositories[0])["hooks"],
+            )
+            if (hook := u.Cli.json_as_mapping(row))
+        }
+        tests = hooks.pop("flext-pre-commit-tests-primary")
+        tm.that(tests["exclude"], eq={"glob": list(codegen.docs_only_globs)})
+        tm.that("always_run" in tests, eq=False)
+        tm.that(any("exclude" in hook for hook in hooks.values()), eq=False)

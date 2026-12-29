@@ -27,13 +27,18 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
         root: Path,
         commit: str,
         paths: Sequence[Path],
+        *,
+        no_replace: bool = False,
     ) -> tuple[p.Infra.GitWorktreeIndexEntry, ...]:
         if not paths:
             return ()
         repo = cls._repo(root)
         with (
             tempfile.TemporaryDirectory(dir=repo.common_dir) as staging,
-            repo.git.custom_environment(GIT_INDEX_FILE=str(Path(staging) / "index")),
+            repo.git.custom_environment(
+                GIT_INDEX_FILE=str(Path(staging) / "index"),
+                GIT_NO_REPLACE_OBJECTS="1" if no_replace else None,
+            ),
         ):
             repo.git.read_tree(commit)
             raw = repo.git.ls_files("--stage", "-z", "--", *cls._state_pathspecs(paths))
@@ -154,7 +159,7 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
         )
 
     @classmethod
-    def _state_validate_checkpoint(
+    def _state_validate_checkpoint_content(
         cls,
         checkpoint: p.Infra.GitWorktreeStateCheckpoint,
     ) -> None:
@@ -162,12 +167,6 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
         repo = cls._repo(snapshot.repo_root)
         if Path(repo.common_dir).resolve() != snapshot.common_dir:
             msg = "checkpoint repository identity changed"
-            raise ValueError(msg)
-        if (
-            repo.git.rev_parse("--verify", checkpoint.checkpoint_ref)
-            != checkpoint.worktree_commit
-        ):
-            msg = "checkpoint reference does not point at the recorded commit"
             raise ValueError(msg)
         commit = repo.commit(checkpoint.worktree_commit)
         if tuple(parent.hexsha for parent in commit.parents) != (
@@ -191,6 +190,20 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
             ):
                 msg = "checkpoint tree does not match its captured entries"
                 raise ValueError(msg)
+
+    @classmethod
+    def _state_validate_checkpoint(
+        cls,
+        checkpoint: p.Infra.GitWorktreeStateCheckpoint,
+    ) -> None:
+        cls._state_validate_checkpoint_content(checkpoint)
+        repo = cls._repo(checkpoint.snapshot.repo_root)
+        if (
+            repo.git.rev_parse("--verify", checkpoint.checkpoint_ref)
+            != checkpoint.worktree_commit
+        ):
+            msg = "checkpoint reference does not point at the recorded commit"
+            raise ValueError(msg)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitStateTrees"]

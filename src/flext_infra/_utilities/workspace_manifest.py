@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r
+from flext_infra import c, m, p, r, t
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 if TYPE_CHECKING:
@@ -41,7 +41,6 @@ class FlextInfraUtilitiesWorkspaceManifest:
             The validated declaration belonging to the document's own repository.
 
         """
-        result_type = r[p.Infra.RepositoryDeltaSpec]
         fields = set(m.Infra.RepositoryDeltaSpec.model_fields)
         values = legacy.model_dump(
             mode="json",
@@ -73,10 +72,34 @@ class FlextInfraUtilitiesWorkspaceManifest:
                         exclude_computed_fields=True,
                     ),
                 )
-        validated = u.validate_value(m.Infra.RepositoryDeltaSpec, values)
-        if validated.failure:
-            return result_type.from_failure(validated)
-        return result_type.ok(validated.value)
+        return FlextInfraUtilitiesWorkspaceManifest.decode_repository_declaration(
+            values,
+            "workspace repository declaration",
+        )
+
+    @staticmethod
+    def decode_repository_declaration(
+        document: t.JsonValue,
+        source: str,
+    ) -> p.Result[p.Infra.RepositoryDeltaSpec]:
+        """Decode one repository declaration document through the config transport.
+
+        A repository declaration is configuration: every reader (the codegen
+        layers, the migration delta and its conflict check) decodes the same
+        JSON document representation here, never as already-typed Python.
+
+        Returns:
+            The decoded declaration, or a failure naming its source.
+
+        """
+        try:
+            declaration = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(document),
+                m.Infra.RepositoryDeltaSpec,
+            )
+        except m.ValidationError as exc:
+            return r[p.Infra.RepositoryDeltaSpec].fail_op(f"validate {source}", exc)
+        return r[p.Infra.RepositoryDeltaSpec].ok(declaration)
 
     @staticmethod
     def workspace_manifest_path(repository_root: Path) -> Path:
@@ -131,16 +154,39 @@ class FlextInfraUtilitiesWorkspaceManifest:
             return r[Sequence[p.Infra.WorkspaceManifestSpec]].fail(
                 f"invalid workspace manifest ({manifest_path}): {loaded.error}",
             )
-        validated: p.Result[p.Infra.WorkspaceManifestSpec] = u.validate_value(
-            m.Infra.WorkspaceManifestSpec,
+        validated = FlextInfraUtilitiesWorkspaceManifest.decode_workspace_manifest(
             loaded.value,
+            manifest_path,
         )
         if validated.failure:
-            return r[Sequence[p.Infra.WorkspaceManifestSpec]].fail_op(
-                f"workspace manifest model validation ({manifest_path})",
-                validated.error,
-            )
+            return r[Sequence[p.Infra.WorkspaceManifestSpec]].from_failure(validated)
         return r[Sequence[p.Infra.WorkspaceManifestSpec]].ok((validated.value,))
+
+    @staticmethod
+    def decode_workspace_manifest(
+        document: t.JsonMapping,
+        manifest_path: str,
+    ) -> p.Result[p.Infra.WorkspaceManifestSpec]:
+        """Decode one parsed manifest document through the config transport.
+
+        The manifest is configuration: it is decoded from its JSON document,
+        never validated as already-typed Python objects.
+
+        Returns:
+            The decoded manifest, or a failure naming the manifest path.
+
+        """
+        try:
+            validated = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(document),
+                m.Infra.WorkspaceManifestSpec,
+            )
+        except m.ValidationError as exc:
+            return r[p.Infra.WorkspaceManifestSpec].fail_op(
+                f"workspace manifest model validation ({manifest_path})",
+                exc,
+            )
+        return r[p.Infra.WorkspaceManifestSpec].ok(validated)
 
     @classmethod
     def fleet_umbrella(cls, repository_root: Path) -> bool:

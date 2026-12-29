@@ -7,12 +7,12 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+from functools import partial
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,6 +22,7 @@ class TestsFlextInfraFacadeComponentSource:
     """Validate that the composed facade is built from the facade's own source."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_namespace_from_family_keeps_facade_source(
         tmp_path: Path,
     ) -> None:
@@ -79,6 +80,74 @@ class TestsFlextInfraFacadeComponentSource:
         ast.parse(rendered)
         tm.that(rendered, has="class FlextSampleConstants")
         tm.that("provider-only-marker" in rendered, eq=False)
+
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("declaration", "expected_names"),
+        [
+            FlextInfraTestRunner.nodes.param(
+                'class Composer:\n    """Published aliases."""\n    Part = Part\n',
+                ("Part",),
+                id="direct-alias-with-docstring",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "class Composer(Part):\n    Part = Part\n",
+                ("Composer", "Part"),
+                id="direct-base",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "class Composer:\n    Part = Part\n"
+                "    def deliver(self) -> str:\n        return 'part'\n",
+                ("Composer", "Part"),
+                id="direct-behavior",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "if True:\n    class Composer:\n        Part = Part\n",
+                ("Composer", "Part"),
+                id="conditional-alias",
+            ),
+        ],
+    )
+    def test_declarations_follow_candidate_ast_and_restore_provider_identity(
+        self,
+        tmp_path: Path,
+        declaration: str,
+        expected_names: tuple[str, ...],
+    ) -> None:
+        """Candidate ASTs preserve selection, unchanged owners and physical sources."""
+        root, directory, _facade = self._sample_family(
+            tmp_path,
+            {"Part": "    pass\n"},
+            "class FlextSampleConstants:\n    pass",
+        )
+        composer = directory / "composer.py"
+        prefix = "from flext_sample._constants.part import Part\n"
+        suffix = "__all__ = ['Composer']\n"
+        original = f"{prefix}class Composer:\n    Part = Part\n{suffix}"
+        composer.write_text(original, encoding=c.DEFAULT_ENCODING)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            project = workspace.rope_project
+            before = u.Infra.facade_component_declarations(project, directory)
+            tm.that(tuple(owner.get_name() for _path, owner in before), eq=("Part",))
+            provider = before[0][1]
+            declared = u.Infra.workspace_declared_sources(
+                root,
+                (),
+                {composer: f"{prefix}{declaration}{suffix}"},
+                source_project=project,
+            )
+            with project.source_view(
+                declared_files=declared, additional_source_folders=None
+            ):
+                changed = u.Infra.facade_component_declarations(project, directory)
+                tm.that(
+                    tuple(owner.get_name() for _path, owner in changed),
+                    eq=expected_names,
+                )
+                tm.that(dict(changed)[directory / "part.py"] is provider, eq=True)
+            restored = u.Infra.facade_component_declarations(project, directory)
+            tm.that(tuple(owner.get_name() for _path, owner in restored), eq=("Part",))
+            tm.that(restored[0][1] is provider, eq=True)
+        tm.that(composer.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
     @staticmethod
     def _sample_family(
@@ -168,7 +237,8 @@ class TestsFlextInfraFacadeComponentSource:
         "FlextSampleConstantsExtra": "    EXTRA: ClassVar[str] = 'extra'\n",
     }
 
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "facade",
         [
             (
@@ -231,6 +301,7 @@ class TestsFlextInfraFacadeComponentSource:
         path.write_text(rendered, encoding=c.DEFAULT_ENCODING)
         tm.that(self._render(root, directory, path), eq=rendered)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_holder_part_composes_its_domain_class(self, tmp_path: Path) -> None:
         """A part that only holds the domain class contributes ``Part.<Domain>``.
 
@@ -252,6 +323,7 @@ class TestsFlextInfraFacadeComponentSource:
             eq=["FlextSampleConstantsBase.Sample"],
         )
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_earlier_generated_header_is_rewritten(self, tmp_path: Path) -> None:
         """A facade still carrying the pre-ADR-037 header gets the current one.
 
@@ -278,6 +350,50 @@ class TestsFlextInfraFacadeComponentSource:
         path.write_text(rendered, encoding=c.DEFAULT_ENCODING)
         tm.that(self._render(root, directory, path), eq=rendered)
 
+    def test_unchanged_facade_revalidates_candidate_provider(
+        self, tmp_path: Path
+    ) -> None:
+        """An unchanged facade rejects an invalid provider and restores its view."""
+        root, directory, path = self._sample_family(
+            tmp_path,
+            self.PARTS,
+            'class FlextSampleConstants(FlextConstants):\n    """Sample constants."""',
+        )
+        rendered = self._render(root, directory, path)
+        path.write_text(rendered, encoding=c.DEFAULT_ENCODING)
+        provider = directory / "flextsampleconstantsextra.py"
+        original = provider.read_text(encoding=c.DEFAULT_ENCODING)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            render = partial(
+                u.Infra.facade_component_source,
+                workspace.rope_project,
+                path,
+                directory,
+                family=c.Infra.FacadeFamily.C,
+            )
+            tm.that(tm.ok(render()), eq=rendered)
+            with workspace.rope_project.source_view(
+                declared_files=u.Infra.workspace_declared_sources(
+                    root,
+                    (),
+                    {
+                        provider: "class Left: pass\nclass Right: pass\n"
+                        "class Forward(Left, Right): pass\n"
+                        "class Reverse(Right, Left): pass\n"
+                        "class FlextSampleConstantsExtra(Forward, Reverse): pass\n"
+                        "__all__ = ['FlextSampleConstantsExtra']\n"
+                    },
+                    source_project=workspace.rope_project,
+                ),
+                additional_source_folders=None,
+            ):
+                tm.that(workspace.rope_project.source_text(path), eq=rendered)
+                tm.fail(render(), has="Inconsistent class MRO:")
+            tm.that(tm.ok(render()), eq=rendered)
+        tm.that(provider.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
+        tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=rendered)
+
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_part_declaring_the_domain_beside_members_composes_whole(
         self, tmp_path: Path
     ) -> None:
@@ -302,7 +418,93 @@ class TestsFlextInfraFacadeComponentSource:
             eq=["FlextSampleConstantsBase"],
         )
 
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("heirs", "bases"),
+        [
+            ({"SecondPart": "FirstPart[str]"}, ["SecondPart", "FirstPart[int]"]),
+            (
+                {"SecondPart": "FirstPart[str]", "ThirdPart": "FirstPart[str]"},
+                ["ThirdPart", "SecondPart", "FirstPart[int]"],
+            ),
+            (
+                {"SecondPart[T]": "FirstPart[str]", "ThirdPart": "SecondPart[int]"},
+                ["ThirdPart", "SecondPart[str]", "FirstPart[int]"],
+            ),
+        ],
+        ids=["one-heir", "two-heirs", "chain"],
+    )
+    def test_root_precedence_keeps_a_parameterized_base_behind_its_heirs(
+        self,
+        native_consumer: p.Tests.NativeConsumer,
+        tmp_path: Path,
+        heirs: dict[str, str],
+        bases: list[str],
+    ) -> None:
+        """A root that names only the covered base never moves it before its heirs."""
+        root, directory, path = self._sample_family(
+            tmp_path,
+            {"FirstPart": "    pass\n"},
+            "class FlextSampleConstants(FlextConstants):\n"
+            "    class Sample(FirstPart):\n        pass",
+        )
+        domain = directory / "_domain"
+        domain.mkdir()
+        owner = directory / "domain.py"
+        module = "flext_sample._constants._domain"
+        parts = {"FirstPart[T]": "", **heirs}
+        imports = {
+            name: f"from {module}.{name.lower()} import {name}\n"
+            for name in (declared.partition("[")[0] for declared in parts)
+        }
+        sources = {
+            path: path.read_text(encoding=c.DEFAULT_ENCODING).replace(
+                "from flext_sample._constants import FirstPart\n", imports["FirstPart"]
+            ),
+            directory / c.Infra.INIT_PY: "",
+            domain / c.Infra.INIT_PY: (
+                "".join(imports.values()) + f"__all__ = {sorted(imports)!r}\n"
+            ),
+            owner: (
+                "".join(imports.values())
+                + f"class SampleDomain({', '.join(bases)}):\n    pass\n"
+                + "__all__ = ['SampleDomain']\n"
+            ),
+        }
+        for name, (declared, base) in zip(imports, parts.items(), strict=True):
+            sources[domain / f"{name.lower()}.py"] = (
+                imports.get(base.partition("[")[0], "")
+                + f"class {declared}({base}):\n    {name.upper()} = 'kept'\n"
+                + f"__all__ = [{name!r}]\n"
+            )
+        for source_path, source in sources.items():
+            source_path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        (directory / "firstpart.py").unlink()
+        generations: list[str] = []
+        for _generation in range(2):
+            with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+                rendered = tm.ok(
+                    u.Infra.facade_component_source(
+                        rope.rope_project,
+                        owner,
+                        domain,
+                        family=c.Infra.FacadeFamily.C,
+                        owner_name="SampleDomain",
+                    )
+                )
+            tm.that(self._class_bases(rendered, "SampleDomain"), eq=bases)
+            owner.write_text(rendered, encoding=c.DEFAULT_ENCODING)
+            generations.append(rendered)
+        tm.that(generations[1], eq=generations[0])
+        native_consumer(
+            f"sys.path.insert(0, {str(path.parent.parent)!r})\n"
+            "from flext_sample._constants.domain import SampleDomain\n"
+            "assert SampleDomain.__orig_bases__[-1].__args__ == (int,)\n",
+            cwd=root,
+        )
+
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_upstream_base_keeps_comments_and_layout(
         tmp_path: Path,
     ) -> None:

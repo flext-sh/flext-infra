@@ -285,7 +285,7 @@ class FlextInfraUtilitiesDependencyDeptry:
         )
 
     @staticmethod
-    def _verified_deptry_sources(
+    def verified_deptry_sources(
         sources: Sequence[p.Cli.AtomicPhysicalTreeManifest],
         *,
         moment: str,
@@ -371,7 +371,7 @@ class FlextInfraUtilitiesDependencyDeptry:
             return result_type.fail(
                 f"deptry report destination already exists: {json_output_path}"
             )
-        completed = u.Cli.run_raw(
+        completed = u.Cli.run(
             (
                 str(venv_bin / c.Infra.DEPTRY),
                 "--config",
@@ -382,8 +382,9 @@ class FlextInfraUtilitiesDependencyDeptry:
                 "--",
                 *roots,
             ),
-            cwd=project_path,
-            timeout=c.Infra.TIMEOUT_MEDIUM,
+            m.Cli.RunRequest(
+                check=False, cwd=project_path, timeout=c.Infra.TIMEOUT_MEDIUM
+            ),
         )
         if completed.failure:
             return result_type.from_failure(completed)
@@ -490,7 +491,7 @@ class FlextInfraUtilitiesDependencyDeptry:
         verified = u.Cli.atomic_verify_binary_file_states((settings, report_state))
         if verified.failure:
             return r[bool].from_failure(verified)
-        return cls._verified_deptry_sources(
+        return cls.verified_deptry_sources(
             sources,
             moment="during scanning",
         )

@@ -13,8 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from typing import TYPE_CHECKING
 
-from flext_infra.codegen import FlextInfraCodegenScaffolder
-from tests import c, tm, u
+from tests import FlextInfraCodegenScaffolder, FlextInfraTestRunner, c, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -53,10 +52,11 @@ class TestsFlextInfraCodegenScaffolderNaming:
         """Generated topology modules compile and follow the naming contract."""
 
         @staticmethod
-        @c.Tests.MARK.parametrize(
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.parametrize(
             ("with_all_modules", "validate"),
             [
-                u.Tests.param(
+                FlextInfraTestRunner.nodes.param(
                     False,
                     partial(
                         _validate_modules_parse,
@@ -64,7 +64,7 @@ class TestsFlextInfraCodegenScaffolderNaming:
                     ),
                     id="src-parses",
                 ),
-                u.Tests.param(
+                FlextInfraTestRunner.nodes.param(
                     True,
                     partial(
                         _validate_modules_parse,
@@ -72,7 +72,7 @@ class TestsFlextInfraCodegenScaffolderNaming:
                     ),
                     id="tests-parses",
                 ),
-                u.Tests.param(
+                FlextInfraTestRunner.nodes.param(
                     False,
                     partial(
                         _validate_class_names,
@@ -86,7 +86,7 @@ class TestsFlextInfraCodegenScaffolderNaming:
                     ),
                     id="src-class-names",
                 ),
-                u.Tests.param(
+                FlextInfraTestRunner.nodes.param(
                     True,
                     partial(
                         _validate_class_names,
@@ -129,6 +129,7 @@ class TestsFlextInfraCodegenScaffolderNaming:
             validate(target)
 
         @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_no_prefix_returns_empty_result(tmp_path: Path) -> None:
             """Skip generation when no package prefix is available."""
             project = tmp_path / "empty-project"

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, m, t
+from flext_infra import c, m, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesProtectedEdit,
@@ -140,6 +140,7 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
                     blocks=blocks,
                 )
             ),
+            path=target_file,
         )
         updated_target = "\n".join(target_lines).rstrip()
         for block in blocks:
@@ -347,14 +348,14 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
             if isinstance(node, ast.AnnAssign)
             and isinstance(node.target, ast.Name)
             and node.target.id in alias_names
-            and isinstance(node.annotation, ast.Name | ast.Attribute)
+            and isinstance(node.annotation, c.Infra.AST_NAME_REFERENCE_TYPES)
             and (
                 node.annotation.id
                 if isinstance(node.annotation, ast.Name)
                 else node.annotation.attr
             )
             == "TypeAlias"
-            and isinstance(node.value, ast.Name | ast.Attribute)
+            and isinstance(node.value, c.Infra.AST_NAME_REFERENCE_TYPES)
         ]
         if not candidates:
             return set()
@@ -569,6 +570,7 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
 
     @staticmethod
     def _prepared_target_text(
+        target_file: Path,
         target_lines: Sequence[str],
         moved_lines: Sequence[str],
         missing_imports: Sequence[str],
@@ -582,6 +584,7 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
         lines = FlextInfraUtilitiesRefactorNamespaceCommon.insert_import_lines(
             lines=target_lines,
             imports=missing_imports,
+            path=target_file,
         )
         updated_target = "\n".join(lines).rstrip()
         for moved_line in moved_lines:
@@ -742,6 +745,7 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
             msg = f"typing alias move has conflicting imports: {target_file}"
             raise RuntimeError(msg)
         updated_target = cls._prepared_target_text(
+            target_file,
             target_source.splitlines(),
             moved_lines,
             cls._missing_target_imports(
@@ -764,7 +768,7 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
 
     @staticmethod
     def _resolve_declaration_modules(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         source_file: Path,
         target_file: Path,
         alias_names: t.Infra.StrSet,
@@ -858,6 +862,7 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
                             kept_source=writes[source_file],
                             alias_names=alias_names,
                         ),
+                        path=source_file,
                     ),
                 ).rstrip()
                 + "\n"

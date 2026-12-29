@@ -31,12 +31,10 @@ if TYPE_CHECKING:
     from flext_infra.gates.markdown_code import FlextInfraGatesMarkdownCode
     from flext_infra.gates.markdown_code_sources import FlextInfraMarkdownCodeSources
     from flext_infra.gates.markdown_format import FlextInfraGatesMarkdownFormat
-    from flext_infra.gates.markdown_list_indent import FlextInfraMarkdownListIndent
     from flext_infra.gates.markdown_support import FlextInfraMarkdownGateBase
     from flext_infra.gates.project_module import FlextInfraGatesProjectModule
     from flext_infra.gates.pydantic_census import FlextInfraGatesPydanticCensus
     from flext_infra.gates.pyrefly import FlextInfraGatesPyrefly
-    from flext_infra.gates.ruff_base import FlextInfraGatesRuffGate
     from flext_infra.gates.ruff_format import FlextInfraGatesRuffFormat
     from flext_infra.gates.ruff_lint import FlextInfraGatesRuffLint
     from flext_infra.gates.runtime_integrity import FlextInfraGatesRuntimeIntegrity
@@ -67,14 +65,12 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraGatesPydanticCensus": ".pydantic_census",
     "FlextInfraGatesPyrefly": ".pyrefly",
     "FlextInfraGatesRuffFormat": ".ruff_format",
-    "FlextInfraGatesRuffGate": ".ruff_base",
     "FlextInfraGatesRuffLint": ".ruff_lint",
     "FlextInfraGatesRuntimeIntegrity": ".runtime_integrity",
     "FlextInfraGatesScanner": ".scanner_gate",
     "FlextInfraGatesSmells": ".smells",
     "FlextInfraMarkdownCodeSources": ".markdown_code_sources",
     "FlextInfraMarkdownGateBase": ".markdown_support",
-    "FlextInfraMarkdownListIndent": ".markdown_list_indent",
 }
 __all__ = (
     "FlextInfraDuplicationEvidence",
@@ -99,14 +95,12 @@ __all__ = (
     "FlextInfraGatesPydanticCensus",
     "FlextInfraGatesPyrefly",
     "FlextInfraGatesRuffFormat",
-    "FlextInfraGatesRuffGate",
     "FlextInfraGatesRuffLint",
     "FlextInfraGatesRuntimeIntegrity",
     "FlextInfraGatesScanner",
     "FlextInfraGatesSmells",
     "FlextInfraMarkdownCodeSources",
     "FlextInfraMarkdownGateBase",
-    "FlextInfraMarkdownListIndent",
 )
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

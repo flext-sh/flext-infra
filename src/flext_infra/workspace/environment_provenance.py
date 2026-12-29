@@ -13,7 +13,6 @@ import sys
 from collections.abc import Mapping, MutableSequence, Sequence
 from functools import lru_cache
 from importlib.metadata import Distribution
-from json import dumps
 from pathlib import Path, PurePath, PureWindowsPath
 from sys import modules
 from urllib.parse import unquote, urlparse
@@ -22,7 +21,6 @@ from urllib.request import url2pathname
 from flext_infra import c, config, m, p, r, u
 from flext_infra.workspace import (
     FlextInfraBindingService,
-    FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironment,
     FlextInfraWorkspaceFlextEditable,
 )
@@ -41,9 +39,14 @@ class FlextInfraWorkspaceEnvironmentProvenance(
         PEP 610 records distinguish Git revisions with equal package versions.
         Editable source paths are excluded because consumers track their source
         files independently. Registry distributions have no direct-URL receipt.
+        Local noneditable builds require RECORD in FLEXT's identity contract:
+        their installed file hashes distinguish rebuilds at the same URL/version.
 
         Returns:
             The installed environment's deterministic SHA-256 identity.
+
+        Raises:
+            ValueError: If a local noneditable build has no nonempty RECORD.
 
         """
         provenance: MutableSequence[str] = []
@@ -57,6 +60,15 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             identity = (
                 "editable" if dir_info is not None and dir_info.editable else receipt
             )
+            if dir_info is not None and not dir_info.editable:
+                record = distribution.read_text("RECORD")
+                if record is None or not record.strip():
+                    msg = (
+                        "installed local distribution requires a nonempty RECORD "
+                        f"for toolchain identity: {distribution.name}"
+                    )
+                    raise ValueError(msg)
+                identity = f"{receipt}\x00{record}"
             provenance.append(
                 f"{distribution.name}={distribution.version}:{identity!r}",
             )
@@ -81,7 +93,7 @@ class FlextInfraWorkspaceEnvironmentProvenance(
 
         """
         root = repository_root.expanduser().resolve()
-        workspace = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        workspace = u.Infra.load_workspace_spec(root)
         if workspace.failure:
             return r[tuple[p.Infra.RepositoryRef, ...]].from_failure(workspace)
         repositories = tuple(
@@ -210,7 +222,7 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             A result containing the observed Python environment.
 
         """
-        context = FlextInfraWorkspaceDetector.resolution_context(root)
+        context = u.Infra.resolution_context(root)
         if context.failure:
             return r[p.Infra.PythonEnvironmentObservation].from_failure(context)
         return FlextInfraBindingService.consumer_package_environment(
@@ -386,16 +398,19 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             The resulting ``p.Result[int]``.
 
         """
-        context = FlextInfraWorkspaceDetector.resolution_context(repository_root)
+        context = u.Infra.resolution_context(repository_root)
         if context.failure:
             return r[int].from_failure(context)
         repository_root = context.value.runtime_root
         document = u.Cli.toml_read_json(context.value.lock_path)
         if document.failure:
             return r[int].from_failure(document)
-        # TOML arrays are wire arrays; JSON mode preserves the strict tuple contract.
-        locked = m.Infra.LockedEnvironment.model_validate_json(dumps(document.value))
-        observed = FlextInfraWorkspaceDetector.load_workspace_spec(
+        locked = u.Cli.config_decode(
+            document.value,
+            m.Infra.LockedEnvironment,
+            source_path=context.value.lock_path,
+        )
+        observed = u.Infra.load_workspace_spec(
             repository_root,
         )
         if observed.failure:
@@ -780,6 +795,7 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             return r[bool].ok(value=True)
         identity = u.Infra.git_identity(
             m.Infra.GitRepoRequest(repo_root=expected_root),
+            include_status=False,
         )
         if identity.failure:
             return r[bool].from_failure(identity)

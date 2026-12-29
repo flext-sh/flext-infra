@@ -11,15 +11,17 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
-from flext_infra import FlextInfraCli
-from tests import c, m, t, tm, u
+from tests import FlextInfraCli, FlextInfraTestRunner, c, m, t, tm, u
 
 
 class TestsFlextInfraModernizerSourceReferences:
     """External consumers retain their backend, branch and dependency semantics."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("transport", ["https://", "ssh://git@"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "transport", ["https://", "ssh://git@"]
+    )
     def test_public_source_migration_preserves_external_contract(
         tmp_path: Path,
         transport: str,
@@ -150,6 +152,7 @@ class TestsFlextInfraModernizerSourceReferences:
         tm.that(project.read_text(encoding="utf-8"), eq=published)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_public_source_migration_selects_only_declared_manifests(
         modernizer_workspace_with_projects: Path,
     ) -> None:
@@ -209,7 +212,7 @@ class TestsFlextInfraModernizerSourceReferences:
             "--git-source-url-prefix",
             migration.url_prefix,
             "--git-source-ref-from",
-            migration.source_ref,
+            tm.not_none(migration.source_ref),
             "--git-source-ref-to",
             migration.target_ref,
         ]
@@ -243,6 +246,7 @@ class TestsFlextInfraModernizerSourceReferences:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_partial_source_request_fails_before_any_write(tmp_path: Path) -> None:
         """An incomplete transition cannot trigger unrelated modernization."""
         project = tmp_path / c.PYPROJECT_FILENAME

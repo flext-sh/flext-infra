@@ -1,10 +1,7 @@
 """Declarative sed-by-list text rules for the ``make mod`` cascade.
 
-Capability imported from the flext-infra ``0.20.0-dev`` line and namespaced
-into this makemod cascade beside the ast-grep fixed point: every rule is one
-list entry in ``config/rules/mod/sed.yaml``, one rewrite is a list-driven regex
-replacement with an exact expected-count receipt, and the phase reaches a
-verified rewrite fixed point before the canonical validate gate runs.
+Each rule in ``config/rules/mod/sed.yaml`` declares a rewrite and its expected
+count. Rope validates changed Python sources before the batch is published.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -12,7 +9,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import functools
 import re
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
@@ -20,6 +16,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 
 from flext_infra import FlextInfraConfig, c, config, m, p, r, t, u
+from flext_infra._utilities._rope import FlextInfraRopeNativeProject
 
 
 class FlextInfraModTextGateEngine:
@@ -49,11 +46,14 @@ class FlextInfraModTextGateEngine:
         )
         if pending.failure:
             return r[t.Cli.ResultValue].from_failure(pending)
-        remaining = cls.scan(
-            root, fix=False, rule_ids=rule_ids, catalogue_inputs=catalogue_inputs
-        )
-        if remaining.failure:
-            return r[t.Cli.ResultValue].from_failure(remaining)
+        # No publication without apply: the verifying scan would replan it.
+        remaining = pending
+        if apply:
+            remaining = cls.scan(
+                root, fix=False, rule_ids=rule_ids, catalogue_inputs=catalogue_inputs
+            )
+            if remaining.failure:
+                return r[t.Cli.ResultValue].from_failure(remaining)
         if remaining.value.findings:
             return r[t.Cli.ResultValue].fail(
                 f"mod-text has {remaining.value.findings} pending finding(s)",
@@ -109,7 +109,11 @@ class FlextInfraModTextGateEngine:
                         "issues": [issue.model_dump(mode="json") for issue in issues]
                     },
                 )
-            sources = cls._source_paths(project, elected.value[2])
+            sources = cls._source_paths(
+                project,
+                elected.value[2],
+                members=cls._workspace_members(project),
+            )
             if sources.failure:
                 return sources
             paths.update(sources.value)
@@ -384,16 +388,12 @@ class FlextInfraModTextGateEngine:
 
         """
         raw_declared = entry.get(c.Infra.CODEMOD_TEXT_KEY_DISTRIBUTIONS, ())
-        declared = FlextInfraModTextGateEngine._entry_sequence(
-            entry,
-            c.Infra.CODEMOD_TEXT_KEY_DISTRIBUTIONS,
-        )
-        if not isinstance(raw_declared, (list, tuple)) or any(
+        if not isinstance(raw_declared, c.SEQUENCE_PAIR_TYPES) or any(
             not isinstance(name, str) or not name.strip() or name != name.strip()
-            for name in declared
+            for name in raw_declared
         ):
             return FlextInfraModTextGateEngine._selector_failure(source)
-        distributions = tuple(name for name in declared if isinstance(name, str))
+        distributions = tuple(name for name in raw_declared if isinstance(name, str))
         if len(set(distributions)) != len(distributions):
             return FlextInfraModTextGateEngine._selector_failure(source)
         captures = FlextInfraModTextGateEngine._validated_captures(
@@ -509,7 +509,7 @@ class FlextInfraModTextGateEngine:
             if key not in entry.value:
                 continue
             declared = entry.value[key]
-            if not isinstance(declared, (list, tuple)) or any(
+            if not isinstance(declared, c.SEQUENCE_PAIR_TYPES) or any(
                 not isinstance(glob, str) or not glob.strip() for glob in declared
             ):
                 return r[p.Infra.ModTextRule].fail(
@@ -560,12 +560,25 @@ class FlextInfraModTextGateEngine:
             if Path(pattern).is_absolute() or ".." in Path(pattern).parts
         )
 
+    @staticmethod
+    def _workspace_members(root: Path) -> tuple[Path, ...]:
+        """Return the declared members governed below one project root.
+
+        Returns:
+            Every governed project below ``root`` in declaration order.
+
+        """
+        return tuple(
+            member for member in u.Infra.governed_project_roots(root) if member != root
+        )
+
     @classmethod
     def _source_paths(
         cls,
         root: Path,
         rules: tuple[p.Infra.ModTextRule, ...],
         *,
+        members: Sequence[Path],
         sources: Mapping[Path, str] | None = None,
     ) -> p.Result[tuple[Path, ...]]:
         """Inventory Python sources and only explicitly declared Markdown globs.
@@ -576,7 +589,7 @@ class FlextInfraModTextGateEngine:
         """
         paths: set[Path] = set()
         if sources is None:
-            for target in u.Infra.ast_grep_scan_targets(root):
+            for target in u.Infra.governed_scan_targets(root):
                 candidate = root / target
                 if candidate.is_dir():
                     paths.update(candidate.rglob(f"*{c.Infra.EXT_PYTHON}"))
@@ -596,11 +609,6 @@ class FlextInfraModTextGateEngine:
         if declared.failure:
             return declared
         paths.update(declared.value)
-        members = tuple(
-            project
-            for project in u.Infra.governed_project_roots(root)
-            if project != root
-        )
         return r[tuple[Path, ...]].ok(
             tuple(
                 path
@@ -687,7 +695,10 @@ class FlextInfraModTextGateEngine:
                 f"text source include escapes repository: {escaped[0]}",
             )
         paths = sorted({
-            path for pattern in patterns for path in root.glob(str(pattern))
+            path
+            for pattern in patterns
+            for path in root.glob(str(pattern))
+            if path.is_file()
         })
         aliased = [path for path in paths if not cls._physical_source(path)]
         if aliased:
@@ -792,7 +803,6 @@ class FlextInfraModTextGateEngine:
         paths: Sequence[Path],
         rules: tuple[p.Infra.ModTextRule, ...],
         *,
-        fix: bool,
         sources: Mapping[Path, str] | None = None,
     ) -> p.Result[tuple[p.Infra.ModTextReport, tuple[p.Infra.CodegenFilePlan, ...]]]:
         """Plan each elected source; the first unsafe target fails loud.
@@ -806,7 +816,8 @@ class FlextInfraModTextGateEngine:
         plans: list[p.Infra.CodegenFilePlan] = []
         for path in paths:
             relative = path.relative_to(root).as_posix()
-            if not any(cls._rule_elects(rule, relative) for rule in rules):
+            elected = tuple(rule for rule in rules if cls._rule_elects(rule, relative))
+            if not elected:
                 continue
             before = u.Infra.codegen_target_snapshot(path)
             if before.failure:
@@ -817,9 +828,7 @@ class FlextInfraModTextGateEngine:
                 return outcome.fail(f"text source disappeared during inventory: {path}")
             else:
                 source = before.value.content.decode(c.DEFAULT_ENCODING)
-            updated, found, _actionable = cls._rewrite_source(
-                source, relative, rules, root
-            )
+            updated, found = cls._rewrite_source(source, relative, elected, root)
             entries.extend(found)
             if updated == source:
                 continue
@@ -829,20 +838,19 @@ class FlextInfraModTextGateEngine:
                     error_code=c.Infra.ToolOutcome.ERROR.value,
                 )
             if path.suffix == c.Infra.EXT_PYTHON:
-                ast.parse(updated, filename=str(path))
-            if fix:
-                plans.append(
-                    m.Infra.CodegenFilePlan(
-                        project=root,
-                        path=path,
-                        before=before.value,
-                        desired_content=updated.encode(c.DEFAULT_ENCODING),
-                        desired_mode=before.value.mode
-                        if before.value.content is not None
-                        else config.Infra.codegen.modes.file_default,
-                        owner="mod-text",
-                    )
+                FlextInfraRopeNativeProject.validate_python_candidate(path, updated)
+            plans.append(
+                m.Infra.CodegenFilePlan(
+                    project=root,
+                    path=path,
+                    before=before.value,
+                    desired_content=updated.encode(c.DEFAULT_ENCODING),
+                    desired_mode=before.value.mode
+                    if before.value.content is not None
+                    else config.Infra.codegen.modes.file_default,
+                    owner="mod-text",
                 )
+            )
         return outcome.ok((
             m.Infra.ModTextReport.model_validate({
                 "findings": (len(entries)),
@@ -978,12 +986,10 @@ class FlextInfraModTextGateEngine:
                 "\n".join(issue.formatted for issue in include_issues),
                 error_code=c.Infra.ToolOutcome.ERROR.value,
             )
-        paths = cls._source_paths(root, rules, sources=sources)
+        members = cls._workspace_members(root)
+        paths = cls._source_paths(root, rules, members=members, sources=sources)
         if paths.failure:
             return outcome.from_failure(paths)
-        members = tuple(
-            member for member in u.Infra.governed_project_roots(root) if member != root
-        )
         scanned = cls._scan_paths(
             root,
             tuple(
@@ -999,7 +1005,6 @@ class FlextInfraModTextGateEngine:
                 )
             ),
             rules,
-            fix=True,
             sources=sources,
         )
         if scanned.failure:
@@ -1053,19 +1058,16 @@ class FlextInfraModTextGateEngine:
         target: str,
         rules: tuple[p.Infra.ModTextRule, ...],
         project: Path,
-    ) -> tuple[str, list[p.Infra.ModTextFinding], int]:
+    ) -> tuple[str, list[p.Infra.ModTextFinding]]:
         """Rewrite one source text through every elected rule entry.
 
         Returns:
-            The resulting ``tuple[str, list[p.Infra.ModTextFinding], int]``.
+            The rewritten text and the findings of every applied rule.
 
         """
         updated = source
         entries: list[p.Infra.ModTextFinding] = []
-        actionable = 0
         for rule in rules:
-            if not cls._rule_elects(rule, target):
-                continue
             found: list[p.Infra.ModTextFinding] = []
             pattern = cls._compiled(rule)
             expand = functools.partial(
@@ -1078,11 +1080,8 @@ class FlextInfraModTextGateEngine:
             candidate = pattern.sub(expand, updated)
             if found:
                 updated = candidate
-                actionable += sum(
-                    1 for entry in found if entry.text != entry.replacement
-                )
                 entries.extend(found)
-        return (updated, entries, actionable)
+        return (updated, entries)
 
     @staticmethod
     def _expand_match(
@@ -1171,10 +1170,15 @@ class FlextInfraModTextGateEngine:
     def _rule_elects(rule: p.Infra.ModTextRule, target: str) -> bool:
         """Return whether one target path is elected by the rule globs.
 
+        Every text rule is a rewrite, and only its own tool may rewrite a tree
+        of ``codegen.generated_sources``, so no rule elects a file inside one.
+
         Returns:
             Whether one target path is elected by the rule globs.
 
         """
+        if set(Path(target).parts).intersection(config.Infra.codegen.generated_sources):
+            return False
         if rule.exclude and any(fnmatch(target, glob) for glob in rule.exclude):
             return False
         return not (

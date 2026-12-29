@@ -8,16 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraWorktreeService
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, FlextInfraWorktreeService, c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorktreeProvisioningGitlinks:
     """Prove governed gitlink materialization behaves under hostile lane state."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_absent_governed_gitlink_is_materialized_at_recorded_oid(
         provisioning_gitlink_lane: tuple[Path, Path, str],
     ) -> None:
@@ -33,6 +33,7 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_governed_gitlink_head_mismatch_fails_untouched(
         advanced_provisioning_gitlink_lane: tuple[Path, str],
     ) -> None:
@@ -48,6 +49,7 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_governed_gitlink_origin_identity_mismatch_fails(
         provisioning_gitlink_lane: tuple[Path, Path, str],
     ) -> None:
@@ -65,6 +67,7 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
         tm.fail(FlextInfraWorktreeService.setup_lane(lane), has=["member", "identity"])
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dirty_governed_gitlink_fails_untouched(
         provisioning_gitlink_lane: tuple[Path, Path, str],
     ) -> None:
@@ -78,7 +81,10 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
         tm.that(marker.read_text(encoding="utf-8"), eq="dirty\n")
 
     @staticmethod
-    @c.Tests.MARK.parametrize("provisioning_gitlink_lane", [False], indirect=True)
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "provisioning_gitlink_lane", [False], indirect=True
+    )
     def test_content_only_gitlink_is_never_materialized(
         provisioning_gitlink_lane: tuple[Path, Path, str],
     ) -> None:
@@ -91,6 +97,7 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
         tm.fail((lane / "member" / c.GIT_DIR_NAME).exists())
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_symlinked_git_marker_is_rejected(
         tmp_path: Path, provisioning_gitlink_lane: tuple[Path, Path, str]
     ) -> None:

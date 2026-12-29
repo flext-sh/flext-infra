@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from flext_core import m
 
@@ -51,11 +51,24 @@ class FlextInfraModelsRelease:
             ),
         ] = None
 
+    class GithubReleasePullRequest(m.StrictBoundaryModel):
+        """Open, reviewable release request from the current repository."""
+
+        title: t.NonEmptyStr
+        head: t.Infra.ReleaseCommitOid
+        state: Literal["open"]
+        draft: Literal[False]
+        external: Literal[False]
+
     class GithubReleaseAsset(m.StrictBoundaryModel):
         """Selected native GitHub asset metadata, before publication effects."""
 
+        id: Annotated[t.PositiveInt, m.Field(description="Native asset identifier")]
         name: Annotated[t.NonEmptyStr, m.Field(description="Native asset filename")]
-        digest: str | None = m.Field(None, description="Native digest, if available")
+        digest: str | None = m.Field(
+            default=None,
+            description="Native digest, if available",
+        )
         state: Annotated[t.NonEmptyStr, m.Field(description="Native upload state")]
 
     class GithubReleaseAssets(m.StrictBoundaryModel):
@@ -199,13 +212,13 @@ class FlextInfraModelsRelease:
             m.Field(description="Validated wheel and sdist artifacts"),
         ] = ()
         commit_oid: t.Infra.ReleaseCommitOid | None = m.Field(
-            None, description="Source commit object ID"
+            default=None, description="Source commit object ID"
         )
         source_date_epoch: t.NonNegativeInt | None = m.Field(
-            None, description="Source commit Unix epoch"
+            default=None, description="Source commit Unix epoch"
         )
         source_license_sha256: t.Infra.ReleaseArtifactSha256 | None = m.Field(
-            None, description="Committed source LICENSE SHA-256"
+            default=None, description="Committed source LICENSE SHA-256"
         )
 
         @m.model_validator(mode="after")
@@ -244,10 +257,10 @@ class FlextInfraModelsRelease:
             m.Field(description="Bump derived from merged PRs"),
         ]
         previous_tag: t.NonEmptyStr | None = m.Field(
-            None, description="Latest release tag, if any"
+            default=None, description="Latest release tag, if any"
         )
         merges: tuple[str, ...] = m.Field(
-            (), description="Merged PR subjects since previous_tag"
+            default=(), description="Merged PR subjects since previous_tag"
         )
         declared: bool = m.Field(
             default=False,

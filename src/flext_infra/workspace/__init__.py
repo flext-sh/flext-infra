@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from flext_infra.workspace.fleet_gaps import FlextInfraWorkspaceFleetGaps
     from flext_infra.workspace.flext_binding import FlextInfraBindingService
     from flext_infra.workspace.flext_editable import FlextInfraWorkspaceFlextEditable
-    from flext_infra.workspace.governance import FlextInfraWorkspaceGovernance
     from flext_infra.workspace.lock_completeness import (
         FlextInfraWorkspaceLockCompleteness,
     )
@@ -52,7 +51,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraWorkspaceEnvironmentProvenance": ".environment_provenance",
     "FlextInfraWorkspaceFleetGaps": ".fleet_gaps",
     "FlextInfraWorkspaceFlextEditable": ".flext_editable",
-    "FlextInfraWorkspaceGovernance": ".governance",
     "FlextInfraWorkspaceLockCompleteness": ".lock_completeness",
     "FlextInfraWorkspaceNativeReference": ".native_reference",
     "FlextInfraWorkspacePropagation": ".propagation",
@@ -69,7 +67,6 @@ __all__ = (
     "FlextInfraWorkspaceEnvironmentProvenance",
     "FlextInfraWorkspaceFleetGaps",
     "FlextInfraWorkspaceFlextEditable",
-    "FlextInfraWorkspaceGovernance",
     "FlextInfraWorkspaceLockCompleteness",
     "FlextInfraWorkspaceNativeReference",
     "FlextInfraWorkspacePropagation",

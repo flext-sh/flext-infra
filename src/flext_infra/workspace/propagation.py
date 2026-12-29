@@ -11,7 +11,6 @@ from typing import Annotated, cast, override
 
 from flext_infra import c, config, m, p, r, s, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformExecute
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraWorkspacePropagation(s[bool]):
@@ -53,13 +52,15 @@ class FlextInfraWorkspacePropagation(s[bool]):
 
         """
         root = self.root
-        loaded = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        loaded = u.Infra.load_workspace_spec(root)
         if loaded.failure:
             return r[bool].from_failure(loaded)
         workspace = loaded.value
         if workspace.repository.role is not c.Infra.MakeProfile.WORKSPACE:
             return r[bool].fail(f"propagation requires a workspace root: {root}")
-        revision = u.Cli.capture([c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], cwd=root)
+        revision = u.Cli.run(
+            [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], m.Cli.RunRequest(cwd=root)
+        ).map(lambda output: output.stdout.strip())
         if revision.failure:
             return r[bool].from_failure(revision)
         propagated = self._propagate_members(workspace, revision.value.strip())
@@ -143,32 +144,26 @@ class FlextInfraWorkspacePropagation(s[bool]):
         )
         if not published.value:
             return published
-        return u.Cli.run_checked([c.Infra.GIT, "switch", base.value], cwd=consumer_root)
+        return u.Cli.run(
+            [c.Infra.GIT, "switch", base.value], m.Cli.RunRequest(cwd=consumer_root)
+        ).map(lambda _: True)
 
     @staticmethod
     def _settle_external_consumer(
         consumer: p.Infra.ExternalConsumerSpec,
     ) -> p.Result[bool]:
-        """Run the consumer's declared canonical verbs once, in order.
+        """Converge and validate the consumer through its own ``check``.
+
+        Outside CI, where propagation runs, ``check`` applies generation, repairs
+        and formatting to a fixed point before it validates.
 
         Returns:
             The resulting ``p.Result[bool]``.
 
         """
-        verbs: list[str] = ["gen"]
-        if consumer.fix_namespace:
-            verbs.append("fix-namespace")
-        if consumer.fix_accessors:
-            verbs.append("fix-accessors")
-        verbs.extend(("fix", "fmt"))
-        for verb in verbs:
-            settled = u.Cli.run_checked(
-                [c.Infra.MAKE, verb],
-                cwd=consumer.root,
-            )
-            if settled.failure:
-                return r[bool].from_failure(settled)
-        return r[bool].ok(value=True)
+        return u.Cli.run(
+            [c.Infra.MAKE, c.Infra.VERB_CHECK], m.Cli.RunRequest(cwd=consumer.root)
+        ).map(lambda _: True)
 
     def _report_directory(self) -> p.Result[Path]:
         """Ensure and return the propagation report directory.
@@ -205,9 +200,8 @@ class FlextInfraWorkspacePropagation(s[bool]):
             body,
             f"# Propagate the workspace flext-infra to {consumer.name}\n\n"
             f"`make propagate` at `{workspace.repository.name}` {revision} "
-            "advanced this consumer's lane through its own canonical verbs "
-            "(gen, declared namespace/accessor repairs, fix, fmt). Nothing else"
-            " changed.\n",
+            "advanced this consumer's lane through its own canonical "
+            f"`make {c.Infra.VERB_CHECK}`. Nothing else changed.\n",
         )
         return written.map(lambda _written: body)
 
@@ -267,7 +261,9 @@ class FlextInfraWorkspacePropagation(s[bool]):
         )
         if not published.value:
             return published
-        return u.Cli.run_checked([c.Infra.GIT, "switch", base.value], cwd=member_root)
+        return u.Cli.run(
+            [c.Infra.GIT, "switch", base.value], m.Cli.RunRequest(cwd=member_root)
+        ).map(lambda _: True)
 
     def _write_body(
         self,

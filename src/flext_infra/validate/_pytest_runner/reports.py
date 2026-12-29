@@ -465,7 +465,10 @@ class FlextInfraPytestRunnerReports(FlextInfraPytestRunnerBase):
             diagnostics.collection_skipped_count,
             diagnostics.warning_count,
         )):
-            msg = f"pytest collection contains blocking findings: {receipt}"
+            # The category is the cause: name the warning lines so the log
+            # shows which owned warning blocked collection, not only the path.
+            findings = "; ".join(diagnostics.warning_lines) or "collection findings"
+            msg = f"pytest collection contains blocking findings: {receipt}: {findings}"
             raise RuntimeError(msg)
 
     def _write_collection_failure(
@@ -586,10 +589,10 @@ class FlextInfraPytestRunnerReports(FlextInfraPytestRunnerBase):
             # suite.
             names = (
                 ("inventory",)
-                # A whole-target run (the declared single file) collects its
+                # A whole-target run (the declared selection) collects its
                 # inventory directly and never runs a separate selection
                 # collection, so only the inventory receipt exists.
-                if self.target_file is not None and selection_plan.inventory_collected
+                if bool(self.target_selection) and selection_plan.inventory_collected
                 else (
                     ("selection",)
                     if context.execution_mode.is_incremental

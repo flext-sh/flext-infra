@@ -1,6 +1,6 @@
 # Durable Git state capture
 
-<!-- Revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-24.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -12,7 +12,12 @@
 `u.Infra` owns scoped WIP capture. Callers select literal repository-relative paths in
 `m.Infra.GitWorktreeStateRequest`; directories include their tracked and nonignored
 untracked descendants. An empty path tuple captures nothing. Nested repositories retain
-independent capture ownership.
+independent capture ownership. A nested repository the parent does not declare is
+already independently captured when it has no index, working or untracked changes and
+its HEAD is reachable from a remote-tracking ref of its own `origin`; the parent capture
+leaves it out entirely, so no checkpoint tree, apply or cleanup touches it. Any other
+nested repository (dirty, without `origin`, or with HEAD unreachable from it) fails the
+capture until it is captured independently.
 
 `git_is_inside_work_tree` asks native `rev-parse --is-inside-work-tree` at the
 requested directory. Discovering its repository does not make Git control storage
@@ -64,11 +69,27 @@ additions are removed from the source index without attempting to restore a none
 HEAD path. Checkpoint references remain reachable after cleanup and lane retirement, so
 staged-only content survives Git garbage collection.
 
+Retirement callers pass `GitWorktreeRetirementRequest` to the existing cleanup
+operation's optional `retirement` argument. The request carries the registration
+source and the same ignored-file policy used for final removal. Under the source,
+save-destination and registration-source leases, cleanup verifies the checkpoint,
+live publication, saved commit and captured source, then consumes fresh retirement
+preflight before its first file or index effect. Registration must still identify an
+unlocked linked worktree. Every initialized nested repository, ignored path and
+private commit must satisfy the removal owner's existing preservation contract.
+Root changes outside the captured paths also refuse cleanup. The captured
+scope may still be dirty. An earlier public preflight is observational and cannot
+authorize cleanup after these conditions change. Ordinary scoped capture cleanup
+without `retirement` keeps its existing contract, including primary worktrees and
+unrelated files. Final removal still verifies the complete clean state.
+
 Transitions acquire the canonical Git-root codegen journal lease and use guarded
 physical file and symlink operations with per-entry content and identity checks.
 Cooperative writers must use that same lease. This is not an atomic filesystem
 transaction against arbitrary external writers; detected drift fails while the durable
 checkpoint remains available for recovery.
+The leases cover the selected roots. They do not lock the worktree registry or remote
+refs against writers that do not participate in those leases.
 
 The unscoped `git_copy_worktree_state` remains a copy primitive for existing generation
 transactions: it preflights a pristine sibling at the same HEAD and applies separate
@@ -86,6 +107,25 @@ integration tip. Each keeps the rule its own operation needs:
 - `git_commit` uses native Git with the elected index and the worktree's
   effective hooks. It returns the object ID reported by that invocation
   after verifying the elected HEAD and parent (`flext-drts0.6`).
+- `git_merge_no_edit` merges with `--no-ff`. With `prepare_only=True`, it
+  uses Git's `--no-commit` to leave the merge open before changing HEAD.
+  Use a separate clean worktree to prepare and commit a candidate through its
+  native commit hook while leaving the source worktree and index untouched.
+  Verify both candidate parents and its tree before any publication. The
+  preparation neither updates the source nor promotes the candidate.
+- `git_adopt_merge_candidate` takes a caller-qualified commit, its exact two
+  parents and tree, the source branch and index digest, and declared resolution
+  paths. An already staged resolution must equal the candidate entry.
+  It holds the native index lock before comparing the preimage, changes only the
+  nominated index paths, and leaves every working file in place. It publishes the
+  ref in a transaction that guards the old object and verifies symbolic HEAD
+  and the merge parent while Git holds its prepared ref locks.
+  A second `verify HEAD` transaction keeps the same index lock and holds the
+  ref locks while it verifies symbolic HEAD, replaces and revalidates the index,
+  and closes the native merge. A private Git directory receipt lets the same
+  request resume between these steps. Drift or a native index lock left by an
+  interrupted process refuses the retry. The guarded file publisher preserves
+  the source index mode.
 - `git_create_branch` refuses a branch that already exists.
 - `git_delete_ref` is a compare-and-swap on the expected object ID. A local
   branch must be free of worktrees. Its current tip and both endpoints of each
@@ -106,7 +146,23 @@ integration tip. Each keeps the rule its own operation needs:
   publication, integration ancestry and the disposition of local receipts.
   Cache directories tagged by their producer and Python bytecode with its source
   are regenerable. Other ignored files must be preserved outside the checkout
-  before retirement. Native Git requires force for a superproject with submodules
+  before retirement. Callers can opt in to byte-identical peer copies, external
+  links with surviving targets, and declared derived files in the root checkout.
+  In `accept_retained_ignored`, `True` looks for the peer copy in the source
+  repository of the request; a tuple names the retention roots, and the source
+  repository counts only when the tuple lists it. Each root is an existing
+  absolute directory. A copy counts when it has the same relative path, size and
+  SHA-256 as the ignored file and survives the removal. An ignored symlink needs no
+  copy in a root: it counts when its target survives the removal. Removal repeats
+  the proof, so a copy that changed or disappeared after the preflight blocks
+  retirement.
+  With the retained-path opt-in, a physical report symlink is retained elsewhere
+  only when its target exists outside the retiring checkout and Git storage.
+  Broken links, links to retiring bytes, and undeclared regular reports require
+  preservation.
+  The owner classifies them in its original ignored inventory before changing
+  anything. An independent repository remains a blocker even inside a declared
+  runtime directory. Native Git requires force for a superproject with submodules
   after every initialized checkout passes the same preflight.
 
 Automated lane publication (`u.Infra.git_publish_lane`, used by `make
@@ -116,13 +172,40 @@ protocol branch
 declared integration branch and continues that branch when it already exists
 locally or on the remote.
 
+The lane and the release publication call GitHub only through REST (`gh api`), so they
+also work on a host where GitHub refuses GraphQL. The lane reads its open pull request
+before it creates a branch, a commit or a push. A missing, unauthenticated or refused
+`gh` therefore stops the verb with the native cause and leaves the checkout on its
+integration branch. That read proves authentication and reachability, not permission to
+write. When GitHub refuses the pull request itself, the verb fails with the native cause
+after the push. Grant the token write access to pull requests, return to the integration
+branch and run the verb again: it continues the same lane. `make release-publish`
+likewise creates its draft only after the release tag on `origin` and the asset upload
+host `uploads.github.com` have answered.
+
 Continuing the lane merges the base in with `git merge --no-ff`. A full generated
-projection is declared `-merge linguist-generated` in `.gitattributes`, so Git
-never combines two renderings of it and the lane's earlier rendering always
-conflicts with the base's (Git reports "Cannot merge binary files"). When every
-conflicted path carries both attributes, the merge concludes with the base's
-rendering and the producing step regenerates it from the merged sources; any other
-conflict keeps the merge state and fails with the original error.
+projection declares itself with the `@flext-generated: full` header, which opens its
+comment or JSON value; prose or a code fence that quotes the header declares nothing.
+A generated `__init__.py` declares itself with its `AUTO-GENERATED FILE` first line. A
+format without comments is listed in `.gitattributes` as `-merge linguist-generated`.
+When the base's version of every conflicted path is a regular file, executable or not,
+with one of these declarations, the merge concludes with the base's rendering.
+
+The producing step then regenerates what it owns. Propagation regenerates every
+projection from the merged sources. The release producer writes only the version stamp,
+the documentation bundle, `pyproject.toml` and the relock; every other projection stays
+as the base has it. Only the producer commits to a lane, so a change to a generation
+source goes to the integration branch, never to `release/next`.
+
+The release producer can also replay its root version stamp on `uv.lock`.
+Before changing any conflicted path, the publisher requires three regular
+index entries and verifies that applying the planned stamp to the ancestor
+reproduces the lane bytes exactly. The new integration lock must accept the
+same stamp for the same root package. The merge takes that integration lock
+intact. The release phase then runs the normal non-upgrading relock and checks
+its exact output. A dependency edit on the lane, a missing stage or any
+unrecognized conflict leaves the whole merge unresolved. Propagation has no
+release stamp policy.
 
 The lane then refreshes its pull request, resolved by head, base and `open` state.
 A merged or closed pull request on the same head, such as the previous release, is

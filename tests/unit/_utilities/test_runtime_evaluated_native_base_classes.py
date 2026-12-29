@@ -8,16 +8,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import infra
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
 
 class TestsFlextInfraRuntimeEvaluatedNativeBaseClasses:
     """Native ancestry, provider metadata and aliases keep declared lineage."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("propagated", [False, True])
-    @c.Tests.MARK.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("propagated", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_sibling_declaration_requires_a_propagated_native_import(
         tmp_path: Path, *, propagated: bool
     ) -> None:
@@ -72,7 +71,9 @@ class TestsFlextInfraRuntimeEvaluatedNativeBaseClasses:
                     eq=(reference.qualified_base,),
                 )
             else:
-                with u.Tests.raises(ValueError, match="does not declare Target"):
+                with FlextInfraTestRunner.nodes.raises(
+                    ValueError, match="does not declare Target"
+                ):
                     u.Infra.source_class_order(
                         workspace.rope_project, sources, (reference,)
                     )
@@ -86,5 +87,7 @@ class TestsFlextInfraRuntimeEvaluatedNativeBaseClasses:
                 eq=["preserved"],
             )
         else:
-            with u.Tests.raises(AssertionError, match="cannot import name 'Target'"):
+            with FlextInfraTestRunner.nodes.raises(
+                AssertionError, match="cannot import name 'Target'"
+            ):
                 u.Tests.run_lazy_init_probe(probe, python_paths=(str(package.parent),))

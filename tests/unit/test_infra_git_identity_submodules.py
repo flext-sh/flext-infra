@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitIdentitySubmodules:
@@ -45,29 +45,35 @@ class TestsFlextInfraGitIdentitySubmodules:
         child = cls._repo(tmp_path / "child")
         parent = cls._repo(tmp_path / "parent")
         tm.ok(
-            u.Cli.run_checked([
-                "git",
-                "-C",
-                str(parent),
-                "-c",
-                "protocol.file.allow=always",
-                "submodule",
-                "add",
-                "--quiet",
-                str(child),
-                "vendored",
-            ]),
+            u.Cli.run(
+                [
+                    "git",
+                    "-C",
+                    str(parent),
+                    "-c",
+                    "protocol.file.allow=always",
+                    "submodule",
+                    "add",
+                    "--quiet",
+                    str(child),
+                    "vendored",
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked([
-                "git",
-                "-C",
-                str(parent),
-                "commit",
-                "--quiet",
-                "-m",
-                "add submodule",
-            ]),
+            u.Cli.run(
+                [
+                    "git",
+                    "-C",
+                    str(parent),
+                    "commit",
+                    "--quiet",
+                    "-m",
+                    "add submodule",
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
         )
         return parent
 
@@ -89,37 +95,46 @@ class TestsFlextInfraGitIdentitySubmodules:
         origin = "https://example.test/owner/repository.git"
         upstream = "https://example.test/upstream/repository.git"
         tm.ok(
-            u.Cli.run_checked([
-                c.Infra.GIT,
-                "-C",
-                str(plain),
-                "remote",
-                "set-url",
-                "origin",
-                origin,
-            ]),
+            u.Cli.run(
+                [
+                    c.Infra.GIT,
+                    "-C",
+                    str(plain),
+                    "remote",
+                    "set-url",
+                    "origin",
+                    origin,
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked([
-                c.Infra.GIT,
-                "-C",
-                str(plain),
-                "remote",
-                "set-url",
-                "origin",
-                origin,
-            ]),
+            u.Cli.run(
+                [
+                    c.Infra.GIT,
+                    "-C",
+                    str(plain),
+                    "remote",
+                    "set-url",
+                    "origin",
+                    origin,
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked([
-                c.Infra.GIT,
-                "-C",
-                str(plain),
-                "remote",
-                "add",
-                "upstream",
-                upstream,
-            ]),
+            u.Cli.run(
+                [
+                    c.Infra.GIT,
+                    "-C",
+                    str(plain),
+                    "remote",
+                    "add",
+                    "upstream",
+                    upstream,
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
         )
 
         identity = tm.ok(u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=plain)))
@@ -133,7 +148,11 @@ class TestsFlextInfraGitIdentitySubmodules:
         """An initialized repository has identity before its first commit."""
         unborn = tmp_path / "unborn"
         unborn.mkdir()
-        tm.ok(u.Cli.run_checked(["git", "-C", str(unborn), "init", "--quiet"]))
+        tm.ok(
+            u.Cli.run(
+                ["git", "-C", str(unborn), "init", "--quiet"], m.Cli.RunRequest()
+            ).map(lambda _: True)
+        )
 
         identity = u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=unborn))
 
@@ -154,17 +173,20 @@ class TestsFlextInfraGitIdentitySubmodules:
         """Add a lane of the parent's ``vendored`` member and check its facts."""
         primary = parent / "vendored"
         tm.ok(
-            u.Cli.run_checked([
-                c.Infra.GIT,
-                "-C",
-                str(primary),
-                "worktree",
-                "add",
-                "--quiet",
-                "-b",
-                "identity-lane",
-                str(lane),
-            ]),
+            u.Cli.run(
+                [
+                    c.Infra.GIT,
+                    "-C",
+                    str(primary),
+                    "worktree",
+                    "add",
+                    "--quiet",
+                    "-b",
+                    "identity-lane",
+                    str(lane),
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
         )
 
         identity = tm.ok(u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=lane)))
@@ -210,6 +232,7 @@ class TestsFlextInfraGitIdentitySubmodules:
         child = self._repo(tmp_path / "child")
         parent = self._repo(tmp_path / "parent")
         member = parent / "apps" / "member"
+        member.parent.mkdir()
         u.Tests.reflink_copy_tree(child, member)
         (parent / ".gitmodules").write_text(
             f"[submodule 'member']\n\tpath = apps/member\n\turl = {child.as_uri()}\n",
@@ -221,28 +244,38 @@ class TestsFlextInfraGitIdentitySubmodules:
             oid = (member / c.GIT_DIR_NAME / ref).read_text(encoding="utf-8").strip()
         else:
             oid = head
-        tm.ok(u.Cli.run_checked(["git", "-C", str(parent), "add", ".gitmodules"]))
         tm.ok(
-            u.Cli.run_checked([
-                "git",
-                "-C",
-                str(parent),
-                "update-index",
-                "--add",
-                "--cacheinfo",
-                f"160000,{oid},apps/member",
-            ]),
+            u.Cli.run(
+                ["git", "-C", str(parent), "add", ".gitmodules"], m.Cli.RunRequest()
+            ).map(lambda _: True)
         )
         tm.ok(
-            u.Cli.run_checked([
-                "git",
-                "-C",
-                str(parent),
-                "commit",
-                "--quiet",
-                "-m",
-                "absorb member",
-            ]),
+            u.Cli.run(
+                [
+                    "git",
+                    "-C",
+                    str(parent),
+                    "update-index",
+                    "--add",
+                    "--cacheinfo",
+                    f"160000,{oid},apps/member",
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
+        )
+        tm.ok(
+            u.Cli.run(
+                [
+                    "git",
+                    "-C",
+                    str(parent),
+                    "commit",
+                    "--quiet",
+                    "-m",
+                    "absorb member",
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
         )
         tm.ok((member / c.GIT_DIR_NAME).is_dir())
         identity = tm.ok(u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=member)))
@@ -253,7 +286,7 @@ class TestsFlextInfraGitIdentitySubmodules:
     def test_git_identity_ascends_from_nested_path(self, tmp_path: Path) -> None:
         """Nested file/dir paths resolve through git_open_repo parent search.
 
-        Why (flext-infra-c3h): ai-hub must not keep a parallel ``.git`` walk;
+        Why (flext-infra-c3h): consumers must not keep a parallel ``.git`` walk;
         ``git_identity`` owns ascent and reports ``repo_root`` at the checkout.
         """
         root = self._repo(tmp_path / "repo")

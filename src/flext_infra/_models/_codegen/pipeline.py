@@ -104,6 +104,10 @@ class FlextInfraModelsCodegenPipeline:
             ],
             m.Field(description="Governed and retired file plans"),
         ] = ()
+        refusals: Annotated[
+            tuple[str, ...],
+            m.Field(description="Sites that keep a forbidden form, without a repair"),
+        ] = ()
         environment: Annotated[
             FlextInfraModelsConfig.UvEnvironmentPlan | None,
             m.Field(description="uv environment plan of the repository"),
@@ -220,6 +224,18 @@ class FlextInfraModelsCodegenPipeline:
                     "Original runtime and typing import facts of captured sources"
                 ),
             )
+        )
+        lazy_init_plans: t.Port[
+            dict[str, tuple[FlextInfraModelsConfig.CodegenFilePlan, ...]]
+        ] = m.Field(
+            default_factory=dict[
+                str, tuple[FlextInfraModelsConfig.CodegenFilePlan, ...]
+            ],
+            description=(
+                "Run-scoped facts ledger of complete lazy-init plans by input key,"
+                " shared by every conform planning phase so none re-plans a"
+                " captured source state"
+            ),
         )
 
         request: t.Port[p.Infra.CodegenGenerateRequest] | None = m.Field(

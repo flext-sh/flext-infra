@@ -6,14 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import re
 import sys
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, m, p, tm, u
+from tests import FlextInfraRefactorCensus, FlextInfraTestRunner, c, config, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraUtilitiesformatting:
@@ -45,11 +45,15 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(normalized, has=untouched)
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
         executed = tm.ok(
-            u.Cli.run_raw((
-                sys.executable,
-                "-c",
-                normalized + f"\nassert accepts({needle!r})\nassert not accepts('')\n",
-            ))
+            u.Cli.run(
+                (
+                    sys.executable,
+                    "-c",
+                    normalized
+                    + f"\nassert accepts({needle!r})\nassert not accepts('')\n",
+                ),
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(u.Cli.process_succeeded(executed.outcome), eq=True, msg=executed.stderr)
 
@@ -101,7 +105,7 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(published, has=untouched)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("multiline", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("multiline", [False, True])
     def test_publication_formats_disjoint_edits_and_retains_authored_debt(
         tmp_path: Path,
         *,
@@ -154,18 +158,88 @@ class TestsFlextInfraUtilitiesformatting:
             eq=source,
         )
         executed = tm.ok(
-            u.Cli.run_raw((
-                sys.executable,
-                "-c",
+            u.Cli.run(
                 (
-                    "import runpy, sys; namespace = runpy.run_path(sys.argv[1]); "
-                    "assert namespace['first'](7) == 7; "
-                    "assert namespace['second'](9) == 9"
+                    sys.executable,
+                    "-c",
+                    (
+                        "import runpy, sys; namespace = runpy.run_path(sys.argv[1]); "
+                        "assert namespace['first'](7) == 7; "
+                        "assert namespace['second'](9) == 9"
+                    ),
+                    str(path),
                 ),
-                str(path),
-            ))
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(u.Cli.process_succeeded(executed.outcome), eq=True, msg=executed.stderr)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "optional", ["", " | None", " | None = None"]
+    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("edited", [True, False])
+    def test_annotation_too_long_for_its_line_moves_to_its_own(
+        tmp_path: Path, optional: str, *, edited: bool
+    ) -> None:
+        """A parameter with a long annotation publishes, in an edit or a new file."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        path = package / "annotated.py"
+        width = u.Infra.native_tool_setting(
+            config.Infra.tooling, "ruff", "line-length", int
+        )
+        owner = "Owner" + "x" * (width - 20)
+        untouched = "untouched =  [1,2]\n" if edited else "untouched = [1, 2]\n"
+        original = (
+            f"class {owner}:\n    class Member:\n        pass\n\n\n"
+            f"Short = {owner}.Member\n\n\n"
+            "def accepts(\n    first: int,\n    value: Short,\n) -> None:\n"
+            "    pass\n\n\n"
+            f"{untouched}"
+        )
+        candidate = original.replace("value: Short", f"value: {owner}.Member{optional}")
+        tm.that(len(f"    value: {owner}.Member,"), gt=width)
+        normalized = tm.ok(
+            u.Infra.normalize_source(
+                root, path, candidate, before_source=original if edited else None
+            )
+        )
+        tm.that(max(map(len, normalized.splitlines())), lte=width)
+        tm.that(normalized, has=untouched)
+        tm.that(ast.dump(ast.parse(normalized)), eq=ast.dump(ast.parse(candidate)))
+        tm.that(
+            tm.ok(
+                u.Infra.normalize_source(
+                    root, path, normalized, before_source=normalized
+                )
+            ),
+            eq=normalized,
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "source",
+        [
+            "value: {name}[\n    int, str\n]\n",
+            "if first:\n    pass\nelse: return {name}\n",
+            "try: import {name}\nfinally:\n    pass\n",
+            'text = f"""{{\nvalue: {name}\n}}"""\n',
+            "part = rows[\n    value: {name}, second,\n]\n",
+        ],
+        ids=["open-bracket", "else", "try", "f-string", "slice"],
+    )
+    def test_long_line_that_is_no_annotation_is_left_alone(source: str) -> None:
+        """Only a whole annotation gains parentheses; anything else keeps its text."""
+        width = u.Infra.native_tool_setting(
+            config.Infra.tooling, "ruff", "line-length", int
+        )
+        text = source.format(name=f"Owner{'x' * width}.Member")
+        rows = [
+            number
+            for number, line in enumerate(text.splitlines(), 1)
+            if width < len(line)
+        ]
+        tm.that(u.Infra.wrap_long_lines(text, rows, limit=width), eq=text)
 
     @staticmethod
     def test_unbreakable_native_reference_keeps_width_failure_and_live_bytes(
@@ -225,11 +299,11 @@ class TestsFlextInfraUtilitiesformatting:
         document = tool_config_document.model_copy(
             update={"settings": {**tool_config_document.settings, "ruff": ()}}
         )
-        with u.Tests.raises(KeyError, match="line-length"):
+        with FlextInfraTestRunner.nodes.raises(KeyError, match="line-length"):
             u.Infra.native_tool_setting(document, "ruff", "line-length", int)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rewrite", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("rewrite", [False, True])
     def test_generated_initializer_keeps_upstream_imports_in_one_pass(
         tmp_path: Path, *, rewrite: bool
     ) -> None:
@@ -272,7 +346,7 @@ class TestsFlextInfraUtilitiesformatting:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("width_factor", [1, 2])
+    @FlextInfraTestRunner.nodes.mark.parametrize("width_factor", [1, 2])
     def test_staged_formatting_uses_destination_policy_without_publication(
         tmp_path: Path,
         width_factor: int,
@@ -325,10 +399,13 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(normalized, has=values_line)
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
         output = tm.ok(
-            u.Cli.run((sys.executable, "-c", preserved + "print(sum(values))\n"))
+            u.Cli.run(
+                (sys.executable, "-c", preserved + "print(sum(values))\n"),
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(output.stdout.strip(), eq=str(sum(values)))
-        with u.Tests.raises(SyntaxError):
+        with FlextInfraTestRunner.nodes.raises(SyntaxError):
             u.Infra.normalize_source(root, path, "values = [\n")
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
@@ -417,14 +494,17 @@ class TestsFlextInfraUtilitiesformatting:
         path = package / "published.py"
         missing = package / "removed.py"
         tm.ok(u.Cli.atomic_write_text_file(path, "import sys\n\nvalues=[1,2]\n"))
-        u.Infra.normalize_touched_files((path, path, missing), root)
+        FlextInfraRefactorCensus.normalize_touched_files((path, path, missing), root)
         normalized = path.read_text(encoding=c.DEFAULT_ENCODING)
         tm.fail("import sys" in normalized)
-        u.Infra.normalize_touched_files((path, missing), root)
+        FlextInfraRefactorCensus.normalize_touched_files((path, missing), root)
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=normalized)
         tm.fail(missing.exists())
         output = tm.ok(
-            u.Cli.run((sys.executable, "-c", normalized + "print(sum(values))\n"))
+            u.Cli.run(
+                (sys.executable, "-c", normalized + "print(sum(values))\n"),
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(output.stdout.strip(), eq="3")
 

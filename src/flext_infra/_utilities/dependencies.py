@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from json import dumps
 from pathlib import Path
 from types import MappingProxyType
 from urllib.parse import quote
@@ -132,7 +131,9 @@ class FlextInfraUtilitiesDependencies(
         )
         if lock_payload is None:
             return result_type.fail(f"invalid dependency lock: {inputs.lock.path}")
-        locked = m.Infra.LockedEnvironment.model_validate_json(dumps(lock_payload))
+        locked = u.Cli.config_decode(
+            lock_payload, m.Infra.LockedEnvironment, source_path=inputs.lock.path
+        )
         document = u.Cli.toml_mapping_from_text(
             scan.settings.content.decode(c.DEFAULT_ENCODING),
         )
@@ -299,7 +300,7 @@ class FlextInfraUtilitiesDependencies(
             return r[bool].from_failure(lease)
         with u.Cli.file_changes_lock(lease.value):
             u.Cli.atomic_verify_binary_file_states(plan.inputs).unwrap()
-            unchanged = cls._verified_deptry_sources(
+            unchanged = cls.verified_deptry_sources(
                 plan.source,
                 moment="before publication",
             )
@@ -1043,25 +1044,6 @@ class FlextInfraUtilitiesDependencies(
             if dependency_name is None or dependency_name == "python":
                 continue
             names.add(dependency_name)
-
-    @classmethod
-    def local_dependency_names_from_payload(
-        cls,
-        payload: t.JsonMapping,
-        *,
-        workspace_project_names: Sequence[str] = (),
-    ) -> Sequence[str]:
-        """Return workspace-local dependency names from one payload.
-
-        Returns:
-            Workspace-local dependency names from one payload.
-
-        """
-        declared = set(cls.declared_dependency_names_from_payload(payload))
-        if not workspace_project_names:
-            return ()
-        workspace_names = set(workspace_project_names)
-        return tuple(sorted(name for name in declared if name in workspace_names))
 
 
 __all__: list[str] = ["FlextInfraUtilitiesDependencies"]

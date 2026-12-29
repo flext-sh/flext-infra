@@ -9,13 +9,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, m, p, tm, u
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSetupOperationBatch:
@@ -79,6 +79,7 @@ class TestsFlextInfraSetupOperationBatch:
             ),
         )
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_all_validation_reaches_both_members_after_a_native_middle_failure(
         self,
         tmp_path: Path,
@@ -109,6 +110,7 @@ class TestsFlextInfraSetupOperationBatch:
         )
         tm.that(invalid.read_text(encoding=c.DEFAULT_ENCODING), eq="[tools\n")
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_self_validation_does_not_attempt_other_declared_roots(
         self,
         tmp_path: Path,
@@ -126,6 +128,7 @@ class TestsFlextInfraSetupOperationBatch:
         tm.that(report.scope, eq=(root,))
         tm.that(report.receipts[0].outcome, eq=c.Infra.ToolOutcome.CLEAN)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_scaffold_validation_needs_no_git_checkout(
         self,
         tmp_path: Path,
@@ -146,6 +149,7 @@ class TestsFlextInfraSetupOperationBatch:
             eq=(root / c.Infra.CONFIG_SPEC[0],),
         )
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_git_unmanaged_member_is_reported_without_validation_or_success(
         self,
         tmp_path: Path,
@@ -174,6 +178,7 @@ class TestsFlextInfraSetupOperationBatch:
         tm.that(inactive.outcome, eq=None)
         tm.ok(bool(inactive.applicability))
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_required_missing_member_is_an_unexecuted_native_error(
         self,
         tmp_path: Path,

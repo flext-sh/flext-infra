@@ -7,12 +7,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
-from json import dumps
 from pathlib import Path
 
 from flext_infra import c, config, m, p, r, t, u
 from flext_infra.release._release import FlextInfraReleaseReleaseProject
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraReleaseReleaseBuild(FlextInfraReleaseReleaseProject):
@@ -203,14 +201,16 @@ class FlextInfraReleaseReleaseBuild(FlextInfraReleaseReleaseProject):
             The resulting ``p.Result[t.MutableStrMapping]``.
 
         """
-        context = FlextInfraWorkspaceDetector.resolution_context(repository_root)
+        context = u.Infra.resolution_context(repository_root)
         if context.failure:
             return r[t.MutableStrMapping].from_failure(context)
         lock_path = context.value.lock_path
         document = u.Cli.toml_read_json(lock_path)
         if document.failure:
             return r[t.MutableStrMapping].from_failure(document)
-        locked = m.Infra.LockedEnvironment.model_validate_json(dumps(document.value))
+        locked = u.Cli.config_decode(
+            document.value, m.Infra.LockedEnvironment, source_path=lock_path
+        )
         versions: t.MutableStrMapping = {}
         for package in locked.package:
             if (

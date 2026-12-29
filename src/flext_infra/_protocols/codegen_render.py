@@ -146,8 +146,23 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def publish_on_tag_push(self) -> bool:
+            """Publish a qualified release on tag push."""
+            ...
+
+        @property
         def publish_index(self) -> bool:
             """Resolved release policy permits package index publication."""
+            ...
+
+        @property
+        def release_tag_prefix(self) -> t.NonEmptyStr:
+            """Prefix of the version tags that publish a release."""
+            ...
+
+        @property
+        def release_commit_subject_prefix(self) -> t.NonEmptyStr:
+            """Subject prefix that marks a release commit."""
             ...
 
         @property
@@ -176,15 +191,6 @@ class FlextInfraProtocolsCodegenRender:
 
             Make/codegen profile; ci-matrix projected only for workspace/standalone;
             standalone excluded and orphan copies pruned.
-            """
-            ...
-
-        @property
-        def gascity_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Gas City runtime-contract participation; gates the Dolt server mode the
-            generated Beads policy script asserts.
             """
             ...
 
@@ -226,7 +232,7 @@ class FlextInfraProtocolsCodegenRender:
             """Structural member projected from the owning model.
 
             Governed subproject repositories consumed by workspace-scoped workflow
-            templates (docs paths, dependabot directories).
+            templates (docs paths).
             """
             ...
 
@@ -239,13 +245,10 @@ class FlextInfraProtocolsCodegenRender:
         def has_devcontainer(self) -> bool:
             """Structural member projected from the owning model.
 
-            Whether the rendered repository ships a .devcontainer directory.
-            Dependabot only accepts a devcontainers ecosystem entry when one exists;
-            declaring it for a repository without that directory makes GitHub reject
-            the whole manifest, which silently disables EVERY ecosystem in it,
-            security updates included. Derived from the repository on disk rather
-            than declared, because the directory is the fact and a second
-            declaration could disagree with it.
+            Whether the rendered repository ships a .devcontainer directory. The
+            Renovate devcontainers group is projected only when one exists. Derived
+            from the repository on disk rather than declared, because the directory
+            is the fact and a second declaration could disagree with it.
             """
             ...
 
@@ -253,8 +256,8 @@ class FlextInfraProtocolsCodegenRender:
         def dependency_cooldown_days(self) -> int:
             """Structural member projected from the owning model.
 
-            Fleet supply-chain cooldown (codegen.toolchain SSOT) rendered as
-            default-days into every dependabot ecosystem entry.
+            Fleet supply-chain cooldown (codegen.toolchain SSOT) rendered as the
+            Renovate minimumReleaseAge.
             """
             ...
 
@@ -334,6 +337,16 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def infra_maintenance(self) -> bool:
+            """Enable the declared native CI maintenance jobs."""
+            ...
+
+        @property
+        def docs_only_globs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Git glob pathspecs naming documentation-only paths."""
+            ...
+
+        @property
         def docs_site_publish(self) -> bool:
             """Structural member projected from the owning model.
 
@@ -368,6 +381,11 @@ class FlextInfraProtocolsCodegenRender:
         @property
         def make(self) -> FlextInfraProtocolsConfigMake.MakeSpec:
             """Canonical workflow command contract."""
+            ...
+
+        @property
+        def docs_only_globs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Globs naming documentation-only paths."""
             ...
 
     @runtime_checkable
@@ -471,15 +489,6 @@ class FlextInfraProtocolsCodegenRender:
             Project-relative tests directory; conform always materializes it
             (managed tests/fixtures/ci/docker projections), so sonar.tests always
             names a real directory.
-            """
-            ...
-
-        @property
-        def rule_test_dirs(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            Repository-relative test directories declared by owned rule catalogs,
-            including their generated snapshots.
             """
             ...
 
@@ -665,6 +674,11 @@ class FlextInfraProtocolsCodegenRender:
         @property
         def documentation_language(self) -> t.Infra.DocumentationLanguage:
             """Project-local generated documentation language."""
+            ...
+
+        @property
+        def markdown_list_indent(self) -> int:
+            """Nested-list indent declared by the Markdown MD007 rule."""
             ...
 
         @property

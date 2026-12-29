@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping
 
-from flext_infra import m, p, t
+from flext_infra import m, p
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCoreResources,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -27,7 +27,7 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
         request: p.Infra.SourceBindingInventoryRequest,
         definitions: MutableMapping[str, p.Infra.SourceClassDefinition],
         *,
-        provider: t.Infra.RopePyModule | None = None,
+        provider: p.Infra.RopePyModule | None = None,
     ) -> Mapping[str, p.Infra.SourceClassReference | None]:
         """Index lexical bindings without installing a cross-module Rope overlay.
 
@@ -59,6 +59,7 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
             "provider": (provider),
             "package": (package),
             "required_line": (request.required_line),
+            "required_base_line": (request.required_base_line),
             "allow_conditional": (request.allow_conditional),
             "source_owned": (request.project.source_owned(request.path)),
             "definitions": (definitions),
@@ -85,8 +86,8 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
     def source_provider(
         request: p.Infra.SourceBindingInventoryRequest,
         *,
-        provider: t.Infra.RopePyModule | None = None,
-    ) -> t.Infra.RopePyModule:
+        provider: p.Infra.RopePyModule | None = None,
+    ) -> p.Infra.RopeSourceModule:
         """Elect one native provider for the exact captured source.
 
         An explicitly supplied mismatched provider raises ValueError with its
@@ -123,7 +124,7 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
                     }"
                 )
                 raise failure
-            return provider
+            return FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(provider)
         resource = FlextInfraUtilitiesRopeCoreResources.resolve_resource_from_path(
             request.project,
             request.path,

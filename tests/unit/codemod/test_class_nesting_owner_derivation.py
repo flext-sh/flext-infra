@@ -10,13 +10,10 @@ import ast
 from collections.abc import MutableMapping
 from typing import TYPE_CHECKING
 
-from flext_infra import infra
-from tests import c, t, tm, u
-from tests.unit.codemod.class_nesting_owner_support import (
-    TestsFlextInfraClassNestingSupport,
-)
+from tests import FlextInfraTestRunner, c, infra, t, tm, u
+from tests.unit.codemod import TestsFlextInfraClassNestingSupport
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,10 +22,41 @@ if TYPE_CHECKING:
 class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupport):
     """Modules elect one owner and their consumers follow the moved identities."""
 
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_model_namespace_preset_resolves_through_the_defining_module(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A model namespace on the lazy ``m`` preset plans without a module named m."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        family = (
+            package / u.Infra.facade_family_declared_by(c.Infra.MODELS_PY).directory
+        )
+        tm.ok(u.Cli.ensure_dir(family))
+        tm.ok(u.Cli.atomic_write_text_file(family / "__init__.py", ""))
+        module = family / "release.py"
+        source = (
+            '"""Release models."""\n\n'
+            "from __future__ import annotations\n\n"
+            "from flext_core import m\n\n\n"
+            "class Release(m.ArbitraryTypesModel):\n"
+            '    """Release namespace."""\n\n'
+            "    class Item(m.ArbitraryTypesModel):\n"
+            '        """One release item."""\n\n'
+            "        name: str\n\n\n"
+            '__all__: list[str] = ["Release"]\n'
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+
+        updated, _residue = self._plan(root, {module: source})
+
+        compile(updated.get(module.resolve(), source), str(module), "exec")
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("stem", "source", "expected"),
         [
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "atomic_thing",
                 TestsFlextInfraClassNestingSupport.LOOSE_MODULE,
                 (
@@ -41,7 +69,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 ),
                 id="loose-members",
             ),
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "atomic_thing",
                 TestsFlextInfraClassNestingSupport.LOOSE_MODULE,
                 (
@@ -52,7 +80,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 ),
                 id="class-variables",
             ),
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "pair_helpers",
                 '"""Two private helpers."""\n\n'
                 "from __future__ import annotations\n\n\n"
@@ -61,7 +89,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 ("    class _First:", "    class _Second(_First):"),
                 id="private-classes",
             ),
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "mode_helpers",
                 '"""Sentinel and helper."""\n\n'
                 "from __future__ import annotations\n\n\n"
@@ -72,7 +100,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 ("    class {helper}:",),
                 id="published-record",
             ),
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "step_helpers",
                 '"""Declared owner and loose helpers."""\n\n'
                 "from __future__ import annotations\n\n\n"
@@ -87,7 +115,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 ("    @staticmethod\n    def _strip(",),
                 id="declared-owner",
             ),
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "registry_helpers",
                 '"""Registry annotations."""\n\n'
                 "from __future__ import annotations\n\n"
@@ -157,6 +185,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(residue, eq={})
         compile(nested, str(module), "exec")
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_strict_test_prefix_renames_nested_and_function_local_consumers(
         self,
         tmp_path: Path,
@@ -167,7 +196,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.ok(u.Cli.ensure_dir(directory))
         tm.ok(u.Cli.atomic_write_text_file(directory / "__init__.py", ""))
         module = directory / "test_semantic.py"
-        consumer = root / "consumer.py"
+        consumer = directory / "consumer.py"
         source = (
             "from typing import TYPE_CHECKING\n"
             "if TYPE_CHECKING:\n    from pathlib import Path\n\n"
@@ -203,26 +232,19 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.ok(all(node.name.startswith(prefix) for node in classes))
         root_owner = next(node for node in tree.body if isinstance(node, ast.ClassDef))
+        # ``__all__`` is the module's own export surface, not a loose member.
+        tm.that(self._top_level(updated[module]), eq=("__all__", root_owner.name))
         exports = next(
-            node
-            for node in root_owner.body
-            if isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES)
-            and any(
-                isinstance(target, ast.Name) and target.id == "__all__"
-                for target in (
-                    node.targets if isinstance(node, ast.Assign) else [node.target]
-                )
-            )
+            node for node in tree.body if isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES)
         )
         tm.that(u.Infra.literal_string_sequence(exports.value), eq=(root_owner.name,))
-        tm.that(self._top_level(updated[module]), eq=(root_owner.name,))
         tm.that(updated[consumer], has="payload = 'TestBehavior.Nested'")
         tm.that(updated[consumer], lacks="import TestBehavior as Subject")
         for path, text in updated.items():
             tm.ok(u.Cli.atomic_write_text_file(path, text))
         tm.that(
             u.Tests.run_lazy_init_probe(
-                "from consumer import Consumer\n"
+                "from tests.consumer import Consumer\n"
                 "from typing import get_type_hints\n"
                 "hints = get_type_hints(Consumer.echo)\n"
                 "assert hints['value'] is hints['return']\n"
@@ -234,10 +256,68 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.that(residue, eq={})
 
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_strict_test_prefix_renames_every_export_entry_once(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A renamed suite keeps each ``__all__`` entry resolvable, never doubled.
+
+        The export lives in the declaring module as a literal split in two
+        pieces and in a second module that re-exports the class.
+        """
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        directory = root / "tests"
+        tm.ok(u.Cli.ensure_dir(directory))
+        tm.ok(u.Cli.atomic_write_text_file(directory / "__init__.py", ""))
+        module = directory / "test_exported.py"
+        reexport = directory / "reexport.py"
+        source = (
+            "__all__: list[str] = ['Test' 'Gadget']\n"
+            "class TestGadget:\n"
+            "    @staticmethod\n"
+            "    def test_value():\n        assert TestGadget.value() == 5\n"
+            "    @staticmethod\n"
+            "    def value():\n        return 5\n"
+        )
+        reader = (
+            "from tests.test_exported import TestGadget\n__all__ = ['TestGadget']\n"
+        )
+        for path, text in ((module, source), (reexport, reader)):
+            tm.ok(u.Cli.atomic_write_text_file(path, text))
+        updated, residue = self._plan(root, {module: source, reexport: reader})
+        with infra.rope_workspace(root) as rope:
+            prefix = rope.convention(module).module_policy.project_prefix
+        for text in updated.values():
+            tm.that(text, lacks=f"{prefix}{prefix}")
+        for path, text in updated.items():
+            tm.ok(u.Cli.atomic_write_text_file(path, text))
+        tm.that(
+            u.Tests.run_lazy_init_probe(
+                "import tests.reexport as reexport\n"
+                "import tests.test_exported as exported\n"
+                "declared = [\n"
+                "    *getattr(exported, '__all__', ()),\n"
+                "    *(name for value in vars(exported).values()\n"
+                "      for name in getattr(value, '__all__', ())),\n"
+                "]\n"
+                "pairs = ((reexport, reexport.__all__), (exported, declared))\n"
+                "for owner, names in pairs:\n"
+                "    for name in names:\n"
+                "        assert hasattr(owner, name), (owner.__name__, name)\n"
+                "print(len(reexport.__all__), len(declared))",
+                python_paths=(),
+                cwd=root,
+            ),
+            eq=["1 1"],
+        )
+        tm.that(residue, eq={})
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("relative_module", "source", "errors"),
         [
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "tests/test_guard.py",
                 "from typing import TYPE_CHECKING\n"
                 f"if TYPE_CHECKING:\n    {statement}\n"
@@ -251,14 +331,14 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
             ))
         ]
         + [
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "processor.py",
                 '"""Competing owners."""\n'
                 "class First:\n    pass\nclass Second:\n    pass\n",
                 ("requires exactly one declared module owner",),
                 id="competing-owners",
             ),
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "processor.py",
                 '"""Immediate suite dependencies."""\n'
                 "class Processor:\n    pass\n\n"
@@ -267,7 +347,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 ("definition-time dependencies pin",),
                 id="suite-dependencies",
             ),
-            u.Tests.param(
+            FlextInfraTestRunner.nodes.param(
                 "{family}/rival_owners.py",
                 '"""Two candidate owners."""\n\n'
                 "from __future__ import annotations\n\n\n"
@@ -308,6 +388,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
             tm.fail(result, has=error)
         tm.that(module.read_text(), eq=source)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_strict_conftest_preserves_directory_scope_hooks_and_generator_teardown(
         self,
         tmp_path: Path,
@@ -368,16 +449,9 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         updated, residue = self._plan(root, {conftest: source})
         nested = updated[conftest]
         tree = ast.parse(nested)
-        tm.that(
-            len([node for node in tree.body if isinstance(node, ast.ClassDef)]), eq=1
-        )
-        tm.that(
-            any(
-                isinstance(node, ast.FunctionDef | ast.Assign | ast.AnnAssign)
-                for node in tree.body
-            ),
-            eq=False,
-        )
+        owners = [node.name for node in tree.body if isinstance(node, ast.ClassDef)]
+        tm.that(len(owners), eq=1)
+        tm.that(self._top_level(nested), eq=(owners[0], "__all__"))
         tm.that(nested, has="@staticmethod\n    @pytest.fixture")
         tm.that(nested, has="'scoped_resource': scoped_resource.__func__")
         tm.that(nested, has="'pytest_runtest_call': pytest_runtest_call.__func__")
@@ -388,6 +462,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(before, eq=["setup", "before", "after", "before", "after", "teardown"])
         tm.that(residue, eq={})
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_strict_free_tests_collect_with_module_marks_and_xunit_teardown(
         self,
         tmp_path: Path,
@@ -432,17 +507,17 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         updated, residue = self._plan(root, {module: source})
         nested = updated[module]
         tree = ast.parse(nested)
+        tm.that(ast.get_docstring(tree), eq="Free test module with native lifecycle.")
+        owners = [node.name for node in tree.body if isinstance(node, ast.ClassDef)]
+        tm.that(len(owners), eq=1)
+        tm.that(self._top_level(nested), eq=(owners[0], "__all__"))
         tm.that(
             all(
-                isinstance(node, c.Infra.AST_IMPORT_OR_CLASS_TYPES)
-                for node in tree.body
+                isinstance(node, (*c.Infra.AST_IMPORT_OR_CLASS_TYPES, ast.AnnAssign))
+                for node in tree.body[1:]
             ),
             eq=True,
         )
-        tm.that(
-            len([node for node in tree.body if isinstance(node, ast.ClassDef)]), eq=1
-        )
-        tm.that(nested, has="del pytestmark")
         tm.ok(u.Cli.atomic_write_text_file(module, nested))
         tm.that(
             u.Tests.run_lazy_init_probe(probe, python_paths=(), cwd=root), eq=before
@@ -450,6 +525,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(before, eq=["True"])
         tm.that(residue, eq={})
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_strict_existing_instance_fixture_keeps_its_class_visibility(
         self,
         tmp_path: Path,
@@ -484,6 +560,9 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         before = u.Tests.run_lazy_init_probe(probe, python_paths=(), cwd=root)
         updated, residue = self._plan(root, {module: source})
         tm.that(updated[module], lacks="FlextTestsConftestPlugin")
+        # A test module publishes at module level, exactly like ``src``.
+        tm.that(self._top_level(updated[module])[-1], eq="__all__")
+        tm.that(updated[module], lacks="    __all__")
         tm.that(updated[module], has="@pytest.fixture\n    def local(self)")
         tm.ok(u.Cli.atomic_write_text_file(module, updated[module]))
         tm.that(
@@ -492,14 +571,19 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(before, eq=["True"])
         tm.that(residue, eq={})
 
-    @c.Tests.MARK.parametrize("suppressed", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("suppressed", [False, True])
     def test_strict_helper_prefix_does_not_invent_pytest_suites(
         self,
         tmp_path: Path,
         *,
         suppressed: bool,
     ) -> None:
-        """Constructor-bearing helpers require an existing non-suite contract."""
+        """Constructor-bearing helpers own a non-suite contract before the prefix.
+
+        A helper without ``__test__ = False`` receives it from the cutover, so
+        the prefixed helper is never collected and the run never aborts.
+        """
         root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
         directory = root / "tests"
         tm.ok(u.Cli.ensure_dir(directory))
@@ -513,19 +597,8 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
             "    def test_owner(self):\n        assert self.Helper().value == 7\n"
         )
         tm.ok(u.Cli.atomic_write_text_file(module, source))
-        if not suppressed:
-            with (
-                infra.rope_workspace(root) as rope,
-                u.Tests.raises(ValueError, match="newly collect helper"),
-            ):
-                u.Infra.plan_semantic_cutover(
-                    c.Infra.SemanticCutoverPhase.CLASS_NESTING,
-                    rope_workspace=rope,
-                    sources={module: source},
-                )
-            tm.that(module.read_text(), eq=source)
-            return
         updated, residue = self._plan(root, {module: source})
+        tm.that(updated[module].count("__test__ = False"), eq=1)
         tm.ok(u.Cli.atomic_write_text_file(module, updated[module]))
         probe = (
             "import os, contextlib, io\n"
@@ -551,15 +624,150 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.that(residue, eq={})
 
-    @c.Tests.MARK.parametrize("directory", ["", "scripts", "examples", "tests", "src"])
-    @c.Tests.MARK.parametrize("stem", ["worker", "__main__"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_strict_decorated_module_helper_is_never_collected(
+        self, tmp_path: Path
+    ) -> None:
+        """A decorated module-level helper (agents ``WipCase``) keeps out of pytest.
+
+        Its prefixed name matches the suite pattern and the dataclass gives it
+        a constructor, so the cutover declares the non-suite contract first.
+        """
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        directory = root / "tests"
+        tm.ok(u.Cli.ensure_dir(directory))
+        module = directory / "test_case.py"
+        source = (
+            "from dataclasses import dataclass\n\n\n"
+            "@dataclass\n"
+            "class Case:\n"
+            '    """A scenario value, not a suite."""\n\n'
+            "    value: int\n\n\n"
+            "def test_case():\n    assert Case(7).value == 7\n"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+        updated, residue = self._plan(root, {module: source})
+        helpers = [
+            node
+            for node in ast.walk(ast.parse(updated[module]))
+            if isinstance(node, ast.ClassDef) and node.name.endswith("Case")
+        ]
+        tm.that(len(helpers), eq=1)
+        tm.that(
+            [
+                statement.targets[0].id
+                for statement in helpers[0].body
+                if isinstance(statement, ast.Assign)
+                and isinstance(statement.targets[0], ast.Name)
+                and isinstance(statement.value, ast.Constant)
+                and statement.value.value is False
+            ],
+            eq=["__test__"],
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, updated[module]))
+        probe = (
+            "import os, contextlib, io\n"
+            "os.environ['PYTEST_DISABLE_PLUGIN_AUTOLOAD'] = '1'\n"
+            "import pytest\n"
+            "stream = io.StringIO()\n"
+            "with contextlib.redirect_stdout(stream):\n"
+            "    result = pytest.main(\n"
+            "        ['tests', '--tb=short', '-p', 'no:cacheprovider',\n"
+            "         '-W', 'error'],\n"
+            "    )\n"
+            "assert result == 0, stream.getvalue()\n"
+            "print('1 passed' in stream.getvalue())\n"
+        )
+        tm.that(
+            u.Tests.run_lazy_init_probe(probe, python_paths=(), cwd=root), eq=["True"]
+        )
+        tm.that(residue, eq={})
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("body", "expected"),
+        [
+            (
+                '    """Line one.\n\n    Line two.\n    """\n\n    value: int = 7\n',
+                'Line two.\n    """\n        __test__ = False\n',
+            ),
+            (
+                '    b"payload"\n    value: int = 7\n',
+                '__test__ = False\n        b"payload"\n',
+            ),
+            (
+                '    f"payload"\n    value: int = 7\n',
+                '__test__ = False\n        f"payload"\n',
+            ),
+            ('    """Doc."""', '"""Doc."""\n        __test__ = False\n'),
+        ],
+        ids=["multiline-docstring", "bytes-literal", "f-string", "no-final-newline"],
+    )
+    def test_strict_helper_contract_follows_only_a_text_docstring(
+        self, tmp_path: Path, body: str, expected: str
+    ) -> None:
+        """The non-suite contract follows a docstring and precedes any other literal.
+
+        Only a plain text literal documents a class: bytes and formatted
+        strings are statements, so the contract goes before them. A module
+        without a final newline still receives a complete contract line.
+        """
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        directory = root / "tests"
+        tm.ok(u.Cli.ensure_dir(directory))
+        module = directory / "test_case.py"
+        source = (
+            "from dataclasses import dataclass\n\n\n"
+            "def test_case():\n    assert Case() is not None\n\n\n"
+            "@dataclass\n"
+            "class Case:\n"
+            f"{body}"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+        updated, residue = self._plan(root, {module: source})
+        tm.that(updated[module], has=expected)
+        compile(updated[module], str(module), "exec")
+        tm.that(residue, eq={})
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_strict_single_line_helper_refuses_the_prefix(tmp_path: Path) -> None:
+        """A one-line helper body cannot own the contract, so the plan refuses."""
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        directory = root / "tests"
+        tm.ok(u.Cli.ensure_dir(directory))
+        module = directory / "test_case.py"
+        source = (
+            "from dataclasses import dataclass\n\n\n"
+            "def test_case():\n    assert Case().value == 7\n\n\n"
+            "@dataclass\n"
+            "class Case: value: int = 7\n"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+        with (
+            infra.rope_workspace(root) as rope,
+            FlextInfraTestRunner.nodes.raises(
+                ValueError, match="cannot own the non-suite contract"
+            ),
+        ):
+            u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.CLASS_NESTING,
+                rope_workspace=rope,
+                sources={module: source},
+            )
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "directory", ["", "scripts", "examples", "tests", "src"]
+    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("stem", ["worker", "__main__"])
     def test_ordinary_entry_points_keep_runtime_behavior(
         self,
         tmp_path: Path,
         directory: str,
         stem: str,
     ) -> None:
-        """Executable roots preserve behavior; tests reject module execution guards."""
+        """Every root keeps its entry point's runtime behavior, the test tier too."""
         root, package = u.Tests.create_lazy_init_workspace(
             tmp_path,
             project_name="sample-engine",
@@ -583,16 +791,6 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         before = u.Tests.run_lazy_init_probe(probe, python_paths=(), cwd=root)
 
-        if directory == "tests":
-            with infra.rope_workspace(root) as rope:
-                planned = u.Infra.plan_semantic_cutover(
-                    c.Infra.SemanticCutoverPhase.CLASS_NESTING,
-                    rope_workspace=rope,
-                    sources={module: source},
-                )
-            tm.fail(planned, has="unsupported module statements: If")
-            tm.that(module.read_text(), eq=source)
-            return
         updated, residue = self._plan(root, {module: source})
 
         nested = updated[module.resolve()]
@@ -616,7 +814,8 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(residue, eq={})
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("binding", "argument", "accepted"),
         [
             ("from flext_cli import cli", "Command.main()", True),
@@ -628,7 +827,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
     def test_guard_propagates_only_a_local_entry_through_the_cli_facade(
         tmp_path: Path, binding: str, argument: str, *, accepted: bool
     ) -> None:
-        """An imported exit wrapper keeps its provider and its local entry point."""
+        """The CLI facade's exit runs a local entry; no other wrapper does."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         module = package / "command.py"
         source = (
@@ -652,7 +851,46 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         else:
             tm.fail(planned, has="unsupported module statements: If")
 
-    @c.Tests.MARK.parametrize("extra_class", ["", "\nclass _Record:\n    pass\n"])
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("call", "accepted"),
+        [
+            ("u.Infra.promoted_main(__file__, Command.run)", True),
+            ("u.Infra.promoted_find_owner_root(__file__)", False),
+        ],
+    )
+    def test_guard_admits_the_promoted_command_entrypoint(
+        tmp_path: Path, call: str, *, accepted: bool
+    ) -> None:
+        """A promoted script guard runs the canonical entrypoint, not other helpers."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        module = package / "command.py"
+        source = (
+            "from flext_infra import u\n"
+            "class Command:\n"
+            "    @staticmethod\n"
+            "    def run() -> int:\n"
+            "        return 1\n"
+            'if __name__ == "__main__":\n'
+            f"    {call}\n"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+        with infra.rope_workspace(root) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.CLASS_NESTING,
+                rope_workspace=rope,
+                sources={module: source},
+            )
+        if accepted:
+            tm.that(tm.ok(planned), eq=())
+        else:
+            tm.fail(planned, has="unsupported module statements: If")
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "extra_class", ["", "\nclass _Record:\n    pass\n"]
+    )
     def test_ordinary_unique_owner_is_not_wrapped(
         self,
         tmp_path: Path,
@@ -685,6 +923,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(lines, eq=["value"])
         tm.that(residue, eq={})
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_root_modules_keep_distinct_native_binding_identities(
         self,
         tmp_path: Path,
@@ -714,10 +953,12 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         for path, source in updated.items():
             tm.ok(u.Cli.atomic_write_text_file(path, source))
         after = u.Tests.run_lazy_init_probe(probe, python_paths=(), cwd=root)
+        tm.that(before, eq=["5"])
         tm.that(after, eq=before)
         tm.that(residue, eq={})
 
-    @c.Tests.MARK.parametrize("wildcard", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("wildcard", [False, True])
     def test_native_alias_identity_survives_shadowing_and_same_leaf_modules(
         self,
         tmp_path: Path,
@@ -744,6 +985,9 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         sources[source_root / "left" / "__init__.py"] = (
             "from .exports import Left, operation, PublicToken\n"
             "__all__ = ['Left', 'operation', 'PublicToken']\n"
+        )
+        sources[source_root / "right" / "__init__.py"] = (
+            "from .shared import Right\n__all__ = ['Right']\n"
         )
         selected = "compute" if wildcard else "thing.compute"
         importing = (
@@ -824,7 +1068,9 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.that(residue, eq={})
 
-    @c.Tests.MARK.parametrize(
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("consumer_source", "error"),
         [
             (
@@ -859,13 +1105,12 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
             ),
         ],
     )
-    @staticmethod
     def test_native_nesting_rejects_unproven_binding_or_exposure(
         tmp_path: Path,
         consumer_source: str,
         error: str,
     ) -> None:
-        """Rejected original graphs remain untouched, never partially rewired."""
+        """Rejected original graphs escape loud and stay untouched, never rewired."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         provider = package / "_behavior.py"
         public = package / "public.py"
@@ -904,16 +1149,21 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 "_DESTINATION_", tm.instance(primary, ast.Name).id
             )
             tm.ok(u.Cli.atomic_write_text_file(consumer, sources[consumer]))
-        with infra.rope_workspace(root) as rope:
-            planned = u.Infra.plan_semantic_cutover(
+        # An unproven graph is a planning defect, not a typed module failure:
+        # it escapes the phase boundary raw, before any effect.
+        with (
+            infra.rope_workspace(root) as rope,
+            FlextInfraTestRunner.nodes.raises(ValueError, match=error),
+        ):
+            u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.CLASS_NESTING,
                 rope_workspace=rope,
                 sources=sources,
             )
-        tm.fail(planned, has=error)
         for path, source in sources.items():
             tm.that(path.read_text(), eq=source)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_initializer_remains_the_only_module_exemption(
         self,
         tmp_path: Path,

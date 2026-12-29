@@ -39,15 +39,17 @@ class FlextInfraConstantsBase(
         TYPINGS = "typings"
 
     @unique
-    class ScopeLevel(StrEnum):
-        """Scope-resolution granularity enum for refactor selectors."""
+    class DerivationCache(StrEnum):
+        """The admitted content-addressed derivation caches (ADR-028 D16 R1).
 
-        MODULE = "module"
-        NAMESPACE = "namespace"
-        PROJECT = "project"
-        PROJECTS = "projects"
-        FILES = "files"
-        WORKSPACE = "workspace"
+        Each member names one cache directory below ``settings.work_dir``;
+        this enumeration is the single declared owner set of that directory.
+        """
+
+        PROTOCOL_PROJECTION = "protocol-projection"
+
+    DERIVATION_CACHE_MODEL_SUFFIX: ClassVar[str] = ".json"
+    DERIVATION_CACHE_RECORDS_SUFFIX: ClassVar[str] = ".jsonl"
 
     # TOML section/key names for pyproject.toml parsing
 
@@ -79,14 +81,10 @@ class FlextInfraConstantsBase(
     "Bytes in one mebibyte."
     BYTES_PER_GIB: ClassVar[int] = BYTES_PER_MIB * BYTES_PER_KIB
     "Bytes in one gibibyte."
-    WORKSPACE_FINGERPRINT_READ_CHUNK_BYTES: ClassVar[int] = BYTES_PER_MIB
-    "Bounded read size used while hashing workspace files."
     EDIT_DIFF_PREVIEW_MAX_LINES: ClassVar[int] = 30
     "Unified-diff lines shown when an edit preview or revert is reported."
     CONTENT_CACHE_MAXSIZE: ClassVar[int] = 256
     "Entries kept by the content-keyed parse and format memo caches."
-    DIRECTORY_CACHE_MAXSIZE: ClassVar[int] = 32768
-    "Entries kept by the per-directory ownership memo cache of a workspace scan."
     PYREFLY: ClassVar[str] = "pyrefly"
     "Pyrefly tool section key."
     DIAGNOSTIC_LEVELS: ClassVar[Mapping[str, frozenset[str]]] = MappingProxyType({
@@ -117,6 +115,10 @@ class FlextInfraConstantsBase(
     "Pyrefly project-excludes settings key."
     PYREFLY_PROJECT_EXCLUDES_FLAG: ClassVar[str] = "--project-excludes"
     "Pyrefly CLI flag carrying project excludes when explicit files are checked."
+    PYREFLY_THREADS_FLAG: ClassVar[str] = "--threads"
+    "Pyrefly CLI flag bounding its worker threads (native default 0 = every host core)."
+    PYREFLY_SINGLE_FILE_THREADS: ClassVar[int] = 1
+    "Pyrefly worker threads for a one-file check."
     SUB_CONFIG: ClassVar[str] = "sub-config"
     "Pyrefly path-scoped sub-config array key."
     SUB_CONFIG_MATCHES: ClassVar[str] = "matches"
@@ -133,26 +135,32 @@ class FlextInfraConstantsBase(
     "Taplo workspace formatting configuration filename."
     TAPLO_MISE_TOOL_NAME: ClassVar[str] = "taplo"
     "Mise selector key whose locked release formats managed TOML."
-    EXTEND: ClassVar[str] = "extend"
-    "Ruff extend settings key."
     KNOWN_FIRST_PARTY_HYPHEN: ClassVar[str] = "known-first-party"
     "Ruff isort known-first-party key (hyphenated)."
+    PER_FILE_IGNORES: ClassVar[str] = "per-file-ignores"
+    "Ruff lint table lifting rules by path."
     KNOWN_FIRST_PARTY_UNDERSCORE: ClassVar[str] = "known_first_party"
     "Ruff isort known_first_party key (underscored)."
-    MINVERSION: ClassVar[str] = "minversion"
-    "Pytest minversion settings key."
     FLEXT_SLOW_TIMEOUT_SECONDS: ClassVar[str] = "flext_slow_timeout_seconds"
     "Enforcement-plugin ini key carrying the config-owned slow-item budget."
     ASYNCIO_DEFAULT_FIXTURE_LOOP_SCOPE: ClassVar[str] = (
         "asyncio_default_fixture_loop_scope"
     )
     "Pytest-asyncio ini key selecting the asynchronous fixture event-loop scope."
-    PYTHON_CLASSES: ClassVar[str] = "python_classes"
-    "Pytest python_classes settings key."
     PYTHON_FILES: ClassVar[str] = "python_files"
     "Pytest python_files settings key."
-    ADDOPTS: ClassVar[str] = "addopts"
-    "Pytest addopts settings key."
+    PYTEST_COLLECTION_DEFAULTS: ClassVar[Mapping[str, tuple[str, ...]]] = (
+        MappingProxyType({
+            PYTHON_FILES: ("test_*.py", "*_test.py"),
+            "python_classes": ("Test",),
+            "python_functions": ("test",),
+        })
+    )
+    """Pytest's own patterns for each setting a project leaves out.
+
+    The generated ``pyproject.toml`` never declares ``python_functions``. A test
+    compares this external contract with the installed pytest.
+    """
     MARKERS: ClassVar[str] = "markers"
     "Pytest markers settings key."
     FLEXT_FIXTURE_TREES_ROOT: ClassVar[str] = "flext_fixture_trees_root"
@@ -230,7 +238,6 @@ class FlextInfraConstantsBase(
     "Root of regenerable codegen transaction state; never repository content."
     MUTATION_LOCK_NAME: ClassVar[str] = "flext-infra.lock"
     "Exclusive lock serializing every writer of one mutation scope."
-    "Publisher verdict: another writer changed a planned destination first."
     RELEASE_GITLEAKS_CONFIG_PATH: ClassVar[str] = "config/gitleaks-release.toml"
     "Workspace-relative trusted release secret-scan configuration."
     GIT_HOOK_VALIDATOR_RELPATH: ClassVar[str] = ".github/scripts/validate-git-hook.sh"
@@ -276,36 +283,16 @@ class FlextInfraConstantsBase(
         "UV_NO_VERIFY_HASHES",
     )
     "Ambient uv variables removed before a policy-bound release build."
-    SG: ClassVar[str] = "ast-grep"
-    "Canonical ast-grep binary."
     MISE: ClassVar[str] = "mise"
     "Canonical mise binary; -C <root> exec -- resolves the repository-pinned tool."
-    SG_CONFIG_FLAG: ClassVar[str] = "--config"
-    SG_INCLUDE_OFF_FLAG: ClassVar[str] = "--include-off"
-    "Canonical ast-grep configuration-file option."
-    SG_FILTER_FLAG: ClassVar[str] = "--filter"
-    "Canonical ast-grep rule-ID filter option."
-    SG_GLOBS_FLAG: ClassVar[str] = "--globs"
-    "Canonical ast-grep include/exclude glob option."
-    SG_UPDATE_ALL: ClassVar[str] = "--update-all"
-    "ast-grep fixture and rewrite update flag."
-    SG_THREADS_FLAG: ClassVar[str] = "--threads"
-    "Canonical ast-grep worker thread count option."
-    SG_INSPECT_FLAG: ClassVar[str] = "--inspect"
-    "Canonical ast-grep inspection/summary option."
-    SG_STDIN_FLAG: ClassVar[str] = "--stdin"
-    "Canonical ast-grep scan standard input flag."
     BANDIT: ClassVar[str] = "bandit"
     "Bandit security linter binary."
     RUMDL: ClassVar[str] = "rumdl"
     "uv-managed Markdown linter console script."
     OUTPUT_JSON: ClassVar[str] = "json"
     "Common CLI output format flag value."
-    SCAN: ClassVar[str] = "scan"
-    "ast-grep scan subcommand."
     MAKE: ClassVar[str] = "make"
     "Make build tool binary."
-    "AI Hub code-review-graph analysis binary."
 
     CHECK: ClassVar[str] = "check"
     "Generic check command/subcommand identifier."
@@ -343,55 +330,17 @@ class FlextInfraConstantsBase(
         RETAIN = "retain"
         SKIP = "skip"
 
-    @unique
-    class TomlOperationKind(StrEnum):
-        """SSOT TOML phase operation kinds."""
-
-        SET = "set"
-        LIST = c.Action.LIST
-        REMOVE = "remove"
-
-    @unique
-    class OperationMode(StrEnum):
-        """SSOT operation mode values."""
-
-        BASELINE = "baseline"
-        STRICT = "strict"
-
-    @unique
-    class SeverityLevel(StrEnum):
-        """SSOT severity levels."""
-
-        ERROR = "error"
-        WARNING = "warning"
-        NOTE = "note"
-        LOW = "low"
-        SKIP = "skip"
-
     DEFAULT_UNKNOWN: ClassVar[str] = "unknown"
-    DEFAULT_UNNAMED: ClassVar[str] = "unnamed"
 
-    RK_STATUS: ClassVar[str] = "status"
     RK_FILE: ClassVar[str] = "file"
     RK_MESSAGE: ClassVar[str] = "message"
     RK_SUMMARY: ClassVar[str] = c.MetricType.SUMMARY
-    RK_TOTAL: ClassVar[str] = "total"
     RK_RULES: ClassVar[str] = "rules"
     RK_RELEASE: ClassVar[str] = "release"
-    RK_ACTION: ClassVar[str] = "action"
     RK_SCOPE: ClassVar[str] = "scope"
-    RK_VIOLATIONS: ClassVar[str] = "violations"
-    RK_VIOLATIONS_COUNT: ClassVar[str] = "violations_count"
-    RK_RULE_ID: ClassVar[str] = "rule_id"
     RK_OK: ClassVar[str] = "ok"
-    RK_ENABLED: ClassVar[str] = "enabled"
-    RK_PROJECTS: ClassVar[str] = "projects"
     RK_ROOT: ClassVar[str] = "root"
     RK_ID: ClassVar[str] = "id"
-    RK_URL: ClassVar[str] = "url"
-    RK_CONFIDENCE: ClassVar[str] = "confidence"
-    RK_DESCRIPTION: ClassVar[str] = "description"
-    RK_SEVERITY: ClassVar[str] = "severity"
 
     CLI_APPLY_OPTION_DECLS: ClassVar[Sequence[str]] = ("--apply/--dry-run",)
     "Typer dual-flag declarations for --apply/--dry-run option."
@@ -414,13 +363,7 @@ class FlextInfraConstantsBase(
 
     ENV_VAR_STANDALONE: ClassVar[str] = "FLEXT_STANDALONE"
     ENV_VAR_REPOSITORY_ROOT: ClassVar[str] = "FLEXT_REPOSITORY_ROOT"
-    ENV_VAR_USE_HTTPS: ClassVar[str] = "FLEXT_USE_HTTPS"
     ENV_VAR_GITHUB_ACTIONS: ClassVar[str] = "GITHUB_ACTIONS"
-    ENV_VAR_GITHUB_HEAD_REF: ClassVar[str] = "GITHUB_HEAD_REF"
-    ENV_VAR_GITHUB_REF_NAME: ClassVar[str] = "GITHUB_REF_NAME"
-    ENV_DEFAULT_STANDALONE: ClassVar[bool] = False
-    ENV_DEFAULT_USE_HTTPS: ClassVar[bool] = False
-    ENV_DEFAULT_GITHUB_ACTIONS: ClassVar[bool] = False
 
 
 __all__: list[str] = ["FlextInfraConstantsBase"]

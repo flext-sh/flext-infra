@@ -1,4 +1,4 @@
-"""Behavior tests for local SSH-signed gate attestations.
+"""Behavior tests for SSH-signed gate receipts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -8,20 +8,28 @@ from __future__ import annotations
 
 import shutil
 import sys
+from base64 import b64decode, b64encode
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
 from pathlib import Path
 from shlex import quote
+from typing import ClassVar
 
-from flext_infra import FlextInfraSettings, config
-from flext_infra.check import FlextInfraGateRegistry
-from flext_infra.workspace import (
-    FlextInfraWorkspaceDetector,
+from tests import (
+    FlextInfraCli,
+    FlextInfraGateRegistry,
+    FlextInfraSettings,
+    FlextInfraTestRunner,
     FlextInfraWorkspaceEnvironmentProvenance,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
 )
-from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class FlextInfraGitAttestationFixtures:
@@ -36,7 +44,7 @@ class FlextInfraGitAttestationFixtures:
 
         """
         return tm.ok(
-            FlextInfraWorkspaceDetector.resolution_context(
+            u.Infra.resolution_context(
                 root.expanduser().resolve(),
             ),
         )
@@ -77,9 +85,9 @@ class FlextInfraGitAttestationFixtures:
         )
         key_path = root / "signing_key"
         tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key_path)],
-                cwd=root,
+                m.Cli.RunRequest(check=False, cwd=root),
             ),
         )
         u.Tests.git_bootstrap(root, ("config", "user.signingkey", str(key_path)))
@@ -156,7 +164,7 @@ class FlextInfraGitAttestationFixtures:
         ).oid
         return oid
 
-    @u.Tests.fixture
+    @FlextInfraTestRunner.nodes.fixture
     def signed_repository_factory(self) -> Callable[[Path], Path]:
         """Create one SSH-signing fixture repository per test invocation.
 
@@ -166,12 +174,12 @@ class FlextInfraGitAttestationFixtures:
         """
         return self._signed_repository
 
-    @classmethod
-    def _request(cls, root: Path) -> p.Infra.GateAttestationCreateRequest:
+    @staticmethod
+    def _make_check_receipt(root: Path) -> Path:
         """Consume the receipt automatically emitted by the original Make run.
 
         Returns:
-            The resulting ``m.Infra.GateAttestationCreateRequest``.
+            The published original receipt of one real ``make check`` run.
 
         """
         receipts = (
@@ -179,44 +187,16 @@ class FlextInfraGitAttestationFixtures:
             / tm.ok(u.Infra.load_codegen_inputs(root)).spec.make.gate_receipts_directory
         )
         previous = set(receipts.rglob(c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME))
-        tm.ok(u.Cli.run_raw(["make", c.Infra.VERB_CHECK], cwd=root))
+        tm.ok(
+            u.Cli.run(
+                ["make", c.Infra.VERB_CHECK], m.Cli.RunRequest(check=False, cwd=root)
+            )
+        )
         published = (
             set(receipts.rglob(c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME)) - previous
         )
         tm.that(len(published) == 1, truth=True)
-        receipt = published.pop()
-        evidence = m.Infra.GateCommandEvidence.model_validate_json(receipt.read_bytes())
-        return m.Infra.GateAttestationCreateRequest(
-            workspace=str(root),
-            signer="attester@example.test",
-            gates=(c.Infra.VERB_CHECK,),
-            receipt=receipt,
-            allowed_signers=str(root / "allowed_signers"),
-            context_digest=evidence.context_digest,
-            policy=evidence.policy,
-            policy_digest=evidence.policy_digest,
-        )
-
-    @staticmethod
-    def _verify(
-        root: Path,
-        allowed_signers: Path,
-        receipt: Path,
-        *gates: str,
-    ) -> p.Result[p.Infra.GateAttestationReport]:
-        evidence = m.Infra.GateCommandEvidence.model_validate_json(receipt.read_bytes())
-        return u.Infra.git_verify_gate_attestation(
-            m.Infra.GateAttestationVerifyRequest(
-                workspace=str(root),
-                allowed_signers=str(allowed_signers),
-                expected_gates=gates,
-                receipt=receipt,
-                context_digest=evidence.context_digest,
-                policy=evidence.policy,
-                policy_digest=evidence.policy_digest,
-            ),
-            FlextInfraGitAttestationFixtures._context(root),
-        )
+        return published.pop()
 
 
 class TestsFlextInfraGithubScannerAttestation(FlextInfraGitAttestationFixtures):
@@ -229,7 +209,9 @@ class TestsFlextInfraGithubScannerAttestation(FlextInfraGitAttestationFixtures):
             without_scanner = tm.ok(self._runtime_identity(()))
         tm.that(unavailable, ne=without_scanner)
 
-    @c.Tests.MARK.parametrize("gate_id", (c.Infra.CUBIC, c.Infra.SMELLS))
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "gate_id", (c.Infra.CUBIC, c.Infra.SMELLS)
+    )
     def test_missing_scanner_cannot_supply_complete_execution_receipt(
         self,
         tmp_path: Path,
@@ -295,14 +277,17 @@ class TestsFlextInfraGithubScannerAttestation(FlextInfraGitAttestationFixtures):
 class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
     """Behavior tests for local SSH-signed gate attestations."""
 
-    @c.Tests.MARK.parametrize("phase", tuple(c.Infra.CheckPhase))
+    @FlextInfraTestRunner.nodes.mark.parametrize("phase", tuple(c.Infra.CheckPhase))
     def test_original_capture_publishes_distinct_receipts_with_stable_context(
         self,
         tmp_path: Path,
         signed_repository_factory: Callable[[Path], Path],
+        suite_runtime_root: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
         phase: c.Infra.CheckPhase,
     ) -> None:
         """The original public capture binds each run without changing its status."""
+        monkeypatch.setenv("RUNTIME_ROOT", str(suite_runtime_root))
         signed_repository_factory(tmp_path)
         request = m.Infra.GateCaptureRequest(
             repository_root=tmp_path,
@@ -444,7 +429,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("literal_prefix", [None, "", "key::"])
+    @FlextInfraTestRunner.nodes.mark.parametrize("literal_prefix", [None, "", "key::"])
     def test_signing_identity_reads_only_native_public_references(
         tmp_path: Path,
         signed_repository_factory: Callable[[Path], Path],
@@ -502,8 +487,8 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.that(restored.allowed_signers_path, eq=report.allowed_signers_path)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("literal_prefix", ["", "key::"])
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize("literal_prefix", ["", "key::"])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "corruption",
         ["empty", "missing-payload", "encoding", "type", "truncated"],
     )
@@ -543,7 +528,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
             tm.that(payload not in error, truth=True)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declarations",
         [
             (),
@@ -567,7 +552,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         for key, value in declarations:
             u.Tests.git_bootstrap(tmp_path, ("config", key, value))
         native = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-m",
@@ -577,8 +562,9 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
                     "--repo-root",
                     str(tmp_path),
                 ],
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
                     env={
                         "GIT_CONFIG_GLOBAL": str(isolated),
                         "GIT_CONFIG_SYSTEM": str(isolated),
@@ -627,7 +613,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.that(isolated.read_bytes(), truth=False)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("key", "value"),
         [
             *((key, "") for key in c.Infra.GIT_SIGNING_CONFIGURATION_KEYS),
@@ -660,7 +646,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
             encoding="utf-8",
         )
         native = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     "git",
                     "config",
@@ -670,7 +656,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
                     "--show-scope",
                     c.Infra.GIT_SIGNING_CONFIGURATION_KEYS[0],
                 ),
-                cwd=tmp_path,
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             )
         )
         process = m.Cli.ProcessOutcome.model_validate(
@@ -764,48 +750,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.fail(missing_key.exists())
         tm.fail(missing_trust.exists())
 
-    @c.Tests.MARK.parametrize("missing", ["key", "trust"])
-    def test_selected_attestation_still_requires_real_signing_material(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-        missing: str,
-    ) -> None:
-        """Read-only discovery cannot satisfy explicitly selected native signing."""
-        signed_repository_factory(tmp_path)
-        request = self._request(tmp_path)
-        unavailable = tmp_path / f"unavailable-{missing}"
-        if missing == "key":
-            u.Tests.git_bootstrap(
-                tmp_path,
-                ("config", "user.signingkey", str(unavailable)),
-            )
-        else:
-            request = request.model_copy(update={"allowed_signers": str(unavailable)})
-        failed = u.Infra.git_create_gate_attestation(
-            request,
-            self._context(tmp_path),
-        )
-        tm.fail(failed)
-        tm.that(str(unavailable) in tm.not_none(failed.error), truth=True)
-        tm.that(unavailable.exists(), truth=False)
-        if missing == "trust":
-            verification = u.Infra.git_verify_gate_attestation(
-                m.Infra.GateAttestationVerifyRequest(
-                    workspace=request.workspace,
-                    allowed_signers=request.allowed_signers,
-                    expected_gates=request.gates,
-                    receipt=request.receipt,
-                    context_digest=request.context_digest,
-                    policy=request.policy,
-                    policy_digest=request.policy_digest,
-                ),
-                self._context(tmp_path),
-            )
-            tm.fail(verification)
-            tm.that(str(unavailable) in tm.not_none(verification.error), truth=True)
-
-    @c.Tests.MARK.parametrize("has_origin", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("has_origin", [False, True])
     def test_dirty_workspace_publishes_original_execution_evidence(
         self,
         tmp_path: Path,
@@ -848,9 +793,8 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
     def test_capture_does_not_require_a_committed_git_identity(
         self,
         tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
     ) -> None:
-        """An unborn workspace captures and signs receipt bytes without a commit."""
+        """An unborn workspace captures receipt bytes without a commit."""
         u.Tests.git_bootstrap(tmp_path, ("init", "-b", c.Infra.GIT_MAIN))
         u.Tests.WorktreeFixture.write_python_project(tmp_path, "fixture")
         (tmp_path / c.Infra.DEFAULT_SRC_DIR / "consumer.py").write_text(
@@ -881,586 +825,18 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.that(evidence.after_dirty, none=True)
         tm.that(evidence.process, eq=captured.process)
         tm.that(captured.issues, empty=True)
-        signer = tmp_path.with_name(tmp_path.name + "-signer")
-        signer.mkdir()
-        allowed = signed_repository_factory(signer)
-        for key, value in (
-            ("user.name", "Workspace Signer"),
-            ("user.email", "workspace@example.test"),
-            ("gpg.format", "ssh"),
-            ("user.signingkey", str(signer / "signing_key")),
-        ):
-            u.Tests.git_bootstrap(tmp_path, ("config", key, value))
-        tm.ok(u.Infra.git_signing_identity(m.Infra.GitRepoRequest(repo_root=tmp_path)))
-        request = m.Infra.GateAttestationCreateRequest(
-            workspace=str(tmp_path),
-            signer="attester@example.test",
-            gates=(evidence.gate,),
-            receipt=receipt,
-            allowed_signers=str(allowed),
-            context_digest=evidence.context_digest,
-            policy=evidence.policy,
-            policy_digest=evidence.policy_digest,
-        )
-        created = tm.ok(u.Infra.git_create_gate_attestation(request, context))
-        verified = tm.ok(
-            self._verify(tmp_path, allowed, request.receipt, evidence.gate)
-        )
-        tm.that(verified.anchor_oid, eq=created.anchor_oid)
-        tm.that(self._rev_parse(tmp_path, f"{created.tag}^{{}}"), eq=created.anchor_oid)
-        tm.fail(u.Infra.git_repository_head(m.Infra.GitRepoRequest(repo_root=tmp_path)))
-
-    def test_changed_consumed_configuration_requires_scope_revalidation(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-    ) -> None:
-        """Git movement is irrelevant but changed effective inputs are not."""
-        signed_repository_factory(tmp_path)
-        request = self._request(tmp_path)
-        directory = tmp_path / c.Infra.CODEGEN_CONFIG_DIR
-        directory.mkdir(exist_ok=True)
-        (directory / c.Infra.CODEGEN_CONFIG_FILENAME).write_text(
-            "Infra:\n  codegen:\n    make:\n"
-            "      gate_receipts_directory: .reports/changed-scope\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        tm.fail(u.Infra.git_create_gate_attestation(request, self._context(tmp_path)))
-
-    @c.Tests.MARK.parametrize(
-        "change", ["none", "republish", "remote-suffix", "commit"]
-    )
-    def test_signed_gate_attestation_round_trip_is_local(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-        change: str,
-    ) -> None:
-        """Original receipt proof survives republication and unrelated Git changes."""
-        allowed_signers = signed_repository_factory(tmp_path)
-        request = self._request(tmp_path)
-        context = self._context(tmp_path)
-        created = tm.ok(
-            u.Infra.git_create_gate_attestation(request, context),
-        )
-        tm.that(
-            self._rev_parse(tmp_path, f"{created.tag}^{{}}"),
-            eq=created.anchor_oid,
-        )
-        if change == "republish":
-            before = (tmp_path / "invocations.txt").read_bytes()
-            reused = tm.ok(u.Infra.git_create_gate_attestation(request, context))
-            tm.fail(created.reused)
-            tm.ok(reused.reused)
-            tm.that(reused.tag, eq=created.tag)
-            tm.that((tmp_path / "invocations.txt").read_bytes(), eq=before)
-        elif change == "remote-suffix":
-            remote = tm.ok(
-                u.Infra.git_remote_url(m.Infra.GitRemoteUrlRequest(repo_root=tmp_path)),
-            ).text
-            u.Tests.git_bootstrap(
-                tmp_path,
-                (
-                    "remote",
-                    "set-url",
-                    c.Infra.GIT_ORIGIN,
-                    remote.removesuffix(c.GIT_DIR_NAME),
-                ),
-            )
-        elif change == "commit":
-            selected_tree = self._rev_parse(tmp_path, "HEAD^{tree}")
-            unrelated = tmp_path / "another-lane.txt"
-            unrelated.write_text("new work\n", encoding=c.DEFAULT_ENCODING)
-            tm.ok(
-                u.Infra.git_add_paths(
-                    m.Infra.GitPathsRequest(repo_root=tmp_path, paths=(unrelated.name,))
-                )
-            )
-            tm.ok(
-                u.Infra.git_commit(
-                    m.Infra.GitCommitRequest(
-                        repo_root=tmp_path,
-                        message="test: later unrelated fixture commit",
-                    ),
-                ),
-            )
-            tm.that(self._rev_parse(tmp_path, "HEAD^{tree}"), ne=selected_tree)
-        verified = tm.ok(
-            self._verify(tmp_path, allowed_signers, request.receipt, c.Infra.VERB_CHECK)
-        )
-        tm.that(verified.signer, eq="attester@example.test")
-        tm.that(verified.anchor_oid, eq=created.anchor_oid)
-
-    @c.Tests.MARK.parametrize("has_origin", [False, True])
-    def test_original_findings_keep_their_real_nonzero_exit_in_signed_evidence(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-        *,
-        has_origin: bool,
-    ) -> None:
-        """Completed Ruff findings prove execution without claiming quality passed."""
-        allowed = signed_repository_factory(tmp_path)
-        if not has_origin:
-            u.Tests.git_bootstrap(tmp_path, ("remote", "remove", c.Infra.GIT_ORIGIN))
-        (tmp_path / "tracked.txt").write_text(
-            "working copy\n", encoding=c.DEFAULT_ENCODING
-        )
-        (tmp_path / "untracked.txt").write_text("shared\n", encoding=c.DEFAULT_ENCODING)
-        request = self._request(tmp_path)
-        source = m.Infra.GateCommandEvidence.model_validate_json(
-            request.receipt.read_bytes()
-        )
-        tm.ok(source.process.raw_return_code != 0)
-        tm.that(source.native_outcome, eq=c.Infra.ToolOutcome.FINDINGS)
-        tm.that(source.dirty, eq=False)
-        tm.that(source.scope, eq="workspace")
-        tm.ok(u.Infra.git_create_gate_attestation(request, self._context(tmp_path)))
-        destination = tmp_path / c.Infra.REPORTS_DIR_NAME / "verified-proof.json"
-        verified = u.Infra.git_verify_gate_attestation(
-            m.Infra.GateAttestationVerifyRequest(
-                workspace=str(tmp_path),
-                allowed_signers=str(allowed),
-                expected_gates=request.gates,
-                receipt=request.receipt,
-                context_digest=request.context_digest,
-                policy=request.policy,
-                policy_digest=request.policy_digest,
-                output=str(destination),
-            ),
-            self._context(tmp_path),
-        )
-        tm.ok(verified)
-        predicate = m.Infra.GateAttestationPredicate.model_validate_json(
-            destination.read_bytes()
-        )
-        tm.that(
-            predicate.commands[0].process.raw_return_code,
-            eq=source.process.raw_return_code,
-        )
-        tm.that(predicate.commands[0].native_outcome, eq=source.native_outcome)
-        tm.that(destination.read_text(encoding="utf-8"), lacks=str(tmp_path))
-
-    @c.Tests.MARK.parametrize("corruption", ["modified", "missing"])
-    def test_original_report_integrity_is_required_for_proof(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-        corruption: str,
-    ) -> None:
-        """Publication and signed reuse require unchanged original producer bytes."""
-        allowed = signed_repository_factory(tmp_path)
-        request = self._request(tmp_path)
-        source = m.Infra.GateCommandEvidence.model_validate_json(
-            request.receipt.read_bytes()
-        )
-        report = tmp_path / source.reports[0].path
-        if corruption == "modified":
-            report.write_text("{}\n", encoding="utf-8")
-            tm.fail(
-                u.Infra.git_create_gate_attestation(request, self._context(tmp_path))
-            )
-        else:
-            tm.ok(u.Infra.git_create_gate_attestation(request, self._context(tmp_path)))
-            report.unlink()
-            tm.fail(
-                self._verify(tmp_path, allowed, request.receipt, c.Infra.VERB_CHECK)
-            )
-        tm.that(
-            (tmp_path / "invocations.txt").read_text(encoding="utf-8").splitlines(),
-            eq=["executed"],
-        )
-
-    @c.Tests.MARK.parametrize("mismatch", ["context", "stage"])
-    def test_verification_requires_original_context_and_stage(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-        mismatch: str,
-    ) -> None:
-        """Another exact context or unpublished stage remains outside coverage."""
-        allowed = signed_repository_factory(tmp_path)
-        request = self._request(tmp_path)
-        tm.ok(u.Infra.git_create_gate_attestation(request, self._context(tmp_path)))
-        digest = (
-            f"sha256:{u.Cli.sha256_content('different runtime context')}"
-            if mismatch == "context"
-            else request.context_digest
-        )
-
-        tm.fail(
-            u.Infra.git_verify_gate_attestation(
-                m.Infra.GateAttestationVerifyRequest(
-                    workspace=str(tmp_path),
-                    allowed_signers=str(allowed),
-                    expected_gates=(
-                        request.gates if mismatch == "context" else (c.Infra.VERB_TEST,)
-                    ),
-                    receipt=request.receipt,
-                    context_digest=digest,
-                    policy=request.policy,
-                    policy_digest=request.policy_digest,
-                ),
-                self._context(tmp_path),
-            ),
-        )
-
-    def test_untrusted_signing_key_cannot_verify_an_existing_stage(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-    ) -> None:
-        """Native SSH verification rejects an unrelated key under the same principal."""
-        allowed = signed_repository_factory(tmp_path)
-        request = self._request(tmp_path)
-        tm.ok(u.Infra.git_create_gate_attestation(request, self._context(tmp_path)))
-        foreign = tmp_path / "foreign-signing-key"
-        tm.ok(
-            u.Cli.run_raw(
-                ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(foreign)],
-                cwd=tmp_path,
-            ),
-        )
-        allowed.write_text(
-            "attester@example.test "
-            + foreign.with_suffix(".pub").read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
-
-        tm.fail(self._verify(tmp_path, allowed, request.receipt, c.Infra.VERB_CHECK))
 
 
-class TestsFlextInfraGithubGateEvidenceValidation(FlextInfraGitAttestationFixtures):
-    """Validate the receipt evidence required for gate attestations."""
+class FlextInfraGitAttestationLane(FlextInfraGitAttestationFixtures):
+    """Shared helpers signing and verifying gate receipts on a fixture lane."""
 
-    def test_real_make_timeout_cannot_borrow_an_earlier_complete_report(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-    ) -> None:
-        """A reaped timeout cannot borrow an earlier complete report."""
-        signed_repository_factory(tmp_path)
-        request = self._request(tmp_path)
-        source = m.Infra.GateCommandEvidence.model_validate_json(
-            request.receipt.read_bytes()
-        )
-        started = datetime.now(UTC)
-        command = ["make", c.Infra.VERB_CHECK, "ATTEST_PROBE_DELAY=2"]
-        command_digest = f"sha256:{u.Cli.sha256_content(' '.join(command))}"
-        interrupted = tm.ok(u.Cli.run_raw(command, cwd=tmp_path, timeout=1))
-        tm.ok(interrupted.outcome.timed_out)
-        updated = source.model_copy(
-            update={
-                "command_digest": command_digest,
-                "process": m.Cli.ProcessOutcome.model_validate(
-                    interrupted.outcome,
-                    from_attributes=True,
-                ),
-                "started_at": started.isoformat(),
-                "completed_at": datetime.now(UTC).isoformat(),
-            },
-        )
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                request.receipt,
-                updated.model_dump_json(round_trip=True),
-            ),
-        )
+    _SIGNER: ClassVar[str] = "attester@example.test"
 
-        tm.fail(u.Infra.git_create_gate_attestation(request, self._context(tmp_path)))
-        tm.that(
-            (tmp_path / "invocations.txt").read_text(encoding="utf-8").splitlines(),
-            eq=["executed", "executed"],
-        )
-
-    def test_gate_attestation_rejects_duplicate_gate_coverage(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-    ) -> None:
-        """Test gate attestation rejects duplicate gate coverage."""
-        _allowed_signers = signed_repository_factory(tmp_path)
-        values = self._request(tmp_path).model_dump()
-        values["gates"] = [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK]
-
-        with u.Tests.raises(ValueError, match="at most 1 item"):
-            m.Infra.GateAttestationCreateRequest.model_validate(values)
-
-
-class TestsFlextInfraGithubGateCandidateAdmission(FlextInfraGitAttestationFixtures):
-    """Behavior tests for candidate admission over signed stage proofs."""
-
-    def _admit(
+    def _capture_evidence(
         self,
         root: Path,
-        request: p.Infra.GateAttestationCreateRequest,
-        candidate: m.Infra.GateCandidateIdentity,
-        *,
-        merge_check: bool = False,
-    ) -> p.Result[p.Infra.GateCandidateAdmissionReport]:
-        evidence = m.Infra.GateCommandEvidence.model_validate_json(
-            request.receipt.read_bytes()
-        )
-        return u.Infra.git_admit_gate_candidate(
-            m.Infra.GateCandidateAdmissionRequest(
-                workspace=str(root),
-                allowed_signers=request.allowed_signers,
-                expected_gates=request.gates,
-                context_digest=evidence.context_digest,
-                policy=evidence.policy,
-                policy_digest=evidence.policy_digest,
-                receipt=request.receipt,
-                candidate=candidate,
-                require_clean=False,
-                merge_check=merge_check,
-            ),
-            self._context(root),
-        )
-
-    def _candidate(self, root: Path) -> m.Infra.GateCandidateIdentity:
-        remote = tm.ok(
-            u.Infra.git_remote_url(m.Infra.GitRemoteUrlRequest(repo_root=root)),
-        ).text
-        return m.Infra.GateCandidateIdentity(
-            repository=remote,
-            head_oid=self._head(root),
-            tree_oid=self._rev_parse(root, "HEAD^{tree}"),
-            dirty=False,
-        )
-
-    @staticmethod
-    def _rewrite_receipt(
-        receipt: Path,
-        **updates: object,
-    ) -> None:
-        evidence = m.Infra.GateCommandEvidence.model_validate_json(receipt.read_bytes())
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                receipt,
-                evidence.model_copy(update=updates).model_dump_json(round_trip=True),
-            )
-        )
-
-    @staticmethod
-    def test_candidate_json_ingress_matches_typed_model() -> None:
-        """The CLI JSON string enters through the same typed candidate model."""
-        identity = m.Infra.GateCandidateIdentity(
-            repository="https://github.example/flext/fixture.git",
-            head_oid="0" * 40,
-            tree_oid="0" * 40,
-            dirty=False,
-        )
-        request = m.Infra.GateCandidateAdmissionRequest.model_validate({
-            "workspace": ".",
-            "candidate": identity.model_dump_json(),
-            "allowed_signers": "allowed_signers",
-            "expected_gates": [c.Infra.VERB_CHECK],
-            "context_digest": "sha256:" + "0" * 64,
-            "policy": c.Infra.GateAcceptancePolicy.CLEAN,
-            "policy_digest": "sha256:" + "0" * 64,
-            "receipt": Path("receipt.json"),
-        })
-        tm.that(request.candidate, eq=identity)
-
-    def test_candidate_admission_matches_exact_repository_head_and_tree(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-    ) -> None:
-        """A signed workspace proof admits only its exact candidate identity."""
-        signed_repository_factory(tmp_path)
-        request = self._request(tmp_path)
-        tm.ok(
-            u.Infra.git_create_gate_attestation(
-                request,
-                self._context(tmp_path),
-            )
-        )
-        candidate = self._candidate(tmp_path)
-        admitted = tm.ok(self._admit(tmp_path, request, candidate))
-        tm.that(admitted.eligible, truth=True)
-        tm.that(admitted.attested_head, eq=candidate.head_oid)
-        tm.that(admitted.reasons, eq=())
-
-    def test_candidate_admission_refuses_a_dirty_candidate(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-    ) -> None:
-        """A dirty candidate is never admitted, even with a matching proof."""
-        signed_repository_factory(tmp_path)
-        request = self._request(tmp_path)
-        tm.ok(
-            u.Infra.git_create_gate_attestation(
-                request,
-                self._context(tmp_path),
-            )
-        )
-        candidate = self._candidate(tmp_path).model_copy(update={"dirty": True})
-        admitted = tm.ok(self._admit(tmp_path, request, candidate))
-        tm.that(admitted.eligible, eq=False)
-        tm.that(
-            admitted.reasons,
-            has="candidate has uncommitted WIP; admission requires clean",
-        )
-
-    def test_candidate_admission_rejects_tree_mismatch(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-    ) -> None:
-        """A candidate with another tree cannot reuse the signed proof."""
-        signed_repository_factory(tmp_path)
-        request = self._request(tmp_path)
-        tm.ok(
-            u.Infra.git_create_gate_attestation(
-                request,
-                self._context(tmp_path),
-            )
-        )
-        candidate = self._candidate(tmp_path).model_copy(update={"tree_oid": "0" * 40})
-        admitted = tm.ok(self._admit(tmp_path, request, candidate))
-        tm.fail(admitted.eligible)
-        tm.that(
-            any("tree mismatch" in reason for reason in admitted.reasons),
-            truth=True,
-        )
-
-    def test_merge_admission_rejects_proof_without_attested_git_identity(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-    ) -> None:
-        """Workspace evidence without attested Git identity is not merge proof."""
-        signed_repository_factory(tmp_path)
-        request = self._request(tmp_path)
-        self._rewrite_receipt(
-            request.receipt,
-            repository=None,
-            commit_sha=None,
-            tree_sha=None,
-            after_repository=None,
-            after_commit_sha=None,
-            after_tree_sha=None,
-        )
-        tm.ok(
-            u.Infra.git_create_gate_attestation(
-                request,
-                self._context(tmp_path),
-            )
-        )
-        candidate = self._candidate(tmp_path)
-        admitted = tm.ok(
-            self._admit(
-                tmp_path,
-                request,
-                candidate,
-                merge_check=True,
-            )
-        )
-        tm.fail(admitted.eligible)
-        tm.that(
-            any(
-                "merge admission requires attested head" in reason
-                for reason in admitted.reasons
-            ),
-            truth=True,
-        )
-        tm.that(
-            any(
-                "merge admission requires attested tree" in reason
-                for reason in admitted.reasons
-            ),
-            truth=True,
-        )
-
-    def test_merge_admission_requires_attested_after_commit(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-    ) -> None:
-        """A declared merge identity needs its attested after-commit observation."""
-        signed_repository_factory(tmp_path)
-        request = self._request(tmp_path)
-        self._rewrite_receipt(request.receipt, after_commit_sha=None)
-        tm.ok(
-            u.Infra.git_create_gate_attestation(
-                request,
-                self._context(tmp_path),
-            )
-        )
-        candidate = self._candidate(tmp_path).model_copy(
-            update={"merge_oid": self._rev_parse(tmp_path, "HEAD")}
-        )
-        admitted = tm.ok(
-            self._admit(
-                tmp_path,
-                request,
-                candidate,
-                merge_check=True,
-            )
-        )
-        tm.fail(admitted.eligible)
-        tm.that(
-            any(
-                "merge admission requires attested after commit" in reason
-                for reason in admitted.reasons
-            ),
-            truth=True,
-        )
-
-
-class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationFixtures):
-    """A tree is proven from signed Git objects alone, never from local reports."""
-
-    @classmethod
-    def _verify_tree(
-        cls,
-        root: Path,
-        allowed_signers: Path,
-    ) -> p.Result[p.Infra.GateTreeAttestationReport]:
-        return u.Infra.git_verify_tree_attestation(
-            m.Infra.GateTreeAttestationVerifyRequest(
-                workspace=str(root),
-                allowed_signers=str(allowed_signers),
-                expected_gates=(c.Infra.VERB_CHECK,),
-            ),
-            cls._context(root),
-        )
-
-    def test_signed_tags_prove_the_tree_without_local_reports(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-    ) -> None:
-        """Verification reads only the tag and its receipt blob."""
-        allowed = signed_repository_factory(tmp_path)
-        consumer = tmp_path / c.Infra.DEFAULT_SRC_DIR / "consumer.py"
-        consumer.write_text("VALUE = 1\n", encoding="utf-8")
-        u.Tests.git_bootstrap(tmp_path, ("add", "-A"))
-        tm.ok(
-            u.Infra.git_commit(
-                m.Infra.GitCommitRequest(repo_root=tmp_path, message="test: clean"),
-            ),
-        )
-        request = self._request(tmp_path)
-        created = tm.ok(
-            u.Infra.git_create_gate_attestation(request, self._context(tmp_path))
-        )
-        reports = request.receipt.parent
-        shutil.rmtree(reports)
-
-        proven = tm.ok(self._verify_tree(tmp_path, allowed))
-
-        tm.that(proven.tree_sha, eq=self._rev_parse(tmp_path, "HEAD^{tree}"))
-        tm.that([item.tag for item in proven.attestations], eq=[created.tag])
-
-    def _attest_capture(
-        self,
-        root: Path,
-        allowed: Path,
         load_inputs: Callable[[Path], p.Result[p.Infra.CodegenInputs]],
-    ) -> m.Infra.GateCommandEvidence:
+    ) -> tuple[Path, p.Infra.GateCommandEvidence]:
         captured = tm.ok(
             u.Infra.git_capture_gate(
                 m.Infra.GateCaptureRequest(repository_root=root, gates=c.Infra.LINT),
@@ -1470,41 +846,392 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationFixtures):
             )
         )
         receipt = tm.not_none(captured.receipt)
-        evidence = m.Infra.GateCommandEvidence.model_validate_json(receipt.read_bytes())
+        return receipt, m.Infra.GateCommandEvidence.model_validate_json(
+            receipt.read_bytes()
+        )
+
+    @classmethod
+    def _attestable_lane(cls, root: Path, allowed: Path) -> Path:
+        """Commit a lint-clean tree and trust the fixture signer.
+
+        Returns:
+            The receipt of a real ``make check`` run on the committed tree.
+
+        """
+        (root / c.Infra.DEFAULT_SRC_DIR / "consumer.py").write_text(
+            "VALUE = 1\n", encoding=c.DEFAULT_ENCODING
+        )
+        u.Tests.git_bootstrap(root, ("add", "-A"))
         tm.ok(
-            u.Infra.git_create_gate_attestation(
-                m.Infra.GateAttestationCreateRequest(
-                    workspace=str(root),
-                    signer="attester@example.test",
-                    gates=(c.Infra.VERB_CHECK,),
-                    receipt=receipt,
-                    allowed_signers=str(allowed),
-                    context_digest=evidence.context_digest,
-                    policy=evidence.policy,
-                    policy_digest=evidence.policy_digest,
-                ),
-                self._context(root),
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(repo_root=root, message="test: clean"),
+            ),
+        )
+        u.Tests.git_bootstrap(
+            root, ("config", c.Infra.GIT_CONFIG_ALLOWED_SIGNERS, str(allowed))
+        )
+        return cls._make_check_receipt(root)
+
+    @classmethod
+    def _tree(cls, root: Path) -> str:
+        return tm.ok(u.Infra.git_revision_tree(root, "HEAD"))
+
+    @classmethod
+    def _verify(
+        cls,
+        root: Path,
+        documents: Sequence[p.Infra.GateReceiptDocument],
+        allowed: Path,
+        *,
+        tree: str | None = None,
+        commit: str | None = None,
+    ) -> p.Result[tuple[p.Infra.GateReceiptDocument, ...]]:
+        return u.Infra.gate_receipts_verify(
+            documents,
+            tree,
+            allowed_signers=allowed,
+            target=m.Infra.GitCommitishRequest(
+                repo_root=root, commitish=commit or cls._head(root)
+            ),
+        )
+
+    @staticmethod
+    def _foreign_key(root: Path) -> Path:
+        foreign = root / "foreign-signing-key"
+        tm.ok(
+            u.Cli.run(
+                [
+                    c.Infra.SSH_KEYGEN,
+                    "-q",
+                    "-t",
+                    "ed25519",
+                    "-N",
+                    "",
+                    "-f",
+                    str(foreign),
+                ],
+                m.Cli.RunRequest(check=False, cwd=root),
+            ),
+        )
+        return foreign
+
+
+@FlextInfraTestRunner.nodes.mark.skipif(
+    shutil.which("ssh-keygen") is None,
+    reason="prerequisite absent: ssh-keygen (OpenSSH) is not installed",
+)
+class TestsFlextInfraGithubReceiptAttestation(FlextInfraGitAttestationLane):
+    """A tree is proven from SSH-signed receipt documents alone."""
+
+    @staticmethod
+    def test_constants_name_the_namespace_and_default_gate() -> None:
+        """The signature namespace and default gate set have one naming owner."""
+        tm.that(c.Infra.GATE_RECEIPT_SIGNATURE_NAMESPACE, eq="flext-gate-receipt")
+        tm.that(c.Infra.GATE_ATTESTATION_REQUIRED_GATES, eq=(c.Infra.VERB_CHECK,))
+
+    def test_sign_then_verify_proves_the_tree_without_local_reports(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """The signed document alone proves the gate; no ref is created."""
+        allowed = signed_repository_factory(tmp_path)
+        receipt = self._attestable_lane(tmp_path, allowed)
+        tree = self._tree(tmp_path)
+        content = receipt.read_bytes()
+        refs_before = tm.ok(
+            u.Cli.run(["git", "for-each-ref"], m.Cli.RunRequest(cwd=tmp_path))
+        ).stdout
+
+        document = tm.ok(u.Infra.gate_receipt_sign(tmp_path, receipt, tree))
+
+        tm.that(document.gate, eq=c.Infra.VERB_CHECK)
+        tm.that(document.receipt_digest, eq=u.Cli.sha256_bytes(content))
+        tm.that(b64decode(document.receipt_base64), eq=content)
+        tm.that(document.signature, has="BEGIN SSH SIGNATURE")
+        tm.that(
+            tm.ok(
+                u.Cli.run(["git", "for-each-ref"], m.Cli.RunRequest(cwd=tmp_path))
+            ).stdout,
+            eq=refs_before,
+        )
+        shutil.rmtree(receipt.parent)
+
+        tm.that(tm.ok(self._verify(tmp_path, (document,), allowed)), eq=(document,))
+
+    def test_the_verify_route_proves_the_tree_from_signed_documents(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """The CLI proves a committed tree with a receipt from its parent."""
+        allowed = signed_repository_factory(tmp_path)
+        receipt = self._attestable_lane(tmp_path, allowed)
+        tree = self._tree(tmp_path)
+        document = tm.ok(u.Infra.gate_receipt_sign(tmp_path, receipt, tree))
+        document_path = tmp_path / "document.json"
+        document_path.write_text(
+            document.model_dump_json(), encoding=c.DEFAULT_ENCODING
+        )
+        u.Tests.git_bootstrap(
+            tmp_path, ("commit", "--allow-empty", "-m", "test: publish proven tree")
+        )
+        tm.that(self._tree(tmp_path), eq=tree)
+        argv = [
+            c.Infra.CLI_GROUP_WORKSPACE,
+            c.Infra.VERB_VERIFY_ATTESTATION,
+            "--repository-root",
+            str(tmp_path),
+            "--tree",
+            tree,
+            "--commit",
+            self._head(tmp_path),
+            "--documents",
+            str(document_path),
+            "--allowed-signers",
+            str(allowed),
+        ]
+        proved = u.Tests.cli_in_process(FlextInfraCli.infra_main, argv)
+        tm.ok(u.Cli.process_succeeded(proved.outcome), msg=proved.stderr)
+        tampered = document.model_copy(update={"receipt_base64": "AAAA"})
+        document_path.write_text(
+            tampered.model_dump_json(), encoding=c.DEFAULT_ENCODING
+        )
+        refused = u.Tests.cli_in_process(FlextInfraCli.infra_main, argv)
+        tm.that(u.Cli.process_succeeded(refused.outcome), eq=False)
+
+    def test_verification_refuses_another_repository_or_commit(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """An identical tree on an unrelated commit cannot reuse a receipt."""
+        allowed = signed_repository_factory(tmp_path)
+        receipt = self._attestable_lane(tmp_path, allowed)
+        tree = self._tree(tmp_path)
+        document = tm.ok(u.Infra.gate_receipt_sign(tmp_path, receipt, tree))
+        unrelated = tm.ok(
+            u.Cli.run(
+                ["git", "commit-tree", tree, "-m", "test: unrelated history"],
+                m.Cli.RunRequest(cwd=tmp_path),
+            )
+        ).stdout.strip()
+
+        for commit, reason in (
+            ("0" * 40, "cannot resolve attestation target"),
+            (unrelated, "is not an ancestor"),
+        ):
+            tm.fail(
+                self._verify(tmp_path, (document,), allowed, commit=commit),
+                has=reason,
+            )
+        u.Tests.git_bootstrap(
+            tmp_path,
+            (
+                "remote",
+                "set-url",
+                c.Infra.GIT_ORIGIN,
+                "https://github.example/other/repository.git",
+            ),
+        )
+        tm.fail(
+            self._verify(tmp_path, (document,), allowed),
+            has="gate receipt repository differs from origin",
+        )
+
+    def test_a_different_tree_has_no_proof(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """A committed change invalidates the earlier tree's proof."""
+        allowed = signed_repository_factory(tmp_path)
+        receipt = self._attestable_lane(tmp_path, allowed)
+        document = tm.ok(
+            u.Infra.gate_receipt_sign(tmp_path, receipt, self._tree(tmp_path))
+        )
+        changed = tmp_path / "tracked.txt"
+        changed.write_text("changed after the proof\n", encoding=c.DEFAULT_ENCODING)
+        u.Tests.git_bootstrap(tmp_path, ("add", "-A"))
+        tm.ok(
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(repo_root=tmp_path, message="test: change")
             )
         )
-        return evidence
+
+        tm.fail(
+            self._verify(tmp_path, (document,), allowed),
+            has="no signed receipt proving",
+        )
+
+    def test_sign_refuses_a_receipt_of_another_tree(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """A receipt only attests the tree it started and ended clean on."""
+        allowed = signed_repository_factory(tmp_path)
+        receipt = self._attestable_lane(tmp_path, allowed)
+
+        tm.fail(
+            u.Infra.gate_receipt_sign(tmp_path, receipt, "0" * 40),
+            has="not attestable",
+        )
+
+    def test_sign_refuses_a_receipt_with_findings(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """Only a CLEAN native outcome is attestable."""
+        signed_repository_factory(tmp_path)
+        receipt = self._make_check_receipt(tmp_path)
+        evidence = m.Infra.GateCommandEvidence.model_validate_json(receipt.read_bytes())
+        tm.that(evidence.native_outcome, eq=c.Infra.ToolOutcome.FINDINGS)
+
+        tm.fail(
+            u.Infra.gate_receipt_sign(
+                tmp_path, receipt, tm.not_none(evidence.tree_sha)
+            ),
+            has="native_outcome",
+        )
+
+    def test_untrusted_signer_cannot_prove_a_tree(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """Only keys in the allowed signers prove a tree."""
+        allowed = signed_repository_factory(tmp_path)
+        receipt = self._attestable_lane(tmp_path, allowed)
+        document = tm.ok(
+            u.Infra.gate_receipt_sign(tmp_path, receipt, self._tree(tmp_path))
+        )
+        foreign = self._foreign_key(tmp_path)
+        allowed.write_text(
+            f"{self._SIGNER} "
+            + foreign.with_suffix(".pub").read_text(encoding=c.DEFAULT_ENCODING),
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        tm.fail(self._verify(tmp_path, (document,), allowed), has="rejected")
+
+    def test_verification_requires_an_allowed_signers_file(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """Without a trusted signers file nothing can be trusted."""
+        allowed = signed_repository_factory(tmp_path)
+        receipt = self._attestable_lane(tmp_path, allowed)
+        document = tm.ok(
+            u.Infra.gate_receipt_sign(tmp_path, receipt, self._tree(tmp_path))
+        )
+
+        tm.fail(
+            self._verify(tmp_path, (document,), tmp_path / "absent-signers"),
+            has="allowed signers file",
+        )
+
+    def test_tampered_receipt_or_digest_proves_nothing(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """Changed bytes fail the digest; a recomputed digest fails the signature."""
+        allowed = signed_repository_factory(tmp_path)
+        receipt = self._attestable_lane(tmp_path, allowed)
+        document = tm.ok(
+            u.Infra.gate_receipt_sign(tmp_path, receipt, self._tree(tmp_path))
+        )
+        altered = b64decode(document.receipt_base64) + b" "
+
+        tm.fail(
+            self._verify(
+                tmp_path,
+                (document.model_copy(update={"receipt_digest": "0" * 64}),),
+                allowed,
+            ),
+            has="differ from the signed digest",
+        )
+        tm.fail(
+            self._verify(
+                tmp_path,
+                (
+                    document.model_copy(
+                        update={
+                            "receipt_base64": b64encode(altered).decode("ascii"),
+                            "receipt_digest": u.Cli.sha256_bytes(altered),
+                        }
+                    ),
+                ),
+                allowed,
+            ),
+            has="rejected",
+        )
+
+    def test_signature_of_another_namespace_proves_nothing(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """A trusted key's signature made for Git commits cannot prove a receipt."""
+        allowed = signed_repository_factory(tmp_path)
+        receipt = self._attestable_lane(tmp_path, allowed)
+        document = tm.ok(
+            u.Infra.gate_receipt_sign(tmp_path, receipt, self._tree(tmp_path))
+        )
+        foreign_namespace = tm.ok(
+            u.Cli.run(
+                [
+                    c.Infra.SSH_KEYGEN,
+                    "-Y",
+                    "sign",
+                    "-n",
+                    "git",
+                    "-f",
+                    str(tmp_path / "signing_key"),
+                ],
+                m.Cli.RunRequest(cwd=tmp_path, input_data=receipt.read_bytes()),
+            )
+        ).stdout
+
+        tm.fail(
+            self._verify(
+                tmp_path,
+                (document.model_copy(update={"signature": foreign_namespace}),),
+                allowed,
+            ),
+            has="rejected",
+        )
 
     def test_gate_mutation_during_capture_refuses_the_proof(
         self,
         tmp_path: Path,
         signed_repository_factory: Callable[[Path], Path],
     ) -> None:
-        """A file rewritten while the gate runs makes the receipt unprovable."""
-        allowed = signed_repository_factory(tmp_path)
+        """A file rewritten while the gate runs makes the receipt unattestable."""
+        signed_repository_factory(tmp_path)
 
         def mutate(root: Path) -> p.Result[p.Infra.CodegenInputs]:
             (root / "tracked.txt").write_text("mutated\n", encoding="utf-8")
             return u.Infra.load_codegen_inputs(root)
 
-        evidence = self._attest_capture(tmp_path, allowed, mutate)
+        receipt, evidence = self._capture_evidence(tmp_path, mutate)
         tm.that(evidence.dirty, eq=False)
         tm.that(evidence.after_dirty, eq=False)
         tm.that(evidence.tree_sha != evidence.after_tree_sha, truth=True)
-        tm.fail(self._verify_tree(tmp_path, allowed))
+
+        tm.fail(
+            u.Infra.gate_receipt_sign(
+                tmp_path, receipt, tm.not_none(evidence.tree_sha)
+            ),
+            has="not attestable",
+        )
+
+
+class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationLane):
+    """A tree is proven from signed Git objects alone, never from local reports."""
 
     @staticmethod
     def _inner_repository(root: Path) -> Path:
@@ -1548,14 +1275,14 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationFixtures):
         signed_repository_factory: Callable[[Path], Path],
     ) -> None:
         """A submodule edited while the gate runs is dirty after, not before."""
-        allowed = signed_repository_factory(tmp_path)
+        signed_repository_factory(tmp_path)
         self._commit_submodule(tmp_path)
 
         def mutate(root: Path) -> p.Result[p.Infra.CodegenInputs]:
             (root / "vendor" / "lib.txt").write_text("edited\n", encoding="utf-8")
             return u.Infra.load_codegen_inputs(root)
 
-        evidence = self._attest_capture(tmp_path, allowed, mutate)
+        _, evidence = self._capture_evidence(tmp_path, mutate)
         tm.that(evidence.dirty, eq=False)
         tm.that(evidence.after_dirty, eq=True)
 
@@ -1622,7 +1349,9 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationFixtures):
         u.Tests.git_bootstrap(tmp_path, ("checkout", c.Infra.GIT_MAIN))
         tracked.write_text("main\n", encoding="utf-8")
         u.Tests.git_bootstrap(tmp_path, ("commit", "-am", "main"))
-        merged = u.Cli.run_raw(("git", "merge", "side"), cwd=tmp_path).unwrap()
+        merged = u.Cli.run(
+            ("git", "merge", "side"), m.Cli.RunRequest(check=False, cwd=tmp_path)
+        ).unwrap()
         tm.that(merged.outcome.raw_return_code != 0, truth=True)
         tm.that(cls._begin_capture(tmp_path).dirty, eq=False)
 
@@ -1646,7 +1375,9 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationFixtures):
         """A checkout with a broken ``.git`` file fails; it is not a non-repository."""
         signed_repository_factory(tmp_path)
         shutil.rmtree(tmp_path / ".git")
-        (tmp_path / ".git").write_text("gitdir: /nonexistent\n", encoding="utf-8")
+        (tmp_path / ".git").write_text(
+            f"gitdir: {tmp_path / 'nonexistent'}\n", encoding="utf-8"
+        )
         tm.fail(cls._begin_result(tmp_path))
 
     @classmethod
@@ -1743,57 +1474,3 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationFixtures):
         started = cls._begin_capture(tmp_path)
         tm.that(started.dirty, eq=False)
         tm.that(started.tree_sha, eq=cls._rev_parse(tmp_path, "HEAD^{tree}"))
-
-    def test_a_new_tree_has_no_proof_until_its_gates_run(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-    ) -> None:
-        """A committed change invalidates the earlier tree's proof."""
-        allowed = signed_repository_factory(tmp_path)
-        tm.ok(
-            u.Infra.git_create_gate_attestation(
-                self._request(tmp_path), self._context(tmp_path)
-            )
-        )
-        changed = tmp_path / "tracked.txt"
-        changed.write_text("changed after the proof\n", encoding=c.DEFAULT_ENCODING)
-        tm.ok(
-            u.Infra.git_add_paths(
-                m.Infra.GitPathsRequest(repo_root=tmp_path, paths=(changed.name,))
-            )
-        )
-        tm.ok(
-            u.Infra.git_commit(
-                m.Infra.GitCommitRequest(repo_root=tmp_path, message="test: change")
-            )
-        )
-
-        tm.fail(self._verify_tree(tmp_path, allowed), has="no valid signed proof")
-
-    def test_untrusted_signer_cannot_prove_a_tree(
-        self,
-        tmp_path: Path,
-        signed_repository_factory: Callable[[Path], Path],
-    ) -> None:
-        """Only keys in the projected allowed_signers prove a tree."""
-        allowed = signed_repository_factory(tmp_path)
-        tm.ok(
-            u.Infra.git_create_gate_attestation(
-                self._request(tmp_path), self._context(tmp_path)
-            )
-        )
-        foreign = tmp_path / "foreign-signing-key"
-        tm.ok(
-            u.Cli.run_raw(
-                ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(foreign)],
-                cwd=tmp_path,
-            ),
-        )
-        allowed.write_text(
-            "attester@example.test "
-            + foreign.with_suffix(".pub").read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
-
-        tm.fail(self._verify_tree(tmp_path, allowed), has="refused")

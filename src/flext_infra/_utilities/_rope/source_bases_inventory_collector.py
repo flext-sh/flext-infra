@@ -3,8 +3,7 @@
 The collector is stateless: every pass is a pure function of its
 ``SourceBindingCollectorSpec`` and the per-call binding maps. The spec
 carries the injected shared inventories by reference, so no run ever owns
-mutable state. Every tree it reads is the tree rope's index already parsed;
-the node vocabulary comes from rope's own ``ast`` surface.
+mutable state. Every tree it reads is the tree rope's index already parsed.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT.
@@ -12,11 +11,11 @@ SPDX-License-Identifier: MIT.
 
 from __future__ import annotations
 
+import ast
 import builtins
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
-from rope.base import ast
 from rope.base.pynames import ImportedModule
 from rope.base.pyobjectsdef import PyModule, PyPackage
 
@@ -112,18 +111,26 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
                 qualified_base=f"{spec.module}.{scope}{node.name}",
             )
             return
-        visible = {**spec.lexical, **bindings}
-        bases = tuple(cls._base_reference(base, visible, spec) for base in node.bases)
-        if node.type_params:
-            bases = (
-                *bases,
-                m.Infra.SourceClassReference(
-                    target="typing",
-                    attributes=("Generic",),
-                    qualified_base="typing.Generic",
-                ),
-            )
         identity = f"{spec.module}:{scope}{node.name}:{node.lineno}"
+        previous = spec.definitions.get(identity)
+        bases = previous.bases if previous is not None else None
+        if (
+            not (spec.allow_conditional and not spec.source_owned)
+            or spec.required_base_line == node.lineno
+        ):
+            visible = {**spec.lexical, **bindings}
+            bases = tuple(
+                cls._base_reference(base, visible, spec) for base in node.bases
+            )
+            if node.type_params:
+                bases = (
+                    *bases,
+                    m.Infra.SourceClassReference(
+                        target="typing",
+                        attributes=("Generic",),
+                        qualified_base="typing.Generic",
+                    ),
+                )
         members: MutableMapping[str, p.Infra.SourceClassReference | None] = {}
         # Nested bases see class locals; bodies keep module lexical scope.
         cls.collect(spec, node.body, members, f"{scope}{node.name}.")
@@ -877,6 +884,7 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             "provider": spec.provider,
             "package": spec.package,
             "required_line": spec.required_line,
+            "required_base_line": spec.required_base_line,
             "allow_conditional": spec.allow_conditional,
             "source_owned": spec.source_owned,
             "definitions": spec.definitions,
@@ -1089,7 +1097,7 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
 
         """
         for statement in reversed(statements):
-            if not isinstance(statement, ast.Assign | ast.AnnAssign):
+            if not isinstance(statement, c.Infra.AST_ASSIGNMENT_TYPES):
                 continue
             targets = (
                 statement.targets
@@ -1173,14 +1181,6 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             and isinstance(test.value, ast.Name)
             and test.value.id in {"typing", "typing_extensions"}
         )
-
-    @staticmethod
-    def _subscript_root_name(target: ast.Subscript) -> str:
-        """Return the root name of a subscript target's value expression."""
-        value = target.value
-        if isinstance(value, ast.Attribute):
-            value = value.value
-        return value.id if isinstance(value, ast.Name) else ""
 
     @classmethod
     def _base_reference(

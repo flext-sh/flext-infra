@@ -139,18 +139,9 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
                     "or skip-worktree flags"
                 )
                 raise ValueError(msg)
-        entries: list[p.Infra.GitWorktreeIndexEntry] = []
-        for row in repo.git.ls_files("--stage", "-z", "--", *pathspecs).split("\0"):
-            if not row:
-                continue
-            metadata, raw_path = row.split("\t", 1)
-            mode, oid, stage = metadata.split()
-            if stage != c.ParserBooleanToken.ZERO:
-                msg = f"capture requires resolved index entries: {raw_path}"
-                raise ValueError(msg)
-            entries.append(
-                m.Infra.GitWorktreeIndexEntry(path=Path(raw_path), mode=mode, oid=oid),
-            )
+        entries = cls.state_index_entries(
+            repo.git.ls_files("--stage", "-z", "--", *pathspecs)
+        )
         intent_views = tuple(
             repo.git.diff("--cached", "--name-only", visibility, "--", *pathspecs)
             for visibility in ("--ita-visible-in-index", "--ita-invisible-in-index")
@@ -158,6 +149,34 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
         if intent_views[0] != intent_views[1]:
             msg = "capture requires intent-to-add entries to be explicitly staged first"
             raise ValueError(msg)
+        return entries
+
+    @staticmethod
+    def state_index_entries(output: str) -> tuple[p.Infra.GitWorktreeIndexEntry, ...]:
+        """Parse the NUL-delimited stage listing shared by capture and scans.
+
+        Returns:
+            Entries in index order, preserving tabs and newlines in names.
+
+        Raises:
+            ValueError: A record is malformed, unsupported or unresolved.
+
+        """
+        entries: list[p.Infra.GitWorktreeIndexEntry] = []
+        for row in output.split("\0"):
+            if not row:
+                continue
+            metadata, raw_path = row.split("\t", 1)
+            mode, oid, stage = metadata.split()
+            if not raw_path or mode not in {"100644", "100755", "120000", "160000"}:
+                msg = f"invalid git ls-files --stage entry: {row!r}"
+                raise ValueError(msg)
+            if stage != c.ParserBooleanToken.ZERO:
+                msg = f"capture requires resolved index entries: {raw_path}"
+                raise ValueError(msg)
+            entries.append(
+                m.Infra.GitWorktreeIndexEntry(path=Path(raw_path), mode=mode, oid=oid),
+            )
         return tuple(entries)
 
     @classmethod
@@ -190,6 +209,32 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
                 m.Infra.GitWorktreeIndexEntry(path=Path(raw_path), mode=mode, oid=oid),
             )
         return tuple(entries)
+
+    @classmethod
+    def _state_require_nested_captured(cls, root: Path, path: Path) -> None:
+        """Require an undeclared nested repository to be independently captured.
+
+        It is independently captured when nothing is dirty or untracked and its
+        HEAD is reachable from a remote-tracking ref of its own origin; the parent
+        capture then leaves it out entirely.
+
+        Raises:
+            ValueError: If the nested repository requires independent capture.
+
+        """
+        nested = cls._repo(root)
+        if (
+            not nested.head.is_valid()
+            or nested.is_dirty(untracked_files=True)
+            or nested.git.rev_list(
+                "-1",
+                "HEAD",
+                "--not",
+                f"--remotes={c.Infra.GIT_ORIGIN}",
+            )
+        ):
+            msg = f"nested repository requires independent capture: {path}"
+            raise ValueError(msg)
 
     @classmethod
     def _state_snapshot_files(
@@ -259,8 +304,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
                 )
             elif candidate.is_dir() and not candidate.is_symlink():
                 if (candidate / c.GIT_DIR_NAME).exists():
-                    msg = f"nested repository requires independent capture: {path}"
-                    raise ValueError(msg)
+                    cls._state_require_nested_captured(candidate, path)
                 # A former HEAD file can now be a directory; its descendants
                 # are separate ls-files entries and the old file is absent.
             elif candidate.exists() or candidate.is_symlink():

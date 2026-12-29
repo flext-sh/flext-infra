@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from flext_tests import FlextTestsServiceBase
 
-from flext_infra import FlextInfraServiceBase
-from tests import p
+from tests import FlextInfraServiceBase, p
 
 
 class TestsFlextInfraServiceBase[TDomainResult: p.Base = p.Base](
@@ -24,4 +23,4 @@ class TestsFlextInfraServiceBase[TDomainResult: p.Base = p.Base](
 
 s = TestsFlextInfraServiceBase
 
-__all__: list[str] = ["TestsFlextInfraServiceBase", "s"]
+__all__: list[str] = ["TestsFlextInfraServiceBase"]

@@ -14,6 +14,7 @@ from flext_infra import m, p, r
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitStatePublication,
     FlextInfraUtilitiesGitStateTransition,
+    FlextInfraUtilitiesGitWorktreeRemoval,
 )
 
 
@@ -79,12 +80,16 @@ class FlextInfraUtilitiesGitStateCapture(
         destination_root: Path,
         saved_commit: str,
         publication: p.Infra.GitWorktreeCheckpointPublication,
-    ) -> None:
+        retirement: p.Infra.GitWorktreeRetirementRequest | None,
+    ) -> p.Result[bool]:
         snapshot = checkpoint.snapshot
         if destination_root.resolve() == snapshot.repo_root:
             msg = "cleanup requires an independently saved destination"
             raise ValueError(msg)
-        with cls.state_leases((snapshot.repo_root, destination_root)):
+        roots: tuple[Path, ...] = (snapshot.repo_root, destination_root)
+        if retirement is not None:
+            roots += (retirement.source_root,)
+        with cls.state_leases(roots):
             cls._state_verify_publication(checkpoint, publication)
             cls._state_verify_saved(checkpoint, destination_root, saved_commit)
             baseline = cls._state_preflight_transition(
@@ -92,6 +97,17 @@ class FlextInfraUtilitiesGitStateCapture(
                 snapshot.repo_root,
                 cleanup=True,
             )
+            if retirement is not None:
+                removal = FlextInfraUtilitiesGitWorktreeRemoval
+                preflight = removal.git_preflight_worktree_removal(
+                    retirement.source_root,
+                    snapshot.repo_root,
+                    accept_retained_ignored=retirement.accept_retained_ignored,
+                    declared_ignored=retirement.declared_ignored,
+                    allow_dirty_root=snapshot.paths,
+                )
+                if preflight.failure:
+                    return r[bool].from_failure(preflight)
             cls._state_materialize(snapshot, snapshot.repo_root, baseline, cleanup=True)
             observed = cls._state_snapshot(
                 m.Infra.GitWorktreeStateRequest(
@@ -110,6 +126,7 @@ class FlextInfraUtilitiesGitStateCapture(
             if observed.index_entries != baseline or files != baseline:
                 msg = "source cleanup did not restore the captured HEAD scope"
                 raise ValueError(msg)
+        return r[bool].ok(value=True)
 
     @classmethod
     def git_cleanup_worktree_state(
@@ -119,18 +136,24 @@ class FlextInfraUtilitiesGitStateCapture(
         saved_commit: str,
         *,
         publication: p.Infra.GitWorktreeCheckpointPublication,
+        retirement: p.Infra.GitWorktreeRetirementRequest | None = None,
     ) -> p.Result[bool]:
-        """Restore owned source entries only after live remote retention proof.
+        """Restore owned source entries after live retention and selected retirement.
+
+        Retirement rechecks registration, locks, ignored bytes and unowned dirt
+        inside the cleanup lease before any source effect. It never authorizes
+        deletion itself or changes ordinary scoped capture cleanup.
 
         Returns:
             The resulting ``p.Result[bool]``.
 
         """
         try:
-            cls._state_cleanup(checkpoint, destination_root, saved_commit, publication)
+            return cls._state_cleanup(
+                checkpoint, destination_root, saved_commit, publication, retirement
+            )
         except (GitCommandError, OSError, ValueError) as exc:
             return r[bool].fail(str(exc), exception=exc)
-        return r[bool].ok(value=True)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitStateCapture"]

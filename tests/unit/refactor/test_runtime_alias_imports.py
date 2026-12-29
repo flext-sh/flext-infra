@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, m, p, tm, u
 
 
 class TestsFlextInfraRuntimeAliasImports:
@@ -41,7 +41,8 @@ class TestsFlextInfraRuntimeAliasImports:
         )
 
     @classmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "case",
         (
             "bound-alias",
@@ -70,6 +71,7 @@ class TestsFlextInfraRuntimeAliasImports:
         tm.that(tuple(imports), eq=expected)
 
     @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_long_whitespace_preserves_each_imported_alias(
         cls,
         fixture_tree: p.Tests.FixtureTree,
@@ -89,6 +91,7 @@ class TestsFlextInfraRuntimeAliasImports:
         tm.that(tuple(imports), eq=expected)
 
     @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_blank_lines_before_unrelated_source_preserve_missing_alias(
         cls,
         fixture_tree: p.Tests.FixtureTree,

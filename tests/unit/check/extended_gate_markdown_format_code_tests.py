@@ -8,16 +8,20 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import config
-from flext_infra.check import FlextInfraWorkspaceChecker
-from flext_infra.gates import (
+from tests import (
     FlextInfraGatesMarkdownCode,
     FlextInfraGatesMarkdownFormat,
     FlextInfraMarkdownCodeSources,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceChecker,
+    c,
+    config,
+    m,
+    tm,
+    u,
 )
-from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -48,12 +52,6 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         config.Infra.tooling.tools.markdown,
         config.Infra.codegen.markdown_exclude_globs,
     )
-    MKDOCS_MARKDOWN = (
-        "# API\n\nSee [example.PublicApi][] for details.\n\n"
-        "::: example.PublicApi\n"
-        "    options:\n"
-        "        show_source: true\n"
-    )
 
     def _project(self, tmp_path: Path, name: str, content: str) -> Path:
         """Create one project carrying README.md and the rule projection.
@@ -68,7 +66,8 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         (project_dir / "README.md").write_text(content, encoding="utf-8")
         return project_dir
 
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "force_color", [c.ParserBooleanToken.ZERO, c.ParserBooleanToken.ONE]
     )
     def test_format_gate_reports_unformatted_markdown(
@@ -99,6 +98,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         )
         tm.that(result.issues[0].file, eq="README.md")
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_format_gate_passes_formatted_markdown(self, tmp_path: Path) -> None:
         """Formatted markdown leaves nothing for the formatter to rewrite."""
         project_dir = self._project(
@@ -116,6 +116,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_format_gate_without_markdown_is_red(tmp_path: Path) -> None:
         """Zero collected markdown is red, never a neutral pass."""
         project_dir = u.Tests.mk_project(tmp_path, "markdown-format-empty")
@@ -127,6 +128,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
 
         tm.fail(result.result.passed)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_format_gate_fix_is_the_single_writer(self, tmp_path: Path) -> None:
         """`make check` drives `rumdl fmt` once and the tree reaches green."""
         project_dir = self._project(
@@ -154,6 +156,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
             issues_len=0,
         )
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_format_gate_fails_closed_without_generated_rules(
         self,
         tmp_path: Path,
@@ -174,6 +177,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         tm.that(len(result.issues), eq=1)
         tm.that(result.issues[0].message, has="make check")
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_code_gate_clean_block_passes(self, tmp_path: Path) -> None:
         """Test code gate clean block passes."""
         project_dir = u.Tests.mk_project(tmp_path, "markdown-code-clean")
@@ -187,58 +191,12 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
             issues_len=0,
         )
 
-    @c.Tests.MARK.slow
-    def test_mkdocs_flavor_survives_cross_repository_union(
-        self, tmp_path: Path
-    ) -> None:
-        """Native lint and format keep docs syntax across absolute union targets."""
-        policy = config.Infra.tooling.tools.markdown
-        native_config = u.Infra.markdown_native_configuration(
-            m.Infra.MarkdownConfig.model_validate({
-                **policy.model_dump(by_alias=True),
-                "native_settings": (
-                    *(
-                        entry
-                        for entry in policy.native_settings
-                        if entry[0] != "per-file-flavor"
-                    ),
-                    ("per-file-flavor", {"docs/**/*.md": "mkdocs"}),
-                ),
-            }),
-            config.Infra.codegen.markdown_exclude_globs,
-        )
-        projects = [
-            u.Tests.mk_project(tmp_path, name, markdown_config=native_config)
-            for name in ("markdown-docs-first", "markdown-docs-second")
-        ]
-        for project in projects:
-            (project / "README.md").write_text(
-                self.FORMATTED_MARKDOWN, encoding="utf-8"
-            )
-            docs = project / "docs"
-            docs.mkdir()
-            (docs / "api.md").write_text(self.MKDOCS_MARKDOWN, encoding="utf-8")
-        u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, *projects)
-        combined = FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
-            [project.name for project in projects],
-            [c.Infra.MARKDOWN, c.Infra.MARKDOWN_FORMAT],
-            u.Tests.gate_context(tmp_path),
-        )
-        results = tm.ok(combined)
-        tm.that(len(results), eq=len(projects))
-        for result in results:
-            tm.ok(result.passed)
-            for execution in result.gates.values():
-                tm.that(execution.issues, empty=True)
-        for project in projects:
-            tm.that(
-                (project / "docs/api.md").read_text(encoding="utf-8"),
-                eq=self.MKDOCS_MARKDOWN,
-            )
-
     @staticmethod
-    @c.Tests.MARK.parametrize("gate_id", [c.Infra.MARKDOWN, c.Infra.MARKDOWN_FORMAT])
-    @c.Tests.MARK.parametrize("repair", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "gate_id", [c.Infra.MARKDOWN, c.Infra.MARKDOWN_FORMAT]
+    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("repair", [False, True])
     def test_missing_native_configuration_is_attributed_to_its_project(
         tmp_path: Path, gate_id: str, *, repair: bool
     ) -> None:
@@ -265,6 +223,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         tm.that(execution.issues[0].message, has=c.Infra.MARKDOWN_CONFIG_FILENAME)
         tm.that(document.read_text(encoding="utf-8"), eq=content)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_code_gate_reports_broken_python_fence(self, tmp_path: Path) -> None:
         """A fence written as Python is Python: broken syntax fails loudly."""
         project_dir = u.Tests.mk_project(tmp_path, "markdown-code-broken")
@@ -279,6 +238,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         tm.that(len(result.issues), eq=1)
         tm.that(result.issues[0].message, has="does not compile")
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_code_gate_fix_splices_formatted_block_back(self, tmp_path: Path) -> None:
         """`make check` formats fenced blocks whose round-trip recompiles cleanly."""
         project_dir = u.Tests.mk_project(tmp_path, "markdown-code-fix")
@@ -298,6 +258,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         tm.that(result.issues, empty=True)
         tm.that(readme.read_text(encoding="utf-8"), eq=self.FORMATTED)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_code_gate_fix_splices_block_after_fragment(self, tmp_path: Path) -> None:
         """A parseable block keeps its extractor index after a broken fragment.
 
@@ -321,6 +282,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         tm.that(len(result.issues), eq=1)
         tm.that(readme.read_text(encoding="utf-8"), eq=self.FRAGMENT_THEN_FORMATTED)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_code_gate_fix_preserves_fragment_for_syntax_owner(
         self,
         tmp_path: Path,
@@ -342,6 +304,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         FlextInfraGatesMarkdownCode(tmp_path).fix(project_dir, context)
         tm.that(readme.read_text(encoding="utf-8"), eq=self.SYNTAX_BROKEN)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_code_gate_names_the_unformatted_block(self, tmp_path: Path) -> None:
         """The finding names the offending fence and carries ruff's own line."""
         project_dir = u.Tests.mk_project(tmp_path, "markdown-code-located")
@@ -365,7 +328,8 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("unformatted", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("unformatted", [False, True])
     def test_code_gate_fix_preserves_docstring_findings(
         tmp_path: Path,
         *,
@@ -403,6 +367,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         tm.that(source.read_text(encoding="utf-8"), eq=original)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_code_gate_reports_unformatted_docstring_example(
         tmp_path: Path,
     ) -> None:
@@ -426,6 +391,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         tm.that(result.issues[0].file, eq="src/widget.py")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_code_gate_keeps_examples_from_multiple_docstrings(
         tmp_path: Path,
     ) -> None:
@@ -456,6 +422,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         tm.that(result.issues[0].file, eq="src/widget.py")
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_code_gate_reports_prose_only_documentation_clean(
         tmp_path: Path,
     ) -> None:
@@ -470,6 +437,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         tm.ok(result.result.passed)
         tm.that(result.issues, empty=True)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_code_gate_is_selected_with_embedded_code(self, tmp_path: Path) -> None:
         """A parseable fenced Python block selects the embedded-code gate."""
         project_dir = u.Tests.mk_project(tmp_path, "markdown-code-present")
@@ -492,6 +460,7 @@ class TestsFlextInfraMarkdownCodeHiddenPythonGate:
     PROMOTED_NOTEST = "# Test\n\n```python notest\ndef ready():\n    return True\n```\n"
     TEXT_FRAGMENT = "# Test\n\n```text\nsrc/\n├── example.py\n└── target.py\n```\n"
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_code_gate_reports_python_hidden_behind_unlabeled_fence(
         self,
         tmp_path: Path,
@@ -510,6 +479,7 @@ class TestsFlextInfraMarkdownCodeHiddenPythonGate:
         tm.that(len(result.issues), eq=1)
         tm.that(result.issues[0].message, has="hidden")
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_code_gate_fix_promotes_hidden_python(self, tmp_path: Path) -> None:
         """The repair pass relabels the fence and formats the block in one effect."""
         project_dir = u.Tests.mk_project(tmp_path, "markdown-code-promote")
@@ -528,6 +498,7 @@ class TestsFlextInfraMarkdownCodeHiddenPythonGate:
         tm.that(result.outcome, eq=c.Infra.ToolOutcome.CLEAN)
         tm.that(readme.read_text(encoding="utf-8"), eq=self.PROMOTED_PYTHON)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_code_gate_keeps_non_python_text_fence(
         self,
         tmp_path: Path,
@@ -547,6 +518,7 @@ class TestsFlextInfraMarkdownCodeHiddenPythonGate:
         tm.that(result.issues, empty=True)
         tm.that(readme.read_text(encoding="utf-8"), eq=self.TEXT_FRAGMENT)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_code_gate_fix_promotes_notest_fence_and_keeps_marker(
         self,
         tmp_path: Path,

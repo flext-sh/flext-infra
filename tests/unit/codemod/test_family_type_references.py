@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import ast
 import runpy
+import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import infra
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,7 +23,8 @@ class TestsFlextInfraFamilyTypeReferences:
     """Exercise the real Rope graph for generic bases and deferred annotations."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("protocol_imported", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("protocol_imported", [False, True])
     def test_nested_result_regions_publish_one_native_protocol_cutover(
         tmp_path: Path,
         *,
@@ -41,7 +42,7 @@ class TestsFlextInfraFamilyTypeReferences:
             f"from flext_cli import {imports}\n"
             "state = u.Cli.atomic_read_binary_file_state(\n"
             "    Path(__file__).resolve(), required=True).unwrap()\n"
-            "declared: r[p.Cli.AtomicFileState] = (\n"
+            "declared: r[m.Cli.AtomicFileState] = (\n"
             "    r[p.Cli.AtomicFileState].ok(state))\n"
             "nested = r[tuple[p.Cli.AtomicFileState, r[p.Cli.AtomicFileState]]]\n"
             "constructor = m.Cli.AtomicFileState\n"
@@ -99,11 +100,16 @@ class TestsFlextInfraFamilyTypeReferences:
             tm.that(edit.updated_source, has="retained: p.Cli.AtomicFileState = state")
         candidate = package / "candidate.py"
         candidate.write_text(edit.updated_source, encoding=c.DEFAULT_ENCODING)
-        runpy.run_path(str(candidate))
+        sys.path.insert(0, str(root / c.Infra.DEFAULT_SRC_DIR))
+        try:
+            runpy.run_path(str(candidate))
+        finally:
+            sys.path.remove(str(root / c.Infra.DEFAULT_SRC_DIR))
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "expected"),
         [
             (
@@ -128,6 +134,17 @@ class TestsFlextInfraFamilyTypeReferences:
                 (
                     "from flext_core import r\n"
                     "def consume():\n    r = list\n    return r['Domain.Item']\n"
+                ),
+                (),
+            ),
+            (
+                "from flext_core import r\nvalue = [r['Domain.Item'] for r in []]\n",
+                (),
+            ),
+            (
+                (
+                    "from flext_core import r\n"
+                    "class Consumer:\n    r = list\n    value = r['Domain.Item']\n"
                 ),
                 (),
             ),
@@ -164,7 +181,8 @@ class TestsFlextInfraFamilyTypeReferences:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "source",
         [
             "VALUE = 'payload'\n",
@@ -208,7 +226,8 @@ class TestsFlextInfraFamilyTypeReferences:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("label", ["é", "payload; kept"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("label", ["é", "payload; kept"])
     def test_semicolon_members_keep_values_and_uninitialized_annotations(
         tmp_path: Path, label: str
     ) -> None:
@@ -298,6 +317,7 @@ class TestsFlextInfraFamilyTypeReferences:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_quoted_types_follow_symbols_without_rewriting_literal_homonyms(
         tmp_path: Path,
     ) -> None:
@@ -400,7 +420,12 @@ class TestsFlextInfraFamilyTypeReferences:
         bindings: list[tuple[str, str | None]] = []
         target: ast.expr
         value: ast.expr | None
-        for node in ast.parse(source).body:
+        pending = list(ast.parse(source).body)
+        while pending:
+            node = pending.pop(0)
+            if isinstance(node, ast.ClassDef):
+                pending = list(node.body) + pending
+                continue
             if isinstance(node, ast.Assign) and len(node.targets) == 1:
                 target, value = node.targets[0], node.value
             elif isinstance(node, ast.AnnAssign):

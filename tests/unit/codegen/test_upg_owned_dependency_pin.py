@@ -13,8 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, t, tm, u
 
 
 class TestsFlextInfraUpgOwnedDependencyPin:
@@ -91,6 +90,7 @@ class TestsFlextInfraUpgOwnedDependencyPin:
             ),
         )
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generation_keeps_the_line_and_drops_override_pins(
         self,
         tmp_path: Path,
@@ -116,6 +116,7 @@ class TestsFlextInfraUpgOwnedDependencyPin:
         )
         tm.that((line.base_url, line.branch), eq=(self.PROVIDER, self.LINE))
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_explicit_commit_is_preserved_with_a_detected_line(
         self,
         tmp_path: Path,
@@ -141,6 +142,7 @@ class TestsFlextInfraUpgOwnedDependencyPin:
         tm.that(tm.ok(self._conform(rendered, line)), eq=rendered)
         tm.that(tm.ok(self._conform(source)), eq=rendered)
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_fully_pinned_projection_takes_the_line_from_the_manifest(
         self,
         tmp_path: Path,
@@ -170,6 +172,7 @@ class TestsFlextInfraUpgOwnedDependencyPin:
         )
         tm.that((line.base_url, line.branch), eq=(self.PROVIDER, self.LINE))
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_hand_authored_commit_fails_loudly(self, tmp_path: Path) -> None:
         """A commit in the manifest's flext_source is a pin beside uv.lock."""
         self._consumer(
@@ -186,6 +189,7 @@ class TestsFlextInfraUpgOwnedDependencyPin:
             has="never a commit",
         )
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_mixed_providers_remain_ambiguous(self, tmp_path: Path) -> None:
         """One family line: two providers on the same line still fail loudly."""
         source = self._consumer(tmp_path, self.LINE)
@@ -201,11 +205,14 @@ class TestsFlextInfraUpgOwnedDependencyPin:
             has="conflicting flext-* line sources",
         )
 
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_the_manifest_carries_no_revision_pins(self) -> None:
         """The retired manifest pin is rejected, never silently ignored."""
         retired = {
             **u.Tests.project_spec("consumer").model_dump(),
             "dependency_revisions": {"flext-core": self.COMMIT},
         }
-        with u.Tests.raises(ValueError, match="dependency_revisions"):
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="dependency_revisions"
+        ):
             m.Infra.ProjectSpec.model_validate(retired)

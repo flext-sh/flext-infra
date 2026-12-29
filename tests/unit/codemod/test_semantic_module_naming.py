@@ -8,17 +8,30 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import codemod
-from tests import c, tm, u
+from tests import FlextInfraCodemodSemanticApply, FlextInfraTestRunner, c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSemanticModuleNaming:
     """Derive split-module names from native evidence or fail closed."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("suffix", ["_parts", "_part"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_consumer_root_migration(tmp_path: Path) -> None:
+        """The legacy entry warns and preserves checkout acceptance and rejection."""
+        for root in (tmp_path, tmp_path / "missing"):
+            expected = u.Infra.validate_consumer_roots((root,))
+            with FlextInfraTestRunner.nodes.warns(
+                DeprecationWarning, match=r"u\.Infra\.validate_consumer_roots"
+            ):
+                result = FlextInfraCodemodSemanticApply.validate_consumer_roots((root,))
+            tm.that(result.failure, eq=expected.failure)
+            tm.that(result.error, eq=expected.error)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("suffix", ["_parts", "_part"])
     def test_package_policy_precedes_modules_and_defers_descendants(
         tmp_path: Path, suffix: str
     ) -> None:
@@ -44,10 +57,8 @@ class TestsFlextInfraSemanticModuleNaming:
         service = package / "services"
         service.mkdir(exist_ok=True)
         (service / c.Infra.INIT_PY).write_text("", encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        planned = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
-        )
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        planned = tm.ok(FlextInfraCodemodSemanticApply.plan_module_names(root, seed))
         destination = owner / "_responsibility" / inner.name / source.name
         tm.that(planned.candidate.updates[destination], eq=source.read_text())
         tm.ok(service / c.Infra.INIT_PY not in planned.candidate.updates)
@@ -55,7 +66,10 @@ class TestsFlextInfraSemanticModuleNaming:
         tm.ok(not destination.exists())
 
     @staticmethod
-    @c.Tests.MARK.parametrize("name", ["_parts", "_part", "_domain_part01", "_part_2"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "name", ["_parts", "_part", "_domain_part01", "_part_2"]
+    )
     def test_package_policy_reports_unresolved_semantic_grouping(
         tmp_path: Path, name: str
     ) -> None:
@@ -67,13 +81,16 @@ class TestsFlextInfraSemanticModuleNaming:
         directory.mkdir()
         source = directory / c.Infra.INIT_PY
         source.write_text("", encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        with u.Tests.raises(ValueError, match="unresolved semantic grouping") as caught:
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="unresolved semantic grouping"
+        ) as caught:
+            FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
         tm.ok(str(directory) in str(caught.value))
         tm.ok(source.is_file())
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_policy_preserves_prefix_beside_package_data_directory(
         tmp_path: Path,
     ) -> None:
@@ -86,16 +103,17 @@ class TestsFlextInfraSemanticModuleNaming:
         data = package / "catalog"
         data.mkdir()
         (data / "entries.yaml").write_text("entries: []\n", encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        planned = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
-        )
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        planned = tm.ok(FlextInfraCodemodSemanticApply.plan_module_names(root, seed))
         tm.ok(package / "catalog.py" not in planned.candidate.updates)
         tm.ok(source not in planned.candidate.updates)
         tm.ok(source.is_file())
 
     @staticmethod
-    @c.Tests.MARK.parametrize("name", ["_behavior_part.py", "behavior_parts.py"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "name", ["_behavior_part.py", "behavior_parts.py"]
+    )
     def test_module_policy_removes_unnumbered_split_suffix(
         tmp_path: Path, name: str
     ) -> None:
@@ -105,16 +123,17 @@ class TestsFlextInfraSemanticModuleNaming:
         u.Tests.provision_runtime_environment(root)
         source = package / name
         source.write_text("VALUE = 1\n", encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        planned = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
-        )
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        planned = tm.ok(FlextInfraCodemodSemanticApply.plan_module_names(root, seed))
         tm.that(
             planned.candidate.updates[package / "behavior.py"], eq=source.read_text()
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("name", ["_part01.py", "behavior_part_2.py", "_parts.py"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "name", ["_part01.py", "behavior_part_2.py", "_parts.py"]
+    )
     def test_module_policy_reports_unresolved_semantic_grouping(
         tmp_path: Path, name: str
     ) -> None:
@@ -124,14 +143,17 @@ class TestsFlextInfraSemanticModuleNaming:
         u.Tests.provision_runtime_environment(root)
         source = package / name
         source.write_text("VALUE = 1\n", encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        with u.Tests.raises(ValueError, match="unresolved semantic grouping") as caught:
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="unresolved semantic grouping"
+        ) as caught:
+            FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
         tm.ok(str(source) in str(caught.value))
         tm.ok(source.is_file())
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "replacement"),
         [
             ("Contract", "contract"),
@@ -157,10 +179,8 @@ class TestsFlextInfraSemanticModuleNaming:
         consumer = package / "consumer.py"
         imported = f"from {package.name}.{source.stem} import {identity}\n"
         consumer.write_text(imported, encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        planned = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
-        )
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        planned = tm.ok(FlextInfraCodemodSemanticApply.plan_module_names(root, seed))
         tm.that(planned.candidate.updates[source], eq=None)
         tm.that(planned.candidate.updates[package / f"{replacement}.py"], eq=original)
         tm.that(
@@ -171,7 +191,8 @@ class TestsFlextInfraSemanticModuleNaming:
         tm.that(consumer.read_text(), eq=imported)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declarations",
         [
             "class ExampleContract:\n    pass\nclass ExampleFields:\n    pass\n",
@@ -188,13 +209,16 @@ class TestsFlextInfraSemanticModuleNaming:
         u.Tests.provision_runtime_environment(root)
         source = package / "example_part_01.py"
         source.write_text(declarations, encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        with u.Tests.raises(ValueError, match="unresolved semantic grouping"):
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="unresolved semantic grouping"
+        ):
+            FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
         tm.that(source.read_text(), eq=declarations)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("methods", "replacement"),
         [
             (("build_map", "normalize_map", "reset"), "map"),
@@ -213,16 +237,15 @@ class TestsFlextInfraSemanticModuleNaming:
             f"    def {name}(self) -> None:\n        pass\n" for name in methods
         )
         source.write_text(original, encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        planned = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
-        )
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        planned = tm.ok(FlextInfraCodemodSemanticApply.plan_module_names(root, seed))
         tm.that(planned.candidate.updates[source], eq=None)
         tm.that(planned.candidate.updates[package / f"{replacement}.py"], eq=original)
         tm.that(source.read_text(), eq=original)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "sources",
         [
             {"examplelazy_part_01.py": ("execute_app", "register_command", "exit")},
@@ -248,7 +271,9 @@ class TestsFlextInfraSemanticModuleNaming:
                 ),
                 encoding=c.DEFAULT_ENCODING,
             )
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        with u.Tests.raises(ValueError, match="unresolved semantic grouping"):
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="unresolved semantic grouping"
+        ):
+            FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
         tm.ok(all((package / name).is_file() for name in sources))

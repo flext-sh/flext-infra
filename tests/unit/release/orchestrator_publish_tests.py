@@ -10,17 +10,27 @@ from collections.abc import Sequence
 from json import dumps
 from pathlib import Path
 
-from flext_infra import config, p, r
-from flext_infra.release import FlextInfraReleaseRelease
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraReleaseRelease,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
+)
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraReleasePublish:
     """Behavior contract for the public release publish phase."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dry_run_verifies_the_receipt_without_effects(tmp_path: Path) -> None:
         """Receipt validation preserves the artifacts produced by a real build."""
         workspace, report = u.Tests.create_tagged_release_build(tmp_path)
@@ -35,6 +45,7 @@ class TestsFlextInfraReleasePublish:
             tm.that(path.read_bytes(), eq=content)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_tampered_artifact_is_refused(tmp_path: Path) -> None:
         """An artifact whose bytes no longer match the receipt never leaves."""
         workspace, report = u.Tests.create_tagged_release_build(tmp_path)
@@ -47,6 +58,7 @@ class TestsFlextInfraReleasePublish:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_member_sources_remain_bound_after_head_and_wip_advance(
         tmp_path: Path,
     ) -> None:
@@ -75,6 +87,7 @@ class TestsFlextInfraReleasePublish:
             )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_retargeted_tag_refuses_receipt_before_remote_effects(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -104,19 +117,26 @@ class TestsFlextInfraReleasePublish:
         tm.that(output.out + output.err, has="release source commit differs from tag")
 
     @staticmethod
-    @c.Tests.MARK.parametrize("digest", [None, "sha256:" + "a" * 64])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("digest", [None, "sha256:" + "a" * 64])
     def test_native_asset_inventory_accepts_nullable_digest(digest: str | None) -> None:
         """GitHub's absent native digest remains explicit, not a verified hash."""
         inventory = m.Infra.GithubReleaseAssets.model_validate_json(
             dumps({
                 "assets": [
-                    {"name": "package.whl", "state": "uploaded", "digest": digest}
+                    {
+                        "id": 1,
+                        "name": "package.whl",
+                        "state": "uploaded",
+                        "digest": digest,
+                    }
                 ],
             })
         )
         tm.that(inventory.assets[0].digest, eq=digest)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_receipt_is_refused(tmp_path: Path) -> None:
         """Publishing without a build receipt has nothing attested to upload."""
         workspace = u.Tests.create_release_workspace(tmp_path)
@@ -127,6 +147,7 @@ class TestsFlextInfraReleasePublish:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_index_request_cannot_override_policy(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -164,6 +185,17 @@ class _RecordingReleaseForge:
         self.created = 0
         self.release_reads = 0
 
+    @staticmethod
+    def release_forge_pr_title(root: Path, head: str) -> p.Result[str]:
+        """A publish phase must never look up the plan title.
+
+        Returns:
+            A failed result for this unexpected operation.
+
+        """
+        _ = root, head
+        return r[str].fail("Unexpected title lookup during publication")
+
     def release_forge_tag_commit(self, root: Path, tag: str) -> p.Result[str]:
         """Return the candidate commit the remote tag resolves to."""
         _ = root, tag
@@ -172,7 +204,7 @@ class _RecordingReleaseForge:
     def release_forge_releases(
         self,
         root: Path,
-    ) -> p.Result[m.Infra.GithubReleaseInventory]:
+    ) -> p.Result[p.Infra.GithubReleaseInventory]:
         """Return the next scripted release inventory."""
         _ = root
         self.release_reads += 1
@@ -185,7 +217,7 @@ class _RecordingReleaseForge:
     def release_forge_assets(
         root: Path,
         release_id: int,
-    ) -> p.Result[m.Infra.GithubReleaseAssets]:
+    ) -> p.Result[p.Infra.GithubReleaseAssets]:
         """Return a draft with no uploaded assets.
 
         Returns:
@@ -200,8 +232,7 @@ class _RecordingReleaseForge:
     @staticmethod
     def release_forge_download(
         root: Path,
-        tag: str,
-        name: str,
+        asset_id: int,
         destination: Path,
     ) -> p.Result[bool]:
         """Downloading is not exercised by an asset-free receipt.
@@ -210,7 +241,7 @@ class _RecordingReleaseForge:
             Success without writing.
 
         """
-        _ = root, tag, name, destination
+        _ = root, asset_id, destination
         return r[bool].ok(value=True)
 
     def release_forge_create_draft(
@@ -233,7 +264,7 @@ class _RecordingReleaseForge:
     @staticmethod
     def release_forge_upload(
         root: Path,
-        tag: str,
+        release_id: int,
         paths: Sequence[str],
     ) -> p.Result[bool]:
         """Accept the upload of an asset-free receipt.
@@ -242,29 +273,29 @@ class _RecordingReleaseForge:
             Success without a remote effect.
 
         """
-        _ = root, tag, paths
+        _ = root, release_id, paths
         return r[bool].ok(value=True)
 
     @staticmethod
-    def release_forge_publish(root: Path, tag: str) -> p.Result[bool]:
+    def release_forge_publish(root: Path, tag: str, release_id: int) -> p.Result[bool]:
         """Publish the draft once its identity is observed.
 
         Returns:
             Success without a remote effect.
 
         """
-        _ = root, tag
+        _ = root, tag, release_id
         return r[bool].ok(value=True)
 
 
-def _publish_fixture(tmp_path: Path) -> tuple[Path, m.Infra.ReleasePhaseDispatchConfig]:
+def _publish_fixture(tmp_path: Path) -> tuple[Path, p.Infra.ReleasePhaseDispatchConfig]:
     """Return a tagged repository and its publish dispatch context."""
     repository = u.Tests.git_repository(tmp_path / "repository")
     tm.ok(
-        u.Cli.run_checked(
+        u.Cli.run(
             [c.Infra.GIT, "tag", "-a", "v0.1.0", "-m", "v0.1.0"],
-            cwd=repository,
-        ),
+            m.Cli.RunRequest(cwd=repository),
+        ).map(lambda _: True),
     )
     notes = repository / "docs" / "releases" / "v0.1.0.md"
     notes.parent.mkdir(parents=True)
@@ -278,7 +309,7 @@ def _publish_fixture(tmp_path: Path) -> tuple[Path, m.Infra.ReleasePhaseDispatch
     return repository, context
 
 
-def _empty_build_report() -> m.Infra.BuildReport:
+def _empty_build_report() -> p.Infra.BuildReport:
     """Return a receipt with no artifacts, enough to exercise the release flow."""
     return m.Infra.BuildReport.model_construct(
         version=c.Tests.RELEASE_VERSION_BASE,
@@ -295,6 +326,7 @@ class TestsFlextInfraReleaseDraftIdentity:
     """The publish phase re-reads a draft identity until GitHub reports it."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_draft_identity_is_re_read_until_github_reports_it(
         tmp_path: Path,
     ) -> None:
@@ -315,6 +347,7 @@ class TestsFlextInfraReleaseDraftIdentity:
         tm.that(forge.release_reads, eq=3)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_draft_identity_exhausts_the_retry_budget(
         tmp_path: Path,
     ) -> None:
@@ -335,7 +368,8 @@ class TestsFlextInfraReleaseDraftIdentity:
         tm.that(forge.release_reads, eq=6)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("draft", [True, False])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("draft", [True, False])
     def test_existing_release_is_completed_without_a_new_draft(
         tmp_path: Path,
         *,

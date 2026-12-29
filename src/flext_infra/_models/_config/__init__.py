@@ -14,12 +14,8 @@ from flext_core.lazy import install_lazy_exports
 if TYPE_CHECKING:
     from flext_infra._models._config.artifact import FlextInfraModelsConfigArtifact
     from flext_infra._models._config.base import FlextInfraModelsConfig
-    from flext_infra._models._config.beads import FlextInfraModelsConfigBeads
     from flext_infra._models._config.contexts import FlextInfraModelsConfigContexts
     from flext_infra._models._config.contract import FlextInfraModelsConfigContract
-    from flext_infra._models._config.external_cache import (
-        FlextInfraExternalCacheDirectorySpec,
-    )
     from flext_infra._models._config.make import FlextInfraModelsConfigMake
     from flext_infra._models._config.make_clean import FlextInfraModelsConfigMakeClean
     from flext_infra._models._config.make_docs import FlextInfraModelsConfigMakeDocs
@@ -39,10 +35,8 @@ if TYPE_CHECKING:
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
-    "FlextInfraExternalCacheDirectorySpec": ".external_cache",
     "FlextInfraModelsConfig": ".base",
     "FlextInfraModelsConfigArtifact": ".artifact",
-    "FlextInfraModelsConfigBeads": ".beads",
     "FlextInfraModelsConfigContexts": ".contexts",
     "FlextInfraModelsConfigContract": ".contract",
     "FlextInfraModelsConfigMake": ".make",
@@ -61,10 +55,8 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraModelsConfigWorkspace": ".workspace",
 }
 __all__ = (
-    "FlextInfraExternalCacheDirectorySpec",
     "FlextInfraModelsConfig",
     "FlextInfraModelsConfigArtifact",
-    "FlextInfraModelsConfigBeads",
     "FlextInfraModelsConfigContexts",
     "FlextInfraModelsConfigContract",
     "FlextInfraModelsConfigMake",

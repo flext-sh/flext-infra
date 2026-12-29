@@ -10,15 +10,23 @@ import pstats
 from math import isfinite
 from pathlib import Path
 
-from flext_infra import config, validate
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraCProfileReport,
+    FlextInfraPytestRunner,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraPytestProfileSuite:
     """Exercise collection and complete-suite profile evidence."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("complete", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("complete", [False, True])
     def test_collection_profile_preserves_pytest_arguments(
         cached_runner_project: Path,
         *,
@@ -106,10 +114,10 @@ class TestsFlextInfraPytestProfileSuite:
         # The class body runs on import, unlike its methods: this proves the
         # public runner was first imported while the parent profiler was active.
         tm.that(
-            validate.FlextInfraPytestRunner.__name__ in parent_stats.func_profiles,
+            FlextInfraPytestRunner.__name__ in parent_stats.func_profiles,
             truth=True,
         )
-        report = validate.FlextInfraCProfileReport(
+        report = FlextInfraCProfileReport(
             repository_root=project,
             profile=parent_profile,
             output=parent_profile.with_suffix(".txt"),
@@ -149,8 +157,8 @@ class TestsFlextInfraPytestProfileSuite:
         tm.that(report.execute().failure, truth=True)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("profile_collection", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("profile_collection", [False, True])
     def test_complete_suite_persists_cache_and_zero_diagnostic_evidence(
         cached_runner_project: Path,
         *,
@@ -185,9 +193,8 @@ class TestsFlextInfraPytestProfileSuite:
         )
 
         tm.that(exit_code, eq=0)
+        tm.that(testmon_db, eq=cached_runner_project / cache.database_filename)
         tm.ok(testmon_db.is_file())
-        tm.fail(testmon_db.is_relative_to(cached_runner_project))
-        tm.fail((cached_runner_project / cache.database_filename).exists())
         reports_root = cached_runner_project / cache.reports_directory
         latest_name = tm.ok(u.Cli.files_read_text(reports_root / "latest.txt")).strip()
         profile = reports_root / latest_name / "testmon-selection.pstats"

@@ -13,12 +13,8 @@ from pathlib import Path
 
 from packaging.requirements import Requirement
 
-from flext_infra import FlextInfraConfig
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, p, t, tm, u
-from tests.unit.pyproject_conform_topology_support import (
-    TestsFlextInfraPyprojectConformTopologySupport,
-)
+from tests import FlextInfraConfig, FlextInfraTestRunner, c, m, p, t, tm, u
+from tests.unit import TestsFlextInfraPyprojectConformTopologySupport
 
 
 class TestsFlextInfraPyprojectConformTopologySources(
@@ -62,8 +58,8 @@ class TestsFlextInfraPyprojectConformTopologySources(
         )
         tm.that(repeated, eq=result)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("source_matches", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("source_matches", [False, True])
     def test_modern_candidate_declaration_reaches_the_existing_requirement_owner(
         self,
         tmp_path: Path,
@@ -180,15 +176,17 @@ class TestsFlextInfraPyprojectConformTopologySources(
         )
         inputs = tm.ok(u.Infra.load_codegen_inputs(root))
         workspace = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs),
+            u.Infra.load_workspace_spec(root, inputs=inputs),
         )
         tm.that(workspace.candidate_dependencies, eq=(candidate,))
         tm.that(workspace.integration, eq=line)
         return root, workspace, candidate
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("duplicate", ["distribution", "repository"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "duplicate", ["distribution", "repository"]
+    )
     def test_modern_candidate_declaration_rejects_ambiguous_sources(
         tmp_path: Path,
         duplicate: str,
@@ -231,7 +229,7 @@ class TestsFlextInfraPyprojectConformTopologySources(
         tm.ok(loaded.failure)
         tm.that(loaded.error or "", has="must be unique")
 
-    @c.Tests.MARK.parametrize("package", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("package", [False, True])
     def test_packaged_root_renders_workspace_source_without_self_override(
         self, *, package: bool
     ) -> None:
@@ -281,7 +279,7 @@ class TestsFlextInfraPyprojectConformTopologySources(
         )
         tm.that(repeated, eq=rendered)
 
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("member_source", "conflicting"),
         [
             ("workspace = true", False),

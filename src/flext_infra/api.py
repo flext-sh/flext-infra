@@ -6,38 +6,41 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from functools import partial
 from pathlib import Path
-from time import monotonic
 from typing import TYPE_CHECKING, ClassVar, override
 
-from flext_infra import (
-    c,
-    check,
-    codegen,
-    codemod,
-    m,
-    p,
-    r,
-    release,
-    s,
-    services,
-    t,
-    u,
-    validate,
-    workspace,
-)
+from flext_infra import c, m, p, r, s, t, u
 from flext_infra._conform import FlextInfraConformWiring
 from flext_infra._preview import FlextInfraPreviewWiring
-from flext_infra._utilities import FlextInfraUtilitiesReleaseForge
-from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
-from flext_infra.services import FlextInfraCodegenHandlers, FlextInfraModHandlers
+from flext_infra.adapters import FlextInfraModelEnvelopeAdapter
+from flext_infra.check import FlextInfraWorkspaceChecker
+from flext_infra.codegen import FlextInfraCodegenConform, FlextInfraCodegenFixer
+from flext_infra.codemod import (
+    FlextInfraApplyRenames,
+    FlextInfraCodemodRename,
+    FlextInfraModTextGateEngine,
+)
+from flext_infra.release import FlextInfraReleaseOrchestrator
+from flext_infra.services import (
+    FlextInfraCandidateBootstrapService,
+    FlextInfraCodegenHandlers,
+    FlextInfraModHandlers,
+)
+from flext_infra.validate import FlextInfraPytestRunner
+from flext_infra.workspace import FlextInfraRopeWorkspace
 
 if TYPE_CHECKING:
     from flext_infra.docs import FlextInfraDocFormatter
     from flext_infra.workspace import FlextInfraWorkspacePropagation
+
+
+type _WorkspaceTestAdmission = Callable[
+    [tuple[p.Infra.PytestConfig, ...], Callable[[], p.Result[int]]],
+    p.Result[int],
+]
 
 
 class FlextInfra(
@@ -46,6 +49,7 @@ class FlextInfra(
     FlextInfraCodegenHandlers,
     FlextInfraModHandlers,
     s[t.JsonDict],
+    FlextInfraModelEnvelopeAdapter,
 ):
     """Thin public FLEXT facade over infra services."""
 
@@ -70,15 +74,15 @@ class FlextInfra(
         inputs = u.Infra.load_codegen_inputs(source_root)
         if inputs.failure:
             return r[bool].from_failure(inputs)
-        observed = workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
+        observed = u.Infra.load_workspace_spec(
             source_root,
             inputs=inputs.value,
         )
         if observed.failure:
             return r[bool].from_failure(observed)
         ports = self.codegen_conform_collaborators()
-        return services.FlextInfraCandidateBootstrapService(
-            planner_factory=lambda root: codegen.FlextInfraCodegenConform.Generate(
+        return FlextInfraCandidateBootstrapService(
+            planner_factory=lambda root: FlextInfraCodegenConform.Generate(
                 repository_root=root,
                 state=m.Infra.CodegenConformState(
                     repository_root=root,
@@ -106,12 +110,12 @@ class FlextInfra(
         resolved_root = (
             self.repository_root if repository_root is None else repository_root
         )
-        session = workspace.FlextInfraRopeWorkspace.open_workspace(
+        session = FlextInfraRopeWorkspace.open_workspace(
             resolved_root, rope_repository_root=rope_repository_root
         )
-        session.semantic_rename_planner = FlextInfraCodemodRenameSymbols
+        session.semantic_rename_planner = FlextInfraCodemodRename
         session.model_envelope_checker = partial(
-            FlextInfraModHandlers.model_envelope_diagnostics, session.repository_root
+            self.model_envelope_diagnostics, session.repository_root
         )
         return session
 
@@ -123,7 +127,7 @@ class FlextInfra(
             The resulting ``p.Result[bool]``.
 
         """
-        return check.FlextInfraWorkspaceChecker(
+        return FlextInfraWorkspaceChecker(
             repository_root=request.repository_root,
         ).execute_payload(request)
 
@@ -135,7 +139,7 @@ class FlextInfra(
             p.Result[bool]: the integrity verdict of the declared subset.
 
         """
-        return check.FlextInfraWorkspaceChecker(
+        return FlextInfraWorkspaceChecker(
             repository_root=request.repository_root
         ).execute_integrity(request)
 
@@ -149,25 +153,9 @@ class FlextInfra(
             p.Result[p.Infra.CheckReportSummary]: the collected check report.
 
         """
-        return check.FlextInfraWorkspaceChecker(
+        return FlextInfraWorkspaceChecker(
             repository_root=request.repository_root
         ).execute_report(request)
-
-    @staticmethod
-    def codegen_census(request: p.Infra.CodegenCommand) -> p.Result[str]:
-        """Run the read-only census within the facade-owned Rope lifecycle.
-
-        Returns:
-            The resulting ``p.Result[str]``.
-
-        """
-        return codegen.FlextInfraCodegenCensus(
-            repository_root=request.repository_root,
-            apply_changes=request.apply,
-            check_only=request.check_only,
-            dry_run=request.dry_run,
-            output_format=request.output_format,
-        ).execute()
 
     @staticmethod
     def codegen_auto_fix(request: p.Infra.CodegenAutoFixCommand) -> p.Result[str]:
@@ -177,7 +165,7 @@ class FlextInfra(
             The resulting ``p.Result[str]``.
 
         """
-        return codegen.FlextInfraCodegenFixer(
+        return FlextInfraCodegenFixer(
             repository_root=request.repository_root,
             apply_changes=request.apply,
             check_only=request.check_only,
@@ -194,7 +182,7 @@ class FlextInfra(
             The resulting ``p.Result[bool]``.
 
         """
-        return release.FlextInfraReleaseOrchestrator(
+        return FlextInfraReleaseOrchestrator(
             repository_root=request.repository_root,
             apply_changes=request.apply_changes,
             check_only=request.check_only,
@@ -208,7 +196,7 @@ class FlextInfra(
             index=request.index,
             pr_title=request.pr_title,
             conform_collaborators=self.codegen_conform_collaborators(),
-            release_forge=FlextInfraUtilitiesReleaseForge,
+            release_forge=u.Infra,
         ).execute()
 
     def workspace_propagate(
@@ -246,81 +234,40 @@ class FlextInfra(
             The resulting ``p.Result[p.Infra.ApplyRenamesReport]``.
 
         """
-        return codemod.FlextInfraApplyRenames().run(request)
-
-    @staticmethod
-    def validate_namespace(
-        request: p.Infra.NamespaceValidateCommand,
-    ) -> p.Result[p.Infra.ValidationReport]:
-        """Validate one project against the rule catalog.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.ValidationReport]``.
-
-        """
-        return validate.FlextInfraNamespaceValidator(
-            repository_root=request.repository_root,
-        ).build_report()
+        return FlextInfraApplyRenames().run(request)
 
     @staticmethod
     def mod_selection(request: p.Infra.ModCommand) -> p.Result[bool]:
         """Validate a mod selection before the route queues (ADR-032 fail early).
 
-        A selector-free run converges the complete active catalog (ADR-028
-        Decision 18 item 2); a selection only narrows the focus. Laws must be
-        claimed by an active owner; authored rule IDs must exist in a governed
-        repository's authored or text-rule catalog. Generated IDs (``<shape>--...``)
-        are proved by the exact plan selection.
+        ``rule_ids`` must name declared text rules of the repository's
+        text-rule catalog or Rope contracts a governed project declares.
 
         Returns:
             Acceptance, the catalog failure, or the unknown-selection failure.
 
         """
-        if request.rule_ids is not None:
-            root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
-            return FlextInfra._mod_rule_selection(root, request.rule_ids)
-        if request.laws is None:
+        if request.rule_ids is None:
             return r[bool].ok(value=True)
-        catalog = u.Infra.enforcement_catalog()
-        if catalog.failure:
-            return r[bool].from_failure(catalog)
-        unknown = frozenset(request.laws).difference(
-            claim.id for claim in catalog.value.claims if claim.active
-        )
-        if unknown:
-            return r[bool].fail(
-                "refactor mod --laws names laws no active owner claims: "
-                + ", ".join(sorted(unknown))
-            )
-        return r[bool].ok(value=True)
-
-    @staticmethod
-    def _mod_rule_selection(root: Path, rule_ids: Sequence[str]) -> p.Result[bool]:
-        """Authenticate a text-only selection or the IDs owned by the rule plans.
-
-        Returns:
-            Selection accepted or the first catalog or unknown-ID failure.
-
-        """
-        text_rules = codemod.FlextInfraModTextGateEngine.load_rules(root)
+        root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
+        text_rules = FlextInfraModTextGateEngine.load_rules(root)
         if text_rules.failure:
             return r[bool].from_failure(text_rules)
-        if frozenset(rule_ids).issubset(rule.rule_id for rule in text_rules.value):
-            return r[bool].ok(value=True)
-        authored: set[str] = set()
+        declared = {rule.rule_id for rule in text_rules.value}
         for project in u.Infra.governed_project_roots(root):
-            planned = u.Infra.codemod_compose_rule_plan(
-                project, {project: None}, catalogs={}
+            additions: list[p.Infra.RopeSignatureAddition] = []
+            removals: list[p.Infra.RopeSignatureRemoval] = []
+            transfers: list[p.Infra.RopeMethodTransfer] = []
+            rules = u.Infra.declared_contract_rules(
+                project,
+                signature_additions=additions,
+                signature_removals=removals,
+                method_transfers=transfers,
             )
-            if planned.failure:
-                return r[bool].from_failure(planned)
-            authored.update(rule.id for rule in planned.value.rules)
-        unknown = sorted(
-            rule_id
-            for rule_id in rule_ids
-            if rule_id not in authored
-            and c.Infra.CODEMOD_GENERATED_ID_SEPARATOR not in rule_id
-        )
+            declared.update(
+                rule.id for rule in (*rules, *additions, *removals, *transfers)
+            )
+        unknown = sorted(frozenset(request.rule_ids).difference(declared))
         if unknown:
             return r[bool].fail(
                 "unknown codemod rule IDs: " + ", ".join(unknown),
@@ -371,9 +318,7 @@ class FlextInfra(
         inputs = u.Infra.load_codegen_inputs(root)
         if inputs.failure:
             return result_type.from_failure(inputs)
-        observed = workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
-            root, inputs=inputs.value
-        )
+        observed = u.Infra.load_workspace_spec(root, inputs=inputs.value)
         if observed.failure:
             return result_type.from_failure(observed)
         return u.Infra.workspace_dependency_roots(
@@ -408,7 +353,6 @@ class FlextInfra(
             consumer_roots=request.consumer_roots,
             rule_id=request.rule_id,
             rule_ids=request.rule_ids,
-            laws=request.laws,
         )
 
     @override
@@ -422,18 +366,18 @@ class FlextInfra(
         """Compose repository codemod runs in the declared dependency order.
 
         Declared failures arrive as typed Results: a typed failure born for
-        one module is converted at its mod phase boundary, where
-        ``c.Infra.MOD_FAILURE_MODULE_KEY`` attributes it for quarantine. Every
+        one or several modules is converted at its mod phase boundary, where
+        ``c.Infra.MOD_FAILURE_MODULE_KEY`` or ``c.Infra.MOD_FAILURE_CAUSES_KEY``
+        attributes it for quarantine. Every
         other exception escapes raw with its traceback. ``projects`` selects
         exactly those repositories and an unknown name fails before any run.
         A mutating run stops at its first failed prerequisite; later
         repositories are not reported as executed. A check or dry-run mutates
         nothing, so every selected repository runs and one aggregated failure
         names each failing repository. A selector-free run converges the
-        complete active catalog; laws, rule IDs, one rule or a rename plan
+        complete active catalog; text rule IDs, one rule or a rename plan
         only narrow the focus (ADR-028 Decision 18 item 2). The CLI prepares
-        singular selections before it queues. Each repository expands laws
-        into its own planned rules. A supplied preparation must match the
+        singular selections before it queues. A supplied preparation must match the
         validated request and physical root it was elected for.
 
         Returns:
@@ -549,7 +493,7 @@ class FlextInfra(
 
         """
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
-        return codemod.FlextInfraModTextGateEngine.run(
+        return FlextInfraModTextGateEngine.run(
             root, apply=request.apply, rule_ids=request.rule_ids
         )
 
@@ -564,9 +508,7 @@ class FlextInfra(
 
         """
         source_root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
-        observed = workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
-            source_root
-        )
+        observed = u.Infra.load_workspace_spec(source_root)
         if observed.failure:
             return r[t.Cli.ResultValue].from_failure(observed)
         targets = observed.value.candidate_bootstrap_targets
@@ -581,7 +523,7 @@ class FlextInfra(
         )
         if identity.failure:
             return r[t.Cli.ResultValue].from_failure(identity)
-        return codemod.FlextInfraModTextGateEngine.run(
+        return FlextInfraModTextGateEngine.run(
             identity.value.repo_root,
             apply=request.apply,
         )
@@ -606,7 +548,7 @@ class FlextInfra(
             return r[
                 tuple[p.Infra.CodegenInputs, p.Infra.WorkspaceRuntimeContext]
             ].from_failure(captured)
-        runtime = workspace.FlextInfraWorkspaceDetector.resolution_context(resolved)
+        runtime = u.Infra.resolution_context(resolved)
         if runtime.failure:
             return r[
                 tuple[p.Infra.CodegenInputs, p.Infra.WorkspaceRuntimeContext]
@@ -630,7 +572,7 @@ class FlextInfra(
             The workspace spec with its conform target, or the first failure.
 
         """
-        observed = workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
+        observed = u.Infra.load_workspace_spec(
             root,
             inputs=captured,
         )
@@ -638,7 +580,7 @@ class FlextInfra(
             return r[
                 tuple[p.Infra.WorkspaceSpec, p.Infra.RepositoryConformTarget]
             ].from_failure(observed)
-        target = workspace.FlextInfraWorkspaceDetector.conform_target(
+        target = u.Infra.conform_target(
             root,
             observed.value,
             inputs=captured,
@@ -658,7 +600,8 @@ class FlextInfra(
         execution_mode: c.Infra.PytestExecutionMode = (
             c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
         ),
-        fixture: m.Infra.PytestFixture | None = None,
+        fixture: p.Infra.PytestFixture | None = None,
+        admit: _WorkspaceTestAdmission | None = None,
     ) -> p.Result[int]:
         """Execute native tests in the selected project contexts.
 
@@ -670,7 +613,8 @@ class FlextInfra(
         predecessors did not spend.
         FULL executes the complete applicable suite once in each project context
         and records it in Testmon without selecting, warming the incremental run.
-        A declared file selects only this repository through that same runner.
+        A declared selection runs exactly its entries, slow-marked items
+        included, in this repository through that same runner.
         A declared marker narrows only the harness scope to that harness gate.
         A qualified fixture binds a single project to its private working checkout.
 
@@ -678,7 +622,6 @@ class FlextInfra(
             The first failing native test status, or zero after every success.
 
         """
-        started_at_monotonic = monotonic()
         if (
             request.marker is not None
             and execution_mode != c.Infra.PytestExecutionMode.HARNESS
@@ -690,35 +633,116 @@ class FlextInfra(
         if resolved_context.failure:
             return r[int].from_failure(resolved_context)
         context = resolved_context.value
-        if (
-            request.file is not None
-            or request.scope == c.Infra.CodegenConformScope.SELF
-            or fixture is not None
-        ):
-            return FlextInfra._workspace_tests_project(
-                request, context, execution_mode, started_at_monotonic, fixture
+        if request.scope == c.Infra.CodegenConformScope.SELF or fixture is not None:
+            return FlextInfra._run_workspace_test_suites(
+                (context.cwd,),
+                partial(
+                    FlextInfra._workspace_tests_project,
+                    request,
+                    context,
+                    execution_mode,
+                    fixture,
+                ),
+                admit,
             )
         members = FlextInfra._workspace_test_members(context)
         if members.failure:
             return r[int].from_failure(members)
+        selections = (
+            FlextInfra._workspace_tests_selections(
+                request.tests,
+                members.value,
+                workspace_root=context.runtime.runtime_root,
+            )
+            if request.tests
+            else r[Mapping[str, tuple[str, ...]]].ok({})
+        )
+        if selections.failure:
+            return r[int].from_failure(selections)
+        selected = (
+            tuple(member for member in members.value if member[0] in selections.value)
+            if request.tests
+            else members.value
+        )
+        return FlextInfra._run_workspace_test_suites(
+            tuple(project.cwd for _distribution, _root, project in selected),
+            partial(
+                FlextInfra._workspace_tests_members,
+                request,
+                selected,
+                selections.value,
+                execution_mode,
+            ),
+            admit,
+        )
+
+    @staticmethod
+    def _run_workspace_test_suites(
+        projects: tuple[Path, ...],
+        execute: Callable[[Mapping[Path, p.Infra.ToolConfigDocument]], p.Result[int]],
+        admit: _WorkspaceTestAdmission | None,
+    ) -> p.Result[int]:
+        """Submit the same elected tooling to admission and suite execution.
+
+        Returns:
+            The native suite status or the first tooling failure.
+
+        """
+        if admit is None:
+            return execute({})
+        elected = r.traverse(projects, u.Infra.load_tooling_inputs, exceptions=())
+        if elected.failure:
+            return r[int].from_failure(elected)
+        tooling = {
+            root: inputs.document
+            for root, inputs in zip(projects, elected.value, strict=True)
+        }
+        return admit(
+            tuple(document.tools.pytest for document in tooling.values()),
+            partial(execute, tooling),
+        )
+
+    @staticmethod
+    def _workspace_tests_members(
+        request: p.Infra.WorkspaceTestsRequest,
+        members: Sequence[tuple[str, Path, p.Infra.WorkspaceProjectContext]],
+        selections: Mapping[str, tuple[str, ...]],
+        execution_mode: c.Infra.PytestExecutionMode,
+        tooling: Mapping[Path, p.Infra.ToolConfigDocument],
+    ) -> p.Result[int]:
+        """Run the selected members and retain the first ordinary failure.
+
+        A declared selection runs only its owning members, each entry included
+        regardless of its slow marker; without one every member runs.
+
+        Returns:
+            The first failing native test status, or zero after every success.
+
+        """
         # A member owning no harness gate is an empty harness scope; the run
         # still fails when no member executed a harness item.
         harness = execution_mode == c.Infra.PytestExecutionMode.HARNESS
         status, executed = 0, not harness
-        for distribution, selected, project in members.value:
+        for distribution, selected, project in members:
+            entries = selections.get(distribution, ())
             u.Cli.info(f"tests: repository {distribution} root={selected}")
-            outcome = validate.FlextInfraPytestRunner.execute_project_context(
+            outcome = FlextInfraPytestRunner.execute_project_context(
                 project,
-                started_at_monotonic=monotonic(),
-                execution_mode=execution_mode,
+                execution_mode=(
+                    c.Infra.PytestExecutionMode.FULL
+                    if request.tests
+                    else execution_mode
+                ),
+                target_selection=entries,
                 harness_marker=request.marker,
+                tooling=tooling.get(project.cwd),
             )
             u.Cli.info(f"tests: repository {distribution} exit={outcome}")
             if harness and outcome == c.Infra.PytestExitCode.NO_TESTS_COLLECTED:
                 continue
             executed = True
             if outcome:
-                if outcome != c.Infra.Pytest.ExitCode.TESTS_FAILED:
+                if outcome != c.Infra.PytestExitCode.TESTS_FAILED:
                     return r[int].ok(outcome)
                 if not status:
                     status = outcome
@@ -727,12 +751,54 @@ class FlextInfra(
         )
 
     @staticmethod
+    def _workspace_tests_selections(
+        tests: Sequence[str],
+        members: Sequence[tuple[str, Path, p.Infra.WorkspaceProjectContext]],
+        *,
+        workspace_root: Path,
+    ) -> p.Result[Mapping[str, tuple[str, ...]]]:
+        """Attribute every declared selection entry to its one owning member.
+
+        An entry is a workspace-relative path (``<member>/tests/...`` or the
+        submitted repository's own ``tests/...``) with an optional pytest node
+        id. Each member receives the entry relative to its own repository root,
+        so its native runner validates a path that exists inside its test root.
+
+        Returns:
+            The entries per distribution, or the first unattributable entry.
+
+        """
+        outcome = r[Mapping[str, tuple[str, ...]]]
+        owned: dict[str, list[str]] = {}
+        for entry in tests:
+            declared, separator, node = entry.partition("::")
+            candidate = workspace_root / Path(declared)
+            elected = max(
+                (
+                    (len(project.identity.repo_root.parts), distribution, project)
+                    for distribution, _root, project in members
+                    if candidate.is_relative_to(project.identity.repo_root)
+                ),
+                default=None,
+            )
+            if elected is None or not candidate.exists():
+                return outcome.fail(
+                    f"test selection must name a governed member's test path: {entry}",
+                )
+            _depth, distribution, project = elected
+            relative = candidate.relative_to(project.identity.repo_root).as_posix()
+            owned.setdefault(distribution, []).append(
+                f"{relative}::{node}" if separator else relative
+            )
+        return outcome.ok({name: tuple(entries) for name, entries in owned.items()})
+
+    @staticmethod
     def _workspace_tests_project(
         request: p.Infra.WorkspaceTestsRequest,
         context: p.Infra.WorkspaceProjectContext,
         execution_mode: c.Infra.PytestExecutionMode,
-        started_at_monotonic: float,
-        fixture: m.Infra.PytestFixture | None,
+        fixture: p.Infra.PytestFixture | None,
+        tooling: Mapping[Path, p.Infra.ToolConfigDocument],
     ) -> p.Result[int]:
         """Bind a caller-qualified fixture to one explicitly selected project.
 
@@ -746,16 +812,16 @@ class FlextInfra(
             current = m.Infra.WorkspaceProjectContext.model_validate(context)
             context = current.model_copy(update={"pytest_fixture": fixture})
         return r[int].ok(
-            validate.FlextInfraPytestRunner.execute_project_context(
+            FlextInfraPytestRunner.execute_project_context(
                 context,
-                started_at_monotonic=started_at_monotonic,
                 execution_mode=(
                     c.Infra.PytestExecutionMode.FULL
-                    if request.file is not None
+                    if request.tests
                     else execution_mode
                 ),
-                target_file=request.file,
+                target_selection=request.tests,
                 harness_marker=request.marker,
+                tooling=tooling.get(context.cwd),
             )
         )
 
@@ -772,7 +838,7 @@ class FlextInfra(
         """
         root = context.identity.repo_root
         workspace_root = context.runtime.runtime_root
-        spec = workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
+        spec = u.Infra.load_workspace_spec(
             workspace_root,
         )
         if spec.failure:

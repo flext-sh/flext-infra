@@ -6,15 +6,15 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import config
-from tests import c, m, t, tm, u
+from tests import FlextInfraTestRunner, c, config, m, t, tm, u
 
 
 class TestsFlextInfraRuffBlanketMaskIsUnrepresentable:
     """Named exemptions and blanket masks are equally unrepresentable."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "field",
         ["authorized-exceptions", "ignore", "per-file-ignores"],
     )
@@ -27,10 +27,11 @@ class TestsFlextInfraRuffBlanketMaskIsUnrepresentable:
             exclude_computed_fields=True,
         )
         payload[field] = []
-        with u.Tests.raises(m.ValidationError, match=field):
+        with FlextInfraTestRunner.nodes.raises(m.ValidationError, match=field):
             m.Infra.RuffLintConfig.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ruff_policy_rejects_nonblocking_catalog() -> None:
         """The top-level policy cannot reintroduce informative-only rules."""
         ruff = config.Infra.tooling.tools.ruff
@@ -40,11 +41,14 @@ class TestsFlextInfraRuffBlanketMaskIsUnrepresentable:
             exclude_computed_fields=True,
         )
         payload["informative-rules"] = list[t.JsonValue]()
-        with u.Tests.raises(m.ValidationError, match="informative-rules"):
+        with FlextInfraTestRunner.nodes.raises(
+            m.ValidationError, match="informative-rules"
+        ):
             m.Infra.RuffConfig.model_validate(payload)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("self_owned", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("self_owned", [False, True])
     def test_rule_owners_reject_unknown_or_self_owned_gates(
         *, self_owned: bool
     ) -> None:
@@ -59,10 +63,13 @@ class TestsFlextInfraRuffBlanketMaskIsUnrepresentable:
             if self_owned
             else ",".join(sorted(c.Infra.ALLOWED_GATES)),
         }
-        with u.Tests.raises(m.ValidationError, match="distinct registered owners"):
+        with FlextInfraTestRunner.nodes.raises(
+            m.ValidationError, match="distinct registered owners"
+        ):
             m.Infra.RuffLintConfig.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rule_owner_policy_must_be_explicit() -> None:
         """An absent owner contract never silently becomes an empty waiver map."""
         payload = config.Infra.tooling.tools.ruff.lint.model_dump(
@@ -71,5 +78,5 @@ class TestsFlextInfraRuffBlanketMaskIsUnrepresentable:
             exclude_computed_fields=True,
         )
         del payload["rule-owners"]
-        with u.Tests.raises(m.ValidationError, match="rule-owners"):
+        with FlextInfraTestRunner.nodes.raises(m.ValidationError, match="rule-owners"):
             m.Infra.RuffLintConfig.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))

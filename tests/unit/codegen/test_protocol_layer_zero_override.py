@@ -14,9 +14,9 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsProtocolLayerZeroOverride:
@@ -70,6 +70,7 @@ class TestsProtocolLayerZeroOverride:
         return root, package
 
     @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_override_shadows_inherited_layer_zero_model(cls, tmp_path: Path) -> None:
         """The overriding declaration is the only projected ``Endpoint``."""
         root, package = cls._workspace(tmp_path)

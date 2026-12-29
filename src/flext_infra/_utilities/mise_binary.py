@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import os
 import shutil
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -13,6 +14,7 @@ from pathlib import Path
 from flext_cli import u
 
 from flext_infra import c, config, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesProcess
 
 
 class FlextInfraUtilitiesMiseBinary:
@@ -76,6 +78,28 @@ class FlextInfraUtilitiesMiseBinary:
         )
 
     @staticmethod
+    def mise_dormant_credentials(
+        tools: Sequence[p.Infra.MiseToolEntry],
+        environment: Mapping[str, str],
+    ) -> Mapping[str, str]:
+        """Name the secret-bound tools whose credential variable is empty.
+
+        A secret-bound tool (ADR-025 amendment 2026-12-12) is executed only
+        while its one ``credential_environment`` variable is non-empty in
+        ``environment``; otherwise it is dormant and reported NOT EXECUTED.
+
+        Returns:
+            Each dormant tool name mapped to its missing variable.
+
+        """
+        return {
+            tool.name: tool.credential_environment
+            for tool in tools
+            if tool.credential_environment is not None
+            and not environment.get(tool.credential_environment, "")
+        }
+
+    @staticmethod
     def resolve_declared_tools(owner_root: Path) -> p.Result[tuple[Path, ...]]:
         """Resolve the declared tools the committed runtime actually projects.
 
@@ -90,7 +114,13 @@ class FlextInfraUtilitiesMiseBinary:
 
         """
         resolved: list[Path] = []
-        for tool in config.Infra.codegen.toolchain.tools:
+        tools = config.Infra.codegen.toolchain.tools
+        dormant = FlextInfraUtilitiesMiseBinary.mise_dormant_credentials(
+            tools, os.environ
+        )
+        for tool in tools:
+            if tool.name in dormant:
+                continue
             outcome = FlextInfraUtilitiesMiseBinary.managed_mise_binary(
                 tool.name, owner_root
             )
@@ -116,9 +146,7 @@ class FlextInfraUtilitiesMiseBinary:
             owner_root,
             selector,
         )
-        if requested.failure:
-            return r[bool].from_failure(requested)
-        return r[bool].ok(bool(requested.value))
+        return requested.map(bool)
 
     @staticmethod
     def managed_mise_process_options(runtime_root: Path) -> m.Cli.ProcessOptions:
@@ -309,17 +337,18 @@ class FlextInfraUtilitiesMiseBinary:
 
         """
         binary = binary.resolve(strict=True)
-        identity = u.Cli.run_raw(
+        identity = FlextInfraUtilitiesProcess.native_probe(
             (str(binary), "--version"),
-            cwd=owner_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
-            options=m.Cli.ProcessOptions(env=c.Infra.MISE_IDENTITY_PROBE_ENVIRONMENT),
+            m.Cli.RunRequest(
+                check=False,
+                cwd=owner_root,
+                timeout=c.Infra.TIMEOUT_SHORT,
+                env=c.Infra.MISE_IDENTITY_PROBE_ENVIRONMENT,
+            ),
         )
         if identity.failure:
             return r[Path].from_failure(identity)
         output = identity.value
-        if not u.Cli.process_succeeded(output.outcome) or output.stderr.strip():
-            return r[Path].fail(output.stderr or output.stdout)
         if output.stdout.split()[:1] != [pinned]:
             return r[Path].fail(
                 f"Mise reader {binary} differs from lock: expected={pinned} "
@@ -335,25 +364,24 @@ class FlextInfraUtilitiesMiseBinary:
         *,
         options: p.Cli.ProcessOptions | None = None,
     ) -> p.Result[Path]:
-        located = u.Cli.run_raw(
+        launch = (
+            m.Cli.ProcessOptions.model_validate(options, from_attributes=True)
+            if options is not None
+            else m.Cli.ProcessOptions(
+                env={c.Infra.MISE_CEILING_PATHS: str(owner_root.parent)},
+            )
+        )
+        located = FlextInfraUtilitiesProcess.native_probe(
             (str(reader), "-C", str(owner_root), "which", name),
-            cwd=owner_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
-            options=(
-                options
-                if options is not None
-                else m.Cli.ProcessOptions(
-                    env={c.Infra.MISE_CEILING_PATHS: str(owner_root.parent)},
-                )
-            ),
+            m.Cli.RunRequest.model_validate({
+                **dict(launch),
+                "cwd": owner_root,
+                "timeout": c.Infra.TIMEOUT_SHORT,
+                "check": False,
+            }),
         )
         if located.failure:
             return r[Path].from_failure(located)
-        if (
-            not u.Cli.process_succeeded(located.value.outcome)
-            or located.value.stderr.strip()
-        ):
-            return r[Path].fail(located.value.stderr or located.value.stdout)
         binary = Path(located.value.stdout.strip())
         if not binary.is_absolute() or not binary.is_file():
             return r[Path].fail(f"managed executable is not an absolute file: {binary}")
@@ -492,7 +520,9 @@ class FlextInfraUtilitiesMiseBinary:
             return None
         pinned = entry.get("version")
         specifiers = entry.get("specifiers", ())
-        if not isinstance(pinned, str) or not isinstance(specifiers, (list, tuple)):
+        if not isinstance(pinned, str) or not isinstance(
+            specifiers, c.SEQUENCE_PAIR_TYPES
+        ):
             return None
         return pinned, specifiers
 

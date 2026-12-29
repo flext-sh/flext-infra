@@ -24,7 +24,6 @@ from typing import ClassVar
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from flext_infra import u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, config, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesProjectFixture,
@@ -93,7 +92,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
             The raw resolver command outcome.
 
         """
-        return u.Cli.run_raw(
+        return u.Cli.run(
             [
                 c.Infra.UV,
                 "lock",
@@ -103,8 +102,9 @@ class TestsFlextInfraUtilitiesHermeticGit:
                 "--project",
                 str(root),
             ],
-            cwd=root,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=root,
                 env={
                     **(git_environment or {}),
                     "GIT_ALLOW_PROTOCOL": "file",
@@ -151,8 +151,9 @@ class TestsFlextInfraUtilitiesHermeticGit:
 
         """
         url, _branch, sha = source
+        launch = m.Cli.ProcessOptions.model_validate(options, from_attributes=True)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "clone",
@@ -160,16 +161,20 @@ class TestsFlextInfraUtilitiesHermeticGit:
                     url,
                     str(repository),
                 ],
-                cwd=repository.parent,
-                options=options,
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(launch),
+                    "cwd": repository.parent,
+                }),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "checkout", "--detach", sha],
-                cwd=repository,
-                options=options,
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(launch),
+                    "cwd": repository,
+                }),
+            ).map(lambda _: True),
         )
         return tm.ok(u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=repository)))
 
@@ -186,12 +191,12 @@ class TestsFlextInfraUtilitiesHermeticGit:
             Every ``(url, rev, sha)`` Git source the checkout lock pins.
 
         """
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(project_root))
+        context = tm.ok(u.Infra.resolution_context(project_root))
         lock = context.lock_path.read_text(encoding="utf-8")
         # The runtime workspace declares the identity of itself and of every
         # composed member once; a local lock source is one of those checkouts.
         workspace = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(context.runtime_root),
+            u.Infra.load_workspace_spec(context.runtime_root),
         )
         repositories = {
             context.runtime_root.resolve(): workspace.repository,
@@ -216,10 +221,10 @@ class TestsFlextInfraUtilitiesHermeticGit:
                 repository = repositories[directory]
                 tm.that(repository.distribution, eq=package.get("name"))
                 head = tm.ok(
-                    u.Cli.capture(
+                    u.Cli.run(
                         [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
-                        cwd=directory,
-                    ),
+                        m.Cli.RunRequest(cwd=directory),
+                    ).map(lambda output: output.stdout.strip()),
                 ).strip()
                 sources[repository.url] = (
                     repository.url,
@@ -235,10 +240,10 @@ class TestsFlextInfraUtilitiesHermeticGit:
             config.Infra.codegen.infra_repository.distribution,
         ).url
         head = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
-                cwd=project_root,
-            ),
+                m.Cli.RunRequest(cwd=project_root),
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         sources[infra] = (
             infra,
@@ -300,7 +305,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
 
         """
         name = tm.not_none(u.Infra.dep_name(requirement))
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(project_root))
+        context = tm.ok(u.Infra.resolution_context(project_root))
         document = tm.ok(u.Cli.toml_read_json(context.lock_path))
         locked = m.Infra.LockedEnvironment.model_validate_json(json.dumps(document))
         packages = tuple(
@@ -457,10 +462,11 @@ class TestsFlextInfraUtilitiesHermeticGit:
             if not pending:
                 break
             probe = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     [c.Infra.GIT, "cat-file", "--batch-check"],
-                    cwd=database,
-                    options=m.Cli.ProcessOptions(
+                    m.Cli.RunRequest(
+                        check=False,
+                        cwd=database,
                         input_data="".join(f"{sha}^{{commit}}\n" for sha in pending),
                     ),
                 ),
@@ -503,12 +509,14 @@ class TestsFlextInfraUtilitiesHermeticGit:
         """
         cache = Path(
             tm.ok(
-                u.Cli.capture([c.Infra.UV, "cache", "dir"], cwd=project_root),
+                u.Cli.run(
+                    [c.Infra.UV, "cache", "dir"], m.Cli.RunRequest(cwd=project_root)
+                ).map(lambda output: output.stdout.strip()),
             ).strip(),
         )
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(project_root))
+        context = tm.ok(u.Infra.resolution_context(project_root))
         workspace = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(context.runtime_root),
+            u.Infra.load_workspace_spec(context.runtime_root),
         )
         origins = TestsFlextInfraUtilitiesHermeticGit._commit_origins(
             (
@@ -531,24 +539,27 @@ class TestsFlextInfraUtilitiesHermeticGit:
             parts = urlsplit(url)
             mirror = mirrors / parts.netloc / parts.path.lstrip("/")
             tm.ok(
-                u.Cli.run_checked([
-                    c.Infra.GIT,
-                    "init",
-                    "--quiet",
-                    "--bare",
-                    str(mirror),
-                ]),
+                u.Cli.run(
+                    [
+                        c.Infra.GIT,
+                        "init",
+                        "--quiet",
+                        "--bare",
+                        str(mirror),
+                    ],
+                    m.Cli.RunRequest(),
+                ).map(lambda _: True),
             )
             common = tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [
                         c.Infra.GIT,
                         "rev-parse",
                         "--path-format=absolute",
                         "--git-common-dir",
                     ],
-                    cwd=origin,
-                ),
+                    m.Cli.RunRequest(cwd=origin),
+                ).map(lambda output: output.stdout.strip()),
             ).strip()
             tm.ok(
                 u.Cli.atomic_write_text_file(
@@ -557,10 +568,10 @@ class TestsFlextInfraUtilitiesHermeticGit:
                 ),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [c.Infra.GIT, "update-ref", f"refs/heads/{rev}", sha],
-                    cwd=mirror,
-                ),
+                    m.Cli.RunRequest(cwd=mirror),
+                ).map(lambda _: True),
             )
             mirrored.append(f"{url}@{rev}#{sha}")
         return tuple(mirrored)

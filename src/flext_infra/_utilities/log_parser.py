@@ -49,8 +49,9 @@ class FlextInfraUtilitiesLogParser:
 
     @staticmethod
     def junit_report_root(junit: Path) -> p.Infra.XmlElementLike | None:
-        """Parse one JUnit report with the safe XML parser.
+        """Parse one report with the safe XML parser without validating its schema.
 
+        JUnit and coverage consumers interpret the same public XML root contract.
         A malformed document raises the parser's own error unchanged; a parsed
         document without a root keeps the parser's typed absence for the caller.
 

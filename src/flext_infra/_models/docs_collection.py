@@ -37,10 +37,7 @@ class FlextInfraModelsDocsCollection:
         ]
         provider: t.NonEmptyStr = m.Field(description="Declared source provider")
         root: Annotated[
-            Path,
-            m.BeforeValidator(
-                lambda value: Path(value) if isinstance(value, str) else value,
-            ),
+            t.Infra.DocumentPath,
             m.Field(description="Declared physical source root"),
         ]
         adapter: Literal["files", "private-inventory"] = m.Field(
@@ -51,21 +48,19 @@ class FlextInfraModelsDocsCollection:
             description="Declared source driver version",
         )
         plan_globs: Annotated[
-            tuple[str, ...],
+            t.DocumentInput[tuple[str, ...]],
             m.Field(
-                strict=False,
                 min_length=1,
                 description="Explicit plan discovery patterns",
             ),
         ]
         exclude_globs: Annotated[
-            tuple[str, ...],
-            m.Field(strict=False, description="Explicit source exclusions"),
+            t.DocumentInput[tuple[str, ...]],
+            m.Field(description="Explicit source exclusions"),
         ] = ()
         updated_fields: Annotated[
-            tuple[str, ...],
+            t.DocumentInput[tuple[str, ...]],
             m.Field(
-                strict=False,
                 description="Source-owned substantive update fields in priority order",
             ),
         ] = ("source_updated_at",)
@@ -77,25 +72,6 @@ class FlextInfraModelsDocsCollection:
             description="Authorized publication classification",
         )
 
-        @m.field_validator(
-            "plan_globs",
-            "exclude_globs",
-            "updated_fields",
-            mode="before",
-        )
-        @classmethod
-        def _tuple_from_list(
-            cls,
-            value: t.JsonPayload,
-        ) -> t.JsonPayload | tuple[t.JsonValue, ...]:
-            """Convert lists from the canonical validation producer domain.
-
-            Returns:
-                A tuple for list input, otherwise the original validation value.
-
-            """
-            return tuple(value) if isinstance(value, list) else value
-
     class PlanCollectionConfig(m.ContractModel):
         """Repository-owned associations; projection is separately authorized."""
 
@@ -103,43 +79,21 @@ class FlextInfraModelsDocsCollection:
             description="Explicit authorization for plan source publication",
         )
         canonical_dir: Annotated[
-            Path,
-            m.BeforeValidator(
-                lambda value: Path(value) if isinstance(value, str) else value,
-            ),
+            t.Infra.DocumentPath,
             m.Field(description="Repository-relative canonical plan destination"),
         ]
         projection_root: Annotated[
-            Path | None,
-            m.BeforeValidator(
-                lambda value: Path(value) if isinstance(value, str) else value,
-            ),
+            t.Infra.DocumentPath | None,
             m.Field(description="Separately authorized absolute projection owner"),
         ] = None
         sources: Annotated[
-            tuple[
-                FlextInfraModelsDocsCollection.PlanCollectionSource,
-                ...,
+            t.DocumentInput[
+                tuple[FlextInfraModelsDocsCollection.PlanCollectionSource, ...]
             ],
             m.Field(
-                strict=False,
                 description="Complete explicitly associated source inventory",
             ),
         ] = ()
-
-        @m.field_validator("sources", mode="before")
-        @classmethod
-        def _tuple_from_list(
-            cls,
-            value: t.JsonPayload,
-        ) -> t.JsonPayload | tuple[t.JsonValue, ...]:
-            """Preserve native models and paths while converting source lists.
-
-            Returns:
-                A tuple for list input, otherwise the original validation value.
-
-            """
-            return tuple(value) if isinstance(value, list) else value
 
         @m.model_validator(mode="after")
         def _authorization_matches_sources(self) -> Self:

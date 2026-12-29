@@ -10,47 +10,30 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import __version__, c, config, m, p, r, t
+from flext_infra import __version__, c, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformFilePlans
+from flext_infra.deps import FlextInfraExtraPathsManager
 
 
 class FlextInfraCodegenConformPyprojectPolicy(FlextInfraCodegenConformFilePlans):
     """Pyproject provenance and custom Make policy projections."""
 
-    @classmethod
-    def rendered_by_stamp(cls) -> str:
-        """Return the render-provenance line for the running generator.
-
-        Returns:
-            The provenance marker followed by the generator version.
-
-        """
-        return f"{c.Infra.RENDERED_BY_MARKER}{__version__}"
-
-    @classmethod
-    def published_pyproject_source(cls, formatted: str) -> str:
-        """Return the final pyproject bytes every writer of one run publishes.
-
-        Replace only the leading generated header and render provenance. The
-        remaining source retains its authored comments, and publishing it again
-        keeps exactly one current header.
+    @staticmethod
+    def published_pyproject_source(formatted: str) -> str:
+        """Stamp the manifest with the running generator's version.
 
         Returns:
             The header-carrying pyproject source.
 
         """
-        source = formatted.lstrip()
-        if source.startswith(c.Infra.BANNER):
-            source = source.removeprefix(c.Infra.BANNER)
-            if source.startswith(c.Infra.RENDERED_BY_MARKER):
-                source = source.partition("\n")[2]
-        return f"{c.Infra.BANNER}{cls.rendered_by_stamp()}\n{source.lstrip()}"
+        return u.Infra.render_pyproject_header(formatted, __version__)
 
     @staticmethod
     def _scaffold_python_dirs(
         entries: Sequence[p.Infra.TemplateEntrySpec],
         profile: c.Infra.MakeProfile,
         *,
+        root: Path,
         package: bool = True,
     ) -> Sequence[str]:
         """Return Python roots the selected scaffold manifest actually creates.
@@ -66,10 +49,11 @@ class FlextInfraCodegenConformPyprojectPolicy(FlextInfraCodegenConformFilePlans)
             and entry.source is not None
             and Path(entry.destination).parts
         }
-        source_dir = config.Infra.tooling.tools.pyrefly.path_rules.source_dir
+        rules = FlextInfraExtraPathsManager.pyrefly_path_rules(root)
+        source_dir = rules.source_dir
         return tuple(
             directory
-            for directory in config.Infra.tooling.tools.pyrefly.path_rules.env_dirs
+            for directory in rules.env_dirs
             if directory in generated_roots and (package or directory != source_dir)
         )
 
@@ -102,6 +86,7 @@ class FlextInfraCodegenConformPyprojectPolicy(FlextInfraCodegenConformFilePlans)
                 cls._scaffold_python_dirs(
                     codegen.templates.entries,
                     target.make_profile,
+                    root=target.root,
                     package=target.repository.package,
                 ),
             ),

@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from pathlib import PurePosixPath
 from typing import Annotated, Self
 
 from flext_cli import m
@@ -20,7 +21,7 @@ class FlextInfraModelsConfigStatic:
     class RopePreferencesSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Native source-engine policy in the engine's own vocabulary."""
 
-        preferred_import_style: c.Infra.RopeImportStyle = m.Field(
+        preferred_import_style: t.DocumentInput[c.Infra.RopeImportStyle] = m.Field(
             description="Native import form used by identity-preserving refactors"
         )
 
@@ -28,9 +29,66 @@ class FlextInfraModelsConfigStatic:
         """Canonical production roots and recursively ignored directories."""
 
         roots: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Ordered production source directory names"),
         ]
+
+    class ExecutionBudgetSpec(FlextInfraModelsConfigContract.ConfigContract):
+        """Resources every agent-run command fits (operator order 2026-12-10)."""
+
+        cpu_count: Annotated[t.PositiveInt, m.Field(description="CPU quota in cores")]
+        nice_floor: Annotated[
+            int, m.Field(ge=10, le=19, description="Minimum niceness")
+        ]
+        memory_gib: Annotated[
+            t.PositiveInt,
+            m.Field(description="Physical memory one run may use, in GiB"),
+        ]
+        max_parallel: Annotated[
+            t.PositiveInt,
+            m.Field(
+                le=4, description="Ceiling of every worker pool and xdist worker count"
+            ),
+        ]
+        cpu_pressure_ceiling: Annotated[
+            float,
+            m.Field(
+                gt=0,
+                lt=100,
+                description=(
+                    "Percentage of the last 10 seconds some task waited for a CPU "
+                    "(kernel some avg10) above which the host is hot"
+                ),
+            ),
+        ]
+        io_pressure_ceiling: Annotated[
+            float,
+            m.Field(
+                gt=0,
+                lt=100,
+                description=(
+                    "Percentage of the last 10 seconds some task waited for disk "
+                    "(kernel some avg10) above which the host is hot"
+                ),
+            ),
+        ]
+        kernel_pressure_root: Annotated[
+            t.NonEmptyStr,
+            m.Field(
+                description=(
+                    "Absolute directory of the kernel pressure files the admission "
+                    "reads (cpu and io)"
+                ),
+            ),
+        ]
+
+        @m.field_validator("kernel_pressure_root")
+        @classmethod
+        def _validate_absolute_kernel_pressure_root(cls, value: str) -> str:
+            if not PurePosixPath(value).is_absolute():
+                msg = f"execution_budget.kernel_pressure_root must be absolute: {value}"
+                raise ValueError(msg)
+            return value
 
     class RouteBudgetSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Wall-time budget one heavy route arms after it is admitted."""
@@ -87,13 +145,11 @@ class FlextInfraModelsConfigStatic:
         ]
         mod_full: Annotated[
             FlextInfraModelsConfigStatic.GateRepeatWindow,
-            m.Field(description="Window of make mod without LAWS or RULES"),
+            m.Field(description="Window of make mod without RULES"),
         ]
         mod_selection: Annotated[
             FlextInfraModelsConfigStatic.GateRepeatWindow,
-            m.Field(
-                description="Window of make mod repeating one LAWS/RULES selection"
-            ),
+            m.Field(description="Window of make mod repeating one RULES selection"),
         ]
 
     class ModEvidenceSpec(FlextInfraModelsConfigContract.ConfigContract):
@@ -109,25 +165,24 @@ class FlextInfraModelsConfigStatic:
             ),
         ]
 
+    class GateAdmissionInteractiveSpec(FlextInfraModelsConfigContract.ConfigContract):
+        """Interactive admission class of the commit hook (ADR-032, 2026-12-11)."""
+
+        capacity: Annotated[
+            t.PositiveInt,
+            m.Field(description="Concurrent commit-hook gates admitted on the host"),
+        ]
+
     class GateAdmissionSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Host-wide FIFO admission for heavy gates (FLEXT ADR-032)."""
 
-        capacity_normal: Annotated[
+        capacity: Annotated[
             t.PositiveInt,
-            m.Field(description="Concurrent heavy gates admitted at normal pressure"),
+            m.Field(description="Concurrent batch heavy gates admitted on the host"),
         ]
-        capacity_high: Annotated[
-            t.PositiveInt,
-            m.Field(description="Concurrent heavy gates admitted under host pressure"),
-        ]
-        capacity_full: Annotated[
-            t.PositiveInt,
-            m.Field(
-                description=(
-                    "Concurrent heavy gates admitted while a full form "
-                    "(check-full, tests-full) holds or waits for its slot"
-                ),
-            ),
+        interactive: Annotated[
+            FlextInfraModelsConfigStatic.GateAdmissionInteractiveSpec,
+            m.Field(description="Separate class and FIFO of the commit hook's gates"),
         ]
         heartbeat_seconds: Annotated[
             t.PositiveInt,
@@ -136,6 +191,23 @@ class FlextInfraModelsConfigStatic:
         poll_seconds: Annotated[
             t.PositiveInt,
             m.Field(description="Interval between admission decisions of a waiter"),
+        ]
+        poll_seconds_max: Annotated[
+            t.PositiveInt,
+            m.Field(description="Ceiling of the backed-off interval between decisions"),
+        ]
+        overdue_seconds: Annotated[
+            t.PositiveInt,
+            m.Field(
+                description=(
+                    "Wait after which a batch gate takes the gap between two commits, "
+                    "unless host pressure is critical"
+                ),
+            ),
+        ]
+        turn_seconds: Annotated[
+            t.PositiveInt,
+            m.Field(description="Longest time a reserved turn stays unused"),
         ]
         generation: Annotated[
             FlextInfraModelsConfigStatic.RouteBudgetSpec,
@@ -155,25 +227,6 @@ class FlextInfraModelsConfigStatic:
             FlextInfraModelsConfigStatic.GateRepeatSpec,
             m.Field(description="Repeat limit of the full-weight forms"),
         ]
-
-        @m.model_validator(mode="after")
-        def require_bounded_admission(self) -> Self:
-            """Keep the declared pressure capacity coherent.
-
-            Returns:
-                The resulting ``Self``.
-
-            Raises:
-                ValueError: If pressure capacity exceeds normal capacity.
-
-            """
-            if self.capacity_full > self.capacity_high:
-                msg = "capacity_full must not exceed capacity_high"
-                raise ValueError(msg)
-            if self.capacity_high > self.capacity_normal:
-                msg = "capacity_high must not exceed capacity_normal"
-                raise ValueError(msg)
-            return self
 
     class ConsolidationOutcome(FlextInfraModelsConfigContract.ConfigContract):
         """Per-file constants consolidation outcome."""

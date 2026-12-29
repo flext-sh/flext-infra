@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated
 
 from flext_cli import m
@@ -31,14 +32,18 @@ class FlextInfraModelsEnforcementCatalog:
             t.NonEmptyStr,
             m.Field(
                 description=(
-                    "Claiming declaration inside the engine: ast-grep rule id, "
-                    "Ruff rule name, gate id or codegen template destination"
+                    "Claiming declaration inside the engine: Ruff rule name, "
+                    "gate id or codegen template destination"
                 ),
             ),
         ]
         code: Annotated[
             t.NonEmptyStr | None,
             m.Field(description="Finding code the gate reports for the claim"),
+        ] = None
+        source: Annotated[
+            Path | None,
+            m.Field(description="Authenticated catalog declaring the owner and law"),
         ] = None
         active: Annotated[
             bool,

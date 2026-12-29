@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from markdown import Markdown
 
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -27,7 +27,7 @@ class TestsFlextInfraDocsGeneratorInternals:
         tm.that(u.Infra.contract_anchorize(""), eq="")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "heading",
         ["Contrato público", "Composição de serviços", "Žlutý kůň", "Test--Case"],
     )

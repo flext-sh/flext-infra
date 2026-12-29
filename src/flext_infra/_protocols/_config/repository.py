@@ -8,7 +8,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
@@ -19,7 +18,6 @@ if TYPE_CHECKING:
 
     from flext_infra import c, t
     from flext_infra._protocols._config import (
-        FlextInfraProtocolsConfigBeads,
         FlextInfraProtocolsConfigMake,
         FlextInfraProtocolsConfigTemplates,
     )
@@ -40,7 +38,7 @@ class FlextInfraProtocolsConfigRepository:
             ...
 
         @property
-        def hatch_build_hook_path(self) -> Path | None:
+        def hatch_build_hook_path(self) -> t.Infra.DocumentPath | None:
             """Project-relative Hatch custom build hook module."""
             ...
 
@@ -122,7 +120,7 @@ class FlextInfraProtocolsConfigRepository:
             ...
 
         @property
-        def namespace_scan_dirs(self) -> Sequence[str]:
+        def namespace_scan_dirs(self) -> tuple[str, ...]:
             """Structural member projected from the owning model.
 
             Production source roots the namespace validator enforces; empty keeps
@@ -289,7 +287,7 @@ class FlextInfraProtocolsConfigRepository:
             ...
 
         @property
-        def path(self) -> Path:
+        def path(self) -> t.Infra.DocumentPath:
             """POSIX path relative to its workspace root."""
             ...
 
@@ -347,6 +345,11 @@ class FlextInfraProtocolsConfigRepository:
             Whether this distribution explicitly opts into the generated release
             protocol.
             """
+            ...
+
+        @property
+        def publish_on_tag_push(self) -> bool:
+            """Publish a qualified release on tag push."""
             ...
 
         @property
@@ -458,11 +461,6 @@ class FlextInfraProtocolsConfigRepository:
             ...
 
         @property
-        def beads(self) -> FlextInfraProtocolsConfigBeads.BeadsProjectSpec | None:
-            """Repository-local Beads identity when enabled."""
-            ...
-
-        @property
         def project(self) -> FlextInfraProtocolsConfigRepository.ProjectSpec | None:
             """Structural member projected from the owning model.
 
@@ -485,15 +483,6 @@ class FlextInfraProtocolsConfigRepository:
         @property
         def publishes_release(self) -> bool:
             """Whether conform renders release-protocol artifacts."""
-            ...
-
-        @property
-        def gascity_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Whether the repository consumes the Gas City runtime contract; gates the
-            gc tool projection and the inherited Dolt endpoint keys at render time.
-            """
             ...
 
         @property

@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Iterator, Mapping, MutableMapping, Sequence
 from contextlib import nullcontext
 from pathlib import Path
 from time import monotonic
@@ -47,6 +47,29 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
     _scan_lookups = 0
     _scan_files = 0
     _scan_providers = 0
+    # One pass's parsed source facts per file: another symbol's lookup reuses
+    # the public exports and binding kinds instead of parsing the file again.
+    # Hold the captured text by reference, so new content is always a miss.
+    _scan_parsed: ClassVar[MutableMapping[Path, tuple[str, frozenset[str]]]] = {}
+    # One pass's publication index per package directory and source view: the
+    # directory is parsed once and each published name maps to its provider
+    # files, so a lookup reads only its own name instead of every candidate.
+    # The source view is retained for the same identity reason as above; the
+    # scan summary clears the memo.
+    _scan_index: ClassVar[
+        MutableMapping[
+            tuple[Path, int],
+            tuple[
+                Mapping[Path, str] | None,
+                Mapping[str, tuple[tuple[Path, str], ...]],
+            ],
+        ]
+    ] = {}
+    # One pass's module-level bindings per provider file. Many consumers follow
+    # the same provider; its text is retained so a changed file is a miss.
+    _scan_bindings: ClassVar[
+        MutableMapping[Path, tuple[str, Mapping[str, ast.stmt]]]
+    ] = {}
 
     @staticmethod
     def codemod_progress(message: str, due: float = 0) -> float:
@@ -77,6 +100,9 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         cls._scan_consumers.clear()
         cls._scan_files = 0
         cls._scan_providers = 0
+        cls._scan_parsed.clear()
+        cls._scan_index.clear()
+        cls._scan_bindings.clear()
 
     @classmethod
     def family_letter(cls, namespace_dir: Path, file_path: Path) -> str | None:
@@ -146,6 +172,9 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
     ) -> str | None:
         """Discover a unique source declaration published by its own package.
 
+        Only public packages own a public import: a declaration published by a
+        private package (any ``_``-prefixed segment) is never a destination.
+
         Returns:
             The declaring package, or no declared destination.
 
@@ -157,73 +186,12 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         if directory is None:
             return None
         candidates: MutableMapping[str, str] = {}
-        declared_sources = (
-            FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources
-        )
         cls._scan_lookups += 1
         cls._scan_consumers.add(scope.file_path)
-        for source_path in sorted(
-            directory.rglob("*.py")
-            if sources is None
-            else (
-                path
-                for path in sources
-                if path.is_relative_to(directory) and path.suffix == c.Infra.EXT_PYTHON
-            ),
-            key=lambda path: (len(path.parts), path),
-        ):
-            cls._scan_files += 1
-            cls._scan_due = cls.codemod_progress(
-                f"import publication scan project={scope.project_root} "
-                f"consumers={len(cls._scan_consumers)} "
-                f"lookups={cls._scan_lookups} "
-                f"files-scanned={cls._scan_files} "
-                f"providers-found={cls._scan_providers} "
-                f"(heartbeat {settings.cli_process_heartbeat_seconds:g}s)",
-                cls._scan_due,
-            )
-            if source_path.name == c.Infra.INIT_PY:
-                continue
-            source = (
-                source_path.read_text(encoding=c.DEFAULT_ENCODING)
-                if sources is None
-                else sources[source_path]
-            )
-            with (
-                nullcontext(source_project)
-                if source_project.source_query(source_path, "isfile")
-                and source_project.source_text(source_path) == source
-                else source_project.source_view(
-                    declared_files=declared_sources(
-                        Path(source_project.root.real_path),
-                        (),
-                        {source_path: source},
-                        source_project=source_project,
-                    ),
-                    additional_source_folders=None,
-                )
-            ) as bound_project:
-                native = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
-                    bound_project.get_pymodule(
-                        FlextInfraUtilitiesRopeRuntime.file_resource_at(
-                            bound_project, source_path
-                        ),
-                        force_errors=True,
-                    )
-                )
-                exports = FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
-                    native
-                )
-            if name not in exports:
-                continue
-            declaration = cls._module_bindings(native.get_ast()).get(name)
-            if not isinstance(
-                declaration,
-                ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef | ast.ImportFrom,
-            ):
-                continue
-            relative = source_path.relative_to(directory)
-            owner = ".".join((module, *relative.parent.parts))
+        for source_path, suffix in cls._publication_scan_index(
+            directory, sources, source_project
+        ).get(name, ()):
+            owner = f"{module}.{suffix}" if suffix else module
             identity = cls._declaration_identity(
                 scope,
                 f"{owner}.{source_path.stem}",
@@ -255,6 +223,147 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             raise ValueError(msg)
         return next(iter(candidates.values()), None)
 
+    @staticmethod
+    def _candidate_paths(
+        directory: Path, sources: Mapping[Path, str] | None
+    ) -> Iterator[tuple[Path, str]]:
+        """Select public providers before requesting any source bytes.
+
+        Yields:
+            Each provider and its package suffix, shallowest first.
+
+        """
+        candidates = (
+            directory.rglob("*.py")
+            if sources is None
+            else (
+                path
+                for path in sources
+                if path.is_relative_to(directory) and path.suffix == c.Infra.EXT_PYTHON
+            )
+        )
+        for path in sorted(candidates, key=lambda item: (len(item.parts), item)):
+            if path.name == c.Infra.INIT_PY:
+                continue
+            suffix = ".".join(path.relative_to(directory).parent.parts)
+            if not any(part.startswith("_") for part in suffix.split(".")):
+                yield path, suffix
+
+    @classmethod
+    def _publication_scan_index(
+        cls,
+        directory: Path,
+        sources: Mapping[Path, str] | None,
+        source_project: p.Infra.RopeProject,
+    ) -> Mapping[str, tuple[tuple[Path, str], ...]]:
+        """Index one directory once: each published name to its providers.
+
+        Returns:
+            Name to the (source path, owner suffix) pairs that publish it.
+
+        """
+        key = (directory, 0 if sources is None else id(sources))
+        cached = cls._scan_index.get(key)
+        if cached is not None and cached[0] is sources:
+            return cached[1]
+        index: dict[str, list[tuple[Path, str]]] = {}
+        for source_path, suffix in cls._candidate_paths(directory, sources):
+            cls._scan_files += 1
+            cls._scan_due = cls.codemod_progress(
+                f"import publication index project={directory} "
+                f"files={cls._scan_files} "
+                f"providers-found={cls._scan_providers} "
+                f"(heartbeat {settings.cli_process_heartbeat_seconds:g}s)",
+                cls._scan_due,
+            )
+            source = (
+                source_path.read_text(encoding=c.DEFAULT_ENCODING)
+                if sources is None
+                else sources[source_path]
+            )
+            parsed = cls._scan_parsed.get(source_path)
+            if parsed is None or parsed[0] != source:
+                parsed = (
+                    source,
+                    cls._parsed_source(source_project, source_path, source),
+                )
+                cls._scan_parsed[source_path] = parsed
+            for published in parsed[1]:
+                index.setdefault(published, []).append((source_path, suffix))
+        frozen = {name: tuple(found) for name, found in index.items()}
+        cls._scan_index[key] = (sources, frozen)
+        return frozen
+
+    @classmethod
+    def _provider_bindings(
+        cls, path: Path, sources: Mapping[Path, str] | None
+    ) -> Mapping[str, ast.stmt]:
+        """Return the module-level bindings of one provider file.
+
+        Returns:
+            The last declaring statement for each module-level name.
+
+        """
+        source = (
+            path.read_text(encoding=c.DEFAULT_ENCODING)
+            if sources is None
+            else sources[path]
+        )
+        cached = cls._scan_bindings.get(path)
+        if cached is None or cached[0] != source:
+            module = FlextInfraUtilitiesRopeRuntime.build_string_module(None, source)
+            cached = (source, cls._module_bindings(module.get_ast()))
+            cls._scan_bindings[path] = cached
+        return cached[1]
+
+    @classmethod
+    def _parsed_source(
+        cls,
+        source_project: p.Infra.RopeProject,
+        source_path: Path,
+        source: str,
+    ) -> frozenset[str]:
+        """Read the names one source can publish as a provider natively.
+
+        A name is publishable when the package exports it and its binding is a
+        class, function or import-from declaration. That set is the only fact
+        the publication lookup needs from the module, so it is retained
+        along with the bindings used to resolve re-exports.
+
+        Returns:
+            The exported names whose binding publishes a declaration.
+
+        """
+        with (
+            nullcontext(source_project)
+            if source_project.source_query(source_path, "isfile")
+            and source_project.source_text(source_path) == source
+            else source_project.source_view(
+                declared_files=FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
+                    Path(source_project.root.real_path),
+                    (),
+                    {source_path: source},
+                    source_project=source_project,
+                ),
+                additional_source_folders=None,
+            )
+        ) as bound_project:
+            native = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                bound_project.get_pymodule(
+                    FlextInfraUtilitiesRopeRuntime.file_resource_at(
+                        bound_project, source_path
+                    ),
+                    force_errors=True,
+                )
+            )
+            exports = FlextInfraUtilitiesRopeAnalysis.public_export_names_source(native)
+            bindings = cls._module_bindings(native.get_ast())
+            cls._scan_bindings[source_path] = (source, bindings)
+        published = (*c.Infra.AST_DEFINITION_TYPES, ast.ImportFrom)
+        return frozenset(
+            name for name in exports if isinstance(bindings.get(name), published)
+        )
+
     @classmethod
     def _declared_ancestors(
         cls,
@@ -277,13 +386,13 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             )
             if parent is None:
                 continue
-            path = parent / f"{provider.rpartition('.')[2]}.py"
-            tree = ast.parse(
-                path.read_text(encoding=c.DEFAULT_ENCODING)
-                if sources is None
-                else sources[path]
+            path = cls._provider_source(
+                parent / provider.rpartition(".")[2], sources=sources
             )
-            declaration = cls._module_bindings(tree).get(symbol)
+            if path is None:
+                continue
+            bindings = cls._provider_bindings(path, sources)
+            declaration = bindings.get(symbol)
             if not isinstance(declaration, ast.ClassDef):
                 continue
             for expression in declaration.bases:
@@ -297,7 +406,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                 receiver = base.value if isinstance(base, ast.Attribute) else base
                 if not isinstance(receiver, ast.Name):
                     continue
-                bound, binding = cls._declared_binding(tree, receiver.id)
+                bound, binding = cls._declared_binding(bindings, receiver.id)
                 if isinstance(binding, ast.ImportFrom) and binding.module:
                     imported = next(
                         (
@@ -324,6 +433,70 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                             )
                         )
         return frozenset(ancestors)
+
+    @staticmethod
+    def _provider_source(
+        provider: Path, *, sources: Mapping[Path, str] | None = None
+    ) -> Path | None:
+        """Find the file that declares one provider, a module or a package.
+
+        Returns:
+            The module file or package initializer, or None when neither exists.
+
+        """
+        return next(
+            (
+                path
+                for path in (
+                    provider.with_name(f"{provider.name}.py"),
+                    provider / c.Infra.INIT_PY,
+                )
+                if (path.is_file() if sources is None else path in sources)
+            ),
+            None,
+        )
+
+    @staticmethod
+    def _imported_origin(
+        binding: ast.ImportFrom, name: str, package: str
+    ) -> tuple[str, str]:
+        """Resolve one name a ``from`` import binds inside its package.
+
+        Returns:
+            The absolute source module and the name it declares there.
+
+        """
+        imported = next(
+            alias.name
+            for alias in binding.names
+            if (alias.asname or alias.name) == name
+        )
+        if not binding.level:
+            return binding.module or "", imported
+        parts = package.split(".")
+        base = parts[: len(parts) - binding.level + 1]
+        return ".".join((*base, binding.module or "")).rstrip("."), imported
+
+    @staticmethod
+    def _reads_unbound_name(
+        binding: ast.stmt, bindings: Mapping[str, ast.stmt]
+    ) -> bool:
+        """Say whether an assigned value starts at a name its module never binds.
+
+        Returns:
+            True when evaluating the assignment raises ``NameError``.
+
+        """
+        if not isinstance(binding, c.Infra.AST_ASSIGNMENT_TYPES):
+            return False
+        origin = binding.value
+        while isinstance(origin, (ast.Attribute, ast.Call, ast.Subscript)):
+            origin = origin.func if isinstance(origin, ast.Call) else origin.value
+        return (
+            isinstance(origin, ast.Name)
+            and origin.id not in bindings
+            and origin.id not in c.Infra.DUPLICATE_BUILTIN_NAMES
+        )
 
     @classmethod
     def _declaration_identity(
@@ -359,39 +532,46 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         )
         if parent is None:
             return identity
-        path = parent / f"{module.rpartition('.')[2]}.py"
-        if not (path.is_file() if sources is None else path in sources):
+        provider = parent / module.rpartition(".")[2]
+        path = cls._provider_source(provider, sources=sources)
+        if path is None:
             msg = f"Missing declared public import: {identity}"
             raise ValueError(msg)
-        binding = cls._module_bindings(
-            ast.parse(
-                path.read_text(encoding=c.DEFAULT_ENCODING)
-                if sources is None
-                else sources[path]
-            )
-        ).get(name)
+        in_package = path.name == c.Infra.INIT_PY
+        bindings = cls._provider_bindings(path, sources)
+        binding = bindings.get(name)
         if isinstance(binding, ast.ImportFrom):
-            alias = next(
-                alias for alias in binding.names if (alias.asname or alias.name) == name
+            target, imported = cls._imported_origin(
+                binding, name, module if in_package else module.rpartition(".")[0]
             )
-            parts = module.split(".")[:-1]
-            target = (
-                ".".join((
-                    *parts[: len(parts) - binding.level + 1],
-                    binding.module or "",
-                )).rstrip(".")
-                if binding.level
-                else binding.module
-            )
-            if target:
+            if (target, imported) == (module, name):
+                # `from . import child` binds the package's own submodule.
+                binding = None
+            elif target:
                 return cls._declaration_identity(
-                    scope, target, alias.name, seen | {identity}, sources=sources
+                    scope, target, imported, seen | {identity}, sources=sources
                 )
-        if isinstance(binding, ast.Assign) and isinstance(binding.value, ast.Name):
+        if (
+            isinstance(binding, c.Infra.AST_ASSIGNMENT_TYPES)
+            and isinstance(binding.value, ast.Name)
+            and binding.value.id in bindings
+        ):
             return cls._declaration_identity(
                 scope, module, binding.value.id, seen | {identity}, sources=sources
             )
-        if not isinstance(binding, c.Infra.AST_DEFINITION_TYPES):
+        # A package that binds no such value provides its submodule of that name.
+        submodule = (
+            binding is None
+            and in_package
+            and cls._provider_source(provider / name, sources=sources) is not None
+        )
+        # An assigned name is declared where it is assigned; an import leaves
+        # the declaration somewhere this lookup could not reach.
+        if not submodule and (
+            binding is None
+            or isinstance(binding, c.Infra.AST_IMPORT_TYPES)
+            or cls._reads_unbound_name(binding, bindings)
+        ):
             msg = f"Missing declared public import: {identity}"
             raise TypeError(msg)
         return identity
@@ -731,7 +911,9 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         """
         runtime = FlextInfraUtilitiesRopeRuntime
         for expression, expected in rule.bindings.items():
-            identity = runtime.qualified_name(project, expected)
+            identity = runtime.republished_name(
+                runtime.qualified_name(project, expected)
+            )
             root = expression.split(".", 1)[0]
             root_name = runtime.expression_name(scope, root)
             if root_name is None:
@@ -743,7 +925,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                 )
                 if binding is None:
                     continue
-                actual = binding
+                actual = runtime.republished_name(binding)
             else:
                 actual = runtime.expression_name(scope, expression)
             if not runtime.same_name(identity, actual):

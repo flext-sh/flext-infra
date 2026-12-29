@@ -9,16 +9,14 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 
-from flext_infra import config, infra
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, e, p, t, tm, u
+from tests import FlextInfraTestRunner, c, config, e, infra, m, p, t, tm, u
 
 
 # Exemplar: conform materializes a full managed tree on disk, so the render
 # itself dominates the runtime. The class carries the config-owned slow budget
 # (Infra.tooling.tools.pytest.slow-timeout-seconds) instead of a hardcoded
 # ceiling, so a real hang still aborts at the declared wall.
-@c.Tests.MARK.slow
+@FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraCodegenManifestlessExisting:
     """Tests for ``FlextInfraCodegenManifestlessExisting``."""
 
@@ -128,15 +126,20 @@ class TestsFlextInfraCodegenManifestlessExisting:
         for relative, content in seeded.items():
             tm.ok(u.Cli.atomic_write_text_file(root / relative, content))
         u.Tests.write_project_beads_config(root, config.Infra.name)
-        tm.ok(u.Cli.run_checked(["git", "add", "-A"], cwd=root))
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(["git", "add", "-A"], m.Cli.RunRequest(cwd=root)).map(
+                lambda _: True
+            )
+        )
+        tm.ok(
+            u.Cli.run(
                 ["git", "commit", "-q", "--no-verify", "-m", "Seed manifestless tree"],
-                cwd=root,
-            ),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True),
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_existing_root_uses_pep621_metadata_for_managed_artifacts(
         infra_git_repo: Path,
     ) -> None:
@@ -156,7 +159,7 @@ class TestsFlextInfraCodegenManifestlessExisting:
         manifestless.seed_declared_entry_targets(root, pyproject_source)
         manifestless.seed_existing_tree(root, seeded)
 
-        derived = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        derived = tm.ok(u.Infra.load_workspace_spec(root))
         tm.that(derived.repository.name, eq=repository.name)
         tm.that(derived.repository.distribution, eq=repository.distribution)
         tm.that(derived.repository.path, eq=Path())
@@ -297,6 +300,7 @@ class TestsFlextInfraCodegenManifestlessExisting:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_root_distribution_preserves_its_runtime_requirements(
         tmp_path: Path,
     ) -> None:
@@ -325,7 +329,8 @@ class TestsFlextInfraCodegenManifestlessExisting:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "license_id",
         config.Infra.codegen.scaffold.project.supported_licenses,
     )
@@ -352,6 +357,7 @@ class TestsFlextInfraCodegenManifestlessExisting:
         )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_root_with_an_unsupported_license_fails_loud(
         tmp_path: Path,
     ) -> None:
@@ -362,7 +368,7 @@ class TestsFlextInfraCodegenManifestlessExisting:
             unsupported,
         )
 
-        with u.Tests.raises(
+        with FlextInfraTestRunner.nodes.raises(
             e.OperationError, match=f"unsupported scaffold license: {unsupported}"
         ):
             TestsFlextInfraCodegenManifestlessExisting.plan_surface(

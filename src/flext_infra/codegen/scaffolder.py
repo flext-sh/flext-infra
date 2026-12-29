@@ -53,7 +53,11 @@ class FlextInfraCodegenScaffolder(FlextInfraCodegenExecution[str]):
             *(
                 (root / tier, u.derive_class_stem(tier), policy.auxiliary_stems)
                 for tier in config.Infra.source_scan.roots
-                if tier != c.Infra.DEFAULT_SRC_DIR and (root / tier).is_dir()
+                if tier != c.Infra.DEFAULT_SRC_DIR
+                and (
+                    (root / tier).is_dir()
+                    or any(path.parent.is_relative_to(root / tier) for path in occupied)
+                )
             ),
         )
         notice = u.Infra.render_copyright_notice(

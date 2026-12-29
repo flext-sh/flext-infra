@@ -19,9 +19,13 @@ if TYPE_CHECKING:
         FlextInfraUtilitiesGitAttestationEvidence,
     )
     from flext_infra._utilities._git.ignore import FlextInfraUtilitiesGitignore
+    from flext_infra._utilities._git.merge_adoption import (
+        FlextInfraUtilitiesGitMergeAdoption,
+    )
     from flext_infra._utilities._git.mutation_scope import (
         FlextInfraUtilitiesGitMutationScope,
     )
+    from flext_infra._utilities._git.native_sdk import FlextInfraGitNative
     from flext_infra._utilities._git.physical_scope import (
         FlextInfraUtilitiesGitPhysicalScope,
     )
@@ -73,9 +77,6 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities._git.state_trees import FlextInfraUtilitiesGitStateTrees
     from flext_infra._utilities._git.worktree import FlextInfraUtilitiesGitWorktree
-    from flext_infra._utilities._git.worktree_checkpoint import (
-        FlextInfraUtilitiesGitWorktreeCheckpoint,
-    )
     from flext_infra._utilities._git.worktree_discovery import (
         FlextInfraUtilitiesGitWorktreeDiscovery,
     )
@@ -89,9 +90,6 @@ if TYPE_CHECKING:
     from flext_infra._utilities._git.worktree_measure import (
         FlextInfraUtilitiesGitWorktreeMeasure,
     )
-    from flext_infra._utilities._git.worktree_patch import (
-        FlextInfraUtilitiesGitWorktreePatch,
-    )
     from flext_infra._utilities._git.worktree_removal import (
         FlextInfraUtilitiesGitWorktreeRemoval,
     )
@@ -104,8 +102,10 @@ if TYPE_CHECKING:
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraGitNative": ".native_sdk",
     "FlextInfraUtilitiesGitAttestation": ".attestation",
     "FlextInfraUtilitiesGitAttestationEvidence": ".attestation_evidence",
+    "FlextInfraUtilitiesGitMergeAdoption": ".merge_adoption",
     "FlextInfraUtilitiesGitMutationScope": ".mutation_scope",
     "FlextInfraUtilitiesGitPhysicalScope": ".physical_scope",
     "FlextInfraUtilitiesGitRemote": ".remote",
@@ -128,21 +128,21 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesGitStateTransition": ".state_transition",
     "FlextInfraUtilitiesGitStateTrees": ".state_trees",
     "FlextInfraUtilitiesGitWorktree": ".worktree",
-    "FlextInfraUtilitiesGitWorktreeCheckpoint": ".worktree_checkpoint",
     "FlextInfraUtilitiesGitWorktreeDiscovery": ".worktree_discovery",
     "FlextInfraUtilitiesGitWorktreeFacts": ".worktree_facts",
     "FlextInfraUtilitiesGitWorktreeIO": ".worktree_io",
     "FlextInfraUtilitiesGitWorktreeMaterialization": ".worktree_materialization",
     "FlextInfraUtilitiesGitWorktreeMeasure": ".worktree_measure",
-    "FlextInfraUtilitiesGitWorktreePatch": ".worktree_patch",
     "FlextInfraUtilitiesGitWorktreeRemoval": ".worktree_removal",
     "FlextInfraUtilitiesGitWorktreeRoots": ".worktree_roots",
     "FlextInfraUtilitiesGitWorktreeStatus": ".worktree_status",
     "FlextInfraUtilitiesGitignore": ".ignore",
 }
 __all__ = (
+    "FlextInfraGitNative",
     "FlextInfraUtilitiesGitAttestation",
     "FlextInfraUtilitiesGitAttestationEvidence",
+    "FlextInfraUtilitiesGitMergeAdoption",
     "FlextInfraUtilitiesGitMutationScope",
     "FlextInfraUtilitiesGitPhysicalScope",
     "FlextInfraUtilitiesGitRemote",
@@ -165,13 +165,11 @@ __all__ = (
     "FlextInfraUtilitiesGitStateTransition",
     "FlextInfraUtilitiesGitStateTrees",
     "FlextInfraUtilitiesGitWorktree",
-    "FlextInfraUtilitiesGitWorktreeCheckpoint",
     "FlextInfraUtilitiesGitWorktreeDiscovery",
     "FlextInfraUtilitiesGitWorktreeFacts",
     "FlextInfraUtilitiesGitWorktreeIO",
     "FlextInfraUtilitiesGitWorktreeMaterialization",
     "FlextInfraUtilitiesGitWorktreeMeasure",
-    "FlextInfraUtilitiesGitWorktreePatch",
     "FlextInfraUtilitiesGitWorktreeRemoval",
     "FlextInfraUtilitiesGitWorktreeRoots",
     "FlextInfraUtilitiesGitWorktreeStatus",

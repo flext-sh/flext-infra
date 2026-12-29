@@ -18,7 +18,6 @@ from typing import cast
 from flext_cli import u
 
 from flext_infra import c, m, p, r, t
-from flext_infra._models import FlextInfraModelsTransformers
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeMatching,
     FlextInfraUtilitiesRopeRuntimeModuleQueries,
@@ -132,7 +131,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             message = "attribute proof source differs from the Rope snapshot"
             raise ValueError(message)
         method = function.get_ast()
-        if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        if not isinstance(method, c.Infra.AST_FUNCTION_TYPES):
             message = "attribute proof requires a native function declaration"
             raise TypeError(message)
         expressions: list[ast.expr] = [*method.decorator_list]
@@ -571,13 +570,8 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                 None]], ...]``.
 
         """
-        adapter: t.ValueAdapter[Sequence[tuple[int, int, Mapping[str, str | None]]]] = (
-            u.type_adapter(
-                Sequence[tuple[int, int, dict[str, str | None]]],
-            )
-        )
         return tuple(
-            adapter.validate_python(
+            t.Infra.IGNORED_REGIONS_ADAPTER.validate_python(
                 cls.runtime_callable("rope.base.simplify", "ignored_regions")(source),
                 strict=True,
             ),
@@ -640,7 +634,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
         prefix = lines.get_line(layout.header_start)
         prefix = prefix[: len(prefix) - len(prefix.lstrip())]
         edits = [
-            FlextInfraModelsTransformers.SourceRewrite(
+            m.Infra.SourceRewrite(
                 start=start,
                 end=end,
                 text="".join(
@@ -665,7 +659,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                 msg = "Rope wrapper body has inconsistent indentation"
                 raise ValueError(msg)
             edits.append(
-                FlextInfraModelsTransformers.SourceRewrite(
+                m.Infra.SourceRewrite(
                     start=offset,
                     end=offset + layout.indentation,
                     text="",
@@ -673,7 +667,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             )
         if layout.docstring_span is not None:
             edits.append(
-                FlextInfraModelsTransformers.SourceRewrite(
+                m.Infra.SourceRewrite(
                     start=lines.get_line_start(layout.docstring_span[0]),
                     end=min(
                         lines.get_line_end(layout.docstring_span[1]) + 1,
@@ -697,38 +691,12 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             The resulting ``p.Infra.RopeChangeContents``.
 
         Raises:
-            TypeError: If Rope ChangeCollector has an invalid contract; or if Rope
-                ChangeCollector returned a non-source result; or if Rope ChangeContents
-                returned an invalid content plan.
-            ValueError: If Rope source edits overlap or escape their snapshot.
+            TypeError: If Rope ChangeContents returned an invalid content plan.
 
         """
-        collector = cls.runtime_callable("rope.base.codeanalyze", "ChangeCollector")(
-            source,
-        )
-        add = getattr(collector, "add_change", None)
-        changed = getattr(collector, "get_changed", None)
-        if not callable(add) or not callable(changed):
-            msg = "Rope ChangeCollector has an invalid contract"
-            raise TypeError(msg)
-        end = 0
-        for rewrite in sorted(rewrites, key=lambda item: (item.start, item.end)):
-            if rewrite.start < end or not 0 <= rewrite.start <= rewrite.end <= len(
-                source,
-            ):
-                msg = "Rope source edits overlap or escape their snapshot"
-                raise ValueError(msg)
-            add(rewrite.start, rewrite.end, rewrite.text)
-            end = rewrite.end
-        updated = changed()
-        if updated is None:
-            updated = source
-        if not isinstance(updated, str):
-            msg = "Rope ChangeCollector returned a non-source result"
-            raise TypeError(msg)
         change = cls.runtime_callable("rope.base.change", "ChangeContents")(
             resource,
-            updated,
+            cls.changed_source(source, rewrites),
         )
         if not isinstance(change, p.Infra.RopeChangeContents):
             msg = "Rope ChangeContents returned an invalid content plan"
@@ -942,7 +910,6 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             removal.parameter,
             target.get_parameters()[removal.parameter],
             imports=False,
-            in_hierarchy=False,
         )
         scope_start, scope_end = target.get_scope().get_region()
         index = target.get_module().get_source_binding_index()
@@ -1021,7 +988,11 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
         definitions = tuple(
             occurrence.get_word_range()[0]
             for occurrence in cls.create_occurrence_finder(
-                project, target.get_name(), binding, imports=False, in_hierarchy=False
+                project,
+                target.get_name(),
+                binding,
+                imports=False,
+                options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False),
             ).find_occurrences(resource=resource)
             if occurrence.is_defined()
         )
@@ -1232,10 +1203,19 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
     @classmethod
     def create_move(
         cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         offset: int | None,
-    ) -> t.Infra.RopeMoveGlobal:
+    ) -> p.Infra.RopeMoveGlobal:
+        """Open Rope's mover for the global declared at a source offset.
+
+        Returns:
+            The native mover.
+
+        Raises:
+            TypeError: If the native mover does not move a global.
+
+        """
         create = cls.runtime_callable("rope.refactor.move", "create_move")
         mover = create(rope_project, resource, offset)
         if not isinstance(mover, p.Infra.RopeMoveGlobal):
@@ -1356,13 +1336,22 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
     @classmethod
     def rename_changes(
         cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         offset: int | None,
         new_name: str,
         *,
         options: p.Infra.RopeRenameOptions,
-    ) -> t.Infra.RopeChangeSet:
+    ) -> p.Infra.RopeChangeSet:
+        """Plan the rename of the name at a source offset.
+
+        Returns:
+            The native unapplied changes.
+
+        Raises:
+            TypeError: If the native renamer lacks the declared contract.
+
+        """
         renamer_factory = cls.runtime_callable("rope.refactor.rename", "Rename")
         renamer = renamer_factory(rope_project, resource, offset)
         get_changes = getattr(renamer, "get_changes", None)
@@ -1468,7 +1457,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                             )
                         ),
                         in_hierarchy=True,
-                        docs=True,
+                        docs=False,
                     ),
                 ),
             ))

@@ -17,14 +17,8 @@ if TYPE_CHECKING:
         FlextInfraAccessorMigrationOrchestrator,
     )
     from flext_infra.refactor.census import FlextInfraRefactorCensus
-    from flext_infra.refactor.namespace import FlextInfraRefactorNamespace
-    from flext_infra.refactor.namespace_enforcer import FlextInfraNamespaceEnforcer
-    from flext_infra.refactor.namespace_relocations import (
-        FlextInfraNamespaceRelocationCascade,
-    )
     from flext_infra.refactor.project import FlextInfraRefactorProject
     from flext_infra.refactor.project_classifier import FlextInfraProjectClassifier
-    from flext_infra.refactor.violations_sweep import FlextInfraRefactorViolationsSweep
     from flext_infra.refactor.wrapper import FlextInfraRefactorWrapper
     from flext_infra.refactor.wrapper_root_namespace import (
         FlextInfraWrapperRootNamespaceRefactor,
@@ -33,27 +27,19 @@ if TYPE_CHECKING:
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraAccessorMigrationOrchestrator": ".accessor_migration",
-    "FlextInfraNamespaceEnforcer": ".namespace_enforcer",
-    "FlextInfraNamespaceRelocationCascade": ".namespace_relocations",
     "FlextInfraProjectClassifier": ".project_classifier",
     "FlextInfraRefactorAccessor": ".accessor",
     "FlextInfraRefactorCensus": ".census",
-    "FlextInfraRefactorNamespace": ".namespace",
     "FlextInfraRefactorProject": ".project",
-    "FlextInfraRefactorViolationsSweep": ".violations_sweep",
     "FlextInfraRefactorWrapper": ".wrapper",
     "FlextInfraWrapperRootNamespaceRefactor": ".wrapper_root_namespace",
 }
 __all__ = (
     "FlextInfraAccessorMigrationOrchestrator",
-    "FlextInfraNamespaceEnforcer",
-    "FlextInfraNamespaceRelocationCascade",
     "FlextInfraProjectClassifier",
     "FlextInfraRefactorAccessor",
     "FlextInfraRefactorCensus",
-    "FlextInfraRefactorNamespace",
     "FlextInfraRefactorProject",
-    "FlextInfraRefactorViolationsSweep",
     "FlextInfraRefactorWrapper",
     "FlextInfraWrapperRootNamespaceRefactor",
 )

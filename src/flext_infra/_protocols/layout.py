@@ -11,7 +11,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from flext_infra._protocols import FlextInfraProtocolsMiseToolchainBase
+from flext_infra._protocols import (
+    FlextInfraProtocolsMiseToolchainBase,
+    FlextInfraProtocolsMixins,
+)
 
 if TYPE_CHECKING:
     from flext_cli import p
@@ -220,14 +223,11 @@ class FlextInfraProtocolsLayout:
 
     @runtime_checkable
     class LayoutProjectReport(
-        FlextInfraProtocolsMiseToolchainBase.SchemaRecord, Protocol
+        FlextInfraProtocolsMixins.ProjectNameMixin,
+        FlextInfraProtocolsMiseToolchainBase.SchemaRecord,
+        Protocol,
     ):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def project(self) -> t.NonEmptyStr:
-            """Project name."""
-            ...
 
         @property
         def inputs(self) -> tuple[p.Cli.AtomicFileState, ...]:
