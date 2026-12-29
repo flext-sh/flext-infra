@@ -6,14 +6,17 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING
 
 from tests import (
     FlextInfraCodemodLoopPhaseFacadeComponents,
+    FlextInfraCodemodLoopPhaseImportNormalization,
     FlextInfraRopeWorkspace,
     FlextInfraTestRunner,
     c,
     e,
+    m,
     tm,
     u,
 )
@@ -197,6 +200,94 @@ class _SheetWorkspace:
             )
             + f"class FlextSampleUtilitiesSheet{bases}{tail[1:]}"
         )
+
+
+class TestsFlextInfraEngineProjection:
+    """An engine-backed utility inherits the actual part."""
+
+    @staticmethod
+    def test_engine_boundary_uses_real_parts_and_preserves_local_names(
+        tmp_path: Path,
+    ) -> None:
+        """The inherited operation resolves the engine only on the first call."""
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-cli", package_name="flext_cli"
+        )
+        family = package / "_utilities"
+        domain = family / "_xlsx"
+        domain.mkdir(parents=True)
+        for path in (family, domain, package / "_typings"):
+            path.mkdir(exist_ok=True)
+            (path / c.Infra.INIT_PY).write_text("", encoding=c.DEFAULT_ENCODING)
+        (package / "_typings" / "xlsx.py").write_text(
+            "class FlextCliTypesXlsx:\n    type Label = str\n\n"
+            "__all__ = ['FlextCliTypesXlsx']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (package / "typings.py").write_text(
+            "from flext_cli._typings import FlextCliTypesXlsx\n\n"
+            "class FlextCliTypes:\n    class Cli(FlextCliTypesXlsx):\n        pass\n\n"
+            "t = FlextCliTypes\n__all__ = ['FlextCliTypes', 't']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        facade = family / "xlsx.py"
+        facade.write_text(
+            _FACADE.replace("Sample", "Cli").replace("Sheet", "Xlsx"),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        part = domain / "addresses.py"
+        part.write_text(
+            "from __future__ import annotations\n"
+            "from openpyxl import Workbook\n"
+            "from openpyxl.utils.cell import coordinate_to_tuple as locate\n\n"
+            "class FlextCliUtilitiesXlsxAddresses:\n"
+            "    @staticmethod\n"
+            "    def address(value: str) -> tuple[int, int]:\n"
+            "        return locate(value)\n\n"
+            "    @staticmethod\n"
+            "    def local(locate: str) -> str:\n        return locate\n\n"
+            "    @staticmethod\n"
+            "    def accepts(value: Workbook) -> bool:\n"
+            "        return isinstance(value, Workbook)\n\n"
+            "__all__ = ['FlextCliUtilitiesXlsxAddresses']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseImportNormalization.apply(root, rope))
+        tm.that(
+            part.read_text(encoding=c.DEFAULT_ENCODING), has="t.Cli.XlsxEngineWorkbook"
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.that(
+                tm.ok(FlextInfraCodemodLoopPhaseImportNormalization.apply(root, rope)),
+                eq=False,
+            )
+        result = tm.ok(
+            u.Cli.run(
+                (
+                    sys.executable,
+                    "-c",
+                    (
+                        "import sys\n"
+                        "from flext_cli._utilities.xlsx import FlextCliUtilitiesXlsx "
+                        "as X\n"
+                        "from flext_cli._utilities._xlsx import "
+                        "FlextCliUtilitiesXlsxAddresses as A\n"
+                        "assert A in X.__mro__ and X.address is A.address\n"
+                        "assert X.local('kept') == 'kept'\n"
+                        "assert 'openpyxl' not in sys.modules\n"
+                        "assert X.address('A1') == (1, 1)\n"
+                        "from openpyxl import Workbook\n"
+                        "assert X.accepts(Workbook()) and not X.accepts(None)\n"
+                        "assert 'openpyxl' in sys.modules\n"
+                    ),
+                ),
+                m.Cli.RunRequest(check=False, cwd=package.parent),
+            )
+        )
+        tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
 
 class TestsFlextInfraFacadeOperations(_SheetWorkspace):

@@ -231,7 +231,11 @@ class FlextInfraUtilitiesImportLawNormalization(
                 root, source_project, graph, runtime_diagnostics
             ):
                 return result_type.fail(message)
-            return result_type.ok((*initializer_effects.values(), *plans.value))
+            return result_type.ok(
+                FlextInfraUtilitiesCodegenFilePlan.codegen_compose_file_plans(
+                    (*initializer_effects.values(), *plans.value), ordered=True
+                )
+            )
 
     @classmethod
     def _import_law_cycle_message(
@@ -663,7 +667,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             project,
             file_path,
             source,
-            namespace,
+            (namespace, root_exports),
             route=None
             if bootstrap
             else partial(view.route, namespace.partition(".")[0]),
@@ -782,7 +786,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         project: p.Infra.RopeProject,
         file_path: Path,
         source: str,
-        namespace: str,
+        publication: tuple[str, Mapping[str, str]],
         *,
         route: Callable[
             [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
@@ -803,8 +807,14 @@ class FlextInfraUtilitiesImportLawNormalization(
             return r[str].fail(
                 f"Import normalization source differs from its candidate: {file_path}",
             )
+        namespace, exports = publication
         current = source
         if route is not None:
+            if file_path.parent.name == "_utilities":
+                deferred = cls._operation_imports(native, namespace, exports)
+                if deferred.failure:
+                    return deferred
+                current = deferred.value
             # A routed module object leaves no alias behind, so the reads bind
             # first: its original name may be taken in this very module.
             current, violations = (
@@ -821,6 +831,70 @@ class FlextInfraUtilitiesImportLawNormalization(
         if unaliased.failure:
             return unaliased
         return cls._clean_typing_scaffold(project, file_path, unaliased.value)
+
+    @classmethod
+    def _operation_imports(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        namespace: str,
+        exports: Mapping[str, str],
+    ) -> p.Result[str]:
+        """Return package reads for lazy providers imported by a previous pass."""
+        index = module.get_source_binding_index()
+        edits: list[p.Infra.SourceRewrite] = []
+        for layout, direct, guarded in index.import_contexts():
+            if layout.module_name != namespace or not direct or guarded or layout.level:
+                continue
+            kept: list[str] = []
+            for name, alias, span in layout.aliases:
+                provider = exports.get(name)
+                if (
+                    not provider
+                    or name in c.Infra.ALIAS_NAMES
+                    or not cls.import_law_reaches(
+                        module.pycore.project, provider, c.Infra.OPERATION_IMPORTS
+                    )
+                ):
+                    kept.append(module.source_code[slice(*span)])
+                    continue
+                bound = alias or name
+                refs = index.name_references(bound)
+                if (
+                    not refs
+                    or index.quoted_annotation_references(bound)
+                    or len(index.import_bindings().get(bound, ())) != 1
+                    or any(
+                        ref.context.access != "read"
+                        or ref.context.structural_scope.get_kind()
+                        != c.Infra.RopeScopeKind.FUNCTION
+                        or ref.context.environment.lookup(namespace) is not None
+                        for ref in refs
+                    )
+                ):
+                    return r[str].fail(
+                        f"{module.get_name()}: cannot defer {bound} from {provider} at "
+                        f"module load"
+                    )
+                edits.extend(
+                    m.Infra.SourceRewrite(
+                        start=ref.start, end=ref.end, text=f"{namespace}.{name}"
+                    )
+                    for ref in refs
+                )
+            if len(kept) != len(layout.aliases):
+                text = f"import {namespace}"
+                if kept:
+                    text += f"\nfrom {namespace} import {', '.join(kept)}"
+                edits.append(
+                    m.Infra.SourceRewrite(
+                        start=layout.region[0], end=layout.region[1], text=text
+                    )
+                )
+        return r[str].ok(
+            FlextInfraUtilitiesRopeRuntime.changed_source(module.source_code, edits)
+            if edits
+            else module.source_code
+        )
 
     @classmethod
     def _import_law_published_route(
@@ -870,6 +944,16 @@ class FlextInfraUtilitiesImportLawNormalization(
                 package = owner.rpartition(".")[0]
                 surface = (exports(package) if package else None) or {}
                 published = surface.get(name) == owner
+            if (
+                reads
+                and published
+                and package == owner
+                and cls.import_law_reaches(
+                    project, surface[name], c.Infra.OPERATION_IMPORTS
+                )
+            ):
+                # A from-import here would resolve a lazy export at module load.
+                published = False
             return (package, name) if published else None
         surface = exports(root)
         if not surface or owner == root:
