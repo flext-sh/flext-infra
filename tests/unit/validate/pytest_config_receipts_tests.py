@@ -7,14 +7,30 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from importlib import import_module
+from importlib.metadata import entry_points
 from pathlib import Path
 
-from flext_infra._utilities import FlextInfraUtilitiesPytestConfigDependencies  # ruff: ignore[import-private-name]
-from tests import FlextInfraTestRunner, c, config, t, tm, u
+from tests import FlextInfraTestRunner, c, config, p, t, tm, u
 
 
 class TestsFlextInfraPytestConfigReceipts:
     """A FLEXT checkout's config root always yields its leaf receipts."""
+
+    @staticmethod
+    def _recorder(root: Path) -> p.Tests.ConfigReceiptRecorder:
+        """Create a recorder from the installed collection plugin."""
+        cache = config.Infra.codegen.make.testmon_cache
+        (plugin,) = entry_points(
+            group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP,
+            name=c.Infra.PYTEST_COLLECTION_PLUGIN,
+        )
+        return plugin.load().ConfigDependencyRecorder(
+            rootdir=root,
+            receipts=root / cache.config_receipts_directory,
+            insensitive=frozenset(cache.config_insensitive_executables),
+            controller=True,
+            executes=True,
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
@@ -60,13 +76,7 @@ class TestsFlextInfraPytestConfigReceipts:
         pytester.syspathinsert(source)
         cache = config.Infra.codegen.make.testmon_cache
         receipts = pytester.path / cache.config_receipts_directory
-        recorder = FlextInfraUtilitiesPytestConfigDependencies.ConfigDependencyRecorder(
-            rootdir=pytester.path,
-            receipts=receipts,
-            insensitive=frozenset(cache.config_insensitive_executables),
-            controller=True,
-            executes=True,
-        )
+        recorder = TestsFlextInfraPytestConfigReceipts._recorder(pytester.path)
         try:
             recorder.bind()
             suffix = c.Infra.PYTEST_CONFIG_RECEIPT_SUFFIX
@@ -101,13 +111,7 @@ class TestsFlextInfraPytestConfigReceipts:
         root = u.Tests.infra_source_checkout(tmp_path)
         cache = config.Infra.codegen.make.testmon_cache
         receipts = root / cache.config_receipts_directory
-        recorder = FlextInfraUtilitiesPytestConfigDependencies.ConfigDependencyRecorder(
-            rootdir=root,
-            receipts=receipts,
-            insensitive=frozenset(cache.config_insensitive_executables),
-            controller=True,
-            executes=True,
-        )
+        recorder = TestsFlextInfraPytestConfigReceipts._recorder(root)
 
         recorder.bind()
         try:
