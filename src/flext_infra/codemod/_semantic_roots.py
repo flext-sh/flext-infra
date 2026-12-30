@@ -7,8 +7,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
+from warnings import warn
 
-from flext_infra import p, r
+from flext_infra import p, u
 
 
 class FlextInfraCodemodSemanticRoots:
@@ -16,17 +17,18 @@ class FlextInfraCodemodSemanticRoots:
 
     @staticmethod
     def validate_consumer_roots(roots: tuple[Path, ...]) -> p.Result[bool]:
-        """Require existing absolute checkouts before resolving production reads.
+        """Delegate checkout validation to the Rope utility.
 
         Returns:
-            The resulting ``p.Result[bool]``.
+            The original validation result.
 
         """
-        if any(not root.is_absolute() or not root.is_dir() for root in roots):
-            return r[bool].fail(
-                "consumer roots must be existing absolute checkout roots"
-            )
-        return r[bool].ok(value=True)
+        warn(
+            "Use u.Infra.validate_consumer_roots instead by 2027-01-02.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return u.Infra.validate_consumer_roots(roots)
 
 
 __all__: list[str] = ["FlextInfraCodemodSemanticRoots"]

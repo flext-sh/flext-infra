@@ -170,7 +170,12 @@ class TestsFlextInfraFreshImportBudget:
 
         report = _report(repository_root, suite_runtime_root)
 
-        _expect(report, reason, f"{package.name}:{letter}", pending=letter in "us")
+        _expect(
+            report,
+            reason,
+            f"{package.name}:{letter}",
+            pending=(letter, loaded[0]) == ("u", "pydantic"),
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
@@ -208,7 +213,7 @@ class TestsFlextInfraFreshImportBudget:
 
         report = _report(repository_root, suite_runtime_root)
 
-        _expect(report, reason, pending=library == "_pytest")
+        _expect(report, reason)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(

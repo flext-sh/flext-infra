@@ -98,13 +98,11 @@ class TestsFlextInfraInfraMain:
         [
             FlextInfraTestRunner.nodes.param(["--help"], "Groups", id="help"),
             FlextInfraTestRunner.nodes.param(
-                ["run", "--", "echo", "child output"],
-                "child output",
-                id="run",
-                marks=FlextInfraTestRunner.nodes.mark.slow,
+                ["run", "--", "echo", "child output"], "child output", id="run"
             ),
         ],
     )
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_light_command_opens_no_utility_letter_or_heavy_library(
         args: t.StrSequence, printed: str
     ) -> None:

@@ -117,19 +117,20 @@ class TestsFlextInfraEnforcementCatalogGate:
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_fix_rule_without_a_law_fails_with_its_id(tmp_path: Path) -> None:
-        """A fix-bearing rule that claims no law exceeds the declared count."""
+        """A fix-bearing rule that claims no law fails the catalog."""
         cls = TestsFlextInfraEnforcementCatalogGate
         provider = cls._provider(
             tmp_path,
             [
                 cls._rule("fixture-active", ["ENFORCE-900"]),
                 cls._rule("fixture-unclaimed-fix", []),
+                cls._rule("fixture-unclaimed-other", []),
             ],
         )
         error = tm.fail(u.Infra.enforcement_catalog(provider))
         tm.that(error, has="fixture-unclaimed-fix")
-        tm.that(error, has="declares 0 fix-bearing rule(s)")
-        tm.that(error, has="catalog produced 1")
+        tm.that(error, has="fixture-unclaimed-other")
+        tm.that(error, has="without a law")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -143,3 +144,12 @@ class TestsFlextInfraEnforcementCatalogGate:
         catalog = tm.ok(u.Infra.enforcement_catalog(provider))
         owners = {claim.owner for claim in catalog.claims if claim.id == "ENFORCE-900"}
         tm.that(owners, eq={"fixture-claimed-fix"})
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_project_overlay_rules_all_claim_a_law() -> None:
+        """This repository's own overlay leaves no rewriting rule without a law."""
+        overlay = (
+            Path(__file__).resolve().parents[3] / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
+        )
+        tm.ok(u.Infra.enforcement_catalog(overlay))

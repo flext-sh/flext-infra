@@ -96,20 +96,6 @@ class FlextInfraProtocolsValidate:
         rules_list: t.JsonList
         skill_dir: Path
         root: Path
-        mode: c.Infra.OperationMode
-        include_globs: Sequence[str]
-        exclude_globs: Sequence[str]
-
-    @runtime_checkable
-    class SkillReportContext(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        rules: Mapping[str, t.JsonValue]
-        root: Path
-        skill_name: str
-        mode: c.Infra.OperationMode
-        counts: t.IntMapping
-        violations: Sequence[str]
 
     @runtime_checkable
     class StubAnalysisReport(FlextInfraProtocolsMixins.ProjectNameMixin, Protocol):

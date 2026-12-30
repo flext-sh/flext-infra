@@ -35,8 +35,11 @@ class TestsFlextInfraFacadeProviderRemoval:
         stale base of its own previous projection — including through a class
         nested inside the stale holder, in the header of the owner class that
         holds the elected namespace, and in the published names. A function,
-        a constant and an alias namespace that the family still declares stay
-        published, although the stale barrel does not bind them.
+        a constant, an alias namespace and a class of a nested family package
+        that the family still declares stay published, although the stale barrel
+        does not bind them, and so does an imported name that a family module
+        lists in ``__all__``. A class that moved out of the family leaves, even
+        when a nested module imports it from its new place.
         """
         project, directory, facade = stale_facade_checkout
         rendered = tm.ok(
@@ -46,8 +49,17 @@ class TestsFlextInfraFacadeProviderRemoval:
         )
         ast.parse(rendered)
         tm.that(rendered, has="FlextSampleUtilitiesKept")
-        tm.that(rendered, lacks="FlextSampleUtilitiesGone")
-        tm.that(rendered, has=["SAMPLE_LIMIT", "SampleAliases", "sample_helper"])
+        tm.that(rendered, lacks=["FlextSampleUtilitiesGone", "SampleMoved"])
+        tm.that(
+            rendered,
+            has=[
+                "SAMPLE_LIMIT",
+                "SampleAliases",
+                "SampleNested",
+                "sample_helper",
+                "tau",
+            ],
+        )
 
 
 @FlextInfraTestRunner.nodes.fixture
@@ -78,13 +90,32 @@ def stale_facade_checkout(
     )
     (directory / "extra.py").write_text(
         '"""Names that are no provider class."""\n\n'
+        "from math import tau\n\n"
         "from flext_sample._utilities.kept import FlextSampleUtilitiesKept\n\n"
         "SAMPLE_LIMIT = 3\n\n\n"
         "def sample_helper() -> int:\n"
         "    return SAMPLE_LIMIT\n\n\n"
         "class SampleAliases:\n"
         "    Kept = FlextSampleUtilitiesKept\n\n\n"
-        "__all__ = ['SAMPLE_LIMIT', 'SampleAliases', 'sample_helper']\n",
+        "__all__ = ['SAMPLE_LIMIT', 'SampleAliases', 'sample_helper', 'tau']\n",
+        encoding=c.DEFAULT_ENCODING,
+    )
+    nested = directory / "_domain"
+    nested.mkdir()
+    (nested / c.Infra.INIT_PY).write_text("", encoding=c.DEFAULT_ENCODING)
+    (nested / "owner.py").write_text(
+        '"""Part of a nested family package."""\n\n'
+        "from flext_sample.moved import SampleMoved\n\n\n"
+        "class SampleNested:\n"
+        "    NESTED = SampleMoved\n\n"
+        "__all__ = ['SampleNested']\n",
+        encoding=c.DEFAULT_ENCODING,
+    )
+    (package / "moved.py").write_text(
+        '"""New place of a class that left the family."""\n\n'
+        "class SampleMoved:\n"
+        "    MOVED = 'moved'\n\n"
+        "__all__ = ['SampleMoved']\n",
         encoding=c.DEFAULT_ENCODING,
     )
     (directory / c.Infra.INIT_PY).write_text(
@@ -122,7 +153,10 @@ def stale_facade_checkout(
         "    FlextSampleUtilitiesKept,\n"
         "    SAMPLE_LIMIT,\n"
         "    SampleAliases,\n"
+        "    SampleMoved,\n"
+        "    SampleNested,\n"
         "    sample_helper,\n"
+        "    tau,\n"
         ")\n\n\n"
         "class FlextSampleUtilities(FlextSampleUtilitiesGone, "
         "FlextSampleUtilitiesKept):\n"
@@ -136,7 +170,10 @@ def stale_facade_checkout(
         "    'FlextSampleUtilitiesKept',\n"
         "    'SAMPLE_LIMIT',\n"
         "    'SampleAliases',\n"
+        "    'SampleMoved',\n"
+        "    'SampleNested',\n"
         "    'sample_helper',\n"
+        "    'tau',\n"
         "    'u',\n"
         "]\n",
         encoding=c.DEFAULT_ENCODING,

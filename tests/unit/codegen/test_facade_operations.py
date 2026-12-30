@@ -6,14 +6,17 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING
 
 from tests import (
     FlextInfraCodemodLoopPhaseFacadeComponents,
+    FlextInfraCodemodLoopPhaseImportNormalization,
     FlextInfraRopeWorkspace,
     FlextInfraTestRunner,
     c,
     e,
+    m,
     tm,
     u,
 )
@@ -197,6 +200,94 @@ class _SheetWorkspace:
             )
             + f"class FlextSampleUtilitiesSheet{bases}{tail[1:]}"
         )
+
+
+class TestsFlextInfraEngineProjection:
+    """An engine-backed utility inherits the actual part."""
+
+    @staticmethod
+    def test_engine_boundary_uses_real_parts_and_preserves_local_names(
+        tmp_path: Path,
+    ) -> None:
+        """The inherited operation resolves the engine only on the first call."""
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-cli", package_name="flext_cli"
+        )
+        family = package / "_utilities"
+        domain = family / "_xlsx"
+        domain.mkdir(parents=True)
+        for path in (family, domain, package / "_typings"):
+            path.mkdir(exist_ok=True)
+            (path / c.Infra.INIT_PY).write_text("", encoding=c.DEFAULT_ENCODING)
+        (package / "_typings" / "xlsx.py").write_text(
+            "class FlextCliTypesXlsx:\n    type Label = str\n\n"
+            "__all__ = ['FlextCliTypesXlsx']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (package / "typings.py").write_text(
+            "from flext_cli._typings import FlextCliTypesXlsx\n\n"
+            "class FlextCliTypes:\n    class Cli(FlextCliTypesXlsx):\n        pass\n\n"
+            "t = FlextCliTypes\n__all__ = ['FlextCliTypes', 't']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        facade = family / "xlsx.py"
+        facade.write_text(
+            _FACADE.replace("Sample", "Cli").replace("Sheet", "Xlsx"),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        part = domain / "addresses.py"
+        part.write_text(
+            "from __future__ import annotations\n"
+            "from openpyxl import Workbook\n"
+            "from openpyxl.utils.cell import coordinate_to_tuple as locate\n\n"
+            "class FlextCliUtilitiesXlsxAddresses:\n"
+            "    @staticmethod\n"
+            "    def address(value: str) -> tuple[int, int]:\n"
+            "        return locate(value)\n\n"
+            "    @staticmethod\n"
+            "    def local(locate: str) -> str:\n        return locate\n\n"
+            "    @staticmethod\n"
+            "    def accepts(value: Workbook) -> bool:\n"
+            "        return isinstance(value, Workbook)\n\n"
+            "__all__ = ['FlextCliUtilitiesXlsxAddresses']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseImportNormalization.apply(root, rope))
+        tm.that(
+            part.read_text(encoding=c.DEFAULT_ENCODING), has="t.Cli.XlsxEngineWorkbook"
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.that(
+                tm.ok(FlextInfraCodemodLoopPhaseImportNormalization.apply(root, rope)),
+                eq=False,
+            )
+        result = tm.ok(
+            u.Cli.run(
+                (
+                    sys.executable,
+                    "-c",
+                    (
+                        "import sys\n"
+                        "from flext_cli._utilities.xlsx import FlextCliUtilitiesXlsx "
+                        "as X\n"
+                        "from flext_cli._utilities._xlsx import "
+                        "FlextCliUtilitiesXlsxAddresses as A\n"
+                        "assert A in X.__mro__ and X.address is A.address\n"
+                        "assert X.local('kept') == 'kept'\n"
+                        "assert 'openpyxl' not in sys.modules\n"
+                        "assert X.address('A1') == (1, 1)\n"
+                        "from openpyxl import Workbook\n"
+                        "assert X.accepts(Workbook()) and not X.accepts(None)\n"
+                        "assert 'openpyxl' in sys.modules\n"
+                    ),
+                ),
+                m.Cli.RunRequest(check=False, cwd=package.parent),
+            )
+        )
+        tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
 
 class TestsFlextInfraFacadeOperations(_SheetWorkspace):
@@ -1467,6 +1558,144 @@ class TestsFlextInfraFacadeOperationForms(_SheetWorkspace):
                 eq=False,
             )
         tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("left", "answer"),
+        [
+            ("_sheet_erase", "name"),
+            ("sheet_erase", "name"),
+            ("_sheet_erase", "cls.sheet_write(name)"),
+            ("sheet_erase", "cls.sheet_write(name)"),
+            ("_sheet_erase", "FlextSampleUtilitiesSheet.sheet_write(name)"),
+            ("sheet_erase", "FlextSampleHeir.sheet_write(name)"),
+            ("sheet_erase", "super().sheet_write(name)"),
+            ("sheet_erase", 'getattr(FlextSampleUtilitiesSheet, "sheet_write")(name)'),
+            ("sheet_erase", 'getattr(cls, "sheet_write")(name)'),
+        ],
+        ids=[
+            "last-unread",
+            "unread",
+            "last-read-by-an-heir",
+            "read-by-an-heir",
+            "last-read-by-name",
+            "read-by-name",
+            "read-by-super",
+            "read-by-its-text",
+            "read-by-its-text-from-an-heir",
+        ],
+    )
+    def test_a_deleted_operation_retires_unless_authored_code_reads_it(
+        self, tmp_path: Path, left: str, answer: str
+    ) -> None:
+        """A part with a private member alone loses the class of its calls."""
+        root, family = self._workspace(tmp_path)
+        facade = family / "sheet.py"
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        published = facade.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(published, has="part.sheet_write(")
+        (family / "_sheet" / "writer.py").write_text(
+            _WRITER.replace("sheet_write", left), encoding=c.DEFAULT_ENCODING
+        )
+        heir = (
+            _HEIR
+            .replace("@staticmethod", "@classmethod")
+            .replace("_sheet_text(name", "heir_text(cls, name")
+            .replace('f"heir {name}"', answer)
+        )
+        (family.parent / "heir.py").write_text(heir, encoding=c.DEFAULT_ENCODING)
+        if "sheet_write" in heir:
+            line = heir.partition("sheet_write")[0].count("\n") + 1
+            with (
+                FlextInfraRopeWorkspace.open_workspace(root) as rope,
+                FlextInfraTestRunner.nodes.raises(
+                    e.OperationError,
+                    match=rf"sheet_write: deleted .* read from \S+heir\.py:{line}\b",
+                ),
+            ):
+                FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
+            tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=published)
+            return
+        for changed in (True, False):
+            with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+                tm.that(
+                    tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)),
+                    eq=changed,
+                )
+        source = facade.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(source, has="part.sheet_count(")
+        tm.that(source, lacks="sheet_write")
+
+    def test_an_operation_that_its_part_now_inherits_from_outside_is_refused(
+        self, tmp_path: Path
+    ) -> None:
+        """Moving it out of the domain is no deletion: the part still answers."""
+        body = _WRITER.partition("    @staticmethod\n")[2].partition("\n\n\n")[0]
+        text = "\n\n    @staticmethod\n" + body.replace("sheet_write", "sheet_text")
+        root, family = self._workspace(
+            tmp_path, writer=_WRITER.replace("\n\n\n__all__", f"{text}\n\n\n__all__")
+        )
+        facade = family / "sheet.py"
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        published = facade.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(published, has="part.sheet_text(")
+        (family / "paper.py").write_text(
+            _WRITER.replace("SheetWriter", "Paper").replace(
+                "sheet_write", "sheet_text"
+            ),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (family / "_sheet" / "writer.py").write_text(
+            _WRITER.replace(
+                "import decimal\n\n\n",
+                "import decimal\n\n"
+                "from flext_sample._utilities.paper import FlextSampleUtilitiesPaper\n"
+                "\n\n",
+            ).replace("SheetWriter:", "SheetWriter(FlextSampleUtilitiesPaper):"),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        with (
+            FlextInfraRopeWorkspace.open_workspace(root) as rope,
+            FlextInfraTestRunner.nodes.raises(
+                e.OperationError,
+                match=r"sheet_text: \w+SheetWriter inherits it from outside",
+            ),
+        ):
+            FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
+        tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=published)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("declared", "changes"),
+        [(frozenset(), 0), (frozenset({"sheet_write"}), 1)],
+        ids=["deleted", "declared"],
+    )
+    def test_a_lost_call_is_a_change_while_its_part_declares_the_operation(
+        tmp_path: Path, declared: frozenset[str], changes: int
+    ) -> None:
+        """Only the author of the part retires what the subfacade offers."""
+        facade = tmp_path / "sheet.py"
+        owner: tuple[Path | None, str] = (facade, "Sheet")
+        calls: tuple[Path | None, str] = (facade, "_Writer")
+        part: tuple[Path | None, str] = (tmp_path / "_sheet" / "writer.py", "Writer")
+        members = {
+            owner: frozenset[str](),
+            calls: frozenset({"sheet_write"}),
+            part: declared,
+        }
+        nothing = dict.fromkeys(members, frozenset[str]())
+        before = u.Infra.DomainLineages(
+            {owner: (1, (owner, calls)), calls: (1, (calls,)), part: (1, (part,))},
+            members,
+            nothing,
+            nothing,
+            frozenset(),
+        )
+        after = before._replace(orders={owner: (1, (owner,)), part: (1, (part,))})
+        tm.that(
+            len(tuple(u.Infra.domain_lineage_changes(before, after, {}))), eq=changes
+        )
 
     def test_a_moved_part_takes_its_generated_calls_along(self, tmp_path: Path) -> None:
         """The marked subfacade follows the module like any other reader."""

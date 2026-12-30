@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -616,6 +616,44 @@ class FlextInfraProtocolsRefactor:
             ...
 
     @runtime_checkable
+    class ImportLawView(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def sources(self) -> Mapping[Path, str]:
+            """Authenticated source view shared with Rope by identity."""
+            ...
+
+        @property
+        def graph(self) -> Mapping[str, frozenset[str]]:
+            """Runtime imports of the captured source view."""
+            ...
+
+        @property
+        def project(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
+            """Rope source view."""
+            ...
+
+        @property
+        def first_party(self) -> frozenset[str]:
+            """Project root packages."""
+            ...
+
+        @property
+        def binding_reads(self) -> Callable[[str, ast.Module], frozenset[str]]:
+            """Resolve runtime reads for an eligible binding."""
+            ...
+
+        @property
+        def route(
+            self,
+        ) -> Callable[
+            [str, str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ]:
+            """Resolve a published import in this view."""
+            ...
+
+    @runtime_checkable
     class ImportLawPass(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -627,6 +665,21 @@ class FlextInfraProtocolsRefactor:
         @property
         def tree(self) -> ast.Module:
             """Parsed module."""
+            ...
+
+        @property
+        def imports(self) -> tuple[ast.Import | ast.ImportFrom, ...]:
+            """Import statements in source order."""
+            ...
+
+        @property
+        def first_party(self) -> frozenset[str]:
+            """Project and module root packages."""
+            ...
+
+        @property
+        def view(self) -> FlextInfraProtocolsRefactor.ImportLawView:
+            """Source view shared across modules and rewrites."""
             ...
 
         @property
@@ -647,18 +700,6 @@ class FlextInfraProtocolsRefactor:
         @property
         def root_exports(self) -> Mapping[str, str]:
             """Names the namespace root publishes lazily."""
-            ...
-
-        @property
-        def sources(self) -> Mapping[Path, str] | None:
-            """Captured sources used by this normalization pass."""
-            ...
-
-        @property
-        def source_project(
-            self,
-        ) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject | None:
-            """Native source view owning this pass."""
             ...
 
         @property
