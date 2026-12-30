@@ -317,6 +317,13 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 analysis_files=None,
             ):
                 before = u.Infra.domain_lineages(project)
+            # The earlier view may already show the resource at a virtual
+            # destination. Both plans retain the same physical move witness.
+            moves |= {
+                plan.path: moves[origin]
+                for plan in declared_files
+                if (origin := plan.move_source) is not None and origin in moves
+            }
             self._projection_refused_sites(
                 u.Infra.domain_lineage_changes(before, after, moves)
             )

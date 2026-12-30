@@ -157,7 +157,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
 
         The generated ignore policy keeps authored skills trackable.
         """
-        states = (".beads/state", ".beads-credential-key", ".dolt/state")
+        states = (".beads/state", ".beads-credential-key", ".dolt/state", ".gc/state")
         authored = (
             ".agents/skills/project-review/SKILL.md",
             ".agents/skills/project.lane-ops/SKILL.md",
