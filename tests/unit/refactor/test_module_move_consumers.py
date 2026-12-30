@@ -270,13 +270,41 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_exact_module_move_refuses_two_project_owners(tmp_path: Path) -> None:
+    def test_directory_module_move_keeps_the_member_publication_owner(
+        tmp_path: Path,
+    ) -> None:
+        """A class move keeps both physical effects in its nested Git member."""
+        root, _, source, target = u.Tests.create_module_move_workspace(tmp_path)
+        target.parent.mkdir()
+        with FlextInfraRopeWorkspace.open_workspace(
+            root, rope_repository_root=tmp_path
+        ) as workspace:
+            project = workspace.rope_project
+            plans = tm.ok(
+                u.Infra.plan_module_move(
+                    project,
+                    source,
+                    destination_directory=target.parent,
+                    inputs=u.Tests.module_move_inputs(project),
+                )
+            )
+        tm.that({plan.project for plan in plans}, eq={root})
+        tm.ok(u.Infra.normalized_codegen_changes(plans))
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("class_only", [False, True])
+    def test_module_move_refuses_two_project_owners(
+        tmp_path: Path, *, class_only: bool
+    ) -> None:
         """A one-project move cannot retire a source in a separate repository."""
         root, _, source, _ = u.Tests.create_module_move_workspace(tmp_path)
         other, package = u.Tests.create_lazy_init_workspace(
             tmp_path, project_name="flext-test-other", package_name="flext_test_other"
         )
         target = package / "relocated" / source.name
+        target.parent.mkdir()
+        mode = "class" if class_only else "resource"
         folders = tuple(
             str((member / c.Infra.DEFAULT_SRC_DIR).relative_to(tmp_path))
             for member in (root, other)
@@ -292,11 +320,12 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
                 u.Infra.plan_module_move(
                     project,
                     source,
-                    destination_file=target,
+                    destination_file=None if class_only else target,
+                    destination_directory=target.parent if class_only else None,
                     inputs=u.Tests.module_move_inputs(project),
                 ),
                 has=(
-                    "module resource move requires one owning project: "
+                    f"module {mode} move requires one owning project: "
                     f"{source} -> {target}"
                 ),
             )
