@@ -104,6 +104,18 @@ class FlextInfraConstantsCli:
         group="flext_infra.groups",
     )
     "The executor of the one group that has no routes."
+    CLI_PROCESS_OWNER: ClassVar[EntryPoint] = EntryPoint(
+        name="process",
+        value="flext_infra:u.Cli.process_main",
+        group="flext_infra.cli",
+    )
+    "The launcher for execution as a Python module."
+    CLI_GROUP_ARGUMENTS_OWNER: ClassVar[EntryPoint] = EntryPoint(
+        name="group-arguments",
+        value="flext_infra:u.Cli.reorder_prefixed_options",
+        group="flext_infra.cli",
+    )
+    "The argument normalizer for commands in registered groups."
 
 
 __all__: tuple[str, ...] = ("FlextInfraConstantsCli",)
