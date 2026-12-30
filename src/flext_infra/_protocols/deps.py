@@ -85,13 +85,18 @@ class FlextInfraProtocolsDeps:
             ...
 
         @property
-        def source_ref(self) -> t.NonEmptyStr:
-            """Only this existing explicit Git reference may change."""
+        def source_ref(self) -> t.NonEmptyStr | None:
+            """Git reference, or None for an implicit integration source."""
             ...
 
         @property
         def target_ref(self) -> t.NonEmptyStr:
             """Operator-declared replacement Git reference."""
+            ...
+
+        @property
+        def integration_source(self) -> tuple[t.NonEmptyStr, t.NonEmptyStr] | None:
+            """Normalized distribution and canonical Git URL."""
             ...
 
     @runtime_checkable

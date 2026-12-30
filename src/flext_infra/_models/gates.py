@@ -230,6 +230,12 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             exclude=True,
         )
 
+        @m.computed_field
+        @property
+        def repairs(self) -> bool:
+            """Whether this run repairs; a check-only context never writes."""
+            return self.apply_fixes and not self.check_only
+
         @m.model_validator(mode="after")
         def dependency_provenance_selection(self) -> Self:
             """Reject competing dependency suppliers at the composition boundary.

@@ -325,18 +325,20 @@ class TestsFlextInfraPytestRunner:
         ],
         ids=["typed-leaf", "module-level-read", "comment-only", "opened-file"],
     )
-    @FlextInfraTestRunner.nodes.mark.parametrize(
-        "publish_class", [False, True], ids=["instance", "class"]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("form", ["instance", "class", "view"])
     def test_config_edit_selects_only_its_consumers(
         cached_runner_project: Path,
         edited: str,
         content: str,
         consumers: tuple[str, ...],
         *,
-        publish_class: bool,
+        form: str,
     ) -> None:
-        """Class and instance config exports retain exact per-leaf selection."""
+        """Every form of a config export retains exact per-leaf selection.
+
+        The view validates a section when it is read, in a project that reloads
+        its config after each test.
+        """
         root = cached_runner_project
         package = root / c.Infra.DEFAULT_SRC_DIR / "runner_sample"
         (package / c.CONFIG_DIR_NAME).mkdir()
@@ -350,16 +352,42 @@ class TestsFlextInfraPytestRunner:
         )
         # The native config owner loads packaged YAML for both public export forms;
         # each leaf is one ``Sample.<section>.value``.
-        (package / "__init__.py").write_text(
-            "from flext_core import FlextConfig, m\n\n"
-            "class Leaf(m.BaseModel):\n    value: int\n\n"
-            "class Section(m.BaseModel):\n    alpha: Leaf\n    beta: Leaf\n\n"
+        section = (
+            "class Section(Mapping):\n"
+            "    def __init__(self, data):\n        self.data = dict(data)\n\n"
+            "    def __getattr__(self, name):\n"
+            "        if name not in ('alpha', 'beta'):\n"
+            "            raise AttributeError(name)\n"
+            "        value = Leaf.model_validate(self.data[name])\n"
+            "        object.__setattr__(self, name, value)\n"
+            "        return value\n\n"
+            "    def __getitem__(self, key):\n        return self.data[key]\n\n"
+            "    def __iter__(self):\n        return iter(self.data)\n\n"
+            "    def __len__(self):\n        return len(self.data)\n\n"
+            "class Root(FlextConfig):\n"
+            "    model_config = ConfigDict(arbitrary_types_allowed=True)\n"
+            "    Sample: Annotated[Section, m.BeforeValidator(Section)]\n\n"
+            if form == "view"
+            else "class Section(m.BaseModel):\n    alpha: Leaf\n    beta: Leaf\n\n"
             "class Root(FlextConfig):\n    Sample: Section\n\n"
-            f"config = {'Root' if publish_class else 'Root.fetch_global()'}\n\n"
+        )
+        (package / "__init__.py").write_text(
+            "from collections.abc import Mapping\nfrom typing import Annotated\n\n"
+            "from flext_core import FlextConfig, m\nfrom pydantic import ConfigDict\n\n"
+            "class Leaf(m.BaseModel):\n    value: int\n\n"
+            f"{section}"
+            f"config = {'Root' if form == 'class' else 'Root.fetch_global()'}\n\n"
             "def answer() -> int:\n    return 42\n",
             encoding=c.DEFAULT_ENCODING,
         )
         tests_root = root / config.Infra.codegen.make.testmon_cache.target_directory
+        if form == "view":
+            (tests_root / "conftest.py").write_text(
+                "import pytest\nfrom runner_sample import config\n\n"
+                "@pytest.fixture(autouse=True)\n"
+                "def reload():\n    yield\n    type(config).reset_for_testing()\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
         (tests_root / "test_runtime.py").write_text(
             "import subprocess\nimport sys\nfrom pathlib import Path\n"
             "from runner_sample import answer, config as config_root\n\n"
@@ -387,7 +415,8 @@ class TestsFlextInfraPytestRunner:
         )
         runner = u.Tests.PytestRunner.runner_for(root)
         reports = root / runner.reports
-        tm.that(tm.ok(runner.execute()), eq=0)
+        # A full run records the environment that the incremental run selects from.
+        tm.that(tm.ok(runner.execute_full()), eq=0)
         tm.that(u.Tests.PytestRunner.summary(reports), has=["executed=6"])
         (root / edited).write_text(content, encoding=c.DEFAULT_ENCODING)
         changed = u.Tests.PytestRunner.runner_for(root)
@@ -412,7 +441,8 @@ class TestsFlextInfraPytestRunner:
     ) -> None:
         """A second run restores the project's cache and executes nothing."""
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
-        tm.that(tm.ok(runner.execute()), eq=0)
+        # A full run records the environment that the incremental run selects from.
+        tm.that(tm.ok(runner.execute_full()), eq=0)
         reports_root = cached_runner_project / runner.reports
         second = u.Tests.PytestRunner.runner_for(
             cached_runner_project,

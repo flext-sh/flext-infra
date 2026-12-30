@@ -7,18 +7,21 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-import os
+import shlex
 import typing
 from collections.abc import Mapping, MutableMapping, Sequence
 from fnmatch import fnmatch
+from itertools import starmap
 from pathlib import Path
 from typing import ClassVar
 
 from flext_cli import u
 from rope.base.fscommands import file_data_to_unicode
+from typing_extensions import TypeForm
 
-from flext_infra import FlextInfraTestRunner, c, e, p, r, t
+from flext_infra import c, e, p, r, t
 from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectDocument
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeTypes,
@@ -147,59 +150,34 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
     def _pytest_collection_patterns(
         root: Path,
     ) -> tuple[t.StrTuple, t.StrTuple, t.StrTuple]:
-        """Read native configuration and defaults without running consumer plugins.
+        """Read the project's declared collection patterns over pytest's defaults.
 
         Returns:
             A triple of ``(python_files, python_classes, python_functions)``
             collection pattern tuples.
 
         """
-        runner = FlextInfraTestRunner.nodes
-        manager = runner.PytestPluginManager()
-        for plugin in ("main", "helpconfig", "python"):
-            manager.import_plugin(plugin)
-        # Blocking precedes native consider_env, which otherwise imports these
-        # modules even when entry-point autoload and conftest loading are disabled.
-        for plugin in os.environ.get("PYTEST_PLUGINS", "").split(","):
-            if plugin and not manager.has_plugin(plugin):
-                manager.set_blocked(plugin)
-        arguments = [
-            str(root),
-            "--disable-plugin-autoload",
-            "--noconftest",
-            "-o",
-            "pythonpath=",
-            "-o",
-            "required_plugins=",
-            "-o",
-            "minversion=",
-        ]
-        configured = runner.Config(
-            manager,
-            invocation_params=runner.Config.InvocationParams(
-                args=arguments, plugins=None, dir=root
-            ),
+        table = (
+            u.Cli.toml_mapping_path(
+                FlextInfraUtilitiesPyprojectDocument.pyproject_payload(
+                    root / c.PYPROJECT_FILENAME
+                ),
+                (c.Infra.TOOL, c.Infra.PYTEST),
+            )
+            or {}
         )
-        # This is configuration discovery, not test startup: no consumer addopts,
-        # sys.path mutation, plugin prerequisites, or assertion-rewrite plugin.
-        configured.parse(arguments, addopts=False)
-
-        def patterns(key: str) -> t.StrTuple:
-            value: p.AttributeProbe = configured.getini(key)
-            if isinstance(value, p.Infra.RopeRuntimeSequence):
-                iterate = value.__iter__
-                if isinstance(value, list) and all(
-                    isinstance(item, str) for item in iterate()
-                ):
-                    return tuple(item for item in iterate() if isinstance(item, str))
-            msg = f"pytest collection setting {key} must contain strings"
-            raise TypeError(msg)
-
-        return (
-            patterns("python_files"),
-            patterns("python_classes"),
-            patterns("python_functions"),
+        # Pytest reads the settings from either table and refuses both together.
+        declared = u.Cli.toml_mapping_child(table, c.Infra.INI_OPTIONS) or table
+        patterns = u.type_adapter(TypeForm(t.StrTuple))
+        settings = starmap(declared.get, c.Infra.PYTEST_COLLECTION_DEFAULTS.items())
+        # Pytest splits a setting written as one string like a command line.
+        files, classes, functions = (
+            patterns.validate_python(
+                shlex.split(value) if isinstance(value, str) else value
+            )
+            for value in settings
         )
+        return files, classes, functions
 
     @staticmethod
     def _pytest_name_matches(name: str, patterns: Sequence[str]) -> bool:

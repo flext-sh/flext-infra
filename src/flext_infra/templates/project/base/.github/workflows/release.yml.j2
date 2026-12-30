@@ -16,6 +16,8 @@
 #   commit; the integration push only versions. This workflow never writes tags.
 # - `workflow_dispatch` selects exactly one existing tag for publication or
 #   retained checkpoint for versioning. Checkpoint dispatch never publishes.
+{% set dispatch_event = "github.event_name == 'workflow_dispatch'" -%}
+{% set publication_event = "(github.ref_type == 'tag' || " ~ dispatch_event ~ ")" if publish_on_tag_push else dispatch_event -%}
 {% set persist_private_checkout_credentials = true -%}
 {% set release_checkout_admission -%}
 github.event_name == 'workflow_dispatch' ||
@@ -32,8 +34,10 @@ name: Release
   push:
     branches:
       - {{ repository_branch }}
+{% if publish_on_tag_push %}
     tags:
       - "{{ release_tag_prefix }}*"
+{% endif %}
   workflow_dispatch:
     inputs:
       tag:
@@ -228,7 +232,7 @@ jobs:
     needs: [identity, candidate-ci]
     if: >-
       {% raw %}${{ !cancelled() && needs.identity.result == 'success' &&
-          (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') &&
+          {% endraw %}{{ publication_event }}{% raw %} &&
           needs.identity.outputs.release_commit == 'true' &&
           (needs.candidate-ci.result == 'success' ||
            (github.event_name == 'push' && needs.identity.outputs.proven == 'true' &&
