@@ -141,6 +141,9 @@ class FlextInfraModelsConfigRefactorCampaigns:
         callback: t.DocumentInput[c.Infra.ModCallback] | None = m.Field(
             default=None, description="Callback."
         )
+        refusal_severity: Literal["error", "warning"] = m.Field(
+            default="error", description="Refusal severity."
+        )
         max_passes: int = m.Field(
             default=1,
             ge=1,

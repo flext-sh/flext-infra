@@ -72,8 +72,11 @@ Singleton `Literal` field annotations can reuse an existing public `StrEnum`
 member with the same value. This rewrite preserves defaults, aliases,
 discriminator metadata and the field's accepted JSON values. Function
 annotations and multi-value `Literal` declarations are outside this operation.
-Singleton static builtin `frozenset` declarations can replace the right-hand
-collection of an `in` or `not in` predicate. Construction and return expressions
+Static builtin `frozenset` declarations over string sets or a single decimal
+integer can replace the complete right operand of `in` and `not in`. Rope must
+match the set display or the native frozen constructor with the same members
+in declaration order. Subsets and computed members stay untouched.
+Construction and return expressions
 retain their original object identity. Shadowed constructors, mutable values,
 reassigned declarations, conflicting constant owners and competing `c` bindings
 cannot authorize a rewrite. These operations do not create new constants or

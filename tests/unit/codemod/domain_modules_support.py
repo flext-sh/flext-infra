@@ -153,7 +153,8 @@ class TestsFlextInfraDomainModulesSupport:
                 else ""
             )
             (family / f"{module}.py").write_text(
-                f'"""Own {module}."""\n\n{header}'
+                f'"""Own {module}."""\n\n'
+                f"from __future__ import annotations\n\n{header}"
                 f"class {cls.PREFIX}{suffix}"
                 f"{f'({cls.PREFIX}{base})' if base else ''}:\n"
                 "    @staticmethod\n"
