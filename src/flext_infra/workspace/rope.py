@@ -46,6 +46,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
 
         """
         self._refusals.clear()
+        self._projection_moves.clear()
         planned = self._projection_facades(declared_files, selection)
         self._projection_calls_proved(planned, declared_files, selection)
         self._projection_settled()
@@ -166,6 +167,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         root, project = self.repository_root, self.rope_project
         project.validate(project.root)
         self._refusals.clear()
+        self._projection_moves.clear()
         self.bind_candidate(declared_files=declared_files)
         original = {plan.path: plan for plan in declared_files}
         moves = u.Infra.domain_module_moves(
@@ -304,6 +306,10 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             for plan in self._candidate_files
             if plan.move_source is not None
         }
+        # A native move of a candidate-only resource has no physical
+        # retirement, but its known destination still owns the declaration.
+        for source, target in reversed(self._projection_moves):
+            moves[source] = moves.get(target, target)
         # A projection may declare a destination even when its bytes already
         # match. Compare distinct views only, but always check existing heirs.
         if any(
@@ -445,6 +451,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         if moved.failure:
             return r[bool].from_failure(moved)
         self._projection_stage(moved.value)
+        self._projection_moves.append((source, target))
         return r[bool].ok(value=True)
 
     def domain_owner_projection(
@@ -467,6 +474,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
 
         """
         self._refusals.clear()
+        self._projection_moves.clear()
         planned = self._projection_owners(declared_files, initializer, selection)
         self._projection_calls_proved(planned, declared_files, selection)
         return planned
@@ -998,6 +1006,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         m.Field(description="Optional Rope project root; defaults to repository_root"),
     ] = None
 
+    _projection_moves: list[tuple[Path, Path]] = m.PrivateAttr(default_factory=list)
     _refusals: MutableMapping[Path, str] = m.PrivateAttr(default_factory=dict)
     _codegen_projects: tuple[p.Infra.ProjectInfo, ...] | None = m.PrivateAttr(
         default_factory=lambda: None,

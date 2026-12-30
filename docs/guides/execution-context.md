@@ -1835,9 +1835,10 @@ dependency ports retain their consumer-owned capability contracts and normal
 Protocol placement follows ADR-018: model mirrors correspond to `_models/`,
 internal service contracts and DI ports use `_protocols/_services/`, and external
 integration capabilities use `_protocols/_external/`. The public `p` identities
-stay unchanged. `make mod` owns the semantic moves and consumer rewiring;
-the generation stage of `make check` projects declarations and retires generated
-conformance witnesses.
+stay unchanged. Each public receiver composes its category namespace and keeps
+an existing composition verified through native MRO. `make mod` owns the
+semantic moves and consumer rewiring. The generation stage of `make check`
+projects declarations and retires generated conformance witnesses.
 Candidate admission requires no separate model-to-protocol witness module.
 The accepted 2026-10-28 [model and service protocol
 projection](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/018-generator-declarations.md#model-and-service-protocol-projection)
@@ -2172,8 +2173,10 @@ Conformance and other callers inject the same
 `FlextInfraCodegenLazyInit.plan_candidate` initializer capability. Module moves
 authenticate any existing candidate against its declared `CodegenFilePlan`
 bytes and original physical witness. An exact-file move admits one owning project.
-Lazy installer targets participate in the same move as ordinary imports. A later physical edit still fails publication
-CAS. Planning performs no target-provider imports and publishes no intermediate
+The Rope session follows authenticated moves of candidate-only resources when it
+compares native class lineages. On-disk retirement still requires the original
+physical witness. Lazy installer targets follow their modules, and a later
+physical edit fails publication CAS. Planning performs no target-provider imports and publishes no intermediate
 source state.
 
 Conform supplies its complete initial lazy plan through the existing
