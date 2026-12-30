@@ -183,6 +183,9 @@ class FlextInfraUtilitiesSemanticCutoverBase(
         working = dict(sources)
         for edit in consumers.value:
             working[edit.file_path] = edit.updated_source
+        helpers = cls._loose_helper_edits(rope_workspace, working)
+        for edit in helpers:
+            working[edit.file_path] = edit.updated_source
         declarations = cls._plan_declaration_relocation(rope_workspace, working)
         if declarations.failure:
             return declarations
@@ -194,12 +197,12 @@ class FlextInfraUtilitiesSemanticCutoverBase(
             tuple(
                 m.Infra.SemanticMigrationEdit(
                     file_path=path,
-                    original_source=source,
+                    original_source=sources.get(path),
                     updated_source=working[path],
                     changes=("resolved behavior and declaration ownership",),
                 )
-                for path, source in sources.items()
-                if working[path] != source
+                for path in sorted(working)
+                if working[path] != sources.get(path)
             )
         )
 
