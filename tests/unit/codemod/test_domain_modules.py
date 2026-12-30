@@ -528,6 +528,7 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
             )
         (family / "base.py").write_text(
             '"""Base."""\n\n'
+            "from __future__ import annotations\n\n"
             f"from flext_sample._utilities._base import {', '.join(parts)}\n\n\n"
             f"class {self.PREFIX}Base({', '.join(parts)}):\n"
             '    """Base."""\n\n\n'
@@ -575,6 +576,7 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
         parts = tuple(f"{self.PREFIX}{part}" for part in modules.values())
         (family / "services.py").write_text(
             '"""Services."""\n\n'
+            "from __future__ import annotations\n\n"
             "from flext_sample._utilities._services import "
             f"{parts[2]}\n"
             "from flext_sample._utilities._services._base import "
@@ -718,7 +720,10 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
             source = (family / f"{facade}.py").read_text(encoding=c.DEFAULT_ENCODING)
             tm.that("def proc() -> str:" in source, eq=operation)
         tm.that(self._operations(family, *names), eq=names)
-        tm.that(tm.ok(self._planned(root)), eq=())
+        with FlextInfraTestRunner.nodes.raises(
+            e.OperationError, match="job_start: inherited from outside the domain"
+        ):
+            self._planned(root)
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_a_reader_of_one_part_adopts_the_facade(self, tmp_path: Path) -> None:

@@ -45,6 +45,7 @@ rules:
   variants:
     '${opener}(${path}, mode=${mode})': '${opener}(${path}, mode=${mode}, encoding="utf-8")'
 - id: result-failure-rebind
+  enforce: [ENFORCE-082]
   phase: contract-normalization
   pattern: "${factory}[${contract}].fail(${result}.error or ${fallback})"
   goal: "${factory}[${contract}].from_failure(${result})"
@@ -52,18 +53,21 @@ rules:
     factory: [name=flext_core.r, name=flext_core.result.FlextResult]
     result: guarded_by=failure
 - id: opaque-mutable-model-ports
+  enforce: [ENFORCE-016]
   operation: normalize-opaque-mutable-ports
   phase: contract-normalization
   pattern: '${model}'
   goal: '${model}'
   arguments: {}
 - id: pydantic-native-protocol-model-envelope
+  enforce: [ENFORCE-016]
   operation: normalize-model-envelopes
   phase: contract-normalization
   pattern: '${model}(${arguments})'
   goal: '${model}.model_validate({${arguments}})'
   arguments: {}
 - id: core-rename-protocol-model-root
+  enforce: [ENFORCE-010]
   phase: contract-normalization
   pattern: '${facade}.Model'
   goal: '${facade}.BaseModel'
@@ -72,6 +76,7 @@ rules:
     - name=flext_core.p
     - name=flext_core.protocols.FlextProtocols
 - id: core-rewire-protocol-root-holder
+  enforce: [ENFORCE-010]
   phase: contract-normalization
   pattern: '${holder}.${member}'
   goal: 'FlextProtocolsPydantic.${member}'
@@ -87,6 +92,7 @@ rules:
   bindings:
     FlextProtocolsPydantic: flext_core._protocols.pydantic.FlextProtocolsPydantic
 - id: core-rewire-protocol-root-model
+  enforce: [ENFORCE-010]
   phase: contract-normalization
   pattern: '${holder}.Model'
   goal: 'FlextProtocolsPydantic.BaseModel'
@@ -101,6 +107,7 @@ rules:
 # Rope types builtin values through its ``__builtins__`` namespace; the
 # introspected ``builtins`` extension module never equals an inferred type.
 - id: stdlib-module-logger-factory
+  enforce: [ENFORCE-094]
   phase: contract-normalization
   pattern: '${factory}(${name})'
   goal: 'u.fetch_logger(${name})'
@@ -116,6 +123,7 @@ rules:
   # interfaces have no proven factory translation. Keep those native.
   receiver_methods: &logging_emissions [ debug, info, warning, error, critical ]
 - id: stdlib-keyword-logger-factory
+  enforce: [ENFORCE-094]
   phase: contract-normalization
   pattern: '${factory}(name=${name})'
   goal: 'u.fetch_logger(${name})'
@@ -127,6 +135,7 @@ rules:
   implementation_owner: *logging_implementation
   receiver_methods: *logging_emissions
 - id: structlog-named-logger-factory
+  enforce: [ENFORCE-094]
   phase: contract-normalization
   pattern: '${factory}(${name})'
   goal: 'u.fetch_logger(${name})'
@@ -138,6 +147,7 @@ rules:
   implementation_owner: *logging_implementation
   receiver_methods: *logging_emissions
 - id: structlog-module-logger-factory
+  enforce: [ENFORCE-094]
   phase: contract-normalization
   pattern: '${factory}()'
   goal: 'u.fetch_logger(__name__)'
@@ -153,6 +163,7 @@ rules:
 # Attribute access, names and calls may have effects or raise; reject the
 # candidate before publication rather than silently discard their evaluation.
 - id: cli-result-error-without-verbose
+  enforce: [ENFORCE-010]
   phase: contract-normalization
   pattern: '${emit}(${result}, verbose=${verbose})'
   goal: '${emit}(${result})'
@@ -160,6 +171,7 @@ rules:
     emit: name=flext_cli._utilities.commands.FlextCliUtilitiesCommands.commands_emit_result_error
   drops: [ verbose ]
 - id: namespace-final-constant
+  enforce: [ENFORCE-016]
   phase: constant-consumers
   families: [ c ]
   scope_kinds: [ Class ]
@@ -174,6 +186,7 @@ rules:
   bindings:
     ClassVar: typing.ClassVar
 - id: pydantic-adapter-construction
+  enforce: [ENFORCE-093]
   phase: contract-normalization
   # This Pydantic wave is intentionally closed. The native planner matches both
   # the manifest distribution and Rope module identity, so similar models remain
@@ -199,6 +212,7 @@ rules:
     u.type_adapter: pydantic.TypeAdapter
     TypeForm: typing_extensions.TypeForm
 - id: pydantic-required-field-metadata
+  enforce: [ENFORCE-016]
   phase: contract-normalization
   scope: *pydantic_config_models_scope
   reorders_annotation: true
@@ -217,6 +231,7 @@ rules:
   bindings:
     Annotated: typing.Annotated
 - id: pydantic-defaulted-field-metadata
+  enforce: [ENFORCE-016]
   phase: contract-normalization
   scope: *pydantic_config_models_scope
   reorders_annotation: true
@@ -236,6 +251,7 @@ rules:
   bindings:
     Annotated: typing.Annotated
 - id: pydantic-unset-private-attribute
+  enforce: [ENFORCE-093]
   phase: contract-normalization
   private_attribute: true
   call_target: field
@@ -248,6 +264,7 @@ rules:
     - name=pydantic.PrivateAttr
     - name=flext_core.FlextModels.PrivateAttr
 - id: pydantic-annotated-factory
+  enforce: [ENFORCE-016]
   phase: contract-normalization
   scope: *pydantic_config_models_scope
   factory_default: factory
@@ -261,6 +278,7 @@ rules:
       - name=pydantic.Field
       - name=flext_core.FlextModels.Field
 - id: pydantic-annotated-default
+  enforce: [ENFORCE-016]
   phase: contract-normalization
   scope: *pydantic_config_models_scope
   value_default: default
@@ -278,6 +296,7 @@ rules:
 # as an unshadowed builtin: inside a model body Rope can resolve the name to
 # the inherited ``BaseModel.dict`` method.
 - id: pydantic-annotated-empty-factory
+  enforce: [ENFORCE-016]
   phase: contract-normalization
   scope: *pydantic_config_models_scope
   factory_default: collection
@@ -310,6 +329,7 @@ rules:
       - name=__builtin__.set
     field: *pydantic_field_bindings
 - id: pydantic-annotated-empty-dict-factory
+  enforce: [ENFORCE-016]
   phase: contract-normalization
   scope: *pydantic_config_models_scope
   readonly_contract: contract
@@ -325,6 +345,7 @@ rules:
     annotated: name=typing.Annotated
     field: *pydantic_field_bindings
 - id: pydantic-empty-factory
+  enforce: [ENFORCE-016]
   phase: contract-normalization
   scope: *pydantic_config_models_scope
   factory_default: collection
@@ -340,6 +361,7 @@ rules:
     collection: *empty_collections
     field: *pydantic_field_bindings
 - id: pydantic-empty-dict-factory
+  enforce: [ENFORCE-016]
   phase: contract-normalization
   scope: *pydantic_config_models_scope
   readonly_contract: contract
@@ -354,6 +376,7 @@ rules:
   arguments:
     field: *pydantic_field_bindings
 - id: pydantic-described-empty-factory
+  enforce: [ENFORCE-016]
   phase: contract-normalization
   scope: *pydantic_config_models_scope
   factory_default: collection
@@ -369,6 +392,7 @@ rules:
     collection: *empty_collections
     field: *pydantic_field_bindings
 - id: pydantic-described-empty-dict-factory
+  enforce: [ENFORCE-016]
   phase: contract-normalization
   scope: *pydantic_config_models_scope
   readonly_contract: contract
@@ -383,6 +407,7 @@ rules:
   arguments:
     field: *pydantic_field_bindings
 - id: native-explicit-delegation-methods
+  enforce: [ENFORCE-016]
   operation: materialize-delegations
   phase: contract-normalization
   pattern: '${receiver} = ${factory}(${callback}, ${prototype})'

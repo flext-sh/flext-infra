@@ -225,7 +225,7 @@ class TestsFlextInfraInfraVersioning:
         tmp_path: Path,
     ) -> None:
         """The version plan is effect-free until the shared publisher writes it."""
-        root = u.Tests.git_repository(tmp_path)
+        root = tmp_path / "repository"
         pyproject = u.Tests.WorktreeFixture.write_python_project(root, root.name)
         current = tm.ok(u.Infra.current_workspace_version(root))
         version = tm.ok(u.Infra.bump_version(current, "patch"))

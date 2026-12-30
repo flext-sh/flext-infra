@@ -10,6 +10,7 @@ import ast
 import re
 from collections.abc import Callable, Generator, Set as AbstractSet
 from contextlib import contextmanager
+from itertools import chain
 from pathlib import Path
 
 from rope.base import simplify
@@ -290,8 +291,12 @@ class FlextInfraUtilitiesRopeModulePatch:
             msg = "candidate module has no source resource"
             raise ValueError(msg)
         path = Path(resource.real_path)
-        declarations = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
-            Path(project.root.real_path), (), {path: source}, source_project=project
+        declarations = (
+            None
+            if source == module.source_code
+            else FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
+                Path(project.root.real_path), (), {path: source}, source_project=project
+            )
         )
         with project.source_view(
             declared_files=declarations, additional_source_folders=None
@@ -462,16 +467,13 @@ class FlextInfraUtilitiesRopeModulePatch:
     def _apply_alias_rename(
         resource: p.Infra.RopeFile,
         candidate: p.Infra.RopeSourceModule,
-        words: p.Infra.RopeWorder,
         source: str,
         *,
-        selection: tuple[p.Infra.RopeSourceFragment, str, str],
+        selection: tuple[str, str, tuple[int, int]],
     ) -> p.Result[str]:
         """Rename one aliased own-package import to its original binding.
 
-        ``selection`` holds the aliased import fragment, its alias, and the
-        original binding. The candidate module belongs to the same project
-        that ``candidate_module`` bound, so its core owns the rename.
+        Rope's import layout supplies the provider, alias and exact source span.
 
         Returns:
             The renamed candidate text, or the typed occupation or no-change
@@ -480,7 +482,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         """
         runtime = FlextInfraUtilitiesRopeRuntime
         refactors = FlextInfraUtilitiesRopeRuntimeRefactors
-        fragment, alias, original = selection
+        original, alias, (start, end) = selection
         if resource.exists() and resource.read() != source:
             # The rename offsets belong to the held text epoch; rope computes
             # changes against the resource's own bytes. A divergent epoch
@@ -506,12 +508,12 @@ class FlextInfraUtilitiesRopeModulePatch:
                 f"import alias is published in __all__ and stays a public "
                 f"name: {alias} (original {original}) in {resource.real_path}"
             )
-        imported = index.context_at(fragment.start).environment.lookup(alias)
-        offset = words.get_word_range(fragment.end - 1)[0]
+        imported = index.context_at(start).environment.lookup(alias)
+        offset = end - 1
         # Every reference the rename rewrites must still reach the import:
         # a nearer binding of the original name would capture it.
         references = (
-            fragment.start,
+            start,
             *(
                 location.offset
                 for location in runtime.runtime_find_occurrences(
@@ -557,11 +559,9 @@ class FlextInfraUtilitiesRopeModulePatch:
             Native candidate text, or a typed binding-collision/no-change refusal.
 
         Raises:
-            TypeError: If native import aliases require Worder.
             ValueError: If the supplied native module has no source resource.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
         refactors = FlextInfraUtilitiesRopeRuntimeRefactors
         resource = module.get_resource()
         if resource is None:
@@ -570,42 +570,32 @@ class FlextInfraUtilitiesRopeModulePatch:
         current = module.source_code if source is None else source
         while True:
             with cls.candidate_module(module, current) as candidate:
-                words = runtime.runtime_callable("rope.base.worder", "Worder")(current)
-                if not isinstance(words, p.Infra.RopeWorder):
-                    msg = "native import aliases require Worder"
-                    raise TypeError(msg)
+                index = candidate.get_source_binding_index()
                 selected = next(
                     (
-                        (fragment, alias, original)
-                        for fragment in candidate.get_source_binding_index().fragments
-                        if words.is_from_aliased(fragment.start)
-                        if (provider := words.get_from_module(fragment.start))
-                        is not None
+                        (original, alias, span)
+                        for entry in index.import_layouts()
+                        if not entry.level
+                        and (provider := entry.module_name) is not None
                         and (provider == package or provider.startswith(f"{package}."))
-                        if (alias := words.get_from_aliased(fragment.start)) is not None
-                        and alias not in c.Infra.ALIAS_NAMES
-                        if (original := words.get_word_at(fragment.start))
+                        for original, alias, span in entry.aliases
+                        if alias is not None and alias not in c.Infra.ALIAS_NAMES
                     ),
                     None,
                 )
                 if selected is None:
                     return r[str].ok(current)
-                fragment, alias, original = selected
+                original, alias, (start, end) = selected
                 if alias == original:
                     current = refactors.content_change(
                         resource,
                         current,
-                        (
-                            m.Infra.SourceRewrite(
-                                start=fragment.start, end=fragment.end, text=original
-                            ),
-                        ),
+                        (m.Infra.SourceRewrite(start=start, end=end, text=original),),
                     ).new_contents
                     continue
                 renamed = cls._apply_alias_rename(
                     resource,
                     candidate,
-                    words,
                     current,
                     selection=selected,
                 )
@@ -619,18 +609,22 @@ class FlextInfraUtilitiesRopeModulePatch:
         module: p.Infra.RopeSourceModule,
         source: str,
         *,
-        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
-    ) -> tuple[str, tuple[tuple[int, str], ...]]:
+        route: Callable[
+            [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ],
+    ) -> tuple[str, tuple[tuple[int, str, bool], ...]]:
         """Bind every published name through the lazy package that publishes it.
 
         ADR-028 Decision 10 forbids a name reached through a package or module
         object (``pkg.Name``) and a name imported from a module path. ``route``
         elects the package and name for one ``(owner, name)`` and the member
-        paths read from it.
+        paths read from it. Without paths it elects the declared class name
+        instead, which serves a read whose published name is taken.
 
         Returns:
-            The candidate text and the line and reason of each read that no
-            route can bind.
+            The candidate text and, for each read that stays unbound, its line,
+            its reason and whether the published name is already taken (false
+            when no package publishes the name).
 
         Raises:
             ValueError: If the supplied native module has no source resource.
@@ -653,8 +647,10 @@ class FlextInfraUtilitiesRopeModulePatch:
     def _published_name_edits(
         cls,
         module: p.Infra.RopeSourceModule,
-        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
-    ) -> tuple[tuple[p.Infra.SourceRewrite, ...], tuple[tuple[int, str], ...]]:
+        route: Callable[
+            [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ],
+    ) -> tuple[tuple[p.Infra.SourceRewrite, ...], tuple[tuple[int, str, bool], ...]]:
         """Plan the first import whose names a lazy package publishes.
 
         Returns:
@@ -663,7 +659,7 @@ class FlextInfraUtilitiesRopeModulePatch:
 
         """
         source = module.source_code
-        violations: list[tuple[int, str]] = []
+        violations: list[tuple[int, str, bool]] = []
         for entry in module.get_source_binding_index().import_layouts():
             start, end = entry.region
             for selected in entry.aliases:
@@ -695,11 +691,13 @@ class FlextInfraUtilitiesRopeModulePatch:
         module: p.Infra.RopeSourceModule,
         entry: p.Infra.RopeSourceImportLayout,
         selected: tuple[str, str | None, tuple[int, int]],
-        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
+        route: Callable[
+            [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ],
     ) -> tuple[
         tuple[p.Infra.SourceRewrite, ...],
         tuple[str, ...],
-        tuple[tuple[int, str], ...],
+        tuple[tuple[int, str, bool], ...],
         bool,
     ]:
         """Route the reads of one imported name or package object.
@@ -736,7 +734,7 @@ class FlextInfraUtilitiesRopeModulePatch:
             return (), (), (), True
         if named is not None and not named[1]:
             line = source.count("\n", 0, entry.region[0]) + 1
-            return (), (), ((line, cls._missing_route(named[0], owner)),), True
+            return (), (), ((line, cls._missing_route(named[0], owner), False),), True
         members, dot = c.Infra.IDENTIFIER_PATTERN, c.Infra.MEMBER_DOT_PATTERN
         if named is None and not any(
             route(owner, member.group(), frozenset())
@@ -825,11 +823,13 @@ class FlextInfraUtilitiesRopeModulePatch:
         reads: tuple[tuple[int, int], ...],
         origin: tuple[str, tuple[str, str] | None],
         lexical: tuple[p.Infra.RopeScope, p.Infra.RopePyName],
-        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
+        route: Callable[
+            [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ],
     ) -> tuple[
         tuple[p.Infra.SourceRewrite, ...],
         tuple[str, ...],
-        tuple[tuple[int, str], ...],
+        tuple[tuple[int, str, bool], ...],
         bool,
     ]:
         """Rewrite each native read to the published name that serves it.
@@ -843,7 +843,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         source = module.source_code
         edits: list[p.Infra.SourceRewrite] = []
         clauses = {} if named is None else {named: None}
-        blocked: list[tuple[int, str]] = []
+        blocked: list[tuple[int, str, bool]] = []
         retained = False
         for start, name_end in reads:
             target, end = named, name_end
@@ -867,17 +867,31 @@ class FlextInfraUtilitiesRopeModulePatch:
                 blocked.append((
                     line,
                     cls._missing_route(target[0], f"{owner}{member_path}"),
+                    False,
                 ))
-            elif cls._reads_published_name(module, start, target, lexical, route):
-                clauses[target] = None
+            elif served := next(
+                (
+                    elected
+                    # The declared name is asked for only where the first is taken.
+                    for elected in chain(
+                        (target,), (route(*taken, None) for taken in (target,))
+                    )
+                    if elected is not None
+                    and cls._reads_published_name(
+                        module, start, elected, lexical, route
+                    )
+                ),
+                None,
+            ):
+                clauses[served] = None
                 edits.append(
-                    m.Infra.SourceRewrite(start=start, end=end, text=target[1])
+                    m.Infra.SourceRewrite(start=start, end=end, text=served[1])
                 )
             else:
                 line = source.count("\n", 0, start) + 1
                 taken = f"name {target[1]} of {target[0]} is already taken"
                 read = f"{source[start:name_end]}{member_path}"
-                blocked.append((line, f"{read}: {taken}"))
+                blocked.append((line, f"{read}: {taken}", True))
         return (
             tuple(edits),
             tuple(f"from {package} import {name}" for package, name in clauses),
@@ -903,7 +917,9 @@ class FlextInfraUtilitiesRopeModulePatch:
         offset: int,
         target: tuple[str, str],
         lexical: tuple[p.Infra.RopeScope, p.Infra.RopePyName],
-        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
+        route: Callable[
+            [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ],
     ) -> bool:
         """Report whether the published name is free, or already bound to it.
 

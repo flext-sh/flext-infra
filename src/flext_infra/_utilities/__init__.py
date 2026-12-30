@@ -146,17 +146,6 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities.pydantic_census import FlextInfraUtilitiesPydanticCensus
     from flext_infra._utilities.pyrefly import FlextInfraUtilitiesPyrefly
-    from flext_infra._utilities.pytest_collection import (
-        FlextInfraUtilitiesPytestCollection,
-    )
-    from flext_infra._utilities.pytest_config_dependencies import (
-        FlextInfraUtilitiesPytestConfigDependencies,
-    )
-    from flext_infra._utilities.pytest_plugin import FlextInfraUtilitiesPytestPlugin
-    from flext_infra._utilities.pytest_suite_stop import (
-        FlextInfraUtilitiesPytestSuiteStop,
-    )
-    from flext_infra._utilities.pytest_surface import FlextInfraUtilitiesPytest
     from flext_infra._utilities.python_model import FlextInfraUtilitiesPythonModel
     from flext_infra._utilities.qualified_names import FlextInfraUtilitiesQualifiedNames
     from flext_infra._utilities.quality_ledger import FlextInfraUtilitiesQualityLedger
@@ -265,11 +254,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesProtectedEditWrites": ".protected_edit_writes",
     "FlextInfraUtilitiesPydanticCensus": ".pydantic_census",
     "FlextInfraUtilitiesPyrefly": ".pyrefly",
-    "FlextInfraUtilitiesPytest": ".pytest_surface",
-    "FlextInfraUtilitiesPytestCollection": ".pytest_collection",
-    "FlextInfraUtilitiesPytestConfigDependencies": ".pytest_config_dependencies",
-    "FlextInfraUtilitiesPytestPlugin": ".pytest_plugin",
-    "FlextInfraUtilitiesPytestSuiteStop": ".pytest_suite_stop",
     "FlextInfraUtilitiesPythonModel": ".python_model",
     "FlextInfraUtilitiesQualifiedNames": ".qualified_names",
     "FlextInfraUtilitiesQualityLedger": ".quality_ledger",
@@ -360,11 +344,6 @@ __all__ = (
     "FlextInfraUtilitiesProtectedEditWrites",
     "FlextInfraUtilitiesPydanticCensus",
     "FlextInfraUtilitiesPyrefly",
-    "FlextInfraUtilitiesPytest",
-    "FlextInfraUtilitiesPytestCollection",
-    "FlextInfraUtilitiesPytestConfigDependencies",
-    "FlextInfraUtilitiesPytestPlugin",
-    "FlextInfraUtilitiesPytestSuiteStop",
     "FlextInfraUtilitiesPythonModel",
     "FlextInfraUtilitiesQualifiedNames",
     "FlextInfraUtilitiesQualityLedger",
