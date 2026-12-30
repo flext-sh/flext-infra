@@ -115,7 +115,7 @@ class FlextInfraWorkspaceCheckUnion:
                 directories = tuple(target.path for target in selected)
                 execution = (
                     gate.fix_union(directories, owner_ctx)
-                    if ctx.apply_fixes and not ctx.check_only
+                    if ctx.repairs
                     else gate.check_union(directories, owner_ctx)
                 )
                 u.Cli.gate_result(

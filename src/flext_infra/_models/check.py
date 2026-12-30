@@ -444,9 +444,18 @@ class FlextInfraModelsCheck:
                 The resulting ``bool``.
 
             """
-            return bool(self.gates) and all(
-                v.result.passed for v in self.gates.values()
-            )
+            return bool(self.gates) and not self.failed
+
+        @m.computed_field
+        @property
+        def failed(self) -> bool:
+            """Whether an executed gate did not pass; no gate, no failure.
+
+            Returns:
+                The resulting ``bool``.
+
+            """
+            return any(not v.result.passed for v in self.gates.values())
 
         @m.computed_field
         @property

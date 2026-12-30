@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import re
 from collections.abc import MutableMapping, Sequence
 from importlib.machinery import PathFinder
 from pathlib import Path
@@ -404,6 +405,38 @@ class FlextInfraUtilitiesDiscovery(
             *planned_packages,
             *repository_namespace_packages,
         })
+
+    @classmethod
+    def deptry_exclude_patterns(cls, globs: Sequence[str]) -> tuple[str, ...]:
+        """Translate analyzer exclusion globs into deptry's regex patterns.
+
+        deptry compiles every ``extend_exclude`` entry as an anchored regex
+        over the file path, so a config glob like ``**/_vendor/**`` becomes
+        ``(?:.*/)?_vendor/.*$`` instead of being passed verbatim (the pinned
+        deptry panics on glob-only patterns).
+
+        Returns:
+            One anchored regex per declared glob, in declaration order.
+
+        """
+        patterns = []
+        for glob in globs:
+            segments: list[str] = []
+            for segment in glob.split("/"):
+                if segment == "**":
+                    segments.append(".*")
+                    continue
+                rendered = ""
+                for char in segment:
+                    if char == "*":
+                        rendered += "[^/]*"
+                    elif char == "?":
+                        rendered += "[^/]"
+                    else:
+                        rendered += re.escape(char)
+                segments.append(rendered)
+            patterns.append(f"^(?:.*/)?{'/'.join(segments)}$")
+        return tuple(patterns)
 
     @classmethod
     def first_party_namespaces(
