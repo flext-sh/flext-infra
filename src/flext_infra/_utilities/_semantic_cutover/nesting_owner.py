@@ -385,7 +385,10 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
 
     @classmethod
     def _family_relocated_names(
-        cls, tree: ast.Module, file_path: Path
+        cls,
+        project: p.Infra.RopeProject,
+        tree: ast.Module,
+        file_path: Path,
     ) -> frozenset[str]:
         """Return the module-level names the family relocation owns, not nesting.
 
@@ -401,9 +404,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
 
         """
         namespace = FlextInfraUtilitiesCodegenNamespace
-        family = namespace.facade_family_of_file(
-            file_path.name
-        ) or namespace.facade_family_of_directory(file_path.parent.name)
+        family = cls._module_family(project, file_path)
         if family is None:
             return frozenset()
         relocated: set[str] = set()
@@ -818,6 +819,31 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             else ()
         )
 
+    @staticmethod
+    def _module_family(
+        project: p.Infra.RopeProject,
+        file_path: Path,
+    ) -> str | None:
+        """Return the facade family owning one project source path.
+
+        Returns:
+            The family letter from the file name or nearest project directory,
+            or ``None`` outside the facade families.
+
+        """
+        namespace = FlextInfraUtilitiesCodegenNamespace
+        file_family = namespace.facade_family_of_file(file_path.name)
+        if file_family is not None:
+            return file_family
+        root = Path(project.root.real_path).resolve()
+        resolved = file_path.resolve()
+        relative = (
+            resolved.relative_to(root)
+            if resolved.is_relative_to(root)
+            else Path(resolved.name)
+        )
+        return namespace.facade_family_of_source(relative)
+
     @classmethod
     def _singleton_model_namespace(
         cls,
@@ -838,10 +864,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
         """
         if (
             len(classes) != 1
-            or FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                file_path.parent.name
-            )
-            != c.Infra.FacadeFamily.M
+            or cls._module_family(project, file_path) != c.Infra.FacadeFamily.M
         ):
             return {}
         name = next(iter(classes))
@@ -988,17 +1011,17 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             candidates = sorted(name for name in classes if not name.startswith("_"))
         if len(candidates) == 1:
             return derived.ok(candidates[0])
-        if candidates:
-            return derived.fail(
-                "class-nesting requires exactly one declared module owner for "
-                f"{convention.module_name}; discovered: {', '.join(candidates)}",
-            )
         if not owner.isidentifier():
             return derived.fail(
                 "class-nesting cannot derive a valid owner for "
                 f"{convention.module_name}",
             )
-        return derived.ok(owner)
+        if not candidates or policy.project_prefix.startswith("Tests"):
+            return derived.ok(owner)
+        return derived.fail(
+            "class-nesting requires exactly one declared module owner for "
+            f"{convention.module_name}; discovered: {', '.join(candidates)}",
+        )
 
 
 __all__: list[str] = ["FlextInfraUtilitiesSemanticCutoverNestingOwner"]
