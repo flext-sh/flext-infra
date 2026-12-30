@@ -6,15 +6,44 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Generator
+from contextlib import contextmanager
 from importlib import import_module
+from importlib.metadata import entry_points
 from pathlib import Path
 
-from flext_infra._utilities import FlextInfraUtilitiesPytestConfigDependencies  # ruff: ignore[import-private-name]
-from tests import FlextInfraTestRunner, c, config, t, tm, u
+from tests import FlextInfraTestRunner, c, config, p, t, tm, u
 
 
 class TestsFlextInfraPytestConfigReceipts:
     """A FLEXT checkout's config root always yields its leaf receipts."""
+
+    @staticmethod
+    @contextmanager
+    def _bound_recorder(root: Path) -> Generator[p.Tests.ConfigReceiptRecorder]:
+        """Bind the recorder from the installed collection plugin.
+
+        Yields:
+            Observations from the bound recorder.
+
+        """
+        cache = config.Infra.codegen.make.testmon_cache
+        (plugin,) = entry_points(
+            group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP,
+            name=c.Infra.PYTEST_COLLECTION_PLUGIN,
+        )
+        recorder = plugin.load().ConfigDependencyRecorder(
+            rootdir=root,
+            receipts=root / cache.config_receipts_directory,
+            insensitive=frozenset(cache.config_insensitive_executables),
+            controller=True,
+            executes=True,
+        )
+        try:
+            recorder.bind()
+            yield recorder
+        finally:
+            recorder.unbind()
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
@@ -60,15 +89,7 @@ class TestsFlextInfraPytestConfigReceipts:
         pytester.syspathinsert(source)
         cache = config.Infra.codegen.make.testmon_cache
         receipts = pytester.path / cache.config_receipts_directory
-        recorder = FlextInfraUtilitiesPytestConfigDependencies.ConfigDependencyRecorder(
-            rootdir=pytester.path,
-            receipts=receipts,
-            insensitive=frozenset(cache.config_insensitive_executables),
-            controller=True,
-            executes=True,
-        )
-        try:
-            recorder.bind()
+        with TestsFlextInfraPytestConfigReceipts._bound_recorder(pytester.path):
             suffix = c.Infra.PYTEST_CONFIG_RECEIPT_SUFFIX
             tm.that(
                 {path.name for path in receipts.glob(f"*{suffix}")},
@@ -82,8 +103,6 @@ class TestsFlextInfraPytestConfigReceipts:
                 isinstance(import_module(package_name).config, type),
                 eq=publish_class,
             )
-        finally:
-            recorder.unbind()
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -101,24 +120,12 @@ class TestsFlextInfraPytestConfigReceipts:
         root = u.Tests.infra_source_checkout(tmp_path)
         cache = config.Infra.codegen.make.testmon_cache
         receipts = root / cache.config_receipts_directory
-        recorder = FlextInfraUtilitiesPytestConfigDependencies.ConfigDependencyRecorder(
-            rootdir=root,
-            receipts=receipts,
-            insensitive=frozenset(cache.config_insensitive_executables),
-            controller=True,
-            executes=True,
-        )
-
-        recorder.bind()
-        try:
+        with TestsFlextInfraPytestConfigReceipts._bound_recorder(root) as recorder:
             written = sorted(
                 receipts.glob(f"*{c.Infra.PYTEST_CONFIG_RECEIPT_SUFFIX}"),
             )
-        finally:
-            recorder.unbind()
-
-        tm.that(bool(written), truth=True)
-        tm.that(bool(recorder.retained), truth=True)
+            tm.that(bool(written), truth=True)
+            tm.that(bool(recorder.retained), truth=True)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

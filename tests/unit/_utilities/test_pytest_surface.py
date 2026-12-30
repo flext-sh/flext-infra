@@ -1,4 +1,4 @@
-"""``u.Infra.Pytest`` publishes pytest's own functions with their own contracts.
+"""The runner uses pytest's native fixture and plugin registration contracts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from importlib.metadata import entry_points
 
-from flext_infra._utilities.pytest_plugin import FlextInfraUtilitiesPytestPlugin  # ruff: ignore[import-private-name]
-from flext_infra.test_runner import FlextInfraTestRunner
-from tests import c, tm
+from tests import FlextInfraTestRunner, c, tm
 
 
 class TestsFlextInfraUtilitiesPytestSurface:
@@ -40,17 +38,12 @@ class TestsFlextInfraUtilitiesPytestSurface:
 
     @staticmethod
     def test_native_plugin_registration_resolves_by_its_owned_module() -> None:
-        """Native metadata loads the hook exposed by the public utility owner."""
-        module = FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
-        name = FlextInfraTestRunner.pytest_plugin_name(module)
+        """The registered plugin owns the collection options hook."""
         (plugin,) = entry_points(
-            group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP, name=name
+            group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP,
+            name=c.Infra.PYTEST_COLLECTION_PLUGIN,
         )
-        tm.that(
-            plugin.load().pytest_addoption
-            is FlextInfraUtilitiesPytestPlugin.pytest_addoption,
-            truth=True,
-        )
+        tm.that(plugin.load().pytest_addoption.__module__, eq=plugin.module)
 
     @staticmethod
     def test_both_call_forms_register_pytest_fixtures(
