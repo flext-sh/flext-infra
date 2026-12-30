@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
-    from flext_cli import report_command
     from flext_tests import td, tf, tk, tm
 
     from flext_infra import (
@@ -422,7 +421,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "m": ".models",
     "p": ".protocols",
     "r": "flext_infra",
-    "report_command": "flext_cli",
     "s": "flext_infra",
     "settings": "flext_infra",
     "t": ".typings",
@@ -620,7 +618,6 @@ __all__ = (
     "m",
     "p",
     "r",
-    "report_command",
     "s",
     "settings",
     "t",

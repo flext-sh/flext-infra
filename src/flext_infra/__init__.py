@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
-    from flext_cli import d, e, h, r, report_command, x
+    from flext_cli import d, e, h, r, x
 
     from flext_infra.__main__ import FlextInfraMain
     from flext_infra._config import FlextInfraConfig, config
@@ -92,7 +92,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "m": ".models",
     "p": ".protocols",
     "r": "flext_cli",
-    "report_command": "flext_cli",
     "s": ".base",
     "settings": "._settings",
     "t": ".typings",
@@ -141,7 +140,6 @@ __all__ = (
     "m",
     "p",
     "r",
-    "report_command",
     "s",
     "settings",
     "t",
