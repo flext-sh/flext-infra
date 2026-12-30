@@ -732,12 +732,9 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         A utility part is reached by a call, so the subfacade beside the family
         opens it only then. A domain inside a private folder is already behind
         that call, and the other families declare: those owners inherit.
-        A domain that no call can publish yet keeps its bases, or inherits its
-        parts when nothing offers them, and is reported, with what stops the
-        parts from being inherited together. One that writes its own
-        operations keeps them, and is reported where it opens a part too early.
-        One that already publishes calls stops the run: its part or its calls
-        changed since, and either form would hide that.
+        An existing domain with no publishable call keeps its source and reports
+        the refusal. A new or changed public surface must have a valid projection
+        before its coupled source effects can be published.
         The renderer is imported by its class: it must run while the utility
         facade it writes does not compose it yet.
         """
@@ -791,11 +788,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             )
             if form != "calls":
                 self._refusals[domain] = str(rendered.error)
-                if form == "parts" or (form == "own" and not adopts):
-                    return
-                rendered = composed()
-                if rendered.failure:
-                    self._refusals[domain] += f"\n{rendered.error}"
+                if not adopts:
                     return
         if rendered.failure:
             u.Infra.codegen_raise_failure(domain, rendered)

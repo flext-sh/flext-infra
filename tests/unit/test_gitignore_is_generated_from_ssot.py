@@ -155,9 +155,15 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
     def test_gitignore_ignores_tracker_state_and_keeps_authored_skills() -> None:
         """Every project ignores the tracker's state and its credential.
 
-        Gas City lines stay out: the environment that enables it writes them to
-        ``.git/info/exclude``. Authored skills stay trackable.
+        The generated ignore policy keeps authored skills trackable.
         """
+        states = (".beads/state", ".beads-credential-key", ".dolt/state")
+        authored = (
+            ".agents/skills/project-review/SKILL.md",
+            ".agents/skills/project.lane-ops/SKILL.md",
+            ".agents/skills/.agents-governance.json",
+            ".opencode/skills/project-review/SKILL.md",
+        )
         workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
         for profile in (
             c.Infra.MakeProfile.STANDALONE,
@@ -171,16 +177,6 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
                     workspace=workspace,
                 ),
             )
-            states = (".beads/state", ".beads-credential-key", ".dolt/state")
-            authored = (
-                ".agents/skills/project-review/SKILL.md",
-                ".agents/skills/project.lane-ops/SKILL.md",
-                ".agents/skills/.agents-governance.json",
-            )
-            for state in states:
-                tm.that(u.Tests.is_tracked_under(rendered, state), eq=False)
-            for marker in (".gc/", "gc-skill-ownership", "gascity."):
-                tm.that(rendered, lacks=marker)
             tm.that(
                 u.Tests.tracked_under(rendered, (*states, *authored)),
                 eq=frozenset(authored),
@@ -194,13 +190,11 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         Git reads ``.git/info/exclude`` before ``.gitignore`` and the last match
         wins, so the local lines come first here.
         """
-        runtime_state = (
-            ".agents/skills/core.gc-probe",
-            ".claude/skills/core.gc-probe",
-            ".codex/skills/core.gc-probe",
-            ".cursor/skills/core.gc-probe",
-            ".gemini/skills/core.gc-probe",
-            ".opencode/skills/core.gc-probe",
+        providers = ("agents", "claude", "codex", "cursor", "gemini", "opencode")
+        runtime_state = tuple(
+            f".{provider}/skills/{entry}"
+            for provider in providers
+            for entry in ("runtime-probe", "core.gc-probe")
         )
         workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
         for profile in (
@@ -216,10 +210,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
                 ),
             )
             policy = "\n".join((*runtime_state, rendered))
-            trackable = tuple(
-                path for path in runtime_state if u.Tests.is_tracked_under(policy, path)
-            )
-            tm.that(trackable, eq=())
+            tm.that(u.Tests.tracked_under(policy, runtime_state), eq=frozenset())
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

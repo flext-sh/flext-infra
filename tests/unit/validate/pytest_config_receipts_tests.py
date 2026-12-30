@@ -7,9 +7,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from importlib import import_module
+from importlib.metadata import entry_points
 from pathlib import Path
 
-from flext_infra._pytest import FlextInfraUtilitiesPytestConfigDependencies  # ruff: ignore[import-private-name]
 from tests import FlextInfraTestRunner, c, config, t, tm, u
 
 
@@ -60,7 +60,11 @@ class TestsFlextInfraPytestConfigReceipts:
         pytester.syspathinsert(source)
         cache = config.Infra.codegen.make.testmon_cache
         receipts = pytester.path / cache.config_receipts_directory
-        recorder = FlextInfraUtilitiesPytestConfigDependencies.ConfigDependencyRecorder(
+        (plugin,) = entry_points(
+            group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP,
+            name=c.Infra.PYTEST_COLLECTION_PLUGIN,
+        )
+        recorder = plugin.load().ConfigDependencyRecorder(
             rootdir=pytester.path,
             receipts=receipts,
             insensitive=frozenset(cache.config_insensitive_executables),
@@ -101,7 +105,11 @@ class TestsFlextInfraPytestConfigReceipts:
         root = u.Tests.infra_source_checkout(tmp_path)
         cache = config.Infra.codegen.make.testmon_cache
         receipts = root / cache.config_receipts_directory
-        recorder = FlextInfraUtilitiesPytestConfigDependencies.ConfigDependencyRecorder(
+        (plugin,) = entry_points(
+            group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP,
+            name=c.Infra.PYTEST_COLLECTION_PLUGIN,
+        )
+        recorder = plugin.load().ConfigDependencyRecorder(
             rootdir=root,
             receipts=receipts,
             insensitive=frozenset(cache.config_insensitive_executables),

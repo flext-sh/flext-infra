@@ -229,5 +229,79 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
             has=f"from {package.name} import DeclaredOwner\n",
         )
 
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_module_move_preserves_the_declared_member_owner(tmp_path: Path) -> None:
+        """A workspace Rope move preserves the member's publication authority."""
+        root, package, source, target = u.Tests.create_module_move_workspace(tmp_path)
+        manifest = root / c.PYPROJECT_FILENAME
+        old = f"{package.name}._pieces.owned"
+        document = manifest.read_text(encoding=c.DEFAULT_ENCODING) + (
+            f'\n[project.entry-points.example]\nmove = "{old}:DeclaredOwner"\n'
+        )
+        with FlextInfraRopeWorkspace.open_workspace(
+            root,
+            rope_repository_root=tmp_path,
+        ) as workspace:
+            project = workspace.rope_project
+            declared = u.Infra.workspace_declared_sources(
+                root,
+                (),
+                {source: project.source_text(source), manifest: document},
+                source_project=project,
+            )
+            planned = tm.ok(
+                u.Infra.plan_module_move(
+                    project,
+                    source,
+                    destination_file=target,
+                    inputs=(*u.Tests.module_move_inputs(project), declared),
+                )
+            )
+        effects = u.Infra.codegen_compose_file_plans(
+            (*declared, *planned), ordered=True
+        )
+        tm.that({plan.project for plan in effects}, eq={root})
+        (plan,) = (effect for effect in effects if effect.path == manifest)
+        tm.that(
+            tm.not_none(plan.desired_content).decode(c.DEFAULT_ENCODING),
+            has=f'move = "{package.name}.relocated.owned:DeclaredOwner"',
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_exact_module_move_refuses_two_project_owners(tmp_path: Path) -> None:
+        """A one-project move cannot retire a source in a separate repository."""
+        root, _, source, _ = u.Tests.create_module_move_workspace(tmp_path)
+        other, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-test-other", package_name="flext_test_other"
+        )
+        target = package / "relocated" / source.name
+        folders = tuple(
+            str((member / c.Infra.DEFAULT_SRC_DIR).relative_to(tmp_path))
+            for member in (root, other)
+        )
+        with FlextInfraRopeWorkspace.open_workspace(
+            root, rope_repository_root=tmp_path
+        ) as workspace:
+            workspace.bind_candidate(
+                declared_files=(), additional_source_folders=folders
+            )
+            project = workspace.rope_project
+            tm.fail(
+                u.Infra.plan_module_move(
+                    project,
+                    source,
+                    destination_file=target,
+                    inputs=u.Tests.module_move_inputs(project),
+                ),
+                has=(
+                    "module resource move requires one owning project: "
+                    f"{source} -> {target}"
+                ),
+            )
+        tm.that(source.is_file(), eq=True)
+        tm.that(target.exists(), eq=False)
+
 
 __all__: list[str] = ["TestsFlextInfraRefactorModuleMoveConsumers"]
