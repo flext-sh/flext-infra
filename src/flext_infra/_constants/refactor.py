@@ -264,11 +264,6 @@ class FlextInfraConstantsRefactor:
         "api",
         "cli",
     })
-    # A module-level ``NAME = NEW`` binding between these identifier shapes
-    # is a compatibility alias unless the module's own ``__all__`` publishes
-    # NAME; dunder and private names never match.
-    COMPAT_ALIAS_NAME_PATTERN: ClassVar[str] = r"^[A-Za-z][A-Za-z0-9_]+$"
-    COMPAT_ALIAS_TARGET_PATTERN: ClassVar[str] = r"^[A-Za-z]\w*$"
     # FLEXT family facades (Pattern-B peers) whose letter rebind the
     # facade-base phase rewires; a Pattern-A consumer keeps its letter base.
     FACADE_FAMILY_CLASS_PATTERN: ClassVar[str] = r"^(?:Tests)?Flext[A-Z]"
@@ -289,6 +284,10 @@ class FlextInfraConstantsRefactor:
     # same-path overlay a governed repository declares for its own symbols.
     CODEMOD_ROPE_CONTRACTS_RELPATH: ClassVar[Path] = (
         CODEMOD_ROPE_RULES_RELPATH / "contracts.yaml"
+    )
+    # Declarative policy of the native compatibility-alias cutover.
+    CODEMOD_ROPE_COMPAT_ALIAS_RELPATH: ClassVar[Path] = (
+        CODEMOD_ROPE_RULES_RELPATH / "compat-alias.yaml"
     )
     # Accessor renames and field normalizations the accessor migration proves.
     CODEMOD_ROPE_ACCESSOR_MIGRATIONS_RELPATH: ClassVar[Path] = (

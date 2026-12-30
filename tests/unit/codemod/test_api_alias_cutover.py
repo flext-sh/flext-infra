@@ -542,3 +542,188 @@ class TestsFlextInfraApiAliasCutover:
                 sources=sources,
             )
         tm.that(tm.ok(planned), eq=())
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_native_cutover_covers_class_annotated_dotted_and_tests_tier(
+        tmp_path: Path,
+    ) -> None:
+        """Retire native alias forms the legacy module scanner never saw."""
+        repository, package = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-sample",
+            package_name="flext_sample",
+        )
+        tests_dir = repository / "tests"
+        tests_dir.mkdir()
+        canonical = package / "canonical.py"
+        canonical.write_text(
+            "class FlextSample:\n"
+            "    pass\n\n"
+            "class FlextHolder:\n"
+            "    class Inner:\n"
+            "        pass\n\n"
+            "Loose = FlextHolder.Inner\n"
+            "Chained = Loose\n"
+            '__all__ = ["FlextSample", "FlextHolder"]\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        family = package / "family.py"
+        family.write_text(
+            "from flext_sample.canonical import FlextSample\n\n"
+            "class FlextFamily:\n"
+            "    Alias: type[FlextSample] = FlextSample\n\n"
+            '__all__ = ["FlextFamily"]\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        consumer = tests_dir / "test_consumer.py"
+        consumer.write_text(
+            "from flext_sample.canonical import Chained\n"
+            "from flext_sample.family import FlextFamily\n\n"
+            "payload = Chained\n"
+            "family = FlextFamily.Alias\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        sources = {
+            path.resolve(): path.read_text(encoding=c.DEFAULT_ENCODING)
+            for path in (canonical, family, consumer)
+        }
+        with infra.rope_workspace(repository) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=sources,
+            )
+            tm.ok(planned)
+            updated = dict(sources)
+            updated.update(
+                (edit.file_path, edit.updated_source) for edit in planned.value
+            )
+            tm.that(updated[canonical.resolve()], lacks="Loose = FlextHolder.Inner")
+            tm.that(updated[canonical.resolve()], lacks="Chained = Loose")
+            tm.that(updated[family.resolve()], lacks="Alias: type[FlextSample]")
+            tm.that(updated[consumer.resolve()], lacks="Chained")
+            tm.that(
+                updated[consumer.resolve()],
+                lacks="FlextFamily.Alias",
+            )
+            tm.that(
+                tm.ok(
+                    u.Infra.plan_semantic_cutover(
+                        c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                        import_normalizer=u.Infra.normalize_import_source,
+                        rope_workspace=rope,
+                        sources=updated,
+                    )
+                ),
+                eq=(),
+            )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_native_cutover_preserves_canonical_bindings_and_dedups_mro(
+        tmp_path: Path,
+    ) -> None:
+        """Keep fields and external reexports while retiring both MRO layers."""
+        repository, package = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-sample",
+            package_name="flext_sample",
+        )
+        canonical = package / "canonical.py"
+        canonical.write_text(
+            "from pydantic import BaseModel\n\n"
+            "class FlextSample:\n"
+            "    pass\n\n"
+            "class FlextHolder(BaseModel):\n"
+            "    value: str = 'x'\n\n"
+            "class FlextBaseConstants:\n"
+            "    Alias = FlextSample\n\n"
+            "class FlextChildConstants(FlextBaseConstants):\n"
+            "    Alias = FlextSample\n\n"
+            "class FlextInheritedConstants(FlextBaseConstants):\n"
+            "    pass\n\n"
+            "class FlextExternalFamily:\n"
+            "    BaseModel = BaseModel\n\n"
+            '__all__ = ["FlextSample", "FlextHolder", '
+            '"FlextBaseConstants", "FlextChildConstants", '
+            '"FlextInheritedConstants", "FlextExternalFamily"]\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        consumer = package / "consumer.py"
+        consumer.write_text(
+            "from flext_sample.canonical import (\n"
+            "    FlextBaseConstants,\n"
+            "    FlextChildConstants,\n"
+            "    FlextExternalFamily,\n"
+            "    FlextHolder,\n"
+            "    FlextInheritedConstants,\n"
+            ")\n\n"
+            "base = FlextBaseConstants.Alias\n"
+            "child = FlextChildConstants.Alias\n"
+            "inherited = FlextInheritedConstants.Alias\n"
+            "external = FlextExternalFamily.BaseModel\n"
+            "literal = FlextHolder(value='y')\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        sources = {
+            path.resolve(): path.read_text(encoding=c.DEFAULT_ENCODING)
+            for path in (canonical, consumer)
+        }
+        with infra.rope_workspace(repository) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=sources,
+            )
+            tm.ok(planned)
+            updated = dict(sources)
+            updated.update(
+                (edit.file_path, edit.updated_source) for edit in planned.value
+            )
+            tm.that(updated[canonical.resolve()], lacks="Alias = FlextSample")
+            tm.that(
+                updated[canonical.resolve()],
+                has="class FlextExternalFamily:\n    BaseModel = BaseModel",
+            )
+            tm.that(
+                updated[canonical.resolve()],
+                has="    value: str = 'x'",
+            )
+            tm.that(updated[consumer.resolve()], has="base = FlextSample")
+            tm.that(updated[consumer.resolve()], has="child = FlextSample")
+            tm.that(updated[consumer.resolve()], has="inherited = FlextSample")
+            tm.that(
+                updated[consumer.resolve()],
+                has="external = FlextExternalFamily.BaseModel",
+            )
+            tm.that(
+                tm.ok(
+                    u.Infra.plan_semantic_cutover(
+                        c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                        import_normalizer=u.Infra.normalize_import_source,
+                        rope_workspace=rope,
+                        sources=updated,
+                    )
+                ),
+                eq=(),
+            )
+        for path, source in updated.items():
+            path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        command = (
+            sys.executable,
+            "-c",
+            (
+                f"import sys; sys.path.insert(0, {str(package.parent)!r}); "
+                "from flext_sample import consumer, canonical; "
+                "assert consumer.base is canonical.FlextSample; "
+                "assert consumer.child is canonical.FlextSample; "
+                "assert consumer.inherited is canonical.FlextSample; "
+                "assert consumer.external is canonical.FlextExternalFamily.BaseModel; "
+                "assert consumer.literal.value == 'y'"
+            ),
+        )
+        outcome = tm.ok(u.Cli.run(command, m.Cli.RunRequest(check=False)))
+        tm.ok(u.Cli.process_succeeded(outcome.outcome))
