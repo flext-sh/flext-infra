@@ -33,9 +33,7 @@ import signal
 import time
 from types import FrameType
 
-from flext_cli import u
-
-from flext_infra import FlextInfraTestRunner, p, t
+from flext_infra import FlextInfraTestRunner, p, t, u
 
 
 class FlextInfraUtilitiesPytestSuiteStop:

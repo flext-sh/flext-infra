@@ -145,8 +145,11 @@ class TestsFlextInfraSemanticRenameSeed:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("duplicate_package", [False, True])
     def test_native_rename_artifact_round_trips_and_rejects_consumer_drift(
         tmp_path: Path,
+        *,
+        duplicate_package: bool,
     ) -> None:
         """A real naming decision round-trips and rejects external source drift."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -159,6 +162,20 @@ class TestsFlextInfraSemanticRenameSeed:
         driver.parent.mkdir(parents=True, exist_ok=True)
         source = package / "service.py"
         source.write_text("class Original:\n    pass\n", encoding=c.DEFAULT_ENCODING)
+        other, homonym = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="local-owner",
+            package_name=package.name if duplicate_package else "local_owner",
+        )
+        homonym = homonym.parent / package.name
+        homonym.mkdir(exist_ok=True)
+        (homonym / source.name).write_text(
+            "class Original:\n    local = True\n", encoding=c.DEFAULT_ENCODING
+        )
+        (homonym / c.Infra.INIT_PY).write_text(
+            "from .service import Original\nVALUE = Original()\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
         consumer = receiver_package / "consumer.py"
         consumer.write_text(
             f"from {package.name}.service import Original\nVALUE = Original()\n",
@@ -166,7 +183,12 @@ class TestsFlextInfraSemanticRenameSeed:
         )
         originals = tuple(
             tm.ok(u.Cli.atomic_read_binary_file_state(path, required=True))
-            for path in (source, consumer)
+            for path in (
+                source,
+                consumer,
+                homonym / source.name,
+                homonym / c.Infra.INIT_PY,
+            )
         )
         selections = m.Infra.SemanticRenameSelections(
             decisions=(
@@ -176,17 +198,22 @@ class TestsFlextInfraSemanticRenameSeed:
                     reason="Explicit domain rename",
                 ),
             ),
-            consumer_roots=(receiver,),
+            consumer_roots=(receiver, other),
         )
         with infra.rope_workspace(root) as workspace:
-            artifact = tm.ok(
-                FlextInfraCodemodSemanticApply.build_rename_plan(
-                    root, workspace, selections
-                )
+            artifact = FlextInfraCodemodSemanticApply.build_rename_plan(
+                root, workspace, selections
             )
+        if duplicate_package:
+            tm.fail(artifact)
+            tm.that(artifact.error, has="ambiguous elected candidate package")
+            tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
+            return
+        artifact = tm.ok(artifact)
         tm.that(len(artifact.decisions), eq=1)
         tm.that(artifact.candidate.updates[consumer], has="Renamed")
-        tm.that(artifact.consumer_roots, eq=(receiver,))
+        tm.that(set(artifact.consumer_roots), eq={receiver, other})
+        tm.that(set(artifact.candidate.updates), eq={source, consumer})
         tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
         tm.ok(u.Cli.atomic_write_text_file(driver, artifact.model_dump_json()))
         state = tm.ok(u.Cli.atomic_read_binary_file_state(driver, required=True))

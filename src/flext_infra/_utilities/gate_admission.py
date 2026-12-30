@@ -273,34 +273,34 @@ class FlextInfraUtilitiesGateAdmission:
     @staticmethod
     def gate_admission_suite_budget(
         execution_mode: c.Infra.PytestExecutionMode,
-        repositories: int,
+        policies: Sequence[p.Infra.PytestConfig],
         *,
         selected: bool = False,
     ) -> m.Infra.RouteBudgetSpec | None:
         """Budget one test run from its native per-project suite clock.
 
-        The native runner bounds each project's suite by its configured clock,
-        so a run over ``repositories`` checkouts cannot exceed their sum plus
-        the declared termination reserve. An unselected full run owns no suite
-        clock there, so its route owns no budget either. A declared selection
-        always executes under the ordinary suite clock.
+        An unselected full run owns no suite clock. A declared selection
+        executes under each elected project's ordinary suite clock.
 
         Returns:
-            The summed suite budget and its termination grace, or ``None`` for
-            an unselected full run.
+            The sum of the suite clocks plus the longest termination reserve,
+            or no deadline for an unselected full run.
 
         """
-        if execution_mode is c.Infra.PytestExecutionMode.FULL and not selected:
+        if not policies or (
+            execution_mode is c.Infra.PytestExecutionMode.FULL and not selected
+        ):
             return None
-        policy = config.Infra.tooling.tools.pytest
-        suite = (
+        harness = execution_mode is c.Infra.PytestExecutionMode.HARNESS and not selected
+        suite = sum(
             policy.harness_run_timeout_seconds
-            if execution_mode is c.Infra.PytestExecutionMode.HARNESS and not selected
+            if harness
             else policy.run_timeout_seconds
+            for policy in policies
         )
-        grace = policy.termination_grace_seconds
+        grace = max(policy.termination_grace_seconds for policy in policies)
         return m.Infra.RouteBudgetSpec(
-            budget_seconds=max(1, repositories) * suite + grace,
+            budget_seconds=suite + grace,
             grace_seconds=grace,
         )
 

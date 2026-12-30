@@ -560,10 +560,23 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             root = parent / config.Infra.name
             paths = tm.not_none(u.Infra.git_tracked_scope_paths(source))
             tm.that(bool(paths), truth=True)
-            for path in paths:
-                destination = root / path.relative_to(source)
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                _ = shutil.copy2(path, destination, follow_symlinks=False)
+            root.mkdir(parents=True)
+            # One process clones the extents where the filesystem can, as
+            # ``reflink_copy_tree`` does; a copy per file wrote every byte again.
+            tm.ok(
+                u.Cli.run(
+                    (
+                        "cp",
+                        "--archive",
+                        "--parents",
+                        "--reflink=auto",
+                        f"--target-directory={root}",
+                        "--",
+                        *(str(path.relative_to(source)) for path in paths),
+                    ),
+                    m.Cli.RunRequest(cwd=source),
+                ).map(lambda _: True)
+            )
             tm.that((root / ".venv").exists(), truth=False)
             u.Tests.initialize_git_repo(
                 root,

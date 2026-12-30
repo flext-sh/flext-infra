@@ -24,11 +24,12 @@ if TYPE_CHECKING:
     from flext_infra.services.cli_routes_validate_commands import (
         FlextInfraValidationCommandRoutes,
     )
-    from flext_infra.services.cli_routes_workspace import FlextInfraWorkspaceRoutes
     from flext_infra.services.codegen import FlextInfraCodegenHandlers
     from flext_infra.services.mod import FlextInfraModHandlers
+    from flext_infra.services.release import FlextInfraReleaseRoutes
     from flext_infra.services.run import FlextInfraRunService
     from flext_infra.services.run_platform import FlextInfraRunPlatform
+    from flext_infra.services.workspace import FlextInfraWorkspaceRoutes
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
@@ -40,11 +41,12 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraCodegenRoutes": ".cli_routes_codegen",
     "FlextInfraModHandlers": ".mod",
     "FlextInfraRefactorRoutes": ".cli_routes_refactor",
+    "FlextInfraReleaseRoutes": ".release",
     "FlextInfraRunPlatform": ".run_platform",
     "FlextInfraRunService": ".run",
     "FlextInfraValidationCommandRoutes": ".cli_routes_validate_commands",
     "FlextInfraValidationRoutes": ".cli_routes_validate",
-    "FlextInfraWorkspaceRoutes": ".cli_routes_workspace",
+    "FlextInfraWorkspaceRoutes": ".workspace",
 }
 __all__ = (
     "FlextInfraCandidateBootstrapService",
@@ -55,6 +57,7 @@ __all__ = (
     "FlextInfraCodegenRoutes",
     "FlextInfraModHandlers",
     "FlextInfraRefactorRoutes",
+    "FlextInfraReleaseRoutes",
     "FlextInfraRunPlatform",
     "FlextInfraRunService",
     "FlextInfraValidationCommandRoutes",

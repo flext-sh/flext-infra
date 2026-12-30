@@ -197,11 +197,11 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
     ) -> p.Result[tuple[p.Infra.GitSourceReferenceMigration, ...]]:
         """Elect one Git-ref migration per internal Git source off the line.
 
-        Every declared internal requirement, and every native
+        Every declared internal requirement, uv override or constraint, and every native
         ``[tool.uv.sources]`` Git entry of an internal distribution, whose
-        reference differs from the declared integration line yields the
-        existing source-reference migration scoped to its own source directory
-        and current reference; the manifest keeps the URL, the lock alone pins
+        reference or native selector differs from the declared integration
+        branch yields a migration scoped to its own distribution, URL and
+        current reference. The manifest keeps the URL, the lock alone pins
         the exact commit. A native source shadows its requirement's URL, so a
         source left off the line is a misalignment of its own. ``target_ref``
         resolves that line only once the document declares an internal Git
@@ -217,18 +217,23 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
         lines = cls.document_requirement_lines(document)
         if lines.failure:
             return result_type.from_failure(lines)
-        sources = u.Cli.toml_mapping_path(
-            u.Cli.toml_as_mapping(document) or {}, (c.Infra.TOOL, "uv", "sources")
+        uv = (
+            u.Cli.toml_mapping_path(
+                u.Cli.toml_as_mapping(document) or {}, (c.Infra.TOOL, "uv")
+            )
+            or {}
         )
-        native = tuple(
-            f"{name} @ {c.Infra.GIT_URL_SCHEME_PREFIX}{source['git']}@{source[key]}"
-            for name, source in (sources or {}).items()
-            if isinstance(source, Mapping) and isinstance(source.get("git"), str)
-            for key in ("branch", "rev", "tag")
-            if isinstance(source.get(key), str)
+        requirements = (
+            *lines.value,
+            *FlextInfraUtilitiesDependencies.raw_requirement_values(
+                uv.get("override-dependencies")
+            ),
+            *FlextInfraUtilitiesDependencies.raw_requirement_values(
+                uv.get("constraint-dependencies")
+            ),
         )
-        references: list[tuple[str, str]] = []
-        for line in (*lines.value, *native):
+        references: list[tuple[str, str, str | None, bool]] = []
+        for line in requirements:
             name = cls._internal_dependency_name(
                 line, declared_sources={}, candidate_sources={}
             )
@@ -238,23 +243,70 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
             if declared.failure:
                 return result_type.from_failure(declared)
             if declared.value[0]:
-                references.append(declared.value)
+                url, reference = declared.value
+                references.append((name, url, reference, False))
+        native = cls._native_integration_references(uv)
+        if native.failure:
+            return result_type.from_failure(native)
+        references.extend(native.value)
         if not references:
             return result_type.ok(())
         return target_ref().map(
             lambda line_ref: tuple(
                 {
-                    (prefix, reference): m.Infra.GitSourceReferenceMigration(
-                        url_prefix=prefix,
+                    (name, url, reference): m.Infra.GitSourceReferenceMigration(
+                        url_prefix=f"{url.rpartition('/')[0]}/",
                         source_ref=reference,
                         target_ref=line_ref,
+                        integration_source=(name, url),
                     )
-                    for url, reference in references
-                    if reference != line_ref
-                    for prefix in (f"{url.rpartition('/')[0]}/",)
+                    for name, url, reference, selector_off_line in references
+                    if reference != line_ref or selector_off_line
                 }.values()
             )
         )
+
+    @classmethod
+    def _native_integration_references(
+        cls, uv: t.JsonMapping
+    ) -> p.Result[Sequence[tuple[str, str, str | None, bool]]]:
+        """Read internal Git sources with their selector and canonical URL.
+
+        Returns:
+            Distribution, URL, reference and whether the selector needs alignment.
+
+        """
+        result_type = r[Sequence[tuple[str, str, str | None, bool]]]
+        sources = u.Cli.toml_mapping_path(uv, ("sources",)) or {}
+        references: list[tuple[str, str, str | None, bool]] = []
+        native = (
+            (name, remote, source)
+            for distribution, value in sources.items()
+            if (
+                name := cls._internal_dependency_name(
+                    distribution, declared_sources={}, candidate_sources={}
+                )
+            )
+            is not None
+            for source in (value if isinstance(value, list) else (value,))
+            if isinstance(source, Mapping)
+            and isinstance(remote := source.get("git"), str)
+        )
+        for name, remote, source in native:
+            canonical = FlextInfraUtilitiesGitRequirementSource.canonical_https_url(
+                remote
+            )
+            if canonical.failure:
+                return result_type.from_failure(canonical)
+            selectors = tuple(key for key in ("branch", "rev", "tag") if key in source)
+            if not selectors:
+                references.append((name, canonical.value, None, True))
+            references.extend(
+                (name, canonical.value, reference, key != "branch")
+                for key in selectors
+                if isinstance(reference := source[key], str)
+            )
+        return result_type.ok(references)
 
     @classmethod
     def _sync_uv_candidates(

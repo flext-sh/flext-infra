@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Self
 
 from flext_cli import m
 
@@ -297,7 +297,7 @@ class FlextInfraModelsDeps(
             return Path(self.output).expanduser().resolve()
 
     class GitSourceReferenceMigration(m.ContractModel):
-        """Explicit source scope and reference transition; no source conversion."""
+        """Reference transition scoped by a directory or an exact integration source."""
 
         url_prefix: Annotated[
             t.NonEmptyStr,
@@ -309,10 +309,10 @@ class FlextInfraModelsDeps(
             ),
         ]
         source_ref: Annotated[
-            t.NonEmptyStr,
+            t.NonEmptyStr | None,
             m.Field(
                 pattern=r"^[^\s@#;]+$",
-                description="Only this existing explicit Git reference may change",
+                description="Git reference, or None for an implicit integration source",
             ),
         ]
         target_ref: Annotated[
@@ -322,6 +322,26 @@ class FlextInfraModelsDeps(
                 description="Operator-declared replacement Git reference",
             ),
         ]
+        integration_source: Annotated[
+            tuple[t.NonEmptyStr, t.NonEmptyStr] | None,
+            m.Field(description="Normalized distribution and canonical Git URL"),
+        ] = None
+
+        @m.model_validator(mode="after")
+        def _require_explicit_generic_reference(self) -> Self:
+            """Require a source reference for a generic migration.
+
+            Returns:
+                The validated migration.
+
+            Raises:
+                ValueError: If a generic migration omits the source reference.
+
+            """
+            if self.source_ref is None and self.integration_source is None:
+                msg = "a generic Git source migration requires an explicit source ref"
+                raise ValueError(msg)
+            return self
 
     class PyprojectDocumentState(m.ArbitraryTypesModel):
         """Centralized normalized TOML state reused across deps workflows.

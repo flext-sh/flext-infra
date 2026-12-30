@@ -308,12 +308,12 @@ printf '%s\n' "$${project_root}")
 ifneq ($(.SHELLSTATUS),0)
 $(error Cannot resolve the physical bootstrap scope for $(MAKEFILE_ROOT))
 endif
-# Setup, its _setup_provision rerun and upg provision the toolchain the native
-# workspace reader needs, so they elect the bootstrap scope without that reader.
+# Setup (rerun as _setup_provision under the acquired toolchain) and upg provision
+# the native workspace reader. Gitlink preparation precedes a usable lock too.
 # When attached to a workspace (BOOTSTRAP_ROOT != PROJECT_ROOT), all verbs use
 # the workspace root so they share the workspace's .venv. Standalone checkouts
 # use the native uv workspace reader for non-setup/upg/help verbs.
-override BOOTSTRAP_VERBS := setup _setup_locked _setup_provision upg _upg_locked
+override BOOTSTRAP_VERBS := setup _setup_locked _setup_provision upg _upg_locked _builtin_setup_submodules
 
 ifneq ($(strip $(VERB_CONTRACT) $(filter $(BOOTSTRAP_VERBS),$(MAKECMDGOALS))),)
 override REPOSITORY_ROOT := $(BOOTSTRAP_ROOT)
@@ -1017,7 +1017,7 @@ endif
 else
 _provision-upg: _builtin_require_workspace
 	@$(if $(filter 1,$(UPG_RELEASE_LOCK)),$(error Release relock requires the physical workspace owner),:)
-	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" upg
+	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" FLEXT_INVOKING_CHECKOUT="$(PROJECT_ROOT)" upg
 endif
 
 ifeq ($(origin MAKEFLAGS)/$(origin MFLAGS),command line/command line)

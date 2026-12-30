@@ -87,7 +87,7 @@ class FlextInfraCheckWorkspaceCheckReports:
                 "INCOMPLETE"
                 if not project_summary.complete
                 else "PASS"
-                if project is not None and cls._project_succeeded(project)
+                if project is not None and not project.failed
                 else "FAIL"
             )
             findings = (
@@ -281,7 +281,7 @@ class FlextInfraCheckWorkspaceCheckReports:
         results = outcome.results
         total_findings = sum(project.total_findings for project in results)
         success = sum(
-            all(cls._project_succeeded(project) for project in project_summary.results)
+            not any(project.failed for project in project_summary.results)
             for target in summary.targets
             for project_summary in (cls._project_summary(summary, target),)
             if project_summary.complete

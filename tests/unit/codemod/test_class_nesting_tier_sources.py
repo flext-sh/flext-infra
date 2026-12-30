@@ -6,9 +6,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, c, config, infra, tm, u
+from tests import FlextInfraTestRunner, c, config, infra, t, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -18,14 +19,17 @@ class TestsFlextInfraClassNestingTierSources:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("spelling", [list, " ".join])
     def test_prefix_rename_ignores_candidate_modules_outside_the_test_tier(
         tmp_path: Path,
+        spelling: Callable[[t.StrSequence], t.StrSequence | str],
     ) -> None:
         """A candidate-only package module never reaches the tier rename project.
 
         An earlier phase planned the module (as lazy-init or facade publication
         does) and the workspace view carries it, but it is not on disk; the
-        test-tier prefix rename still renames the test class.
+        test-tier prefix rename still renames the test class. The test module
+        is one only the project's own patterns select, in either spelling.
         """
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         native = u.Infra.native_tool_settings(
@@ -37,13 +41,15 @@ class TestsFlextInfraClassNestingTierSources:
         project.write_text(
             project.read_text(encoding=c.Infra.ENCODING_DEFAULT)
             + "\n[tool.pytest.ini_options]\n"
-            + f"python_files = {list(python_files)!r}\n"
-            + f"python_classes = {list(python_classes)!r}\n",
+            + f"python_files = {spelling(python_files)!r}\n"
+            + f"python_classes = {spelling(python_classes)!r}\n",
             encoding=c.Infra.ENCODING_DEFAULT,
         )
         tests_dir = root / c.Infra.DIR_TESTS
         tests_dir.mkdir(exist_ok=True)
-        test_path = tests_dir / python_files[0].replace("*", "candidate_probe")
+        defaults = c.Infra.PYTEST_COLLECTION_DEFAULTS[c.Infra.PYTHON_FILES]
+        declared_only = next(item for item in python_files if item not in defaults)
+        test_path = tests_dir / declared_only.replace("*", "candidate_probe")
         test_source = (
             "class TestProbe:\n    def test_value(self):\n        assert True\n"
         )
