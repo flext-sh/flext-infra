@@ -7,8 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-import hashlib
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Iterator, Mapping, MutableMapping, Sequence
 from contextlib import nullcontext
 from pathlib import Path
 from time import monotonic
@@ -50,19 +49,8 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
     _scan_providers = 0
     # One pass's parsed source facts per file: another symbol's lookup reuses
     # the public exports and binding kinds instead of parsing the file again.
-    # The source digest makes a changed file a miss; the scan summary clears
-    # the memo so no pass reads another pass's sources.
+    # Hold the captured text by reference, so new content is always a miss.
     _scan_parsed: ClassVar[MutableMapping[Path, tuple[str, frozenset[str]]]] = {}
-    # One pass's candidate paths per package directory and source view: a
-    # lookup for another symbol reuses the same ordered tuple instead of
-    # walking the tree (or the whole source map) again. The source view is
-    # retained so its identity cannot be reused while cached; the scan
-    # summary clears the memo.
-    _scan_listings: ClassVar[
-        MutableMapping[
-            tuple[Path, int], tuple[Mapping[Path, str] | None, tuple[Path, ...]]
-        ]
-    ] = {}
     # One pass's publication index per package directory and source view: the
     # directory is parsed once and each published name maps to its provider
     # files, so a lookup reads only its own name instead of every candidate.
@@ -82,13 +70,6 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
     _scan_bindings: ClassVar[
         MutableMapping[Path, tuple[str, Mapping[str, ast.stmt]]]
     ] = {}
-    # Binding kinds the publication lookup may elect as a provider.
-    _PUBLISHED_DECLARATION_KINDS: ClassVar[frozenset[str]] = frozenset({
-        "class",
-        "function",
-        "async-function",
-        "import-from",
-    })
 
     @staticmethod
     def codemod_progress(message: str, due: float = 0) -> float:
@@ -120,7 +101,6 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         cls._scan_files = 0
         cls._scan_providers = 0
         cls._scan_parsed.clear()
-        cls._scan_listings.clear()
         cls._scan_index.clear()
         cls._scan_bindings.clear()
 
@@ -211,9 +191,6 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         for source_path, suffix in cls._publication_scan_index(
             directory, sources, source_project
         ).get(name, ()):
-            if any(part.startswith("_") for part in suffix.split(".")):
-                # A private package is never a public import owner.
-                continue
             owner = f"{module}.{suffix}" if suffix else module
             identity = cls._declaration_identity(
                 scope,
@@ -246,36 +223,31 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             raise ValueError(msg)
         return next(iter(candidates.values()), None)
 
-    @classmethod
+    @staticmethod
     def _candidate_paths(
-        cls, directory: Path, sources: Mapping[Path, str] | None
-    ) -> tuple[Path, ...]:
-        """Return one directory's candidate sources in scan order.
+        directory: Path, sources: Mapping[Path, str] | None
+    ) -> Iterator[tuple[Path, str]]:
+        """Select public providers before requesting any source bytes.
 
-        Returns:
-            The Python paths of the directory, sorted shallowest first, from
-            disk or from the source view.
+        Yields:
+            Each provider and its package suffix, shallowest first.
 
         """
-        key = (directory, 0 if sources is None else id(sources))
-        cached = cls._scan_listings.get(key)
-        if cached is not None and cached[0] is sources:
-            return cached[1]
-        paths = tuple(
-            sorted(
-                directory.rglob("*.py")
-                if sources is None
-                else (
-                    path
-                    for path in sources
-                    if path.is_relative_to(directory)
-                    and path.suffix == c.Infra.EXT_PYTHON
-                ),
-                key=lambda path: (len(path.parts), path),
+        candidates = (
+            directory.rglob("*.py")
+            if sources is None
+            else (
+                path
+                for path in sources
+                if path.is_relative_to(directory) and path.suffix == c.Infra.EXT_PYTHON
             )
         )
-        cls._scan_listings[key] = (sources, paths)
-        return paths
+        for path in sorted(candidates, key=lambda item: (len(item.parts), item)):
+            if path.name == c.Infra.INIT_PY:
+                continue
+            suffix = ".".join(path.relative_to(directory).parent.parts)
+            if not any(part.startswith("_") for part in suffix.split(".")):
+                yield path, suffix
 
     @classmethod
     def _publication_scan_index(
@@ -295,7 +267,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         if cached is not None and cached[0] is sources:
             return cached[1]
         index: dict[str, list[tuple[Path, str]]] = {}
-        for source_path in cls._candidate_paths(directory, sources):
+        for source_path, suffix in cls._candidate_paths(directory, sources):
             cls._scan_files += 1
             cls._scan_due = cls.codemod_progress(
                 f"import publication index project={directory} "
@@ -304,23 +276,18 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                 f"(heartbeat {settings.cli_process_heartbeat_seconds:g}s)",
                 cls._scan_due,
             )
-            if source_path.name == c.Infra.INIT_PY:
-                continue
             source = (
                 source_path.read_text(encoding=c.DEFAULT_ENCODING)
                 if sources is None
                 else sources[source_path]
             )
-            digest = hashlib.sha256(source.encode(c.DEFAULT_ENCODING)).hexdigest()
             parsed = cls._scan_parsed.get(source_path)
-            if parsed is None or parsed[0] != digest:
+            if parsed is None or parsed[0] != source:
                 parsed = (
-                    digest,
+                    source,
                     cls._parsed_source(source_project, source_path, source),
                 )
                 cls._scan_parsed[source_path] = parsed
-            relative = source_path.relative_to(directory).parent.as_posix()
-            suffix = "" if relative == "." else relative.replace("/", ".")
             for published in parsed[1]:
                 index.setdefault(published, []).append((source_path, suffix))
         frozen = {name: tuple(found) for name, found in index.items()}
@@ -344,7 +311,8 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         )
         cached = cls._scan_bindings.get(path)
         if cached is None or cached[0] != source:
-            cached = (source, cls._module_bindings(ast.parse(source)))
+            module = FlextInfraUtilitiesRopeRuntime.build_string_module(None, source)
+            cached = (source, cls._module_bindings(module.get_ast()))
             cls._scan_bindings[path] = cached
         return cached[1]
 
@@ -360,8 +328,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         A name is publishable when the package exports it and its binding is a
         class, function or import-from declaration. That set is the only fact
         the publication lookup needs from the module, so it is retained
-        instead of the tree: a later lookup for another symbol reuses it
-        through the scan memo.
+        along with the bindings used to resolve re-exports.
 
         Returns:
             The exported names whose binding publishes a declaration.
@@ -391,33 +358,11 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             )
             exports = FlextInfraUtilitiesRopeAnalysis.public_export_names_source(native)
             bindings = cls._module_bindings(native.get_ast())
+            cls._scan_bindings[source_path] = (source, bindings)
+        published = (*c.Infra.AST_DEFINITION_TYPES, ast.ImportFrom)
         return frozenset(
-            name
-            for name in exports
-            if name in bindings
-            and cls._declaration_kind(bindings[name])
-            in cls._PUBLISHED_DECLARATION_KINDS
+            name for name in exports if isinstance(bindings.get(name), published)
         )
-
-    @staticmethod
-    def _declaration_kind(declaration: ast.stmt) -> str:
-        """Classify one module binding by the declaration it publishes.
-
-        Returns:
-            The kind name; ``other`` for a binding the lookup never publishes.
-
-        """
-        match declaration:
-            case ast.ClassDef():
-                return "class"
-            case ast.FunctionDef():
-                return "function"
-            case ast.AsyncFunctionDef():
-                return "async-function"
-            case ast.ImportFrom():
-                return "import-from"
-            case _:
-                return "other"
 
     @classmethod
     def _declared_ancestors(

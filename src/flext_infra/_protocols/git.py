@@ -554,6 +554,68 @@ class FlextInfraProtocolsGit(
             ...
 
     @runtime_checkable
+    class GitMergeAdoptionRequest(GitPathsRequest, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def candidate_oid(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def expected_reference(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def expected_head(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def expected_merge_head(self) -> t.NonEmptyStr:
+            """Exact MERGE_HEAD of the open source merge."""
+            ...
+
+        @property
+        def expected_tree(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def expected_index_sha256(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def candidate_merge_head(self) -> t.NonEmptyStr | None:
+            """Structural member projected from the owning model.
+
+            Qualified second parent, which must descend from the source MERGE_HEAD.
+            Defaults to that same MERGE_HEAD.
+            """
+            ...
+
+    @runtime_checkable
+    class GitMergeAdoptionReceipt(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def request(self) -> FlextInfraProtocolsGit.GitMergeAdoptionRequest:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def replacement_index_sha256(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model."""
+            ...
+
+        @property
+        def index_mode(self) -> t.NonNegativeInt:
+            """Structural member projected from the owning model."""
+            ...
+
+    @runtime_checkable
     class GitCommitRequest(GitRepoRequest, Protocol):
         """Structural data contract projected from the owning model."""
 

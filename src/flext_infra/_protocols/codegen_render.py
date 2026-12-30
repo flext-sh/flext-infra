@@ -146,6 +146,11 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def publish_on_tag_push(self) -> bool:
+            """Publish a qualified release on tag push."""
+            ...
+
+        @property
         def publish_index(self) -> bool:
             """Resolved release policy permits package index publication."""
             ...

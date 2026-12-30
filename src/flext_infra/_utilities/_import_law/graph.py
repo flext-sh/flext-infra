@@ -248,22 +248,20 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         if known := cls._module_facts.get(key):
             return known
         package = name if path.name == c.Infra.INIT_PY else name.rpartition(".")[0]
-        pymodule = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        imports = FlextInfraUtilitiesRopeCore.resolve_module_imports(project, resource)
         facts = m.Infra.ImportGraphModuleFacts(
             name=name,
             imports=tuple(
                 sorted(
                     FlextInfraUtilitiesRopeImports.imported_module_paths(
-                        FlextInfraUtilitiesRopeCore.resolve_module_imports(
-                            project, resource
-                        ),
+                        imports,
                         current_package=package,
                     )
                 )
             ),
             aliases=dict(
                 FlextInfraUtilitiesRopeSourceBasesAliases.lazy_module_aliases(
-                    name, path, source, project=project, pymodule=pymodule
+                    name, path, source, project=project, pymodule=imports.pymodule
                 )
             ),
         )

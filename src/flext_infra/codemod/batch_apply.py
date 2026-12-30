@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, MutableMapping, Sequence
-from contextlib import closing
 from pathlib import Path
 from typing import override
 
@@ -713,7 +712,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             The sources whose resolved path is a governed scan target.
 
         """
-        with closing(u.Infra.snapshot_project(rope_project, sources)) as candidate:
+        with u.Infra.workspace_planned_source_view(rope_project, sources) as candidate:
             governed = {
                 (scope / target).resolve()
                 for scope in (root, *consumer_roots)

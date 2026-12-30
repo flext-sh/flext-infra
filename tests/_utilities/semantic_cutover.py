@@ -6,16 +6,52 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
+import sys
+from collections.abc import Mapping
 from pathlib import Path
 
-from flext_infra import u as flext_infra_u
-from tests import c, infra, m, p
+from flext_infra import u
+from tests import c, infra, m, p, tm
 from tests._utilities import TestsFlextInfraUtilitiesGit
 
 
 class TestsFlextInfraUtilitiesSemanticCutover:
     """Render J2 scenarios and plan semantic cutovers from test code."""
+
+    @staticmethod
+    def check_constant_runtime(
+        runner: p.Cli.CommandRunner, root: Path, package: Path, script: str
+    ) -> None:
+        """Exercise a published constants candidate with warnings as errors."""
+        tm.ok(
+            runner.run(
+                (sys.executable, "-W", "error", "-c", script),
+                m.Cli.RunRequest(cwd=root, env={"PYTHONPATH": str(package.parent)}),
+            ).map(lambda output: output.stdout.strip())
+        )
+
+    @staticmethod
+    def plan_constant_sources(
+        root: Path, sources: Mapping[Path, str], kept: list[p.Infra.AmbiguousLiteral]
+    ) -> p.ResultView[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        """Plan real files and check that planning never publishes them.
+
+        Returns:
+            The original result with all refusal details.
+
+        """
+        for path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(path, content))
+        before = {path: path.read_bytes() for path in sources}
+        with infra.rope_workspace(root) as workspace:
+            workspace.ambiguous_literal_recorder = kept.extend
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
+                rope_workspace=workspace,
+                sources=sources,
+            )
+        tm.that({path: path.read_bytes() for path in sources}, eq=before)
+        return planned
 
     @classmethod
     def semantic_cutover_import(cls, name: str) -> str:
@@ -58,8 +94,8 @@ class TestsFlextInfraUtilitiesSemanticCutover:
             / c.Tests.SEMANTIC_CUTOVER_TEMPLATE_DIRECTORY
             / template
         )
-        source = flext_infra_u.Cli.template_render(path, scenario).unwrap()
-        ast.parse(source, filename=str(path))
+        source = u.Cli.template_render(path, scenario).unwrap()
+        compile(source, str(path), "exec")
         return source
 
     @classmethod
@@ -83,7 +119,7 @@ class TestsFlextInfraUtilitiesSemanticCutover:
         module_path = repository_root / relative
         module_path.parent.mkdir(parents=True, exist_ok=True)
         TestsFlextInfraUtilitiesGit.initialize_git_repo(repository_root)
-        return flext_infra_u.Infra.plan_semantic_cutover(
+        return u.Infra.plan_semantic_cutover(
             phase,
             rope_workspace=infra.rope_workspace(repository_root),
             sources={module_path: source},
