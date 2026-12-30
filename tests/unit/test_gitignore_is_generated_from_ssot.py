@@ -153,11 +153,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_gitignore_ignores_tracker_state_and_keeps_authored_skills() -> None:
-        """Every project ignores the tracker's state and its credential.
-
-        Gas City lines stay out: the environment that enables it writes them to
-        ``.git/info/exclude``. Authored skills stay trackable.
-        """
+        """Local tracker and Gas City state stay ignored while authored skills track."""
         workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
         for profile in (
             c.Infra.MakeProfile.STANDALONE,
@@ -171,7 +167,12 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
                     workspace=workspace,
                 ),
             )
-            states = (".beads/state", ".beads-credential-key", ".dolt/state")
+            states = (
+                ".beads/state",
+                ".beads-credential-key",
+                ".dolt/state",
+                ".gc/state",
+            )
             authored = (
                 ".agents/skills/project-review/SKILL.md",
                 ".agents/skills/project.lane-ops/SKILL.md",
@@ -179,8 +180,6 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
             )
             for state in states:
                 tm.that(u.Tests.is_tracked_under(rendered, state), eq=False)
-            for marker in (".gc/", "gc-skill-ownership", "gascity."):
-                tm.that(rendered, lacks=marker)
             tm.that(
                 u.Tests.tracked_under(rendered, (*states, *authored)),
                 eq=frozenset(authored),
