@@ -42,6 +42,21 @@ Private configuration deltas belong in `config/codegen.local.yaml`. Generated
 editor settings follow the artifact catalog's tracking policy; portable editor
 declarations remain in the repository's own codegen delta.
 
+For isolated dependency qualification, declare `candidate_dependencies` under
+`Infra.codegen.repository` in `config/codegen.local.yaml`. Identify each candidate
+by its distribution, canonical Git URL and full commit OID. The dependency gate
+recognizes a candidate only when the local declaration matches the effective
+configuration and the dependency matches all three fields.
+
+Local check and repair preserve that candidate in inline Git requirements and
+uv overrides. In native Git source tables, preservation applies only to `rev`.
+The integration policy aligns each FLEXT dependency's native uv source to its
+`branch`. A Git source without a selector receives the integration branch
+explicitly. A `tag` is reported and replaced even when its name matches that
+branch. Dependencies outside FLEXT keep their declared sources.
+CI and checkouts without the local declaration apply the same alignment to
+candidate revisions.
+
 Workspace composition comes from `.gitmodules`. Documentation URL ownership and
 branches derive from native Git origins, declared submodule branches, and the
 selected repository's integration contract. There is no provider/member/docs

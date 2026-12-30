@@ -567,6 +567,17 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             self, package: str
         ) -> tuple[frozenset[str], frozenset[str]]: ...
 
+        def import_guard_edits(
+            self, exceptions: tuple[type[ImportError], ...]
+        ) -> tuple[tuple[int, int, tuple[str, ...]], ...]: ...
+
+        def import_contexts(
+            self,
+        ) -> tuple[
+            tuple[FlextInfraProtocolsRopeRuntime.RopeSourceImportLayout, bool, bool],
+            ...,
+        ]: ...
+
         def quoted_annotation_references(
             self, name: str
         ) -> tuple[tuple[int, int, int, int, t.JsonValue, str], ...]: ...
@@ -704,6 +715,14 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         def get_source_binding_index(
             self,
         ) -> FlextInfraProtocolsRopeRuntime.RopeSourceBindingIndex: ...
+
+        def get_string_sequence(
+            self,
+            name: str,
+            scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None,
+            *,
+            class_metadata: bool = False,
+        ) -> tuple[str, ...] | None: ...
 
         @property
         def pycore(self) -> FlextInfraProtocolsRopeRuntime.RopePyCore: ...
@@ -912,6 +931,7 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
     class RopeModuleImports(Protocol):
         """Rope mutable module-import collection shape."""
 
+        pymodule: FlextInfraProtocolsRopeRuntime.RopeSourceModule
         imports: list[FlextInfraProtocolsRopeRuntime.RopeImportStatement]
 
         def get_used_imports(

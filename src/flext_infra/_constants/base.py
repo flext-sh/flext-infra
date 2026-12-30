@@ -141,6 +141,8 @@ class FlextInfraConstantsBase(
     "Ruff lint table lifting rules by path."
     KNOWN_FIRST_PARTY_UNDERSCORE: ClassVar[str] = "known_first_party"
     "Ruff isort known_first_party key (underscored)."
+    DEPTRY_EXTEND_EXCLUDE: ClassVar[str] = "extend_exclude"
+    "Deptry pyproject key extending the native scan exclusions."
     FLEXT_SLOW_TIMEOUT_SECONDS: ClassVar[str] = "flext_slow_timeout_seconds"
     "Enforcement-plugin ini key carrying the config-owned slow-item budget."
     ASYNCIO_DEFAULT_FIXTURE_LOOP_SCOPE: ClassVar[str] = (

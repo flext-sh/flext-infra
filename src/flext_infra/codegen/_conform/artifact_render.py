@@ -966,6 +966,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                         codegen,
                     )
                 ),
+                "publish_on_tag_push": target.repository.publish_on_tag_push,
                 "publish_index": (config.Infra.release.publish_index),
                 "dist": (dist),
                 "gate_original_receipt_filename": (

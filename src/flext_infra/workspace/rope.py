@@ -299,20 +299,34 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         """
         project = self.rope_project
         after = u.Infra.domain_lineages(project)
-        with project.source_view(
-            declared_files=declared_files,
-            additional_source_folders=None,
-            analysis_files=None,
-        ):
-            before = u.Infra.domain_lineages(project)
         moves = {
             plan.move_source: plan.path
             for plan in self._candidate_files
             if plan.move_source is not None
         }
-        self._projection_refused_sites(
-            u.Infra.domain_lineage_changes(before, after, moves)
-        )
+        # A projection may declare a destination even when its bytes already
+        # match. Compare distinct views only, but always check existing heirs.
+        if any(
+            plan.move_source is not None or u.Infra.codegen_file_requires_effect(plan)
+            for plans in (declared_files, self._candidate_files)
+            for plan in plans
+        ):
+            with project.source_view(
+                declared_files=declared_files,
+                additional_source_folders=None,
+                analysis_files=None,
+            ):
+                before = u.Infra.domain_lineages(project)
+            # The earlier view may already show the resource at a virtual
+            # destination. Both plans retain the same physical move witness.
+            moves |= {
+                plan.path: moves[origin]
+                for plan in declared_files
+                if (origin := plan.move_source) is not None and origin in moves
+            }
+            self._projection_refused_sites(
+                u.Infra.domain_lineage_changes(before, after, moves)
+            )
         self._projection_refused_sites(u.Infra.ignored_overrides(after))
         return moves
 
@@ -725,12 +739,9 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         A utility part is reached by a call, so the subfacade beside the family
         opens it only then. A domain inside a private folder is already behind
         that call, and the other families declare: those owners inherit.
-        A domain that no call can publish yet keeps its bases, or inherits its
-        parts when nothing offers them, and is reported, with what stops the
-        parts from being inherited together. One that writes its own
-        operations keeps them, and is reported where it opens a part too early.
-        One that already publishes calls stops the run: its part or its calls
-        changed since, and either form would hide that.
+        An existing domain with no publishable call keeps its source and reports
+        the refusal. A new or changed public surface must have a valid projection
+        before its coupled source effects can be published.
         The renderer is imported by its class: it must run while the utility
         facade it writes does not compose it yet.
         """
@@ -751,6 +762,13 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             rendered = composed()
         else:
             renderer = FlextInfraUtilitiesFacadeOperations
+            pilot = renderer.engine_domain(project, domain)
+            if pilot:
+                engines = renderer.engine_sources(project, domain)
+                if engines.failure:
+                    u.Infra.codegen_raise_failure(domain, engines)
+                if engines.value:
+                    self._projection_sources(engines.value)
             adopts = {
                 domain if plan.path == target else plan.path
                 for plan in self._candidate_files
@@ -768,6 +786,8 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 name,
                 adopts=adopts,
             )
+            if pilot and rendered.failure:
+                u.Infra.codegen_raise_failure(domain, rendered)
             form = (
                 renderer.subfacade_form(project, target, domain, name)
                 if rendered.failure
@@ -775,11 +795,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             )
             if form != "calls":
                 self._refusals[domain] = str(rendered.error)
-                if form == "parts" or (form == "own" and not adopts):
-                    return
-                rendered = composed()
-                if rendered.failure:
-                    self._refusals[domain] += f"\n{rendered.error}"
+                if not adopts:
                     return
         if rendered.failure:
             u.Infra.codegen_raise_failure(domain, rendered)

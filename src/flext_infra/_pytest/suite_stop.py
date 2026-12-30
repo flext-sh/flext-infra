@@ -33,9 +33,7 @@ import signal
 import time
 from types import FrameType
 
-from flext_cli import u
-
-from flext_infra import FlextInfraTestRunner, p, t
+from flext_infra import FlextInfraTestRunner, m, p, t
 
 
 class FlextInfraUtilitiesPytestSuiteStop:
@@ -147,7 +145,7 @@ class FlextInfraUtilitiesPytestSuiteStop:
             if not isinstance(controller, p.Infra.PytestStopController):
                 msg = "native distributed pytest controller has no stop port"
                 raise TypeError(msg)
-            shouldstop = u.type_adapter(bool | str).validate_python(
+            shouldstop = m.type_adapter(bool | str).validate_python(
                 controller.shouldstop,
                 strict=True,
             )

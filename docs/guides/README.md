@@ -12,6 +12,7 @@ sourced from code and docstrings.
 - [Codemod rules](codemod-rules.md)
 - [Configuration](configuration.md)
 - [Csv campaigns](csv-campaigns.md)
+- [Declarative entries](declarative-entries.md)
 - [Development](development.md)
 - [Engine](engine.md)
 - [Execution context](execution-context.md)

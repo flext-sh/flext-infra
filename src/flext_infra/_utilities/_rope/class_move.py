@@ -122,8 +122,22 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                     raise ValueError(msg)
             return self.states
 
+        def project_for(self, root: Path, path: Path) -> Path:
+            """Resolve the publication owner of one planned path.
+
+            Returns:
+                The physical member, declared project, or Rope root.
+
+            """
+            physical = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
+                root, path
+            )
+            declared = self.declared.get(path)
+            return physical or (declared.project if declared is not None else root)
+
         def file_plans(
             self,
+            root: Path,
             target_plan: p.Infra.CodegenFilePlan,
             source: Path,
             changed: Mapping[Path, str],
@@ -139,7 +153,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                 ValueError: A consumer lacks a witness or requires joint generation.
 
             """
-            root, target = target_plan.project, target_plan.path
+            target = target_plan.path
             declared_source = self.declared.get(source)
             origin = (
                 declared_source.move_source
@@ -154,7 +168,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             )
             files = [
                 m.Infra.CodegenFilePlan(
-                    project=root,
+                    project=target_plan.project,
                     path=target,
                     before=target_plan.before,
                     desired_content=changed[target].encode(c.DEFAULT_ENCODING),
@@ -163,7 +177,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                     inputs=(original,),
                 ),
                 m.Infra.CodegenFilePlan(
-                    project=root,
+                    project=self.project_for(root, source),
                     path=source,
                     before=self.states[source],
                     desired_content=None,
@@ -198,7 +212,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                         raise ValueError(msg)
                 files.append(
                     m.Infra.CodegenFilePlan(
-                        project=root,
+                        project=self.project_for(root, path),
                         path=path,
                         before=state,
                         desired_content=content.encode(c.DEFAULT_ENCODING),
@@ -287,16 +301,22 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
                 f"module move source and target are identical: {source}"
             )
-        states = view.authenticate(source)
+        owner = view.project_for(root, target)
+        if view.project_for(root, source) != owner:
+            return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
+                f"module class move requires one owning project: {source} -> {target}"
+            )
+        view.authenticate(source)
         cls._module_class_declaration(sources[source], source)
         prepared = cls._module_move_preparation(
-            rope_project, source, target, sources, states
+            rope_project, source, target, view, owner
         )
         if prepared.failure:
             return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(prepared)
         request, target_plan, proposed, virtual, source_module_name = prepared.value
         return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(
             view.file_plans(
+                root,
                 target_plan,
                 source,
                 cls._module_completed_changes(
@@ -326,6 +346,18 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
                 f"module move source and target are identical: {source}"
             )
+        owner = view.project_for(root, source)
+        if owner != view.project_for(root, target):
+            return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
+                "module resource move requires one owning project: "
+                f"{source} -> {target}"
+            )
+        for path in (source, target):
+            declared = view.declared.get(path)
+            if declared is not None and declared.project != owner:
+                return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
+                    f"module move declaration disagrees with its owning project: {path}"
+                )
         validation = cls._validate_module_resource_paths(project, root, source, target)
         if validation.failure:
             return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(validation)
@@ -404,7 +436,12 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             )
         target_plan = declared.get(target)
         if target_plan is None:
-            target_plan = cls._module_destination_plan(root, target, "", mode)
+            target_plan = cls._module_destination_plan(
+                view.project_for(root, target),
+                target,
+                "",
+                mode,
+            )
         if (
             target_plan.desired_content not in {None, b""}
             or target.with_suffix("").exists()
@@ -416,7 +453,14 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         virtual = [target_plan]
         initializer = target.parent / c.Infra.INIT_PY
         if initializer not in candidate:
-            virtual.append(cls._module_destination_plan(root, initializer, "", mode))
+            virtual.append(
+                cls._module_destination_plan(
+                    view.project_for(root, initializer),
+                    initializer,
+                    "",
+                    mode,
+                )
+            )
         intermediate = cls._module_consumers_followed(
             project, paths, candidate, virtual, mode
         )
@@ -432,6 +476,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         )
         return r[tuple[p.Infra.CodegenFilePlan, ...]].ok((
             *view.file_plans(
+                root,
                 target_plan,
                 source,
                 changed,
@@ -489,7 +534,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             return ()
         return (
             m.Infra.CodegenFilePlan(
-                project=root,
+                project=view.project_for(root, manifest),
                 path=manifest,
                 before=before,
                 desired_content=followed.encode(c.DEFAULT_ENCODING),
@@ -1908,8 +1953,8 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         rope_project: p.Infra.RopeProject,
         source: Path,
         target: Path,
-        sources: Mapping[Path, str],
-        states: Mapping[Path, p.Cli.AtomicFileState],
+        view: _NativeSourceView,
+        owner: Path,
     ) -> p.Result[
         tuple[
             p.Infra.ClassMoveRequest,
@@ -1919,6 +1964,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             str,
         ]
     ]:
+        sources = view.sources
         canonical, source_module_name, reexports = cls._canonical_module_metadata(
             rope_project, source, sources
         )
@@ -1932,12 +1978,11 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             line=declaration.lineno,
             apply=False,
         )
-        mode = states[source].mode
+        mode = view.states[source].mode
         if mode is None:
             msg = f"module move source is absent: {source}"
             raise ValueError(msg)
-        root = Path(rope_project.root.real_path).resolve()
-        target_plan = cls._module_destination_plan(root, target, prelude, mode)
+        target_plan = cls._module_destination_plan(owner, target, prelude, mode)
         # Package identity is needed by native Rope before any directory exists.
         # This lookup-only initializer is never returned for semantic publication:
         # the existing lazy-init phase owns the real generated file.
@@ -1947,7 +1992,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             if initializer in sources
             else (
                 target_plan,
-                cls._module_destination_plan(root, initializer, "", mode),
+                cls._module_destination_plan(owner, initializer, "", mode),
             )
         )
         proposed = dict(sources)
@@ -2003,10 +2048,9 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         sources: Mapping[Path, str],
     ) -> tuple[str, str, tuple[str, ...]]:
         root = Path(rope_project.root.real_path).resolve()
-        original = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
             rope_project, sources
-        )
-        try:
+        ) as original:
             source_resource = cls._resource(original, root, source)
             source_module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                 original, source_resource
@@ -2026,8 +2070,6 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                 cls._module_class_declaration(canonical, source).name,
             )
             return canonical, source_module_name, reexports
-        finally:
-            original.close()
 
     @staticmethod
     def _module_prelude(canonical: str, source: Path, declaration: ast.ClassDef) -> str:

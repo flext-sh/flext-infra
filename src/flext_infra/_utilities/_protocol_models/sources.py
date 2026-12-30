@@ -5514,7 +5514,15 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 definition, tree = owned
                 module, qualified = self._source_class_identity(ancestor)
                 self.source_module_names[id(tree)] = module
-                declarations.append((definition, tuple(qualified.split(".")), tree))
+                if not any(
+                    candidate is definition and source is tree
+                    for candidate, _path, source in declarations
+                ):
+                    declarations.append((
+                        definition,
+                        tuple(qualified.split(".")),
+                        tree,
+                    ))
                 for method in definition.body:
                     if not isinstance(
                         method, c.Infra.AST_FUNCTION_TYPES
@@ -5664,6 +5672,14 @@ class FlextInfraUtilitiesModelsProtocolSources(
                     expression = (
                         decorator.func if isinstance(decorator, ast.Call) else decorator
                     )
+                    if any(
+                        self._denotes(expression, scope, provider, "override")
+                        for provider in ("typing", "typing_extensions")
+                    ):
+                        # ``@override`` is a static marker: it changes neither
+                        # the callable nor its descriptor binding, so the
+                        # Protocol keeps the method without the decorator.
+                        continue
                     if any(
                         self._denotes(expression, scope, "pydantic", capability)
                         for capability in (

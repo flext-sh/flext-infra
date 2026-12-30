@@ -21,21 +21,19 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
     @staticmethod
     def _import_law_iter_imports(
         tree: ast.Module,
-    ) -> Sequence[ast.Import | ast.ImportFrom]:
+    ) -> tuple[ast.Import | ast.ImportFrom, ...]:
         """Return every import statement anywhere in the module, in order.
 
         Returns:
-            The resulting ``Sequence[ast.Import | ast.ImportFrom]``.
+            The ordered imports of the current tree.
 
         """
-        return sorted(
-            (
-                node
-                for node in ast.walk(tree)
-                if isinstance(node, c.Infra.AST_IMPORT_TYPES)
-            ),
-            key=operator.attrgetter("lineno"),
+        imports = (
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, c.Infra.AST_IMPORT_TYPES)
         )
+        return tuple(sorted(imports, key=operator.attrgetter("lineno")))
 
     @classmethod
     def _import_law_enclosing_scope(

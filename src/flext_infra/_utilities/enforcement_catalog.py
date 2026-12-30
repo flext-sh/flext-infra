@@ -35,18 +35,15 @@ class FlextInfraUtilitiesEnforcementCatalog:
         unregistered owners is an orphan.
 
         An active native contract that rewrites and claims no law is invisible
-        to a law selection. The packaged catalog declares how many remain in
-        ``ENFORCEMENT_UNCLAIMED_FIX_RULES``; any other catalog declares none. A
-        count that differs from the declaration, in either direction, fails
-        with every unclaimed rule id.
+        to a law selection, so any such rule fails with every unclaimed rule id.
 
         Args:
             codemod_config: Native contract catalog to read; the packaged
                 contract catalog when omitted.
 
         Returns:
-            The derived catalog, or the first duplicate, orphan or undeclared
-            unclaimed-fix defect.
+            The derived catalog, or the first duplicate, orphan or unclaimed-fix
+            defect.
 
         """
         result = r[p.Infra.EnforcementCatalog]
@@ -84,15 +81,10 @@ class FlextInfraUtilitiesEnforcementCatalog:
             return result.fail(defect)
         if not claims:
             return result.fail("no owner claims any enforcement law")
-        unclaimed_count = (
-            c.Infra.ENFORCEMENT_UNCLAIMED_FIX_RULES if codemod_config is None else 0
-        )
         unclaimed = sorted(rule.id for rule in declared.rules if not rule.enforce)
-        if len(unclaimed) != unclaimed_count:
+        if unclaimed:
             return result.fail(
-                f"enforcement catalog declares {unclaimed_count} fix-bearing rule(s) "
-                f"without a law, catalog produced {len(unclaimed)}: "
-                f"{', '.join(unclaimed)}",
+                f"fix-bearing rule(s) without a law: {', '.join(unclaimed)}",
             )
         return result.ok(
             m.Infra.EnforcementCatalog.model_validate({"claims": (claims)})

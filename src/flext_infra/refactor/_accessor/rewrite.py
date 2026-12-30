@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT.
 from __future__ import annotations
 
 import io
-from collections.abc import MutableMapping, MutableSequence, Sequence
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from operator import itemgetter
 from tokenize import (
     COMMENT,
@@ -43,47 +43,49 @@ class FlextInfraRefactorAccessorRewrite(
         "definitions are renamed automatically"
     )
 
-    def _apply_automated_rewrites(
+    def _plan_accessor_rewrites(
         self,
         rope_project: p.Infra.RopeProject,
-        py_file: Path,
-        source: str,
+        sources: Mapping[Path, str],
         *,
         resolver: FlextInfraRefactorAccessorOrigin,
-    ) -> tuple[str, Sequence[p.Infra.AccessorMigrationChange]]:
-        """Apply the declared semantic migrations.
+    ) -> Mapping[Path, tuple[str, Sequence[p.Infra.AccessorMigrationChange]]]:
+        """Resolve all renames in the original view before binding any edits.
 
         Returns:
-            The proposed source and its migration receipts.
+            Proposed sources and migration receipts by source path.
 
         """
-        resource = u.Infra.resolve_resource_from_path(rope_project, py_file)
-        if resource is None:
-            return source, ()
         declared = self.migration_rules()
-        updated_source, renamed = self._rename_symbol_tokens(
-            source,
-            rules=tuple(rule for rule in declared if rule.operation == "rename"),
-            file_path=py_file,
-            resolver=resolver,
-        )
-        changes = list(renamed)
+        renames = tuple(rule for rule in declared if rule.operation == "rename")
+        planned = {
+            path: self._rename_symbol_tokens(
+                source, rules=renames, file_path=path, resolver=resolver
+            )
+            if u.Infra.resolve_resource_from_path(rope_project, path) is not None
+            else (source, ())
+            for path, source in sources.items()
+        }
         expression_rules = tuple(
             rule for rule in declared if rule.operation == "normalize-field"
         )
-        if expression_rules:
-            snapshot = u.Infra.snapshot_project(
+        if not expression_rules:
+            return planned
+        for path, (source, changes) in planned.items():
+            if u.Infra.resolve_resource_from_path(rope_project, path) is None:
+                continue
+            with u.Infra.workspace_planned_source_view(
                 rope_project,
-                {py_file: updated_source},
-            )
-            updated_source, expression_changes = self._normalize_field_accessors(
-                snapshot,
-                py_file,
-                updated_source,
-                expression_rules,
-            )
-            changes.extend(expression_changes)
-        return updated_source, tuple(changes)
+                {path: source},
+            ) as candidate:
+                updated_source, expression_changes = self._normalize_field_accessors(
+                    candidate,
+                    path,
+                    source,
+                    expression_rules,
+                )
+            planned[path] = (updated_source, (*changes, *expression_changes))
+        return planned
 
     @classmethod
     def _rename_symbol_tokens(

@@ -6,14 +6,18 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING
 
 from tests import (
+    FlextInfraCodegenLazyInit,
     FlextInfraCodemodLoopPhaseFacadeComponents,
+    FlextInfraCodemodLoopPhaseImportNormalization,
     FlextInfraRopeWorkspace,
     FlextInfraTestRunner,
     c,
     e,
+    m,
     tm,
     u,
 )
@@ -197,6 +201,94 @@ class _SheetWorkspace:
             )
             + f"class FlextSampleUtilitiesSheet{bases}{tail[1:]}"
         )
+
+
+class TestsFlextInfraEngineProjection:
+    """An engine-backed utility inherits the actual part."""
+
+    @staticmethod
+    def test_engine_boundary_uses_real_parts_and_preserves_local_names(
+        tmp_path: Path,
+    ) -> None:
+        """The inherited operation resolves the engine only on the first call."""
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-cli", package_name="flext_cli"
+        )
+        family = package / "_utilities"
+        domain = family / "_xlsx"
+        domain.mkdir(parents=True)
+        for path in (family, domain, package / "_typings"):
+            path.mkdir(exist_ok=True)
+            (path / c.Infra.INIT_PY).write_text("", encoding=c.DEFAULT_ENCODING)
+        (package / "_typings" / "xlsx.py").write_text(
+            "class FlextCliTypesXlsx:\n    type Label = str\n\n"
+            "__all__ = ['FlextCliTypesXlsx']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (package / "typings.py").write_text(
+            "from flext_cli._typings import FlextCliTypesXlsx\n\n"
+            "class FlextCliTypes:\n    class Cli(FlextCliTypesXlsx):\n        pass\n\n"
+            "t = FlextCliTypes\n__all__ = ['FlextCliTypes', 't']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        facade = family / "xlsx.py"
+        facade.write_text(
+            _FACADE.replace("Sample", "Cli").replace("Sheet", "Xlsx"),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        part = domain / "addresses.py"
+        part.write_text(
+            "from __future__ import annotations\n"
+            "from openpyxl import Workbook\n"
+            "from openpyxl.utils.cell import coordinate_to_tuple as locate\n\n"
+            "class FlextCliUtilitiesXlsxAddresses:\n"
+            "    @staticmethod\n"
+            "    def address(value: str) -> tuple[int, int]:\n"
+            "        return locate(value)\n\n"
+            "    @staticmethod\n"
+            "    def local(locate: str) -> str:\n        return locate\n\n"
+            "    @staticmethod\n"
+            "    def accepts(value: Workbook) -> bool:\n"
+            "        return isinstance(value, Workbook)\n\n"
+            "__all__ = ['FlextCliUtilitiesXlsxAddresses']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseImportNormalization.apply(root, rope))
+        tm.that(
+            part.read_text(encoding=c.DEFAULT_ENCODING), has="t.Cli.XlsxEngineWorkbook"
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.that(
+                tm.ok(FlextInfraCodemodLoopPhaseImportNormalization.apply(root, rope)),
+                eq=False,
+            )
+        result = tm.ok(
+            u.Cli.run(
+                (
+                    sys.executable,
+                    "-c",
+                    (
+                        "import sys\n"
+                        "from flext_cli._utilities.xlsx import FlextCliUtilitiesXlsx "
+                        "as X\n"
+                        "from flext_cli._utilities._xlsx import "
+                        "FlextCliUtilitiesXlsxAddresses as A\n"
+                        "assert A in X.__mro__ and X.address is A.address\n"
+                        "assert X.local('kept') == 'kept'\n"
+                        "assert 'openpyxl' not in sys.modules\n"
+                        "assert X.address('A1') == (1, 1)\n"
+                        "from openpyxl import Workbook\n"
+                        "assert X.accepts(Workbook()) and not X.accepts(None)\n"
+                        "assert 'openpyxl' in sys.modules\n"
+                    ),
+                ),
+                m.Cli.RunRequest(check=False, cwd=package.parent),
+            )
+        )
+        tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
 
 class TestsFlextInfraFacadeOperations(_SheetWorkspace):
@@ -420,17 +512,20 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
     def test_a_subfacade_with_evaluated_annotations_publishes_no_call(
         self, tmp_path: Path
     ) -> None:
-        """What only an annotation reads is imported for the type checker alone."""
+        """Refuse generated calls until the owner defers its annotations."""
         root, family = self._workspace(tmp_path)
+        facade = family / "sheet.py"
         source = _FACADE.replace("from __future__ import annotations\n\n\n", "\n")
-        (family / "sheet.py").write_text(source, encoding=c.DEFAULT_ENCODING)
+        facade.write_text(source, encoding=c.DEFAULT_ENCODING)
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
             tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
             tm.fail(
                 FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope),
                 match=r"sheet\.py:1 write 'from __future__ import annotations'",
             )
+        tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     def test_a_second_run_writes_nothing(self, tmp_path: Path) -> None:
         """The projection reads its own output as settled."""
@@ -576,15 +671,18 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
             _FACADE.replace("\n\n\nclass", f"\n\n{bound}\n\n\nclass"),
             encoding=c.DEFAULT_ENCODING,
         )
+        facade = family / "sheet.py"
+        source = facade.read_text(encoding=c.DEFAULT_ENCODING)
+        line = source.partition(bound.partition("\n")[0])[0].count("\n") + 1
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
             tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
-        source = (family / "sheet.py").read_text(encoding=c.DEFAULT_ENCODING)
-        line = source.partition(bound.partition("\n")[0])[0].count("\n") + 1
+        tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
             tm.fail(
                 FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope),
                 match=rf"sheet\.py:{line} sheet_write: .* binds another digits",
             )
+        tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     def test_a_default_reads_the_builtin_before_its_operation_takes_the_name(
         self, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
@@ -1087,10 +1185,37 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
             has="return part.paper_fold(name)",
         )
 
+    def _assert_adoption_refused(self, tmp_path: Path) -> None:
+        """A pending adoption cannot publish without a valid call form."""
+        root, family = self._refused_workspace(
+            tmp_path, _READER_PART.format("getattr(cls, name)(name)")
+        )
+        target = family / "sheet.py"
+        inherited = target.read_text(encoding=c.DEFAULT_ENCODING)
+        target.unlink()
+        with (
+            FlextInfraRopeWorkspace.open_workspace(root) as rope,
+            FlextInfraTestRunner.nodes.raises(
+                e.OperationError, match="reads the class itself"
+            ),
+        ):
+            declared = u.Infra.workspace_declared_sources(
+                root, (), {target: inherited}, source_project=rope.rope_project
+            )
+            rope.domain_owner_projection(
+                declared_files=declared,
+                initializer=FlextInfraCodegenLazyInit.plan_candidate,
+            )
+        tm.that(target.exists(), eq=False)
+
+    @FlextInfraTestRunner.nodes.mark.parametrize("adopting", [False, True])
     def test_a_refusal_never_keeps_the_projection_of_the_other_domains(
-        self, tmp_path: Path
+        self, tmp_path: Path, *, adopting: bool
     ) -> None:
-        """The first projection publishes them, and the next one fails."""
+        """A refusal blocks adoption or keeps only independent effects."""
+        if adopting:
+            self._assert_adoption_refused(tmp_path)
+            return
         reason = "reads the class itself, which the part alone"
         root, _family = self._refused_workspace(
             tmp_path, _READER_PART.format("getattr(cls, name)(name)")

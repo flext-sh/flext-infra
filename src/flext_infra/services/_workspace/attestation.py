@@ -61,32 +61,6 @@ class FlextInfraWorkspaceAttestation:
             )
         return r[Path].ok(signers)
 
-    @staticmethod
-    def _attestation_target(
-        params: p.Infra.GateAttestationVerifyRequest,
-    ) -> p.Result[tuple[str, str]]:
-        """Resolve the receipt target: normalized origin identity and commit.
-
-        Returns:
-            The target pair, or the identity failure or the missing remote.
-
-        """
-        identity = u.Infra.git_identity(
-            m.Infra.GitRepoRequest(repo_root=params.repository_root)
-        )
-        if identity.failure:
-            return r[tuple[str, str]].from_failure(identity)
-        remote = identity.value.origin_remote
-        if remote is None:
-            return r[tuple[str, str]].fail(
-                "gate receipt verification requires an origin remote in "
-                f"{params.repository_root}"
-            )
-        return r[tuple[str, str]].ok((
-            u.Infra.git_remote_identity(remote),
-            params.commit,
-        ))
-
     @classmethod
     def verify_attestation(
         cls,
@@ -105,18 +79,14 @@ class FlextInfraWorkspaceAttestation:
         documents = cls._attestation_documents(params.documents)
         if documents.failure:
             return r[int].from_failure(documents)
-        target = cls._attestation_target(params)
-        if target.failure:
-            return r[int].from_failure(target)
-        proven = u.Infra.gate_receipts_verify(
+        return u.Infra.gate_receipts_verify(
             documents.value,
             params.tree,
             allowed_signers=signers.value,
-            target=target.value,
-        )
-        if proven.failure:
-            return r[int].from_failure(proven)
-        return r[int].ok(len(proven.value))
+            target=m.Infra.GitCommitishRequest(
+                repo_root=params.repository_root, commitish=params.commit
+            ),
+        ).map(len)
 
 
 __all__: list[str] = ["FlextInfraWorkspaceAttestation"]
