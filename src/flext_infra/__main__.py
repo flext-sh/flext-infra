@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from importlib.metadata import EntryPoint
 
-from flext_cli import FlextCliUtilitiesCli
+from flext_cli import FlextCliUtilities
 
 from flext_infra import c, settings
 
@@ -35,7 +35,7 @@ class FlextInfraMain:
     @classmethod
     def run(cls) -> None:
         """Run the sole facade-backed CLI as the whole process."""
-        FlextCliUtilitiesCli.process_main(cls.infra_main)
+        FlextCliUtilities.Cli.process_main(cls.infra_main)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from tests import (
+    FlextInfraCodegenLazyInit,
     FlextInfraCodemodLoopPhaseFacadeComponents,
     FlextInfraCodemodLoopPhaseImportNormalization,
     FlextInfraRopeWorkspace,
@@ -511,17 +512,20 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
     def test_a_subfacade_with_evaluated_annotations_publishes_no_call(
         self, tmp_path: Path
     ) -> None:
-        """What only an annotation reads is imported for the type checker alone."""
+        """Refuse generated calls until the owner defers its annotations."""
         root, family = self._workspace(tmp_path)
+        facade = family / "sheet.py"
         source = _FACADE.replace("from __future__ import annotations\n\n\n", "\n")
-        (family / "sheet.py").write_text(source, encoding=c.DEFAULT_ENCODING)
+        facade.write_text(source, encoding=c.DEFAULT_ENCODING)
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
             tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
             tm.fail(
                 FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope),
                 match=r"sheet\.py:1 write 'from __future__ import annotations'",
             )
+        tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     def test_a_second_run_writes_nothing(self, tmp_path: Path) -> None:
         """The projection reads its own output as settled."""
@@ -667,15 +671,18 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
             _FACADE.replace("\n\n\nclass", f"\n\n{bound}\n\n\nclass"),
             encoding=c.DEFAULT_ENCODING,
         )
+        facade = family / "sheet.py"
+        source = facade.read_text(encoding=c.DEFAULT_ENCODING)
+        line = source.partition(bound.partition("\n")[0])[0].count("\n") + 1
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
             tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
-        source = (family / "sheet.py").read_text(encoding=c.DEFAULT_ENCODING)
-        line = source.partition(bound.partition("\n")[0])[0].count("\n") + 1
+        tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
             tm.fail(
                 FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope),
                 match=rf"sheet\.py:{line} sheet_write: .* binds another digits",
             )
+        tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     def test_a_default_reads_the_builtin_before_its_operation_takes_the_name(
         self, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
@@ -1178,10 +1185,37 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
             has="return part.paper_fold(name)",
         )
 
+    def _assert_adoption_refused(self, tmp_path: Path) -> None:
+        """A pending adoption cannot publish without a valid call form."""
+        root, family = self._refused_workspace(
+            tmp_path, _READER_PART.format("getattr(cls, name)(name)")
+        )
+        target = family / "sheet.py"
+        inherited = target.read_text(encoding=c.DEFAULT_ENCODING)
+        target.unlink()
+        with (
+            FlextInfraRopeWorkspace.open_workspace(root) as rope,
+            FlextInfraTestRunner.nodes.raises(
+                e.OperationError, match="reads the class itself"
+            ),
+        ):
+            declared = u.Infra.workspace_declared_sources(
+                root, (), {target: inherited}, source_project=rope.rope_project
+            )
+            rope.domain_owner_projection(
+                declared_files=declared,
+                initializer=FlextInfraCodegenLazyInit.plan_candidate,
+            )
+        tm.that(target.exists(), eq=False)
+
+    @FlextInfraTestRunner.nodes.mark.parametrize("adopting", [False, True])
     def test_a_refusal_never_keeps_the_projection_of_the_other_domains(
-        self, tmp_path: Path
+        self, tmp_path: Path, *, adopting: bool
     ) -> None:
-        """The first projection publishes them, and the next one fails."""
+        """A refusal blocks adoption or keeps only independent effects."""
+        if adopting:
+            self._assert_adoption_refused(tmp_path)
+            return
         reason = "reads the class itself, which the part alone"
         root, _family = self._refused_workspace(
             tmp_path, _READER_PART.format("getattr(cls, name)(name)")

@@ -2148,16 +2148,16 @@ a campaign binds the part and its generated class of calls. A subfacade that onl
 writes its own operations keeps them, and never opens a part. Generation reports each part imported anywhere else, whatever way
 the import is spelled, and each private folder read as a module object; the code that
 uses the part moves to a part. An operation that uses the class itself, by passing it
-on, comparing it or reading its `__name__`, has no call form. A refused domain keeps
-its source, or inherits its parts when nothing offered them, while the other domains
-convert. Generation sees one project: a class of another package that reads a private
+on, comparing it or reading its `__name__`, has no call form. A refused existing domain
+keeps its exact source while independent domains convert. Generation sees one project:
+a class of another package that reads a private
 member of `u` is found only by searching the consumers, and a member read by a name
 that the code computes, a cache cleared through another name of its operation, or an
 operation that a module replaces on the subfacade, is never found. A class that stands
 before the subfacade among the bases of an heir does not change what a call reads. Once nothing else is
 pending, generation and `make mod` fail with the file, line and reason of every
-refusal (ADR-028 Decision 21). A domain that already publishes calls fails at
-once, because its old calls would hide the change.
+refusal (ADR-028 Decision 21). A domain that already publishes calls, or has a pending
+adoption, fails before any coupled effects are published.
 Domains inside a private folder still compose by inheritance.
 
 `plan_component_facades` stages domains deepest-first, their dependent
@@ -2171,8 +2171,8 @@ retirement plans and the canonical candidate's native composition proof.
 Conformance and other callers inject the same
 `FlextInfraCodegenLazyInit.plan_candidate` initializer capability. Module moves
 authenticate any existing candidate against its declared `CodegenFilePlan`
-bytes and original physical witness; lazy installer targets participate in the
-same move as ordinary imports. A later physical edit still fails publication
+bytes and original physical witness. An exact-file move admits one owning project.
+Lazy installer targets participate in the same move as ordinary imports. A later physical edit still fails publication
 CAS. Planning performs no target-provider imports and publishes no intermediate
 source state.
 
