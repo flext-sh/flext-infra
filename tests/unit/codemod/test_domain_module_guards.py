@@ -69,6 +69,41 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
         tm.that(original.is_file(), eq=True)
         tm.that(intermediate.exists(), eq=False)
 
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_new_virtual_part_keeps_its_identity_when_moved(
+        self, tmp_path: Path
+    ) -> None:
+        """A generated part follows a native move before its first publication."""
+        root, package = self._project(tmp_path)
+        family = package / "_utilities"
+        source = family / "docx_reader.py"
+        text = source.read_text(encoding=c.DEFAULT_ENCODING)
+        homonym = source.rename(package / "homonym.py")
+        self._consumer(
+            package,
+            "from flext_sample._utilities.docx_reader import "
+            "FlextSampleUtilitiesDocxReader\n"
+            "class Heir(FlextSampleUtilitiesDocxReader):\n    pass",
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            project = workspace.rope_project
+            declared = u.Infra.workspace_declared_sources(
+                root, (), {source: text}, source_project=project
+            )
+            result = workspace.domain_module_projection(
+                declared_files=tuple(plan for plan in declared if plan.path == source),
+                initializer=FlextInfraCodegenLazyInit.plan_candidate,
+            )
+        destination = family / "_docx" / "reader.py"
+        moved = next(plan for plan in result.files if plan.path == destination)
+        tm.that(
+            tm.not_none(moved.desired_content).decode(c.DEFAULT_ENCODING),
+            has="class FlextSampleUtilitiesDocxReader",
+        )
+        tm.that(moved.move_source, none=True)
+        tm.that(source.exists(), eq=False)
+        tm.that(homonym.read_text(encoding=c.DEFAULT_ENCODING), eq=text)
+
     @classmethod
     def _stopped(cls, root: Path, reason: str) -> str:
         """Read the refusal of a plan that must not publish.

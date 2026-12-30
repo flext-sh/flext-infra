@@ -24,7 +24,7 @@ from types import CodeType, ModuleType, SimpleNamespace
 from typing import ClassVar, TypeIs, cast
 from warnings import WarningMessage
 
-from flext_cli import FlextCliUtilities
+from flext_cli import FlextCli
 
 from flext_infra import FlextInfraTestRunner, c, m, p, t
 from flext_infra._pytest import FlextInfraUtilitiesPytestSuiteStop
@@ -622,10 +622,8 @@ class FlextInfraUtilitiesPytestCollection:
         manifest: p.Infra.PytestCollectionManifest,
         target: Path,
     ) -> None:
-        """Publish the observed manifest through its existing atomic writer."""
-        FlextCliUtilities.Cli.atomic_write_text_file(
-            target, manifest.model_dump_json() + "\n"
-        ).unwrap()
+        """Publish the observed manifest through the atomic JSON writer."""
+        FlextCli.write_json_file(target, manifest.model_dump(mode="json")).unwrap()
 
     class WarningAccounting:
         """Preserve the real class identity of every recorded warning."""

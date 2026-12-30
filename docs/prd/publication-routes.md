@@ -147,9 +147,9 @@ never in the reader.
 
 ## References
 
-- Code: [`_import_law/normalization.py`](../../src/flext_infra/_utilities/_import_law/normalization.py),
-  [`_utilities/workspace_topology.py`](../../src/flext_infra/_utilities/workspace_topology.py),
-  [`workspace/detector.py`](../../src/flext_infra/workspace/detector.py).
+- Code: [`_import_law/normalization.py`](https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/_utilities/_import_law/normalization.py),
+  [`_utilities/workspace_topology.py`](https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/_utilities/workspace_topology.py),
+  [`workspace/detector.py`](https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/workspace/detector.py).
 - Operator decision of 2026-12-25 on both questions of the parent PRD (`flext-4rjo3.1`).
 - Commits `d7f5598756` and `65c97e57d5` (`flext-qq72t`).
 - Parent PRD: requirements P-01, P-03, P-04, P-06, P-07 and P-09.
