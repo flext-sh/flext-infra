@@ -147,6 +147,27 @@ class FlextInfraModelsCodemod:
             m.Field(description="Member-name collision resolution policy"),
         ]
 
+    class CompatibilityAliasRule(m.ContractModel):
+        """Declarative policy of the native compatibility-alias cutover."""
+
+        id: Annotated[t.NonEmptyStr, m.Field(description="Exact rule identity")]
+        protected_names: Annotated[
+            Sequence[t.NonEmptyStr],
+            m.Field(
+                description="Canonical facade letter and runtime names never aliases"
+            ),
+        ]
+        alias_name_pattern: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Identifier shape admitted for an alias name"),
+        ]
+        public_alias_name_pattern: Annotated[
+            t.NonEmptyStr,
+            m.Field(
+                description="Identifier shape admitted outside src for an alias name"
+            ),
+        ]
+
     class RopeContractOrigin(m.ContractModel):
         """Operational ownership elected independently of catalog document data."""
 
