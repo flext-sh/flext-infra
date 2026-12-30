@@ -9,10 +9,13 @@ from __future__ import annotations
 from ast import Import, ImportFrom
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import TYPE_CHECKING, Literal, TypedDict
 
 from flext_infra import c
 from flext_infra._protocols import FlextInfraProtocolsRopeRuntime
+
+if TYPE_CHECKING:
+    from flext_infra import p
 
 
 class FlextInfraTypesRope:
@@ -79,6 +82,50 @@ class FlextInfraTypesRope:
             FlextInfraProtocolsRopeRuntime.RopeContractMatch,
         ],
         bool,
+    ]
+
+    type ConstantMoveRecord = tuple[
+        Path,
+        str,
+        str,
+        str,
+        FlextInfraProtocolsRopeRuntime.RopePyName,
+        tuple[int, int],
+        str,
+        str,
+        str,
+        str,
+        str,
+    ]
+    type ConstantInsertionEntry = tuple[
+        str,
+        str,
+        tuple[FlextInfraProtocolsRopeRuntime.RopeImportInfo, ...],
+    ]
+    type ConstantRelocationContext = tuple[
+        FlextInfraProtocolsRopeRuntime.RopeProject,
+        p.Infra.RopeProjectLayout,
+        str,
+        MutableMapping[str, Mapping[str, FlextInfraProtocolsRopeRuntime.RopePyName]],
+        Mapping[Path, str],
+        Path,
+        str,
+        FlextInfraProtocolsRopeRuntime.RopeSourceModule,
+    ]
+    type ConstantRelocationState = tuple[
+        list[ConstantMoveRecord],
+        MutableMapping[Path, list[ConstantInsertionEntry]],
+        MutableMapping[Path, str],
+        MutableMapping[tuple[Path, str], str],
+        MutableMapping[tuple[Path, str], str],
+        MutableMapping[str, Mapping[str, FlextInfraProtocolsRopeRuntime.RopePyName]],
+    ]
+    type ConstantRewriteContext = tuple[
+        FlextInfraProtocolsRopeRuntime.RopeProject,
+        p.Infra.RopeWorkspaceDsl,
+        Mapping[str, Mapping[str, FlextInfraProtocolsRopeRuntime.RopePyName]],
+        MutableMapping[Path, list[ConstantMoveRecord]],
+        MutableMapping[str, list[ConstantMoveRecord]],
     ]
 
 

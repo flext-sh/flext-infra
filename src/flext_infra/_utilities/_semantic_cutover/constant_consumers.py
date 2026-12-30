@@ -978,40 +978,8 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
     @classmethod
     def _schedule_new_constant(
         cls,
-        context: tuple[
-            p.Infra.RopeProject,
-            p.Infra.RopeProjectLayout,
-            str,
-            MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
-            Mapping[Path, str],
-            Path,
-            str,
-            p.Infra.RopeSourceModule,
-        ],
-        state: tuple[
-            list[
-                tuple[
-                    Path,
-                    str,
-                    str,
-                    str,
-                    p.Infra.RopePyName,
-                    tuple[int, int],
-                    str,
-                    str,
-                    str,
-                    str,
-                    str,
-                ]
-            ],
-            MutableMapping[
-                Path, list[tuple[str, str, tuple[p.Infra.RopeImportInfo, ...]]]
-            ],
-            MutableMapping[Path, str],
-            MutableMapping[tuple[Path, str], str],
-            MutableMapping[tuple[Path, str], str],
-            MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
-        ],
+        context: t.Infra.ConstantRelocationContext,
+        state: t.Infra.ConstantRelocationState,
         destination_info: tuple[Path, str, str],
         entry: tuple[str, str, str, tuple[p.Infra.RopeImportInfo, ...]],
     ) -> str | None:
@@ -1052,40 +1020,8 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
     @classmethod
     def _elect_constant_reference(
         cls,
-        context: tuple[
-            p.Infra.RopeProject,
-            p.Infra.RopeProjectLayout,
-            str,
-            MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
-            Mapping[Path, str],
-            Path,
-            str,
-            p.Infra.RopeSourceModule,
-        ],
-        state: tuple[
-            list[
-                tuple[
-                    Path,
-                    str,
-                    str,
-                    str,
-                    p.Infra.RopePyName,
-                    tuple[int, int],
-                    str,
-                    str,
-                    str,
-                    str,
-                    str,
-                ]
-            ],
-            MutableMapping[
-                Path, list[tuple[str, str, tuple[p.Infra.RopeImportInfo, ...]]]
-            ],
-            MutableMapping[Path, str],
-            MutableMapping[tuple[Path, str], str],
-            MutableMapping[tuple[Path, str], str],
-            MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
-        ],
+        context: t.Infra.ConstantRelocationContext,
+        state: t.Infra.ConstantRelocationState,
         scope: p.Infra.RopeScope,
         destination_info: tuple[Path, str, str],
         entry: tuple[str, str, str, tuple[p.Infra.RopeImportInfo, ...]],
@@ -1124,40 +1060,8 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
     @classmethod
     def _build_constant_move(
         cls,
-        context: tuple[
-            p.Infra.RopeProject,
-            p.Infra.RopeProjectLayout,
-            str,
-            MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
-            Mapping[Path, str],
-            Path,
-            str,
-            p.Infra.RopeSourceModule,
-        ],
-        state: tuple[
-            list[
-                tuple[
-                    Path,
-                    str,
-                    str,
-                    str,
-                    p.Infra.RopePyName,
-                    tuple[int, int],
-                    str,
-                    str,
-                    str,
-                    str,
-                    str,
-                ]
-            ],
-            MutableMapping[
-                Path, list[tuple[str, str, tuple[p.Infra.RopeImportInfo, ...]]]
-            ],
-            MutableMapping[Path, str],
-            MutableMapping[tuple[Path, str], str],
-            MutableMapping[tuple[Path, str], str],
-            MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
-        ],
+        context: t.Infra.ConstantRelocationContext,
+        state: t.Infra.ConstantRelocationState,
         scope: p.Infra.RopeScope,
         item: p.Infra.RopeSourceAssignmentLayout,
         candidate: tuple[
@@ -1361,40 +1265,8 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
     @classmethod
     def _collect_file_relocation_moves(
         cls,
-        context: tuple[
-            p.Infra.RopeProject,
-            p.Infra.RopeProjectLayout,
-            str,
-            MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
-            Mapping[Path, str],
-            Path,
-            str,
-            p.Infra.RopeSourceModule,
-        ],
-        state: tuple[
-            list[
-                tuple[
-                    Path,
-                    str,
-                    str,
-                    str,
-                    p.Infra.RopePyName,
-                    tuple[int, int],
-                    str,
-                    str,
-                    str,
-                    str,
-                    str,
-                ]
-            ],
-            MutableMapping[
-                Path, list[tuple[str, str, tuple[p.Infra.RopeImportInfo, ...]]]
-            ],
-            MutableMapping[Path, str],
-            MutableMapping[tuple[Path, str], str],
-            MutableMapping[tuple[Path, str], str],
-            MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
-        ],
+        context: t.Infra.ConstantRelocationContext,
+        state: t.Infra.ConstantRelocationState,
     ) -> None:
         """Collect relocation moves from every scope of one source file."""
         project, module = context[0], context[7]
@@ -1405,40 +1277,8 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
     @classmethod
     def _plan_constant_item(
         cls,
-        context: tuple[
-            p.Infra.RopeProject,
-            p.Infra.RopeProjectLayout,
-            str,
-            MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
-            Mapping[Path, str],
-            Path,
-            str,
-            p.Infra.RopeSourceModule,
-        ],
-        state: tuple[
-            list[
-                tuple[
-                    Path,
-                    str,
-                    str,
-                    str,
-                    p.Infra.RopePyName,
-                    tuple[int, int],
-                    str,
-                    str,
-                    str,
-                    str,
-                    str,
-                ]
-            ],
-            MutableMapping[
-                Path, list[tuple[str, str, tuple[p.Infra.RopeImportInfo, ...]]]
-            ],
-            MutableMapping[Path, str],
-            MutableMapping[tuple[Path, str], str],
-            MutableMapping[tuple[Path, str], str],
-            MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
-        ],
+        context: t.Infra.ConstantRelocationContext,
+        state: t.Infra.ConstantRelocationState,
         scope: p.Infra.RopeScope,
         item: p.Infra.RopeSourceAssignmentLayout,
     ) -> None:
@@ -1474,47 +1314,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
     @classmethod
     def _rewrite_constant_file(
         cls,
-        context: tuple[
-            p.Infra.RopeProject,
-            p.Infra.RopeWorkspaceDsl,
-            Mapping[str, Mapping[str, p.Infra.RopePyName]],
-            MutableMapping[
-                Path,
-                list[
-                    tuple[
-                        Path,
-                        str,
-                        str,
-                        str,
-                        p.Infra.RopePyName,
-                        tuple[int, int],
-                        str,
-                        str,
-                        str,
-                        str,
-                        str,
-                    ]
-                ],
-            ],
-            MutableMapping[
-                str,
-                list[
-                    tuple[
-                        Path,
-                        str,
-                        str,
-                        str,
-                        p.Infra.RopePyName,
-                        tuple[int, int],
-                        str,
-                        str,
-                        str,
-                        str,
-                        str,
-                    ]
-                ],
-            ],
-        ],
+        context: t.Infra.ConstantRewriteContext,
         path: Path,
         source: str,
     ) -> tuple[
@@ -1589,47 +1389,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
     @classmethod
     def _constant_file_evidence(
         cls,
-        context: tuple[
-            p.Infra.RopeProject,
-            p.Infra.RopeWorkspaceDsl,
-            Mapping[str, Mapping[str, p.Infra.RopePyName]],
-            MutableMapping[
-                Path,
-                list[
-                    tuple[
-                        Path,
-                        str,
-                        str,
-                        str,
-                        p.Infra.RopePyName,
-                        tuple[int, int],
-                        str,
-                        str,
-                        str,
-                        str,
-                        str,
-                    ]
-                ],
-            ],
-            MutableMapping[
-                str,
-                list[
-                    tuple[
-                        Path,
-                        str,
-                        str,
-                        str,
-                        p.Infra.RopePyName,
-                        tuple[int, int],
-                        str,
-                        str,
-                        str,
-                        str,
-                        str,
-                    ]
-                ],
-            ],
-        ],
+        context: t.Infra.ConstantRewriteContext,
         path: Path,
         source: str,
     ) -> (
@@ -2021,47 +1781,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
     @classmethod
     def _rewrite_relocation_sources(
         cls,
-        context: tuple[
-            p.Infra.RopeProject,
-            p.Infra.RopeWorkspaceDsl,
-            Mapping[str, Mapping[str, p.Infra.RopePyName]],
-            MutableMapping[
-                Path,
-                list[
-                    tuple[
-                        Path,
-                        str,
-                        str,
-                        str,
-                        p.Infra.RopePyName,
-                        tuple[int, int],
-                        str,
-                        str,
-                        str,
-                        str,
-                        str,
-                    ]
-                ],
-            ],
-            MutableMapping[
-                str,
-                list[
-                    tuple[
-                        Path,
-                        str,
-                        str,
-                        str,
-                        p.Infra.RopePyName,
-                        tuple[int, int],
-                        str,
-                        str,
-                        str,
-                        str,
-                        str,
-                    ]
-                ],
-            ],
-        ],
+        context: t.Infra.ConstantRewriteContext,
         sources: Mapping[Path, str],
     ) -> MutableMapping[Path, str]:
         """Rewrite every source that owns or reads a relocated constant.
