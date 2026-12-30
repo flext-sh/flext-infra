@@ -19,7 +19,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from flext_infra._utilities import FlextInfraUtilitiesPytestPlugin  # ruff: ignore[import-private-name]
 from flext_infra.test_runner import FlextInfraTestRunner
 from tests import c, infra, m, tm, u
 
@@ -116,9 +115,7 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
 
     def test_installed_pytest_plugin_keeps_utilities_facade_unloaded(self) -> None:
         """Loading the native plugin registration leaves the facade untouched."""
-        name = FlextInfraTestRunner.pytest_plugin_name(
-            FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
-        )
+        name = c.Infra.PYTEST_COLLECTION_PLUGIN
         script = (
             "import sys\n"
             "from importlib.metadata import entry_points\n"

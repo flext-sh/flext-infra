@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from importlib.metadata import entry_points
 
-from flext_infra._utilities.pytest_plugin import FlextInfraUtilitiesPytestPlugin  # ruff: ignore[import-private-name]
+from flext_infra._pytest.plugin import FlextInfraUtilitiesPytestPlugin  # ruff: ignore[import-private-name]
 from flext_infra.test_runner import FlextInfraTestRunner
 from tests import c, tm
 
@@ -41,8 +41,7 @@ class TestsFlextInfraUtilitiesPytestSurface:
     @staticmethod
     def test_native_plugin_registration_resolves_by_its_owned_module() -> None:
         """Native metadata loads the hook exposed by the public utility owner."""
-        module = FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
-        name = FlextInfraTestRunner.pytest_plugin_name(module)
+        name = c.Infra.PYTEST_COLLECTION_PLUGIN
         (plugin,) = entry_points(
             group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP, name=name
         )
