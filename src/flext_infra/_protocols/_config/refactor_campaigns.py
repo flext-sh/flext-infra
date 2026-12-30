@@ -110,6 +110,11 @@ class FlextInfraProtocolsConfigRefactorCampaigns:
             ...
 
         @property
+        def refusal_severity(self) -> Literal["error", "warning"]:
+            """Refusal severity."""
+            ...
+
+        @property
         def max_passes(self) -> int:
             """Publication rounds before checking convergence."""
             ...

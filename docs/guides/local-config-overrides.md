@@ -42,6 +42,21 @@ Private configuration deltas belong in `config/codegen.local.yaml`. Generated
 editor settings follow the artifact catalog's tracking policy; portable editor
 declarations remain in the repository's own codegen delta.
 
+For isolated dependency qualification, declare `candidate_dependencies` under
+`Infra.codegen.repository` in `config/codegen.local.yaml`. Identify each candidate
+by its distribution, canonical Git URL and full commit OID. The dependency gate
+recognizes a candidate only when the local declaration matches the effective
+configuration and the dependency matches all three fields.
+
+Local check and repair preserve that candidate in inline Git requirements and
+uv overrides. In native Git source tables, preservation applies only to `rev`.
+The integration policy aligns each FLEXT dependency's native uv source to its
+`branch`. A Git source without a selector receives the integration branch
+explicitly. A `tag` is reported and replaced even when its name matches that
+branch. Dependencies outside FLEXT keep their declared sources.
+CI and checkouts without the local declaration apply the same alignment to
+candidate revisions.
+
 Workspace composition comes from `.gitmodules`. Documentation URL ownership and
 branches derive from native Git origins, declared submodule branches, and the
 selected repository's integration contract. There is no provider/member/docs
@@ -66,8 +81,10 @@ Ruff rule selection and native conventions come from the typed tooling owner.
 Authorized `ruff.lint.per-file-ignores` are declared in `Infra.tooling.settings`;
 the renderer retains that complete native policy and removes stale project-table
 overrides. The rules in `subfacade-rules` are lifted by exact path, only in a
-generated subfacade whose functions import nothing but its own subfolder; the
-renderer computes those rows from the published or planned sources. Project-local managed artifacts cannot introduce a second exemption
+generated subfacade whose functions import nothing but its own subfolder.
+`u.Infra.ruff_per_file_ignores` combines the protected tooling document with
+published or planned sources for Ruff renderers and auditors.
+Project-local managed artifacts cannot introduce a second exemption
 catalog or informative-only rule map. The required
 `rule-owners` mapping declares rules enforced by another canonical checking gate.
 The existing gate registry rejects self-owned, unknown, missing, non-repairing, or

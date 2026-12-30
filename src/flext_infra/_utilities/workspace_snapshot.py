@@ -330,6 +330,8 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
     def workspace_planned_source_view(
         project: p.Infra.RopeProject,
         sources: Mapping[Path, str],
+        *,
+        declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
     ) -> Generator[p.Infra.RopeProject]:
         """Bind a phase's planned sources that differ from the project's view.
 
@@ -337,19 +339,29 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
             The project reading the planned bytes for this binding.
 
         """
-        changed = {
-            path: source
-            for path, source in sources.items()
-            if not project.source_query(path, "isfile")
-            or project.source_text(path) != source
-        }
         with project.source_view(
-            declared_files=FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
-                Path(project.root.real_path), (), changed, source_project=project
-            ),
+            declared_files=None,
             additional_source_folders=None,
         ):
-            yield project
+            changed = {
+                path: source
+                for path, source in sources.items()
+                if not project.source_query(path, "isfile")
+                or project.source_text(path) != source
+            }
+            if not changed and not declared_files:
+                yield project
+                return
+            plans = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
+                Path(project.root.real_path),
+                declared_files,
+                changed,
+                source_project=project,
+            )
+            with project.source_view(
+                declared_files=plans, additional_source_folders=None
+            ):
+                yield project
 
     @staticmethod
     def workspace_declared_sources(

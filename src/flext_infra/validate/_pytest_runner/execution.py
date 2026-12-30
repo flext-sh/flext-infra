@@ -1055,12 +1055,12 @@ class FlextInfraPytestRunnerExecution(
         cls,
         context: p.Infra.WorkspaceProjectContext,
         *,
-        started_at_monotonic: float,
         target_selection: tuple[str, ...] = (),
         execution_mode: c.Infra.PytestExecutionMode = (
             c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
         ),
         harness_marker: str | None = None,
+        tooling: p.Infra.ToolConfigDocument | None = None,
     ) -> int:
         """Execute the project's global suite; pytest owns its basetemp.
 
@@ -1076,12 +1076,13 @@ class FlextInfraPytestRunnerExecution(
             raise ValueError(msg)
         runner = cls.from_project_context(
             context,
-            started_at_monotonic=started_at_monotonic,
+            started_at_monotonic=time.monotonic(),
             target_selection=target_selection,
             execution_mode=execution_mode,
-            harness_marker=harness_marker,
+            tooling=tooling,
         )
         if execution_mode == c.Infra.PytestExecutionMode.HARNESS:
+            runner = runner.model_copy(update={"harness_marker": harness_marker})
             # Reject an undeclared narrowing marker before any collection.
             runner.harness_markers()
         return runner.execute_global(execution_mode=execution_mode).unwrap()

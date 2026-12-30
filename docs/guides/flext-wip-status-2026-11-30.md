@@ -1465,13 +1465,13 @@ maintenance contract is inferred from the documentation request.
 
 **Concurrent fleet census, preserved for later serial units.**
 
-| Root         | Integration SHA                            | Current receipt and remaining limit                                                                                                                                                                 |
-| ------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FLEXT parent | `9b32938b9bffb449f82a3c7323d0794d44b03961` | [CI 46546108093/job142297142290][v15-parent-ci]: 15 passed, 1 deselected/4.44 s, runtime warnings 0; [Sonar 142297834392][v15-parent-sonar] failed Security C.                                      |
-| Core         | `17b82960084cabcdb94645978ddad1de8472237b` | [CI 46464152430/job142008111062][v15-core-ci]: 2,460 passed, 11 deselected/27.17 s; COMPLETE skipped; [Sonar 142008785064][v15-core-sonar] failed Reliability E.                                    |
-| CLI          | `b52336ac99880a6cf29ba85e129803a3380c7caa` | [CI 46465650675/job142013467970][v15-cli-ci]: 1,329 passed, 65 deselected/31.33 s; second test step selected zero; COMPLETE skipped; [Sonar 142013976369][v15-cli-sonar] failed Reliability E.      |
-| Meltano      | `01535310ace11a1cd9d9c51090afab667293ade6` | CI46336426094 remains green; [Docs 46336426004/job141577701809][meltano-docs] failed first at `make gen`: no target, exit 2, before the secondary missing upload.                                   |
-| Consumer A   | `4df8815e211e1a90410be503257e76784f2b40c9` | CI 46594931824/job142465494364: 1,903 passed, 683 deselected/163.34 s and 16 policy cases/6.03 s; COMPLETE skipped; Release 46594932094/job142472074840 failed Boot.                              |
+| Root         | Integration SHA                            | Current receipt and remaining limit                                                                                                                                                            |
+| ------------ | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FLEXT parent | `9b32938b9bffb449f82a3c7323d0794d44b03961` | [CI 46546108093/job142297142290][v15-parent-ci]: 15 passed, 1 deselected/4.44 s, runtime warnings 0; [Sonar 142297834392][v15-parent-sonar] failed Security C.                                 |
+| Core         | `17b82960084cabcdb94645978ddad1de8472237b` | [CI 46464152430/job142008111062][v15-core-ci]: 2,460 passed, 11 deselected/27.17 s; COMPLETE skipped; [Sonar 142008785064][v15-core-sonar] failed Reliability E.                               |
+| CLI          | `b52336ac99880a6cf29ba85e129803a3380c7caa` | [CI 46465650675/job142013467970][v15-cli-ci]: 1,329 passed, 65 deselected/31.33 s; second test step selected zero; COMPLETE skipped; [Sonar 142013976369][v15-cli-sonar] failed Reliability E. |
+| Meltano      | `01535310ace11a1cd9d9c51090afab667293ade6` | CI46336426094 remains green; [Docs 46336426004/job141577701809][meltano-docs] failed first at `make gen`: no target, exit 2, before the secondary missing upload.                              |
+| Consumer A   | `4df8815e211e1a90410be503257e76784f2b40c9` | CI 46594931824/job142465494364: 1,903 passed, 683 deselected/163.34 s and 16 policy cases/6.03 s; COMPLETE skipped; Release 46594932094/job142472074840 failed Boot.                           |
 
 Parent `9b32938b` actually pins Infra
 `a6cafe0ad46d2886a13a9783b666ee1d0cff3384`, Core `17b82960`,

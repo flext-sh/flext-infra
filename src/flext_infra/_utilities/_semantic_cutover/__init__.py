@@ -123,6 +123,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.test_helpers import (
         FlextInfraUtilitiesSemanticTestHelpers,
     )
+    from flext_infra._utilities._semantic_cutover.test_namespace_imports import (
+        FlextInfraUtilitiesSemanticCutoverTestNamespaceImports,
+    )
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
@@ -150,6 +153,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticCutoverNestingReferences": ".nesting_references",
     "FlextInfraUtilitiesSemanticCutoverNestingRegions": ".nesting_regions",
     "FlextInfraUtilitiesSemanticCutoverOwnMro": ".own_mro",
+    "FlextInfraUtilitiesSemanticCutoverTestNamespaceImports": ".test_namespace_imports",
     "FlextInfraUtilitiesSemanticDeclarationRelocation": ".declaration_relocation",
     "FlextInfraUtilitiesSemanticDeclarationRetirement": ".declaration_retirement",
     "FlextInfraUtilitiesSemanticDelegations": ".delegations",
@@ -189,6 +193,7 @@ __all__ = (
     "FlextInfraUtilitiesSemanticCutoverNestingReferences",
     "FlextInfraUtilitiesSemanticCutoverNestingRegions",
     "FlextInfraUtilitiesSemanticCutoverOwnMro",
+    "FlextInfraUtilitiesSemanticCutoverTestNamespaceImports",
     "FlextInfraUtilitiesSemanticDeclarationRelocation",
     "FlextInfraUtilitiesSemanticDeclarationRetirement",
     "FlextInfraUtilitiesSemanticDelegations",
