@@ -8,6 +8,14 @@ owned_paths:
     consumer-owned Protocol declarations instead.
   enforce: [ENFORCE-090]
 rules:
+- id: ban-manual-typing-alias-outside-typings
+  enforce: [ENFORCE-009]
+  phase: declaration-relocation
+  operation: relocate-typing-declaration
+  pattern: '${declaration}'
+  goal: '${declaration}'
+  arguments:
+    declaration: typing-declaration
 - id: add-path-open-default-mode-encoding
   enforce: [ENFORCE-029]
   phase: contract-normalization
