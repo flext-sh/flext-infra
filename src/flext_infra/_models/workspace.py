@@ -410,7 +410,7 @@ class FlextInfraModelsWorkspace:
             t.NonEmptyStr, m.Field(description="Git tree the receipts must prove")
         ]
         commit: Annotated[
-            t.NonEmptyStr, m.Field(description="Commit the receipts must name")
+            t.NonEmptyStr, m.Field(description="Commit whose tree the receipts prove")
         ]
         documents: Annotated[
             tuple[Path, ...],

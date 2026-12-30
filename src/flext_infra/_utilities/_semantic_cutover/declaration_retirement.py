@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from flext_infra import c, m, p, t
+from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeModulePatch,
@@ -181,11 +182,9 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
             owner = cls.contract_rule_root(
                 workspace.repository_root, rule, source_project=source_project
             )
-            project = runtime.snapshot_project(
-                workspace.rope_project,
-                proposed,
-            )
-            try:
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+                source_project, proposed
+            ) as project:
                 path, destination = cls._retire_contract_rule(
                     project,
                     rule,
@@ -202,8 +201,6 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
                     retired.add(path)
                 if destination is not None:
                     destinations.add(destination)
-            finally:
-                project.close()
 
         return frozenset(retired), frozenset(destinations)
 

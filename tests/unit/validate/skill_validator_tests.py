@@ -160,7 +160,30 @@ class TestsFlextInfraSkillValidator:
             FlextInfraSkillValidator(skill="test-skill").build_report(
                 tmp_path,
                 "test-skill",
-                mode=c.Infra.OperationMode.STRICT,
             ),
             has="does not exist",
         )
+
+    @FlextInfraTestRunner.nodes.mark.parametrize("found", [0, 1])
+    def test_no_stored_count_excuses_a_violation(
+        self, tmp_path: Path, *, found: int
+    ) -> None:
+        """A stored count of old violations changes nothing: any one refuses."""
+        self._write_skill(
+            tmp_path,
+            "baseline: {strategy: total, file: old.json}\n"
+            "rules:\n  - {id: t, type: custom, script: rule.py}\n",
+        )
+        skill = tmp_path / c.Infra.SKILLS_DIR / "test-skill"
+        (tmp_path / "old.json").write_text('{"counts": {"t": 9}}', encoding="utf-8")
+        (skill / "rule.py").write_text(
+            f"print('{{\"violation_count\": {found}}}')\n", encoding="utf-8"
+        )
+
+        report = tm.ok(
+            FlextInfraSkillValidator(skill="test-skill").build_report(
+                tmp_path, "test-skill"
+            )
+        )
+
+        tm.that(report.passed, eq=not found, msg=report.summary)

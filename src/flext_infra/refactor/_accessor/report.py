@@ -98,19 +98,26 @@ class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
         selected = resolver.select_origin(params)
         if selected.failure:
             return result_type.from_failure(selected)
+        sources: dict[Path, str] = {}
         for py_file in py_files:
             state = states[py_file.resolve()]
             if state.content is None:
                 return result_type.fail(f"accessor source has no bytes: {py_file}")
-            source = state.content.decode(c.DEFAULT_ENCODING)
-            updated_source, changes = self._apply_automated_rewrites(
-                rope_project, py_file, source, resolver=resolver
+            sources[py_file] = state.content.decode(c.DEFAULT_ENCODING)
+        manual_warnings = {
+            path: resolver.collect_manual_warnings(
+                rope_project, path, source, rules=self.automated_rules()
             )
+            for path, source in sources.items()
+        }
+        rewrites = self._plan_accessor_rewrites(
+            rope_project, sources, resolver=resolver
+        )
+        for py_file, (updated_source, changes) in rewrites.items():
+            source = sources[py_file]
             automated = tuple(change for change in changes if change.automated)
             warnings = (
-                *resolver.collect_manual_warnings(
-                    rope_project, py_file, source, rules=self.automated_rules()
-                ),
+                *manual_warnings[py_file],
                 *(change for change in changes if not change.automated),
             )
             reports.append(
@@ -127,6 +134,7 @@ class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
                 )
             )
             if updated_source != source:
+                state = states[py_file.resolve()]
                 plans.append(
                     m.Infra.SemanticFilePlan.model_validate({
                         "project": (

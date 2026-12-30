@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Generator, Sequence
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from pathlib import Path
 
 from flext_infra import c, config, m, p, r
@@ -214,15 +214,15 @@ class FlextInfraUtilitiesRopeCore(
     ) -> Generator[p.Infra.RopeProject]:
         """Open the native source engine project that reads planned sources first.
 
-        The live project elects the source folders, extension modules and
-        Python path once; the returned project reads the declared plans before
-        the live tree through the same native resolver.
+        The native project elects the source folders, extension modules and
+        Python path, then binds the declared plans to its original observations.
 
         Yields:
             The overlaid native project.
 
         Raises:
             ValueError: If a declared project root lies outside ``root``.
+            TypeError: If the native project lacks the authenticated source owner.
 
         """
         root = root.resolve()
@@ -235,6 +235,9 @@ class FlextInfraUtilitiesRopeCore(
             project_roots=project_roots or None,
             fscommands=files,
         ) as live:
+            if not isinstance(live, FlextInfraRopeProject):
+                msg = "workspace overlay requires the authenticated Rope project"
+                raise TypeError(msg)
             election = m.Infra.RopeProjectElection(
                 preferred_import_style=live.get_prefs().imports.preferred_import_style,
                 ignored_resources=tuple(
@@ -252,18 +255,13 @@ class FlextInfraUtilitiesRopeCore(
                     if folder.is_folder()
                 ),
             )
-            with (
-                closing(
-                    FlextInfraRopeProject.from_atomic_reads(
-                        live,
-                        election=election,
-                        declared_files=declared_files,
-                        additional_source_folders=additional_source_folders,
-                    )
-                ) as project,
-                project.frozen_layout(),
-            ):
-                yield project
+            live.bind_atomic_reads(
+                election=election,
+                declared_files=declared_files,
+                additional_source_folders=additional_source_folders,
+            )
+            with live.frozen_layout():
+                yield live
 
     @staticmethod
     @contextmanager

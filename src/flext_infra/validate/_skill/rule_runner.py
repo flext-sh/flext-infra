@@ -43,7 +43,6 @@ class FlextInfraValidateSkillRuleRunner:
                     rule_obj,
                     context.skill_dir,
                     context.root,
-                    context.mode,
                 )
             case _:
                 return
@@ -79,7 +78,6 @@ class FlextInfraValidateSkillRuleRunner:
         rule: Mapping[str, t.JsonValue],
         skill_dir: Path,
         project_path: Path,
-        mode: c.Infra.OperationMode,
     ) -> int:
         """Run a custom rule script and return violation count.
 
@@ -108,8 +106,6 @@ class FlextInfraValidateSkillRuleRunner:
             else [str(script)]
         )
         cmd.extend(["--repository", str(project_path)])
-        if bool(rule.get("pass_mode")):
-            cmd.extend(["--mode", mode.value])
         result_wrapper = u.Cli.run(
             cmd,
             m.Cli.RunRequest(
