@@ -20,9 +20,11 @@ if TYPE_CHECKING:
 class FlextInfraValidateSkillRuleRunner:
     """Run one custom-script rule and count its violations.
 
-    Composed into FlextInfraSkillValidator via inheritance; self-contained
-    (all inputs passed as arguments, no validator state).
+    The skill validator injects the command runner used by this part.
     """
+
+    if TYPE_CHECKING:
+        runner: p.Cli.CommandRunner
 
     def _evaluate_single_rule(
         self,
@@ -31,21 +33,21 @@ class FlextInfraValidateSkillRuleRunner:
         counts: t.MutableIntMapping,
         violations: MutableSequence[str],
     ) -> None:
-        """Evaluate one rule entry of the skill pass and accumulate its outcome."""
+        """Evaluate one skill rule and accumulate its outcome.
+
+        Raises:
+            ValueError: If the rule type is unsupported.
+
+        """
         rule_id = u.Cli.json_get_str_key(rule_obj, c.Infra.RK_ID)
         rule_type = u.Cli.json_get_str_key(rule_obj, "type")
         group = (
             u.Cli.json_get_str_key(rule_obj, c.Infra.GROUP, default=rule_id) or rule_id
         )
-        match rule_type:
-            case "custom":
-                count = self._run_custom_count(
-                    rule_obj,
-                    context.skill_dir,
-                    context.root,
-                )
-            case _:
-                return
+        if rule_type != "custom":
+            msg = f"unsupported skill rule type {rule_type!r} for {rule_id!r}"
+            raise ValueError(msg)
+        count = self._run_custom_count(rule_obj, context.skill_dir, context.root)
         counts[group] = counts.get(group, 0) + count
         if count > 0:
             violations.append(f"[{rule_id}] {count} custom violations")
@@ -106,7 +108,7 @@ class FlextInfraValidateSkillRuleRunner:
             else [str(script)]
         )
         cmd.extend(["--repository", str(project_path)])
-        result_wrapper = u.Cli.run(
+        result_wrapper = self.runner.run(
             cmd,
             m.Cli.RunRequest(
                 check=False, cwd=project_path, timeout=c.Infra.TIMEOUT_DEFAULT

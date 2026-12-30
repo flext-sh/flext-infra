@@ -27,13 +27,19 @@ class FlextInfraSkillValidator(
     """
 
     skill: Annotated[str, m.Field(description="Skill folder name")]
+    runner: Annotated[
+        t.Port[p.Cli.CommandRunner],
+        m.Field(
+            default_factory=u.Cli,
+            exclude=True,
+            description="Run the skill's rule scripts.",
+        ),
+    ]
 
     def build_report(
         self,
         repository_root: Path,
         skill_name: str,
-        *,
-        _project_filter: Sequence[str] | None = None,
     ) -> p.Result[p.Infra.ValidationReport]:
         """Validate a single skill across workspace projects.
 
@@ -45,7 +51,6 @@ class FlextInfraSkillValidator(
             r with ValidationReport.
 
         """
-        del _project_filter
         try:
             return self._build_skill_report(repository_root, skill_name)
         except c.EXC_OS_RUNTIME_TYPE as exc:
@@ -87,13 +92,17 @@ class FlextInfraSkillValidator(
         Returns:
             The resulting ``tuple[t.IntMapping, Sequence[str]]``.
 
+        Raises:
+            ValueError: If a rule is malformed or unsupported.
+
         """
         counts: t.MutableIntMapping = {}
         violations: MutableSequence[str] = []
-        for rule_obj_raw in context.rules_list:
+        for position, rule_obj_raw in enumerate(context.rules_list, start=1):
             rule_obj = u.Cli.json_as_mapping(rule_obj_raw)
             if not rule_obj:
-                continue
+                msg = f"skill rule {position} must be a non-empty mapping"
+                raise ValueError(msg)
             self._evaluate_single_rule(rule_obj, context, counts, violations)
         return counts, tuple(violations)
 
@@ -116,11 +125,10 @@ class FlextInfraSkillValidator(
                 self._missing_rules_report(skill_name),
             )
         rules = u.Cli.yaml_load_mapping(rules_path)
-        scan_targets_raw = rules.get("scan_targets", {})
-        scan_targets = u.Cli.json_as_mapping(scan_targets_raw)
-        if not scan_targets and scan_targets_raw not in ({}, None):
+        if "scan_targets" in rules:
             return r[p.Infra.ValidationReport].fail(
-                f"scan_targets must be a mapping: {rules_path}",
+                f"unsupported scan_targets in {rules_path}. "
+                "The rule script owns its selection.",
             )
         rules_list_result = self._rules_list(rules)
         if rules_list_result.failure:
