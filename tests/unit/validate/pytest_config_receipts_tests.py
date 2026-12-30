@@ -9,7 +9,7 @@ from __future__ import annotations
 from importlib import import_module
 from pathlib import Path
 
-from flext_infra._utilities import FlextInfraUtilitiesPytestConfigDependencies  # ruff: ignore[import-private-name]
+from flext_infra._pytest import FlextInfraUtilitiesPytestConfigDependencies  # ruff: ignore[import-private-name]
 from tests import FlextInfraTestRunner, c, config, t, tm, u
 
 

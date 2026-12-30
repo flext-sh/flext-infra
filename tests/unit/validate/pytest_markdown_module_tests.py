@@ -9,7 +9,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from flext_infra._utilities import FlextInfraUtilitiesPytestPlugin  # ruff: ignore[import-private-name]
 from tests import FlextInfraTestRunner, c, config, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
@@ -106,9 +105,7 @@ class TestsFlextInfraMarkdownModule:
                     "-p",
                     config.Infra.tooling.tools.pytest.enforcement_plugin,
                     "-p",
-                    FlextInfraTestRunner.pytest_plugin_name(
-                        FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
-                    ),
+                    c.Infra.PYTEST_COLLECTION_PLUGIN,
                 ),
                 m.Cli.RunRequest(
                     check=False,

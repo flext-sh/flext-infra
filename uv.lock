@@ -1695,7 +1695,7 @@ wheels = [
 [[package]]
 name = "rope"
 version = "1.16.0+dc.15"
-source = { git = "https://github.com/marlon-costa-dc/rope.git?rev=dc-use#c0202b518ce1f0401a519e00b97c1888873269ea" }
+source = { git = "https://github.com/marlon-costa-dc/rope.git?rev=dc-use#be0f37cd587b398760a000af9cef54ac938d5178" }
 dependencies = [
     { name = "pytoolconfig", extra = ["global"] },
 ]
