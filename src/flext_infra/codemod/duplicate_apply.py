@@ -104,13 +104,18 @@ class FlextInfraCodemodDuplicateApply(
             The retained cure outcome with its deletions, or the first failure.
 
         """
-        snapshot = u.Infra.snapshot_project(rope_workspace.rope_project, sources)
-        with type(rope_workspace).open_workspace(
-            root,
-            rope_repository_root=Path(snapshot.root.real_path),
-            source_project=snapshot,
-            workspace_index=rope_workspace.workspace_index,
-        ) as planning_workspace:
+        workspace_index = rope_workspace.workspace_index
+        with (
+            u.Infra.workspace_planned_source_view(
+                rope_workspace.rope_project, sources
+            ) as snapshot,
+            type(rope_workspace).open_workspace(
+                root,
+                rope_repository_root=Path(snapshot.root.real_path),
+                source_project=snapshot,
+                workspace_index=workspace_index,
+            ) as planning_workspace,
+        ):
             return cls._plan_census_sources(
                 root, planning_workspace, groups, sources=sources
             )

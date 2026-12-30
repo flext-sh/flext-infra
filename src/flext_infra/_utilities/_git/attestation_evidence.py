@@ -123,6 +123,10 @@ class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
             return r[c.Infra.ToolOutcome].fail(
                 "check report has no completed target inventory"
             )
+        if summary.repair:
+            return r[c.Infra.ToolOutcome].fail(
+                "check report records a repair, not a verification"
+            )
         if not summary.complete:
             return r[c.Infra.ToolOutcome].fail(
                 "check report target accounting is incomplete"

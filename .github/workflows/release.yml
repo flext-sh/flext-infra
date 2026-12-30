@@ -24,8 +24,10 @@ name: Release
   push:
     branches:
       - 0.12.0-dev
+
     tags:
       - "v*"
+
   workflow_dispatch:
     inputs:
       tag:
@@ -253,7 +255,6 @@ jobs:
             __pycache__
             .pytest_cache
             .ruff_cache
-            .mypy_cache
             .benchmarks
             .hypothesis
             ~/.cache/uv/*
@@ -373,7 +374,6 @@ jobs:
             __pycache__
             .pytest_cache
             .ruff_cache
-            .mypy_cache
             .benchmarks
             .hypothesis
             ~/.cache/uv/*

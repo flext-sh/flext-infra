@@ -118,6 +118,10 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
             ],
             m.Field(description="Elected repository-owned public commands"),
         ] = ()
+        publish_on_tag_push: Annotated[
+            bool,
+            m.Field(description="Publish a qualified release on tag push"),
+        ] = True
         publish_index: Annotated[
             bool,
             m.Field(

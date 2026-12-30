@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence, Set as AbstractSet
 from pathlib import Path
+from types import MappingProxyType
 from typing import ClassVar, NamedTuple
 
 from rope.base import ast
@@ -68,6 +69,9 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         relays: Mapping[tuple[Path | None, str], frozenset[str]]
         reads: Mapping[tuple[Path | None, str], frozenset[str]]
         handed: AbstractSet[str]
+        operations: Mapping[
+            tuple[tuple[Path | None, str], str], tuple[Path | None, str]
+        ] = MappingProxyType({})
 
         def first(
             self, order: Iterable[tuple[Path | None, str]], member: str
@@ -166,7 +170,40 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
             {name: cls._lineage_relays(owner) for name, owner in ancestors.items()},
             reads,
             handed,
+            cls._operation_owners(ancestors),
         )
+
+    @classmethod
+    def _operation_owners(
+        cls, ancestors: Mapping[tuple[Path | None, str], p.Infra.RopePyObject]
+    ) -> Mapping[tuple[tuple[Path | None, str], str], tuple[Path | None, str]]:
+        """Return the actual declarations served by generated engine calls."""
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        origins: dict[tuple[tuple[Path | None, str], str], tuple[Path | None, str]] = {}
+        for key, owner in ancestors.items():
+            if not key[1].startswith("_") or not types.py_class(owner):
+                continue
+            module = owner.get_module()
+            package = ".".join((
+                *module.get_name().split(".")[:-1],
+                f"_{module.get_name().split('.')[-1]}",
+            ))
+            if (
+                package not in c.Infra.LAZY_ENGINE_DOMAINS
+                or not module.source_code.startswith(c.Infra.AUTOGEN_MARKER)
+            ):
+                continue
+            for member, binding in owner.get_scope().get_defined_names().items():
+                function = binding.get_object()
+                if not types.py_function(function):
+                    continue
+                called = FlextInfraUtilitiesRopeImports.called_part(function, package)
+                if called is None:
+                    continue
+                part = function.get_scope().get_names()[called].get_object()
+                if types.py_class(part) and member in part.get_attributes():
+                    origins[key, member] = cls._lineage_name(part)
+        return origins
 
     @staticmethod
     def operation_calls(
@@ -401,7 +438,8 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
 
         A subfacade calls the public operations of its parts. What a part keeps
         to itself is missed only by a class that reads it, or by the code to which
-        a class hands itself over.
+        a class hands itself over. An operation that its author deleted from the
+        part is missed only by a class that reads it.
 
         Yields:
             The member, with the class that would answer it and the former one.
@@ -416,15 +454,20 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
         for members, old, new in cls._lineage_reads(before, settled, renamed):
             for member in sorted(members):
                 source = before[0].first(old, member)
+                if source is not None and source not in lineages.orders:
+                    source = before[0].operations.get((source, member), source)
                 actual = lineages.first(new, member)
                 expected = source and lineages.answers(
                     renamed.get(source, source), member
                 )
                 unread = (
                     new == settled
-                    and member.startswith("_")
-                    and not (opaque and member in lineages.handed)
                     and member not in read
+                    and (
+                        not (opaque and member in lineages.handed)
+                        if member.startswith("_")
+                        else cls._retired_call(before[0], source, member)
+                    )
                 )
                 if (
                     actual is None
@@ -436,6 +479,24 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
                 ) or cls._still_declares(lineages, member, actual, expected):
                     continue
                 yield member, actual or nobody, source or nobody
+
+    @classmethod
+    def _retired_call(
+        cls,
+        lineages: DomainLineages,
+        source: tuple[Path | None, str] | None,
+        member: str,
+    ) -> bool:
+        """Whether a generated call outlived the operation its part declared.
+
+        Returns:
+            True when the called part, as authored, no longer answers for it.
+
+        """
+        return source is not None and any(
+            cls.operation_calls(source, part) and lineages.answers(part, member) is None
+            for part in lineages.orders
+        )
 
     @staticmethod
     def _instance_state(

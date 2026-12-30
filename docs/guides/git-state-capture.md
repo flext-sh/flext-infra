@@ -107,6 +107,25 @@ integration tip. Each keeps the rule its own operation needs:
 - `git_commit` uses native Git with the elected index and the worktree's
   effective hooks. It returns the object ID reported by that invocation
   after verifying the elected HEAD and parent (`flext-drts0.6`).
+- `git_merge_no_edit` merges with `--no-ff`. With `prepare_only=True`, it
+  uses Git's `--no-commit` to leave the merge open before changing HEAD.
+  Use a separate clean worktree to prepare and commit a candidate through its
+  native commit hook while leaving the source worktree and index untouched.
+  Verify both candidate parents and its tree before any publication. The
+  preparation neither updates the source nor promotes the candidate.
+- `git_adopt_merge_candidate` takes a caller-qualified commit, its exact two
+  parents and tree, the source branch and index digest, and declared resolution
+  paths. An already staged resolution must equal the candidate entry.
+  It holds the native index lock before comparing the preimage, changes only the
+  nominated index paths, and leaves every working file in place. It publishes the
+  ref in a transaction that guards the old object and verifies symbolic HEAD
+  and the merge parent while Git holds its prepared ref locks.
+  A second `verify HEAD` transaction keeps the same index lock and holds the
+  ref locks while it verifies symbolic HEAD, replaces and revalidates the index,
+  and closes the native merge. A private Git directory receipt lets the same
+  request resume between these steps. Drift or a native index lock left by an
+  interrupted process refuses the retry. The guarded file publisher preserves
+  the source index mode.
 - `git_create_branch` refuses a branch that already exists.
 - `git_delete_ref` is a compare-and-swap on the expected object ID. A local
   branch must be free of worktrees. Its current tip and both endpoints of each
