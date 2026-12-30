@@ -126,16 +126,14 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             """Resolve the publication owner of one planned path.
 
             Returns:
-                The declared member, nearest project, or Rope root.
+                The physical member, declared project, or Rope root.
 
             """
-            declared = self.declared.get(path)
-            if declared is not None:
-                return declared.project
-            return (
-                FlextInfraUtilitiesProjectDiscovery.nearest_project_root(root, path)
-                or root
+            physical = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
+                root, path
             )
+            declared = self.declared.get(path)
+            return physical or (declared.project if declared is not None else root)
 
         def file_plans(
             self,
@@ -348,11 +346,18 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
                 f"module move source and target are identical: {source}"
             )
-        if view.project_for(root, source) != view.project_for(root, target):
+        owner = view.project_for(root, source)
+        if owner != view.project_for(root, target):
             return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
                 "module resource move requires one owning project: "
                 f"{source} -> {target}"
             )
+        for path in (source, target):
+            declared = view.declared.get(path)
+            if declared is not None and declared.project != owner:
+                return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
+                    f"module move declaration disagrees with its owning project: {path}"
+                )
         validation = cls._validate_module_resource_paths(project, root, source, target)
         if validation.failure:
             return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(validation)

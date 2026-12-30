@@ -293,9 +293,11 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    @FlextInfraTestRunner.nodes.mark.parametrize("class_only", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("class_only", "overlaid"), [(False, False), (True, False), (False, True)]
+    )
     def test_module_move_refuses_two_project_owners(
-        tmp_path: Path, *, class_only: bool
+        tmp_path: Path, *, class_only: bool, overlaid: bool
     ) -> None:
         """A one-project move cannot retire a source in a separate repository."""
         root, _, source, _ = u.Tests.create_module_move_workspace(tmp_path)
@@ -316,13 +318,22 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
                 declared_files=(), additional_source_folders=folders
             )
             project = workspace.rope_project
+            inputs = u.Tests.module_move_inputs(project)
+            if overlaid:
+                declared = u.Infra.workspace_declared_sources(
+                    tmp_path,
+                    (),
+                    {source: project.source_text(source), target: ""},
+                    source_project=project,
+                )
+                inputs = (*inputs, declared)
             tm.fail(
                 u.Infra.plan_module_move(
                     project,
                     source,
                     destination_file=None if class_only else target,
                     destination_directory=target.parent if class_only else None,
-                    inputs=u.Tests.module_move_inputs(project),
+                    inputs=inputs,
                 ),
                 has=(
                     f"module {mode} move requires one owning project: "
