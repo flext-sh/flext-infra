@@ -18,7 +18,6 @@ from flext_tests import p as flext_tests_p
 from flext_infra import FlextInfraProtocols
 from tests._protocols import (
     TestsFlextInfraProtocolsBase,
-    TestsFlextInfraProtocolsReceipts,
     TestsFlextInfraProtocolsSemanticCutover,
 )
 
@@ -30,7 +29,6 @@ class TestsFlextInfraProtocols(FlextInfraProtocols):
         flext_tests_p.Tests,
         TestsFlextInfraProtocolsBase,
         TestsFlextInfraProtocolsSemanticCutover,
-        TestsFlextInfraProtocolsReceipts,
     ):
         """Tests use inherited flext-tests and production protocols."""
 
