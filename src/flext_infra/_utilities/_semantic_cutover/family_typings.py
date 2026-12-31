@@ -1679,6 +1679,7 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         if binding is None:
             return None
         t_class = binding.get_object()
+        workspace_paths = {path.resolve() for path in sources}
         matches: list[FlextInfraUtilitiesSemanticFamilyTypings._TypingOwner] = []
         for ancestor in cls.class_ancestry(t_class):
             if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(ancestor):
@@ -1692,7 +1693,7 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                 ancestor,
                 declaration.public_name,
             )
-            if found is not None:
+            if found is not None and found.path not in workspace_paths:
                 matches.append(found)
         return matches[-1] if matches else None
 
