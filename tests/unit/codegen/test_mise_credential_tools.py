@@ -258,7 +258,7 @@ class TestsFlextInfraMiseCredentialTools:
         (tmp_path / "mise").write_text(
             'case " $* " in *" --dry-run "*)\n'
             '  [ -z "${PROBE_ERROR:-}" ] && exit 0\n'
-            '  printf \'%s\\n\' "$PROBE_ERROR" >&2; exit 1 ;;\n'
+            "  printf '%s\\n' \"$PROBE_ERROR\" >&2; exit 1 ;;\n"
             "esac\n"
             "printf 'locked=%s\\n' \"$MISE_LOCKED\"\n"
             '[ "$MISE_LOCKED" = 1 ] || printf \'rewritten\\n\' > "$2/mise.lock"\n',

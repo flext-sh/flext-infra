@@ -389,7 +389,7 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             context.module_scope, target_text
         )
         if target_pyname is None:
-            return False
+            return cls._targets_facade(context, target_text)
         target_object = target_pyname.get_object()
         if not cls._target_kind_admitted(target_object):
             return False
@@ -405,7 +405,7 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         internal = (
             cls._module_is_flext(target_module)
             or cls._owned_source_path(target_path, context.root)
-            or cls._targets_facade(target_text)
+            or cls._targets_facade(context, target_text)
         )
         if not internal:
             return False
@@ -424,16 +424,42 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             cls._reject_mro_conflict(context, name, target_object)
         return True
 
-    @staticmethod
-    def _targets_facade(target_text: str) -> bool:
-        """Whether a reference is rooted at a FLEXT facade letter.
+    @classmethod
+    def _targets_facade(
+        cls,
+        context: _ScopeContext,
+        target_text: str,
+    ) -> bool:
+        """Whether a dotted reference is rooted at a proven FLEXT facade letter.
 
         Returns:
-            True for a dotted reference whose root is a facade letter.
+            True when the root binds to a FLEXT import or FLEXT declaration.
 
         """
         root, separator, _rest = target_text.partition(".")
-        return bool(separator) and root in c.Infra.ALIAS_NAMES
+        if not separator or root not in c.Infra.ALIAS_NAMES:
+            return False
+        binding = context.module_scope.get_names().get(root)
+        if binding is None:
+            return False
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        if types.imported_name(binding):
+            module_name = binding.imported_module.module_name or ""
+            return module_name.partition(".")[0].startswith(c.Infra.INTERNAL_PREFIXES)
+        if types.imported_module(binding):
+            module_name = binding.module_name or ""
+            return module_name.partition(".")[0].startswith(c.Infra.INTERNAL_PREFIXES)
+        target_object = binding.get_object()
+        target_module = target_object.get_module()
+        if target_module is None:
+            return False
+        resource = target_module.get_resource()
+        target_path = (
+            Path(resource.real_path).resolve() if resource is not None else None
+        )
+        return cls._module_is_flext(target_module) or cls._owned_source_path(
+            target_path, context.root
+        )
 
     @staticmethod
     def _module_is_flext(module: p.Infra.RopeSemanticModule) -> bool:
@@ -919,25 +945,33 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         owner_module = modules.get(binding.path)
         if owner_module is None:
             return False
-        reflectors = frozenset({"getattr", "hasattr", "setattr", "delattr"})
+        reflectors = frozenset({
+            "builtins.getattr",
+            "builtins.hasattr",
+            "builtins.setattr",
+            "builtins.delattr",
+        })
         return any(
             cls._module_reflects_alias(module, binding, owner_module, reflectors)
             for module in modules.values()
         )
 
     @staticmethod
-    def _reflector_name(func: ast.expr) -> str | None:
-        """Return the plain name of a reflector call target.
+    def _is_reflector_call(
+        node: ast.Call,
+        resolver: FlextInfraUtilitiesQualifiedNames.NativeQualifiedNames,
+        reflectors: frozenset[str],
+    ) -> bool:
+        """Whether a call resolves to a builtin reflector, including aliases.
 
         Returns:
-            The function name, or None for a non-name call target.
+            True when the call target is one of the four builtin reflectors.
 
         """
-        if isinstance(func, ast.Name):
-            return func.id
-        if isinstance(func, ast.Attribute):
-            return func.attr
-        return None
+        return any(
+            origin in {resolver.IMPORT, resolver.BUILTIN} and name in reflectors
+            for name, origin in resolver.names(node.func)
+        )
 
     @classmethod
     def _module_reflects_alias(
@@ -950,23 +984,27 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         """Whether one module reflectively reads an alias from its native owner.
 
         Returns:
-            True when a reflector call with matching name reaches the owner.
+            True when a reflector call reaches the owner or cannot be proven
+            unrelated.
 
         """
         source = module.source_code
-        if not any(name in source for name in reflectors):
+        if not any(name.rpartition(".")[2] in source for name in reflectors):
             return False
-        owner_parts = tuple(part for part in (binding.owner or "").split(".") if part)
-        if (
-            binding.name not in source
-            and binding.path.stem not in source
-            and not any(part in source for part in owner_parts)
-        ):
+        names = {
+            binding.name,
+            binding.path.stem,
+            binding.path.parent.name,
+            *(part for part in (binding.owner or "").split(".") if part),
+        }
+        if not any(name in source for name in names if name):
             return False
-        for node in ast.walk(module.get_ast()):
+        tree = module.get_ast()
+        resolver = FlextInfraUtilitiesQualifiedNames.NativeQualifiedNames(tree)
+        for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
-            if cls._reflector_name(node.func) not in reflectors:
+            if not cls._is_reflector_call(node, resolver, reflectors):
                 continue
             attribute_args = node.args[1:]
             if not attribute_args:
@@ -978,7 +1016,8 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                 and attribute.value != binding.name
             ):
                 continue
-            if cls._receiver_reaches_binding(module, node, binding, owner_module):
+            reached = cls._receiver_reaches_binding(module, node, binding, owner_module)
+            if reached is True or reached is None:
                 return True
         return False
 
@@ -989,33 +1028,99 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         call: ast.Call,
         binding: Binding,
         owner_module: p.Infra.RopeSourceModule,
-    ) -> bool:
+    ) -> bool | None:
         """Whether a reflector call's receiver resolves to the alias owner.
 
         Returns:
-            True when the receiver is the declaring module/package or class.
+            True when it reaches the owner, False when proven unrelated, or
+            None when the receiver is unproven.
 
         """
         if not call.args:
             return False
-        receiver_text = cls._reference_text(call.args[0])
-        if receiver_text is None:
-            return False
-        scope = module.get_scope().get_inner_scope_for_line(call.lineno)
-        receiver_pyname = FlextInfraUtilitiesRopeRuntimeModules.expression_name(
-            scope,
-            receiver_text,
+        receiver = call.args[0]
+        receiver_object = (
+            cls._call_receiver_object(module, receiver, call.lineno)
+            if isinstance(receiver, ast.Call)
+            else cls._reference_receiver_object(module, receiver, call.lineno)
         )
-        if receiver_pyname is None:
-            return False
-        receiver = receiver_pyname.get_object()
+        if receiver_object is None:
+            return None
         if binding.owner is not None:
             return cls._class_receiver_reaches(
-                receiver,
+                receiver_object,
                 binding,
                 owner_module,
             )
-        return cls._module_receiver_reaches(receiver, binding)
+        return cls._module_receiver_reaches(receiver_object, binding)
+
+    @classmethod
+    def _reference_receiver_object(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        node: ast.expr,
+        lineno: int,
+    ) -> p.Infra.RopePyObject | None:
+        """Resolve a pure receiver reference to its native object.
+
+        Returns:
+            The referenced class/module/object, or None when unresolved.
+
+        """
+        text = cls._reference_text(node)
+        if text is None:
+            return None
+        if text == "self":
+            return cls._enclosing_class(module, lineno)
+        scope = module.get_scope().get_inner_scope_for_line(lineno)
+        pyname = FlextInfraUtilitiesRopeRuntimeModules.expression_name(scope, text)
+        return None if pyname is None else pyname.get_object()
+
+    @classmethod
+    def _call_receiver_object(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        call: ast.Call,
+        lineno: int,
+    ) -> p.Infra.RopePyObject | None:
+        """Resolve a call receiver such as ``Owner()`` or ``type(self)``.
+
+        Returns:
+            The constructed or queried native object, or None if unresolved.
+
+        """
+        function_text = cls._reference_text(call.func)
+        if function_text is None or not call.args:
+            return None
+        if function_text == "type":
+            inner = cls._reference_text(call.args[0])
+            return cls._enclosing_class(module, lineno) if inner == "self" else None
+        scope = module.get_scope().get_inner_scope_for_line(lineno)
+        pyname = FlextInfraUtilitiesRopeRuntimeModules.expression_name(
+            scope, function_text
+        )
+        return None if pyname is None else pyname.get_object()
+
+    @staticmethod
+    def _enclosing_class(
+        module: p.Infra.RopeSourceModule,
+        lineno: int,
+    ) -> p.Infra.RopeSourceClass | None:
+        """Return the innermost class scope enclosing one source line.
+
+        Returns:
+            The enclosing source class, or None in module scope.
+
+        """
+        scope = module.get_scope().get_inner_scope_for_line(lineno)
+        while scope is not None:
+            if scope.get_kind() == c.Infra.RopeScopeKind.CLASS:
+                candidate = scope.pyobject
+                if FlextInfraUtilitiesRopeRuntimeTypes.py_class(candidate):
+                    return candidate
+                return None
+            scope = scope.parent
+        return None
 
     @classmethod
     def _class_receiver_reaches(
