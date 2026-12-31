@@ -398,6 +398,10 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 raise ValueError(msg)
             origin, bound = matches[0]
             owner, _member = bound.split(".", maxsplit=1)
+            if owner == name:
+                # A singleton wrapper keeps the public name: the existing import
+                # still resolves to the outer owner and needs no new route.
+                return None
             module, prefix = self.import_route(
                 self.project,
                 (provider, origin),

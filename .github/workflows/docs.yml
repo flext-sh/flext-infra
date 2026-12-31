@@ -6,7 +6,8 @@ name: Docs
     branches:
       - main
       - 0.12.0-dev
-    # Build the site when documentation inputs change.
+    # Every path that lets a pull request skip the ci make steps is checked
+    # here once it is integrated: both workflows read the same declared globs.
     paths:
       - "docs/**"
       - "**/*.md"
@@ -94,6 +95,14 @@ jobs:
 
       - name: Sync workspace toolchain
         run: make setup
+
+      # One check per run, before the site is built from the same tree. A pull request
+      # that changes only documentation skips the make steps of the ci job, so
+      # this is where that tree is checked. The primary phase is the only
+      # checker phase CI runs; the complete phase is the operator-reserved
+      # on-demand local form and is never a CI step (operator 2026-12-01).
+      - name: make check (blocking)
+        run: make check
 
       - name: Build site
         run: make build

@@ -10,7 +10,7 @@ import sys
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_cli import FlextCli, FlextCliUtilitiesCli
+from flext_cli import FlextCli
 
 from flext_infra import c, r
 from flext_infra.services import FlextInfraCliRouteService
@@ -97,7 +97,7 @@ class FlextInfraCliDispatchService(FlextInfraCliRouteService, FlextCli):
             The resulting ``list[str]``.
 
         """
-        return FlextCliUtilitiesCli.reorder_prefixed_options(
+        return self.reorder_prefixed_options(
             args,
             bool_options=tuple(self.shared_bool_flags),
             value_options=tuple(self.shared_value_flags),

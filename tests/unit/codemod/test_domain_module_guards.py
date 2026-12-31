@@ -8,7 +8,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, c, e, tm, u
+from tests import (
+    FlextInfraCodegenLazyInit,
+    FlextInfraRopeWorkspace,
+    FlextInfraTestRunner,
+    c,
+    e,
+    tm,
+    u,
+)
 from tests.unit.codemod import TestsFlextInfraDomainModulesSupport
 
 
@@ -16,6 +24,85 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
     """Prove that a plan is refused at its site, or follows every reader."""
 
     READER = TestsFlextInfraDomainModulesSupport.READER
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_part_keeps_its_identity_through_two_candidate_moves(
+        self, tmp_path: Path
+    ) -> None:
+        """A reader follows a native part already relocated in the candidate."""
+        root, package = self._project(tmp_path)
+        family = package / "_utilities"
+        intermediate = family / "docx_reader.py"
+        original = intermediate.rename(family / "original_reader.py")
+        facade = package / "utilities.py"
+        facade.write_text(
+            facade.read_text(encoding=c.DEFAULT_ENCODING).replace(
+                "flext_sample._utilities.docx_reader import",
+                "flext_sample._utilities.original_reader import",
+            ),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        self._consumer(
+            package,
+            "from flext_sample._utilities.original_reader import "
+            "FlextSampleUtilitiesDocxReader\n"
+            "class Heir(FlextSampleUtilitiesDocxReader):\n    pass",
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            project = workspace.rope_project
+            first_move = tm.ok(
+                u.Infra.plan_module_move(
+                    project,
+                    original,
+                    destination_file=intermediate,
+                    inputs=u.Tests.module_move_inputs(project),
+                )
+            )
+            result = workspace.domain_module_projection(
+                declared_files=first_move,
+                initializer=FlextInfraCodegenLazyInit.plan_candidate,
+            )
+        tm.that(
+            [plan.path for plan in result.files if plan.move_source == original],
+            eq=[family / "_docx" / "reader.py"],
+        )
+        tm.that(original.is_file(), eq=True)
+        tm.that(intermediate.exists(), eq=False)
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_new_virtual_part_keeps_its_identity_when_moved(
+        self, tmp_path: Path
+    ) -> None:
+        """A generated part follows a native move before its first publication."""
+        root, package = self._project(tmp_path)
+        family = package / "_utilities"
+        source = family / "docx_reader.py"
+        text = source.read_text(encoding=c.DEFAULT_ENCODING)
+        homonym = source.rename(package / "homonym.py")
+        self._consumer(
+            package,
+            "from flext_sample._utilities.docx_reader import "
+            "FlextSampleUtilitiesDocxReader\n"
+            "class Heir(FlextSampleUtilitiesDocxReader):\n    pass",
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            project = workspace.rope_project
+            declared = u.Infra.workspace_declared_sources(
+                root, (), {source: text}, source_project=project
+            )
+            result = workspace.domain_module_projection(
+                declared_files=tuple(plan for plan in declared if plan.path == source),
+                initializer=FlextInfraCodegenLazyInit.plan_candidate,
+            )
+        destination = family / "_docx" / "reader.py"
+        moved = next(plan for plan in result.files if plan.path == destination)
+        tm.that(
+            tm.not_none(moved.desired_content).decode(c.DEFAULT_ENCODING),
+            has="class FlextSampleUtilitiesDocxReader",
+        )
+        tm.that(moved.move_source, none=True)
+        tm.that(source.exists(), eq=False)
+        tm.that(homonym.read_text(encoding=c.DEFAULT_ENCODING), eq=text)
 
     @classmethod
     def _stopped(cls, root: Path, reason: str) -> str:

@@ -80,6 +80,7 @@ class FlextInfraUtilitiesSemanticHelperReferences(
         request: p.Infra.ClassMoveRequest,
         *,
         sources: Mapping[Path, str],
+        quoted: bool = True,
     ) -> tuple[p.Infra.SemanticMigrationEdit, ...]:
 
         project = request.rope_project
@@ -103,15 +104,18 @@ class FlextInfraUtilitiesSemanticHelperReferences(
         prepared = dict(sources)
         quoted_imports: MutableMapping[Path, str] = {}
         for path, source in sources.items():
-            updated, expression = cls._prepared_helper_source(
-                move,
-                project,
-                path,
-                source,
-                protected=(declaration.get_start(), declaration.get_end())
-                if path == request.source_file
-                else None,
-            )
+            if quoted:
+                updated, expression = cls._prepared_helper_source(
+                    move,
+                    project,
+                    path,
+                    source,
+                    protected=(declaration.get_start(), declaration.get_end())
+                    if path == request.source_file
+                    else None,
+                )
+            else:
+                updated, expression = source, None
             if expression is not None and path != request.target_file:
                 quoted_imports[path] = expression
             prepared[path] = updated

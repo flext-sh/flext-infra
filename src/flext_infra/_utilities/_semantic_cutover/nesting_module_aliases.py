@@ -56,6 +56,10 @@ class FlextInfraUtilitiesSemanticCutoverNestingModuleAliases:
             return module, owner
         original_owner = origin.get_attributes().get(owner)
         exposed = provider.get_attributes().get(owner)
+        if not cross_private and original_owner is None:
+            # Newly created owner: the provider package will publish it through
+            # its generated initializer after the structural plan is saved.
+            return module, owner
         if (
             not cross_private
             and original_owner is not None

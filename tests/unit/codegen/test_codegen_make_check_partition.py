@@ -700,7 +700,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         for row in required:
             tm.that(
                 conditions[f"approval-{row.identity}"],
-                eq="steps.changes.outputs.code == 'true'" if row.skip_docs_only else "",
+                eq="steps.changes.outputs.code == 'true'",
             )
             tm.that(order.index("changes"), lt=order.index(f"approval-{row.identity}"))
             for prerequisite in row.requires:

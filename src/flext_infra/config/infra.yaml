@@ -127,8 +127,13 @@ Infra:
       # The mod census scans the complete catalog over every first-class root;
       # a full 686-rule scan costs roughly 200 s before fixes begin, so the
       # budget must exceed the census or every run ends in timeout(1) exit 124.
-      budget_seconds: 900
-      grace_seconds: 10
+      # The semantic class-nesting phase then renames every flattened test
+      # class through Rope (~minutes each), so the same run needs headroom at
+      # the scale of the generation budget; the 900 s ceiling killed a
+      # converged run after publishing renames (dc-finan lane wip/dcos-9wbz,
+      # mod logs 2026-12-29/30).
+      budget_seconds: 3600
+      grace_seconds: 30
     # A full-weight run that succeeded in a checkout is refused before it
     # queues while its window is open (exit 75, naming the lighter form).
     # Failures never count; CI runners and the pre-push hook are not limited.
@@ -179,6 +184,23 @@ Infra:
   # already exists in the released definer.
   refactor_csv_campaigns:
     owners:
+      - id: semantic:cutover
+        kind: semantic
+      - id: semantic:declaration-relocation
+        kind: semantic
+        phase: declaration-relocation
+      - id: semantic:loose-declarations
+        kind: semantic
+        phase: loose-declarations
+      - id: semantic:external-model-owner
+        kind: semantic
+        phase: external-model-owner
+      - id: semantic:compat-alias
+        kind: semantic
+        phase: compat-alias
+      - id: semantic:contract-normalization
+        kind: semantic
+        phase: contract-normalization
       - id: callback:import-normalization
         kind: callback
         callback: import-normalization
@@ -193,5 +215,11 @@ Infra:
         kind: callback
         callback: production-usage
         max_passes: 64
+      - id: callback:duplicate-apply
+        kind: callback
+        callback: duplicate-apply
+      - id: callback:accessor-rename
+        kind: callback
+        callback: accessor-rename
     rewire_directory: config/rewires
     campaigns: []

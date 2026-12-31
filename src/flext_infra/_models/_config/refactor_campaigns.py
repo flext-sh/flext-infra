@@ -211,6 +211,32 @@ class FlextInfraModelsConfigRefactorCampaigns:
             ),
         ] = None
 
+        @m.model_validator(mode="before")
+        @classmethod
+        def prefer_project_owner_overrides(cls, value: object) -> object:
+            """Let a project overlay replace a packaged owner with the same id.
+
+            Returns:
+                The input with duplicate owner ids collapsed, last declaration winning.
+
+            """
+            if not isinstance(value, Mapping):
+                return value
+            owners = value.get("owners")
+            if not isinstance(owners, Sequence) or isinstance(owners, (str, bytes)):
+                return value
+            deduplicated: dict[str, object] = {}
+            for owner in owners:
+                if not isinstance(owner, Mapping):
+                    continue
+                identifier = owner.get("id")
+                if isinstance(identifier, str):
+                    deduplicated[identifier] = owner
+            return {
+                **{key: item for key, item in value.items() if key != "owners"},
+                "owners": tuple(deduplicated.values()),
+            }
+
         @m.model_validator(mode="after")
         def validate_campaign_ids(self) -> Self:
             """Require every declared campaign selector to be unique.

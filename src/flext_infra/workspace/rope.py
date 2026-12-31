@@ -46,6 +46,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
 
         """
         self._refusals.clear()
+        self._projection_moves.clear()
         planned = self._projection_facades(declared_files, selection)
         self._projection_calls_proved(planned, declared_files, selection)
         self._projection_settled()
@@ -166,6 +167,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         root, project = self.repository_root, self.rope_project
         project.validate(project.root)
         self._refusals.clear()
+        self._projection_moves.clear()
         self.bind_candidate(declared_files=declared_files)
         original = {plan.path: plan for plan in declared_files}
         moves = u.Infra.domain_module_moves(
@@ -304,6 +306,10 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             for plan in self._candidate_files
             if plan.move_source is not None
         }
+        # A native move of a candidate-only resource has no physical
+        # retirement, but its known destination still owns the declaration.
+        for source, target in reversed(self._projection_moves):
+            moves[source] = moves.get(target, target)
         # A projection may declare a destination even when its bytes already
         # match. Compare distinct views only, but always check existing heirs.
         if any(
@@ -317,6 +323,13 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 analysis_files=None,
             ):
                 before = u.Infra.domain_lineages(project)
+            # The earlier view may already show the resource at a virtual
+            # destination. Both plans retain the same physical move witness.
+            moves |= {
+                plan.path: moves[origin]
+                for plan in declared_files
+                if (origin := plan.move_source) is not None and origin in moves
+            }
             self._projection_refused_sites(
                 u.Infra.domain_lineage_changes(before, after, moves)
             )
@@ -438,6 +451,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         if moved.failure:
             return r[bool].from_failure(moved)
         self._projection_stage(moved.value)
+        self._projection_moves.append((source, target))
         return r[bool].ok(value=True)
 
     def domain_owner_projection(
@@ -460,6 +474,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
 
         """
         self._refusals.clear()
+        self._projection_moves.clear()
         planned = self._projection_owners(declared_files, initializer, selection)
         self._projection_calls_proved(planned, declared_files, selection)
         return planned
@@ -732,12 +747,9 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         A utility part is reached by a call, so the subfacade beside the family
         opens it only then. A domain inside a private folder is already behind
         that call, and the other families declare: those owners inherit.
-        A domain that no call can publish yet keeps its bases, or inherits its
-        parts when nothing offers them, and is reported, with what stops the
-        parts from being inherited together. One that writes its own
-        operations keeps them, and is reported where it opens a part too early.
-        One that already publishes calls stops the run: its part or its calls
-        changed since, and either form would hide that.
+        An existing domain with no publishable call keeps its source and reports
+        the refusal. A new or changed public surface must have a valid projection
+        before its coupled source effects can be published.
         The renderer is imported by its class: it must run while the utility
         facade it writes does not compose it yet.
         """
@@ -791,11 +803,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             )
             if form != "calls":
                 self._refusals[domain] = str(rendered.error)
-                if form == "parts" or (form == "own" and not adopts):
-                    return
-                rendered = composed()
-                if rendered.failure:
-                    self._refusals[domain] += f"\n{rendered.error}"
+                if not adopts:
                     return
         if rendered.failure:
             u.Infra.codegen_raise_failure(domain, rendered)
@@ -998,6 +1006,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         m.Field(description="Optional Rope project root; defaults to repository_root"),
     ] = None
 
+    _projection_moves: list[tuple[Path, Path]] = m.PrivateAttr(default_factory=list)
     _refusals: MutableMapping[Path, str] = m.PrivateAttr(default_factory=dict)
     _codegen_projects: tuple[p.Infra.ProjectInfo, ...] | None = m.PrivateAttr(
         default_factory=lambda: None,

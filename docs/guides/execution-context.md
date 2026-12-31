@@ -1355,7 +1355,7 @@ The operation preserves original source witnesses and authored frames while
 planning provider composition and its canonical ownership header. It recognizes
 no alternate bootstrap marker and never relaxes generation's authored guard.
 `require-facade-mro-completeness` is a phase law, not an independently declared
-public selector. The current `config/infra.yaml` declares `semantic:cutover` and
+public selector. The current `src/flext_infra/config/infra.yaml` declares `semantic:cutover` and
 the distinct `callback:facade-components` domain/nesting/consumer planner.
 `make mod RULES=callback:facade-components` selects that concrete owner. A single
 `RULES` ID is passed as `--rule` and selects one concrete owner; several IDs are passed
@@ -1835,9 +1835,10 @@ dependency ports retain their consumer-owned capability contracts and normal
 Protocol placement follows ADR-018: model mirrors correspond to `_models/`,
 internal service contracts and DI ports use `_protocols/_services/`, and external
 integration capabilities use `_protocols/_external/`. The public `p` identities
-stay unchanged. `make mod` owns the semantic moves and consumer rewiring;
-the generation stage of `make check` projects declarations and retires generated
-conformance witnesses.
+stay unchanged. Each public receiver composes its category namespace and keeps
+an existing composition verified through native MRO. `make mod` owns the
+semantic moves and consumer rewiring. The generation stage of `make check`
+projects declarations and retires generated conformance witnesses.
 Candidate admission requires no separate model-to-protocol witness module.
 The accepted 2026-10-28 [model and service protocol
 projection](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/018-generator-declarations.md#model-and-service-protocol-projection)
@@ -2148,16 +2149,16 @@ a campaign binds the part and its generated class of calls. A subfacade that onl
 writes its own operations keeps them, and never opens a part. Generation reports each part imported anywhere else, whatever way
 the import is spelled, and each private folder read as a module object; the code that
 uses the part moves to a part. An operation that uses the class itself, by passing it
-on, comparing it or reading its `__name__`, has no call form. A refused domain keeps
-its source, or inherits its parts when nothing offered them, while the other domains
-convert. Generation sees one project: a class of another package that reads a private
+on, comparing it or reading its `__name__`, has no call form. A refused existing domain
+keeps its exact source while independent domains convert. Generation sees one project:
+a class of another package that reads a private
 member of `u` is found only by searching the consumers, and a member read by a name
 that the code computes, a cache cleared through another name of its operation, or an
 operation that a module replaces on the subfacade, is never found. A class that stands
 before the subfacade among the bases of an heir does not change what a call reads. Once nothing else is
 pending, generation and `make mod` fail with the file, line and reason of every
-refusal (ADR-028 Decision 21). A domain that already publishes calls fails at
-once, because its old calls would hide the change.
+refusal (ADR-028 Decision 21). A domain that already publishes calls, or has a pending
+adoption, fails before any coupled effects are published.
 Domains inside a private folder still compose by inheritance.
 
 `plan_component_facades` stages domains deepest-first, their dependent
@@ -2171,9 +2172,11 @@ retirement plans and the canonical candidate's native composition proof.
 Conformance and other callers inject the same
 `FlextInfraCodegenLazyInit.plan_candidate` initializer capability. Module moves
 authenticate any existing candidate against its declared `CodegenFilePlan`
-bytes and original physical witness; lazy installer targets participate in the
-same move as ordinary imports. A later physical edit still fails publication
-CAS. Planning performs no target-provider imports and publishes no intermediate
+bytes and original physical witness. An exact-file move admits one owning project.
+The Rope session follows authenticated moves of candidate-only resources when it
+compares native class lineages. On-disk retirement still requires the original
+physical witness. Lazy installer targets follow their modules, and a later
+physical edit fails publication CAS. Planning performs no target-provider imports and publishes no intermediate
 source state.
 
 Conform supplies its complete initial lazy plan through the existing
@@ -3116,12 +3119,14 @@ Installed interpreter and distribution fingerprints belong to workspace
 environment provenance. Gate receipts and testmon consume that same identity;
 reading a gate identity does not load the pytest execution or collection owners.
 The producer declares the Markdown collection plugin as a runtime dependency
-because its shipped pytest collection implementation imports that plugin.
+because its test runner passes that plugin's option.
 
-The pytest entry-point hooks live with their utility owners. Loading the
-registered plugin leaves the full utilities facade uncomposed. Explicit plugin
-selection uses the installed entry-point name, including when automatic plugin
-loading is disabled.
+flext-tests owns the pytest collection plugin (operator decision of 2026-12-31).
+flext-infra declares the entry point `flext_infra._pytest_collection`, whose target is
+that plugin, and the test runner activates the name, including when automatic plugin
+loading is disabled. A project that runs pytest with flext-infra installed therefore
+installs flext-tests too, as its generated development group does. Loading the plugin leaves the
+full utilities facade uncomposed, unless the session requests config receipts.
 
 An associated project installs from the lock and physical environment of its native
 UV workspace within the authenticated Git scope, while still tracking its own
@@ -5057,7 +5062,7 @@ that touches a flext-infra letter builds about 2,300 Pydantic classes
 (0.32 s) and pytest (0.06 s), despite the Cst module's documented deferral and the
 no-pre-discovery law.
 LibCST was retired after this measurement (ADR-028 Decision 17).
-`FlextInfraUtilitiesPytestConfigDependencies` imports
+The config-receipt recorder, which flext-tests now owns, imported
 pytest-testmon at module import. These are generator-owned; their repair belongs to
 the lazy-init and facade generator.
 
@@ -6118,8 +6123,10 @@ executable with `exec --`. Run `make setup` only when Mise has not been provisio
 
 The workspace JSON formatter unwraps the CLI serializer's Result. An encoding
 failure propagates with its available cause. Group argument normalization consumes
-the `list[str]` returned by `u.Cli.reorder_prefixed_options` directly. The shared
-option declarations remain the input to that owner.
+the `list[str]` returned by `FlextCli.reorder_prefixed_options` directly. The shared
+option declarations remain the input to that owner. Module execution uses the public
+`FlextCliProcess.process_main` to preserve the CLI signal and exit contract through
+the static package root.
 
 The existing Infra dependency owner, exposed as
 `u.Infra.workspace_dependency_roots`, receives the already observed repository

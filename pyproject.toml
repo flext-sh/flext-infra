@@ -65,7 +65,7 @@ Homepage = "https://github.com/flext-sh/flext-infra"
 Repository = "https://github.com/flext-sh/flext-infra"
 
 [project.entry-points.pytest11]
-"flext_infra._pytest_collection" = "flext_infra._pytest.plugin:FlextInfraUtilitiesPytestPlugin"
+"flext_infra._pytest_collection" = "flext_tests.collection_plugin:FlextTestsCollectionPlugin"
 
 [project.optional-dependencies]
 
@@ -183,6 +183,67 @@ branch = true
 [tool.deptry]
 known_first_party = ["flext_infra"]
 optional_dependencies_dev_groups = []
+extend_exclude = [
+  "^(?:.*/)?.*/[^/]*\\.bak$",
+  "^(?:.*/)?.*/[^/]*\\.bkp$",
+  "^(?:.*/)?.*/[^/]*\\.bkp\\.[^/]*$",
+  "^(?:.*/)?.*/[^/]*\\.egg\\-info/.*$",
+  "^(?:.*/)?.*/[^/]*\\.orig$",
+  "^(?:.*/)?.*/[^/]*\\.rej$",
+  "^(?:.*/)?.*/[^/]*\\.swp$",
+  "^(?:.*/)?.*/\\.agents\\-sync\\-home/.*$",
+  "^(?:.*/)?.*/\\.agents/.*$",
+  "^(?:.*/)?.*/\\.archive/.*$",
+  "^(?:.*/)?.*/\\.beads/.*$",
+  "^(?:.*/)?.*/\\.benchmarks/.*$",
+  "^(?:.*/)?.*/\\.bkp/.*$",
+  "^(?:.*/)?.*/\\.cache/.*$",
+  "^(?:.*/)?.*/\\.claude/.*$",
+  "^(?:.*/)?.*/\\.codex/.*$",
+  "^(?:.*/)?.*/\\.cursor/.*$",
+  "^(?:.*/)?.*/\\.dolt/.*$",
+  "^(?:.*/)?.*/\\.gemini/.*$",
+  "^(?:.*/)?.*/\\.git/.*$",
+  "^(?:.*/)?.*/\\.hypothesis/.*$",
+  "^(?:.*/)?.*/\\.kilo/.*$",
+  "^(?:.*/)?.*/\\.omo/.*$",
+  "^(?:.*/)?.*/\\.opencode/.*$",
+  "^(?:.*/)?.*/\\.pylance_cache/.*$",
+  "^(?:.*/)?.*/\\.pytest_cache/.*$",
+  "^(?:.*/)?.*/\\.reports/.*$",
+  "^(?:.*/)?.*/\\.ruff_cache/.*$",
+  "^(?:.*/)?.*/\\.serena/.*$",
+  "^(?:.*/)?.*/\\.snapshots/.*$",
+  "^(?:.*/)?.*/\\.test\\-tmp/.*$",
+  "^(?:.*/)?.*/\\.tmp/.*$",
+  "^(?:.*/)?.*/\\.tox/.*$",
+  "^(?:.*/)?.*/\\.venv\\.[^/]*/.*$",
+  "^(?:.*/)?.*/\\.venv/.*$",
+  "^(?:.*/)?.*/\\.vscode/.*$",
+  "^(?:.*/)?.*/\\.worktrees/.*$",
+  "^(?:.*/)?.*/__pycache__/.*$",
+  "^(?:.*/)?.*/__pyrefly_virtual__/.*$",
+  "^(?:.*/)?.*/_tmp_[^/]*/.*$",
+  "^(?:.*/)?.*/_vendor/.*$",
+  "^(?:.*/)?.*/build/.*$",
+  "^(?:.*/)?.*/dist\\-packages/.*$",
+  "^(?:.*/)?.*/dist/.*$",
+  "^(?:.*/)?.*/htmlcov/.*$",
+  "^(?:.*/)?.*/incoming/.*$",
+  "^(?:.*/)?.*/legado/.*$",
+  "^(?:.*/)?.*/node_modules/.*$",
+  "^(?:.*/)?.*/ragops\\-demo/.*$",
+  "^(?:.*/)?.*/reports/.*$",
+  "^(?:.*/)?.*/site\\-packages/.*$",
+  "^(?:.*/)?.*/site/.*$",
+  "^(?:.*/)?.*/target/.*$",
+  "^(?:.*/)?.*/tests/fixtures/.*$",
+  "^(?:.*/)?.*/venv/.*$",
+  "^(?:.*/)?\\.github/agents/.*$",
+  "^(?:.*/)?\\.github/hooks/.*$",
+  "^(?:.*/)?\\.github/instructions/.*$",
+  "^(?:.*/)?\\.github/skills/.*$",
+]
 
 [tool.pyrefly]
 disable-project-excludes-heuristics = true

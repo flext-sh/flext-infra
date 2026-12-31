@@ -152,13 +152,18 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_tracker_runtime_state_is_ignored_in_every_profile() -> None:
-        """Tracker state lives in the project at runtime and is never trackable.
+    def test_gitignore_ignores_tracker_state_and_keeps_authored_skills() -> None:
+        """Every project ignores the tracker's state and its credential.
 
-        Operator order 2026-12-25, which replaces the one of 2026-12-17: the
-        host writes this state in the project, outside Git, and the generated
-        ignore file lists it. Authored skills stay trackable.
+        The generated ignore policy keeps authored skills trackable.
         """
+        states = (".beads/state", ".beads-credential-key", ".dolt/state", ".gc/state")
+        authored = (
+            ".agents/skills/project-review/SKILL.md",
+            ".agents/skills/project.lane-ops/SKILL.md",
+            ".agents/skills/.agents-governance.json",
+            ".opencode/skills/project-review/SKILL.md",
+        )
         workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
         for profile in (
             c.Infra.MakeProfile.STANDALONE,
@@ -172,19 +177,9 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
                     workspace=workspace,
                 ),
             )
-            states = (
-                ".beads/config.yaml",
-                ".beads/metadata.json",
-                ".beads/state",
-                ".beads-credential-key",
-                ".dolt/noms/manifest",
-                ".dolt/state",
-                ".gc/settings.json",
-            )
-            authored = ".opencode/skills/project-review/SKILL.md"
             tm.that(
-                u.Tests.tracked_under(rendered, (*states, authored)),
-                eq=frozenset((authored,)),
+                u.Tests.tracked_under(rendered, (*states, *authored)),
+                eq=frozenset(authored),
             )
 
     @staticmethod
@@ -195,13 +190,11 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         Git reads ``.git/info/exclude`` before ``.gitignore`` and the last match
         wins, so the local lines come first here.
         """
-        runtime_state = (
-            ".agents/skills/runtime-probe",
-            ".claude/skills/runtime-probe",
-            ".codex/skills/runtime-probe",
-            ".cursor/skills/runtime-probe",
-            ".gemini/skills/runtime-probe",
-            ".opencode/skills/runtime-probe",
+        providers = ("agents", "claude", "codex", "cursor", "gemini", "opencode")
+        runtime_state = tuple(
+            f".{provider}/skills/{entry}"
+            for provider in providers
+            for entry in ("runtime-probe", "core.gc-probe")
         )
         workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
         for profile in (
