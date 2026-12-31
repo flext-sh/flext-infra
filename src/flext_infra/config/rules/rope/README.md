@@ -229,24 +229,25 @@ Consumers that explicitly require only type-checking bindings retain that behavi
 
 ## Compatibility-alias cutover
 
-`compat-alias.yaml` declares the policy of the `semantic:compat-alias` owner: the
-protected facade letters and runtime names, the identifier shape admitted in `src`, the
-public identifier shape admitted outside `src`, and `type_alias_policy: preserve`.
-Detection resolves every governed source through Rope's own module model (`PyName`,
-`RopeScope`, and the AST already parsed by Rope in `module.get_ast()`); it does not call
-`ast.parse`, `libcst`, or `sed`. Rewriting uses Rope's native `InlineVariable`
-(`inline_variable_changes`) and `ChangeContents` over one captured source view, with all
-governed files as resources and `__all__` entries removed by exact source spans.
+`compat-alias.yaml` declares the protected facade letters and runtime names and the
+identifier shape admitted for an alias name. Detection resolves every governed source
+through Rope's own module model (`PyName`, `RopeScope`, and the AST already parsed by
+Rope in `module.get_ast()`); it does not call `ast.parse`, `libcst`, or `sed`.
+Rewriting uses Rope's native `InlineVariable` (`inline_variable_changes`) plus native
+import cleanup and `ChangeContents` over one captured source view, with all governed
+files as resources.
 
 The detector reads every governed tier, not only `src`: modules, classes and nested
 classes, plain and annotated assignments, dotted reference targets, and alias chains.
-It refuses reflection on the alias name, ambiguous bindings, dynamic/unproven
-occurrences, and same-name bindings of different objects in an MRO. A second name is
-never made canonical by appearing in `__all__`: the export entry is removed with the
-alias. Canonical re-exports under the declaration's own name remain untouched.
-Pydantic model fields and Enum members are never aliases. PEP 695 `type` declarations
-are canonical typing owners under `type_alias_policy: preserve`, not compatibility
-aliases; changing that policy requires an explicit operator decision.
+Outside `src`, a binding is selected only when native occurrence search or reflection
+proves it observable, so ordinary local module values are not treated as compatibility
+aliases. It refuses reflection on the alias owner, ambiguous bindings, dynamic/unproven
+occurrences, and same-name bindings of different objects in an MRO. A name the module
+itself publishes in `__all__` is that module's declared facade alias and is never
+retired, as documented in `docs/guides/execution-context.md`. Canonical re-exports
+under the declaration's own name remain untouched. Pydantic model fields and Enum
+members are never aliases. PEP 695 `type` declarations are canonical type owners of
+the `t` family (`flext-law`), not compatibility aliases.
 
 ## Patterns that never match
 

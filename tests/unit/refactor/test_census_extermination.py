@@ -99,10 +99,10 @@ class TestsFlextInfraCensusExtermination:
         tm.ok(by_name["ImportedAlias"].fixable)
 
     @staticmethod
-    def test_second_name_in_all_is_fixable_and_duplicate_all_entry_is_review_only(
+    def test_public_export_and_duplicate_all_entry_are_review_only(
         tmp_path: Path,
     ) -> None:
-        """A second name stays curable even when listed in ``__all__``."""
+        """Public aliases and duplicate ``__all__`` entries never auto-cure."""
         path = tmp_path / "public.py"
         source = (
             "class Canonical:\n"
@@ -115,12 +115,11 @@ class TestsFlextInfraCensusExtermination:
             {path: source},
             objects=(TestsFlextInfraCensusExtermination._object(path, "Legacy"),),
         ) as (aliases, _duplicates, _shortest):
-            by_name = {row.name: row for row in aliases if row.kind == "assignment"}
-            all_entry = next(row for row in aliases if row.kind == "all-entry")
-        tm.that(by_name["Legacy"].reason, eq="")
-        tm.ok(by_name["Legacy"].fixable)
-        tm.that(all_entry.fixable, eq=False)
-        tm.that(all_entry.cure, eq="manual-review")
+            by_kind = {row.kind: row for row in aliases}
+        tm.that(by_kind["assignment"].reason, eq="public export requires review")
+        tm.that(by_kind["assignment"].fixable, eq=False)
+        tm.that(by_kind["all-entry"].fixable, eq=False)
+        tm.that(by_kind["all-entry"].cure, eq="manual-review")
 
     @staticmethod
     def test_identity_duplicate_is_fixable_and_structural_is_review_only(

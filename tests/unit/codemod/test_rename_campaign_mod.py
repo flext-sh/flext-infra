@@ -56,6 +56,22 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(compat.phase, eq="compat-alias")
 
     @staticmethod
+    def test_project_owner_overrides_packaged_owner(tmp_path: Path) -> None:
+        """A project overlay replaces a universal owner by id."""
+        config_dir = tmp_path / "config"
+        config_dir.mkdir()
+        (config_dir / "infra.yaml").write_text(
+            "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
+            "      - id: semantic:cutover\n        kind: semantic\n"
+            "        max_passes: 7\n",
+            encoding="utf-8",
+        )
+        owners = tm.ok(u.Infra.load_refactor_csv_campaigns(tmp_path)).owners
+        cutover = [owner for owner in owners if owner.id == "semantic:cutover"]
+        tm.that(len(cutover), eq=1)
+        tm.that(cutover[0].max_passes, eq=7)
+
+    @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("selector", "field", "value", "admitted"),
         [
