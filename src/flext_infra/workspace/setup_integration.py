@@ -321,14 +321,15 @@ class FlextInfraWorkspaceSetupIntegration:
                 str(checkout),
                 "rev-parse",
                 "--path-format=absolute",
-                "--git-path",
-                "hooks",
+                "--git-common-dir",
             ),
             m.Cli.RunRequest(cwd=checkout, timeout=c.Infra.TIMEOUT_SHORT),
         ).map(lambda output: output.stdout.strip())
         if located.failure:
             return r[int].from_failure(located)
-        hooks = Path(located.value)
+        # FLEXT owns only the repository's own hooks directory: a configured
+        # core.hooksPath belongs to whoever set it and is never written.
+        hooks = Path(located.value) / "hooks"
         if not hooks.is_absolute():
             return r[int].fail(
                 f"setup: Git returned a nonabsolute hooks directory: {hooks}"

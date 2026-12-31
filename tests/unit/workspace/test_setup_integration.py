@@ -187,13 +187,14 @@ class TestsFlextInfraSetupIntegration:
     def test_native_prek_preserves_foreign_sections_and_stops_on_failure(
         self, tmp_path: Path
     ) -> None:
-        """The effective hooks path runs the real validator before foreign owners."""
+        """The repository hooks run the real validator; a configured path stays."""
         root = self._checkout(tmp_path)
         self._validator(root)
         self._configuration(root)
-        hooks = root / "custom hooks"
-        hooks.mkdir()
-        u.Tests.git_run(root, "config", "core.hooksPath", str(hooks))
+        configured = root / "custom hooks"
+        configured.mkdir()
+        u.Tests.git_run(root, "config", "core.hooksPath", str(configured))
+        hooks = root / ".git" / "hooks"
         hook = hooks / "pre-commit"
         foreign = (
             b"printf 'foreign\\n' > foreign-hook-ran\n"
@@ -218,6 +219,7 @@ class TestsFlextInfraSetupIntegration:
         tm.that(content, lacks=runner.as_posix().encode(c.DEFAULT_ENCODING))
         tm.ok(content.endswith(foreign))
         tm.ok(os.access(hook, os.X_OK))
+        tm.that(list(configured.iterdir()), eq=[])
         tm.fail(backup.exists())
         tm.that(retired.read_bytes(), eq=b"#!/bin/sh\nprintf retained\n")
         parent = root.parent / c.Infra.MISE_TOML_FILENAME
