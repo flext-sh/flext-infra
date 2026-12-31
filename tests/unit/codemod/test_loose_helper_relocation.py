@@ -59,6 +59,38 @@ class TestsFlextInfraLooseHelperRelocation:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_module_keeps_its_line_ending_after_its_helper_leaves(
+        tmp_path: Path,
+    ) -> None:
+        """A carriage-return module relocates its helper and stays one."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        behavior = package / "behavior.py"
+        source = (
+            '"""Behavior with a loose helper."""\r\n'
+            "from __future__ import annotations\r\n\r\n\r\n"
+            "def clean(value: str) -> str:\r\n"
+            "    return value.strip()\r\n\r\n\r\n"
+            "class Behavior:\r\n"
+            "    @staticmethod\r\n"
+            "    def run(value: str) -> str:\r\n"
+            "        return clean(value)\r\n"
+        )
+        behavior.write_bytes(source.encode(c.DEFAULT_ENCODING))
+        with infra.rope_workspace(root) as rope:
+            planned = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                    rope_workspace=rope,
+                    sources={behavior: source},
+                ),
+            )
+        proposed = {edit.file_path: edit.updated_source for edit in planned}
+        tm.that(proposed[behavior], lacks="def clean(")
+        tm.that(proposed[package / "_utilities" / "behavior.py"], has="def clean(")
+        tm.that(proposed[behavior].replace("\r\n", ""), lacks="\n")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_model_and_test_helpers_route_to_their_tier_utilities(
         tmp_path: Path,
     ) -> None:
