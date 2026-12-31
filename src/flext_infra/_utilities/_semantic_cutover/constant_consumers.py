@@ -20,14 +20,16 @@ from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence, 
 from pathlib import Path
 
 from flext_cli import cli
+from flext_core import u
 
-from flext_infra import c, e, m, p, r, t, u
+from flext_infra import c, e, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeClassMove,
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
@@ -935,7 +937,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
 
         """
         project, layout, _package, _public, sources, path, _source, _module = context
-        destination = u.Infra.family_declaration_target_file(
+        destination = FlextInfraUtilitiesRopeClassMove.family_declaration_target_file(
             project_root=layout.project_root,
             source_file=path,
             family="c",
