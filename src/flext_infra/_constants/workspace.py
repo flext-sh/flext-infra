@@ -140,18 +140,14 @@ class FlextInfraConstantsWorkspace:
     ENVRC_FILENAME: ClassVar[str] = ".envrc"
     ENVRC_LOCAL_RELPATH: ClassVar[str] = ".envrc.local"
     MISE_TOML_FILENAME: ClassVar[str] = ".mise.toml"
-    # Local overrides carry operator customization only. Beads activation is a
-    # generated property of `.envrc`; any of these tokens here is a second
-    # activation owner whose drift already diverged (historical jq conditions
-    # differed), so their presence in `.envrc.local` is a contract violation.
+    # Local overrides carry operator customization only. Orchestration activation
+    # belongs to the environment that enables it, never to `.envrc.local`.
     ENVRC_LOCAL_FORBIDDEN_VARS: ClassVar[Sequence[str]] = (
         "AGENTS_GAS_CITY_ROOT",
         "GT_ROOT",
         "GT_TOWN_ROOT",
-        "BEADS_DIR",
-        "BEADS_DOLT_",
     )
-    "Beads activation tokens forbidden in ``.envrc.local`` overrides."
+    "Orchestration tokens forbidden in ``.envrc.local`` overrides."
     ENVIRONMENT_DIRECTORY: ClassVar[str] = ".venv"
     "Python environment directory owned by the runtime checkout (D-VENV)."
     ENVIRONMENT_METADATA: ClassVar[str] = "pyvenv.cfg"
@@ -287,7 +283,7 @@ print(json.dumps({
         Path(FlextInfraConstantsSourceCode.REPORTS_DIR_NAME) / "fleet-gaps.json"
     )
     "Canonical single-file receipt for the latest fleet-gaps report."
-    FLEET_GAPS_REPORT_SCHEMA_VERSION: ClassVar[Literal[3]] = 3
+    FLEET_GAPS_REPORT_SCHEMA_VERSION: ClassVar[Literal[4]] = 4
     "Exact structured fleet-gaps report schema version."
     FLEET_GAPS_FAIL_ON_OPEN_PRS: ClassVar[str] = "open-prs"
     "Fail-on selector for any open pull request in the fleet."
@@ -311,8 +307,6 @@ print(json.dumps({
     "Repository-local skills provisioning stamp observed by the gaps report."
     SKILLS_STAMP_DISTRIBUTION_VERSION_KEY: ClassVar[str] = "distribution_version"
     "Stamp field carrying the provisioned skills distribution version."
-    BEADS_RUNTIME_CONFIG_RELPATH: ClassVar[Path] = Path(".beads") / "config.yaml"
-    "Repository-local Beads runtime identity every participating checkout holds."
 
 
 __all__: list[str] = ["FlextInfraConstantsWorkspace"]

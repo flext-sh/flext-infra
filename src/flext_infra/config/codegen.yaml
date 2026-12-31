@@ -935,6 +935,7 @@ Infra:
     # and never tracked (operator order 2026-12-25): every project ignores it.
     - { name: .beads, source_scan_ignore: true }
     - { name: .beads-credential-key, is_dir: false }
+    - { name: .beads.gate.lock, is_dir: false }
     - { name: .dolt, source_scan_ignore: true, analysis_exclude: true }
     - { name: .gc, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
     - { name: .benchmarks, analysis_exclude: true }
