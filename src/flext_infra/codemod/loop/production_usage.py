@@ -818,10 +818,12 @@ class _ProductionUsageAnalysis:
                 for module in modules
                 for order in self._class_orders(module.get_scope())
             ]
+        # A base the engine cannot resolve may be this class: such an order
+        # cannot prove that the two never share an object.
         return any(
             private in base.get_attributes()
             for order in self._orders
-            if cls in order
+            if cls in order or any(map(u.Infra.unresolved_witness, order))
             for base in order
         )
 
