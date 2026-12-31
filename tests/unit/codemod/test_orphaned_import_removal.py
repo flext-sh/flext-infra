@@ -68,5 +68,42 @@ class TestsFlextInfraOrphanedImportRemoval:
             )
         tm.that(result, eq=f"{head}{expected}{kept}")
 
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("line", "expected"),
+        [
+            FlextInfraTestRunner.nodes.param(
+                "from decimal import Decimal; X = 1\n", "X = 1\n", id="before-code"
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "X = 1; from decimal import Decimal\n", "X = 1\n", id="after-code"
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "from decimal import Context, Decimal; X = 1\n",
+                "from decimal import Context; X = 1\n",
+                id="one-of-two-names",
+            ),
+        ],
+    )
+    def test_the_other_statements_of_an_import_line_stay(
+        tmp_path: Path, line: str, expected: str
+    ) -> None:
+        """An orphaned import leaves without the statements beside it."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        path = package / "consumer.py"
+        kept = "\n\ndef kept(value: 'Context') -> None: ...\n"
+        used = "\n\ndef used(value: 'Decimal') -> None: ...\n"
+        original = f"{line}{kept}{used}"
+        tm.ok(u.Cli.atomic_write_text_file(path, original))
+        with u.Infra.open_project(root, project_roots=(root,)) as project:
+            result = u.Infra.remove_orphaned_imports(
+                project,
+                u.Infra.file_resource_at(project, path),
+                original,
+                f"{line}{kept}",
+            )
+        tm.that(result, eq=f"{expected}{kept}")
+
 
 __all__: list[str] = []
