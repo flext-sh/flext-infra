@@ -6,9 +6,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
-from tests import FlextInfraCli, FlextInfraTestRunner, c, infra, tm, u
+from tests import FlextInfraCli, FlextInfraTestRunner, c, infra, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -266,7 +267,7 @@ class TestsFlextInfraConstantRelocation:
             encoding="utf-8",
         )
         (package / c.Infra.INIT_PY).write_text(
-            'from .constants import c\n__all__ = ["c"]\n',
+            TestsFlextInfraConstantRelocation._lazy_init(package.name),
             encoding="utf-8",
         )
         source_path = package / "_utilities" / "sample.py"
@@ -287,6 +288,147 @@ class TestsFlextInfraConstantRelocation:
         ])
         tm.that(exit_code, ne=0)
         tm.that(source_path.read_text(encoding="utf-8"), eq=source)
+
+    @staticmethod
+    def _lazy_init(package: str) -> str:
+        """Render the generated lazy initializer publishing ``c``.
+
+        Returns:
+            The initializer source.
+
+        """
+        return (
+            f"{c.Infra.AUTOGEN_MARKER}\n"
+            "from typing import TYPE_CHECKING\n\n"
+            "from flext_core.lazy import install_lazy_exports\n\n"
+            "if TYPE_CHECKING:\n"
+            f"    from {package}.constants import c\n\n"
+            '_LAZY_IMPORTS = {"c": ".constants"}\n'
+            '__all__ = ("c",)\n'
+            "install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)\n"
+        )
+
+    @staticmethod
+    def _applied_consumer(tmp_path: Path, scope: str, tail: str) -> tuple[Path, Path]:
+        """Declare one misplaced constant in the given scope with its c facade.
+
+        Returns:
+            The repository root and the consumer module.
+
+        """
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        owner = f"{u.derive_class_stem(root.name)}Constants"
+        header = (
+            '"""Module.\n\nCopyright (c) 2026 FLEXT Team. All rights reserved.\n'
+            'SPDX-License-Identifier: MIT\n"""\n\n'
+        )
+        sources = {
+            package / c.Infra.CONSTANTS_PY: (
+                f"{header}from __future__ import annotations\n\n\n"
+                f"class {owner}:\n"
+                '    """Project constants."""\n\n\n'
+                f"c = {owner}\n"
+                f'__all__ = ["{owner}", "c"]\n'
+            ),
+            package / c.Infra.INIT_PY: (
+                TestsFlextInfraConstantRelocation._lazy_init(package.name)
+            ),
+        }
+        if scope == c.Infra.DIR_TESTS:
+            sources |= {
+                root / scope / c.Infra.CONSTANTS_PY: (
+                    f"{header}from __future__ import annotations\n\n"
+                    f"from {package.name}.constants import {owner}\n\n\n"
+                    f"class Tests{owner}({owner}):\n"
+                    '    """Test constants."""\n\n\n'
+                    f"c = Tests{owner}\n"
+                    f'__all__ = ["Tests{owner}", "c"]\n'
+                ),
+                root / scope / c.Infra.INIT_PY: (
+                    TestsFlextInfraConstantRelocation._lazy_init(scope)
+                ),
+            }
+            consumer = root / scope / "sample.py"
+        else:
+            consumer = package / "_utilities" / "sample.py"
+            sources[consumer.parent / c.Infra.INIT_PY] = header
+        sources[consumer] = (
+            f"{header}from __future__ import annotations\n\n"
+            'TOPIC = "domain-topic"\n\n\n'
+            "def read() -> str:\n"
+            '    """Read the topic.\n\n'
+            "    Returns:\n"
+            "        The topic.\n\n"
+            '    """\n'
+            "    return TOPIC\n" + tail
+        )
+        for path, source in sources.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        return root, consumer
+
+    @staticmethod
+    def _apply_constants(root: Path) -> int:
+        """Apply the constants family through the public CLI.
+
+        Returns:
+            The process exit code.
+
+        """
+        return FlextInfraCli.infra_main([
+            "refactor",
+            "mod",
+            "--repository-root",
+            str(root),
+            "--rule",
+            "constant-consumers",
+        ])
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
+    @FlextInfraTestRunner.nodes.mark.parametrize("scope", ["src", "tests"])
+    def test_applied_consumer_reads_the_composed_facade(
+        tmp_path: Path,
+        scope: str,
+    ) -> None:
+        """The published consumer imports and reads its constant at runtime."""
+        root, consumer = TestsFlextInfraConstantRelocation._applied_consumer(
+            tmp_path, scope, ""
+        )
+        tm.that(TestsFlextInfraConstantRelocation._apply_constants(root), eq=0)
+        base = root / scope if scope == c.Infra.DEFAULT_SRC_DIR else root
+        module = ".".join(consumer.relative_to(base).with_suffix("").parts)
+        evidence = tm.ok(
+            u.Cli.run(
+                (
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    (
+                        "import sys; sys.path[:0] = sys.argv[1:]; "
+                        f"from {module} import read; print(read())"
+                    ),
+                    str(root / c.Infra.DEFAULT_SRC_DIR),
+                    str(root),
+                ),
+                m.Cli.RunRequest(cwd=root),
+            )
+        )
+        tm.that(evidence.stdout.strip(), eq="domain-topic")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
+    def test_red_candidate_publishes_nothing(tmp_path: Path) -> None:
+        """A candidate that fails its gates leaves every source untouched."""
+        root, consumer = TestsFlextInfraConstantRelocation._applied_consumer(
+            tmp_path, "src", "\n\nbroken: str = 1\n"
+        )
+        before = consumer.read_bytes()
+        tm.that(TestsFlextInfraConstantRelocation._apply_constants(root), ne=0)
+        tm.that(consumer.read_bytes(), eq=before)
+        tm.that((consumer.parent.parent / "_constants").exists(), eq=False)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
