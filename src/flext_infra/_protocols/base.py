@@ -1,4 +1,3 @@
-# AUTO-GENERATED FILE - Source bootstrap legacy protocol holder.
 """Base protocols for flext-infra project.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
@@ -272,6 +271,15 @@ class FlextInfraProtocolsBase:
     @runtime_checkable
     class ModExecutionContext(Protocol):
         """Capabilities supplied by the public API's MRO composition."""
+
+        @staticmethod
+        def model_envelope_diagnostics(
+            root: Path,
+            sources: Mapping[Path, str],
+            *,
+            runtime_root: Path | None = None,
+            storage_root: Path | None = None,
+        ) -> Sequence[FlextInfraProtocolsCheck.Issue]: ...
 
         def rope_workspace(
             self,

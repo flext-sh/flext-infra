@@ -17,7 +17,7 @@ from typing import Final
 
 import pytest
 
-from tests import FlextInfraTestRunner, c, t, tm
+from tests import FlextInfraTestRunner, c, tm
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -41,7 +41,6 @@ class TestsFlextInfraPromotedProcessBoundary:
     which is a second declaration surface the namespace contract forbids.
     """
 
-    ROOT: Final = Path(__file__).resolve().parents[2]
     # The one workspace interpreter is the interpreter running this suite.
     PYTHON: Final = Path(sys.executable)
     NONZERO_EXIT: Final = 37
@@ -55,7 +54,7 @@ class TestsFlextInfraPromotedProcessBoundary:
 import sys
 from pathlib import Path
 
-from flext_infra import m, p
+from flext_infra import m, u
 
 
 raise SystemExit(
@@ -76,12 +75,6 @@ raise SystemExit(
     )
 )
 """
-
-    @classmethod
-    def _probe_env(cls) -> t.MutableStrMapping:
-        env = os.environ.copy()
-        env["PYTHONPATH"] = str(cls.ROOT / "src")
-        return env
 
     @classmethod
     def _write_command(cls, tmp_path: Path, source: str) -> Path:
@@ -172,7 +165,7 @@ raise SystemExit(
             "with op" + "en(os.environ['READY_FIFO'], 'w') as ready: ready.write('1')\n"
             "op" + "en(os.environ['RELEASE_FIFO']).read(1)\n",
         )
-        env = cls._probe_env()
+        env = os.environ.copy()
         env["READY_FIFO"] = str(ready_fifo)
         env["RELEASE_FIFO"] = str(release_fifo)
         ready_read = os.open(ready_fifo, os.O_RDONLY | os.O_NONBLOCK)
@@ -258,7 +251,7 @@ raise SystemExit(
             tmp_path,
             f"raise SystemExit({self.NONZERO_EXIT})\n",
         )
-        exit_code = self._wait_status(self._spawn_probe(command, env=self._probe_env()))
+        exit_code = self._wait_status(self._spawn_probe(command, env=os.environ))
         if exit_code != self.NONZERO_EXIT:
             FlextInfraTestRunner.nodes.fail(
                 f"expected {self.NONZERO_EXIT}, got {exit_code}"
@@ -282,7 +275,7 @@ raise SystemExit(
             "with op" + "en(os.environ['READY_FIFO'], 'w') as ready: ready.write('1')\n"
             "signal.pause()\n",
         )
-        env = self._probe_env()
+        env = os.environ.copy()
         env["CHILD_PID"] = str(child_pid)
         env["READY_FIFO"] = str(ready_fifo)
         ready_read = os.open(ready_fifo, os.O_RDONLY | os.O_NONBLOCK)
@@ -324,7 +317,7 @@ raise SystemExit(
         (tmp_path / "scripts" / "__init__.py").write_text(
             "EXIT = 7\n", encoding="utf-8"
         )
-        exit_code = self._wait_status(self._spawn_probe(command, env=self._probe_env()))
+        exit_code = self._wait_status(self._spawn_probe(command, env=os.environ))
         tm.that(exit_code, eq=7)
 
     def test_run_works_without_owner_venv_on_workspace_interpreter(
@@ -339,7 +332,7 @@ raise SystemExit(
         """
         command = self._write_command(tmp_path, "raise SystemExit(0)\n")
         (tmp_path / ".venv" / "bin" / "python").unlink()
-        exit_code = self._wait_status(self._spawn_probe(command, env=self._probe_env()))
+        exit_code = self._wait_status(self._spawn_probe(command, env=os.environ))
         if exit_code != 0:
             FlextInfraTestRunner.nodes.fail(
                 "command must run on the workspace interpreter without an owner "

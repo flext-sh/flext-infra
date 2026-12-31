@@ -263,6 +263,11 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
+        def publish_on_tag_push(self) -> bool:
+            """Publish a qualified release on tag push."""
+            ...
+
+        @property
         def publishes_release(self) -> bool:
             """Repository declares the generated release protocol."""
             ...
@@ -651,16 +656,6 @@ class FlextInfraProtocolsConfigWorkspace:
             Consumer integration branch; absent defers to the resolver's provider
             fallback.
             """
-            ...
-
-        @property
-        def fix_namespace(self) -> bool:
-            """Run the consumer's make fix-namespace verb."""
-            ...
-
-        @property
-        def fix_accessors(self) -> bool:
-            """Run the consumer's make fix-accessors verb."""
             ...
 
     @runtime_checkable

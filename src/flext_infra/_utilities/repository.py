@@ -28,7 +28,6 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesWorkspaceManifest,
 )
 from flext_infra._utilities._git import (
-    FlextInfraUtilitiesGitRequirementSource,
     FlextInfraUtilitiesGitSemanticPublish,
     FlextInfraUtilitiesGitSemanticRefs,
     FlextInfraUtilitiesGitWorktreeDiscovery,
@@ -37,7 +36,7 @@ from flext_infra._utilities._git import (
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 
-class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
+class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGit):
     """Resolve detected identity and branch policy for one governed repository."""
 
     @staticmethod
@@ -73,6 +72,8 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         cls,
         requirement: str,
         migration: p.Infra.GitSourceReferenceMigration,
+        *,
+        candidates: Sequence[p.Infra.DependencyCommitSourceSpec] = (),
     ) -> p.Result[str]:
         """Replace a selected explicit Git ref without changing requirement semantics.
 
@@ -92,12 +93,50 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         declared = cls.declared_git_source(requirement)
         if declared.failure:
             return r[str].from_failure(declared)
-        if not declared.value[0].startswith(migration.url_prefix):
+        if not cls._matches_git_source(
+            parsed.name, declared.value[0], migration
+        ) or cls._is_candidate_reference(parsed.name, declared.value, candidates):
             return r[str].ok(requirement)
         replacement = f"{remote}@{migration.target_ref}"
         if fragment_separator:
             replacement = f"{replacement}#{fragment}"
         return r[str].ok(requirement.replace(parsed.url, replacement, 1))
+
+    @staticmethod
+    def _matches_git_source(
+        distribution: str, url: str, migration: p.Infra.GitSourceReferenceMigration
+    ) -> bool:
+        """Match an exact integration source or the generic migration's scope.
+
+        Returns:
+            Whether the reference's distribution and URL are in scope.
+
+        """
+        if migration.integration_source is not None:
+            return migration.integration_source == (
+                canonicalize_name(distribution),
+                url,
+            )
+        return url.startswith(migration.url_prefix)
+
+    @staticmethod
+    def _is_candidate_reference(
+        distribution: str,
+        source: tuple[str, str],
+        candidates: Sequence[p.Infra.DependencyCommitSourceSpec],
+    ) -> bool:
+        """Match only the declared candidate's distribution, URL and commit.
+
+        Returns:
+            Whether the exact source is reserved for the local candidate.
+
+        """
+        name = canonicalize_name(distribution)
+        return any(
+            canonicalize_name(item.distribution) == name
+            and source == (item.url, item.commit)
+            for item in candidates
+        )
 
     @staticmethod
     def _dependency_requirement_arrays(
@@ -138,12 +177,14 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         cls,
         requirements: Sequence[t.JsonValue],
         migration: p.Infra.GitSourceReferenceMigration,
+        candidates: Sequence[p.Infra.DependencyCommitSourceSpec],
     ) -> p.Result[Sequence[str]]:
         """Rewrite every selected Git reference inside the dependency arrays.
 
         Args:
             requirements: Raw dependency arrays collected from the payload.
             migration: Source-reference migration to apply.
+            candidates: Exact local candidate sources to preserve.
 
         Returns:
             The change notes of every rewritten requirement, or the first
@@ -157,7 +198,9 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             for index, original in enumerate(entries):
                 if not isinstance(original, str):
                     continue
-                rewritten = cls.rewrite_git_requirement_reference(original, migration)
+                rewritten = cls.rewrite_git_requirement_reference(
+                    original, migration, candidates=candidates
+                )
                 if rewritten.failure:
                     return r[Sequence[str]].from_failure(rewritten)
                 if rewritten.value != original:
@@ -206,12 +249,17 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         cls,
         tables: Sequence[t.MutableJsonMapping],
         migration: p.Infra.GitSourceReferenceMigration,
+        candidates: Sequence[p.Infra.DependencyCommitSourceSpec],
+        *,
+        uv_branch_sources: t.MutableJsonMapping | None = None,
     ) -> p.Result[Sequence[str]]:
         """Rewrite every selected Git reference inside the native source tables.
 
         Args:
             tables: Mutable source tables collected from the payload.
             migration: Source-reference migration to apply.
+            candidates: Exact local candidate sources to preserve.
+            uv_branch_sources: Native uv sources subject to branch alignment.
 
         Returns:
             The change notes of every rewritten table entry, or the first
@@ -224,7 +272,13 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
                 for entry in value if isinstance(value, list) else (value,):
                     if not isinstance(entry, MutableMapping):
                         continue
-                    rewritten = cls._rewrite_git_source_table(name, entry, migration)
+                    rewritten = cls._rewrite_git_source_table(
+                        name,
+                        entry,
+                        migration,
+                        candidates,
+                        align_branch=table is uv_branch_sources,
+                    )
                     if rewritten.failure:
                         return r[Sequence[str]].from_failure(rewritten)
                     changes.extend(rewritten.value)
@@ -235,6 +289,8 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         cls,
         payload: t.MutableJsonMapping,
         migration: p.Infra.GitSourceReferenceMigration,
+        *,
+        candidates: Sequence[p.Infra.DependencyCommitSourceSpec] = (),
     ) -> p.Result[Sequence[str]]:
         """Migrate only dependency arrays and native UV/Poetry Git source tables.
 
@@ -245,12 +301,19 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         rewritten_requirements = cls._rewritten_requirement_arrays(
             cls._dependency_requirement_arrays(payload),
             migration,
+            candidates,
         )
         if rewritten_requirements.failure:
             return r[Sequence[str]].from_failure(rewritten_requirements)
         rewritten_tables = cls._rewritten_git_source_tables(
             cls._git_source_tables(payload),
             migration,
+            candidates,
+            uv_branch_sources=(
+                u.Cli.toml_mapping_path(payload, (c.Infra.TOOL, "uv", "sources"))
+                if migration.integration_source is not None
+                else None
+            ),
         )
         if rewritten_tables.failure:
             return r[Sequence[str]].from_failure(rewritten_tables)
@@ -264,37 +327,72 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         name: str,
         source: t.MutableJsonMapping,
         migration: p.Infra.GitSourceReferenceMigration,
+        candidates: Sequence[p.Infra.DependencyCommitSourceSpec],
+        *,
+        align_branch: bool,
     ) -> p.Result[Sequence[str]]:
-        """Retain a native source table's selector type and all other fields.
+        """Rewrite a native source, selecting a branch for uv integration.
 
         Returns:
             The resulting ``p.Result[Sequence[str]]``.
 
         """
         remote = source.get("git")
-        if not isinstance(remote, str):
-            return r[Sequence[str]].ok(())
+        identity = migration.integration_source
         references = [key for key in ("branch", "rev", "tag") if key in source]
-        if not any(source[key] == migration.source_ref for key in references):
-            return r[Sequence[str]].ok(())
-        if len(references) != 1:
-            return r[Sequence[str]].fail(f"ambiguous explicit Git reference for {name}")
-        reference_key = references[0]
-        declared = cls.declared_git_source(
-            f"{name} @ {c.Infra.GIT_URL_SCHEME_PREFIX}{remote}@{migration.source_ref}",
+        matches_reference = (
+            align_branch and not references
+            if migration.source_ref is None
+            else any(source[key] == migration.source_ref for key in references)
         )
+        if (
+            not isinstance(remote, str)
+            or (identity is not None and canonicalize_name(name) != identity[0])
+            or not matches_reference
+        ):
+            return r[Sequence[str]].ok(())
+        ref_for_url = migration.source_ref or migration.target_ref
+        declared = cls.declared_git_source(
+            f"{name} @ {c.Infra.GIT_URL_SCHEME_PREFIX}{remote}@{ref_for_url}",
+        )
+        if (
+            identity is not None
+            and declared.success
+            and declared.value[0] != identity[1]
+        ):
+            return r[Sequence[str]].ok(())
+        if len(references) > 1:
+            return r[Sequence[str]].fail(f"ambiguous explicit Git reference for {name}")
         if declared.failure:
             return r[Sequence[str]].from_failure(declared)
-        if not declared.value[0].startswith(migration.url_prefix):
+        reference_key = references[0] if references else None
+        target_key = "branch" if align_branch else references[0]
+        if (
+            not cls._matches_git_source(name, declared.value[0], migration)
+            or (
+                reference_key == "rev"
+                and cls._is_candidate_reference(name, declared.value, candidates)
+            )
+            or (
+                reference_key == target_key
+                and migration.source_ref == migration.target_ref
+            )
+        ):
             return r[Sequence[str]].ok(())
-        source[reference_key] = migration.target_ref
-        return r[Sequence[str]].ok((
-            (
-                f"Git {reference_key} {migration.source_ref} -> "
-                f"{migration.target_ref}: "
-                f"{name}"
-            ),
-        ))
+        if reference_key is not None and reference_key != target_key:
+            del source[reference_key]
+        source[target_key] = migration.target_ref
+        target = (
+            migration.target_ref
+            if reference_key == target_key
+            else f"{target_key} {migration.target_ref}"
+        )
+        original = (
+            "default branch"
+            if reference_key is None
+            else f"{reference_key} {migration.source_ref}"
+        )
+        return r[Sequence[str]].ok((f"Git {original} -> {target}: {name}",))
 
     @classmethod
     def configured_repository_ref(
@@ -379,7 +477,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
                 return r[p.Infra.WorkspaceIntegrationSpec].fail(
                     "bootstrap provenance cannot replace existing project sources",
                 )
-            canonical = cls._canonical_https_url(bootstrap_source.url)
+            canonical = cls.canonical_https_url(bootstrap_source.url)
             if canonical.failure:
                 return r[p.Infra.WorkspaceIntegrationSpec].from_failure(canonical)
             detected = r[tuple[str, str]].ok((canonical.value, bootstrap_source.ref))
@@ -559,7 +657,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         )
         if branch.failure:
             return r[tuple[str, str]].from_failure(branch)
-        return cls._canonical_https_url(origin.value.text.strip()).map(
+        return cls.canonical_https_url(origin.value.text.strip()).map(
             lambda url: (url, branch.value),
         )
 
@@ -597,7 +695,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             )
             if not candidates:
                 return r[tuple[str, str]].ok(("", ""))
-            return cls._canonical_https_url(candidates[0].url).map(
+            return cls.canonical_https_url(candidates[0].url).map(
                 lambda url: (url, policy_branch),
             )
         parsed = cls.declared_git_source(project.flext_source)
@@ -621,7 +719,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             The canonical HTTPS form of one declared Git remote URL.
 
         """
-        return cls._canonical_https_url(url.strip())
+        return cls.canonical_https_url(url.strip())
 
     @classmethod
     def _declared_dependency_lines(
@@ -866,7 +964,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             if metadata.failure:
                 return result_type.from_failure(metadata)
             if metadata.value.project.name == distribution:
-                return cls._canonical_https_url(declaration.url)
+                return cls.canonical_https_url(declaration.url)
         return result_type.ok("")
 
     @staticmethod
@@ -912,6 +1010,9 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
     ) -> p.Result[tuple[p.Infra.RepositoryDeltaSpec, t.JsonValue]]:
         """Read one configuration snapshot for branch election.
 
+        A key that the repository declaration does not know takes no part in
+        the election; a known key keeps its strict validation.
+
         Returns:
             The typed repository declaration and the unevaluated branch policy.
 
@@ -930,8 +1031,16 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             return result_type.fail(
                 f"{repository_root}: expected an Infra.codegen mapping"
             )
+        declaration = codegen.get("repository", {})
+        if isinstance(declaration, Mapping):
+            # Generation refuses an unknown key. This query must answer for a
+            # checkout that still carries one, or its removal cannot be saved.
+            known = m.Infra.RepositoryDeltaSpec.model_fields
+            declaration = {
+                key: value for key, value in declaration.items() if key in known
+            }
         repository = FlextInfraUtilitiesWorkspaceManifest.decode_repository_declaration(
-            codegen.get("repository", {}),
+            declaration,
             f"{repository_root} repository declaration",
         )
         if repository.failure:

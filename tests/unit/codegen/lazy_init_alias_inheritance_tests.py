@@ -299,6 +299,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
 
         tm.that(sources.get("flext_cli", ()), has="r")
         tm.that(sources.get("flext_cli", ()), lacks="cli")
+        tm.that(sources.get("flext_cli", ()), lacks="report_command")
         tm.that(sources.get("flext_core", ()), lacks="r")
         tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
 

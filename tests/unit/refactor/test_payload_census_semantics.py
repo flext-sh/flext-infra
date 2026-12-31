@@ -69,6 +69,7 @@ class TestsFlextInfraPayloadCensusSemantics:
     ) -> None:
         """Different holders match only when every native declaration input matches."""
         root = Path(rope_workspace.rope_project.root.real_path)
+        u.Tests.initialize_git_repo(root)
         path = root / "payloads.py"
         default = "'a b'"
         second_default = (
@@ -169,7 +170,9 @@ class TestsFlextInfraPayloadCensusSemantics:
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> None:
         """A class named BaseModel cannot enter the native Pydantic candidate route."""
-        path = Path(rope_workspace.rope_project.root.real_path) / "homonyms.py"
+        root = Path(rope_workspace.rope_project.root.real_path)
+        u.Tests.initialize_git_repo(root)
+        path = root / "homonyms.py"
         tm.ok(
             u.Cli.atomic_write_text_file(
                 path,

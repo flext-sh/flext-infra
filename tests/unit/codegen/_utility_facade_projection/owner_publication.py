@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Literal
 
-from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, p, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, tm, u
 
 
 class UtilityFacadeOwnerPublication:
@@ -719,73 +719,6 @@ class UtilityFacadeOwnerPublication:
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
-
-    @FlextInfraTestRunner.nodes.mark.slow
-    def test_source_bootstrap_protocol_facade_reuses_canonical_holder_mro(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """Public planning follows the bootstrap owner instead of stale Base parts."""
-        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        self._write(package / "__init__.py", "")
-        self._write(package / "_protocols" / "__init__.py", "")
-        self._write(
-            package / "_protocols" / "base.py",
-            "from typing import Protocol, runtime_checkable\n\n"
-            "class ProtocolsBase:\n"
-            "    @runtime_checkable\n"
-            "    class Contract(Protocol):\n"
-            "        @property\n"
-            "        def stale(self) -> str: ...\n"
-            "__all__ = ['ProtocolsBase']\n",
-        )
-        self._write(
-            package / "_protocols" / "owner.py",
-            "from typing import Protocol, runtime_checkable\n\n"
-            "class ProtocolsOwner:\n"
-            "    @runtime_checkable\n"
-            "    class Contract(Protocol):\n"
-            "        @property\n"
-            "        def canonical(self) -> str: ...\n"
-            "__all__ = ['ProtocolsOwner']\n",
-        )
-        facade = package / "protocols.py"
-        self._write(
-            facade,
-            "# AUTO-GENERATED FILE - Source bootstrap protocol facade.\n"
-            "from typing import Protocol\n"
-            f"from {package.name}._protocols.owner import ProtocolsOwner\n\n"
-            "class Protocols:\n"
-            "    class Infra(ProtocolsOwner):\n"
-            "        pass\n\n"
-            "p = Protocols\n"
-            "__all__ = ['Protocols', 'p']\n",
-        )
-
-        rendered = tm.ok(
-            tm.not_none(u.Infra.render_utility_facade(package, family="p"))
-        )
-        tm.that(rendered, has="class Infra(ProtocolsOwner):")
-        tm.that(rendered, lacks="ProtocolsBase")
-        plan = tm.ok(
-            FlextInfraCodegenConform.Generate(
-                state=m.Infra.CodegenConformState(repository_root=root),
-            ).plan(
-                u.Tests.conform_request(
-                    root,
-                    what=c.Infra.CodegenConformSurface.FACADES,
-                    scope=c.Infra.CodegenConformScope.SELF,
-                    mode=c.Infra.CodegenConformMode.CHECK,
-                    module=f"{package.name}.{facade.stem}",
-                )
-            )
-        )
-        tm.that(
-            u.Tests.codegen_file_text(
-                next(file for file in plan.files if file.path == facade)
-            ),
-            eq=rendered,
-        )
 
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize("length_delta", [0, 16])

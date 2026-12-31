@@ -30,6 +30,7 @@ class TestsNativeReferenceEpoch:
             "order",
             "executable",
             "writer",
+            "resolver",
             "unresolved",
         ],
     )
@@ -78,6 +79,10 @@ class TestsNativeReferenceEpoch:
             "elif defect == 'writer':\n"
             "    writer = PyToolConfig.__init__.__globals__['_gather_config_fields']\n"
             "    writer.__code__ = (lambda model: {}).__code__\n"
+            "elif defect == 'resolver':\n"
+            "    writer = PyToolConfig.__init__.__globals__['_gather_config_fields']\n"
+            "    resolver = writer.__globals__['_field_types']\n"
+            "    resolver.__code__ = (lambda dataclass: {}).__code__\n"
             "elif defect == 'unresolved':\n"
             "    field.type = ForwardRef('MissingNativeType')\n"
             "if defect == 'unresolved':\n"

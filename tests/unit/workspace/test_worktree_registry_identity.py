@@ -304,6 +304,33 @@ class TestsFlextInfraWorktreeRegistryIdentity:
             tm.fail(u.Infra.resolve_integration_branch(root), has="integration_branch")
 
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("has_own_declaration", [False, True])
+    def test_branch_query_ignores_a_retired_repository_key(
+        self, tmp_path: Path, *, has_own_declaration: bool
+    ) -> None:
+        """Only the generation inputs refuse a key that no reader declares."""
+        root = u.Tests.git_repository(tmp_path)
+        own, policy, retired = "fixture/owned", "fixture/policy", "retired_key"
+        repository: t.JsonDict = {retired: True}
+        if has_own_declaration:
+            repository["integration"] = {"provider": "fixture", "branch": own}
+        branch_policy: t.JsonDict = {"integration_branch": policy}
+        u.Tests.git_run(root, "update-ref", f"refs/remotes/origin/{policy}", "HEAD")
+        self._branch_config(
+            root, {"repository": repository, "branch_policy": branch_policy}
+        )
+
+        tm.that(
+            tm.ok(u.Infra.resolve_integration_branch(root)),
+            eq=own if has_own_declaration else policy,
+        )
+        tm.fail(u.Infra.load_codegen_inputs(root), has=retired)
+
+        repository["ci_enabled"] = "fixture"
+        self._branch_config(root, {"repository": repository})
+        tm.fail(u.Infra.resolve_integration_branch(root), has="ci_enabled")
+
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_published_policy_requires_the_exact_declared_ref(
         self, tmp_path: Path
     ) -> None:

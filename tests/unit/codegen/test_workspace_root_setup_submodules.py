@@ -203,7 +203,19 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         rendered = self._render_repository_root_makefile(tmp_path)
 
         tm.that(rendered, has="_setup_native_prepare: _builtin_setup_submodules")
-        tm.that(rendered, has="_upg_lifecycle: _builtin_setup_submodules")
+        # The first upgrade stage aligns after its admission and hook, and before
+        # it reads any member.
+        toolchain = rendered.split("\n_upg_toolchain:", 1)[1].split("\n\n", 1)[0]
+        order = tuple(
+            toolchain.index(step)
+            for step in (
+                "$(MISE_NETWORK_ADMISSION)",
+                "$(SELF_MAKE) pre-upg",
+                "$(SELF_MAKE) _builtin_setup_submodules",
+                "$(MISE_ACQUISITION)",
+            )
+        )
+        tm.that(order, eq=tuple(sorted(order)))
         tm.that(rendered, has='$(UV) sync --frozen --project "$(RUNTIME_ROOT)"')
         tm.that(rendered, lacks="submodule update --init --recursive")
         jobs = config.Infra.codegen.make.submodule_jobs
@@ -221,9 +233,11 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         self,
         tmp_path: Path,
     ) -> None:
-        """The actual Git input provisions a member absent from a projected roster."""
+        """Provision a Git member before the Mise lock and roster are available."""
         rendered = self._render_repository_root_makefile(tmp_path)
         workspace = self._create_uninitialized_workspace(tmp_path, rendered)
+        mise_lock = workspace / "mise.lock"
+        mise_lock.unlink()
         env = os.environ.copy()
         env["GIT_ALLOW_PROTOCOL"] = "file"
 
@@ -234,7 +248,8 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
             "WORKSPACE_SUBPROJECTS=",
         )
 
-        tm.ok(u.Cli.process_succeeded(process.outcome))
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
+        tm.fail(mise_lock.exists())
         tm.that(
             (workspace / "flext-core" / c.PYPROJECT_FILENAME).is_file(),
             eq=True,

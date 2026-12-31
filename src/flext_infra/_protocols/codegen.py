@@ -1,4 +1,3 @@
-# AUTO-GENERATED FILE - Source bootstrap protocol domain owner.
 """Canonical owner for partitioned protocol contracts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
