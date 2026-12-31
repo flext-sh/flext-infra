@@ -69,6 +69,20 @@ class FlextInfraConstantsRefactor:
     "Root singletons and import layers of the config/settings law (ADR-005)."
     IMPORT_LAW_PYTEST_PLUGIN_GROUP: ClassVar[str] = "pytest11"
     "Entry-point group naming the plugin modules pytest loads by itself."
+    IMPORT_LAW_SIGNATURE_PRIVATE_DECORATORS: ClassVar[frozenset[str]] = frozenset({
+        "abstractmethod",
+        "cache",
+        "cached_property",
+        "classmethod",
+        "final",
+        "lru_cache",
+        "overload",
+        "override",
+        "property",
+        "setter",
+        "staticmethod",
+    })
+    "Decorators that never resolve the annotations of the function they mark."
     IMPORT_LAW_GUARD_ERRORS: ClassVar[frozenset[str]] = frozenset({
         "ImportError",
         "ModuleNotFoundError",

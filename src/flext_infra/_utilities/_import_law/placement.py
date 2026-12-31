@@ -20,11 +20,12 @@ from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst
 class FlextInfraUtilitiesImportLawPlacement(
     FlextInfraUtilitiesImportLawAst,
 ):
-    """Place every import at module level, reverse edges under TYPE_CHECKING.
+    """Place shared imports at module level, reverse edges under TYPE_CHECKING.
 
-    An import inside a function or class body moves to the module import
-    block. An import against the layer order (a lower module binding a higher
-    one) moves under ``if TYPE_CHECKING:`` when every read of its binding is
+    An import inside a class body, and in a test or script namespace also one
+    inside a function, moves to the module import block; a function of a source
+    package keeps the providers only it reads. An import against the layer order
+    (a lower module binding a higher one) moves under ``if TYPE_CHECKING:`` when every read of its binding is
     typing-only; a reverse binding read at runtime keeps its place, so its
     finding stays visible for the manual repair the law requires. A
     ``try/except ImportError`` guard around imports becomes the plain imports:
@@ -483,6 +484,22 @@ class FlextInfraUtilitiesImportLawPlacement(
         replacement = (f"{indent}{cls._import_law_render(node, kept)}",) if kept else ()
         return (node.lineno, cls._import_law_end_line(node), replacement)
 
+    @staticmethod
+    def _import_law_defers_providers(scope: p.Infra.ImportLawScope) -> bool:
+        """Return whether a module belongs to an importable source package.
+
+        Loading a package must load only what creating it needs. Test and
+        script namespaces are loaded whole by their runner, so their imports
+        stay together at module level.
+
+        Returns:
+            Whether the namespace lives under the project's source directory.
+
+        """
+        return scope.namespace_dir.resolve().is_relative_to(
+            scope.project_root / c.Infra.DEFAULT_SRC_DIR
+        )
+
     @classmethod
     def _import_law_alias_placement(
         cls,
@@ -498,6 +515,15 @@ class FlextInfraUtilitiesImportLawPlacement(
             The binding's placement under the import law.
 
         """
+        if (
+            inline
+            and cls._import_law_defers_providers(state.scope)
+            and isinstance(
+                cls._import_law_enclosing_scope(node, state.parents),
+                c.Infra.AST_FUNCTION_TYPES,
+            )
+        ):
+            return c.Infra.ImportPlacement.STAY
         bound = alias.asname or alias.name.partition(".")[0]
         reverse = cls._import_law_is_reverse(state, node, alias)
         # A ``type`` alias resolves its value when ``__value__`` is read: hiding

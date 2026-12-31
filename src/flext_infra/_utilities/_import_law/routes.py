@@ -787,22 +787,35 @@ class FlextInfraUtilitiesImportLawRoutes(
             Whether this exact read reaches an unbound module-level name.
 
         """
+        return cls._import_law_read_reaches_module(
+            node, state, bindings
+        ) and node.id not in bindings[0].get(id(state.tree), ())
+
+    @classmethod
+    def _import_law_read_reaches_module(
+        cls,
+        node: ast.Name,
+        state: p.Infra.ImportLawPass,
+        bindings: tuple[Mapping[int, set[str]], Mapping[int, set[str]]],
+    ) -> bool:
+        """Return whether a loaded name resolves in the module namespace.
+
+        Returns:
+            Whether no function or comprehension on its scope chain binds it.
+
+        """
         bound, globals_ = bindings
         owner = cls._import_law_enclosing_scope(node, state.parents)
         while owner is not None:
             if node.id in globals_.get(id(owner), ()):
-                break
+                return True
             if node.id in bound.get(id(owner), ()):
-                break
+                return False
             owner = cls._import_law_enclosing_scope(owner, state.parents)
             # Class dictionaries do not enclose methods.
             while isinstance(owner, ast.ClassDef):
                 owner = cls._import_law_enclosing_scope(owner, state.parents)
-        else:
-            return node.id not in bound.get(id(state.tree), ())
-        return node.id in globals_.get(id(owner), ()) and node.id not in bound.get(
-            id(state.tree), ()
-        )
+        return True
 
     @staticmethod
     def _import_law_import_anchor(tree: ast.Module) -> int:

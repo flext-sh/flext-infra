@@ -25,9 +25,8 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._import_law import (
+    FlextInfraUtilitiesImportLawDeferral,
     FlextInfraUtilitiesImportLawGraph,
-    FlextInfraUtilitiesImportLawPlacement,
-    FlextInfraUtilitiesImportLawRoutes,
 )
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
@@ -43,8 +42,7 @@ from flext_infra._utilities._semantic_cutover import (
 
 
 class FlextInfraUtilitiesImportLawNormalization(
-    FlextInfraUtilitiesImportLawRoutes,
-    FlextInfraUtilitiesImportLawPlacement,
+    FlextInfraUtilitiesImportLawDeferral,
     FlextInfraUtilitiesImportLawGraph,
 ):
     """Rewrite one module's imports into the FLEXT import law.
@@ -53,8 +51,11 @@ class FlextInfraUtilitiesImportLawNormalization(
     of a namespace (the source package or an internal tier such as
     ``tests``) except the generated package initializers:
 
-    1. Every import lives at module level; ``try/except ImportError`` guards
-       become plain imports.
+    1. A source package imports each name where it is needed: at module level
+       when creating the module reads it, under ``if TYPE_CHECKING:`` when only
+       types read it, and inside each function that reads it otherwise. Tests
+       and scripts keep their imports at module level. ``try/except
+       ImportError`` guards become plain imports.
     2. Imports follow the tooling layer order (settings, config, c, p, t, p, m,
        u, other, base, services, api, cli). An enclosing facade that depends on
        its fragment is also a reverse edge, even at the same layer, and so is an
@@ -1087,6 +1088,9 @@ class FlextInfraUtilitiesImportLawNormalization(
                         member_resolver=member_resolver,
                     ),
                 ),
+            ),
+            lambda: r[tuple[tuple[int, int, Sequence[str]], ...]].ok(
+                value=tuple(cls._import_law_deferral_edits(state, lines)),
             ),
             lambda: r[tuple[tuple[int, int, Sequence[str]], ...]].ok(
                 value=tuple(cls._import_law_layer_order_edits(state, lines)),
