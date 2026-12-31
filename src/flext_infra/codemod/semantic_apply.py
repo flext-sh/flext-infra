@@ -2725,7 +2725,9 @@ class FlextInfraCodemodSemanticApply(
         """
         broken: list[str] = []
         for path in sorted(changed):
-            before = frozenset(u.Infra.definition_time_name_errors(original[path]))
+            before = frozenset(
+                u.Infra.definition_time_name_errors(original.get(path, ""))
+            )
             broken.extend(
                 f"{path}: {error}"
                 for error in u.Infra.definition_time_name_errors(working[path])
