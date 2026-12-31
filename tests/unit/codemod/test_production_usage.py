@@ -423,7 +423,7 @@ print(Report().run())
             encoding="utf-8",
         )
         (consumer / "second.py").write_text(
-            """from .first import First
+            """from guest.first import First
 
 
 class Second(First):

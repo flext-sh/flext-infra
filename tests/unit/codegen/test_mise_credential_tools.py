@@ -343,7 +343,9 @@ class TestsFlextInfraMiseCredentialTools:
 
         tm.that(lock.read_text(encoding=c.DEFAULT_ENCODING), eq="rewritten\n")
         tm.fail(backup.exists())
-        tm.that(setup.stderr, has="dropping the stale backup")
+        stale = lock.with_name(f"{lock.name}.stale.tmp")
+        tm.that(stale.read_text(encoding=c.DEFAULT_ENCODING), eq="newer\n")
+        tm.that(setup.stderr, has="setting the backup aside")
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
