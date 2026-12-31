@@ -6,10 +6,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import builtins
 import keyword
 from collections.abc import Mapping, MutableMapping, Sequence
-from itertools import takewhile
 from pathlib import Path
 from textwrap import dedent, indent
 from typing import cast
@@ -34,6 +34,7 @@ from flext_infra._utilities._rope import (
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
     FlextInfraUtilitiesSemanticCutoverEdits,
+    FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension,
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
 
@@ -895,6 +896,9 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         Returns:
             The proposed text with newly orphaned imports removed.
 
+        Raises:
+            ValueError: If a parsed import has no complete source span.
+
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         before = runtime.build_string_module(project, original, resource=resource)
@@ -905,81 +909,45 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         )
         if not orphaned:
             return proposed
-        reduced: dict[int, tuple[p.Infra.RopeImportStatement, str]] = {}
-        for statement in FlextInfraUtilitiesRopeImports.source_import_statements(
-            project,
-            proposed,
-            resource=resource,
-        ):
-            information = statement.import_info
+        spans = after.get_source_binding_index().lines
+        dropped: set[tuple[int, int]] = set()
+        rewrites: list[p.Infra.SourceRewrite] = []
+        for node in ast.walk(after.get_ast()):
+            if not isinstance(node, (ast.Import, ast.ImportFrom)):
+                continue
+            names = tuple((item.name, item.asname) for item in node.names)
             retained = tuple(
                 (name, alias)
-                for name, alias in information.names_and_aliases
+                for name, alias in names
                 if (alias or name.partition(".")[0]) not in orphaned
             )
-            if retained == tuple(information.names_and_aliases):
+            if retained == names:
+                continue
+            start, end = spans[node]
+            if start is None or end is None:
+                msg = "declaration-relocation: import without a source span"
+                raise ValueError(msg)
+            if not retained:
+                dropped.add((start, end))
                 continue
             replacement = (
-                runtime.from_import(
-                    information.module_name,
-                    information.level,
-                    retained,
-                )
-                if isinstance(information, p.Infra.RopeFromImport)
+                runtime.from_import(node.module or "", node.level, retained)
+                if isinstance(node, ast.ImportFrom)
                 else runtime.normal_import(retained)
             )
-            reduced[statement.start_line] = (
-                statement,
-                replacement.get_import_statement() if retained else "",
+            rewrites.append(
+                m.Infra.SourceRewrite(
+                    start=start, end=end, text=replacement.get_import_statement()
+                )
             )
-        lines = cls._source_lines(proposed)
+        if dropped:
+            extension = FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension
+            rewrites.extend(extension.dropped_statements(after, dropped))
         return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource,
             proposed,
-            tuple(
-                m.Infra.SourceRewrite(
-                    start=lines.get_line_start(statement.start_line),
-                    end=min(lines.get_line_start(statement.end_line), len(proposed)),
-                    text=text,
-                )
-                for statement, text in cls._laid_out_imports(proposed, reduced)
-            ),
+            tuple(sorted(rewrites, key=lambda item: item.start)),
         ).new_contents
-
-    @staticmethod
-    def _laid_out_imports(
-        source: str, reduced: Mapping[int, tuple[p.Infra.RopeImportStatement, str]]
-    ) -> Sequence[tuple[p.Infra.RopeImportStatement, str]]:
-        """Keep each reduced import in its block and no block without a statement.
-
-        Args:
-            source: The source text that holds the imports.
-            reduced: By first line, each import with its remaining text; an
-                empty text removes it.
-
-        Returns:
-            Each import with its complete replacement lines.
-
-        """
-        facts = FlextInfraUtilitiesRopeStructure.logical_statements(source)
-        laid_out: list[tuple[p.Infra.RopeImportStatement, str]] = []
-        for index, fact in enumerate(facts):
-            if fact.line not in reduced:
-                continue
-            statement, text = reduced[fact.line]
-            opens = index > 0 and facts[index - 1].indent < fact.indent
-            if not text and opens:
-                block = takewhile(
-                    lambda item, column=fact.indent: item.indent >= column,
-                    facts[index:],
-                )
-                if not any(reduced.get(item.line, (None, "kept"))[1] for item in block):
-                    text = "pass"
-            laid_out.append((
-                statement,
-                f"{fact.text[: fact.indent]}{text}\n" if text else "",
-            ))
-        return laid_out
 
     @classmethod
     def _used_import_names(
