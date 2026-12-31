@@ -1834,8 +1834,9 @@ class FlextInfraCodemodSemanticApply(
         for path, source in selected.items():
             before = states.get(path)
             if before is None:
-                message = f"candidate source has no authenticated input witness: {path}"
-                raise ValueError(message)
+                before = u.Cli.atomic_read_binary_file_state(
+                    path, required=False
+                ).unwrap()
             desired = None if source is None else source.encode(c.DEFAULT_ENCODING)
             mode = (
                 None
@@ -2543,7 +2544,7 @@ class FlextInfraCodemodSemanticApply(
             lambda _: tuple(
                 m.Infra.SemanticMigrationEdit(
                     file_path=path,
-                    original_source=original[path],
+                    original_source=original.get(path),
                     updated_source=working[path],
                     retire_file=path in retired,
                     changes=("composed semantic cutover",),
@@ -2723,7 +2724,9 @@ class FlextInfraCodemodSemanticApply(
         """
         broken: list[str] = []
         for path in sorted(changed):
-            before = frozenset(u.Infra.definition_time_name_errors(original[path]))
+            before = frozenset(
+                u.Infra.definition_time_name_errors(original.get(path, ""))
+            )
             broken.extend(
                 f"{path}: {error}"
                 for error in u.Infra.definition_time_name_errors(working[path])
