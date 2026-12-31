@@ -1,7 +1,7 @@
 """Data-driven skill validation service.
 
 Validates workspace skills against rules.yml-based policy gates,
-supporting custom rule scripts with baseline comparison.
+supporting custom rule scripts. Any violation refuses the skill.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -23,105 +23,36 @@ class FlextInfraSkillValidator(
 ):
     """Validates workspace skills using rules.yml policy gates.
 
-    Supports custom validator scripts and baseline
-    comparison with per-group and total strategies.
+    Supports custom validator scripts. A skill passes only without violations.
     """
 
     skill: Annotated[str, m.Field(description="Skill folder name")]
-    mode: Annotated[
-        c.Infra.OperationMode,
-        m.Field(description="Validation mode (baseline or strict)"),
-    ] = c.Infra.OperationMode.BASELINE
-
-    @staticmethod
-    def _render_template(repository_root: Path, template: str, skill: str) -> Path:
-        """Render a skill path template.
-
-        Returns:
-            The resulting ``Path``.
-
-        """
-        rendered = template.replace("{skill}", skill)
-        candidate = Path(rendered)
-        if candidate.is_absolute():
-            return candidate
-        return (repository_root / candidate).resolve()
-
-    def _apply_baseline_comparison(
-        self,
-        rules: Mapping[str, t.JsonValue],
-        root: Path,
-        skill_name: str,
-        counts: t.IntMapping,
-        total: int,
-    ) -> bool:
-        """Compare counts against the baseline file and return pass/fail.
-
-        Returns:
-            The resulting ``bool``.
-
-        Raises:
-            ValueError: If ``bl_data_result.failure``.
-
-        """
-        baseline_obj = u.Cli.json_deep_mapping(
-            rules,
-            c.Infra.OperationMode.BASELINE.value,
-        )
-        if not baseline_obj:
-            return True
-        strategy = str(baseline_obj.get("strategy", c.Infra.RK_TOTAL))
-        baseline_path = self._render_template(
-            root,
-            str(baseline_obj.get(c.Infra.RK_FILE, c.Infra.BASELINE_DEFAULT)),
-            skill_name,
-        )
-        if not baseline_path.exists():
-            return True
-        bl_data_result = u.Cli.json_read(baseline_path)
-        if bl_data_result.failure:
-            # A present-but-unreadable risk baseline must fail loud, never
-            # read as "allowed" (missing baselines legitimately allow above).
-            raise ValueError(
-                bl_data_result.error or f"cannot read baseline: {baseline_path}",
-            )
-        bl_data = u.Cli.json_as_mapping(bl_data_result.value)
-        bl_counts_raw_map = u.Cli.json_deep_mapping(bl_data, "counts")
-        bl_counts: t.MutableIntMapping = {}
-        for key_obj, val_obj in bl_counts_raw_map.items():
-            if isinstance(val_obj, int):
-                bl_counts[key_obj] = val_obj
-        if strategy == c.Infra.RK_TOTAL:
-            baseline_allows_total: bool = total <= sum(bl_counts.values())
-            return baseline_allows_total
-        within_limits: bool = all(
-            counts.get(g, 0) <= bl_counts.get(g, 0)
-            for g in set(counts) | set(bl_counts)
-        )
-        return within_limits
+    runner: Annotated[
+        t.Port[p.Cli.CommandRunner],
+        m.Field(
+            default_factory=u.Cli,
+            exclude=True,
+            description="Run the skill's rule scripts.",
+        ),
+    ]
 
     def build_report(
         self,
         repository_root: Path,
         skill_name: str,
-        *,
-        mode: c.Infra.OperationMode = c.Infra.OperationMode.BASELINE,
-        _project_filter: Sequence[str] | None = None,
     ) -> p.Result[p.Infra.ValidationReport]:
         """Validate a single skill across workspace projects.
 
         Args:
             repository_root: Root directory of the workspace.
             skill_name: Name of the skill folder to validate.
-            mode: Validation mode ("baseline" or "strict").
 
         Returns:
             r with ValidationReport.
 
         """
-        del _project_filter
         try:
-            return self._build_skill_report(repository_root, skill_name, mode)
+            return self._build_skill_report(repository_root, skill_name)
         except c.EXC_OS_RUNTIME_TYPE as exc:
             return r[p.Infra.ValidationReport].fail_op("skill validation", exc)
 
@@ -138,22 +69,6 @@ class FlextInfraSkillValidator(
             violations=[f"rules.yml not found for skill '{skill_name}'"],
             summary=f"no rules.yml for {skill_name}",
         )
-
-    @staticmethod
-    def _scan_globs(
-        scan_targets: Mapping[str, t.JsonValue],
-    ) -> tuple[Sequence[str], Sequence[str]]:
-        """Return include and exclude glob lists from rules.yml scan targets.
-
-        Returns:
-            Include and exclude glob lists from rules.yml scan targets.
-
-        """
-        include_globs = u.Infra.string_list(
-            scan_targets.get("include", ["**/*.py"]),
-        ) or ["**/*"]
-        exclude_globs = u.Infra.string_list(scan_targets.get(c.Infra.EXCLUDE, []))
-        return include_globs, exclude_globs
 
     @staticmethod
     def _rules_list(rules: Mapping[str, t.JsonValue]) -> p.Result[t.JsonList]:
@@ -177,53 +92,24 @@ class FlextInfraSkillValidator(
         Returns:
             The resulting ``tuple[t.IntMapping, Sequence[str]]``.
 
+        Raises:
+            ValueError: If a rule is malformed or unsupported.
+
         """
         counts: t.MutableIntMapping = {}
         violations: MutableSequence[str] = []
-        for rule_obj_raw in context.rules_list:
+        for position, rule_obj_raw in enumerate(context.rules_list, start=1):
             rule_obj = u.Cli.json_as_mapping(rule_obj_raw)
             if not rule_obj:
-                continue
+                msg = f"skill rule {position} must be a non-empty mapping"
+                raise ValueError(msg)
             self._evaluate_single_rule(rule_obj, context, counts, violations)
         return counts, tuple(violations)
-
-    def _skill_report_model(
-        self,
-        context: p.Infra.SkillReportContext,
-    ) -> p.Infra.ValidationReport:
-        """Build the canonical skill validation report model.
-
-        Returns:
-            The resulting ``m.Infra.ValidationReport``.
-
-        """
-        total = sum(context.counts.values())
-        passed = (
-            total == 0
-            if context.mode == c.Infra.OperationMode.STRICT
-            else self._apply_baseline_comparison(
-                context.rules,
-                context.root,
-                context.skill_name,
-                context.counts,
-                total,
-            )
-        )
-        summary = (
-            f"{context.skill_name}: {total} violations, "
-            f"{('PASS' if passed else 'FAIL')}"
-        )
-        return m.Infra.ValidationReport(
-            passed=passed,
-            violations=context.violations,
-            summary=summary,
-        )
 
     def _build_skill_report(
         self,
         repository_root: Path,
         skill_name: str,
-        mode: c.Infra.OperationMode,
     ) -> p.Result[p.Infra.ValidationReport]:
         """Build a skill validation report after path resolution.
 
@@ -239,13 +125,11 @@ class FlextInfraSkillValidator(
                 self._missing_rules_report(skill_name),
             )
         rules = u.Cli.yaml_load_mapping(rules_path)
-        scan_targets_raw = rules.get("scan_targets", {})
-        scan_targets = u.Cli.json_as_mapping(scan_targets_raw)
-        if not scan_targets and scan_targets_raw not in ({}, None):
+        if "scan_targets" in rules:
             return r[p.Infra.ValidationReport].fail(
-                f"scan_targets must be a mapping: {rules_path}",
+                f"unsupported scan_targets in {rules_path}. "
+                "The rule script owns its selection.",
             )
-        include_globs, exclude_globs = self._scan_globs(scan_targets)
         rules_list_result = self._rules_list(rules)
         if rules_list_result.failure:
             return r[p.Infra.ValidationReport].from_failure(rules_list_result)
@@ -254,20 +138,15 @@ class FlextInfraSkillValidator(
                 rules_list=rules_list_result.value,
                 skill_dir=skills_dir / skill_name,
                 root=root,
-                mode=mode,
-                include_globs=include_globs,
-                exclude_globs=exclude_globs,
             ),
         )
+        total = sum(counts.values())
         return r[p.Infra.ValidationReport].ok(
-            self._skill_report_model(
-                m.Infra.SkillReportContext(
-                    rules=rules,
-                    root=root,
-                    skill_name=skill_name,
-                    mode=mode,
-                    counts=counts,
-                    violations=violations,
+            m.Infra.ValidationReport(
+                passed=total == 0,
+                violations=violations,
+                summary=(
+                    f"{skill_name}: {total} violations, {'FAIL' if total else 'PASS'}"
                 ),
             ),
         )
@@ -280,11 +159,7 @@ class FlextInfraSkillValidator(
             The resulting ``p.Result[bool]``.
 
         """
-        report_result = self.build_report(
-            self.repository_root,
-            self.skill,
-            mode=self.mode,
-        )
+        report_result = self.build_report(self.repository_root, self.skill)
         if report_result.failure:
             return r[bool].from_failure(report_result)
         report = report_result.unwrap()

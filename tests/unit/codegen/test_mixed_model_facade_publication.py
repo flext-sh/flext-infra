@@ -153,7 +153,6 @@ def test_mixed_model_publication_preserves_identity_and_cold_fixed_point(
 def test_models_infra_inherited_members_keep_native_static_types(
     tmp_path: Path,
     native_consumer: p.Tests.NativeConsumer,
-    session_runtime: p.Tests.SessionRuntime,
 ) -> None:
     """Inherited model members preserve their static types and native identities."""
     root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -193,16 +192,8 @@ def test_models_infra_inherited_members_keep_native_static_types(
 
     facade.write_text(rendered, encoding=c.Infra.ENCODING_DEFAULT)
     tm.that(u.Tests.run_lazy_init(root), eq=0)
-    tm.ok(
-        u.Tests.create_python_environment(
-            root,
-            dependency_projects=u.Tests.python_dependency_projects(
-                root, session_runtime=session_runtime
-            ),
-            session_runtime=session_runtime,
-        )
-    )
     u.Tests.provision_checkout(root)
+    u.Tests.provision_runtime_environment(root)
     reports = tm.ok(u.Cli.ensure_dir(root / c.Infra.REPORTS_DIR_NAME))
     report = reports / "inherited-model-static.json"
     consumer = package / "consumer.py"

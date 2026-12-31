@@ -93,6 +93,8 @@ class FlextInfraConstantsGit:
     "rev-parse option resolving a path inside the git directory."
     GIT_INDEX_NAME: ClassVar[str] = "index"
     "Name of the index file inside the git directory."
+    GIT_MERGE_ADOPTION_RECEIPT_PREFIX: ClassVar[str] = "flext-merge-adoption-"
+    "Private Git directory receipt recording a recoverable merge adoption."
     IGNORED_RETIREMENT_SAMPLE_LIMIT: ClassVar[int] = 8
     "Maximum ignored paths listed by name before counting the remainder."
     GIT_ADD_ALL: ClassVar[str] = "-A"

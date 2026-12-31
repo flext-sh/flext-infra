@@ -420,6 +420,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
             )
         u.Tests.initialize_git_repo(workspace)
 
+        u.Tests.initialize_git_repo(workspace)
         ambiguous = FlextInfraPyprojectModernizer(
             repository_root=workspace,
             selected_projects=["shared-name"],

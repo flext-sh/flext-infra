@@ -6,8 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import os
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
@@ -32,7 +31,6 @@ from flext_infra.codemod.loop import (
 from flext_infra.codemod.loop.production_usage import (
     FlextInfraCodemodLoopPhaseProductionUsage,
 )
-from flext_infra.gates import FlextInfraGatesPyrefly
 from flext_infra.transformers import FlextInfraTransformersSemantic
 from flext_infra.validate import FlextInfraValidateFreshImport
 
@@ -41,73 +39,48 @@ class FlextInfraModHandlers:
     """Compose the existing mod executor using the API's injected capabilities."""
 
     @staticmethod
-    def model_envelope_diagnostics(
-        root: Path,
-        sources: Mapping[Path, str],
-        *,
-        runtime_root: Path | None = None,
-        storage_root: Path | None = None,
-    ) -> Sequence[p.Infra.Issue]:
-        """Compose the native checker once on the complete current source stage.
+    def _constants_family_selected(request: p.Infra.ModCommand) -> bool:
+        """Report whether the whole selection is the constants family.
 
         Returns:
-            Original findings mapped back to the supplied source candidate.
+            Whether the constants engine was explicitly selected.
 
         """
-        roots = u.Infra.import_project_roots(root)
-        if runtime_root is None:
-            runtime_root = u.Infra.runtime_owner_root(root).unwrap()
-        stage_workspace = Path(os.path.commonpath(roots))
-        projects = tuple(
-            project
-            for project in roots
-            if project.is_relative_to(root)
-            and any(path.is_relative_to(project) for path in sources)
+        selected = (
+            (request.rule_id,)
+            if request.rule_id is not None
+            else tuple(request.rule_ids or ())
         )
-        u.Cli.info(
-            f"mod: model-envelope checker root={root} workspace={stage_workspace} "
-            f"projects={tuple(project.name for project in projects)}"
-        )
-        reports = (
-            m.Infra.RunCommand(repository_root=runtime_root).reports_dir_path
-            / u.generate_id()
-        )
+        return selected == (c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS.value,)
 
-        def inspect(view: Path, _paths: Mapping[Path, Path]) -> Sequence[p.Infra.Issue]:
-            findings: list[p.Infra.Issue] = []
-            for project in projects:
-                candidate = view / project.relative_to(stage_workspace)
-                report_directory = reports / project.name
-                u.Cli.ensure_dir(report_directory).unwrap()
-                result = FlextInfraGatesPyrefly(repository_root=root).check(
-                    candidate,
-                    m.Infra.GateContext(
-                        repository_root=candidate,
-                        runtime_root=runtime_root,
-                        reports_dir=report_directory,
-                    ),
-                )
-                if result.outcome == c.Infra.ToolOutcome.ERROR:
-                    message = "\n".join(issue.message for issue in result.issues)
-                    raise RuntimeError(message or result.raw_output)
-                for issue in result.issues:
-                    path = Path(issue.file)
-                    path = path if path.is_absolute() else candidate / path
-                    logical = (
-                        stage_workspace / path.relative_to(view)
-                        if path.is_relative_to(view)
-                        else path
-                    )
-                    findings.append(issue.model_copy(update={"file": str(logical)}))
-            return tuple(findings)
+    @staticmethod
+    def _execute_constants_family(
+        context: p.Infra.ModExecutionContext,
+        root: Path,
+        request: p.Infra.ModCommand,
+    ) -> p.Result[t.Cli.ResultValue]:
+        """Run only the constants family engine on the selected repository.
 
-        return (
-            FlextInfraStagedPackage()
-            .preview_sources(
-                stage_workspace, sources, inspect, storage_root=storage_root
+        Returns:
+            The published result or the pending plan when inspecting.
+
+        """
+        structural_root = u.Infra.import_project_roots(root)[0].resolve()
+        with context.rope_workspace(root, structural_root) as rope:
+            planned = FlextInfraCodemodSemanticApply.census_constants(
+                root,
+                rope,
+                apply=request.apply,
+                workspace_factory=context.rope_workspace,
+                include_declaration_relocation=False,
             )
-            .unwrap()
-        )
+        if planned.failure:
+            return r[t.Cli.ResultValue].from_failure(planned)
+        if not request.apply and planned.value:
+            return r[t.Cli.ResultValue].fail(
+                f"constants family has {len(planned.value)} pending edit(s)"
+            )
+        return r[t.Cli.ResultValue].ok(value=True)
 
     @staticmethod
     def _mod_semantic_rule(
@@ -208,7 +181,7 @@ class FlextInfraModHandlers:
         structural_root = u.Infra.import_project_roots(root)[0].resolve()
         with context.rope_workspace(root, structural_root) as workspace:
             workspace.model_envelope_checker = partial(
-                FlextInfraModHandlers.model_envelope_diagnostics,
+                context.model_envelope_diagnostics,
                 root,
                 runtime_root=u.Infra.runtime_owner_root(reports_root).unwrap(),
                 storage_root=reports_root,
@@ -394,7 +367,7 @@ class FlextInfraModHandlers:
 
     @staticmethod
     def _callback(
-        name: str,
+        name: c.Infra.ModCallback,
         rope_project: p.Infra.RopeProject,
         consumer_roots: tuple[Path, ...],
     ) -> p.Infra.ModRuleOwnerRunner:
@@ -404,19 +377,22 @@ class FlextInfraModHandlers:
             The configured native owner bound to the elected project.
 
         """
-        callbacks: dict[str, Callable[[], p.Infra.ModRuleOwnerRunner]] = {
-            "production-usage": partial(
+        owner = c.Infra.ModCallback
+        callbacks: dict[
+            c.Infra.ModCallback, Callable[[], p.Infra.ModRuleOwnerRunner]
+        ] = {
+            owner.PRODUCTION_USAGE: partial(
                 FlextInfraCodemodLoopPhaseProductionUsage, consumer_roots
             ),
-            "import-normalization": FlextInfraCodemodLoopPhaseImportNormalization,
-            "domain-modules": FlextInfraCodemodLoopPhaseDomainModules,
-            "facade-components": FlextInfraCodemodLoopPhaseFacadeComponents,
-            "duplicate-apply": FlextInfraCodemodLoopPhaseDuplicateApply,
-            "census-inline": FlextInfraCodemodLoopPhaseCensusInline,
-            "accessor-rename": partial(
+            owner.IMPORT_NORMALIZATION: FlextInfraCodemodLoopPhaseImportNormalization,
+            owner.DOMAIN_MODULES: FlextInfraCodemodLoopPhaseDomainModules,
+            owner.FACADE_COMPONENTS: FlextInfraCodemodLoopPhaseFacadeComponents,
+            owner.DUPLICATE_APPLY: FlextInfraCodemodLoopPhaseDuplicateApply,
+            owner.CENSUS_INLINE: FlextInfraCodemodLoopPhaseCensusInline,
+            owner.ACCESSOR_RENAME: partial(
                 FlextInfraCodemodLoopPhaseAccessorRename, rope_project
             ),
-            "cli-runtime-migration": FlextInfraCodemodLoopPhaseCliRuntimeMigration,
+            owner.CLI_RUNTIME_MIGRATION: FlextInfraCodemodLoopPhaseCliRuntimeMigration,
         }
         return callbacks[name]()
 
@@ -667,11 +643,7 @@ class FlextInfraModHandlers:
                             apply=request.apply,
                         ),
                         catalogue_inputs=catalogue_inputs,
-                        phase=(
-                            c.Infra.SemanticCutoverPhase(owner.phase)
-                            if owner.phase is not None
-                            else None
-                        ),
+                        phase=owner.phase,
                     ),
                 )
             if owner.callback is None:
@@ -777,6 +749,15 @@ class FlextInfraModHandlers:
         if validated.failure:
             return r[t.Infra.ModOperation].from_failure(validated)
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
+        if FlextInfraModHandlers._constants_family_selected(request):
+            return r[t.Infra.ModOperation].ok(
+                partial(
+                    FlextInfraModHandlers._execute_constants_family,
+                    self,
+                    root,
+                    request,
+                )
+            )
         inputs: list[p.Cli.AtomicFileState] = []
         campaigns = u.Infra.load_refactor_csv_campaigns(root, catalogue_inputs=inputs)
         if campaigns.failure:
@@ -1041,8 +1022,12 @@ class FlextInfraModHandlers:
         """
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
         if request.rule_ids is not None:
-            return FlextInfraModHandlers._execute_selected_rules(
-                self, root, request, request.rule_ids
+            return (
+                FlextInfraModHandlers._execute_constants_family(self, root, request)
+                if FlextInfraModHandlers._constants_family_selected(request)
+                else FlextInfraModHandlers._execute_selected_rules(
+                    self, root, request, request.rule_ids
+                )
             )
         if request.rule_id is not None:
             prepared = FlextInfraModHandlers.prepare_mod_rule(self, request, progress)

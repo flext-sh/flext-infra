@@ -230,15 +230,38 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         tm.that(batch_size > 0, truth=True)
         return batch_size
 
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_native_xdist_controller_stops_with_one_worker(
+        pytester: t.Tests.Pytester,
+    ) -> None:
+        """A single admitted worker still exercises pytest's xdist controller."""
+        test_names = tuple(f"test_item_{index}" for index in range(6))
+        pytester.makepyfile(
+            "\n\n".join(f"def {name}():\n    pass" for name in test_names),
+        )
+        result = pytester.runpytest_subprocess(
+            "-v",
+            "-n",
+            "1",
+            "-p",
+            c.Infra.PYTEST_COLLECTION_PLUGIN,
+            f"{c.Infra.PYTEST_SUITE_STOP_OPTION}=0",
+        )
+        tm.that(result.ret, eq=FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED)
+        tm.that(result.stdout.str(), has=["[gw0]", "suite stop instant"])
+        executed = result.parseoutcomes().get("passed", 0)
+        tm.that(executed, gt=0, lt=len(test_names))
+
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        "distributed", [True, False], ids=["xdist", "serial"]
+        "request_parallel", [True, False], ids=["parallel-request", "serial-request"]
     )
     def test_suite_stop_instant_persists_the_executed_prefix(
         self,
         cached_runner_project: Path,
         *,
-        distributed: bool,
+        request_parallel: bool,
     ) -> None:
         """A run reaching its stop instant ends itself and testmon keeps progress.
 
@@ -247,14 +270,11 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         """
         TestsFlextInfraPytestRunnerSuiteStop._git_checkout(cached_runner_project)
         u.Tests.PytestRunner.declare_worker_ceiling(
-            cached_runner_project, 2 if distributed else 1
+            cached_runner_project, 2 if request_parallel else 1
         )
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
-        workers = (
-            runner.parallel_worker_budget(config.Infra.tooling.tools.pytest)
-            if distributed
-            else 1
-        )
+        workers = runner.parallel_worker_budget(config.Infra.tooling.tools.pytest)
+        distributed = workers > 1
         # Both dispatches stay far below one testmon batch: the stop must
         # never wait for a batch-size flush. xdist flushes every worker
         # through its shutdown marker; a single process makes its next item
@@ -280,13 +300,15 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         )
         tm.that(executed, gt=0)
         tm.that(executed, lt=len(selected))
+        command = self._read(bounded / "command.txt")
         if distributed:
-            tm.that(workers, gt=1)
-            tm.that(self._read(bounded / "command.txt"), has=f"-n {workers}")
+            tm.that(command, has=f"-n {workers}")
             tm.that(
                 self._read(bounded / "pytest.log"),
                 has=["[gw0]", "[gw1]", "suite stop instant"],
             )
+        else:
+            tm.that(command, has="-n 0")
         tm.that(
             self._read(bounded / "summary.txt"),
             has=[

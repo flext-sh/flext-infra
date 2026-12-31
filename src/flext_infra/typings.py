@@ -18,10 +18,14 @@ from flext_cli import FlextCliTypes
 
 from flext_infra._typings import (
     FlextInfraTypesAdapters,
+    FlextInfraTypesApi,
     FlextInfraTypesBase,
+    FlextInfraTypesBundle,
+    FlextInfraTypesCheck,
     FlextInfraTypesCollections,
     FlextInfraTypesPytest,
     FlextInfraTypesRope,
+    FlextInfraTypesSemanticLane,
 )
 
 
@@ -40,6 +44,10 @@ class FlextInfraTypes(FlextCliTypes):
         FlextInfraTypesCollections,
         FlextInfraTypesPytest,
         FlextInfraTypesRope,
+        FlextInfraTypesApi,
+        FlextInfraTypesBundle,
+        FlextInfraTypesCheck,
+        FlextInfraTypesSemanticLane,
     ):
         """Infrastructure-domain type aliases.
 

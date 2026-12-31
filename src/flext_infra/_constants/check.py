@@ -241,10 +241,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     The enforcement catalog derives from these claims beside the other owners'
     declarations; a claim by an unregistered gate is inactive.
     """
-    # Ratchet that only goes down: claim a fix's law or retire an unsound fix,
-    # then reconcile the exact catalog count in the same change.
-    ENFORCEMENT_UNCLAIMED_FIX_RULES: ClassVar[int] = 25
-    """Active packaged native contract rules that rewrite and claim no law."""
     GATE_KINDS: ClassVar[Mapping[str, FlextInfraConstantsConfig.GateKind]] = (
         MappingProxyType({
             gate: kind for kind, tools in GATE_TOOLS_BY_KIND.items() for gate in tools
@@ -312,6 +308,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     """Suffix of one config leaf receipt (Testmon fingerprints it as one block)."""
     PYTEST_CONFIG_RECEIPT_DEPTH: ClassVar[int] = 3
     """Attribute depth of a typed config leaf (root.namespace.file.section)."""
+    PYTEST_CONFIG_RELOAD: ClassVar[str] = "reset_for_testing"
+    """Config class method that reloads the singleton between tests."""
     PYTEST_CONFIG_WHOLE_READS: ClassVar[frozenset[str]] = frozenset({
         "__dict__",
         "__getstate__",

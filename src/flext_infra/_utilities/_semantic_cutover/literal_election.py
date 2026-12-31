@@ -10,13 +10,15 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import re
-from collections.abc import Iterator, Mapping, MutableSequence, Sequence
+from collections.abc import Mapping, MutableSequence, Sequence
 from pathlib import Path
 
-from flext_infra import m, p, t
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
+from flext_infra import c, m, p, t
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeStructure,
+)
 
 
 class FlextInfraUtilitiesSemanticLiteralElection:
@@ -114,57 +116,62 @@ class FlextInfraUtilitiesSemanticLiteralElection:
             compared with, and the reference segments the name may equal.
 
         """
-        name, returned, literal_return = "", (), False
-        # A breadth-first walk meets an outer declaration before an inner one.
-        for node in ast.walk(module.get_ast()):
-            if isinstance(node, ast.AnnAssign):
-                if isinstance(node.target, ast.Name) and cls._encloses(
-                    module, node.annotation, region
-                ):
-                    return node.target.id, (), (-1, -2)
-            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                if cls._encloses(module, node, region):
-                    name, returned = node.name, tuple(cls._own_returns(node))
-            elif isinstance(node, ast.Return) and isinstance(node.value, ast.Constant):
-                literal_return |= cls._encloses(module, node, region)
-        return name, returned if literal_return else (), (-1,)
+        statements = FlextInfraUtilitiesRopeStructure.logical_statements(
+            module.source_code
+        )
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        scope = runtime.scope_at(module, region[0])
+        for layout in module.get_source_binding_index().assignment_layouts(scope):
+            if (
+                layout.annotation is not None
+                and layout.annotation[0] <= region[0] < layout.annotation[1]
+                and layout.targets
+            ):
+                return layout.targets[0][0], (), (-1, -2)
+        name = (
+            scope.pyobject.get_name()
+            if scope.get_kind() == c.Infra.RopeScopeKind.FUNCTION
+            else ""
+        )
+        literal_return = any(
+            statement.start_offset <= region[0] < statement.end_offset
+            and statement.text.strip().startswith("return ")
+            for statement in statements
+        )
+        returned = (
+            cls._return_expressions(module, scope, statements) if literal_return else ()
+        )
+        return name, returned, (-1,)
 
     @staticmethod
-    def _encloses(
+    def _return_expressions(
         module: p.Infra.RopePyModule,
-        node: ast.stmt | ast.expr,
-        region: tuple[int, int],
-    ) -> bool:
-        """Tell whether a node's source holds the whole region.
+        scope: p.Infra.RopeScope,
+        statements: Sequence[p.Infra.LogicalStatement],
+    ) -> tuple[str, ...]:
+        """Return the source expressions of a function's own return statements.
 
         Returns:
-            Whether the region lies inside the node.
+            The stripped returned expressions in source order.
 
         """
-        source = module.source_code
-        line = source.count("\n", 0, region[0]) + 1
-        if not node.lineno <= line <= (node.end_lineno or node.lineno):
-            return False
-        start = FlextInfraUtilitiesRopeRuntimeModules.source_offset(source, node)
-        text = ast.get_source_segment(source, node) or ""
-        return start <= region[0] and region[1] <= start + len(text)
-
-    @classmethod
-    def _own_returns(cls, node: ast.AST) -> Iterator[str]:
-        """Render each returned expression, leaving nested scopes out.
-
-        Yields:
-            The source form of every expression the node itself returns.
-
-        """
-        for child in ast.iter_child_nodes(node):
-            if isinstance(
-                child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
-            ):
+        first = scope.get_start()
+        last = scope.get_end()
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        values: list[str] = []
+        for statement in statements:
+            if not first <= statement.line <= last:
                 continue
-            if isinstance(child, ast.Return) and child.value is not None:
-                yield ast.unparse(child.value)
-            yield from cls._own_returns(child)
+            stripped = statement.text.strip()
+            if not stripped.startswith("return "):
+                continue
+            owner = runtime.scope_at(module, statement.start_offset)
+            if owner.get_start() != first or owner.get_end() != last:
+                continue
+            expression = stripped[len("return ") :].strip()
+            if expression:
+                values.append(expression)
+        return tuple(values)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesSemanticLiteralElection"]

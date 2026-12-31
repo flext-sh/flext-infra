@@ -390,10 +390,12 @@ class FlextInfraCodemodRenameSymbols:
             return
         resource = producer.get_resource(path.relative_to(root).as_posix())
         offset = cls._native_identifier_offset(producer, sources, item, replacement)
-        for project, changes in u.Infra.rename_all_changes(
+        elected = u.Infra.rename_all_changes(
             projects, resource, offset, replacement, sources=sources
-        ):
+        )
+        for project, changes in elected:
             cls._record_native_changes(project, changes, sources, effects, root)
+        projects = tuple(project for project, _ in elected)
         if item.kind == "class":
             cls._plan_class_publications(
                 projects, sources, item, replacement, effects[0]

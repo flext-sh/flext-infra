@@ -58,7 +58,7 @@ class FlextInfraUtilitiesImportLawRoutes(
             parts if state.scope.file_path.name == c.Infra.INIT_PY else parts[:-1]
         )
         edits: MutableSequence[tuple[int, int, Sequence[str]]] = []
-        for node in cls._import_law_iter_imports(state.tree):
+        for node in state.imports:
             if not isinstance(node, ast.ImportFrom) or not node.level:
                 continue
             base = package_parts[: len(package_parts) - (node.level - 1)]
@@ -170,7 +170,7 @@ class FlextInfraUtilitiesImportLawRoutes(
         own_family = cls._import_law_own_family_provider(state)
         # A runtime provider wins over an identical typing-only declaration.
         imports = sorted(
-            cls._import_law_iter_imports(state.tree),
+            state.imports,
             key=lambda node: cls._import_law_inside_type_checking(node, state.parents),
         )
         for node in imports:
@@ -308,17 +308,14 @@ class FlextInfraUtilitiesImportLawRoutes(
         if (
             planned is None
             or name in planned
-            or (
-                state.source_project is not None
-                and cls.lazy_source(
-                    state.scope,
-                    module,
-                    name,
-                    source_project=state.source_project,
-                    sources=sources,
-                )
-                == module
+            or cls.lazy_source(
+                state.scope,
+                module,
+                name,
+                source_project=state.view.project,
+                sources=sources,
             )
+            == module
         ):
             return None
         provider = (cls.import_lazy_exports(root, module) or {}).get(name)
@@ -692,7 +689,7 @@ class FlextInfraUtilitiesImportLawRoutes(
         scope = state.scope
         defined = cls._import_law_local_definitions(state.tree)
         edits: MutableSequence[tuple[int, int, Sequence[str]]] = []
-        for node in cls._import_law_iter_imports(state.tree):
+        for node in state.imports:
             if (
                 not isinstance(node, ast.ImportFrom)
                 or node.level

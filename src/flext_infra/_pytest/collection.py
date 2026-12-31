@@ -13,6 +13,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import gc
 from collections.abc import Generator, MutableMapping, Sequence
 from hashlib import sha256
 from importlib.metadata import version
@@ -23,10 +24,10 @@ from types import CodeType, ModuleType, SimpleNamespace
 from typing import ClassVar, TypeIs, cast
 from warnings import WarningMessage
 
-from flext_cli import u
+from flext_cli import FlextCli
 
 from flext_infra import FlextInfraTestRunner, c, m, p, t
-from flext_infra._utilities import FlextInfraUtilitiesPytestSuiteStop
+from flext_infra._pytest import FlextInfraUtilitiesPytestSuiteStop
 
 
 class FlextInfraUtilitiesPytestCollection:
@@ -403,7 +404,7 @@ class FlextInfraUtilitiesPytestCollection:
             The identity the distributed controller assigned to this worker.
 
         """
-        return u.type_adapter(str).validate_python(
+        return m.type_adapter(str).validate_python(
             vars(node.gateway).get("id"), strict=True
         )
 
@@ -547,12 +548,17 @@ class FlextInfraUtilitiesPytestCollection:
                 raise ValueError(msg)
             session.items.sort(key=lambda item: order[item.nodeid])
         yield
+        collect_only = session.config.getoption("collectonly")
+        if not collect_only:
+            # The collected suite lives until the end: out of the collector's
+            # reach, no test's time budget pays to scan it.
+            gc.collect()
+            gc.freeze()
         target: str | None = session.config.getoption(
             c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION,
         )
         if target is None:
             return
-        collect_only = session.config.getoption("collectonly")
         if not collect_only and session.testsfailed:
             return
         if (
@@ -616,8 +622,8 @@ class FlextInfraUtilitiesPytestCollection:
         manifest: p.Infra.PytestCollectionManifest,
         target: Path,
     ) -> None:
-        """Publish the observed manifest through its existing atomic writer."""
-        u.Cli.atomic_write_text_file(target, manifest.model_dump_json() + "\n").unwrap()
+        """Publish the observed manifest through the atomic JSON writer."""
+        FlextCli.write_json_file(target, manifest.model_dump(mode="json")).unwrap()
 
     class WarningAccounting:
         """Preserve the real class identity of every recorded warning."""

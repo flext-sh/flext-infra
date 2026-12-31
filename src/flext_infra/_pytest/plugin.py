@@ -1,9 +1,9 @@
 """Pytest entry-point plugin enforcing the runner's collection manifest.
 
-The hooks delegate to their owning utilities for registration, manifest
-and Markdown accounting, worker coordination, and config dependencies.
-The plugin belongs to that family and loads its members without
-composing the utilities facade.
+The hooks delegate to their owners in this package for registration, manifest
+and Markdown accounting, worker coordination, and config dependencies. Only the
+test runner opens this package: no facade composes it, so production code never
+loads pytest (ADR-028 R6).
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from flext_infra._utilities import (
+from flext_infra._pytest import (
     FlextInfraUtilitiesPytestCollection,
     FlextInfraUtilitiesPytestConfigDependencies,
 )
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from flext_infra import t
 
 
-class FlextInfraUtilitiesPytestPlugin:
+class FlextInfraUtilitiesPytestPlugin(FlextInfraUtilitiesPytestConfigDependencies):
     """Pytest entry-point plugin for the runner's explicit selection contract."""
 
     @staticmethod
@@ -69,12 +69,10 @@ class FlextInfraUtilitiesPytestPlugin:
         """Record warnings once; Testmon keeps its native in-checkout default."""
         FlextInfraUtilitiesPytestCollection.collection_configure(config)
 
-    @staticmethod
-    def pytest_sessionstart(session: t.Infra.TestRunner.Session) -> None:
+    @classmethod
+    def pytest_sessionstart(cls, session: t.Infra.TestRunner.Session) -> None:
         """Bind config-dependency recording once every conftest has configured."""
-        FlextInfraUtilitiesPytestConfigDependencies.config_dependencies_bind(
-            session.config
-        )
+        cls.config_dependencies_bind(session.config)
 
     @classmethod
     @pytest.hookimpl(tryfirst=True)

@@ -42,6 +42,21 @@ Private configuration deltas belong in `config/codegen.local.yaml`. Generated
 editor settings follow the artifact catalog's tracking policy; portable editor
 declarations remain in the repository's own codegen delta.
 
+For isolated dependency qualification, declare `candidate_dependencies` under
+`Infra.codegen.repository` in `config/codegen.local.yaml`. Identify each candidate
+by its distribution, canonical Git URL and full commit OID. The dependency gate
+recognizes a candidate only when the local declaration matches the effective
+configuration and the dependency matches all three fields.
+
+Local check and repair preserve that candidate in inline Git requirements and
+uv overrides. In native Git source tables, preservation applies only to `rev`.
+The integration policy aligns each FLEXT dependency's native uv source to its
+`branch`. A Git source without a selector receives the integration branch
+explicitly. A `tag` is reported and replaced even when its name matches that
+branch. Dependencies outside FLEXT keep their declared sources.
+CI and checkouts without the local declaration apply the same alignment to
+candidate revisions.
+
 Workspace composition comes from `.gitmodules`. Documentation URL ownership and
 branches derive from native Git origins, declared submodule branches, and the
 selected repository's integration contract. There is no provider/member/docs
@@ -66,8 +81,10 @@ Ruff rule selection and native conventions come from the typed tooling owner.
 Authorized `ruff.lint.per-file-ignores` are declared in `Infra.tooling.settings`;
 the renderer retains that complete native policy and removes stale project-table
 overrides. The rules in `subfacade-rules` are lifted by exact path, only in a
-generated subfacade whose functions import nothing but its own subfolder; the
-renderer computes those rows from the published or planned sources. Project-local managed artifacts cannot introduce a second exemption
+generated subfacade whose functions import nothing but its own subfolder.
+`u.Infra.ruff_per_file_ignores` combines the protected tooling document with
+published or planned sources for Ruff renderers and auditors.
+Project-local managed artifacts cannot introduce a second exemption
 catalog or informative-only rule map. The required
 `rule-owners` mapping declares rules enforced by another canonical checking gate.
 The existing gate registry rejects self-owned, unknown, missing, non-repairing, or
@@ -149,11 +166,15 @@ The approved native cutover retires copied Python setup helpers and their depend
 edges; it must not retain a generated admission resource as a cold-start prerequisite.
 Undeclared extra destinations and missing required outputs remain publication failures.
 
-A seed declares every seed that it composes. The `models.py` and `protocols.py`
-seeds compose a ping part, so each one requires its own `ping.py`; generation then
-completes an existing repository that has no facade yet. A seed exists only in the
-run that creates it, so another seed may require it and a generated or merged
-artifact may not. An artifact that needs no package may not require one that does.
+Adopting an existing package plans only its absent family files. The other package
+seeds arrive together, when the package has no `__init__.py`. A family facade
+therefore requires each part that it composes and that the family stems do not supply.
+The stems supply the base, config and settings parts. The `models.py` and
+`protocols.py` seeds also compose a ping part, so each one requires its own `ping.py`.
+A run plans a seed only when its file does not exist, and never replaces an authored
+file. Another seed may therefore require it. A generated or merged artifact may not,
+because every run plans that artifact. An artifact that needs no package may not
+require one that does.
 
 New-project generation consumes the destination's own project, integration, kind
 and dependency-provenance declarations. Its Git checkout is prepared separately;

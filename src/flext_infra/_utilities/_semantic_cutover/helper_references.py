@@ -10,6 +10,7 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
 from flext_infra import m, p
+from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeClassMove,
     FlextInfraUtilitiesRopeCore,
@@ -79,6 +80,7 @@ class FlextInfraUtilitiesSemanticHelperReferences(
         request: p.Infra.ClassMoveRequest,
         *,
         sources: Mapping[Path, str],
+        quoted: bool = True,
     ) -> tuple[p.Infra.SemanticMigrationEdit, ...]:
 
         project = request.rope_project
@@ -102,15 +104,18 @@ class FlextInfraUtilitiesSemanticHelperReferences(
         prepared = dict(sources)
         quoted_imports: MutableMapping[Path, str] = {}
         for path, source in sources.items():
-            updated, expression = cls._prepared_helper_source(
-                move,
-                project,
-                path,
-                source,
-                protected=(declaration.get_start(), declaration.get_end())
-                if path == request.source_file
-                else None,
-            )
+            if quoted:
+                updated, expression = cls._prepared_helper_source(
+                    move,
+                    project,
+                    path,
+                    source,
+                    protected=(declaration.get_start(), declaration.get_end())
+                    if path == request.source_file
+                    else None,
+                )
+            else:
+                updated, expression = source, None
             if expression is not None and path != request.target_file:
                 quoted_imports[path] = expression
             prepared[path] = updated
@@ -132,7 +137,7 @@ class FlextInfraUtilitiesSemanticHelperReferences(
         prepared: MutableMapping[Path, str],
         quoted_imports: Mapping[Path, str],
     ) -> None:
-        """Move the declaration in a closed snapshot and retain quoted imports.
+        """Move the declaration in its prepared view and retain quoted imports.
 
         Raises:
             ValueError: If moved helper import changed its quoted binding.
@@ -141,8 +146,9 @@ class FlextInfraUtilitiesSemanticHelperReferences(
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         request = move.request
         root = Path(request.rope_project.root.real_path)
-        snapshot = runtime.snapshot_project(request.rope_project, prepared)
-        try:
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            request.rope_project, prepared
+        ) as snapshot:
             origin = runtime.build_string_module(
                 snapshot,
                 prepared[request.source_file],
@@ -199,8 +205,6 @@ class FlextInfraUtilitiesSemanticHelperReferences(
                 snapshot,
                 prepared,
             )
-        finally:
-            snapshot.close()
 
     @staticmethod
     def _rebind_origin_imports(

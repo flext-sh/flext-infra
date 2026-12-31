@@ -563,8 +563,8 @@ class FlextInfraModelsConfigTemplates:
                     ) or (
                         required.requires_package and not declaration.requires_package
                     )
-                    # A seed exists only in the run that scaffolds it: another
-                    # seed may require it, a managed artifact may not.
+                    # Only a run that lacks the file plans a seed: another seed
+                    # may require it, a managed artifact, always planned, may not.
                     unmanaged = (
                         required.ownership is None and declaration.ownership is not None
                     )

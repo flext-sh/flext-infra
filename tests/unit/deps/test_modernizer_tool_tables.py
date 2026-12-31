@@ -273,6 +273,33 @@ class TestsFlextInfraDepsModernizerToolTables:
         )
 
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_deptry_extend_exclude_projects_analysis_exclusions(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Vendored analysis-excluded trees leave the deptry scan (aihub-kxj4a).
+
+        deptry compiles every ``extend_exclude`` entry as an anchored regex
+        over the file path; the phase translates the analyzer globs the
+        artifact SSOT owns instead of passing them verbatim (the pinned
+        deptry panics on glob-only patterns).
+        """
+        payload, _ = self._applied(tmp_path)
+        patterns = tuple(
+            u.Tests.toml_strings(self._table(payload, "deptry")["extend_exclude"]),
+        )
+        tm.that(
+            patterns,
+            eq=(
+                u.Infra.deptry_exclude_patterns(
+                    config.Infra.codegen.analyzer_exclude_globs,
+                )
+            ),
+        )
+        vendored = tuple(pattern for pattern in patterns if "_vendor" in pattern)
+        tm.that(vendored, empty=False)
+
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_deptry_includes_declared_repository_namespaces(
         self,
         tmp_path: Path,

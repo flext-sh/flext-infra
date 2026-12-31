@@ -359,8 +359,9 @@ class FlextInfraWorkspaceChecker(
             )
         return r[tuple[Path, ...]].ok((selected,))
 
-    @staticmethod
+    @classmethod
     def _summarize_project_results(
+        cls,
         results: Sequence[p.Infra.ProjectResult],
         project_targets: Sequence[p.Infra.CheckProjectTarget],
     ) -> p.Result[bool]:
@@ -375,7 +376,9 @@ class FlextInfraWorkspaceChecker(
                 "quality checks did not execute every requested project: "
                 f"{len(results)}/{len(project_targets)}",
             )
-        failed_projects = [project for project in results if not project.passed]
+        failed_projects = [
+            project for project in results if not cls._project_succeeded(project)
+        ]
         if failed_projects:
             failed_names = ", ".join(project.project for project in failed_projects)
             total_findings = sum(
@@ -626,7 +629,7 @@ class FlextInfraWorkspaceChecker(
             .load_codegen_policy(self._repository_root)
             .unwrap()
             .make.check_prerequisite_gates
-            if gate in gates and not effective_ctx.apply_fixes
+            if gate in gates and not effective_ctx.repairs
         )
         admission_gates = prerequisites or gates
         pending_gates = tuple(gate for gate in gates if gate not in admission_gates)
@@ -635,6 +638,7 @@ class FlextInfraWorkspaceChecker(
         current_summary = m.Infra.CheckReportSummary.model_validate({
             "phase": (phase),
             "requested_gates": (gates),
+            "repair": (effective_ctx.repairs),
             "pending_gates": (pending_gates),
             "targets": (targets),
             "results": (()),
@@ -662,6 +666,7 @@ class FlextInfraWorkspaceChecker(
                 m.Infra.CheckReportSummary.model_validate({
                     "phase": (phase),
                     "requested_gates": (gates),
+                    "repair": (effective_ctx.repairs),
                     "pending_gates": (pending_gates),
                     "targets": (targets),
                     "results": (
@@ -702,6 +707,7 @@ class FlextInfraWorkspaceChecker(
         summary = m.Infra.CheckReportSummary.model_validate({
             "phase": (phase),
             "requested_gates": (gates),
+            "repair": (effective_ctx.repairs),
             "pending_gates": (pending_gates),
             "targets": (targets),
             "results": (tuple(outcome.results)),
