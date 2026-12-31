@@ -40,7 +40,7 @@
 {%- endmacro %}
 
 {% macro mise_staging_cleanup() -%}
-		if [ -n "$${mise_lock_committed:-}" ] && [ -f "$${mise_lock_committed}" ]; then mv -f "$${mise_lock_committed}" "$${mise_lock_committed%.committed}"; fi; \
+		if [ -n "$${mise_lock_committed:-}" ] && [ -f "$${mise_lock_committed}" ]; then mv -f "$${mise_lock_committed}" "$${mise_lock_committed%.committed.tmp}"; rm -f "$${mise_lock_committed%.tmp}.head.tmp"; fi; \
 		if [ -n "$${mise_stage}" ]; then \
 			if rm -rf "$${mise_stage}"; then :; else \
 				mise_cleanup_status=$$?; \
@@ -119,26 +119,30 @@ $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PRO
 	export MISE_LOCKED=1; \
 	bootstrap_stage=tool-install; \
 	mise_lock_committed=; mise_install_status=0; \
-	mise_lock_backup="{{ project_root }}/mise.lock.committed"; \
+	mise_lock_backup="{{ project_root }}/mise.lock.committed.tmp"; \
+	mise_lock_head="{{ project_root }}/mise.lock.committed.head.tmp"; \
 	if [ -n "$${mise_lock_strict:-}" ]; then \
-		rm -f "$${mise_lock_backup}"; \
+		rm -f "$${mise_lock_backup}" "$${mise_lock_head}"; \
 	else \
+		mise_head_lock="$$(git -C "{{ project_root }}" rev-parse -q --verify HEAD:./mise.lock 2>/dev/null || printf 'none')"; \
 		if [ -f "$${mise_lock_backup}" ]; then \
-			if git -C "{{ project_root }}" show HEAD:./mise.lock | cmp -s - "$${mise_lock_backup}"; then \
+			if [ "$$(cat "$${mise_lock_head}" 2>/dev/null)" = "$${mise_head_lock}" ]; then \
 				mv -f "$${mise_lock_backup}" "{{ project_root }}/mise.lock"; \
 			else \
-				printf 'toolchain: %s is not the mise.lock committed at HEAD; keeping the current lock and dropping the stale backup\n' "$${mise_lock_backup}" >&2; \
+				printf 'toolchain: the committed mise.lock changed since %s was taken; keeping the current lock and dropping the stale backup\n' "$${mise_lock_backup}" >&2; \
 				rm -f "$${mise_lock_backup}"; \
 			fi; \
 		fi; \
+		rm -f "$${mise_lock_head}"; \
 		if [ -f "{{ project_root }}/mise.lock" ] && ! mise_probe="$$($(MISE_ENSURE) {{ mise }} -C "{{ project_root }}" install --dry-run --yes 2>&1)"; then \
 			case "$${mise_probe}" in \
 				*"is not in the lockfile"*) \
 					mise_missing="$$(printf '%s\n' "$${mise_probe}" | sed -n 's/^\(.* \)\{0,1\}\([^ ]*\) is not in the lockfile.*/\2/p' | head -n 1)"; \
 					printf 'toolchain: mise.lock misses %s; installing unlocked, the committed lock is restored\n' "$${mise_missing}" >&2; \
 					export MISE_LOCKED=0; \
-					cp -p "{{ project_root }}/mise.lock" "$${mise_lock_backup}.tmp"; \
-					mv -f "$${mise_lock_backup}.tmp" "$${mise_lock_backup}"; \
+					printf '%s' "$${mise_head_lock}" > "$${mise_lock_head}"; \
+					cp -p "{{ project_root }}/mise.lock" "{{ project_root }}/mise.lock.committed.new.tmp"; \
+					mv -f "{{ project_root }}/mise.lock.committed.new.tmp" "$${mise_lock_backup}"; \
 					mise_lock_committed="$${mise_lock_backup}" ;; \
 			esac; \
 		fi; \
@@ -152,7 +156,7 @@ $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PRO
 {%- else -%}
 $(MISE_ENSURE) {{ mise }} -C "{{ project_root }}" install --yes{% for tool in install_tools %} "{{ tool }}"{% endfor %} || mise_install_status=$$?;
 {%- endif %} \
-	if [ -n "$${mise_lock_committed}" ]; then mv -f "$${mise_lock_committed}" "{{ project_root }}/mise.lock"; fi; \
+	if [ -n "$${mise_lock_committed}" ]; then mv -f "$${mise_lock_committed}" "{{ project_root }}/mise.lock"; rm -f "$${mise_lock_head}"; fi; \
 	if [ "$$mise_install_status" -ne 0 ]; then exit "$$mise_install_status"; fi;
 {%- endmacro %}
 

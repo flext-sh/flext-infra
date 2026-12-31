@@ -292,20 +292,42 @@ class TestsFlextInfraMiseCredentialTools:
         )
         return setup
 
+    @staticmethod
+    def _head_lock(lock: Path) -> str:
+        """Return the object id of the lock committed at HEAD."""
+        return u.Tests.git_capture(
+            lock.parent, "rev-parse", f"HEAD:./{lock.name}"
+        ).strip()
+
+    @staticmethod
+    def _killed_setup_leftovers(lock: Path, head_lock: str) -> Path:
+        """Leave what a setup killed during the unlocked install leaves.
+
+        Returns:
+            The backup path.
+
+        """
+        backup = lock.with_name(f"{lock.name}.committed.tmp")
+        backup.write_bytes(lock.read_bytes())
+        lock.with_name(f"{lock.name}.committed.head.tmp").write_text(
+            head_lock, encoding=c.DEFAULT_ENCODING
+        )
+        lock.write_text("rewritten\n", encoding=c.DEFAULT_ENCODING)
+        return backup
+
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_restores_the_committed_lock_a_killed_setup_left(
         cls, tmp_path: Path
     ) -> None:
-        """A backup equal to the HEAD lock replaces the unlocked rewrite."""
+        """An uncommitted lock comes back after a kill during the unlocked install."""
         lock = cls._locked_project(tmp_path, "committed\n")
-        backup = lock.with_name(f"{lock.name}.committed")
-        backup.write_bytes(lock.read_bytes())
-        lock.write_text("rewritten\n", encoding=c.DEFAULT_ENCODING)
+        lock.write_text("uncommitted\n", encoding=c.DEFAULT_ENCODING)
+        backup = cls._killed_setup_leftovers(lock, cls._head_lock(lock))
 
         cls._setup(tmp_path)
 
-        tm.that(lock.read_text(encoding=c.DEFAULT_ENCODING), eq="committed\n")
+        tm.that(lock.read_text(encoding=c.DEFAULT_ENCODING), eq="uncommitted\n")
         tm.fail(backup.exists())
 
     @classmethod
@@ -315,12 +337,11 @@ class TestsFlextInfraMiseCredentialTools:
     ) -> None:
         """A newer committed lock is never overwritten by a stale backup."""
         lock = cls._locked_project(tmp_path, "newer\n")
-        backup = lock.with_name(f"{lock.name}.committed")
-        backup.write_text("older\n", encoding=c.DEFAULT_ENCODING)
+        backup = cls._killed_setup_leftovers(lock, "0" * 40)
 
         setup = cls._setup(tmp_path)
 
-        tm.that(lock.read_text(encoding=c.DEFAULT_ENCODING), eq="newer\n")
+        tm.that(lock.read_text(encoding=c.DEFAULT_ENCODING), eq="rewritten\n")
         tm.fail(backup.exists())
         tm.that(setup.stderr, has="dropping the stale backup")
 
@@ -338,7 +359,8 @@ class TestsFlextInfraMiseCredentialTools:
         tm.that(setup.stdout.splitlines(), has="locked=0")
         tm.that(setup.stderr, has="mise.lock misses sample-tool@1.0.0;")
         tm.that(lock.read_text(encoding=c.DEFAULT_ENCODING), eq="committed\n")
-        tm.fail(lock.with_name(f"{lock.name}.committed").exists())
+        tm.fail(lock.with_name(f"{lock.name}.committed.tmp").exists())
+        tm.fail(lock.with_name(f"{lock.name}.committed.head.tmp").exists())
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
