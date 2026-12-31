@@ -2465,12 +2465,48 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         if offset is None:
             msg = f"class {request.class_name} was not found at line {request.line}"
             raise ValueError(msg)
+        cls._validate_movable_declaration(source, source_file, request.class_name)
         mover = FlextInfraUtilitiesRopeRuntime.create_move(
             request.rope_project,
             source_resource,
             offset,
         )
         return target_file, mover
+
+    @staticmethod
+    def _validate_movable_declaration(source: str, path: Path, name: str) -> None:
+        """Refuse a declaration that Rope cannot move without changing behavior.
+
+        Raises:
+            ValueError: If the declaration binds a module global, which would
+                become a global of the destination module; or if a decorator
+                expression starts below its ``@``, where Rope would cut the
+                moved text.
+
+        """
+        lines = source.split("\n")
+        declarations = (
+            node
+            for node in ast.parse(source).body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and node.name == name
+        )
+        for node in declarations:
+            if any(isinstance(child, ast.Global) for child in ast.walk(node)):
+                msg = (
+                    "class move refuses a declaration with a global statement: "
+                    f"{path}:{name}"
+                )
+                raise ValueError(msg)
+            if any(
+                not lines[item.lineno - 1].lstrip().startswith("@")
+                for item in node.decorator_list
+            ):
+                msg = (
+                    "class move refuses a decorator that starts below its @: "
+                    f"{path}:{name}"
+                )
+                raise ValueError(msg)
 
     @staticmethod
     def family_declaration_target_file(
