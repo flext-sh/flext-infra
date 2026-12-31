@@ -157,7 +157,17 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
 
         The generated ignore policy keeps authored skills trackable.
         """
-        states = (".beads/state", ".beads-credential-key", ".dolt/state", ".gc/state")
+        states = (
+            ".beads/state",
+            ".beads-credential-key",
+            ".beads.gate.lock",
+            ".dolt/state",
+            ".gc/state",
+            ".codex/hooks.json",
+            ".codex/aihub-hooks/codex-sessionstart.py",
+            ".opencode/plugins/aihub-governance.ts",
+            ".opencode/plugins/.aihub-governance.ts.agents-governance.json",
+        )
         authored = (
             ".agents/skills/project-review/SKILL.md",
             ".agents/skills/project.lane-ops/SKILL.md",

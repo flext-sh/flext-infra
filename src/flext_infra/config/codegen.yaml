@@ -935,6 +935,7 @@ Infra:
     # and never tracked (operator order 2026-12-25): every project ignores it.
     - { name: .beads, source_scan_ignore: true }
     - { name: .beads-credential-key, is_dir: false }
+    - { name: .beads.*.lock, is_dir: false }
     - { name: .dolt, source_scan_ignore: true, analysis_exclude: true }
     - { name: .gc, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
     - { name: .benchmarks, analysis_exclude: true }
@@ -1737,6 +1738,10 @@ Infra:
         - ".gemini/hooks/"
         - ".claude/settings.local.json"
         - ".claude/scheduled_tasks.lock"
+        - ".codex/hooks.json"
+        - ".codex/aihub-hooks/"
+        - ".opencode/plugins/aihub-governance.ts"
+        - ".opencode/plugins/.aihub-governance.ts.agents-governance.json"
       # The repository loader merges config/<file>.local.yaml after the
       # tracked config/<file>.yaml; that layer carries operator-private data.
       - name: "Private local config layers"
@@ -1748,9 +1753,7 @@ Infra:
         patterns:
         - "/.moat/policy.yaml"
       # Lane checkouts nested under `<repository>/worktrees/<lane>` are
-      # per-machine runtime state carrying machine-absolute paths. Gas City
-      # ignore lines belong to the environment that enables it
-      # (.git/info/exclude).
+      # per-machine runtime state carrying machine-absolute paths.
       - name: "Nested lane worktrees (runtime state, never source)"
         patterns:
         - "/worktrees/"
@@ -1986,9 +1989,6 @@ Infra:
       - name: "--- codegen conform: tracked owner inputs ---"
         patterns:
         - "!base.mk"
-      # Beads and Gas City ignore lines belong to the environment that enables
-      # them, which writes them to .git/info/exclude (operator order
-      # 2026-12-17); flext-infra renders none.
       - name: "Local databases, hidden worktrees and legacy trees"
         patterns:
         - "*.db"

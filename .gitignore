@@ -48,6 +48,10 @@
 .gemini/hooks/
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+.codex/hooks.json
+.codex/aihub-hooks/
+.opencode/plugins/aihub-governance.ts
+.opencode/plugins/.aihub-governance.ts.agents-governance.json
 
 # Private local config layers
 /config/*.local.yaml
@@ -288,6 +292,7 @@ base.mk
 __pyrefly_virtual__/
 .beads/
 .beads-credential-key
+.beads.*.lock
 .dolt/
 .gc/
 .benchmarks/
