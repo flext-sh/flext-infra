@@ -37,12 +37,12 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         offset: int
         annotated: bool
         import_alias: bool = False
+        published: bool = False
 
     class _Policy(NamedTuple):
         """Compiled declarative policy of the compatibility-alias cutover."""
 
         name_shape: re.Pattern[str]
-        public_name_shape: re.Pattern[str]
         protected: frozenset[str]
 
     class _Statement(NamedTuple):
@@ -60,6 +60,7 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         module: p.Infra.RopeSourceModule
         module_scope: p.Infra.RopeScope
         owner: str | None
+        published: frozenset[str]
         policy: FlextInfraUtilitiesCompatibilityAliasValidation._Policy
         root: Path
 
@@ -87,7 +88,6 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         rule = cls.compatibility_alias_policy()
         return cls._Policy(
             name_shape=re.compile(rule.alias_name_pattern),
-            public_name_shape=re.compile(rule.public_alias_name_pattern),
             protected=frozenset(rule.protected_names),
         )
 
@@ -110,6 +110,7 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
 
         """
         policy = cls._compiled_policy()
+        facade_shape = re.compile(c.Infra.FACADE_FAMILY_CLASS_PATTERN)
         project_root = Path(project.root.real_path).resolve()
         found: list[FlextInfraUtilitiesCompatibilityAliasValidation.Binding] = []
         for path, source in sorted(sources.items()):
@@ -134,9 +135,13 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                         module=module,
                         module_scope=scope,
                         owner=None,
+                        published=frozenset(
+                            module.get_string_sequence(c.Infra.DUNDER_ALL) or ()
+                        ),
                         policy=policy,
                         root=project_root,
-                    )
+                    ),
+                    facade_shape,
                 )
             )
         return tuple(found)
@@ -145,8 +150,9 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
     def _module_bindings(
         cls,
         context: _ScopeContext,
+        facade_shape: re.Pattern[str],
     ) -> tuple[Binding, ...]:
-        """Resolve module-level aliases and every nested class body.
+        """Resolve module-level aliases and facade class aliases.
 
         Returns:
             Every compatibility-alias binding of one module.
@@ -154,8 +160,10 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         """
         found = list(cls._scope_bindings(context))
         for statement in context.module.get_ast().body:
-            if isinstance(statement, ast.ClassDef):
-                found.extend(cls._class_bindings(context, statement, ""))
+            if isinstance(statement, ast.ClassDef) and facade_shape.match(
+                statement.name
+            ):
+                found.extend(cls._class_bindings(context, statement, "", facade_shape))
             elif isinstance(statement, ast.ImportFrom):
                 found.extend(cls._import_alias_bindings(context, statement))
         return tuple(found)
@@ -203,11 +211,12 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         context: _ScopeContext,
         node: ast.ClassDef,
         prefix: str,
+        facade_shape: re.Pattern[str],
     ) -> tuple[Binding, ...]:
-        """Resolve aliases of one class body and its nested classes.
+        """Resolve aliases of one facade class and its nested facade classes.
 
         Returns:
-            Every compatibility-alias binding of this class hierarchy.
+            Every compatibility-alias binding of this facade class hierarchy.
 
         """
         owner = f"{prefix}{node.name}" if prefix else node.name
@@ -217,13 +226,23 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             module=context.module,
             module_scope=context.module_scope,
             owner=owner,
+            published=frozenset(),
             policy=context.policy,
             root=context.root,
         )
         found = list(cls._scope_bindings(class_context))
         for statement in node.body:
-            if isinstance(statement, ast.ClassDef):
-                found.extend(cls._class_bindings(class_context, statement, f"{owner}."))
+            if isinstance(statement, ast.ClassDef) and facade_shape.match(
+                statement.name
+            ):
+                found.extend(
+                    cls._class_bindings(
+                        class_context,
+                        statement,
+                        f"{owner}.",
+                        facade_shape,
+                    )
+                )
         return tuple(found)
 
     @classmethod
@@ -319,6 +338,7 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                 pair.target,
             ),
             annotated=pair.annotated,
+            published=context.owner is None and name in context.published,
         )
 
     @classmethod
@@ -354,50 +374,22 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         internal = (
             target_path is not None and target_path.is_relative_to(context.root)
         ) or target_module.get_name().startswith(c.Infra.INTERNAL_PREFIXES)
+        if not internal:
+            return False
         target_name = FlextInfraUtilitiesRopeRuntimeTypes.require_named_object(
             target_object,
             "compatibility alias target",
         ).get_name()
-        if not internal and target_name == name:
-            return False
         canonical = (
             context.owner is None
             and target_path == context.path
             and target_name == name
         )
-        nested = context.owner is not None and cls._is_nested_owner_target(
-            context,
-            target_object,
-            target_name,
-            target_path,
-        )
-        if canonical or nested:
+        if canonical:
             return False
         if context.owner is not None:
             cls._reject_mro_conflict(context, name, target_object)
         return True
-
-    @classmethod
-    def _is_nested_owner_target(
-        cls,
-        context: _ScopeContext,
-        target_object: p.Infra.RopePyObject,
-        target_name: str,
-        target_path: Path | None,
-    ) -> bool:
-        """Whether one class member renames a nested declaration of the same class.
-
-        Returns:
-            True for a local nested-class alias, which is never compatibility.
-
-        """
-        if target_path != context.path:
-            return False
-        owner = cls._owner_class(context)
-        if owner is None:
-            return False
-        sibling = owner.get_attributes().get(target_name)
-        return sibling is not None and sibling.get_object() == target_object
 
     @staticmethod
     def _target_kind_admitted(target_object: p.Infra.RopePyObject) -> bool:
@@ -411,7 +403,6 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             FlextInfraUtilitiesRopeRuntimeTypes.py_class(target_object)
             or FlextInfraUtilitiesRopeRuntimeTypes.py_function(target_object)
             or FlextInfraUtilitiesRopeRuntimeTypes.pymodule(target_object)
-            or FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(target_object)
         )
 
     @classmethod
@@ -528,9 +519,7 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         """
         if name in context.policy.protected or name.startswith("_"):
             return False
-        if c.Infra.DEFAULT_SRC_DIR in context.path.relative_to(context.root).parts:
-            return context.policy.name_shape.match(name) is not None
-        return context.policy.public_name_shape.match(name) is not None
+        return context.policy.name_shape.match(name) is not None
 
     @classmethod
     def _statement_pair(cls, statement: ast.stmt) -> _Statement | None:
@@ -731,6 +720,40 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                         start -= 1
                     return start, end
         return None
+
+    @classmethod
+    def has_reference(
+        cls,
+        modules: Mapping[Path, p.Infra.RopeSourceModule],
+        binding: Binding,
+    ) -> bool:
+        """Whether any governed module reads or imports the alias name.
+
+        Returns:
+            True when a load, attribute access, or import names the binding.
+
+        """
+        for module in modules.values():
+            for node in ast.walk(module.get_ast()):
+                if (
+                    isinstance(node, ast.Name)
+                    and isinstance(node.ctx, ast.Load)
+                    and node.id == binding.name
+                ):
+                    return True
+                if isinstance(node, ast.Attribute) and node.attr == binding.name:
+                    return True
+                if isinstance(node, ast.ImportFrom) and any(
+                    binding.name in {imported.asname or imported.name, imported.name}
+                    for imported in node.names
+                ):
+                    return True
+                if isinstance(node, ast.Import) and any(
+                    (imported.asname or imported.name.partition(".")[0]) == binding.name
+                    for imported in node.names
+                ):
+                    return True
+        return False
 
     @classmethod
     def binding_has_uses(
