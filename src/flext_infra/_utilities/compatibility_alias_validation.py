@@ -360,15 +360,44 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         ).get_name()
         if not internal and target_name == name:
             return False
-        if (
+        canonical = (
             context.owner is None
             and target_path == context.path
             and target_name == name
-        ):
+        )
+        nested = context.owner is not None and cls._is_nested_owner_target(
+            context,
+            target_object,
+            target_name,
+            target_path,
+        )
+        if canonical or nested:
             return False
         if context.owner is not None:
             cls._reject_mro_conflict(context, name, target_object)
         return True
+
+    @classmethod
+    def _is_nested_owner_target(
+        cls,
+        context: _ScopeContext,
+        target_object: p.Infra.RopePyObject,
+        target_name: str,
+        target_path: Path | None,
+    ) -> bool:
+        """Whether one class member renames a nested declaration of the same class.
+
+        Returns:
+            True for a local nested-class alias, which is never compatibility.
+
+        """
+        if target_path != context.path:
+            return False
+        owner = cls._owner_class(context)
+        if owner is None:
+            return False
+        sibling = owner.get_attributes().get(target_name)
+        return sibling is not None and sibling.get_object() == target_object
 
     @staticmethod
     def _target_kind_admitted(target_object: p.Infra.RopePyObject) -> bool:

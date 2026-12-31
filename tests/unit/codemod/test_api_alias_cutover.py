@@ -682,11 +682,16 @@ class TestsFlextInfraApiAliasCutover:
             "    pass\n\n"
             "class FlextExternalFamily:\n"
             "    BaseModel = BaseModel\n\n"
+            "class FlextNestedHolder:\n"
+            "    class FlextNested:\n"
+            "        pass\n\n"
+            "    LocalAlias = FlextNested\n\n"
             "class FlextEnum(Enum):\n"
             "    SAMPLE = FlextSample\n\n"
             '__all__ = ["FlextSample", "FlextHolder", '
             '"FlextBaseConstants", "FlextChildConstants", '
-            '"FlextInheritedConstants", "FlextExternalFamily", "FlextEnum"]\n',
+            '"FlextInheritedConstants", "FlextExternalFamily", '
+            '"FlextNestedHolder", "FlextEnum"]\n',
             encoding=c.DEFAULT_ENCODING,
         )
         tests_dir = repository / "tests"
@@ -734,6 +739,13 @@ class TestsFlextInfraApiAliasCutover:
             tm.that(
                 updated[canonical.resolve()],
                 has="class FlextEnum(Enum):\n    SAMPLE = FlextSample",
+            )
+            tm.that(
+                updated[canonical.resolve()],
+                has="class FlextNestedHolder:\n"
+                "    class FlextNested:\n"
+                "        pass\n\n"
+                "    LocalAlias = FlextNested",
             )
             tm.that(
                 updated[canonical.resolve()],
