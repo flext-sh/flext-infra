@@ -2578,6 +2578,11 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 continue
             definitions = result.value
             if declarations_only:
+                conflict = cls._early_assignment_conflict(definitions, item[1])
+                if conflict is not None:
+                    u.Cli.warning(f"class-nesting skipped {item[0]}: {conflict}")
+                    definitions_list.append({})
+                    continue
                 assignments = cls._loose_assignment_names(item[1])
                 definitions = {
                     name: owner
@@ -2595,6 +2600,51 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 context={c.Infra.MOD_FAILURE_CAUSES_KEY: refused},
             )
         return tuple(definitions_list)
+
+    @staticmethod
+    def _early_assignment_conflict(
+        definitions: Mapping[str, str],
+        source: str,
+    ) -> str | None:
+        """Return an eager module assignment blocking the owner placement.
+
+        Returns:
+            A diagnostic naming the assignment and moved class, or ``None``.
+
+        """
+        if not definitions:
+            return None
+        tree = ast.parse(source)
+        moved = frozenset(definitions)
+        owners = frozenset(definitions.values())
+        owner_lines = [
+            node.lineno
+            for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.name in owners
+        ]
+        earliest = min(
+            owner_lines
+            or (
+                node.lineno
+                for node in tree.body
+                if isinstance(node, ast.ClassDef) and node.name in moved
+            ),
+            default=None,
+        )
+        if earliest is None:
+            return None
+        for node in tree.body:
+            if node.lineno >= earliest:
+                break
+            if not isinstance(node, ast.Assign | ast.AnnAssign) or node.value is None:
+                continue
+            for name in ast.walk(node.value):
+                if isinstance(name, ast.Name) and name.id in moved:
+                    return (
+                        f"class-nesting cannot place owner after eager module "
+                        f"assignment at line {node.lineno} referencing {name.id}"
+                    )
+        return None
 
     @classmethod
     def _loose_assignment_names(cls, source: str) -> frozenset[str]:
@@ -2640,7 +2690,6 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 path.relative_to(Path(project.root.real_path)).as_posix()
             ),
         )
-        payloads = FlextInfraUtilitiesDeclarationPayload
         if any(
             cls._protocol_declaration(project, module.get_attribute(name).get_object())
             for name in entities
@@ -2658,17 +2707,44 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         )
         if c.Infra.DIR_TESTS in relative.parts:
             return len(classes) > 1
+        return cls._ordinary_module_has_entity(project, path, module, classes, entities)
+
+    @classmethod
+    def _ordinary_module_has_entity(
+        cls,
+        project: p.Infra.RopeProject,
+        path: Path,
+        module: p.Infra.RopeSemanticModule,
+        classes: Mapping[str, ast.ClassDef],
+        entities: frozenset[str],
+    ) -> bool:
+        """Return whether a non-family module declares a loose payload or settings.
+
+        Returns:
+            Whether a non-owner entity is a settings subclass or admitted
+            payload declaration.
+
+        """
         if not any(name not in entities for name in classes):
             return False
-        return any(
-            payloads.payload_declaration(
-                project,
-                path,
-                f"{module.get_name()}.{name}",
-            )
-            is not None
-            for name in entities
-        )
+        payloads = FlextInfraUtilitiesDeclarationPayload
+        settings = payloads.identity_name(
+            project, c.Infra.PYDANTIC_SETTINGS_IDENTITY
+        ).get_object()
+        for name in entities:
+            target = module.get_attribute(name).get_object()
+            if settings in payloads.class_ancestry(target):
+                return True
+            if (
+                payloads.payload_declaration(
+                    project,
+                    path,
+                    f"{module.get_name()}.{name}",
+                )
+                is not None
+            ):
+                return True
+        return False
 
     @classmethod
     def _plan_loose_declarations(

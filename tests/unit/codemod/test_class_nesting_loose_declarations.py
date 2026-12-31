@@ -563,6 +563,63 @@ class TestsFlextInfraClassNestingLooseDeclarations:
         )
         tm.that(updated[consumer], has=f"{owner}.spawn(options=None)")
 
+    def test_loose_declarations_phase_refuses_early_eager_assignment(
+        self, tmp_path: Path
+    ) -> None:
+        """An eager assignment before the owner is refused before any edit."""
+        source = (
+            '"""Report models."""\n\n'
+            "from __future__ import annotations\n\n"
+            "from flext_core import m\n\n\n"
+            "class Payload(m.BaseModel):\n"
+            '    """Payload."""\n\n'
+            "    value: int\n\n\n"
+            "ITEMS = (Payload(value=1),)\n\n\n"
+            "class {owner}:\n"
+            '    """Report family."""\n\n\n'
+            '__all__: list[str] = ["{owner}"]\n'
+        )
+        root, module, owner = self._family_module(
+            tmp_path, c.Infra.MODELS_PY, "report", source
+        )
+        source = source.replace("{owner}", owner)
+        updated, residue = self._plan(
+            root,
+            {module: source},
+            phase=c.Infra.SemanticCutoverPhase.LOOSE_DECLARATIONS,
+        )
+        tm.that(updated[module], eq=source)
+        tm.that(residue, eq={})
+
+    def test_loose_declarations_phase_nests_settings_class(
+        self, tmp_path: Path
+    ) -> None:
+        """A loose BaseSettings class beside its module owner nests under it."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        module = package / "settings_helpers.py"
+        source = (
+            '"""Settings helpers."""\n\n'
+            "from __future__ import annotations\n\n"
+            "from pydantic_settings import BaseSettings\n\n\n"
+            "class Owner:\n"
+            '    """Module owner."""\n\n\n'
+            "class Settings(BaseSettings):\n"
+            '    """Loose settings declaration."""\n\n'
+            "    value: int\n\n\n"
+            '__all__: list[str] = ["Owner"]\n'
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+        updated, residue = self._plan(
+            root,
+            {module: source},
+            phase=c.Infra.SemanticCutoverPhase.LOOSE_DECLARATIONS,
+        )
+        nested = updated[module]
+        tm.that(nested, has="class Owner:")
+        tm.that(nested, has="    class Settings(BaseSettings):")
+        self._assert_definition_time_clean(module, nested)
+        tm.that(residue, eq={})
+
     @staticmethod
     def test_packaged_loose_declarations_owner_is_declared(tmp_path: Path) -> None:
         """Every project can select the loose-declarations owner by rule id."""
