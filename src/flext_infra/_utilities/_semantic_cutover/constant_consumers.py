@@ -404,9 +404,12 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         layout, value_text = declaration
         if layout.annotation is None:
-            observed = FlextInfraUtilitiesRopeRuntimeRefactors.compiled_constant(
-                value_text
-            )
+            try:
+                observed = FlextInfraUtilitiesRopeRuntimeRefactors.compiled_constant(
+                    value_text
+                )
+            except (SyntaxError, TypeError, ValueError):
+                return "ClassVar", ()
             if observed.success and type(observed.value) in {
                 str,
                 bytes,
@@ -590,9 +593,17 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         ].strip()
         if origin_value == target_value:
             return True
-        left = refactors.compiled_constant(origin_value)
-        right = refactors.compiled_constant(target_value)
-        if left.success and right.success:
+        try:
+            left = refactors.compiled_constant(origin_value)
+            right = refactors.compiled_constant(target_value)
+        except (SyntaxError, TypeError, ValueError):
+            left = right = None
+        if (
+            left is not None
+            and right is not None
+            and left.success
+            and right.success
+        ):
             return type(left.value) is type(right.value) and left.value == right.value
         if all(part.isidentifier() for part in origin_value.split(".")):
             resolved = runtime.expression_name(origin_scope, origin_value)
