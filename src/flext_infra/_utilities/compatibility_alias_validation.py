@@ -773,32 +773,47 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         modules: Mapping[Path, p.Infra.RopeSourceModule],
         binding: Binding,
     ) -> bool:
-        """Whether any module reflects on one compatibility alias's name.
+        """Whether any module reflects on one compatibility alias's owner.
+
+        The receiver of each reflector call is resolved through Rope; only a
+        receiver that reaches the declaring module or owning class refuses.
+        Dynamic attribute arguments are refused at the same proven receiver.
 
         Returns:
-            True when a reflector call reads the alias name literally or
-            dynamically in a module that mentions it.
+            True when a reflector can read the alias on its native owner.
 
         """
-        reflectors = frozenset({"getattr", "hasattr", "setattr", "delattr"})
-        owner_names = tuple((binding.owner or "").split("."))
+        owner_module = modules.get(binding.path)
+        if owner_module is None:
+            return False
+        reflectors = frozenset({
+            "builtins.getattr",
+            "builtins.hasattr",
+            "builtins.setattr",
+            "builtins.delattr",
+        })
         for module in modules.values():
-            occurrence_names = module.get_occurrence_names()
+            resolver = FlextInfraUtilitiesQualifiedNames.NativeQualifiedNames(
+                module.get_ast()
+            )
             for node in ast.walk(module.get_ast()):
                 if not isinstance(node, ast.Call):
+                    continue
+                names = resolver.names(node.func)
+                if not any(
+                    source in {resolver.IMPORT, resolver.BUILTIN} and name in reflectors
+                    for name, source in names
+                ):
                     continue
                 attribute_args = node.args[1:]
                 if not attribute_args:
                     continue
-                func = node.func
-                name = (
-                    func.id
-                    if isinstance(func, ast.Name)
-                    else func.attr
-                    if isinstance(func, ast.Attribute)
-                    else None
-                )
-                if name not in reflectors:
+                if not cls._receiver_reaches_binding(
+                    module,
+                    node,
+                    binding,
+                    owner_module,
+                ):
                     continue
                 attribute = attribute_args[0]
                 if isinstance(attribute, ast.Constant) and isinstance(
@@ -806,11 +821,90 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                 ):
                     if attribute.value == binding.name:
                         return True
-                elif binding.name in occurrence_names or any(
-                    part in occurrence_names for part in owner_names if part
-                ):
+                else:
                     return True
         return False
+
+    @classmethod
+    def _receiver_reaches_binding(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        call: ast.Call,
+        binding: Binding,
+        owner_module: p.Infra.RopeSourceModule,
+    ) -> bool:
+        """Whether a reflector call's receiver resolves to the alias owner.
+
+        Returns:
+            True when the receiver is the declaring module/package or class.
+
+        """
+        if not call.args:
+            return False
+        receiver_text = cls._reference_text(call.args[0])
+        if receiver_text is None:
+            return False
+        scope = module.get_scope().get_inner_scope_for_line(call.lineno)
+        receiver_pyname = FlextInfraUtilitiesRopeRuntimeModules.expression_name(
+            scope,
+            receiver_text,
+        )
+        if receiver_pyname is None:
+            return False
+        receiver = receiver_pyname.get_object()
+        if binding.owner is not None:
+            return cls._class_receiver_reaches(
+                receiver,
+                binding,
+                owner_module,
+            )
+        return cls._module_receiver_reaches(receiver, binding)
+
+    @classmethod
+    def _class_receiver_reaches(
+        cls,
+        receiver: p.Infra.RopePyObject,
+        binding: Binding,
+        owner_module: p.Infra.RopeSourceModule,
+    ) -> bool:
+        """Whether a reflected class receiver reaches the alias owner.
+
+        Returns:
+            True for the owner class or one of its subclasses.
+
+        """
+        expected = cls._resolve_owner(owner_module.get_scope(), binding.owner)
+        if expected is None:
+            return False
+        if receiver == expected:
+            return True
+        return (
+            FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(receiver)
+            and expected in receiver.get_mro()
+        )
+
+    @staticmethod
+    def _module_receiver_reaches(
+        receiver: p.Infra.RopePyObject,
+        binding: Binding,
+    ) -> bool:
+        """Whether a reflected module receiver contains the alias module.
+
+        Returns:
+            True when the receiver is the declaring module or a package root.
+
+        """
+        if not FlextInfraUtilitiesRopeRuntimeTypes.pymodule(receiver):
+            return False
+        resource = receiver.get_resource()
+        if resource is None:
+            return False
+        receiver_path = Path(resource.real_path).resolve()
+        if receiver_path.name == c.Infra.INIT_PY:
+            receiver_path = receiver_path.parent
+        return binding.path == receiver_path or binding.path.is_relative_to(
+            receiver_path
+        )
 
     @staticmethod
     def _removal_text(

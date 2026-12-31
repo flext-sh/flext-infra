@@ -962,10 +962,10 @@ class TestsFlextInfraApiAliasCutover:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_native_cutover_refuses_module_and_nested_reflection(
+    def test_native_cutover_refuses_module_and_nested_dynamic_reflection(
         tmp_path: Path,
     ) -> None:
-        """Refuse literal reflection without relying on Rope occurrence names."""
+        """Refuse dynamic reflection when the receiver reaches the alias owner."""
         module_repo, module_package = u.Tests.create_lazy_init_workspace(
             tmp_path / "module",
             project_name="flext-sample",
@@ -983,7 +983,9 @@ class TestsFlextInfraApiAliasCutover:
             encoding=c.DEFAULT_ENCODING,
         )
         (module_tests / "test_reflect.py").write_text(
-            'from tests import helpers\n\nvalue = getattr(helpers, "Loose")\n',
+            "from tests import helpers\n\n"
+            "def read(attribute):\n"
+            "    return getattr(helpers, attribute)\n",
             encoding=c.DEFAULT_ENCODING,
         )
         module_sources = {
@@ -1016,7 +1018,8 @@ class TestsFlextInfraApiAliasCutover:
         (nested_tests / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
         (nested_tests / "test_reflect.py").write_text(
             "from flext_sample import canonical\n\n"
-            'value = getattr(canonical.FlextOuter.FlextInner, "Alias")\n',
+            "def read(attribute):\n"
+            "    return getattr(canonical.FlextOuter.FlextInner, attribute)\n",
             encoding=c.DEFAULT_ENCODING,
         )
         nested_sources = {
@@ -1031,3 +1034,44 @@ class TestsFlextInfraApiAliasCutover:
                 sources=nested_sources,
             )
         tm.fail(planned_nested, has="reflective alias access blocks cutover")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_native_cutover_ignores_unrelated_reflection(tmp_path: Path) -> None:
+        """Literal reflection on an unrelated class does not block the cutover."""
+        repository, package = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-sample",
+            package_name="flext_sample",
+        )
+        (package / "canonical.py").write_text(
+            "class FlextSample:\n    pass\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        tests_dir = repository / "tests"
+        tests_dir.mkdir()
+        (tests_dir / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
+        helpers = tests_dir / "helpers.py"
+        helpers.write_text(
+            "from flext_sample.canonical import FlextSample\n\nLoose = FlextSample\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (tests_dir / "test_other.py").write_text(
+            'class Other:\n    pass\n\nvalue = getattr(Other, "Loose")\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        sources = {
+            path.resolve(): path.read_text(encoding=c.DEFAULT_ENCODING)
+            for path in repository.rglob("*.py")
+        }
+        with infra.rope_workspace(repository) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=sources,
+            )
+        tm.ok(planned)
+        updated = dict(sources)
+        updated.update((edit.file_path, edit.updated_source) for edit in planned.value)
+        tm.that(updated[helpers.resolve()], lacks="Loose = FlextSample")
