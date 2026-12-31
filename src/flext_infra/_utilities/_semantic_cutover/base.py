@@ -111,6 +111,9 @@ class FlextInfraUtilitiesSemanticCutoverBase(
             c.Infra.SemanticCutoverPhase.CLASS_NESTING: lambda: (
                 cls._plan_class_nesting_phase(rope_workspace, sources)
             ),
+            c.Infra.SemanticCutoverPhase.LOOSE_DECLARATIONS: lambda: (
+                cls._plan_loose_declarations_phase(rope_workspace, sources)
+            ),
             c.Infra.SemanticCutoverPhase.EXTERNAL_MODEL_OWNER: lambda: (
                 cls._plan_external_model_owner(rope_workspace, sources)
             ),
@@ -152,6 +155,27 @@ class FlextInfraUtilitiesSemanticCutoverBase(
         return cls._plan_class_nesting(rope_workspace, sources, captured.value.spec)
 
     @classmethod
+    def _plan_loose_declarations_phase(
+        cls,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+    ) -> p.ResultView[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        """Plan only loose Protocol and model declarations under their module owner.
+
+        Returns:
+            The immutable result view of the phase's source edits.
+
+        """
+        captured = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
+            rope_workspace.repository_root, source_project=rope_workspace.rope_project
+        )
+        if captured.failure:
+            return r[tuple[p.Infra.SemanticMigrationEdit, ...]].from_failure(captured)
+        return cls._plan_loose_declarations(
+            rope_workspace, sources, captured.value.spec
+        )
+
+    @classmethod
     def _plan_behavior_and_declarations(
         cls,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
@@ -167,39 +191,64 @@ class FlextInfraUtilitiesSemanticCutoverBase(
             A result containing a tuple of semantic migration edits.
 
         """
+        rules = cls.declared_contract_rules(rope_workspace.repository_root)
+        typing_rules = tuple(
+            rule
+            for rule in rules
+            if rule.phase == c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION
+            and rule.operation
+            == c.Infra.RopeContractOperation.RELOCATE_TYPING_DECLARATION
+        )
+        working = dict(sources)
+        original: dict[Path, str | None] = dict(sources.items())
+        if typing_rules:
+            typing_planned = cls.plan_contract_rules(
+                rope_workspace,
+                working,
+                typing_rules,
+                options=m.Infra.ContractAdmissionOptions.model_validate({}),
+            )
+            if typing_planned.failure:
+                return typing_planned
+            for edit in typing_planned.value:
+                original.setdefault(edit.file_path, edit.original_source)
+                working[edit.file_path] = edit.updated_source
         with closing(
             FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
-                rope_workspace.rope_project, sources
+                rope_workspace.rope_project, working
             )
         ) as project:
             consumers = cls._plan_behavior_consumers(
-                sources,
+                working,
                 native_project=project,
                 source_project=rope_workspace.rope_project,
                 project_roots=rope_workspace.snapshot.members,
             )
         if consumers.failure:
             return consumers
-        working = dict(sources)
         for edit in consumers.value:
+            working[edit.file_path] = edit.updated_source
+        helpers = cls._loose_helper_edits(rope_workspace, working)
+        for edit in helpers:
             working[edit.file_path] = edit.updated_source
         declarations = cls._plan_declaration_relocation(rope_workspace, working)
         if declarations.failure:
             return declarations
         for edit in declarations.value:
+            original.setdefault(edit.file_path, edit.original_source)
             working[edit.file_path] = edit.updated_source
-        if consumers.value:
+        if consumers.value or typing_rules:
             cls._preflight_declaration_graph(rope_workspace, sources, working)
         return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(
             tuple(
                 m.Infra.SemanticMigrationEdit(
                     file_path=path,
-                    original_source=source,
+                    original_source=sources.get(path),
                     updated_source=working[path],
                     changes=("resolved behavior and declaration ownership",),
                 )
-                for path, source in sources.items()
-                if working[path] != source
+                for path in sorted(working)
+                if working[path] != sources.get(path)
             )
         )
 

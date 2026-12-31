@@ -431,6 +431,13 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         """
         member_source = runtime_reader
         workspace = self._workspace_with_member(tmp_path, member_source)
+        member_makefile = (
+            workspace / member_source.name / c.Infra.MAKEFILE_FILENAME
+        ).read_text(encoding="utf-8")
+        tm.that(
+            member_makefile,
+            has='FLEXT_INVOKING_CHECKOUT="$(PROJECT_ROOT)" upg',
+        )
         marker = "runtime-root-upg"
         (workspace / c.Infra.MAKEFILE_FILENAME).write_text(
             f"upg:\n\t@printf '%s\\n' '{marker}'\n",

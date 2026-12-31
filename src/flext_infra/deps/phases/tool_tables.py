@@ -114,6 +114,12 @@ class FlextInfraToolTablesPhase:
                 repository_namespace_packages=repository_namespace_packages,
             )
         )
+        # deptry scans every directory the walk reaches; the analysis-exclusion
+        # SSOT (the same source that feeds ruff extend-exclude and pyrefly
+        # project-excludes) keeps vendored third-party trees out of the scan.
+        payload[c.Infra.DEPTRY_EXTEND_EXCLUDE] = list(
+            u.Infra.deptry_exclude_patterns(self._codegen.analyzer_exclude_globs)
+        )
         return self._native_phase(c.Infra.DEPTRY, payload)
 
     @staticmethod

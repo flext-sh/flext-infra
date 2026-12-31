@@ -73,6 +73,100 @@ class TestsFlextInfraCodegenArtifactSsot:
                 cls._linked_catalog(codegen, cycle=False)
             )
 
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("change", "admitted"),
+        [("none", True), ("managed", False), ("packageless", False)],
+    )
+    def test_only_an_equally_available_seed_requires_a_seed(
+        codegen: p.Infra.CodegenConfigSpec, change: str, *, admitted: bool
+    ) -> None:
+        """A seed may require a seed; a managed or packageless artifact may not."""
+        catalog = codegen.templates.catalog
+        requirer = min(
+            name
+            for name, entry in catalog.items()
+            if entry.requires_package
+            and any(
+                catalog[required].ownership is None
+                for required in entry.requires_artifacts
+            )
+        )
+        payload = u.json_dict_adapter().validate_python(
+            codegen.templates.model_dump(
+                mode="json", by_alias=True, exclude_computed_fields=True
+            )
+        )
+        entries = u.json_dict_adapter().validate_python(payload["entries"])
+        changed = u.json_dict_adapter().validate_python(entries[requirer])
+        if change == "managed":
+            managed = min(
+                name for name, entry in catalog.items() if entry.ownership is not None
+            )
+            changed["ownership"] = u.json_dict_adapter().validate_python(
+                entries[managed]
+            )["ownership"]
+        elif change == "packageless":
+            changed["requires_package"] = False
+        entries[requirer] = changed
+        payload["entries"] = entries
+        document = u.json_dict_adapter().dump_json(payload)
+        if admitted:
+            linked = m.Infra.TemplatesSpec.model_validate_json(document)
+            tm.that(
+                set(catalog[requirer].requires_artifacts)
+                <= linked.artifact_closure(frozenset({requirer})),
+                eq=True,
+            )
+            return
+        with FlextInfraTestRunner.nodes.raises(
+            c.ValidationError, match="dependency is not always available"
+        ):
+            m.Infra.TemplatesSpec.model_validate_json(document)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_plan_without_the_required_seed_is_refused(
+        codegen: p.Infra.CodegenConfigSpec, tmp_path: Path
+    ) -> None:
+        """Every seed that requires a part needs its rendered path in the plan."""
+        templates = codegen.templates
+        rendered = {
+            name: name.replace("{package_name}", "sample") for name in templates.catalog
+        }
+        requirers = tuple(
+            name
+            for name, entry in templates.catalog.items()
+            if entry.requires_artifacts and rendered[name] != name
+        )
+        tm.ok(bool(requirers))
+        for requirer in requirers:
+            closure = templates.artifact_closure(frozenset({requirer}))
+            plans = {
+                name: m.Infra.CodegenFilePlan(
+                    project=tmp_path,
+                    path=tmp_path / rendered[name],
+                    before=u.Infra.codegen_target_snapshot(
+                        tmp_path / rendered[name]
+                    ).unwrap(),
+                    desired_content=b"",
+                    desired_mode=c.Infra.DOCS_ARTIFACT_MODE,
+                )
+                for name in closure
+            }
+            tm.ok(
+                FlextInfraCodegenConform.Generate.artifact_dependency_plans(
+                    codegen, tmp_path, tuple(plans.values()), rendered=rendered
+                )
+            )
+            tm.fail(
+                FlextInfraCodegenConform.Generate.artifact_dependency_plans(
+                    codegen, tmp_path, (plans[requirer],), rendered=rendered
+                ),
+                has="unplanned dependencies",
+            )
+
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_cyclic_artifact_dependencies_fail_every_graph_query(

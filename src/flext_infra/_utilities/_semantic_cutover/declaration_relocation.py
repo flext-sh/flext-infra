@@ -18,6 +18,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesImportLaw,
     FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodProject
 from flext_infra._utilities._rope import (
@@ -133,7 +134,10 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                     workspace.rope_project,
                     working,
                 )
+            producer_root = Path(workspace.repository_root).resolve()
             for path in sorted(sources):
+                if not path.resolve().is_relative_to(producer_root):
+                    continue
                 if sources[path].startswith(c.Infra.AUTOGEN_MARKER):
                     continue
                 policy = workspace.convention(path).module_policy
@@ -902,7 +906,11 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             return proposed
         rewrites: list[p.Infra.SourceRewrite] = []
         lines = cls._source_lines(proposed)
-        for statement in runtime.module_imports_for_pymodule(project, after).imports:
+        for statement in FlextInfraUtilitiesRopeImports.source_import_statements(
+            project,
+            proposed,
+            resource=resource,
+        ):
             information = statement.import_info
             retained = tuple(
                 (name, alias)
@@ -1877,49 +1885,44 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             ValueError: If declaration-relocation.
 
         """
-        before = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
-            workspace.rope_project,
-            original,
-        )
-        after = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
-            workspace.rope_project,
-            proposed,
-        )
-        try:
+        project = workspace.rope_project
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            project, original
+        ) as before:
             old, named = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(before)
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            project, proposed
+        ) as after:
             new, placed = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(after)
-            cycles = FlextInfraUtilitiesCodemodProject.project_import_cycles(new)
-            renamed = {
-                named[source]: placed[target]
-                for source, target in (moves or {}).items()
-                if source in named and target in placed
+        cycles = FlextInfraUtilitiesCodemodProject.project_import_cycles(new)
+        renamed = {
+            named[source]: placed[target]
+            for source, target in (moves or {}).items()
+            if source in named and target in placed
+        }
+        baseline = {
+            renamed.get(name, name): frozenset(
+                renamed.get(member, member) for member in members
+            )
+            for name, members in (
+                FlextInfraUtilitiesCodemodProject.project_import_cycles(old).items()
+            )
+        }
+        introduced = {
+            name: members
+            for name, members in cycles.items()
+            if baseline.get(name) != members
+        }
+        if introduced:
+            edges = {
+                name: sorted(new[name] & members)
+                for name, members in introduced.items()
             }
-            baseline = {
-                renamed.get(name, name): frozenset(
-                    renamed.get(member, member) for member in members
-                )
-                for name, members in (
-                    FlextInfraUtilitiesCodemodProject.project_import_cycles(old).items()
-                )
-            }
-            introduced = {
-                name: members
-                for name, members in cycles.items()
-                if baseline.get(name) != members
-            }
-            if introduced:
-                edges = {
-                    name: sorted(new[name] & members)
-                    for name, members in introduced.items()
-                }
-                msg = (
-                    "declaration-relocation: proposed runtime import cycle; "
-                    f"nothing published: {edges}"
-                )
-                raise ValueError(msg)
-        finally:
-            before.close()
-            after.close()
+            msg = (
+                "declaration-relocation: proposed runtime import cycle; "
+                f"nothing published: {edges}"
+            )
+            raise ValueError(msg)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesSemanticDeclarationRelocation"]
