@@ -46,12 +46,9 @@ class FlextInfraModHandlers:
             Whether the constants engine was explicitly selected.
 
         """
-        selected = (
-            (request.rule_id,)
-            if request.rule_id is not None
-            else tuple(request.rule_ids or ())
+        return request.rule_id == (
+            c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS.value
         )
-        return selected == (c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS.value,)
 
     @staticmethod
     def _execute_constants_family(
