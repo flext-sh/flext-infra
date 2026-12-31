@@ -9,7 +9,7 @@ from __future__ import annotations
 import ast
 import difflib
 import itertools
-from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Collection, Mapping, MutableMapping, Sequence
 from contextlib import ExitStack
 from functools import cache, partial
 from pathlib import Path
@@ -177,20 +177,10 @@ class FlextInfraUtilitiesImportLawNormalization(
                 )
             )
             stack.enter_context(source_project.frozen_layout())
-            # One population owns the exclusion: the source inventory the run
-            # captured. The workspace inventory also lists tracked modules the
-            # scan targets exclude (scenario data), and the source view can
-            # only witness the captured ones; reading the others would demand
-            # an observation this run never took.
-            owned = {
-                path
-                for path in FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
-                    snapshot, root, project=source_project
-                )
-                if path in sources or path in initializer_effects
-            }
-            sources = {path: source_project.source_text(path) for path in owned}
-            paths = tuple(sorted(owned))
+            owned, sources = cls._import_law_populations(
+                source_project, snapshot, root, sources.keys() | initializer_effects
+            )
+            paths = tuple(sorted(sources))
             graph = cls.snapshot_import_graph(
                 source_project,
                 resources=cls._import_law_import_resources(source_project, paths),
@@ -228,7 +218,11 @@ class FlextInfraUtilitiesImportLawNormalization(
                     resources=cls._import_law_import_resources(source_project, paths),
                 )
             if message := cls._import_law_cycle_message(
-                root, source_project, graph, runtime_diagnostics
+                (root, source_project),
+                graph,
+                owned,
+                before=import_graph,
+                runtime_diagnostics=runtime_diagnostics,
             ):
                 return result_type.fail(message)
             return result_type.ok(
@@ -237,22 +231,80 @@ class FlextInfraUtilitiesImportLawNormalization(
                 )
             )
 
+    @staticmethod
+    def _import_law_populations(
+        project: p.Infra.RopeProject,
+        snapshot: p.Infra.WorkspaceSnapshot,
+        root: Path,
+        captured: Collection[Path],
+    ) -> tuple[frozenset[Path], Mapping[Path, str]]:
+        """Separate the modules a pass plans from those it can read.
+
+        The captured inventory owns the planned population. A governed module
+        the caller does not plan (a quarantined one) still declares what the
+        others import, unless it has no import name. Tracked modules the scan
+        targets exclude stay unread: this run never observed them. Every read
+        uses the candidate view, so a retired or moved provider stays absent.
+
+        Returns:
+            The planned modules, and the text of every readable one.
+
+        """
+        listed = frozenset(
+            FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
+                snapshot, root, project=project
+            )
+        )
+        owned = listed.intersection(captured)
+        readable = owned
+        if unplanned := listed - owned:
+            discovery = FlextInfraUtilitiesProjectDiscovery
+            readable |= {
+                path
+                for target in discovery.governed_scan_targets(
+                    root, source_project=project
+                )
+                if (path := root / target) in unplanned
+                and discovery.module_name_for_file(
+                    path, project_root=root, source_project=project
+                )
+            }
+        return owned, {path: project.source_text(path) for path in readable}
+
     @classmethod
     def _import_law_cycle_message(
         cls,
-        root: Path,
-        project: p.Infra.RopeProject,
+        location: tuple[Path, p.Infra.RopeProject],
         snapshot_graph: tuple[Mapping[str, frozenset[str]], Mapping[Path, str]],
+        owned: Collection[Path],
+        *,
+        before: Mapping[str, frozenset[str]],
         runtime_diagnostics: Mapping[str, t.StrTuple],
     ) -> str | None:
-        """Describe retained cycles using the verified candidate's native graph.
+        """Describe refused cycles using the verified candidate's native graph.
+
+        Every cycle among the planned modules is refused. A cycle that needs an
+        unplanned module is refused only when the plan closes it: one that
+        ``before`` already holds never stops the modules around it.
 
         Returns:
-            The cycle diagnostic, or None when the candidate has no cycles.
+            The cycle diagnostic, or None when no cycle is refused.
 
         """
+        root, project = location
         graph, modules = snapshot_graph
-        cycles = cls.project_import_cycles(graph)
+        planned = frozenset(module for path, module in modules.items() if path in owned)
+        existing = cls.project_import_cycles(before)
+        cycles = {
+            **cls.project_import_cycles({
+                module: graph[module] & planned for module in planned
+            }),
+            **{
+                module: members
+                for module, members in cls.project_import_cycles(graph).items()
+                if not members <= existing.get(module, frozenset())
+            },
+        }
         if not cycles:
             return None
         statements = cls.import_cycle_statements(project, cycles, modules)
@@ -275,7 +327,7 @@ class FlextInfraUtilitiesImportLawNormalization(
     def _import_law_import_resources(
         cls, project: p.Infra.RopeProject, paths: Sequence[Path]
     ) -> tuple[p.Infra.RopeFile, ...]:
-        """Elect only owned sources through their candidate native resources.
+        """Elect only the given sources through their candidate native resources.
 
         Args:
             project: The native project providing the candidate resources.
