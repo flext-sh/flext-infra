@@ -15,10 +15,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, p, tm, u
+from tests import FlextInfraTestRunner, c, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsProtocolCrossModuleAlias:
@@ -104,8 +103,8 @@ class TestsProtocolCrossModuleAlias:
         return projected
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("referenced", "generated"),
         [(False, False), (True, False), (False, True), (True, True)],
     )

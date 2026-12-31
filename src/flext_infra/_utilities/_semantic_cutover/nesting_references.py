@@ -520,11 +520,13 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                     current.name.value, in_annotation=in_annotation
                 )
             if isinstance(current, nodes.Module):
-                # A moved module binding executes in the owner body.
-                return (
-                    isinstance(child, nodes.BaseStatement)
-                    and self.member_name(child) in self.definitions
-                )
+                # A moved module binding executes in the owner body, unless its
+                # dotted destination is a generic scope of its own: that class
+                # hides the owner namespace from the value it encloses.
+                if not isinstance(child, nodes.BaseStatement):
+                    return False
+                destination = self.definitions.get(self.member_name(child) or "")
+                return destination is not None and "." not in destination
             return None
 
         def _class_body_keeps_bare_name(

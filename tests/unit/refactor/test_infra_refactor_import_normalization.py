@@ -9,14 +9,12 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra.transformers import FlextInfraTransformersSemantic
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, FlextInfraTransformersSemantic, c, m, tm, u
 from tests.unit.refactor.import_normalization_support import (
     TestsFlextInfraRefactorImportNormalizationSupport,
 )
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,8 +26,8 @@ class TestsFlextInfraRefactorImportNormalization(
     """Each import-law rule observed through ``normalize_source``."""
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("consumer", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("consumer", [False, True])
     def test_function_publication_never_routes_initializer_to_itself(
         cls, tmp_path: Path, *, consumer: bool
     ) -> None:
@@ -65,7 +63,7 @@ class TestsFlextInfraRefactorImportNormalization(
             )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_import_plan_uses_working_sources_without_touching_physical_sources(
         cls,
         tmp_path: Path,
@@ -121,7 +119,7 @@ class TestsFlextInfraRefactorImportNormalization(
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_own_import_alias_rewrites_only_bound_references(
         cls, tmp_path: Path
     ) -> None:
@@ -175,7 +173,7 @@ class TestsFlextInfraRefactorImportNormalization(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_own_import_alias_rejects_destination_capture(cls, tmp_path: Path) -> None:
         """A local canonical-name parameter cannot capture an imported reference.
 
@@ -199,7 +197,7 @@ class TestsFlextInfraRefactorImportNormalization(
         tm.that(target.read_text(encoding="utf-8"), eq=source)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_promotion_rejects_reverse_namespace_edges(
         cls, tmp_path: Path
     ) -> None:
@@ -222,8 +220,8 @@ class TestsFlextInfraRefactorImportNormalization(
         tm.that(module.read_text(encoding="utf-8"), eq=source)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("model", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("model", [False, True])
     def test_typing_guard_promotes_real_definition_time_imports(
         cls, tmp_path: Path, *, model: bool
     ) -> None:
@@ -276,10 +274,8 @@ class TestsFlextInfraRefactorImportNormalization(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "own_provider", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("own_provider", [False, True])
     def test_eager_root_dependencies_preserve_bootstrap_imports(
         cls,
         tmp_path: Path,
@@ -328,9 +324,9 @@ class TestsFlextInfraRefactorImportNormalization(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("captured", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("captured", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("letter", "family"),
         [("r", None), ("u", None), ("m", "m"), ("p", "p"), ("t", "t")],
     )
@@ -381,10 +377,8 @@ class TestsFlextInfraRefactorImportNormalization(
         tm.that(target.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "destination", ["missing", "stale"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("destination", ["missing", "stale"])
     def test_declared_destination_precedes_initializer_projection(
         cls,
         tmp_path: Path,
@@ -452,7 +446,7 @@ class TestsFlextInfraRefactorImportNormalization(
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generic_bound_retains_its_declared_provider(
         cls,
         tmp_path: Path,
@@ -495,7 +489,7 @@ class TestsFlextInfraRefactorImportNormalization(
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_facade_dependency_retains_its_external_provider(
         cls,
         tmp_path: Path,
@@ -545,8 +539,8 @@ class TestsFlextInfraRefactorImportNormalization(
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "directory",
         tuple(family.directory for family in u.Infra.facade_families().values()),
     )
@@ -593,10 +587,8 @@ class TestsFlextInfraRefactorImportNormalization(
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "stale_root_export", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("stale_root_export", [False, True])
     def test_root_import_selects_declared_subpackage_owner(
         cls,
         tmp_path: Path,
@@ -638,7 +630,7 @@ class TestsFlextInfraRefactorImportNormalization(
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_forward_inline_import_is_hoisted(cls, tmp_path: Path) -> None:
         """A function-body import of a lower layer moves to the module block."""
         project, package = cls._project(tmp_path)
@@ -662,7 +654,7 @@ class TestsFlextInfraRefactorImportNormalization(
         tm.that(normalized, lacks="    from demo_pkg._utilities import DemoHelper")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_reverse_runtime_import_keeps_its_place(cls, tmp_path: Path) -> None:
         """A lower layer reading a higher layer at runtime keeps the import inline."""
         project, package = cls._project(tmp_path)
@@ -684,7 +676,7 @@ class TestsFlextInfraRefactorImportNormalization(
         tm.ok(result, eq=source)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_reverse_typing_import_moves_under_type_checking(
         cls,
         tmp_path: Path,
@@ -710,7 +702,7 @@ class TestsFlextInfraRefactorImportNormalization(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_foreign_root_alias_binds_through_own_root(cls, tmp_path: Path) -> None:
         """A root alias imported from another namespace binds through its own root."""
         project, package = cls._project(tmp_path)
@@ -732,7 +724,7 @@ class TestsFlextInfraRefactorImportNormalization(
         tm.that(normalized, lacks="from flext_core import r")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_settings_layer_module_keeps_upstream_letter_import(
         cls, tmp_path: Path
     ) -> None:
@@ -756,7 +748,7 @@ class TestsFlextInfraRefactorImportNormalization(
         tm.ok(result, eq=source)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_services_layer_module_binds_own_letters(cls, tmp_path: Path) -> None:
         """A services-layer module still binds upstream letters through its root."""
         project, package = cls._project(tmp_path)
@@ -782,11 +774,11 @@ class TestsFlextInfraNamespaceImportNormalization(
     """Declared PEP 420 roots retain their regular publishing package identity."""
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "namespace", ["infra", "deployment_support"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("parent", ["", "region"])
+    @FlextInfraTestRunner.nodes.mark.parametrize("parent", ["", "region"])
     def test_regular_publisher_under_declared_namespace(
         cls, tmp_path: Path, namespace: str, parent: str
     ) -> None:
@@ -937,8 +929,8 @@ class TestsFlextInfraNamespaceImportNormalization(
         tm.that(target.read_text(encoding=c.DEFAULT_ENCODING), eq=sources[target])
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("children", "outcome"),
         [
             (("helpers",), "moves"),
@@ -964,7 +956,7 @@ class TestsFlextInfraNamespaceImportNormalization(
             )
         source = "from tests import DemoHelper, c\n\nvalue = (DemoHelper, c)\n"
         if outcome == "ambiguous":
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match="Ambiguous declared public import tests.DemoHelper"
             ):
                 u.Infra.normalize_import_source(

@@ -8,10 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, m, p, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitSweepSemantics:
@@ -240,7 +239,7 @@ class TestsFlextInfraGitSweepSemantics:
             u.Infra.git_verify_worktree_checkpoint_publication(checkpoint, publication)
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "changed", ["source", "receipt", "remote"]
     )
     def test_recovery_alias_refuses_changed_evidence_without_source_effects(
@@ -374,9 +373,7 @@ class TestsFlextInfraGitSweepSemantics:
         hook.chmod(0o755)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "category", ["LANG", "LC_CTYPE"]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("category", ["LANG", "LC_CTYPE"])
     def test_commit_hook_runs_under_the_caller_locale(
         cls, tmp_path: Path, monkeypatch: t.Tests.MonkeyPatch, category: str
     ) -> None:
@@ -401,8 +398,8 @@ class TestsFlextInfraGitSweepSemantics:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("linked", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("linked", [False, True])
     def test_commit_rejected_by_a_hook_is_a_failure(
         cls, tmp_path: Path, *, linked: bool
     ) -> None:

@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-import flext_infra
-from tests import c, t, tm, u
+from tests import FlextInfraTestRunner, c, t, tm, u
 
 
 class TestsFlextInfraCiDeclaredSecretsContract:
@@ -94,7 +93,7 @@ class TestsFlextInfraCiDeclaredSecretsContract:
                         referenced.add(tail.split("}", maxsplit=1)[0].strip())
         return referenced
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_secret_accesses_are_declared_optional_workflow_call_inputs(
         self,
         tmp_path: Path,

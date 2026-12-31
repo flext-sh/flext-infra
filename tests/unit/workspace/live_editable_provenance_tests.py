@@ -11,25 +11,31 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraCli, config
-from flext_infra.workspace import (
+from tests import (
     FlextInfraBindingService,
+    FlextInfraCli,
+    FlextInfraTestRunner,
     FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceFlextEditable,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
 )
-from tests import c, m, p, t, tm, u
 from tests.unit.codegen.test_make_bootstrap_publication import (
-    TestsMakeBootstrapPublication as _BootstrapWorkspace,
+    TestsMakeBootstrapPublication,
 )
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsLiveEditableProvenance:
     """Local editable provenance authenticates the live checkout independently."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture(scope="session")
+    @FlextInfraTestRunner.nodes.fixture(scope="session")
     @staticmethod
     def editable_session_runtime(
         tmp_path_factory: t.Tests.TempPathFactory,
@@ -49,7 +55,7 @@ class TestsLiveEditableProvenance:
         finally:
             runtime.close()
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def editable_workspace(
         editable_session_runtime: p.Tests.SessionRuntime,
@@ -66,7 +72,7 @@ class TestsLiveEditableProvenance:
             spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
             yield root, tuple(root / member.path for member in spec.subprojects)
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def selected_workspace(
         editable_workspace: tuple[Path, tuple[Path, ...]],
@@ -83,7 +89,7 @@ class TestsLiveEditableProvenance:
         tm.that(TestsLiveEditableProvenance._select(root), eq=0)
         return editable_workspace
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def selected_probe_workspace(
         selected_workspace: tuple[Path, tuple[Path, ...]],
@@ -113,7 +119,7 @@ class TestsLiveEditableProvenance:
 
     @staticmethod
     def _workspace(parent: Path) -> Path:
-        workspace, members = _BootstrapWorkspace.workspace(parent)
+        workspace, members = TestsMakeBootstrapPublication.workspace(parent)
         u.Tests.git_run(workspace, "submodule", "absorbgitdirs")
         manifest = workspace / c.PYPROJECT_FILENAME
         document = u.Tests.toml_doc(manifest.read_text(encoding=c.DEFAULT_ENCODING))
@@ -230,7 +236,7 @@ class TestsLiveEditableProvenance:
         tm.that(lines[0], eq=expected)
         tm.ok(Path(lines[1]).is_relative_to(member.resolve()))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_live_member_commit_does_not_invalidate_correct_editable_origin(
         self,
         editable_workspace: tuple[Path, tuple[Path, ...]],
@@ -305,7 +311,7 @@ class TestsLiveEditableProvenance:
             str(root),
         ])
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_selection_admits_installed_sources(
         self,
         editable_workspace: tuple[Path, tuple[Path, ...]],
@@ -319,7 +325,7 @@ class TestsLiveEditableProvenance:
             )
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_strict_selection_refreshes_membership(
         self,
         selected_workspace: tuple[Path, tuple[Path, ...]],
@@ -331,7 +337,7 @@ class TestsLiveEditableProvenance:
         tm.that(self._select(root), eq=0)
         self._import(root, member, value)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_strict_selection_preserves_install_through_failure_and_refresh(
         self,
         selected_probe_workspace: tuple[Path, Path, Path, str],
@@ -380,7 +386,7 @@ class TestsLiveEditableProvenance:
             msg=observation.stdout + observation.stderr,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_selected_distribution_missing_dependency_blocks_receipt_publication(
         self,
         selected_workspace: tuple[Path, tuple[Path, ...]],
@@ -404,7 +410,7 @@ class TestsLiveEditableProvenance:
         )
         tm.that(receipt.read_bytes(), eq=admitted)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_selection_rejects_duplicate_native_metadata_without_rebinding(
         self,
         editable_workspace: tuple[Path, tuple[Path, ...]],
@@ -450,8 +456,8 @@ class TestsLiveEditableProvenance:
         finally:
             shutil.rmtree(duplicate)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "defect", ["origin", "backpointer", "foreign_editable"]
     )
     def test_live_editable_origin_still_rejects_foreign_identity(

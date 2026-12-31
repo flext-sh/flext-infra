@@ -10,8 +10,7 @@ import ast
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from flext_infra import infra
-from tests import c, tm, u
+from tests import c, infra, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,33 +23,6 @@ class TestsFlextInfraClassNestingSupport:
 
 from __future__ import annotations
 
-from collections.abc import (
-    Iterable,
-    Iterator,
-    Mapping,
-    MutableMapping,
-    MutableSequence,
-    Sequence,
-)
-
-from collections.abc import (
-    Iterable,
-    Iterator,
-    Mapping,
-    MutableMapping,
-    MutableSequence,
-    Sequence,
-)
-
-import re
-from collections.abc import (
-    Iterable,
-    Iterator,
-    Mapping,
-    MutableMapping,
-    MutableSequence,
-    Sequence,
-)
 import os
 
 # Owner-only permission bits.

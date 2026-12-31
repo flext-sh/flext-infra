@@ -12,8 +12,12 @@ from typing import TYPE_CHECKING, ClassVar
 
 from flext_cli import FlextCli
 
-from flext_infra import c, r, services, u
-from flext_infra.services import FlextInfraCliRouteService
+from flext_infra import c, r, u
+from flext_infra.services import (
+    FlextInfraCliRouteService,
+    FlextInfraRunPlatform,
+    FlextInfraRunService,
+)
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -76,9 +80,7 @@ class FlextInfraCliDispatchService(FlextInfraCliRouteService, FlextCli):
             return self.finalize_result(
                 r.fail("expected -- COMMAND", error_code=c.ErrorCode.VALIDATION_ERROR)
             )
-        return services.FlextInfraRunService(
-            scope=services.FlextInfraRunPlatform.scope
-        ).execute(args[1:])
+        return FlextInfraRunService(scope=FlextInfraRunPlatform.scope).execute(args[1:])
 
     def print_help(self) -> None:
         """Display the canonical command groups."""

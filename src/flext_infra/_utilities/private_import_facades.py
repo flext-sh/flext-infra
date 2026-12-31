@@ -348,23 +348,23 @@ class FlextInfraUtilitiesPrivateImportFacades:
 
     @staticmethod
     def private_owner(module: str) -> str | None:
-        """Return the distribution root owning ``module``.
+        """Return the distribution root owning one private ``module``.
 
-        The owner is the module's top-level package (the first segment),
-        unless that segment is itself private. Nested private segments
-        (``pkg.servers._oid.x``) belong to the same distribution root — the
-        importer is a same-project sibling and must rewire relatively, never
-        hunt a facade cross-owner.
+        A module is private when a segment below its root starts with one
+        underscore (``pkg.servers._oid.x``). Its owner is always the first
+        segment: an importer of the same distribution is a sibling and rewires
+        directly, never through a facade of another owner.
 
         Returns:
-            The distribution root owning ``module``.
+            The distribution root, or ``None`` for a public module.
 
         """
-        parts = module.split(".")
-        root = parts[0] if parts else ""
-        if not root or (len(root) > 1 and root.startswith("_") and root[1].isalpha()):
-            return None
-        return root
+        root, *nested = module.split(".")
+        private = any(
+            len(segment) > 1 and segment[0] == "_" and segment[1].isalpha()
+            for segment in nested
+        )
+        return root if private else None
 
     @staticmethod
     def discover(

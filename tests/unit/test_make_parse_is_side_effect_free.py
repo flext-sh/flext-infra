@@ -20,7 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import flext_infra
-from tests import c, tm
+from tests import FlextInfraTestRunner, c, tm
 
 
 class TestsFlextInfraMakeParseIsSideEffectFree:
@@ -112,7 +112,7 @@ class TestsFlextInfraMakeParseIsSideEffectFree:
             if line.startswith("\t") and "|| true" in line
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "scan_name",
         ["_interpreter_at_parse_time", "_silencing_lines"],
         ids=["no-interpreter-at-parse-time", "no-silenced-recipe-failure"],

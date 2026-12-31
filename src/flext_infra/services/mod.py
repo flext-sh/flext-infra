@@ -462,6 +462,10 @@ class FlextInfraModHandlers:
         """
         outcome = r[int]
         for _ in range(convergence.max_passes):
+            # Planning left its candidate bound to this session. Once the files
+            # are on disk those plans are no longer a preview: the next pass
+            # must read the published bytes, not the replaced ones.
+            rope.release_candidate()
             published = u.Infra.publish_codegen_plans(
                 rope.repository_root,
                 tuple(

@@ -8,15 +8,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.codegen import FlextInfraCodegenLazyInit
-from flext_infra.codemod import FlextInfraApplyRenames
-from flext_infra.codemod.loop import (
+from tests import (
+    FlextInfraApplyRenames,
+    FlextInfraCodegenLazyInit,
     FlextInfraCodemodLoopPhaseDomainModules,
     FlextInfraCodemodLoopPhaseFacadeComponents,
+    FlextInfraRopeWorkspace,
+    FlextInfraTestRunner,
+    c,
+    e,
+    m,
+    p,
+    tm,
+    u,
 )
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, e, m, p, tm, u
 
 
 class TestsFlextInfraDomainModules:
@@ -51,7 +56,7 @@ class TestsFlextInfraDomainModules:
             ).items()
         }
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("names", "moves"),
         [
             # Siblings sharing a prefix move together and drop the prefix.
@@ -308,7 +313,7 @@ class TestsFlextInfraDomainModules:
             )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_missing_facade_is_generated_and_keeps_the_public_surface(
         cls, tmp_path: Path
     ) -> None:
@@ -338,7 +343,7 @@ class TestsFlextInfraDomainModules:
         tm.that(cls._plan(root), eq=())
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_renamed_part_reaches_its_generated_facade(cls, tmp_path: Path) -> None:
         """The generator rewrites the facade inside the rename transaction."""
         root, package = cls._project(tmp_path)
@@ -383,8 +388,8 @@ class TestsFlextInfraDomainModules:
         return str(planned.error)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "statement",
         [
             "from flext_sample import _utilities",
@@ -432,7 +437,7 @@ class TestsFlextInfraDomainModules:
         tm.ok((package / "_utilities" / "docx_reader.py").is_file())
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_moved_module_keeps_its_name_in_every_text(cls, tmp_path: Path) -> None:
         """A setting, a guide and a docstring name the module at its new place."""
         root, package = cls._project(tmp_path)
@@ -613,7 +618,7 @@ class TestsFlextInfraDomainModules:
             )
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_part_gives_its_name_to_the_facade(self, tmp_path: Path) -> None:
         """The facade takes the name; the part states its own responsibility."""
         root, family = self._family(
@@ -641,7 +646,7 @@ class TestsFlextInfraDomainModules:
         tm.that(self._operations(family, *names), eq=names)
         tm.that(tm.ok(self._planned(root)), eq=())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_domain_inside_the_family_base_gets_its_own_facade(
         self, tmp_path: Path
     ) -> None:
@@ -683,7 +688,7 @@ class TestsFlextInfraDomainModules:
         tm.that(self._operations(family, *names), eq=names)
         tm.that(tm.ok(self._planned(root)), eq=())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_the_facade_phase_settles_a_nested_domain_in_one_pass(
         self, tmp_path: Path
     ) -> None:
@@ -731,8 +736,8 @@ class TestsFlextInfraDomainModules:
         tm.that(self._operations(family, *names), eq=names)
         tm.that(self._facade_plans(root), eq=())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "extra", [(), (("sheet_style_names", "SheetStyleNames"),)]
     )
     def test_a_generated_facade_keeps_the_order_an_heir_wrote(
@@ -781,7 +786,7 @@ class TestsFlextInfraDomainModules:
         tm.that(self._operations(family, *names), eq=names)
         tm.that(tm.ok(self._planned(root)), eq=())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_module_with_its_own_operations_owns_its_nested_domain(
         self, tmp_path: Path
     ) -> None:
@@ -807,7 +812,7 @@ class TestsFlextInfraDomainModules:
         tm.that(self._operations(family, *names), eq=names)
         tm.that(tm.ok(self._planned(root)), eq=())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_facade_never_becomes_the_facade_of_a_domain_it_reads(
         self, tmp_path: Path
     ) -> None:
@@ -832,7 +837,7 @@ class TestsFlextInfraDomainModules:
         tm.that(self._operations(family, *names), eq=names)
         tm.that(tm.ok(self._planned(root)), eq=())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_reader_of_one_part_adopts_the_facade(self, tmp_path: Path) -> None:
         """No module outside the domain keeps an import of its parts."""
         root, family = self._family(
@@ -850,7 +855,7 @@ class TestsFlextInfraDomainModules:
         tm.that(reader, lacks="DocxReader")
         tm.that(self._operations(family, *names), eq=names)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_an_heir_of_one_alternative_keeps_its_part(self, tmp_path: Path) -> None:
         """A part that another one overrides answers differently from its facade."""
         root, package = u.Tests.create_lazy_init_workspace(
@@ -913,8 +918,8 @@ class TestsFlextInfraDomainModules:
         tm.fail(refused)
         tm.that(str(refused.error), has="overrides its CODEC_NAME")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("heirs", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("heirs", [False, True])
     def test_two_domains_that_need_each_other_are_refused_whole(
         self, tmp_path: Path, *, heirs: bool
     ) -> None:
@@ -935,7 +940,7 @@ class TestsFlextInfraDomainModules:
                 self._also_inherits(family / f"{reader}.py", first, second)
             tm.that(u.Tests.run_lazy_init(root), eq=0)
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             e.OperationError, match="would import each other"
         ) as refused:
             self._planned(root)

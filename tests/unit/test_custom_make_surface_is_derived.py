@@ -18,7 +18,7 @@ import ast
 from pathlib import Path
 
 import flext_infra
-from tests import c, tm
+from tests import FlextInfraTestRunner, c, tm
 
 
 class TestsFlextInfraCustomMakeSurfaceIsDerived:
@@ -77,7 +77,7 @@ class TestsFlextInfraCustomMakeSurfaceIsDerived:
             eq=True,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_no_engine_module_retypes_the_custom_surface_literal(self) -> None:
         """Only the constants SSOT may contain the literal filename."""
         package_root = Path(flext_infra.__file__).resolve().parent

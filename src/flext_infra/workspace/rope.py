@@ -1351,7 +1351,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
 
     def close(self) -> None:
         """Close the shared Rope project and clear transient caches."""
-        self._close_candidate_views(None, None, None)
+        self.release_candidate()
         if self._rope_project is not None:
             if self._owns_rope_project:
                 self._rope_project.close()
@@ -1371,6 +1371,14 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         self._resource_cache.clear()
         self._name_index = None
         self._import_dependents_index = None
+
+    def release_candidate(self) -> None:
+        """Restore the physical sources a bound candidate was hiding.
+
+        A caller that publishes its plans releases them first: the restoration
+        proves the original bytes, which the publication then replaces.
+        """
+        self._close_candidate_views(None, None, None)
 
     def _close_candidate_views(
         self,

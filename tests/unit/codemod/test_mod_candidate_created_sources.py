@@ -8,13 +8,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, infra
-from flext_infra.codemod import FlextInfraApplyRenames, FlextInfraCodemodBatchApply
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseDuplicateApply
-from tests import c, p, tm, u
+from tests import (
+    FlextInfraApplyRenames,
+    FlextInfraCodemodBatchApply,
+    FlextInfraCodemodLoopPhaseDuplicateApply,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    p,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _GENERATED_ROOT = (
     "# AUTO-GENERATED FILE — Regenerate with: make check\n"

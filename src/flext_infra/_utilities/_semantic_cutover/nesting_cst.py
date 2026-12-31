@@ -727,6 +727,19 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             for node in owner.body
         ):
             return source
+        # A renamed suite reaches this owner without the nesting rewrite, so the
+        # loose module ``__all__`` is retired here for every pytest module.
+        loose_exports = cls._nesting_export_edits(
+            source,
+            FlextInfraUtilitiesRopeStructure.logical_statements(source),
+            owner_name,
+            {},
+            is_pytest=True,
+        )
+        if loose_exports:
+            source = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+                native[1], source, loose_exports
+            ).new_contents
         bindings, metadata, registrations = cls._test_publication_members(
             owner, tree, native, (original_bindings, composition)
         )

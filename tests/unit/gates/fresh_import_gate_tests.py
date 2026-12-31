@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra.gates import FlextInfraGatesFreshImport
-from tests import c, m, p, tm, u
+from tests import FlextInfraGatesFreshImport, FlextInfraTestRunner, c, m, p, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -62,7 +60,7 @@ class TestsFlextInfraFreshImportGate:
             has="fresh-import runtime must be physical",
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_provisioned_checkout_imports_its_package(self, tmp_path: Path) -> None:
         """The package imports in a fresh process of the checkout's runtime."""
         project = self._project(tmp_path)

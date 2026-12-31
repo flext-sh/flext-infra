@@ -14,12 +14,11 @@ from pathlib import Path
 
 import pytest
 
-import flext_infra
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
 # Real derivation-cache work dominates this module; measured 2.028 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDerivationCache:
@@ -85,7 +84,7 @@ class TestsFlextInfraDerivationCache:
             u.Infra.derivation_release_identity("demo-dist", path=[str(tmp_path)])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_key_authenticates_tool_and_configuration_bytes(tmp_path: Path) -> None:
         """Other tool bytes or configuration bytes are another key."""
         documents = tmp_path / "stage"

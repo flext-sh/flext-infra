@@ -9,12 +9,20 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
-from flext_infra.codegen import FlextInfraCodegenConform, FlextInfraCodegenLazyInit
-from tests import c, e, m, p, tm, u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraCodegenLazyInit,
+    FlextInfraTestRunner,
+    c,
+    e,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRecursiveFamilyFacades:
@@ -172,7 +180,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
             )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_uncomposed_type_publications_do_not_elect_a_holder(
         cls, tmp_path: Path
     ) -> None:
@@ -299,7 +307,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
         return names
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_initializer_projection_keeps_observed_composition_ownership(
         cls, tmp_path: Path
     ) -> None:
@@ -350,7 +358,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
         tm.fail(sentinel.exists())
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unresolved_observed_provider_is_rejected(cls, tmp_path: Path) -> None:
         """An unresolved input provider never becomes an accepted native owner."""
         root, package, sentinel = cls._workspace(tmp_path)
@@ -362,7 +370,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
                 f", {name}):", ", UnresolvedProvider):"
             ),
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             e.OperationError,
             match=f"Unresolved facade base: {destination}:UnresolvedProvider",
         ):
@@ -370,7 +378,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
         tm.fail(sentinel.exists())
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_selected_family_retains_authored_child_composition(
         cls, tmp_path: Path
     ) -> None:
@@ -425,8 +433,8 @@ class TestsFlextInfraRecursiveFamilyFacades:
         tm.fail(sentinel.exists())
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "mutation", ["{} = callback", "del {}", "{} += callback"]
     )
     def test_a_provider_mutation_keeps_the_owner_it_reaches(
@@ -463,7 +471,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
         tm.fail(sentinel.exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_planned_source_views_observe_changes_and_retirement(
         tmp_path: Path,
     ) -> None:
@@ -496,7 +504,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
         tm.that(path.read_bytes(), eq=physical)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_views_keep_each_repository_source_authority(tmp_path: Path) -> None:
         """Read each declared root's bytes without importing another root's sources."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -521,7 +529,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
             tm.fail(first_path in two[1])
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_all_families_publish_two_recursive_levels_in_one_cohort(
         cls, tmp_path: Path
     ) -> None:
@@ -552,10 +560,8 @@ class TestsFlextInfraRecursiveFamilyFacades:
         tm.fail(sentinel.exists())
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "family", tuple(c.Infra.FacadeFamily)
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("family", tuple(c.Infra.FacadeFamily))
     def test_a_second_generation_changes_nothing(
         cls, tmp_path: Path, family: c.Infra.FacadeFamily
     ) -> None:
@@ -571,7 +577,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
         tm.fail(sentinel.exists())
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ambiguous_recursive_owner_fails_before_publication(
         cls, tmp_path: Path
     ) -> None:
@@ -592,7 +598,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_existing_composition_moves_to_its_canonical_sibling(
         cls, tmp_path: Path
     ) -> None:
