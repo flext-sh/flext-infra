@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, m, r
+from flext_infra import c, m, r, t
 from flext_infra._utilities import FlextInfraUtilitiesGithubRest
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitSemanticPaths,
@@ -24,8 +24,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     from flext_infra import p
-
-    type _Replay = Mapping[str, Callable[[bytes], p.Result[bytes]]]
 
 
 class FlextInfraUtilitiesGitSemanticLane:
@@ -135,7 +133,7 @@ class FlextInfraUtilitiesGitSemanticLane:
 
     @classmethod
     def _git_enter_lane(
-        cls, request: p.Infra.GitLaneRequest, replay: _Replay | None
+        cls, request: p.Infra.GitLaneRequest, replay: t.Infra.Replay | None
     ) -> p.Result[bool]:
         """Continue the lane where it exists (local then remote), else start at HEAD.
 
@@ -234,7 +232,7 @@ class FlextInfraUtilitiesGitSemanticLane:
         cls,
         request: p.Infra.GitLaneRequest,
         merge_error: str,
-        replay: _Replay | None,
+        replay: t.Infra.Replay | None,
     ) -> p.Result[bool]:
         """Conclude a merge only after every conflicted path is reproducible.
 
