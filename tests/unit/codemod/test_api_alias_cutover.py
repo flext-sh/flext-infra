@@ -786,6 +786,47 @@ class TestsFlextInfraApiAliasCutover:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_native_cutover_skips_exception_and_nested_member_containers(
+        tmp_path: Path,
+    ) -> None:
+        """Model, Enum and Exception member containers are never alias owners."""
+        repository, package = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-sample",
+            package_name="flext_sample",
+        )
+        canonical = package / "canonical.py"
+        source = (
+            "from enum import Enum\n"
+            "from typing import ClassVar\n"
+            "from pydantic import BaseModel\n\n"
+            "class FlextSample:\n"
+            "    pass\n\n"
+            "class FlextTopError(Exception):\n"
+            "    params_cls: ClassVar[type[FlextSample]] = FlextSample\n\n"
+            "class FlextExceptions:\n"
+            "    class FlextNestedError(Exception):\n"
+            "        params_cls: ClassVar[type[FlextSample]] = FlextSample\n\n"
+            "class FlextContainers:\n"
+            "    class FlextNestedModel(BaseModel):\n"
+            "        value: str = 'x'\n\n"
+            "    class FlextNestedEnum(Enum):\n"
+            "        SAMPLE = FlextSample\n"
+        )
+        canonical.write_text(source, encoding=c.DEFAULT_ENCODING)
+        sources = {canonical.resolve(): source}
+        with infra.rope_workspace(repository) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=sources,
+            )
+        tm.that(tm.ok(planned), eq=())
+        tm.that(canonical.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_cutover_handles_annotated_src_and_model_fields(
         tmp_path: Path,
     ) -> None:
