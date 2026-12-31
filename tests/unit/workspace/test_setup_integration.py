@@ -664,6 +664,25 @@ class TestsFlextInfraSetupIntegration:
             )
         tm.fail((root / ".git" / "hooks" / "pre-commit").exists())
 
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_hooks_directory_under_beads_is_left_untouched(
+        self, tmp_path: Path
+    ) -> None:
+        """Beads state is the runtime's: setup writes no hook and no lock there."""
+        root = self._checkout(tmp_path)
+        self._validator(root)
+        hooks = root / c.Infra.BEADS_DIRNAME / "hooks"
+        hooks.mkdir(parents=True)
+        owned = hooks / "pre-commit"
+        owned.write_bytes(self._managed())
+        u.Tests.git_run(root, "config", "core.hooksPath", str(hooks))
+
+        process = self._run(root, "install-hooks")
+
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
+        tm.that(tuple(hooks.iterdir()), eq=(owned,))
+        tm.that(owned.read_bytes(), eq=self._managed())
+
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_qualification_refusal_preserves_original_cause(tmp_path: Path) -> None:

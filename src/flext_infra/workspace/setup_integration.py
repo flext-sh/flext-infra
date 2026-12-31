@@ -305,15 +305,14 @@ class FlextInfraWorkspaceSetupIntegration:
             )
         return u.Infra.managed_mise_self(runtime)
 
-    @classmethod
-    def _install_checkout(
-        cls,
-        checkout: Path,
-        reader: Path | None,
-        stages: tuple[tuple[str, bool], ...],
-        *,
-        available: bool,
-    ) -> p.Result[int]:
+    @staticmethod
+    def _hooks_directory(checkout: Path) -> p.Result[Path]:
+        """Ask Git for the directory it runs this checkout's hooks from.
+
+        Returns:
+            The absolute hooks directory, or the original Git failure.
+
+        """
         located = u.Cli.run(
             (
                 c.Infra.GIT,
@@ -327,12 +326,32 @@ class FlextInfraWorkspaceSetupIntegration:
             m.Cli.RunRequest(cwd=checkout, timeout=c.Infra.TIMEOUT_SHORT),
         ).map(lambda output: output.stdout.strip())
         if located.failure:
-            return r[int].from_failure(located)
+            return r[Path].from_failure(located)
         hooks = Path(located.value)
         if not hooks.is_absolute():
-            return r[int].fail(
+            return r[Path].fail(
                 f"setup: Git returned a nonabsolute hooks directory: {hooks}"
             )
+        return r[Path].ok(hooks)
+
+    @classmethod
+    def _install_checkout(
+        cls,
+        checkout: Path,
+        reader: Path | None,
+        stages: tuple[tuple[str, bool], ...],
+        *,
+        available: bool,
+    ) -> p.Result[int]:
+        located = cls._hooks_directory(checkout)
+        if located.failure:
+            return r[int].from_failure(located)
+        hooks = located.value
+        if c.Infra.BEADS_DIRNAME in hooks.parts:
+            # Beads state belongs to the runtime that owns it: what already
+            # sits there stays, and setup adds neither a hook nor its lock.
+            u.info(f"setup: hooks skipped (beads-owned) checkout={checkout}")
+            return r[int].ok(0)
         lock = hooks / c.Infra.SETUP_HOOK_LOCK_FILENAME
         changes: list[p.Cli.FileChange] = []
         try:
