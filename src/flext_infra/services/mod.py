@@ -39,6 +39,49 @@ class FlextInfraModHandlers:
     """Compose the existing mod executor using the API's injected capabilities."""
 
     @staticmethod
+    def _constants_family_selected(request: p.Infra.ModCommand) -> bool:
+        """Report whether the whole selection is the constants family.
+
+        Returns:
+            Whether the constants engine was explicitly selected.
+
+        """
+        selected = (
+            (request.rule_id,)
+            if request.rule_id is not None
+            else tuple(request.rule_ids or ())
+        )
+        return selected == (c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS.value,)
+
+    @staticmethod
+    def _execute_constants_family(
+        context: p.Infra.ModExecutionContext,
+        root: Path,
+        request: p.Infra.ModCommand,
+    ) -> p.Result[t.Cli.ResultValue]:
+        """Run only the constants family engine on the selected repository.
+
+        Returns:
+            The published result or the pending plan when inspecting.
+
+        """
+        structural_root = u.Infra.import_project_roots(root)[0].resolve()
+        with context.rope_workspace(root, structural_root) as rope:
+            planned = FlextInfraCodemodSemanticApply.census_constants(
+                root,
+                rope,
+                apply=request.apply,
+                workspace_factory=context.rope_workspace,
+            )
+        if planned.failure:
+            return r[t.Cli.ResultValue].from_failure(planned)
+        if not request.apply and planned.value:
+            return r[t.Cli.ResultValue].fail(
+                f"constants family has {len(planned.value)} pending edit(s)"
+            )
+        return r[t.Cli.ResultValue].ok(value=True)
+
+    @staticmethod
     def _mod_semantic_rule(
         context: p.Infra.ModExecutionContext,
         root: Path,
@@ -705,6 +748,15 @@ class FlextInfraModHandlers:
         if validated.failure:
             return r[t.Infra.ModOperation].from_failure(validated)
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
+        if FlextInfraModHandlers._constants_family_selected(request):
+            return r[t.Infra.ModOperation].ok(
+                partial(
+                    FlextInfraModHandlers._execute_constants_family,
+                    self,
+                    root,
+                    request,
+                )
+            )
         inputs: list[p.Cli.AtomicFileState] = []
         campaigns = u.Infra.load_refactor_csv_campaigns(root, catalogue_inputs=inputs)
         if campaigns.failure:
@@ -969,8 +1021,12 @@ class FlextInfraModHandlers:
         """
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
         if request.rule_ids is not None:
-            return FlextInfraModHandlers._execute_selected_rules(
-                self, root, request, request.rule_ids
+            return (
+                FlextInfraModHandlers._execute_constants_family(self, root, request)
+                if FlextInfraModHandlers._constants_family_selected(request)
+                else FlextInfraModHandlers._execute_selected_rules(
+                    self, root, request, request.rule_ids
+                )
             )
         if request.rule_id is not None:
             prepared = FlextInfraModHandlers.prepare_mod_rule(self, request, progress)

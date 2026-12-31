@@ -184,6 +184,12 @@ Infra:
   # already exists in the released definer.
   refactor_csv_campaigns:
     owners:
+      - id: semantic:declaration-relocation
+        kind: semantic
+        phase: declaration-relocation
+      - id: semantic:loose-declarations
+        kind: semantic
+        phase: loose-declarations
       - id: callback:import-normalization
         kind: callback
         callback: import-normalization

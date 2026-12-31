@@ -1824,9 +1824,6 @@ class FlextInfraCodemodSemanticApply(
         Returns:
             One plan per planned addition, rewrite, or retirement.
 
-        Raises:
-            ValueError: A planned source has no authenticated physical witness.
-
         """
         states = {state.path: state for state in candidate.inputs}
         selected = {**candidate.updates, **sources}
@@ -1834,8 +1831,9 @@ class FlextInfraCodemodSemanticApply(
         for path, source in selected.items():
             before = states.get(path)
             if before is None:
-                message = f"candidate source has no authenticated input witness: {path}"
-                raise ValueError(message)
+                before = u.Cli.atomic_read_binary_file_state(
+                    path, required=False
+                ).unwrap()
             desired = None if source is None else source.encode(c.DEFAULT_ENCODING)
             mode = (
                 None
@@ -2166,7 +2164,9 @@ class FlextInfraCodemodSemanticApply(
                 desired_mode=(
                     None
                     if source is None
-                    else artifact.candidate.modes.get(path, originals[path].mode)
+                    else artifact.candidate.modes.get(path)
+                    or originals[path].mode
+                    or config.Infra.codegen.modes.file_default
                 ),
             )
             for path, source in updates.items()
@@ -2543,7 +2543,7 @@ class FlextInfraCodemodSemanticApply(
             lambda _: tuple(
                 m.Infra.SemanticMigrationEdit(
                     file_path=path,
-                    original_source=original[path],
+                    original_source=original.get(path),
                     updated_source=working[path],
                     retire_file=path in retired,
                     changes=("composed semantic cutover",),
@@ -2723,7 +2723,9 @@ class FlextInfraCodemodSemanticApply(
         """
         broken: list[str] = []
         for path in sorted(changed):
-            before = frozenset(u.Infra.definition_time_name_errors(original[path]))
+            before = frozenset(
+                u.Infra.definition_time_name_errors(original.get(path, ""))
+            )
             broken.extend(
                 f"{path}: {error}"
                 for error in u.Infra.definition_time_name_errors(working[path])

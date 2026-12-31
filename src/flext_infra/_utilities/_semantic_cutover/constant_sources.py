@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 from collections.abc import (
     Generator,
     Iterator,
@@ -583,6 +582,31 @@ class FlextInfraUtilitiesSemanticConstantSources:
         return False
 
     @classmethod
+    def _constant_public_member_admitted(
+        cls,
+        owner: p.Infra.RopeClassObject,
+        root: p.Infra.RopePyObject,
+        *,
+        local_namespaces_only: bool,
+        binding: p.Infra.RopePyName,
+        value: p.Infra.RopePyObject | None,
+    ) -> bool:
+        """Tell whether one public member belongs to the facade being read.
+
+        Returns:
+            Whether the member is admitted for the requested scope.
+
+        """
+        if not (local_namespaces_only and owner is root):
+            return True
+        if value is not None:
+            return value.get_module() is root.get_module()
+        declaring, _line = FlextInfraUtilitiesRopeRuntimeModules.definition_location(
+            binding
+        )
+        return declaring is not None and declaring.get_module() is root.get_module()
+
+    @classmethod
     def _constant_public_paths(
         cls,
         project: p.Infra.RopeProject,
@@ -599,8 +623,11 @@ class FlextInfraUtilitiesSemanticConstantSources:
             Public reference paths bound to their native declaration identities.
 
         """
+        module_name = f"{package}.{Path(c.Infra.CONSTANTS_PY).stem}"
+        if project.find_module(module_name) is None:
+            return {}
         module = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
-            project.get_module(f"{package}.{Path(c.Infra.CONSTANTS_PY).stem}")
+            project.get_module(module_name)
         )
         facade = module.get_attributes().get("c")
         if facade is None:
@@ -612,31 +639,215 @@ class FlextInfraUtilitiesSemanticConstantSources:
         ] = [("c", root, ())]
         while pending:
             prefix, owner, ancestors = pending.pop()
-            if owner in ancestors:
-                continue
-            if not FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(owner):
-                continue
-            if not isinstance(owner, p.Infra.RopeClassObject):
+            if (
+                owner in ancestors
+                or not FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(owner)
+                or not isinstance(owner, p.Infra.RopeClassObject)
+            ):
                 continue
             for reference, binding, value in cls._constant_public_members(
                 prefix, owner
             ):
-                if (
-                    local_namespaces_only
-                    and owner is root
-                    and value.get_module() is not root.get_module()
+                if not cls._constant_public_member_admitted(
+                    owner,
+                    root,
+                    local_namespaces_only=local_namespaces_only,
+                    binding=binding,
+                    value=value,
                 ):
                     continue
                 found[reference] = binding
-                if FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(value):
+                if value is not None and (
+                    FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(value)
+                ):
                     pending.append((reference, value, (*ancestors, owner)))
         return found
 
+    @classmethod
+    def _constant_namespace_value(
+        cls,
+        level: p.Infra.RopePyObject,
+        name: str,
+        binding: p.Infra.RopePyName,
+        nested: Mapping[str, p.Infra.RopePyObject],
+    ) -> p.Infra.RopePyObject | None:
+        """Resolve only namespace-like constants-family class attributes.
+
+        Returns:
+            The nested class object, or ``None`` for a leaf constant.
+
+        """
+        if name in nested:
+            return nested[name]
+        scope_getter = getattr(level, "get_scope", None)
+        module = cls._constant_module_for_level(level)
+        if not callable(scope_getter) or module is None:
+            return None
+        scope = scope_getter()
+        layouts = module.get_source_binding_index().assignment_layouts(scope, name=name)
+        if len(layouts) != 1 or layouts[0].value is None:
+            return None
+        source = module.source_code
+        value = source[layouts[0].value[0] : layouts[0].value[1]].strip()
+        if not value or not all(part.isidentifier() for part in value.split(".")):
+            return None
+        package = module.get_name().split(".", 1)[0]
+        if not cls._constant_namespace_import_allowed(
+            module, package, value.split(".", 1)[0]
+        ):
+            return None
+        value_object = binding.get_object()
+        return (
+            value_object
+            if FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(value_object)
+            else None
+        )
+
     @staticmethod
+    def _constant_module_for_level(
+        level: p.Infra.RopePyObject,
+    ) -> p.Infra.RopeSourceModule | None:
+        """Resolve one class's native source module.
+
+        Returns:
+            The source module, or ``None`` for builtin objects.
+
+        """
+        module = level.get_module()
+        return (
+            FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(module)
+            if module is not None
+            else None
+        )
+
+    @staticmethod
+    def _is_constants_module_name(module_name: str) -> bool:
+        """Tell whether a dotted module name belongs to a constants family.
+
+        Returns:
+            Whether the module name targets a ``constants`` or ``_constants`` owner.
+
+        """
+        parts = module_name.split(".")
+        return "_constants" in parts or "constants" in parts
+
+    @classmethod
+    def _constant_namespace_import_allowed(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        _package: str,
+        root_name: str,
+    ) -> bool:
+        """Prove a namespace alias imports from a constants family module.
+
+        Returns:
+            Whether the import names a constants family owner.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        imports = runtime.module_imports_for_pymodule(module.pycore.project, module)
+        for statement in imports.imports:
+            info = statement.import_info
+            if not isinstance(info, p.Infra.RopeFromImport):
+                continue
+            if not any(
+                (alias or imported) == root_name
+                for imported, alias in info.names_and_aliases
+            ):
+                continue
+            return cls._is_constants_module_name(info.module_name)
+        return False
+
+    @classmethod
+    def _constant_mro_levels(
+        cls,
+        owner: p.Infra.RopeClassObject,
+        *,
+        root: bool,
+    ) -> tuple[p.Infra.RopePyObject, ...]:
+        """Elect safe MRO levels for a constants namespace.
+
+        Returns:
+            The owner's MRO when it is the facade root or only composes
+            constants-family/enum bases; otherwise just the owner.
+
+        """
+        if root:
+            return tuple(owner.get_mro())
+        scope_getter = getattr(owner, "get_scope", None)
+        module_getter = getattr(owner, "get_module", None)
+        if not callable(scope_getter) or not callable(module_getter):
+            return (owner,)
+        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            module_getter()
+        )
+        line = scope_getter().get_start()
+        first, last = module.logical_lines.logical_line_in(line)
+        header = " ".join(
+            module.lines.get_line(idx).strip() for idx in range(first, last + 1)
+        )
+        if "(" not in header or ")" not in header:
+            return (owner,)
+        inner = header.split("(", 1)[1].rsplit(")", 1)[0]
+        bases = {
+            part.strip().split("[", 1)[0].split(".", 1)[0].strip()
+            for part in inner.split(",")
+            if part.strip()
+        }
+        bases.discard("")
+        if not bases or bases <= {"StrEnum", "IntEnum", "Enum"}:
+            return (owner,)
+        return (
+            tuple(owner.get_mro())
+            if cls._constant_local_bases(module, bases)
+            else (owner,)
+        )
+
+    @classmethod
+    def _constant_local_bases(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        bases: set[str],
+    ) -> bool:
+        """Prove every base comes from a constants family or local class.
+
+        Returns:
+            Whether every base is a constants-family or enum base.
+
+        """
+        imports = FlextInfraUtilitiesRopeRuntimeModules.module_imports_for_pymodule(
+            module.pycore.project, module
+        )
+        local_classes = {
+            child.pyobject.get_name()
+            for child in module.get_scope().get_scopes()
+            if child.get_kind() == c.Infra.RopeScopeKind.CLASS
+        }
+        for base in bases:
+            if base in {"StrEnum", "IntEnum", "Enum"} or base in local_classes:
+                continue
+            allowed = False
+            for import_item in imports.imports:
+                info = import_item.import_info
+                if not isinstance(info, p.Infra.RopeFromImport):
+                    continue
+                if not any(
+                    (alias or imported) == base
+                    for imported, alias in info.names_and_aliases
+                ):
+                    continue
+                allowed = cls._is_constants_module_name(info.module_name)
+                break
+            if not allowed:
+                return False
+        return True
+
+    @classmethod
     def _constant_public_members(
+        cls,
         prefix: str,
         owner: p.Infra.RopeClassObject,
-    ) -> Iterator[tuple[str, p.Infra.RopePyName, p.Infra.RopePyObject]]:
+    ) -> Iterator[tuple[str, p.Infra.RopePyName, p.Infra.RopePyObject | None]]:
         """Yield a namespace's public members without its inherited parts.
 
         A base class is the internal part the composition extends, never a
@@ -646,55 +857,100 @@ class FlextInfraUtilitiesSemanticConstantSources:
             The public reference, its binding and its native object.
 
         """
-        bases = tuple(owner.get_mro())
-        for name, binding in owner.get_attributes().items():
-            if name.startswith("_"):
-                continue
-            value = binding.get_object()
-            if value in bases:
-                continue
-            yield f"{prefix}.{name}", binding, value
+        levels = cls._constant_mro_levels(owner, root=prefix == "c")
+        bases = levels
+        seen: set[str] = set()
+        for level in levels:
+            own_getter = getattr(level, "_get_own_attributes", None)
+            attributes = (
+                own_getter() if callable(own_getter) else level.get_attributes()
+            )
+            nested: Mapping[str, p.Infra.RopePyObject] = {}
+            scope_getter = getattr(level, "get_scope", None)
+            if callable(scope_getter):
+                nested = {
+                    child.pyobject.get_name(): child.pyobject
+                    for child in scope_getter().get_scopes()
+                    if child.get_kind() == c.Infra.RopeScopeKind.CLASS
+                }
+            for name, binding in attributes.items():
+                if name.startswith("_") or name in seen:
+                    continue
+                value = (
+                    None
+                    if name.isupper()
+                    else cls._constant_namespace_value(level, name, binding, nested)
+                )
+                if value is not None and value in bases:
+                    continue
+                seen.add(name)
+                yield f"{prefix}.{name}", binding, value
+
+    @staticmethod
+    def _skip_chain_trivia(source: str, cursor: int) -> int:
+        """Advance past whitespace, line continuations, and comments.
+
+        Returns:
+            The next non-trivia offset in ``source``.
+
+        """
+        length = len(source)
+        while cursor < length:
+            ch = source[cursor]
+            if ch.isspace():
+                cursor += 1
+            elif ch == "#":
+                newline = source.find("\n", cursor)
+                cursor = length if newline == -1 else newline + 1
+            elif ch == "\\" and cursor + 1 < length and source[cursor + 1] in "\r\n":
+                cursor += 2
+            else:
+                break
+        return cursor
 
     @classmethod
     def _constant_member_chains(
-        cls, source: str, tree: ast.AST, name: str
+        cls, source: str, _tree: object, name: str
     ) -> Mapping[int, t.StrTuple]:
         """Collect the members each read of ``name`` consumes, however it is laid out.
-
-        A quoted expression is read in its own tree, at its place in the source.
 
         Returns:
             The attribute chain of every read, by the read's source offset.
 
         """
-        parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        finder = FlextInfraUtilitiesRopeRuntimeRefactors.word_finder(source)
         chains: dict[int, t.StrTuple] = {}
-        for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Constant)
-                and isinstance(node.value, str)
-                and name in node.value
-            ):
-                literal = ast.get_source_segment(source, node) or ""
-                inside = literal.find(node.value)
-                if inside < 0:
-                    continue
-                try:
-                    quoted = ast.parse(node.value, mode="eval")
-                except SyntaxError:
-                    continue
-                begin = runtime.source_offset(source, node) + inside
-                nested = cls._constant_member_chains(node.value, quoted, name)
-                chains.update({begin + at: read for at, read in nested.items()})
-            if not isinstance(node, ast.Name) or node.id != name:
+        offset = 0
+        length = len(source)
+        while offset < length:
+            start, end = finder.get_word_range(offset)
+            if start == end or end <= offset:
+                offset += 1
                 continue
-            members: list[str] = []
-            parent = parents.get(id(node))
-            while isinstance(parent, ast.Attribute):
-                members.append(parent.attr)
-                parent = parents.get(id(parent))
-            chains[runtime.source_offset(source, node)] = tuple(members)
+            if source[start:end] == name:
+                open_parens = 0
+                left = start - 1
+                while left >= 0 and (source[left].isspace() or source[left] == "("):
+                    if source[left] == "(":
+                        open_parens += 1
+                    left -= 1
+                members: list[str] = []
+                cursor = end
+                while True:
+                    cursor = cls._skip_chain_trivia(source, cursor)
+                    while open_parens > 0 and cursor < length and source[cursor] == ")":
+                        open_parens -= 1
+                        cursor = cls._skip_chain_trivia(source, cursor + 1)
+                    if cursor >= length or source[cursor] != ".":
+                        break
+                    member_start = cls._skip_chain_trivia(source, cursor + 1)
+                    member_first, member_last = finder.get_word_range(member_start)
+                    if member_first != member_start or member_first == member_last:
+                        break
+                    members.append(source[member_first:member_last])
+                    cursor = member_last
+                chains[start] = tuple(members)
+            offset = max(end, offset + 1)
         return chains
 
     @staticmethod
@@ -724,6 +980,95 @@ class FlextInfraUtilitiesSemanticConstantSources:
         return FlextInfraUtilitiesRopeRuntimeModules.same_name(owner, binding)
 
     @staticmethod
+    def _constant_class_object(
+        candidate: p.Infra.RopePyName,
+    ) -> p.Infra.RopePyObject | None:
+        """Return the candidate class object only when it is a class.
+
+        Returns:
+            The class object, or ``None``.
+
+        """
+        value = candidate.get_object()
+        return (
+            value if FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(value) else None
+        )
+
+    @staticmethod
+    def _constant_assignment_value(
+        module: p.Infra.RopeSourceModule,
+        line: int,
+    ) -> str:
+        """Read the plain identifier expression assigned on one line.
+
+        Returns:
+            The stripped value, or an empty string when not a plain reference.
+
+        """
+        first, last = module.logical_lines.logical_line_in(line)
+        statement_text = "\n".join(
+            module.lines.get_line(index) for index in range(first, last + 1)
+        )
+        if "=" not in statement_text:
+            return ""
+        value_text = statement_text.split("=", 1)[1].strip()
+        return (
+            value_text
+            if value_text and all(part.isidentifier() for part in value_text.split("."))
+            else ""
+        )
+
+    @staticmethod
+    def _constant_local_class(
+        module: p.Infra.RopeSourceModule,
+        root_name: str,
+    ) -> bool:
+        """Tell whether the module defines a local class with the given name.
+
+        Returns:
+            Whether the class is local to the module.
+
+        """
+        return root_name in {
+            child.pyobject.get_name()
+            for child in module.get_scope().get_scopes()
+            if child.get_kind() == c.Infra.RopeScopeKind.CLASS
+        }
+
+    @classmethod
+    def _constant_reference_object(
+        cls, candidate: p.Infra.RopePyName
+    ) -> p.Infra.RopePyObject | None:
+        """Resolve a candidate only when it is a constants-family class.
+
+        Returns:
+            The class object, or ``None`` for a leaf constant or external alias.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        module, line = runtime.definition_location(candidate)
+        if module is None or line is None:
+            return None
+        module_obj = types.require_source_module(module)
+        module_name = module_obj.get_name()
+        parts = module_name.split(".")
+        if "constants" not in parts and "_constants" not in parts:
+            return None
+        line_text = module_obj.lines.get_line(line).strip()
+        if line_text.startswith("class "):
+            return cls._constant_class_object(candidate)
+        value_text = cls._constant_assignment_value(module_obj, line)
+        root_name = value_text.split(".", 1)[0] if value_text else ""
+        package = module_name.split(".", 1)[0]
+        if root_name and (
+            cls._constant_local_class(module_obj, root_name)
+            or cls._constant_namespace_import_allowed(module_obj, package, root_name)
+        ):
+            return cls._constant_class_object(candidate)
+        return None
+
+    @staticmethod
     def _constant_owner_binding(
         candidate: p.Infra.RopePyName, binding: p.Infra.RopePyName
     ) -> bool:
@@ -732,13 +1077,31 @@ class FlextInfraUtilitiesSemanticConstantSources:
         Returns:
             Whether publication directly names or inherits the native owner.
 
+        Raises:
+            TypeError: If Rope name comparison returns a non-boolean result.
+
         """
-        return FlextInfraUtilitiesRopeRuntimeModules.same_name(candidate, binding) or (
-            FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(binding.get_object())
-            and binding.get_object()
-            in FlextInfraUtilitiesDeclarationPayload.class_ancestry(
-                candidate.get_object()
+        if candidate is binding:
+            return True
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        same_pyname = runtime.runtime_callable(
+            "rope.refactor.occurrences", "same_pyname"
+        )
+        result = same_pyname(candidate, binding)
+        if not isinstance(result, bool):
+            msg = "Rope name comparison returned a non-boolean result"
+            raise TypeError(msg)
+        if result and runtime.same_name(candidate, binding):
+            return True
+        if not FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(binding.get_object()):
+            return False
+        candidate_object = (
+            FlextInfraUtilitiesSemanticConstantSources._constant_reference_object(
+                candidate
             )
+        )
+        return candidate_object is not None and binding.get_object() in (
+            FlextInfraUtilitiesDeclarationPayload.class_ancestry(candidate_object)
         )
 
 

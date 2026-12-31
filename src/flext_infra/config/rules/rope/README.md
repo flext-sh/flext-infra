@@ -5,6 +5,19 @@ accessor-renames, dataclass-modelizer, pydantic-presets, compat-alias, private-i
 future-annotations, class-nesting, deferred-models, contract-drift). Layer order stays
 in `config/tooling.yaml` (`lazy-init.import-layer-order`).
 
+`contracts.yaml` declares `ban-manual-typing-alias-outside-typings` with phase
+`declaration-relocation` and operation `relocate-typing-declaration`. It detects
+module-level `type`, `TypeAlias`, `TypeVar`, `ParamSpec`, `TypeVarTuple` and `NewType`
+declarations outside the typings owners (`typings.py`, `_typings.py`, `typings/**`,
+`_typings/**`) through native Rope bindings. Each declaration moves into family `t` (the
+declaring domain module when it exists, otherwise the existing family `base.py`), keeps
+its required imports (`TYPE_CHECKING` for own-package reverse imports), and rewrites
+every consumer to `t.<Name>` with the native occurrence and type-region owners. When the
+workspace exposes the same public name through the `t` MRO, the most upstream owner is
+canonical: equal contracts are reused and descendant duplicates removed; a different
+contract aborts with a finding naming both files. `make mod
+RULES=ban-manual-typing-alias-outside-typings` selects this rule alone.
+
 `flatten-family-namespace-wrapper.yaml` declares the single-wrapper family rule. The
 existing class-nesting phase consumes its typed operation and collision policy; it does
 not create another mod loop or publication path. Planning uses a closed, read-only Rope
@@ -213,6 +226,27 @@ rejected. Typing unification explicitly requires runtime availability, including
 imports do not prove it. A new import of the source file's owning package is also
 rejected without an existing runtime binding, preserving package initialization order.
 Consumers that explicitly require only type-checking bindings retain that behavior.
+
+## Compatibility-alias cutover
+
+`compat-alias.yaml` declares the policy of the `semantic:compat-alias` owner: the
+protected facade letters and runtime names, the identifier shape admitted in `src`, the
+public identifier shape admitted outside `src`, and `type_alias_policy: preserve`.
+Detection resolves every governed source through Rope's own module model (`PyName`,
+`RopeScope`, and the AST already parsed by Rope in `module.get_ast()`); it does not call
+`ast.parse`, `libcst`, or `sed`. Rewriting uses Rope's native `InlineVariable`
+(`inline_variable_changes`) and `ChangeContents` over one captured source view, with all
+governed files as resources and `__all__` entries removed by exact source spans.
+
+The detector reads every governed tier, not only `src`: modules, classes and nested
+classes, plain and annotated assignments, dotted reference targets, and alias chains.
+It refuses reflection on the alias name, ambiguous bindings, dynamic/unproven
+occurrences, and same-name bindings of different objects in an MRO. A second name is
+never made canonical by appearing in `__all__`: the export entry is removed with the
+alias. Canonical re-exports under the declaration's own name remain untouched.
+Pydantic model fields and Enum members are never aliases. PEP 695 `type` declarations
+are canonical typing owners under `type_alias_policy: preserve`, not compatibility
+aliases; changing that policy requires an explicit operator decision.
 
 ## Patterns that never match
 

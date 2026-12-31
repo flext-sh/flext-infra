@@ -19,7 +19,7 @@ from pathlib import Path
 from flext_cli import u
 from rope.base.fscommands import file_data_to_unicode
 
-from flext_infra import c, m, p, r, t
+from flext_infra import c, e, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesPrivateImportFacades,
@@ -622,8 +622,28 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             canonical.get_definition_location()[1],
         )
 
-    @staticmethod
+    @classmethod
+    def _protocol_declaration(
+        cls,
+        project: p.Infra.RopeProject,
+        target: p.Infra.RopePyObject,
+    ) -> bool:
+        """Return whether a native class declares Protocol among its direct bases.
+
+        Returns:
+            Whether any direct base is the native typing Protocol identity.
+
+        """
+        payloads = FlextInfraUtilitiesDeclarationPayload
+        protocols = {
+            payloads.identity_name(project, "typing.Protocol").get_object(),
+            payloads.identity_name(project, "typing_extensions.Protocol").get_object(),
+        }
+        return any(base in protocols for base in payloads.direct_bases(target))
+
+    @classmethod
     def _module_declaration_entities(
+        cls,
         project: p.Infra.RopeProject,
         file_path: Path,
         classes: Mapping[str, ast.ClassDef],
@@ -642,25 +662,20 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             ),
         )
         entities: set[str] = set()
+        model = payloads.identity_name(project, c.Infra.PYDANTIC_MODEL_IDENTITY)
         for name in classes:
             target = module.get_attribute(name).get_object()
             ancestry = payloads.class_ancestry(target)
-            if any(
-                (base_module := base.get_module()) is not None
-                and base_module.get_name().partition(".")[0] == "pydantic"
-                for base in ancestry
-            ):
-                model = payloads.identity_name(project, c.Infra.PYDANTIC_MODEL_IDENTITY)
-                if model.get_object() in ancestry:
-                    entities.add(name)
             if (
-                payloads.protocol_declaration(
-                    project,
-                    file_path,
-                    f"{module.get_name()}.{name}",
+                any(
+                    (base_module := base.get_module()) is not None
+                    and base_module.get_name().partition(".")[0] == "pydantic"
+                    for base in ancestry
                 )
-                is not None
+                and model.get_object() in ancestry
             ):
+                entities.add(name)
+            if cls._protocol_declaration(project, target):
                 entities.add(name)
         return frozenset(entities)
 
@@ -1344,15 +1359,17 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         path: Path,
         rename: tuple[ast.ClassDef, str],
     ) -> None:
-        # The overlay, the rename and its quoted spellings are resolved over the
-        # class's own tier plus any file outside it that spells the name: a file
-        # without that text can hold no reference the rename would rewrite.
-        live_root = Path(workspace.rope_project.root.real_path)
-        tier = live_root / path.relative_to(live_root).parts[0]
+        # The overlay, the rename and its quoted spellings are resolved only
+        # over producer files that spell the class name: a file without that
+        # text can hold no reference the rename would rewrite, and a private
+        # test class is never imported from another repository.
+        name = rename[0].name
+        producer_root = Path(workspace.repository_root).resolve()
         scope = {
             item: text
             for item, text in working.items()
-            if item.is_relative_to(tier) or rename[0].name in text
+            if item.resolve().is_relative_to(producer_root)
+            and (item == path or name in text)
         }
         project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
             workspace.rope_project, scope
@@ -1444,8 +1461,8 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
 
         root = Path(project.root.real_path)
         for consumer, text in working.items():
-            if original not in text:
-                # A quoted reference spells the name; absent text has none.
+            if original not in text or not cls._has_text_constant(text, original):
+                # A quoted reference spells the name in a string constant.
                 continue
             candidate = project.get_resource(consumer.relative_to(root).as_posix())
             quotes = cls.quoted_type_edits(
@@ -1465,6 +1482,22 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                     ),
                     *quotes,
                 ]
+
+    @staticmethod
+    def _has_text_constant(source: str, name: str) -> bool:
+        """Return whether a source string constant contains ``name``.
+
+        Returns:
+            Whether any string constant, including implicitly concatenated
+            literals, contains the class name.
+
+        """
+        return any(
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and name in node.value
+            for node in ast.walk(ast.parse(source))
+        )
 
     @staticmethod
     def _apply_test_prefix_rewrites(
@@ -2428,8 +2461,8 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
     @classmethod
     def _orphan_nesting_destinations(
         cls,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
         project: p.Infra.RopeProject,
-        modules: Mapping[Path, p.Infra.RopeModuleIndexEntry],
         owned: Sequence[tuple[Path, str]],
         planned: p.Result[Sequence[Mapping[str, str]]],
     ) -> tuple[Mapping[Path, Mapping[str, str]], Mapping[Path, str]]:
@@ -2439,6 +2472,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             Destinations per file and the native module name per owned path.
 
         """
+        modules = {
+            entry.file_path.resolve(): entry for entry in rope_workspace.modules()
+        }
         definitions_by_file = {
             path: cls._nesting_declaration_destinations(
                 FlextInfraUtilitiesRopeCore.resolve_pymodule(
@@ -2456,10 +2492,14 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             if definitions
         }
         module_names = {
-            path: modules[path].module_name
+            path: (modules[path].module_name if path in modules else "")
             or FlextInfraUtilitiesRopeCore.resolve_pymodule(
                 project,
-                project.get_resource(modules[path].resource_path),
+                project.get_resource(
+                    modules[path].resource_path
+                    if path in modules
+                    else path.relative_to(Path(project.root.real_path)).as_posix()
+                ),
             ).get_name()
             for path, _source in owned
         }
@@ -2491,6 +2531,163 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         return result.ok(bindings_by_module)
 
     @classmethod
+    def _plan_owned_nesting_definitions(
+        cls,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        owned: Sequence[tuple[Path, str]],
+        native: tuple[
+            p.Infra.RopeProject,
+            Path | None,
+            tuple[t.StrTuple, t.StrTuple, t.StrTuple],
+            p.Infra.CodegenConfigSpec,
+        ],
+        *,
+        declarations_only: bool = False,
+    ) -> tuple[Mapping[str, str], ...]:
+        """Plan nesting definitions for every owned module.
+
+        Returns:
+            One definitions mapping per owned module in source order.
+
+        Raises:
+            e.ValidationError: When any owned module cannot be nested safely;
+                its context names every refused module.
+
+        """
+        project, singleton_models, pytest_patterns, codegen = native
+        definitions_list: list[Mapping[str, str]] = []
+        refused: dict[str, t.JsonValue] = {}
+        for item in owned:
+            if declarations_only and not cls._module_has_declaration_entity(
+                project, item[0], item[1]
+            ):
+                definitions_list.append({})
+                continue
+            result = cls._orphan_nesting_definitions(
+                rope_workspace,
+                item,
+                (project, singleton_models),
+                (pytest_patterns, codegen),
+            )
+            if result.failure:
+                if declarations_only:
+                    u.Cli.warning(f"class-nesting skipped {item[0]}: {result.error}")
+                    definitions_list.append({})
+                    continue
+                refused[str(item[0])] = str(result.error)
+                continue
+            definitions = result.value
+            if declarations_only:
+                assignments = cls._loose_assignment_names(item[1])
+                definitions = {
+                    name: owner
+                    for name, owner in definitions.items()
+                    if name not in assignments
+                }
+                if not definitions:
+                    u.Cli.warning(
+                        f"class-nesting left loose declaration(s) in {item[0]}"
+                    )
+            definitions_list.append(definitions)
+        if refused:
+            raise e.ValidationError(
+                "; ".join(str(cause) for cause in refused.values()),
+                context={c.Infra.MOD_FAILURE_CAUSES_KEY: refused},
+            )
+        return tuple(definitions_list)
+
+    @classmethod
+    def _loose_assignment_names(cls, source: str) -> frozenset[str]:
+        """Return module-level assignment names that stay outside the owner.
+
+        Returns:
+            The assignment target names the focused declaration phase leaves at
+            module level so their eager model construction runs after the
+            owner class is bound.
+
+        """
+        return frozenset(
+            name
+            for node in ast.parse(source).body
+            if (name := cls._loose_value_name(node, strict=True)) is not None
+        )
+
+    @classmethod
+    def _module_has_declaration_entity(
+        cls,
+        project: p.Infra.RopeProject,
+        path: Path,
+        source: str,
+    ) -> bool:
+        """Return whether the module declares a loose Protocol or model here.
+
+        Returns:
+            Whether the module declares a top-level Protocol, a model in a
+            declaration family, a test helper entity, or an entity beside a
+            different module owner.
+
+        """
+        tree = ast.parse(source, filename=str(path))
+        classes = {
+            node.name: node for node in tree.body if isinstance(node, ast.ClassDef)
+        }
+        entities = cls._module_declaration_entities(project, path, classes)
+        if not entities:
+            return False
+        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+            project,
+            project.get_resource(
+                path.relative_to(Path(project.root.real_path)).as_posix()
+            ),
+        )
+        payloads = FlextInfraUtilitiesDeclarationPayload
+        if any(
+            cls._protocol_declaration(project, module.get_attribute(name).get_object())
+            for name in entities
+        ):
+            return True
+        family = cls._module_family(project, path)
+        if family in {c.Infra.FacadeFamily.M, c.Infra.FacadeFamily.P}:
+            return True
+        root = Path(project.root.real_path).resolve()
+        resolved = path.resolve()
+        relative = (
+            resolved.relative_to(root)
+            if resolved.is_relative_to(root)
+            else Path(resolved.name)
+        )
+        if c.Infra.DIR_TESTS in relative.parts:
+            return len(classes) > 1
+        if not any(name not in entities for name in classes):
+            return False
+        return any(
+            payloads.payload_declaration(
+                project,
+                path,
+                f"{module.get_name()}.{name}",
+            )
+            is not None
+            for name in entities
+        )
+
+    @classmethod
+    def _plan_loose_declarations(
+        cls,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+        codegen: p.Infra.CodegenConfigSpec,
+    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        """Plan only loose Protocol and model declaration nesting.
+
+        Returns:
+            The edits for modules declaring loose entities.
+
+        """
+        return cls._plan_orphan_nesting(
+            rope_workspace, sources, codegen, declarations_only=True
+        )
+
+    @classmethod
     def _plan_orphan_nesting(
         cls,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
@@ -2498,6 +2695,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         codegen: p.Infra.CodegenConfigSpec,
         *,
         singleton_models: Path | None = None,
+        declarations_only: bool = False,
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Plan all structural nesting and consumer rewrites without effects.
 
@@ -2506,15 +2704,11 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
 
         """
         planned_edits = r[tuple[p.Infra.SemanticMigrationEdit, ...]]
-        modules = {
-            entry.file_path.resolve(): entry for entry in rope_workspace.modules()
-        }
         editable = cls._editable_sources(sources)
         owned = tuple(
             item
             for item in editable
-            if item[0] in modules
-            and item[0].is_relative_to(Path(rope_workspace.repository_root).resolve())
+            if item[0].is_relative_to(Path(rope_workspace.repository_root).resolve())
         )
         project, pytest_patterns, lifetime = cls._orphan_nesting_context(
             rope_workspace, sources, singleton_models
@@ -2525,34 +2719,23 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 sources,
                 singleton_models or rope_workspace.repository_root,
             )
+            if namespaces:
+                lifetime.close()
+                return planned_edits.ok(namespaces)
+            planned = r[Sequence[Mapping[str, str]]].ok(
+                cls._plan_owned_nesting_definitions(
+                    rope_workspace,
+                    owned,
+                    (project, singleton_models, pytest_patterns, codegen),
+                    declarations_only=declarations_only,
+                )
+            )
         except Exception:
             lifetime.close()
             raise
-        if namespaces:
-            lifetime.close()
-            return planned_edits.ok(namespaces)
-
-        def orphan_definitions(
-            item: tuple[Path, str],
-        ) -> p.Result[Mapping[str, str]]:
-            return cls._orphan_nesting_definitions(
-                rope_workspace,
-                item,
-                (project, singleton_models),
-                (pytest_patterns, codegen),
-            )
-
-        planned = r[Mapping[str, str]].traverse(
-            owned,
-            orphan_definitions,
-            fail_fast=False,
-        )
         cls._singleton_model_detection_summary()
-        if planned.failure:
-            lifetime.close()
-            return planned_edits.from_failure(planned)
         definitions_by_file, module_names = cls._orphan_nesting_destinations(
-            project, modules, owned, planned
+            rope_workspace, project, owned, planned
         )
         bindings = cls._orphan_nesting_bindings(definitions_by_file, module_names)
         if bindings.failure:

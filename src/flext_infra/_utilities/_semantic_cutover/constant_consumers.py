@@ -14,20 +14,22 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
+import builtins
 import operator
 from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 
 from flext_cli import cli
+from flext_core import u
 
-from flext_infra import c, e, m, p, t
+from flext_infra import c, e, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeClassMove,
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
@@ -35,6 +37,7 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeStructure,
 )
 from flext_infra._utilities._semantic_cutover import (
+    FlextInfraUtilitiesDeclarationPayload,
     FlextInfraUtilitiesSemanticConstantSources,
     FlextInfraUtilitiesSemanticContracts,
     FlextInfraUtilitiesSemanticCutoverEdits,
@@ -48,6 +51,26 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
     FlextInfraUtilitiesSemanticLiteralElection,
 ):
     """Derive constant paths from declarations and rewrite proven bindings."""
+
+    @classmethod
+    def _producer_sources(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+    ) -> tuple[tuple[Path, str], ...]:
+        """Return editable sources inside the producer root in stable order.
+
+        Returns:
+            The producer-root sources only; consumer roots supply references,
+            never structural constant edits.
+
+        """
+        root = Path(workspace.repository_root).resolve()
+        return tuple(
+            (path, source)
+            for path, source in cls._editable_sources(sources)
+            if path.resolve().is_relative_to(root)
+        )
 
     @classmethod
     def _plan_constant_consumers(
@@ -92,6 +115,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 source_project, working
             ) as project:
                 for phase in (
+                    cls._relocate_constant_declarations,
                     cls._retire_flat_constant_declarations,
                     cls._plan_constant_imports,
                 ):
@@ -99,10 +123,20 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                     if result.failure:
                         return result
                     collect_edits(result.value)
-        return cls._semantic_edits(
-            ((path, sources[path]) for path in sorted(changes)),
-            lambda path, _: (working[path], tuple(changes[path])),
-            retired=retired,
+        return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(
+            tuple(
+                m.Infra.SemanticMigrationEdit(
+                    file_path=path,
+                    original_source=sources.get(path),
+                    updated_source=working[path],
+                    retire_file=path in retired,
+                    changes=tuple(changes[path]),
+                )
+                for path in sorted(changes)
+                if path not in sources
+                or working[path] != sources[path]
+                or path in retired
+            )
         )
 
     @classmethod
@@ -126,7 +160,10 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
 
             def rewrite(path: Path, source: str) -> t.Infra.TransformResult:
                 convention = workspace.convention(path)
-                if convention.module_policy.expected_alias != "c":
+                if (
+                    convention.module_policy.expected_alias != "c"
+                    or not convention.package_name
+                ):
                     return source, ()
                 public = cls._constant_public_paths(
                     project, convention.package_name, local_namespaces_only=True
@@ -190,7 +227,1913 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                     else (),
                 )
 
-            return cls._semantic_edits(cls._editable_sources(sources), rewrite)
+            return cls._semantic_edits(
+                cls._producer_sources(workspace, sources), rewrite
+            )
+
+    @staticmethod
+    def _is_constant_family_path(path: Path) -> bool:
+        """Return whether a path lives in the constants family.
+
+        Returns:
+            Whether the path is in the constants family.
+
+        """
+        namespace = FlextInfraUtilitiesCodegenNamespace
+        return namespace.facade_family_of_file(path.name) == "c" or any(
+            namespace.facade_family_of_directory(parent.name) == "c"
+            for parent in path.parents
+        )
+
+    @staticmethod
+    def _module_name_for_source(project_root: Path, path: Path) -> str:
+        """Derive a module name from a repository path.
+
+        Returns:
+            The dotted module name, or an empty string when outside the root.
+
+        """
+        try:
+            relative = path.resolve().relative_to(project_root.resolve())
+        except ValueError:
+            return ""
+        parts = list(relative.parts)
+        if parts and parts[0] == c.Infra.DEFAULT_SRC_DIR:
+            parts = parts[1:]
+        if parts and parts[-1].endswith(c.Infra.EXT_PYTHON):
+            parts[-1] = parts[-1][: -len(c.Infra.EXT_PYTHON)]
+        return ".".join(part for part in parts if part)
+
+    @classmethod
+    def _constant_package_for_source(
+        cls,
+        project: p.Infra.RopeProject,
+        project_root: Path,
+        path: Path,
+    ) -> str:
+        """Find the owning package whose public ``c`` facade serves a source.
+
+        Returns:
+            The owning import package, or an empty string.
+
+        """
+        module_name = cls._module_name_for_source(project_root, path)
+        if not module_name:
+            return ""
+        parts = module_name.split(".")
+        facade = Path(c.Infra.CONSTANTS_PY).stem
+        for length in range(len(parts), 0, -1):
+            candidate = ".".join(parts[:length])
+            if project.find_module(f"{candidate}.{facade}") is not None:
+                return candidate
+        return ""
+
+    @classmethod
+    def _constant_namespace_prefix(
+        cls,
+        destination_module: str,
+        destination_class: str,
+        public: Mapping[str, p.Infra.RopePyName],
+    ) -> str:
+        """Resolve the exact public facade path for one destination class.
+
+        Returns:
+            The public facade prefix, such as ``c`` or ``c.Cli``.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        for reference, binding in public.items():
+            if reference == "c":
+                continue
+            target = binding.get_object()
+            if not FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(target):
+                continue
+            module, _line = runtime.definition_location(binding)
+            if module is None:
+                continue
+            if (
+                module.get_module().get_name() == destination_module
+                and target.get_name() == destination_class
+            ):
+                return reference
+        return "c"
+
+    @classmethod
+    def _constant_import_map(
+        cls,
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopePyModule,
+    ) -> Mapping[str, p.Infra.RopeImportInfo]:
+        """Map each imported local name to its one-alias native import.
+
+        Returns:
+            The local-name to native-import mapping.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        imports = runtime.module_imports_for_pymodule(project, module)
+        mapping: MutableMapping[str, p.Infra.RopeImportInfo] = {}
+        for statement in imports.imports:
+            info = statement.import_info
+            if isinstance(info, p.Infra.RopeFromImport):
+                for imported, alias in info.names_and_aliases:
+                    mapping[alias or imported] = runtime.from_import(
+                        info.module_name, info.level, ((imported, alias),)
+                    )
+            else:
+                for imported, alias in info.names_and_aliases:
+                    mapping[alias or imported.split(".")[0]] = runtime.normal_import((
+                        (imported, alias),
+                    ))
+        return mapping
+
+    @classmethod
+    def _declarative_expression_imports(
+        cls,
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopePyModule,
+        expression: str,
+    ) -> tuple[p.Infra.RopeImportInfo, ...] | None:
+        """Prove an expression uses only literals, builtins and imported values.
+
+        Returns:
+            The native imports the expression needs, or ``None`` when the
+            expression is not proven declarative.
+
+        """
+        if not expression.strip():
+            return ()
+        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        words = refactors.word_finder(expression)
+        imported = cls._constant_import_map(project, module)
+        known_builtins = frozenset(dir(builtins)) | {
+            "True",
+            "False",
+            "None",
+            "Ellipsis",
+        }
+        allowed_calls = frozenset({
+            "frozenset",
+            "tuple",
+            "MappingProxyType",
+            "Path",
+            "compile",
+        })
+        ignored = tuple(
+            (start, end)
+            for start, end, _metadata in refactors.ignored_regions(expression)
+        )
+        needed: list[p.Infra.RopeImportInfo] = []
+        offset = 0
+        while offset < len(expression):
+            start, end = words.get_word_range(offset)
+            if start == end or end <= offset:
+                offset += 1
+                continue
+            if any(
+                ignored_start < end and start < ignored_end
+                for ignored_start, ignored_end in ignored
+            ):
+                offset = max(end, offset + 1)
+                continue
+            word = expression[start:end]
+            if word in {"lambda", "yield", "await"}:
+                return None
+            if words.is_a_function_being_called(start) and word not in allowed_calls:
+                return None
+            previous = expression[:start].rstrip()
+            if not previous.endswith(".") and word not in known_builtins:
+                info = imported.get(word)
+                if info is None:
+                    return None
+                if info not in needed:
+                    needed.append(info)
+            offset = max(end, offset + 1)
+        return tuple(needed)
+
+    @classmethod
+    def _relocated_constant_annotation(
+        cls,
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopePyModule,
+        scope: p.Infra.RopeScope,
+        source: str,
+        declaration: tuple[p.Infra.RopeSourceAssignmentLayout, str],
+    ) -> tuple[str, tuple[p.Infra.RopeImportInfo, ...]] | None:
+        """Convert one declaration annotation to the canonical ``ClassVar`` form.
+
+        Returns:
+            The annotation text and its imports, or ``None`` when unsafe.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        layout, value_text = declaration
+        if layout.annotation is None:
+            observed = FlextInfraUtilitiesRopeRuntimeRefactors.compiled_constant(
+                value_text
+            )
+            if observed.success and type(observed.value) in {
+                str,
+                bytes,
+                int,
+                float,
+                complex,
+                bool,
+            }:
+                return f"ClassVar[{type(observed.value).__name__}]", ()
+            return "ClassVar", ()
+        raw = source[layout.annotation[0] : layout.annotation[1]].strip()
+        if not raw:
+            return "ClassVar", ()
+        head = raw.split("[", 1)[0].strip()
+        bound = runtime.expression_name(scope, head) if head.isidentifier() else None
+        final_name = runtime.qualified_name(project, "typing.Final")
+        classvar_name = runtime.qualified_name(project, "typing.ClassVar")
+        inner = raw
+        if bound is not None and (
+            runtime.same_name(bound, final_name)
+            or runtime.same_name(bound, classvar_name)
+        ):
+            inner = raw[len(head) :].strip()
+            if inner.startswith("[") and inner.endswith("]"):
+                inner = inner[1:-1].strip()
+            else:
+                inner = ""
+        needed = (
+            cls._declarative_expression_imports(project, module, inner) if inner else ()
+        )
+        if needed is None:
+            return None
+        return (f"ClassVar[{inner}]" if inner else "ClassVar"), needed
+
+    @staticmethod
+    def _is_enum_scope(
+        project: p.Infra.RopeProject,
+        scope: p.Infra.RopeScope,
+    ) -> bool:
+        """Return whether a class scope is an enum declaration.
+
+        Returns:
+            Whether the class inherits ``enum.Enum``.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        pyobject = getattr(scope, "pyobject", None)
+        if pyobject is None:
+            return False
+        ancestry = FlextInfraUtilitiesDeclarationPayload.class_ancestry(pyobject)
+        enum_type = runtime.qualified_name(project, "enum.Enum").get_object()
+        return enum_type in ancestry
+
+    @classmethod
+    def _destination_class(
+        cls,
+        project: p.Infra.RopeProject,
+        layout: p.Infra.RopeProjectLayout,
+        target: Path,
+        sources: Mapping[Path, str],
+    ) -> str | None:
+        """Elect the constants class of a destination module.
+
+        Returns:
+            The destination class name, or ``None`` when ambiguous.
+
+        """
+        namespace = FlextInfraUtilitiesCodegenNamespace
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        family = namespace.facade_families()["c"]
+        prefix = namespace.project_prefix(
+            target,
+            project_layout=layout,
+            source_project=project,
+        )
+        preferred = (
+            f"{prefix}{family.suffix}{u.derive_class_stem(target.stem.strip('_'))}"
+        )
+        classes: list[str] = []
+        source = sources.get(target)
+        resource = (
+            project.get_resource(
+                target.relative_to(Path(project.root.real_path).resolve()).as_posix()
+            )
+            if source is not None or target.is_file()
+            else None
+        )
+        if source is not None and resource is not None:
+            runtime = FlextInfraUtilitiesRopeRuntimeModules
+            module = runtime.build_string_module(project, source, resource=resource)
+            classes = [
+                scope.pyobject.get_name()
+                for scope in module.get_scope().get_scopes()
+                if scope.get_kind() == c.Infra.RopeScopeKind.CLASS
+            ]
+        elif (
+            project.find_module(
+                cls._module_name_for_source(layout.project_root, target)
+            )
+            is not None
+            and resource is not None
+        ):
+            module = types.require_source_module(
+                project.get_pymodule(resource, force_errors=True)
+            )
+            classes = [
+                scope.pyobject.get_name()
+                for scope in module.get_scope().get_scopes()
+                if scope.get_kind() == c.Infra.RopeScopeKind.CLASS
+            ]
+        if not classes:
+            return preferred
+        if preferred in classes:
+            return preferred
+        if len(classes) == 1:
+            return classes[0]
+        matches = [
+            name for name in classes if name.startswith(f"{prefix}{family.suffix}")
+        ]
+        return matches[0] if len(matches) == 1 else None
+
+    @classmethod
+    def _binding_layout(
+        cls,
+        sources: Mapping[Path, str],
+        binding: p.Infra.RopePyName,
+        name: str,
+    ) -> tuple[p.Infra.RopeSourceAssignmentLayout, str] | None:
+        """Find the native assignment layout of one binding.
+
+        Returns:
+            The assignment layout and its source text, or ``None``.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        module, line = runtime.definition_location(binding)
+        if module is None or line is None:
+            return None
+        module_obj = types.require_source_module(module)
+        resource = module_obj.get_resource()
+        if resource is None:
+            return None
+        path = Path(resource.real_path)
+        source = sources.get(path, module_obj.source_code)
+        scope = runtime.scope_at(module_obj, module_obj.lines.get_line_start(line))
+        for layout_item in module_obj.get_source_binding_index().assignment_layouts(
+            scope
+        ):
+            if layout_item.value is None:
+                continue
+            if any(target_name == name for target_name, _span in layout_item.targets):
+                return layout_item, source
+        return None
+
+    @classmethod
+    def _constant_value_equivalent(
+        cls,
+        sources: Mapping[Path, str],
+        origin_scope: p.Infra.RopeScope,
+        origin_value: str,
+        target_binding: p.Infra.RopePyName,
+        target_name: str,
+    ) -> bool:
+        """Compare inert values and references without evaluating either side.
+
+        Returns:
+            Whether both declarations prove the same constant value.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        located = cls._binding_layout(sources, target_binding, target_name)
+        if located is None:
+            return False
+        target_layout, target_source = located
+        if target_layout.value is None:
+            return False
+        target_value = target_source[
+            target_layout.value[0] : target_layout.value[1]
+        ].strip()
+        if origin_value == target_value:
+            return True
+        left = refactors.compiled_constant(origin_value)
+        right = refactors.compiled_constant(target_value)
+        if left.success and right.success:
+            return type(left.value) is type(right.value) and left.value == right.value
+        if all(part.isidentifier() for part in origin_value.split(".")):
+            resolved = runtime.expression_name(origin_scope, origin_value)
+            return resolved is not None and runtime.same_name(resolved, target_binding)
+        return False
+
+    @classmethod
+    def _relocation_reference(
+        cls,
+        path: Path,
+        layout: p.Infra.RopeProjectLayout,
+        public_ref: str,
+        direct_ref: str,
+    ) -> tuple[str, bool]:
+        """Return one reference and whether it imports the concrete owner.
+
+        Returns:
+            The replacement reference and whether direct import is required.
+
+        """
+        root = layout.package_dir
+        loaded = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
+            layout.project_root
+        )
+        runtime_names = (
+            frozenset(
+                FlextInfraUtilitiesCodegenNamespace.runtime_module_names(
+                    project_name=layout.project_name,
+                    codegen=loaded.value.spec,
+                ).values()
+            )
+            if loaded.success
+            else frozenset()
+        )
+        bootstrap = (path.parent == root and path.stem in runtime_names) or (
+            path.parent.name == "_models"
+            and path.parent.parent == root
+            and path.stem == "pydantic"
+        )
+        if bootstrap or cls._is_constant_family_path(path):
+            return direct_ref, True
+        return public_ref, False
+
+    @classmethod
+    def _constant_reference_edits(
+        cls,
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopeSourceModule,
+        target: tuple[str, p.Infra.RopePyName, Sequence[tuple[int, int]]],
+        replacement: str,
+        facade: p.Infra.RopePyName | None,
+    ) -> tuple[p.Infra.SourceRewrite, ...]:
+        """Rewrite every read of one binding, preserving attribute suffixes.
+
+        Returns:
+            The native source rewrites for every proven read.
+
+        Raises:
+            e.ValidationError: When the facade ``c`` is shadowed.
+
+        """
+        source = module.source_code
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        resource = module.get_resource()
+        if resource is None:
+            return ()
+        finder = refactors.create_occurrence_finder(
+            project,
+            target[0],
+            target[1],
+            imports=False,
+            options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False),
+        )
+        ignored = tuple(
+            (start, end) for start, end, _metadata in refactors.ignored_regions(source)
+        )
+        edits: list[p.Infra.SourceRewrite] = []
+        for occurrence in finder.find_occurrences(resource=resource):
+            if occurrence.is_defined():
+                continue
+            if any(
+                start <= occurrence.offset < end
+                for start, end in (*target[2], *ignored)
+            ):
+                continue
+            start, end = occurrence.get_word_range()
+            primary_start, _primary_end = occurrence.get_primary_range()
+            replace_start = (
+                primary_start
+                if (
+                    primary_start < start
+                    and source[primary_start:start].rstrip().endswith(".")
+                    and all(
+                        part.isidentifier()
+                        for part in source[primary_start:start].rstrip(".").split(".")
+                    )
+                )
+                else start
+            )
+            if facade is not None:
+                scope = runtime.scope_at(module, replace_start)
+                existing = scope.lookup("c")
+                if existing is not None and not runtime.same_name(facade, existing):
+                    msg = f"constant facade c is shadowed in {resource.real_path}"
+                    raise e.ValidationError(
+                        msg,
+                        context={c.Infra.MOD_FAILURE_MODULE_KEY: resource.real_path},
+                    )
+            edits.append(
+                m.Infra.SourceRewrite(
+                    start=replace_start,
+                    end=end,
+                    text=replacement,
+                )
+            )
+        return tuple(edits)
+
+    @classmethod
+    def _relocation_scopes(
+        cls,
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopeSourceModule,
+    ) -> tuple[p.Infra.RopeScope, ...]:
+        """Return the module and every nested non-enum class scope.
+
+        Returns:
+            The scopes whose direct assignments may declare constants.
+
+        """
+        module_scope = module.get_scope()
+        scopes: list[p.Infra.RopeScope] = (
+            [module_scope]
+            if getattr(module_scope, "pyobject", None) is not None
+            else []
+        )
+        pending = list(module_scope.get_scopes())
+        while pending:
+            child = pending.pop()
+            if (
+                child.get_kind() != c.Infra.RopeScopeKind.CLASS
+                or getattr(child, "pyobject", None) is None
+            ):
+                continue
+            if cls._is_enum_scope(project, child):
+                continue
+            scopes.append(child)
+            pending.extend(child.get_scopes())
+        return tuple(scopes)
+
+    @classmethod
+    def _constant_public_name(
+        cls,
+        project: p.Infra.RopeProject,
+        _module: p.Infra.RopeSourceModule,
+        scope: p.Infra.RopeScope,
+        item: p.Infra.RopeSourceAssignmentLayout,
+        source: str,
+    ) -> str | None:
+        """Return the public c name when the declaration is a constant.
+
+        Returns:
+            The upper-case public constant name, or ``None`` when not a constant.
+
+        """
+        if len(item.targets) != 1 or item.value is None:
+            return None
+        original_name = item.targets[0][0]
+        if original_name.startswith("__") and original_name.endswith("__"):
+            return None
+        if original_name == "model_config":
+            return None
+        is_final = False
+        if original_name.isupper():
+            is_final = True
+        elif item.annotation is not None:
+            raw = source[item.annotation[0] : item.annotation[1]].strip()
+            head = raw.split("[", 1)[0].strip()
+            if head.isidentifier():
+                bound = FlextInfraUtilitiesRopeRuntimeModules.expression_name(
+                    scope, head
+                )
+                is_final = (
+                    bound is not None
+                    and FlextInfraUtilitiesRopeRuntimeModules.same_name(
+                        bound,
+                        FlextInfraUtilitiesRopeRuntimeModules.qualified_name(
+                            project, "typing.Final"
+                        ),
+                    )
+                )
+        if not is_final:
+            return None
+        binding = scope.get_names().get(original_name)
+        if (
+            binding is None
+            or not FlextInfraUtilitiesRopeRuntimeTypes.assigned_name(binding)
+            or len(binding.assignments) != 1
+        ):
+            return None
+        public_name = original_name.lstrip("_").upper()
+        return public_name if public_name.isidentifier() else None
+
+    @classmethod
+    def _constant_expression_parts(
+        cls,
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopeSourceModule,
+        scope: p.Infra.RopeScope,
+        source: str,
+        item: p.Infra.RopeSourceAssignmentLayout,
+    ) -> (
+        tuple[
+            str,
+            str,
+            tuple[p.Infra.RopeImportInfo, ...],
+            str,
+            int,
+        ]
+        | None
+    ):
+        """Extract a proven constant value, annotation, imports and doc text.
+
+        Returns:
+            Value, annotation, needed imports, doc text and last offset, or
+            ``None`` when the declaration cannot be relocated safely.
+
+        """
+        if item.value is None:
+            return None
+        value_text = source[item.value[0] : item.value[1]].strip()
+        if not value_text:
+            return None
+        value_imports = cls._declarative_expression_imports(project, module, value_text)
+        if value_imports is None:
+            return None
+        annotation = cls._relocated_constant_annotation(
+            project, module, scope, source, (item, value_text)
+        )
+        if annotation is None:
+            return None
+        annotation_text, annotation_imports = annotation
+        doc_text = ""
+        end_offset = item.region[1]
+        match getattr(item, "attribute_docstring", None):
+            case (int() as doc_start, int() as doc_end) if (
+                0 <= doc_start < doc_end <= len(source)
+            ):
+                doc_text = source[doc_start:doc_end].strip()
+                end_offset = doc_end
+            case _:
+                pass
+        imports_needed = tuple(dict.fromkeys((*value_imports, *annotation_imports)))
+        return (
+            value_text,
+            annotation_text,
+            imports_needed,
+            doc_text,
+            end_offset,
+        )
+
+    @staticmethod
+    def _constant_move_span(
+        module: p.Infra.RopeSourceModule,
+        source: str,
+        item: p.Infra.RopeSourceAssignmentLayout,
+        end_offset: int,
+    ) -> tuple[int, int]:
+        """Return the whole-line source span of one constant declaration.
+
+        Returns:
+            The start and end offsets to remove.
+
+        """
+        lines = module.lines
+        start_line = lines.get_line_number(item.region[0])
+        end_line = lines.get_line_number(max(item.region[0], end_offset - 1))
+        start = lines.get_line_start(start_line)
+        end = min(lines.get_line_end(end_line) + 1, len(source))
+        return start, end
+
+    @classmethod
+    def _constant_candidate(
+        cls,
+        context: tuple[
+            p.Infra.RopeProject,
+            p.Infra.RopeProjectLayout,
+            str,
+            MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
+            Mapping[Path, str],
+            Path,
+            str,
+            p.Infra.RopeSourceModule,
+        ],
+        scope: p.Infra.RopeScope,
+        item: p.Infra.RopeSourceAssignmentLayout,
+    ) -> (
+        tuple[
+            str,
+            str,
+            p.Infra.RopePyName,
+            tuple[str, str, tuple[p.Infra.RopeImportInfo, ...], str, int],
+        ]
+        | None
+    ):
+        """Read one declared constant and prove its native relocation data.
+
+        Returns:
+            The original/public names, binding and expression parts, or ``None``.
+
+        """
+        project, module, source = context[0], context[7], context[6]
+        public_name = cls._constant_public_name(project, module, scope, item, source)
+        if public_name is None:
+            return None
+        parts = cls._constant_expression_parts(project, module, scope, source, item)
+        if parts is None:
+            return None
+        binding = scope.get_names().get(item.targets[0][0])
+        if binding is None:
+            return None
+        return item.targets[0][0], public_name, binding, parts
+
+    @classmethod
+    def _constant_destination(
+        cls,
+        context: tuple[
+            p.Infra.RopeProject,
+            p.Infra.RopeProjectLayout,
+            str,
+            MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
+            Mapping[Path, str],
+            Path,
+            str,
+            p.Infra.RopeSourceModule,
+        ],
+    ) -> tuple[Path, str, str] | None:
+        """Elect the destination module, class and dotted module name.
+
+        Returns:
+            The destination tuple, or ``None`` when it cannot be elected.
+
+        """
+        project, layout, _package, _public, sources, path, _source, _module = context
+        destination = FlextInfraUtilitiesRopeClassMove.family_declaration_target_file(
+            project_root=layout.project_root,
+            source_file=path,
+            family="c",
+        )
+        destination_class = cls._destination_class(
+            project, layout, destination, sources
+        )
+        if destination_class is None:
+            return None
+        destination_module = cls._module_name_for_source(
+            layout.project_root, destination
+        )
+        if not destination_module:
+            return None
+        return destination, destination_class, destination_module
+
+    @classmethod
+    def _public_matches(
+        cls,
+        package_public: Mapping[str, p.Infra.RopePyName],
+        public_name: str,
+    ) -> tuple[str, ...] | None:
+        """Return the unique public reference with the given terminal name.
+
+        Returns:
+            A zero- or one-item tuple, or ``None`` when the name is ambiguous.
+
+        """
+        matches = [
+            reference
+            for reference in package_public
+            if reference.rsplit(".", 1)[-1] == public_name
+        ]
+        if len(matches) > 1:
+            matches = list(
+                cls._constant_declaring_references(package_public, tuple(matches))
+            )
+        return tuple(matches) if len(matches) <= 1 else None
+
+    @classmethod
+    def _schedule_new_constant(
+        cls,
+        context: t.Infra.ConstantRelocationContext,
+        state: t.Infra.ConstantRelocationState,
+        destination_info: tuple[Path, str, str],
+        entry: tuple[str, str, str, tuple[p.Infra.RopeImportInfo, ...]],
+    ) -> str | None:
+        """Record a new constant insertion unless a conflicting value exists.
+
+        Returns:
+            The public reference to the new constant, or ``None`` on conflict.
+
+        """
+        destination, destination_class, destination_module = destination_info
+        public_name, value_text, entry_text, imports_needed = entry
+        insertions = state[1]
+        destination_classes = state[2]
+        planned_values = state[3]
+        planned_refs = state[4]
+        key = (destination, public_name)
+        if key in planned_refs:
+            if planned_values[key].strip() != value_text.strip():
+                return None
+            return planned_refs[key]
+        package_public = context[3].setdefault(
+            context[2], cls._constant_public_paths(context[0], context[2])
+        )
+        prefix = cls._constant_namespace_prefix(
+            destination_module, destination_class, package_public
+        )
+        public_ref = f"{prefix}.{public_name}"
+        planned_refs[key] = public_ref
+        planned_values[key] = value_text
+        insertions.setdefault(destination, []).append((
+            public_name,
+            entry_text,
+            imports_needed,
+        ))
+        destination_classes[destination] = destination_class
+        return public_ref
+
+    @classmethod
+    def _elect_constant_reference(
+        cls,
+        context: t.Infra.ConstantRelocationContext,
+        state: t.Infra.ConstantRelocationState,
+        scope: p.Infra.RopeScope,
+        destination_info: tuple[Path, str, str],
+        entry: tuple[str, str, str, tuple[p.Infra.RopeImportInfo, ...]],
+    ) -> str | None:
+        """Elect the existing or new public reference for one constant.
+
+        Returns:
+            The public reference, or ``None`` when relocating is unsafe.
+
+        """
+        public_name, value_text = entry[0], entry[1]
+        package_public = context[3].setdefault(
+            context[2], cls._constant_public_paths(context[0], context[2])
+        )
+        matches = cls._public_matches(package_public, public_name)
+        if matches is None:
+            return None
+        if matches:
+            public_ref = matches[0]
+            if not cls._constant_value_equivalent(
+                context[4],
+                scope,
+                value_text,
+                package_public[public_ref],
+                public_name,
+            ):
+                return None
+            return public_ref
+        return cls._schedule_new_constant(
+            context,
+            state,
+            destination_info,
+            entry,
+        )
+
+    @classmethod
+    def _build_constant_move(
+        cls,
+        context: t.Infra.ConstantRelocationContext,
+        state: t.Infra.ConstantRelocationState,
+        scope: p.Infra.RopeScope,
+        item: p.Infra.RopeSourceAssignmentLayout,
+        candidate: tuple[
+            str,
+            str,
+            p.Infra.RopePyName,
+            tuple[str, str, tuple[p.Infra.RopeImportInfo, ...], str, int],
+        ],
+    ) -> (
+        tuple[
+            Path,
+            str,
+            str,
+            str,
+            p.Infra.RopePyName,
+            tuple[int, int],
+            str,
+            str,
+            str,
+            str,
+            str,
+        ]
+        | None
+    ):
+        """Build one relocation record from proven declaration data.
+
+        Returns:
+            The relocation tuple, or ``None`` when its destination is unsafe.
+
+        """
+        original_name, public_name, binding, parts = candidate
+        value_text = parts[0]
+        destination_info = cls._constant_destination(context)
+        if destination_info is None:
+            return None
+        destination_class = destination_info[1]
+        destination_module = destination_info[2]
+        entry_text = f"{public_name}: {parts[1]} = {value_text}" + (
+            f"\n{parts[3]}" if parts[3] else ""
+        )
+        public_ref = cls._elect_constant_reference(
+            context,
+            state,
+            scope,
+            destination_info,
+            (public_name, value_text, entry_text, parts[2]),
+        )
+        if public_ref is None:
+            return None
+        declaration_span = cls._constant_move_span(
+            context[7], context[6], item, parts[4]
+        )
+        return (
+            context[5],
+            context[7].get_name(),
+            original_name,
+            public_name,
+            binding,
+            declaration_span,
+            public_ref,
+            f"{destination_class}.{public_name}",
+            destination_module,
+            destination_class,
+            destination_module.rpartition(".")[0],
+        )
+
+    @classmethod
+    def _collect_constant_moves(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        project: p.Infra.RopeProject,
+        sources: Mapping[Path, str],
+    ) -> tuple[
+        list[
+            tuple[
+                Path,
+                str,
+                str,
+                str,
+                p.Infra.RopePyName,
+                tuple[int, int],
+                str,
+                str,
+                str,
+                str,
+                str,
+            ]
+        ],
+        MutableMapping[Path, list[tuple[str, str, tuple[p.Infra.RopeImportInfo, ...]]]],
+        MutableMapping[Path, str],
+        MutableMapping[tuple[Path, str], str],
+        MutableMapping[tuple[Path, str], str],
+        MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
+    ]:
+        """Collect every proven constant relocation without editing sources.
+
+        Returns:
+            Moves, insertions, destination classes, planned values/references
+            and the public-constant cache.
+
+        """
+        moves: list[
+            tuple[
+                Path,
+                str,
+                str,
+                str,
+                p.Infra.RopePyName,
+                tuple[int, int],
+                str,
+                str,
+                str,
+                str,
+                str,
+            ]
+        ] = []
+        insertions: MutableMapping[
+            Path, list[tuple[str, str, tuple[p.Infra.RopeImportInfo, ...]]]
+        ] = {}
+        destination_classes: MutableMapping[Path, str] = {}
+        planned_values: MutableMapping[tuple[Path, str], str] = {}
+        planned_refs: MutableMapping[tuple[Path, str], str] = {}
+        public_cache: MutableMapping[str, Mapping[str, p.Infra.RopePyName]] = {}
+        state = (
+            moves,
+            insertions,
+            destination_classes,
+            planned_values,
+            planned_refs,
+            public_cache,
+        )
+        for path, _source in cls._editable_sources(sources):
+            context = cls._relocation_file_context(
+                workspace, project, sources, public_cache, path
+            )
+            if context is None:
+                continue
+            cls._collect_file_relocation_moves(context, state)
+        return (
+            moves,
+            insertions,
+            destination_classes,
+            planned_values,
+            planned_refs,
+            public_cache,
+        )
+
+    @classmethod
+    def _relocation_file_context(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        project: p.Infra.RopeProject,
+        sources: Mapping[Path, str],
+        public_cache: MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
+        path: Path,
+    ) -> (
+        tuple[
+            p.Infra.RopeProject,
+            p.Infra.RopeProjectLayout,
+            str,
+            MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
+            Mapping[Path, str],
+            Path,
+            str,
+            p.Infra.RopeSourceModule,
+        ]
+        | None
+    ):
+        """Build the per-file relocation context, or ``None`` when excluded.
+
+        Returns:
+            The file context, or ``None`` for unmanaged or non-constant modules.
+
+        """
+        root = Path(project.root.real_path).resolve()
+        if not path.is_relative_to(root) or cls._is_constant_family_path(path):
+            return None
+        layout = workspace.convention(path).project_layout
+        if layout is None:
+            return None
+        package = cls._constant_package_for_source(project, layout.project_root, path)
+        if not package:
+            return None
+        resource = project.get_resource(path.relative_to(root).as_posix())
+        if resource is None:
+            return None
+        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            project.get_pymodule(resource, force_errors=True)
+        )
+        return (
+            project,
+            layout,
+            package,
+            public_cache,
+            sources,
+            path,
+            sources[path],
+            module,
+        )
+
+    @classmethod
+    def _collect_file_relocation_moves(
+        cls,
+        context: t.Infra.ConstantRelocationContext,
+        state: t.Infra.ConstantRelocationState,
+    ) -> None:
+        """Collect relocation moves from every scope of one source file."""
+        project, module = context[0], context[7]
+        for scope in cls._relocation_scopes(project, module):
+            for item in module.get_source_binding_index().assignment_layouts(scope):
+                cls._plan_constant_item(context, state, scope, item)
+
+    @classmethod
+    def _plan_constant_item(
+        cls,
+        context: t.Infra.ConstantRelocationContext,
+        state: t.Infra.ConstantRelocationState,
+        scope: p.Infra.RopeScope,
+        item: p.Infra.RopeSourceAssignmentLayout,
+    ) -> None:
+        """Collect one constant declaration when its relocation is proven."""
+        candidate = cls._constant_candidate(context, scope, item)
+        if candidate is None:
+            return
+        move = cls._build_constant_move(context, state, scope, item, candidate)
+        if move is not None:
+            state[0].append(move)
+
+    @staticmethod
+    def _resolve_from_import_module(
+        module: p.Infra.RopeSourceModule,
+        info: p.Infra.RopeFromImport,
+    ) -> str:
+        """Resolve a relative or absolute ``from`` import to its dotted module.
+
+        Returns:
+            The resolved absolute dotted module name.
+
+        """
+        if info.level <= 0:
+            return info.module_name
+        parts = module.get_name().split(".")
+        base_parts = parts[: -info.level] if info.level < len(parts) else []
+        return (
+            ".".join((*base_parts, info.module_name))
+            if info.module_name
+            else ".".join(base_parts)
+        )
+
+    @classmethod
+    def _rewrite_constant_file(
+        cls,
+        context: t.Infra.ConstantRewriteContext,
+        path: Path,
+        source: str,
+    ) -> tuple[
+        str,
+        set[str],
+        set[tuple[str, str]],
+        MutableMapping[str, set[str]],
+    ]:
+        """Rewrite references and remove declarations for one source file.
+
+        Returns:
+            Updated source, public packages, direct owners and import removals.
+
+        """
+        project = context[0]
+        evidence = cls._constant_file_evidence(context, path, source)
+        if evidence is None:
+            return source, set(), set(), {}
+        module = evidence[0]
+        rewrites, public_imports, direct_imports = cls._origin_reference_rewrites(
+            evidence,
+            context[3].get(path, ()),
+        )
+        imports = FlextInfraUtilitiesRopeRuntimeModules.module_imports_for_pymodule(
+            project, module
+        )
+        import_removals: MutableMapping[str, set[str]] = {}
+        output = (
+            rewrites,
+            public_imports,
+            direct_imports,
+            import_removals,
+        )
+        for statement in imports.imports:
+            info = statement.import_info
+            if not isinstance(info, p.Infra.RopeFromImport):
+                continue
+            module_moves = context[4].get(
+                cls._resolve_from_import_module(module, info), ()
+            )
+            if module_moves:
+                cls._rewrite_imported_module(
+                    evidence,
+                    statement,
+                    module_moves,
+                    output,
+                )
+        if not rewrites and not import_removals:
+            return source, public_imports, direct_imports, import_removals
+        resource = project.get_resource(
+            path.relative_to(Path(project.root.real_path).resolve()).as_posix()
+        )
+        if resource is None:
+            return source, public_imports, direct_imports, import_removals
+        changed = (
+            cls._apply_constant_rewrites(
+                project,
+                resource,
+                source,
+                rewrites,
+                (public_imports, direct_imports),
+            )
+            if rewrites
+            else source
+        )
+        if import_removals:
+            changed = cls._remove_module_imports(
+                project, resource, changed, import_removals
+            )
+        return changed, public_imports, direct_imports, import_removals
+
+    @classmethod
+    def _constant_file_evidence(
+        cls,
+        context: t.Infra.ConstantRewriteContext,
+        path: Path,
+        source: str,
+    ) -> (
+        tuple[
+            p.Infra.RopeSourceModule,
+            p.Infra.RopeProjectLayout,
+            p.Infra.RopePyName | None,
+            str,
+        ]
+        | None
+    ):
+        """Resolve the native module, layout, facade and package of one file.
+
+        Returns:
+            The evidence tuple, or ``None`` when the file has no layout.
+
+        """
+        project, workspace, public_cache, _by_origin, _by_module = context
+        root = Path(project.root.real_path).resolve()
+        resource = project.get_resource(path.relative_to(root).as_posix())
+        if resource is None:
+            return None
+        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            project.get_pymodule(resource, force_errors=True)
+        )
+        layout = workspace.convention(path).project_layout
+        if layout is None:
+            return None
+        package = cls._constant_package_for_source(project, layout.project_root, path)
+        source_module = (
+            module
+            if module.source_code == source
+            else FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+                project, source, resource=resource
+            )
+        )
+        facade = public_cache.get(package, {}).get("c")
+        return source_module, layout, facade, package
+
+    @classmethod
+    def _origin_reference_rewrites(
+        cls,
+        evidence: tuple[
+            p.Infra.RopeSourceModule,
+            p.Infra.RopeProjectLayout,
+            p.Infra.RopePyName | None,
+            str,
+        ],
+        origin_moves: Sequence[
+            tuple[
+                Path,
+                str,
+                str,
+                str,
+                p.Infra.RopePyName,
+                tuple[int, int],
+                str,
+                str,
+                str,
+                str,
+                str,
+            ]
+        ],
+    ) -> tuple[
+        list[p.Infra.SourceRewrite],
+        set[str],
+        set[tuple[str, str]],
+    ]:
+        """Plan reference and removal edits for constants declared in one file.
+
+        Returns:
+            Rewrites, needed public packages and direct imports.
+
+        """
+        module, layout, facade, package = evidence
+        resource = module.get_resource()
+        if resource is None:
+            return [], set(), set()
+        protected = tuple(move[5] for move in origin_moves)
+        rewrites: list[p.Infra.SourceRewrite] = []
+        public_imports: set[str] = set()
+        direct_imports: set[tuple[str, str]] = set()
+        project = module.pycore.project
+        path = Path(resource.real_path)
+        for move in origin_moves:
+            reference, direct = cls._relocation_reference(
+                path, layout, move[6], move[7]
+            )
+            reference_edits = cls._constant_reference_edits(
+                project,
+                module,
+                (move[2], move[4], protected),
+                reference,
+                None if direct else facade,
+            )
+            rewrites.extend(reference_edits)
+            if reference_edits:
+                if direct:
+                    direct_imports.add((move[8], move[9]))
+                else:
+                    public_imports.add(package)
+            rewrites.append(
+                m.Infra.SourceRewrite(
+                    start=move[5][0],
+                    end=move[5][1],
+                    text="",
+                )
+            )
+        cls._preserve_emptied_class_bodies(module, origin_moves, rewrites)
+        return rewrites, public_imports, direct_imports
+
+    @staticmethod
+    def _preserve_emptied_class_bodies(
+        module: p.Infra.RopeSourceModule,
+        origin_moves: Sequence[
+            tuple[
+                Path,
+                str,
+                str,
+                str,
+                p.Infra.RopePyName,
+                tuple[int, int],
+                str,
+                str,
+                str,
+                str,
+                str,
+            ]
+        ],
+        rewrites: list[p.Infra.SourceRewrite],
+    ) -> None:
+        """Insert ``pass`` when removing all constants empties a class suite."""
+        source = module.source_code
+        lines = module.lines
+        pending_scopes: list[p.Infra.RopeScope] = [module.get_scope()]
+        while pending_scopes:
+            scope = pending_scopes.pop()
+            pending_scopes.extend(scope.get_scopes())
+            if scope.get_kind() != c.Infra.RopeScopeKind.CLASS:
+                continue
+            body_start = lines.get_line_start(scope.get_body_start())
+            body_end = min(lines.get_line_end(scope.get_end()) + 1, len(source))
+            class_moves = [
+                move
+                for move in origin_moves
+                if body_start <= move[5][0] and move[5][1] <= body_end
+            ]
+            if not class_moves:
+                continue
+            remaining = source[body_start:body_end]
+            for start, end in sorted((move[5] for move in class_moves), reverse=True):
+                rel_start = start - body_start
+                rel_end = end - body_start
+                remaining = remaining[:rel_start] + remaining[rel_end:]
+            if any(
+                line.strip() and not line.strip().startswith("#")
+                for line in remaining.splitlines()
+            ):
+                continue
+            first_span = min(move[5] for move in class_moves)
+            body_line = lines.get_line(scope.get_body_start())
+            indent = body_line[: len(body_line) - len(body_line.lstrip())] or "    "
+            for idx, edit in enumerate(rewrites):
+                if (edit.start, edit.end) == first_span:
+                    rewrites[idx] = m.Infra.SourceRewrite(
+                        start=edit.start,
+                        end=edit.end,
+                        text=f"{indent}pass\n",
+                    )
+                    break
+
+    @classmethod
+    def _rewrite_imported_module(
+        cls,
+        evidence: tuple[
+            p.Infra.RopeSourceModule,
+            p.Infra.RopeProjectLayout,
+            p.Infra.RopePyName | None,
+            str,
+        ],
+        statement: p.Infra.RopeImportStatement,
+        module_moves: Sequence[
+            tuple[
+                Path,
+                str,
+                str,
+                str,
+                p.Infra.RopePyName,
+                tuple[int, int],
+                str,
+                str,
+                str,
+                str,
+                str,
+            ]
+        ],
+        output: tuple[
+            list[p.Infra.SourceRewrite],
+            set[str],
+            set[tuple[str, str]],
+            MutableMapping[str, set[str]],
+        ],
+    ) -> None:
+        """Rewrite direct imports of constants moved out of one module."""
+        module = evidence[0]
+        info = statement.import_info
+        if not isinstance(info, p.Infra.RopeFromImport):
+            return
+        resource = module.get_resource()
+        if resource is None:
+            return
+        path = Path(resource.real_path)
+        for imported_name, alias in info.names_and_aliases:
+            corresponding = next(
+                (move for move in module_moves if move[2] == imported_name),
+                None,
+            )
+            if corresponding is None:
+                continue
+            local_name = alias or imported_name
+            local_binding = module.get_scope().get_names().get(local_name)
+            if local_binding is None:
+                continue
+            reference, direct = cls._relocation_reference(
+                path, evidence[1], corresponding[6], corresponding[7]
+            )
+            import_start = module.lines.get_line_start(statement.start_line)
+            import_end = min(
+                module.lines.get_line_end(statement.end_line) + 1,
+                len(module.source_code),
+            )
+            edits = cls._constant_reference_edits(
+                module.pycore.project,
+                module,
+                (local_name, local_binding, ((import_start, import_end),)),
+                reference,
+                None if direct else evidence[2],
+            )
+            output[0].extend(edits)
+            output[3].setdefault(info.module_name, set()).add(local_name)
+            if edits:
+                if direct:
+                    output[2].add((corresponding[8], corresponding[9]))
+                else:
+                    output[1].add(evidence[3])
+
+    @staticmethod
+    def _apply_constant_rewrites(
+        project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
+        source: str,
+        rewrites: Sequence[p.Infra.SourceRewrite],
+        imports: tuple[set[str], set[tuple[str, str]]],
+    ) -> str:
+        """Apply ordered rewrites and add the required imports.
+
+        Returns:
+            The rewired source.
+
+        """
+        ordered = tuple(
+            rewrites[index]
+            for index in sorted(
+                range(len(rewrites)),
+                key=lambda position: (
+                    rewrites[position].start,
+                    rewrites[position].end,
+                ),
+            )
+        )
+        changed = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+            resource, source, ordered
+        ).new_contents
+        public_imports, direct_imports = imports
+        return (
+            FlextInfraUtilitiesSemanticConstantConsumers._add_constant_imports(
+                project,
+                resource,
+                changed,
+                public_imports,
+                direct_imports,
+            )
+            if public_imports or direct_imports
+            else changed
+        )
+
+    @staticmethod
+    def _index_constant_moves(
+        moves: Sequence[
+            tuple[
+                Path,
+                str,
+                str,
+                str,
+                p.Infra.RopePyName,
+                tuple[int, int],
+                str,
+                str,
+                str,
+                str,
+                str,
+            ]
+        ],
+    ) -> tuple[
+        MutableMapping[
+            Path,
+            list[
+                tuple[
+                    Path,
+                    str,
+                    str,
+                    str,
+                    p.Infra.RopePyName,
+                    tuple[int, int],
+                    str,
+                    str,
+                    str,
+                    str,
+                    str,
+                ]
+            ],
+        ],
+        MutableMapping[
+            str,
+            list[
+                tuple[
+                    Path,
+                    str,
+                    str,
+                    str,
+                    p.Infra.RopePyName,
+                    tuple[int, int],
+                    str,
+                    str,
+                    str,
+                    str,
+                    str,
+                ]
+            ],
+        ],
+    ]:
+        """Index relocation moves by origin path and origin module name.
+
+        Returns:
+            The path-indexed and module-indexed moves.
+
+        """
+        by_origin: MutableMapping[
+            Path,
+            list[
+                tuple[
+                    Path,
+                    str,
+                    str,
+                    str,
+                    p.Infra.RopePyName,
+                    tuple[int, int],
+                    str,
+                    str,
+                    str,
+                    str,
+                    str,
+                ]
+            ],
+        ] = {}
+        by_module: MutableMapping[
+            str,
+            list[
+                tuple[
+                    Path,
+                    str,
+                    str,
+                    str,
+                    p.Infra.RopePyName,
+                    tuple[int, int],
+                    str,
+                    str,
+                    str,
+                    str,
+                    str,
+                ]
+            ],
+        ] = {}
+        for move in moves:
+            by_origin.setdefault(move[0], []).append(move)
+            by_module.setdefault(move[1], []).append(move)
+        return by_origin, by_module
+
+    @classmethod
+    def _rewrite_relocation_sources(
+        cls,
+        context: t.Infra.ConstantRewriteContext,
+        sources: Mapping[Path, str],
+    ) -> MutableMapping[Path, str]:
+        """Rewrite every source that owns or reads a relocated constant.
+
+        Returns:
+            The updated source mapping.
+
+        """
+        root = Path(context[0].root.real_path).resolve()
+        updated = dict(sources)
+        for path, source in cls._editable_sources(sources):
+            if path.is_relative_to(root):
+                updated[path] = cls._rewrite_constant_file(context, path, source)[0]
+        return updated
+
+    @classmethod
+    def _insert_relocation_destinations(
+        cls,
+        project: p.Infra.RopeProject,
+        updated: MutableMapping[Path, str],
+        insertions: Mapping[
+            Path,
+            list[tuple[str, str, tuple[p.Infra.RopeImportInfo, ...]]],
+        ],
+        destination_classes: Mapping[Path, str],
+    ) -> None:
+        """Insert planned constants into each destination constants module."""
+        for destination, entries in insertions.items():
+            destination_source = updated.get(destination)
+            destination_class = destination_classes[destination]
+            if destination_source is None:
+                updated[destination] = cls._render_new_constants_module(
+                    destination, destination_class, entries
+                )
+            else:
+                updated[destination] = cls._insert_constants_into_module(
+                    project,
+                    destination,
+                    destination_source,
+                    destination_class,
+                    entries,
+                )
+
+    @staticmethod
+    def _relocation_edits(
+        sources: Mapping[Path, str],
+        updated: Mapping[Path, str],
+    ) -> tuple[p.Infra.SemanticMigrationEdit, ...]:
+        """Build the authenticated edits for every changed or created source.
+
+        Returns:
+            The relocation edits, with ``original_source=None`` for creations.
+
+        """
+        return tuple(
+            m.Infra.SemanticMigrationEdit(
+                file_path=path,
+                original_source=sources.get(path),
+                updated_source=updated[path],
+                changes=("relocated constants into the c family",),
+            )
+            for path in sorted(updated)
+            if path not in sources or updated[path] != sources[path]
+        )
+
+    @classmethod
+    def _apply_constant_moves(
+        cls,
+        project: p.Infra.RopeProject,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+        state: tuple[
+            list[
+                tuple[
+                    Path,
+                    str,
+                    str,
+                    str,
+                    p.Infra.RopePyName,
+                    tuple[int, int],
+                    str,
+                    str,
+                    str,
+                    str,
+                    str,
+                ]
+            ],
+            MutableMapping[
+                Path,
+                list[tuple[str, str, tuple[p.Infra.RopeImportInfo, ...]]],
+            ],
+            MutableMapping[Path, str],
+            MutableMapping[str, Mapping[str, p.Infra.RopePyName]],
+        ],
+    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        """Apply reference rewrites, insertions and edit construction.
+
+        Returns:
+            The signed relocation edits for the shared candidate.
+
+        """
+        moves, insertions, destination_classes, public_cache = state
+        moves_by_origin, moves_by_module = cls._index_constant_moves(moves)
+        context = (
+            project,
+            workspace,
+            public_cache,
+            moves_by_origin,
+            moves_by_module,
+        )
+        updated = cls._rewrite_relocation_sources(context, sources)
+        cls._insert_relocation_destinations(
+            project, updated, insertions, destination_classes
+        )
+        return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(
+            cls._relocation_edits(sources, updated)
+        )
+
+    @classmethod
+    def _relocate_constant_declarations(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+        *,
+        project: p.Infra.RopeProject,
+    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        """Move constants declared outside the constants family into ``c``.
+
+        Returns:
+            Authenticated relocation edits for the shared candidate.
+
+        """
+        (moves, insertions, destination_classes, _values, _refs, public_cache) = (
+            cls._collect_constant_moves(workspace, project, sources)
+        )
+        if not moves:
+            return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(())
+
+        return cls._apply_constant_moves(
+            project,
+            workspace,
+            sources,
+            (moves, insertions, destination_classes, public_cache),
+        )
+
+    @classmethod
+    def _remove_module_imports(
+        cls,
+        project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
+        source: str,
+        removals: Mapping[str, set[str]],
+    ) -> str:
+        """Remove aliases from native from-imports.
+
+        Returns:
+            The source without the removed aliases.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        module = runtime.build_string_module(project, source, resource=resource)
+        imports = runtime.module_imports_for_pymodule(project, module)
+        for statement in imports.imports:
+            info = statement.import_info
+            if not isinstance(info, p.Infra.RopeFromImport):
+                continue
+            removed = removals.get(info.module_name)
+            if not removed:
+                continue
+            kept = tuple(
+                (imported, alias)
+                for imported, alias in info.names_and_aliases
+                if (alias or imported) not in removed
+            )
+            if len(kept) == len(info.names_and_aliases):
+                continue
+            statement.import_info = runtime.from_import(
+                info.module_name, info.level, kept
+            )
+        return imports.get_changed_source()
+
+    @classmethod
+    def _add_constant_imports(
+        cls,
+        project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
+        source: str,
+        public_packages: set[str],
+        direct_imports: set[tuple[str, str]],
+    ) -> str:
+        """Add the public ``c`` or concrete constants-owner imports.
+
+        Returns:
+            The source with the required imports.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        module = runtime.build_string_module(project, source, resource=resource)
+        imports = runtime.module_imports_for_pymodule(project, module)
+        for package in sorted(public_packages):
+            if package:
+                imports.add_import(runtime.from_import(package, 0, (("c", None),)))
+        for package, class_name in sorted(direct_imports):
+            imports.add_import(runtime.from_import(package, 0, ((class_name, None),)))
+        imports.remove_duplicates()
+        return imports.get_changed_source()
+
+    @classmethod
+    def _render_new_constants_module(
+        cls,
+        path: Path,
+        class_name: str,
+        entries: Sequence[tuple[str, str, tuple[p.Infra.RopeImportInfo, ...]]],
+    ) -> str:
+        """Create the destination constants-family module from its entries.
+
+        Returns:
+            The complete new module source.
+
+        """
+        imports: MutableMapping[str, str] = {
+            "from typing import ClassVar": "from typing import ClassVar"
+        }
+        for _public_name, _entry, needed in entries:
+            for info in needed:
+                statement = info.get_import_statement()
+                imports[statement] = statement
+        import_lines = "\n".join(sorted(imports.values()))
+        body = "\n\n".join(
+            "\n".join(f"    {line}" for line in entry.splitlines())
+            for _name, entry, _needed in entries
+        )
+        return (
+            f'"""Constants for {path.stem.strip("_")}.\n\n'
+            "Copyright (c) 2026 FLEXT Team. All rights reserved.\n"
+            "SPDX-License-Identifier: MIT\n"
+            '"""\n\n'
+            "from __future__ import annotations\n\n"
+            f"{import_lines}\n\n\n"
+            f"class {class_name}:\n"
+            f'    """Constants for {path.stem.strip("_")}."""\n\n'
+            f"{body}\n\n\n"
+            f'__all__: list[str] = ["{class_name}"]\n'
+        )
+
+    @classmethod
+    def _insert_constants_into_module(
+        cls,
+        project: p.Infra.RopeProject,
+        path: Path,
+        source: str,
+        class_name: str,
+        entries: Sequence[tuple[str, str, tuple[p.Infra.RopeImportInfo, ...]]],
+    ) -> str:
+        """Insert constants into an existing constants-family class.
+
+        Returns:
+            The updated module source with its imports.
+
+        Raises:
+            RuntimeError: When the destination resource cannot be resolved.
+
+        """
+        root = Path(project.root.real_path).resolve()
+        resource = project.get_resource(path.relative_to(root).as_posix())
+        if resource is None:
+            message = f"cannot resolve Rope resource for constants destination {path}"
+            raise RuntimeError(message)
+        built = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            project, source, resource=resource
+        )
+        owner = FlextInfraUtilitiesRopeRuntimeTypes.require_source_object(
+            built.get_attribute(class_name).get_object(), class_name
+        ).get_scope()
+        lines = built.lines
+        body_line = lines.get_line(owner.get_body_start())
+        indent = body_line[: len(body_line) - len(body_line.lstrip())] or "    "
+        block_lines, needed_imports = cls._constant_entry_lines(entries, indent)
+        insertion_offset = min(lines.get_line_end(owner.get_end()) + 1, len(source))
+        prefix = (
+            ""
+            if insertion_offset == 0 or source[insertion_offset - 1] == "\n"
+            else "\n"
+        )
+        updated = (
+            source[:insertion_offset]
+            + prefix
+            + "\n"
+            + "\n".join(block_lines)
+            + "\n"
+            + source[insertion_offset:]
+        )
+        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            project, updated, resource=resource
+        )
+        imports = FlextInfraUtilitiesRopeRuntimeModules.module_imports_for_pymodule(
+            project, module
+        )
+        imports.add_import(
+            FlextInfraUtilitiesRopeRuntimeModules.from_import(
+                "typing", 0, (("ClassVar", None),)
+            )
+        )
+        for info in needed_imports:
+            imports.add_import(info)
+        imports.remove_duplicates()
+        return imports.get_changed_source()
+
+    @staticmethod
+    def _constant_entry_lines(
+        entries: Sequence[tuple[str, str, tuple[p.Infra.RopeImportInfo, ...]]],
+        indent: str,
+    ) -> tuple[list[str], list[p.Infra.RopeImportInfo]]:
+        """Render constant entries and collect their required imports.
+
+        Returns:
+            The indented block lines and the flattened imports.
+
+        """
+        lines: list[str] = []
+        needed: list[p.Infra.RopeImportInfo] = []
+        for _public_name, entry, entry_imports in entries:
+            lines.extend(f"{indent}{line}" for line in entry.splitlines())
+            needed.extend(entry_imports)
+        return lines, needed
 
     @staticmethod
     def _equivalent_constant_declarations(
@@ -205,46 +2148,46 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Whether both declarations preserve the complete value and type.
 
         """
+        del project
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        signatures: list[tuple[str, p.Infra.RopePyName]] = []
+        structure = FlextInfraUtilitiesRopeStructure
+        signatures: list[str] = []
         for binding in (original, target):
             if (
-                not FlextInfraUtilitiesRopeRuntimeTypes.assigned_name(binding)
+                not isinstance(binding, p.Infra.RopeAssignedName)
                 or len(binding.assignments) != 1
             ):
                 return False
-            assignment = binding.assignments[0]
             module, line = runtime.definition_location(binding)
-            if (
-                module is None
-                or line is None
-                or not isinstance(assignment.ast_node, ast.Constant)
-                or not isinstance(assignment.type_hint, ast.Subscript)
-            ):
+            if module is None or line is None:
                 return False
-            resource = module.get_resource()
-            if resource is None or Path(resource.real_path) not in sources:
+            module_obj = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                module
+            )
+            resource = module_obj.get_resource()
+            if resource is None:
                 return False
-            scope = runtime.scope_at(
-                module,
-                runtime.source_offset(
-                    sources[Path(resource.real_path)], assignment.ast_node
+            path = Path(resource.real_path)
+            source = sources.get(path)
+            if source is None:
+                source = module_obj.source_code
+            statement = next(
+                (
+                    item
+                    for item in structure.logical_statements(source)
+                    if item.line == line
+                    and item.category
+                    in {
+                        c.Infra.StatementCategory.ASSIGN,
+                        c.Infra.StatementCategory.ANN_ASSIGN,
+                    }
                 ),
+                None,
             )
-            if not runtime.same_name(
-                runtime.qualified_name(project, "ClassVar", module_name="typing"),
-                runtime.annotation_origin(project, assignment.type_hint, scope),
-            ):
+            if statement is None:
                 return False
-            contract = runtime.annotation_origin(
-                project, assignment.type_hint.slice, scope
-            )
-            if contract is None:
-                return False
-            signatures.append((ast.dump(assignment.ast_node), contract))
-        return signatures[0][0] == signatures[1][0] and runtime.same_name(
-            signatures[0][1], signatures[1][1]
-        )
+            signatures.append(" ".join(statement.text.split()))
+        return signatures[0] == signatures[1]
 
     @classmethod
     def _constant_declarations(
@@ -312,10 +2255,10 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 last module, so a refusal never hides the literals of the others.
 
                 Yields:
-                    Every editable source.
+                    Every producer-root source.
 
                 """
-                yield from cls._editable_sources(sources)
+                yield from cls._producer_sources(rope_workspace, sources)
                 if (recorder := rope_workspace.ambiguous_literal_recorder) is not None:
                     recorder(tuple(kept))
 
@@ -500,8 +2443,17 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
 
         """
         candidates: dict[tuple[type[str | int], str | int], list[tuple[str, str]]] = {}
+        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
         for literal, reference in patterns:
-            elected = ast.literal_eval(literal)
+            text = literal.strip()
+            string_value = refactors.literal_string(text)
+            if string_value is not None:
+                elected: str | int = string_value
+            else:
+                try:
+                    elected = int(text.replace("_", ""))
+                except ValueError:
+                    continue
             if isinstance(elected, bool) or not isinstance(elected, (str, int)):
                 continue
             candidates.setdefault((type(elected), elected), []).append((
@@ -525,17 +2477,26 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         """
         source = module.source_code
         found: dict[tuple[int, int], str | int] = {}
-        for node in ast.walk(module.get_ast()):
-            if not (
-                isinstance(node, ast.Return) and isinstance(node.value, ast.Constant)
-            ):
-                continue
-            value = node.value.value
-            if isinstance(value, bool) or not isinstance(value, (str, int)):
-                continue
-            start = FlextInfraUtilitiesRopeRuntimeModules.source_offset(source, node)
-            statement = ast.get_source_segment(source, node) or ""
-            found[start, start + len(statement)] = value
+        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        for scalar, literal_type in (
+            ("str", "__builtin__.str"),
+            ("int", "__builtin__.int"),
+        ):
+            arguments = {"literal": f"type={literal_type}"}
+            finder = refactors.semantic_finder(module, arguments=arguments)
+            for match in finder.get_matches("return ${literal}", arguments):
+                start, end = match.get_region()
+                literal_start, literal_end = match.get_capture_region("literal")
+                raw = source[literal_start:literal_end]
+                if scalar == "str":
+                    value = refactors.literal_string(raw)
+                    if value is None:
+                        continue
+                else:
+                    if not raw.isdecimal():
+                        continue
+                    value = int(raw)
+                found[start, end] = value
         return dict(sorted(found.items()))
 
     @staticmethod
@@ -841,13 +2802,23 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Candidate class-owned references for each namespace member.
 
         """
-        namespaces = {
-            reference
-            for reference, binding in public.items()
-            if reference.count(".") == 1
-            and FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(binding.get_object())
-            and binding.get_object().get_module() is owner_module
-        }
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        namespaces: set[str] = set()
+        for reference, binding in public.items():
+            if reference.count(".") != 1:
+                continue
+            declaring, _line = runtime.definition_location(binding)
+            if (
+                declaring is None
+                or declaring.get_module().get_name() != owner_module.get_name()
+            ):
+                continue
+            value = binding.get_object()
+            if (
+                FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(value)
+                and value.get_module() is owner_module
+            ):
+                namespaces.add(reference)
         destinations: MutableMapping[str, list[str]] = {}
         for reference in public:
             match reference.split("."):
@@ -1080,7 +3051,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         occurrences = tuple(finder.find_occurrences(resource=resource))
         if any(item.is_defined() for item in occurrences):
             return ()
-        chains = cls._constant_member_chains(module.source_code, module.get_ast(), name)
+        chains = cls._constant_member_chains(module.source_code, None, name)
         rewrites: list[p.Infra.SourceRewrite] = []
         for occurrence in occurrences:
             scope = FlextInfraUtilitiesRopeRuntimeModules.scope_at(

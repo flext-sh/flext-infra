@@ -348,8 +348,9 @@ class TestsFlextInfraDeclarationRelocation:
                         "from typing import get_args, get_type_hints; "
                         f"from {target.parent.parent.name} import m; "
                         f"from {target.parent.parent.name} import consumer; "
-                        "assert consumer.build().__class__ is m.Payload; "
-                        "assert get_type_hints(consumer.build)['return'] is m.Payload; "
+                        "assert consumer.Consumer.build().__class__ is m.Payload; "
+                        "assert get_type_hints(consumer.Consumer.build)"
+                        "['return'] is m.Payload; "
                         "assert consumer.text == 'Original.Payload'; "
                         "hints = get_type_hints(consumer, include_extras=True); "
                         "assert get_args(hints['literal']) == ('Original.Payload',); "
@@ -465,7 +466,10 @@ class TestsFlextInfraDeclarationRelocation:
         ("before", "after"),
         [
             ("def build()", "def build(m)"),
-            ("    return Original", "    m = object()\n    return Original"),
+            (
+                "        return Original",
+                "        m = object()\n        return Original",
+            ),
         ],
     )
     def test_local_destination_capture_refuses_without_mutation(
@@ -632,7 +636,8 @@ class TestsFlextInfraDeclarationRelocation:
                     "-c",
                     (
                         f"from {target.parent.parent.name} import m; "
-                        f"from {target.parent.parent.name}.consumer import build; "
+                        f"from {target.parent.parent.name}.consumer import Consumer; "
+                        "build = Consumer.build; "
                         f"from {target.parent.parent.name}._utilities.payload import "
                         f"shadow; "
                         "from decimal import Decimal; "
