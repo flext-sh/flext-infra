@@ -1986,9 +1986,9 @@ Infra:
       - name: "--- codegen conform: tracked owner inputs ---"
         patterns:
         - "!base.mk"
-      # Beads and Gas City ignore lines belong to the environment that enables
-      # them, which writes them to .git/info/exclude (operator order
-      # 2026-12-17); flext-infra renders none.
+      # Beads and Gas City runtime state is optional host state: FLEXT never
+      # creates, enforces or observes it; the generated .gitignore always
+      # ignores .beads/, .dolt/ and .gc/ (operator order 2026-12-31).
       - name: "Local databases, hidden worktrees and legacy trees"
         patterns:
         - "*.db"

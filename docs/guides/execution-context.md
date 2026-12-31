@@ -3090,11 +3090,16 @@ regenerating unrelated project files.
 
 flext-infra generates nothing for Beads or Gas City (operator order
 2026-12-17: "flext-infra nunca, nunca, pode gerar alguma coisa de gascity e
-beads, isso é papel de [o host runner] somente"). Codegen declares no artifact under
-`.beads/`, no `config/beads.yaml` identity and no Beads policy script, carries
-no Gas City participation flag, and never creates, rewrites, retires or
-changes the mode of a `.beads` directory; the environment that enables Beads
-owns their projection. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`.
+beads, isso é papel de [o host runner] somente"; confirmed 2026-12-31: ".beads
+nao pode ser enforçado e gravado em projetos flext por flext em hipótese
+alguma, os hooks muito menos podem travar qq coisa por ser totalmente
+opcional, e ai-hub ativa eles por config dos repos que já existe"). Codegen
+declares no artifact under `.beads/`, no `config/beads.yaml` identity and no
+Beads policy script, carries no Gas City participation flag, and never
+creates, rewrites, retires, observes or changes the mode of a `.beads`
+directory; flext commands, setup and hooks never read or enforce `.beads`, and
+AI Hub activates Beads at runtime from its own configuration for existing
+repositories. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`.
 Their state is never tracked (operator order 2026-12-25): the default
 `.gitignore` every project receives lists `.beads/`, `.beads-credential-key`,
 `.dolt/`, `.gc/` and, in every provider skill tree, the links and the manifest

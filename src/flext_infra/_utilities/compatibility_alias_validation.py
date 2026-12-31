@@ -230,12 +230,14 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             policy=context.policy,
             root=context.root,
         )
-        if prefix and cls._class_is_member_container(class_context):
-            return ()
         found = list(cls._scope_bindings(class_context))
         for statement in node.body:
-            if isinstance(statement, ast.ClassDef) and facade_shape.match(
-                statement.name
+            if (
+                isinstance(statement, ast.ClassDef)
+                and facade_shape.match(statement.name)
+                and not statement.bases
+                and not statement.keywords
+                and not statement.decorator_list
             ):
                 found.extend(
                     cls._class_bindings(
@@ -247,28 +249,27 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                 )
         return tuple(found)
 
-    @classmethod
-    def _class_is_member_container(cls, context: _ScopeContext) -> bool:
-        """Whether a class is a Pydantic, Enum, or Exception member container.
+    @staticmethod
+    def _external_module_kind(
+        module: p.Infra.RopeSemanticModule,
+    ) -> str | None:
+        """Classify an installed library module without computing its modname.
 
         Returns:
-            True when its attributes are data members, not facade aliases.
+            ``pydantic``, ``enum``, or None for another module.
 
         """
-        owner = cls._owner_class(context)
-        if owner is None:
-            return False
-        for ancestor in owner.get_mro():
-            module = ancestor.get_module()
-            if module is None:
-                continue
-            if module.get_name().startswith(("pydantic", "enum")):
-                return True
-            if FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(
-                ancestor
-            ) and ancestor.get_name() in {"Exception", "BaseException"}:
-                return True
-        return False
+        resource = module.get_resource()
+        if resource is None:
+            return None
+        path = Path(resource.real_path)
+        if any(
+            part == "pydantic" or part.startswith("pydantic_") for part in path.parts
+        ):
+            return "pydantic"
+        if path.name == "enum.py":
+            return "enum"
+        return None
 
     @classmethod
     def _scope_bindings(
@@ -396,9 +397,9 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             if target_resource is not None
             else None
         )
-        internal = (
-            target_path is not None and target_path.is_relative_to(context.root)
-        ) or target_module.get_name().startswith(c.Infra.INTERNAL_PREFIXES)
+        internal = cls._module_is_flext(target_module) or cls._owned_source_path(
+            target_path, context.root
+        )
         if not internal:
             return False
         target_name = FlextInfraUtilitiesRopeRuntimeTypes.require_named_object(
@@ -415,6 +416,43 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         if context.owner is not None:
             cls._reject_mro_conflict(context, name, target_object)
         return True
+
+    @staticmethod
+    def _module_is_flext(module: p.Infra.RopeSemanticModule) -> bool:
+        """Whether a module belongs to a FLEXT-named distribution.
+
+        Returns:
+            True when the installed top-level package carries the FLEXT prefix.
+
+        """
+        resource = module.get_resource()
+        if resource is None:
+            return False
+        parts = Path(resource.real_path).parts
+        for index, part in enumerate(parts):
+            if part in {"site-packages", "dist-packages"}:
+                return index + 1 < len(parts) and parts[index + 1].startswith(
+                    c.Infra.INTERNAL_PREFIXES
+                )
+        return False
+
+    @staticmethod
+    def _owned_source_path(target_path: Path | None, root: Path) -> bool:
+        """Whether a target lives in governed source, not an installed environment.
+
+        Returns:
+            True when the path is under the repository and outside environment
+            directories.
+
+        """
+        if target_path is None or not target_path.is_relative_to(root):
+            return False
+        excluded = {
+            c.Infra.ENVIRONMENT_DIRECTORY,
+            "site-packages",
+            "dist-packages",
+        }
+        return not any(part in excluded for part in target_path.relative_to(root).parts)
 
     @staticmethod
     def _target_kind_admitted(target_object: p.Infra.RopePyObject) -> bool:
@@ -527,10 +565,10 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             module = ancestor.get_module()
             if module is None:
                 continue
-            module_name = module.get_name()
-            if module_name.startswith("enum"):
+            kind = cls._external_module_kind(module)
+            if kind == "enum":
                 return True
-            if annotated and module_name.startswith("pydantic"):
+            if annotated and kind == "pydantic":
                 return True
             if FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(
                 ancestor
@@ -751,38 +789,36 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         return None
 
     @classmethod
-    def has_reference(
+    def reference_names(
         cls,
         modules: Mapping[Path, p.Infra.RopeSourceModule],
-        binding: Binding,
-    ) -> bool:
-        """Whether any governed module reads or imports the alias name.
+    ) -> frozenset[str]:
+        """Collect every name read, imported, or attributed by governed modules.
 
         Returns:
-            True when a load, attribute access, or import names the binding.
+            The observable reference names across the workspace view.
 
         """
+        names: set[str] = set()
         for module in modules.values():
             for node in ast.walk(module.get_ast()):
-                if (
-                    isinstance(node, ast.Name)
-                    and isinstance(node.ctx, ast.Load)
-                    and node.id == binding.name
-                ):
-                    return True
-                if isinstance(node, ast.Attribute) and node.attr == binding.name:
-                    return True
-                if isinstance(node, ast.ImportFrom) and any(
-                    binding.name in {imported.asname or imported.name, imported.name}
-                    for imported in node.names
-                ):
-                    return True
-                if isinstance(node, ast.Import) and any(
-                    (imported.asname or imported.name.partition(".")[0]) == binding.name
-                    for imported in node.names
-                ):
-                    return True
-        return False
+                if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                    names.add(node.id)
+                elif isinstance(node, ast.Attribute):
+                    names.add(node.attr)
+                elif isinstance(node, ast.ImportFrom):
+                    names.update(
+                        name
+                        for imported in node.names
+                        for name in (imported.name, imported.asname)
+                        if name is not None
+                    )
+                elif isinstance(node, ast.Import):
+                    names.update(
+                        imported.asname or imported.name.partition(".")[0]
+                        for imported in node.names
+                    )
+        return frozenset(names)
 
     @classmethod
     def binding_has_uses(
@@ -854,43 +890,67 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         owner_module = modules.get(binding.path)
         if owner_module is None:
             return False
-        reflectors = frozenset({
-            "builtins.getattr",
-            "builtins.hasattr",
-            "builtins.setattr",
-            "builtins.delattr",
-        })
-        for module in modules.values():
-            resolver = FlextInfraUtilitiesQualifiedNames.NativeQualifiedNames(
-                module.get_ast()
-            )
-            for node in ast.walk(module.get_ast()):
-                if not isinstance(node, ast.Call):
-                    continue
-                names = resolver.names(node.func)
-                if not any(
-                    source in {resolver.IMPORT, resolver.BUILTIN} and name in reflectors
-                    for name, source in names
-                ):
-                    continue
-                attribute_args = node.args[1:]
-                if not attribute_args:
-                    continue
-                if not cls._receiver_reaches_binding(
-                    module,
-                    node,
-                    binding,
-                    owner_module,
-                ):
-                    continue
-                attribute = attribute_args[0]
-                if isinstance(attribute, ast.Constant) and isinstance(
-                    attribute.value, str
-                ):
-                    if attribute.value == binding.name:
-                        return True
-                else:
-                    return True
+        reflectors = frozenset({"getattr", "hasattr", "setattr", "delattr"})
+        return any(
+            cls._module_reflects_alias(module, binding, owner_module, reflectors)
+            for module in modules.values()
+        )
+
+    @staticmethod
+    def _reflector_name(func: ast.expr) -> str | None:
+        """Return the plain name of a reflector call target.
+
+        Returns:
+            The function name, or None for a non-name call target.
+
+        """
+        if isinstance(func, ast.Name):
+            return func.id
+        if isinstance(func, ast.Attribute):
+            return func.attr
+        return None
+
+    @classmethod
+    def _module_reflects_alias(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        binding: Binding,
+        owner_module: p.Infra.RopeSourceModule,
+        reflectors: frozenset[str],
+    ) -> bool:
+        """Whether one module reflectively reads an alias from its native owner.
+
+        Returns:
+            True when a reflector call with matching name reaches the owner.
+
+        """
+        source = module.source_code
+        if not any(name in source for name in reflectors):
+            return False
+        owner_parts = tuple(part for part in (binding.owner or "").split(".") if part)
+        if (
+            binding.name not in source
+            and binding.path.stem not in source
+            and not any(part in source for part in owner_parts)
+        ):
+            return False
+        for node in ast.walk(module.get_ast()):
+            if not isinstance(node, ast.Call):
+                continue
+            if cls._reflector_name(node.func) not in reflectors:
+                continue
+            attribute_args = node.args[1:]
+            if not attribute_args:
+                continue
+            attribute = attribute_args[0]
+            if (
+                isinstance(attribute, ast.Constant)
+                and isinstance(attribute.value, str)
+                and attribute.value != binding.name
+            ):
+                continue
+            if cls._receiver_reaches_binding(module, node, binding, owner_module):
+                return True
         return False
 
     @classmethod

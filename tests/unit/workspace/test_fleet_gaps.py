@@ -61,12 +61,6 @@ class TestsFlextInfraWorkspaceFleetGaps:
                 '{"distribution_version": "0.5.0"}\n',
             ),
         )
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                member / c.Infra.BEADS_RUNTIME_CONFIG_RELPATH,
-                "version: 1\n",
-            ),
-        )
         u.Tests.commit_git_changes(member, "commit published facts")
         integration = u.Tests.checkout_integration(member)
         u.Tests.git_bootstrap(
@@ -232,7 +226,6 @@ class TestsFlextInfraWorkspaceFleetGaps:
             member_row.skills_stamp_distribution_version,
             eq="0.5.0",
         )
-        tm.ok(member_row.beads_config_present)
         tm.that(member_row.open_pull_requests, eq=())
         tm.that(tuple(consumer_row.dirty_paths), eq=())
         tm.that(consumer_row.unmerged_branches, eq=0)
@@ -240,7 +233,6 @@ class TestsFlextInfraWorkspaceFleetGaps:
         tm.that(consumer_row.pyrefly_findings, eq=None)
         tm.fail(consumer_row.agents_doc_present)
         tm.fail(consumer_row.skills_stamp_present)
-        tm.fail(consumer_row.beads_config_present)
         gh_log = tmp_path / "bin" / f"{c.Infra.GH}.log"
         tm.that(gh_log.read_text(encoding="utf-8"), has="pr list")
 
