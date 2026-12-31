@@ -200,13 +200,18 @@ class TestsFlextInfraModelAliasRetirement:
             tmp_path,
             "def execute() -> int:\n    return RedundantRelay().execute()\n",
         )
-        sources = dict(original)
+        # Only a family facade class retires single aliases beside its behavior.
+        sources = {
+            path: source.replace("RedundantRelay", "FlextTestProjectUtilitiesRelay")
+            for path, source in original.items()
+        }
         path = next(path for path in sources if path.name == "relay.py")
         sources[path] = sources[path].replace(
             "    First =",
             "    def execute(self):\n        return 1\n\n    First =",
         )
-        path.write_text(sources[path], encoding="utf-8")
+        for item, source in sources.items():
+            item.write_text(source, encoding="utf-8")
         with u.Tests.authenticated_rope_workspace(root) as workspace:
             planned = tm.ok(
                 u.Infra.plan_semantic_cutover(

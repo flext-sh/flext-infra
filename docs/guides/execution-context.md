@@ -474,15 +474,19 @@ version into `--tool <selector>@<version>`: that is a new command-line request,
 not the original configured request and its lock binding. In particular, a tool
 declared `latest` and already installed from its lock must remain discoverable
 before upgrade advances that lock. Direnv's `mise env --shell bash` invocation
-must retain `MISE_LOCKED=1`, just as discovery does, and consume that same locked
-selection without requesting newer tools. The setting stays local to the activation
-command so explicit upgrade operations retain their declared resolution behavior.
+runs with `MISE_LOCKED=0`, just as discovery does: reading the configured
+selection writes nothing, and a lock that misses one declared tool must not stop
+activation. The setting stays local to the activation command so explicit upgrade
+operations retain their declared resolution behavior.
 Make, its shared runtime reader, setup and
 direnv consume the same configured native selection without a host-PATH fallback,
 custom lock parser or second resolver. Setup always bootstraps and never fails on
 lock drift (operator order 2026-10-24): `uv sync --frozen` installs the committed
 `uv.lock` without re-resolving or rewriting it, and a locked `mise install`
-installs the committed `mise.lock` entries without recording new ones. Check
+installs the committed `mise.lock` entries. When the lock misses a declared tool
+(native `mise install --dry-run`), setup installs without locked mode and restores
+the lock bytes. A lock that pins no Mise release, and a missing `uv.lock`, still
+stop setup. Check
 reports drift through `uv lock --check`; upgrade alone advances versions and
 writes the native locks, through the declared self-managed Mise release.
 
@@ -538,7 +542,7 @@ before the first one is read.
    no native shortcut: Mise locks every declared tool again and verifies each
    provenance artifact for every declared platform.
 
-4. The locked `mise install` of the declared toolchain, from that lock, so a
+4. The `mise install` of the declared toolchain, from that lock, so a
    missing, bumped or newly declared tool (Python and uv included) is the one
    the UV stage uses.
 
@@ -3090,20 +3094,26 @@ regenerating unrelated project files.
 
 flext-infra generates nothing for Beads or Gas City (operator order
 2026-12-17: "flext-infra nunca, nunca, pode gerar alguma coisa de gascity e
-beads, isso é papel de [o host runner] somente"). Codegen declares no artifact under
-`.beads/`, no `config/beads.yaml` identity and no Beads policy script, carries
-no Gas City participation flag, and never creates, rewrites, retires or
-changes the mode of a `.beads` directory; the environment that enables Beads
-owns their projection. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`.
+beads, isso é papel de [o host runner] somente"; confirmed 2026-12-31: ".beads
+nao pode ser enforçado e gravado em projetos flext por flext em hipótese
+alguma, os hooks muito menos podem travar qq coisa por ser totalmente
+opcional, e ai-hub ativa eles por config dos repos que já existe"). Codegen
+declares no artifact under `.beads/`, no `config/beads.yaml` identity and no
+Beads policy script, carries no Gas City participation flag, and never
+creates, rewrites, retires, observes or changes the mode of a `.beads`
+directory; flext commands, setup and hooks never read or enforce `.beads`, and
+AI Hub activates Beads at runtime from its own configuration for existing
+repositories. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`.
 Their state is never tracked (operator order 2026-12-25): the default
 `.gitignore` every project receives lists `.beads/`, `.beads-credential-key`,
-`.dolt/`, `.gc/` and, in every provider skill tree, the links and the manifest
+`.beads.gate.lock`, `.dolt/`, `.gc/` and, in every provider skill tree, the links and the manifest
 that the Gas City pack runtime writes there. A checkout
 that still tracks them untracks them with `git rm --cached`. Source scans skip
 `.beads`, `.dolt` and `.gc`.
 
 Project `.envrc` activation is storage-neutral: it does not export
-`AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`. It preserves operator host
+`AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`, and no verb reads or
+validates Beads files or variables. It preserves operator host
 shims before project tool activation. `.envrc.local` contains custom overrides;
 Conform removes historical generated activation sections while preserving authored
 content. Do not restore those sections, initialize an embedded database or set a
@@ -3119,12 +3129,14 @@ Installed interpreter and distribution fingerprints belong to workspace
 environment provenance. Gate receipts and testmon consume that same identity;
 reading a gate identity does not load the pytest execution or collection owners.
 The producer declares the Markdown collection plugin as a runtime dependency
-because its shipped pytest collection implementation imports that plugin.
+because its test runner passes that plugin's option.
 
-The pytest entry-point hooks live with their utility owners. Loading the
-registered plugin leaves the full utilities facade uncomposed. Explicit plugin
-selection uses the installed entry-point name, including when automatic plugin
-loading is disabled.
+flext-tests owns the pytest collection plugin (operator decision of 2026-12-31) and
+declares its entry point, `flext_infra._pytest_collection`. The test runner activates that
+name, including when automatic plugin loading is disabled, so a project that uses the
+runner installs flext-tests, as its generated development group does. Plain pytest starts
+without it. Loading the plugin leaves the
+full utilities facade uncomposed, unless the session requests config receipts.
 
 An associated project installs from the lock and physical environment of its native
 UV workspace within the authenticated Git scope, while still tracking its own
@@ -3449,7 +3461,7 @@ runtime invokes `codegen init`; then the destination runs `make upg`,
 `make setup` and `make check`. Native Mise, Python and UV are prerequisites of
 the generation tool runtime. Only setup creates the destination's product
 environment; initialization and generation neither install nor resolve locks.
-Setup and audit verify the environment's installed PEP 610 and RECORD-owned editable
+Setup and check verify the environment's installed PEP 610 and RECORD-owned editable
 paths against that same topology; a frozen Git artifact is not a live local source.
 
 Operational Make prerequisites also verify that provenance before dispatch. An
@@ -4094,10 +4106,14 @@ Mise reaches GitHub during setup to install a declared tool missing from its cac
 and during upgrade to resolve releases. Only `make upg` writes `mise.lock` and
 `uv.lock`;
 `make setup` never writes either. Setup provisions current committed locks without
-resolving them; audit owns missing, stale or incomplete lock verdicts, and CI runs
-audit after setup. Functional installation failures remain red with their original
-diagnostic and exit status, without disabling lockfiles or retrying. Setup installs
-`uv.lock` with `--frozen`, without an audit verdict or rewrite. Audit judges manifest
+resolving them; `make check` owns missing, stale or incomplete lock verdicts, and CI
+runs it after setup. Functional installation failures remain red with their original
+diagnostic and exit status, without retrying. The one unlocked install is for a
+`mise.lock` that misses a declared tool, and the committed lock is restored after
+it; a `mise.lock.committed` left by a killed setup is restored by the next one.
+`make upg` never installs unlocked. Setup installs
+`uv.lock` with `--frozen`, without a lock verdict or rewrite. A missing `uv.lock` stops
+setup; only `make upg` forms it. `make check` judges manifest
 satisfaction and lock integrity; drift remains red until canonical upgrade repairs
 it. A failed native resolver or installer
 retains its original failure; no downgrade, retry or disabled lock policy masks it.
@@ -5060,7 +5076,7 @@ that touches a flext-infra letter builds about 2,300 Pydantic classes
 (0.32 s) and pytest (0.06 s), despite the Cst module's documented deferral and the
 no-pre-discovery law.
 LibCST was retired after this measurement (ADR-028 Decision 17).
-`FlextInfraUtilitiesPytestConfigDependencies` imports
+The config-receipt recorder, which flext-tests now owns, imported
 pytest-testmon at module import. These are generator-owned; their repair belongs to
 the lazy-init and facade generator.
 

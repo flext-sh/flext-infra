@@ -172,6 +172,7 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
 
         tm.that(workspace.name, eq=workspace.repository.name)
         tm.fail("beads" in m.Infra.WorkspaceSpec.model_fields)
+        tm.fail("beads_server" in m.Infra.WorkspaceManifestSpec.model_fields)
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_parent_rejects_invalid_member_command_declaration(

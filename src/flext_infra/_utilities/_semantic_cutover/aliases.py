@@ -1021,6 +1021,9 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                 for path in working
             }
             root = Path(project.root.real_path).resolve()
+            references = (
+                FlextInfraUtilitiesCompatibilityAliasValidation.reference_names(modules)
+            )
             bindings = tuple(
                 binding
                 for binding in bindings
@@ -1028,6 +1031,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                     binding,
                     root,
                     modules,
+                    references,
                 )
             )
             return r[_NativeScan].ok(_NativeScan(bindings=bindings, modules=modules))
@@ -1038,6 +1042,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         binding: FlextInfraUtilitiesCompatibilityAliasValidation.Binding,
         root: Path,
         modules: Mapping[Path, p.Infra.RopeSourceModule],
+        references: frozenset[str],
     ) -> bool:
         """Whether a binding outside ``src`` is observable or reflective.
 
@@ -1051,12 +1056,9 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             and c.Infra.DEFAULT_SRC_DIR in binding.path.relative_to(root).parts
         ):
             return True
-        if FlextInfraUtilitiesCompatibilityAliasValidation.reflective_alias_access(
-            modules,
-            binding,
-        ):
+        if binding.name in references:
             return True
-        return FlextInfraUtilitiesCompatibilityAliasValidation.has_reference(
+        return FlextInfraUtilitiesCompatibilityAliasValidation.reflective_alias_access(
             modules,
             binding,
         )

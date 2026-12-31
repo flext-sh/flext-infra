@@ -148,11 +148,11 @@ class TestsFlextInfraDeclarationRelocationGroups:
                     "-B",
                     "-c",
                     (
-                        f"from {package.name}.consumer import build; "
+                        f"from {package.name}.consumer import Consumer; "
                         f"from {package.name} import m; "
                         "from independent import VALUE; "
                         "assert not hasattr(m, 'Payload'); "
-                        "assert build().count == 3; assert VALUE == 'before'"
+                        "assert Consumer.build().count == 3; assert VALUE == 'before'"
                     ),
                 ),
                 m.Cli.RunRequest(
@@ -214,7 +214,8 @@ class TestsFlextInfraDeclarationRelocationGroups:
                     "-c",
                     (
                         f"from {package.name} import m; "
-                        f"from {package.name}.consumer import build; "
+                        f"from {package.name}.consumer import Consumer; "
+                        "build = Consumer.build; "
                         "assert build().__class__ is m.Payload; "
                         "assert build().count == 3; "
                         "assert m.Payload.model_validate({'count': 4}).model_dump() == "
@@ -270,8 +271,8 @@ class TestsFlextInfraDeclarationRelocationGroups:
                         "-B",
                         "-c",
                         (
-                            f"from {package.name}.consumer import build; "
-                            "assert build().count == 3"
+                            f"from {package.name}.consumer import Consumer; "
+                            "assert Consumer.build().count == 3"
                         ),
                     ),
                     m.Cli.RunRequest(
