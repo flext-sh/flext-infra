@@ -2166,7 +2166,9 @@ class FlextInfraCodemodSemanticApply(
                 desired_mode=(
                     None
                     if source is None
-                    else artifact.candidate.modes.get(path, originals[path].mode)
+                    else artifact.candidate.modes.get(path)
+                    or originals[path].mode
+                    or config.Infra.codegen.modes.file_default
                 ),
             )
             for path, source in updates.items()
