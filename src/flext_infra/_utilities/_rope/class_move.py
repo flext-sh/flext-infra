@@ -2399,9 +2399,12 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         resources = [
             cls._resource(request.rope_project, root, path) for path in sorted(sources)
         ]
+        endings: MutableMapping[Path, str] = {}
         for resource in resources:
             path = Path(resource.real_path).resolve()
-            if resource.read() != sources[path]:
+            # Rope reads and plans line feeds; the edit keeps the file's own ending.
+            endings[path] = "\r\n" if "\r\n" in sources[path] else "\n"
+            if resource.read().replace("\n", endings[path]) != sources[path]:
                 msg = f"class move source differs from its planning snapshot: {path}"
                 raise ValueError(msg)
         changes = mover.get_changes(
@@ -2417,12 +2420,13 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             if path not in sources:
                 msg = f"class move escaped its governed source inventory: {path}"
                 raise ValueError(msg)
-            if change.new_contents != sources[path]:
+            updated = change.new_contents.replace("\n", endings[path])
+            if updated != sources[path]:
                 edits.append(
                     m.Infra.SemanticMigrationEdit(
                         file_path=path,
                         original_source=sources[path],
-                        updated_source=change.new_contents,
+                        updated_source=updated,
                         changes=(f"Rope moved {request.class_name} to {target_file}",),
                     ),
                 )
