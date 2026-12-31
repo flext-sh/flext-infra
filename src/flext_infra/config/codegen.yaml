@@ -1614,11 +1614,8 @@ Infra:
         - "!tests/"
         - "!libs/"
         - "!.vscode/"
-        - "!.claude/"
         - "!.claude-plugin/"
         - "!/config/"
-        - "!.agents/"
-        - ".agents/skills/*/report.json"
       - name: "Dispatcher-based command surface (Make SSOT)"
         profiles: [ workspace ]
         patterns:
@@ -1755,18 +1752,20 @@ Infra:
         - ".*/skills/gc.*"
         - ".*/skills/.gc-skill-ownership.json"
       # Why (operator 2026-12-31): rules, skills, commands and agent
-      # definitions copied from the catalog are materialized by their owner and
-      # never enter a project's Git history. Only hand-written settings.json and
-      # the projection authorization stay trackable. These rules follow the
+      # definitions are materialized by their owner and never enter a
+      # project's Git history, so the whole folder is ignored in every role.
+      # Files a repository already tracks stay tracked. These rules follow the
       # whitelists: the last match wins.
-      - name: "Agent provider copies (never source)"
+      - name: "Agent folders (never source)"
         patterns:
-        - ".claude/*"
-        - "!.claude/settings.json"
+        - ".agents/"
+        - ".claude/"
         - ".codex/"
         - ".cursor/"
         - ".gemini/"
+        - ".kilo/"
         - ".opencode/"
+        - ".serena/"
         - ".github/agents/"
         - ".github/instructions/"
         - ".github/prompts/"
@@ -1778,13 +1777,6 @@ Infra:
         # AGENTS.md is the only agent instruction document (operator 2026-12-31).
         - "CLAUDE.md"
         - "GEMINI.md"
-      # The workspace root authors its own skills and commands under .agents/,
-      # so only member projects ignore that tree.
-      - name: "Agent copies in member projects (never source)"
-        profiles: [ standalone ]
-        patterns:
-        - ".agents/*"
-        - "!.agents/projection.json"
       # Why: per-machine wiring references the absolute paths of whoever last ran
       # the catalog generator, so it is never recorded in any repository.
       - name: "Agent hooks and machine-local config (runtime state, never source)"

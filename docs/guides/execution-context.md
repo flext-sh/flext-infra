@@ -1765,12 +1765,11 @@ whitelist agrees with conform; the initial `.gitmodules` snapshot authenticates
 that input even when absent. Packaged defaults do not enumerate consumers.
 Gas City skill symlinks and ownership manifests are machine-local output for
 `.agents`, `.claude`, `.codex` and `.opencode`. The shared ignore sections exclude
-those projections. Catalog copies of rules, skills, commands and agent
-definitions under `.claude`, `.codex`, `.cursor`, `.gemini`, `.opencode`,
-`.github/{agents,instructions,prompts,skills}` and, in member projects,
-`.agents` are ignored too. Only hand-written `.claude/settings.json`,
-`.agents/projection.json` and the workspace root's own `.agents/` tree stay
-trackable. Consumers
+those projections. The agent folders (`.agents`, `.claude`, `.codex`,
+`.cursor`, `.gemini`, `.kilo`, `.opencode`, `.serena` and
+`.github/{agents,instructions,prompts,skills}`) are ignored whole in every
+role, as are `CLAUDE.md` and `GEMINI.md`. Files a repository already tracks
+stay tracked. Consumers
 regenerate their policy from this owner. An ignore change does not remove an
 already tracked file: retire only identified runtime projections and qualify the
 existing merge boundary against their reintroduction.
