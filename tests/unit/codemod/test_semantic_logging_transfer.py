@@ -314,7 +314,11 @@ class TestsFlextInfraSemanticLoggingTransfer:
             "    @staticmethod\n"
             "    def compose_logging(value: str) -> str:\n"
             '        """Return the value."""\n'
-            "        return value\n\n\n"
+            "        return value\n\n"
+            "    @staticmethod\n"
+            "    def shadow() -> str:\n"
+            '        """Return the homonym result."""\n'
+            '        return Unrelated.compose_logging("unrelated")\n\n\n'
             "instance = Api()\n"
             f"direct = u.{domain}.ContextStage(context=Api())\n"
             "configure = Api.compose_logging\n"
@@ -322,9 +326,6 @@ class TestsFlextInfraSemanticLoggingTransfer:
             '    instance.ContextStage()("event"),\n'
             '    configure("configured"),\n'
             ")\n\n\n"
-            "def shadow() -> str:\n"
-            '    """Return the homonym result."""\n'
-            '    return Unrelated.compose_logging("unrelated")\n\n\n'
             'HELP = "compose_logging and ContextStage are documentation"\n' + suffix,
             encoding=c.DEFAULT_ENCODING,
         )

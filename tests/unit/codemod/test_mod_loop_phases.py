@@ -426,6 +426,16 @@ class TestsFlextInfraCodemodLoopPhases:
         _workspace, project, _service, legacy_file, foreign_file = _phase_fixture(
             tmp_path,
         )
+        # The loop moves a loose function to utilities, so each owner is a class.
+        accessor = (
+            "from __future__ import annotations\n\n\n"
+            "class Legacy:\n"
+            "    @staticmethod\n"
+            f"    def {_SOURCE_NAME}(flag: bool) -> bool:\n"
+            "        return flag\n"
+        )
+        for owner in (legacy_file, foreign_file):
+            owner.write_text(accessor, encoding="utf-8")
         progress = _RecordingProgress()
         with infra.rope_workspace(project) as rope:
             result = FlextInfraCodemodBatchApply(
