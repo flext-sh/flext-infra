@@ -8,14 +8,13 @@ from __future__ import annotations
 
 from importlib.metadata import entry_points
 
-import flext_infra
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
 
 class TestsFlextInfraUtilitiesPytestSurface:
     """Both pytest fixture call forms keep pytest's runtime and static contract."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def bare_form_value() -> int:
         """Provide a value through the bare decorator form.
@@ -26,9 +25,7 @@ class TestsFlextInfraUtilitiesPytestSurface:
         """
         return 1
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture(
-        scope="class", name="factory_form_value"
-    )
+    @FlextInfraTestRunner.nodes.fixture(scope="class", name="factory_form_value")
     @staticmethod
     def factory_form() -> int:
         """Provide a renamed class-scoped value through the factory form.

@@ -11,16 +11,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
-from tests import FlextInfraConfig, c, m, t, u
+from tests import FlextInfraConfig, FlextInfraTestRunner, c, infra, m, t, u
 
 
 class TestsFlextInfraCodegenGenerationNotHealthGated:
     """No check result refuses standalone generation."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generation_reaches_admission_without_a_check_result(
         monkeypatch: t.Tests.MonkeyPatch,
         tmp_path: Path,
@@ -46,7 +44,7 @@ class TestsFlextInfraCodegenGenerationNotHealthGated:
             raise StopIteration
 
         monkeypatch.setattr(u.Infra, "gate_admitted", stop)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(StopIteration):
+        with FlextInfraTestRunner.nodes.raises(StopIteration):
             infra.codegen_generate(
                 m.Infra.CodegenGenerateRequest(
                     root=root,

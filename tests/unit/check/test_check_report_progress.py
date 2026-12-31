@@ -9,14 +9,11 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import config
-from flext_infra.check import FlextInfraWorkspaceChecker
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, FlextInfraWorkspaceChecker, c, config, m, tm, u
 
 # Real check-pipeline work dominates this module; measured up to 7.54 s at
 # load5 38 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -26,10 +23,8 @@ class TestsFlextInfraCheckReportProgress:
     """Observe real native receipts and interrupted aggregate reports."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "include_security", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("include_security", [False, True])
     def test_failed_prerequisite_keeps_only_applicable_gates_pending(
         tmp_path: Path,
         *,
@@ -99,13 +94,13 @@ class TestsFlextInfraCheckReportProgress:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "first_has_python",
         [True, False],
         ids=["completed-first", "zero-applicable-first"],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "typed_targets",
         [False, True],
         ids=["string-projects", "typed-targets"],
@@ -287,7 +282,7 @@ class TestsFlextInfraCheckReportProgress:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_root_and_same_named_member_keep_distinct_native_receipts(
         tmp_path: Path,
     ) -> None:

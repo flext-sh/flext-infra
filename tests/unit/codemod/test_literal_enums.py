@@ -9,18 +9,17 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
-from tests import c, infra, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, p, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraLiteralEnums:
     """Prove enum identities and wire behavior through the public phase."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("imports", "qualifier"),
         [
             ("from typing import Literal", "Literal"),
@@ -116,7 +115,7 @@ class TestsFlextInfraLiteralEnums:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_literal_homonym_does_not_acquire_enum_semantics(
         constants_workspace: tuple[Path, Path],
         constant_candidate: t.Tests.SourceCandidate,
@@ -145,7 +144,7 @@ class TestsFlextInfraLiteralEnums:
         constant_candidate(sources, ())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_field_named_after_its_enum_elects_the_member(
         constants_workspace: tuple[Path, Path],
     ) -> None:
@@ -190,7 +189,7 @@ class TestsFlextInfraLiteralEnums:
         tm.that(set(kept[0].candidates), eq={"c.Kind.ALPHA", "c.Other.ALPHA"})
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_shadowed_enum_facade_fails_before_publication(
         constants_workspace: tuple[Path, Path],
     ) -> None:

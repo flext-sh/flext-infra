@@ -12,12 +12,18 @@ import time
 from pathlib import Path
 from types import ModuleType
 
-import flext_infra
-from flext_infra import config
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from tests import c, infra, m, tm, u
+from tests import (
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    m,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraClassNestingSuiteScope:
@@ -130,8 +136,8 @@ class TestsFlextInfraClassNestingSuiteScope:
         return result.stdout
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("existing", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("existing", [False, True])
     def test_native_functions_collect_and_execute_after_nesting(
         tmp_path: Path,
         *,
@@ -220,8 +226,8 @@ class TestsFlextInfraClassNestingSuiteScope:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration",
         [
             "@pytest.fixture\ndef injected():\n    return 1\n",
@@ -249,7 +255,7 @@ class TestsFlextInfraClassNestingSuiteScope:
         tm.that(path.read_text(encoding=c.Infra.ENCODING_DEFAULT), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_existing_suite_retains_native_class_fixture_lifecycle(
         tmp_path: Path,
     ) -> None:
@@ -302,8 +308,8 @@ class TestsFlextInfraClassNestingSuiteScope:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "member",
         [
             "    def setup_method(self):\n        pass\n",
@@ -402,7 +408,7 @@ class TestsFlextInfraClassNestingSuiteScope:
         spec.loader.exec_module(module)
         return module
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_immediate_suite_reference_stays_at_module_level(
         self,
         tmp_path: Path,
@@ -434,7 +440,7 @@ class TestsFlextInfraClassNestingSuiteScope:
         tm.ok(f"\nclass {holder}:" in published)
         tm.ok(f"\nclass {payload}:" in published)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_inherited_siblings_still_nest_and_import(
         self,
         tmp_path: Path,
@@ -463,7 +469,7 @@ class TestsFlextInfraClassNestingSuiteScope:
         nested_base = getattr(owner, base)
         tm.ok(issubclass(nested_child, nested_base))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_view_keeps_a_module_level_base_importable(
         self,
         tmp_path: Path,
@@ -496,7 +502,7 @@ class TestsFlextInfraClassNestingSuiteScope:
         tm.ok(issubclass(holder_cls, payload_cls))
         tm.ok(f"\nclass {holder}({payload}):" in published)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_class_decorator_keeps_a_moved_helper_bare(
         self,
         tmp_path: Path,
@@ -526,7 +532,7 @@ class TestsFlextInfraClassNestingSuiteScope:
         tm.that(len(specifiers), eq=1)
         tm.ok(specifiers[0] is vars(owner)["_field"])
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_method_decorator_reference_stays_at_module_level(
         self,
         tmp_path: Path,
@@ -560,7 +566,7 @@ class TestsFlextInfraClassNestingSuiteScope:
         tm.ok(f"\nclass {holder}:" in published)
         tm.ok("\ndef _size() -> int:" in published)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_semantic_apply_refuses_a_plan_that_breaks_import(
         self,
         tmp_path: Path,
@@ -593,7 +599,7 @@ class TestsFlextInfraClassNestingSuiteScope:
         tm.that(path.read_text(encoding=c.Infra.ENCODING_DEFAULT), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_detector_reports_the_owner_named_inside_its_own_suite() -> None:
         """The NameError shape class nesting once published is reported."""
         source = (
@@ -609,7 +615,7 @@ class TestsFlextInfraClassNestingSuiteScope:
         tm.that(u.Infra.definition_time_name_errors(source), eq=("Owner: Owner",))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_detector_reports_an_enclosing_class_binding() -> None:
         """A nested suite cannot read a binding of the class around it."""
         source = (
@@ -624,7 +630,7 @@ class TestsFlextInfraClassNestingSuiteScope:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_detector_accepts_deferred_and_module_bound_loads() -> None:
         """Function bodies, lambdas, type aliases and module globals resolve."""
         source = (
@@ -648,7 +654,7 @@ class TestsFlextInfraClassNestingSuiteScope:
         tm.that(u.Infra.definition_time_name_errors(source), eq=())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_long_equal_run_plans_within_its_budget(tmp_path: Path) -> None:
         """One rename in 3000 unique lines plans in bounded time.
 

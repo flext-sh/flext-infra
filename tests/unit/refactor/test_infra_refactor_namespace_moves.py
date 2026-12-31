@@ -8,26 +8,29 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import FlextInfraCli
-from flext_infra.transformers import FlextInfraTransformersSemantic
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraRopeWorkspace,
+    FlextInfraTestRunner,
+    FlextInfraTransformersSemantic,
+    c,
+    m,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
     """Behavior contract for test_infra_refactor_namespace_moves."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "source_stem", ["parser", "_parser"]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("source_stem", ["parser", "_parser"])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "source_tier", ["src/example", "tests", "examples"]
     )
     def test_family_relocation_targets_the_declaring_domain_in_each_family(
@@ -51,9 +54,9 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(target.parent.name.startswith("_"), eq=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("via_cli", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("via_cli", [False, True])
     def test_exact_module_destination_preserves_mixed_contents_and_identity(
         tmp_path: Path, *, nested: bool, via_cli: bool
     ) -> None:
@@ -245,16 +248,14 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("both", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("both", [False, True])
     def test_move_module_command_requires_one_explicit_destination(
         tmp_path: Path, *, both: bool
     ) -> None:
         """The public request rejects ambiguous and missing execution facts."""
         source, target = tmp_path / "source.py", tmp_path / "target.py"
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="exactly one"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="exactly one"):
             m.Infra.ModuleMoveCommand(
                 repository_root=tmp_path,
                 source_file=source,
@@ -283,7 +284,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         tm.fail(target.exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_exact_module_destination_rejects_occupied_package_owner(
         tmp_path: Path,
     ) -> None:
@@ -310,7 +311,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_exact_module_destination_rejects_occupied_file_owner(
         tmp_path: Path,
     ) -> None:
@@ -320,7 +321,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         target.write_text("VALUE = 'occupied'\n", encoding=c.DEFAULT_ENCODING)
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
             sources, states = u.Tests.module_move_inputs(workspace.rope_project)
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 FileExistsError, match=r"elements\.py$"
             ):
                 u.Infra.plan_module_move(
@@ -333,8 +334,8 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "destination", ["invalid-name.py", "class.py", "owner.txt", "__init__.py"]
     )
     def test_exact_module_destination_rejects_invalid_file_identity(
@@ -359,7 +360,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_exact_module_destination_requires_complete_source_graph(
         tmp_path: Path,
     ) -> None:
@@ -382,7 +383,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_exact_module_destination_rejects_new_package_before_publication(
         tmp_path: Path,
     ) -> None:
@@ -418,7 +419,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_exact_module_destination_ignores_a_sibling_with_the_new_name(
         tmp_path: Path,
     ) -> None:
@@ -448,7 +449,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         tm.fail(neighbour in effects)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_exact_module_destination_rejects_consumer_name_capture(
         tmp_path: Path,
     ) -> None:
@@ -464,7 +465,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         target = source.with_name("elements.py")
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
             sources, states = u.Tests.module_move_inputs(workspace.rope_project)
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match="capture a consumer binding"
             ):
                 u.Infra.plan_module_move(
@@ -478,7 +479,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_snapshot_exposes_only_declared_virtual_nested_resources(
         tmp_path: Path,
     ) -> None:
@@ -520,9 +521,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
                     u.Infra.resolve_pymodule(snapshot, published).source_code,
                     eq=content.decode(c.DEFAULT_ENCODING),
                 )
-                with flext_infra.FlextInfraTestRunner.nodes.raises(
-                    u.Infra.rope_error_types()
-                ):
+                with FlextInfraTestRunner.nodes.raises(u.Infra.rope_error_types()):
                     snapshot.get_resource(
                         (target.parent / "undeclared.py").relative_to(root).as_posix(),
                     )
@@ -533,7 +532,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_move_plan_is_observational_and_publishes_real_imports(
         tmp_path: Path,
     ) -> None:
@@ -580,7 +579,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_resource_move_keeps_existing_lazy_publications_importable(
         tmp_path: Path,
     ) -> None:
@@ -618,8 +617,8 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "changed", ["source", "destination", "retirement", "witness"]
     )
     def test_module_move_stale_source_rejects_before_any_effect(
@@ -679,8 +678,8 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
                 tm.that(state.path.read_bytes(), eq=state.content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("extra", "message"),
         [
             ("\nclass AnotherOwner:\n    pass\n", "requires one class"),
@@ -701,9 +700,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         )
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
             sources, states = u.Tests.module_move_inputs(workspace.rope_project)
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match=message
-            ):
+            with FlextInfraTestRunner.nodes.raises(ValueError, match=message):
                 u.Infra.plan_module_move(
                     workspace.rope_project,
                     source,
@@ -713,7 +710,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         tm.fail(target.parent.exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_class_move_preview_leaves_absent_destination_uncreated(
         tmp_path: Path,
     ) -> None:
@@ -755,8 +752,8 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("apply", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("apply", [False, True])
     def test_invalid_class_move_preserves_destination_absence(
         tmp_path: Path,
         *,
@@ -770,7 +767,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         destination = package / "destination" / "owned.py"
         with (
             FlextInfraRopeWorkspace.open_workspace(root) as workspace,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 ValueError, match="was not found at line"
             ),
         ):
@@ -788,7 +785,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         tm.that(source.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_class_move_plan_rejects_absent_owner_without_creating_it(
         tmp_path: Path,
     ) -> None:
@@ -800,7 +797,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         destination = package / "destination" / "owned.py"
         with (
             FlextInfraRopeWorkspace.open_workspace(root) as workspace,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 ValueError, match="absent from the governed source inventory"
             ),
         ):
@@ -819,13 +816,11 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         tm.that(source.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "class_name", ["DeclaredOwner", "AnotherDeclaredOwner"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "scenario_source", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("scenario_source", [False, True])
     def test_public_module_move_preserves_declarations_and_consumer_identity(
         tmp_path: Path,
         class_name: str,

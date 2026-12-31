@@ -8,16 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, FlextInfraWorkspaceDetector, c, m, tm, u
 
 
 class TestsWorkspaceOperationReceipts:
     """Domain fields remain owned by Infra while CLI consumes its evidence view."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_persisted_protocol_evidence_retains_native_schema() -> None:
         """Real captured state retains its validation and complete JSON schema."""
         source = Path(__file__).resolve()
@@ -47,11 +45,11 @@ class TestsWorkspaceOperationReceipts:
                 "content": observed.content,
             },
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError):
             m.Infra.WorkspaceRuntimeContext.model_validate(payload)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unexecuted_receipt_preserves_its_original_report(tmp_path: Path) -> None:
         """An unattempted operation remains unattempted across both public models."""
         receipt = m.Infra.WorkspaceOperationReceipt(

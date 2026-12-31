@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from flext_tests import FlextTestsServiceBase
 
-from flext_infra import FlextInfraServiceBase
-from tests import p
+from tests import FlextInfraServiceBase, p
 
 
 class TestsFlextInfraServiceBase[TDomainResult: p.Base = p.Base](

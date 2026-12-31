@@ -15,8 +15,17 @@ from pathlib import Path
 from flext_cli import config as cli_config
 
 from flext_infra import u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import FlextInfraWorktreeService, c, config, infra, m, p, t, tm
+from tests import (
+    FlextInfraWorkspaceDetector,
+    FlextInfraWorktreeService,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    t,
+    tm,
+)
 from tests._utilities import (
     TestsFlextInfraUtilitiesCodegen,
     TestsFlextInfraUtilitiesGit,

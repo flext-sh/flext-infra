@@ -6,8 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import config
-from tests import p, tm
+from tests import config, p, tm
 
 
 class TestsFlextInfraCodegenDocsWorkflowProfile:
