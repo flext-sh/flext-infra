@@ -24,7 +24,7 @@ class FlextInfraCodemodLoopPhaseCensusInline:
     rescans and converges when no curable helper remains.
     """
 
-    name: str = "census-inline"
+    name: str = c.Infra.ModCallback.CENSUS_INLINE
 
     @staticmethod
     def _declaration_offset(source: str, line: int, name: str) -> int | None:
