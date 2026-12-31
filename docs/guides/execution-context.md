@@ -3121,11 +3121,11 @@ reading a gate identity does not load the pytest execution or collection owners.
 The producer declares the Markdown collection plugin as a runtime dependency
 because its test runner passes that plugin's option.
 
-flext-tests owns the pytest collection plugin (operator decision of 2026-12-31).
-flext-infra declares the entry point `flext_infra._pytest_collection`, whose target is
-that plugin, and the test runner activates the name, including when automatic plugin
-loading is disabled. A project that runs pytest with flext-infra installed therefore
-installs flext-tests too, as its generated development group does. Loading the plugin leaves the
+flext-tests owns the pytest collection plugin (operator decision of 2026-12-31) and
+declares its entry point, `flext_infra._pytest_collection`. The test runner activates that
+name, including when automatic plugin loading is disabled, so a project that uses the
+runner installs flext-tests, as its generated development group does. Plain pytest starts
+without it. Loading the plugin leaves the
 full utilities facade uncomposed, unless the session requests config receipts.
 
 An associated project installs from the lock and physical environment of its native
@@ -3451,7 +3451,7 @@ runtime invokes `codegen init`; then the destination runs `make upg`,
 `make setup` and `make check`. Native Mise, Python and UV are prerequisites of
 the generation tool runtime. Only setup creates the destination's product
 environment; initialization and generation neither install nor resolve locks.
-Setup and audit verify the environment's installed PEP 610 and RECORD-owned editable
+Setup and check verify the environment's installed PEP 610 and RECORD-owned editable
 paths against that same topology; a frozen Git artifact is not a live local source.
 
 Operational Make prerequisites also verify that provenance before dispatch. An
@@ -4096,10 +4096,10 @@ Mise reaches GitHub during setup to install a declared tool missing from its cac
 and during upgrade to resolve releases. Only `make upg` writes `mise.lock` and
 `uv.lock`;
 `make setup` never writes either. Setup provisions current committed locks without
-resolving them; audit owns missing, stale or incomplete lock verdicts, and CI runs
-audit after setup. Functional installation failures remain red with their original
+resolving them; `make check` owns missing, stale or incomplete lock verdicts, and CI
+runs it after setup. Functional installation failures remain red with their original
 diagnostic and exit status, without disabling lockfiles or retrying. Setup installs
-`uv.lock` with `--frozen`, without an audit verdict or rewrite. Audit judges manifest
+`uv.lock` with `--frozen`, without a lock verdict or rewrite. `make check` judges manifest
 satisfaction and lock integrity; drift remains red until canonical upgrade repairs
 it. A failed native resolver or installer
 retains its original failure; no downgrade, retry or disabled lock policy masks it.

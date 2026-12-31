@@ -684,13 +684,13 @@ class TestsFlextInfraCodegenMakeUpgrade:
     @FlextInfraTestRunner.nodes.mark.remote
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize("profile", list(c.Infra.MakeProfile))
-    def test_setup_holds_no_lock_verdict_and_audit_owns_it(
+    def test_setup_holds_no_lock_verdict_and_check_owns_it(
         tmp_path: Path,
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
         profile: c.Infra.MakeProfile,
         hermetic_git_environment: Mapping[str, str],
     ) -> None:
-        """Frozen setup provisions a stale native graph; audit reports the drift."""
+        """Frozen setup provisions a stale native graph; check reports the drift."""
         root = u.Tests.resolved_make_checkout(
             resolved_make_templates[profile],
             tmp_path / "drifted-consumer",
@@ -726,12 +726,12 @@ class TestsFlextInfraCodegenMakeUpgrade:
             msg=setup.stdout + setup.stderr,
         )
         tm.ok((environment / "pyvenv.cfg").is_file())
-        audit = tm.ok(
-            u.Tests.run_isolated_make(["audit"], cwd=root, env=native_environment),
+        checked = tm.ok(
+            u.Tests.run_isolated_make(["check"], cwd=root, env=native_environment),
         )
-        u.Tests.record_dependency_command_output(audit)
-        tm.fail(u.Cli.process_succeeded(audit.outcome))
-        tm.that(audit.stdout + audit.stderr, has=["lock", "make upg"])
+        u.Tests.record_dependency_command_output(checked)
+        tm.fail(u.Cli.process_succeeded(checked.outcome))
+        tm.that(checked.stdout + checked.stderr, has=["lock", "make upg"])
         tm.that({path: path.read_bytes() for path in locks}, eq=before)
         tm.that(view.read_bytes(), eq=drifted_manifest)
 
@@ -812,7 +812,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tmp_path: Path,
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
     ) -> None:
-        """Native root satisfaction holds before the member observes shared runtime."""
+        """The delegated root upgrade converges before its failing hook stops it."""
         root = u.Tests.resolved_make_checkout(
             resolved_make_templates[c.Infra.MakeProfile.WORKSPACE],
             tmp_path / "runtime-owner",
@@ -850,11 +850,13 @@ class TestsFlextInfraCodegenMakeUpgrade:
             (
                 "-c",
                 "protocol.file.allow=always",
+                "-c",
+                f"url.{source.as_uri()}.insteadOf={member.url}",
                 "submodule",
                 "add",
                 "-b",
                 branch,
-                str(source),
+                member.url,
                 member.path.as_posix(),
             ),
         )
@@ -875,34 +877,37 @@ class TestsFlextInfraCodegenMakeUpgrade:
         version = str(project["version"]).partition("+")[0]
         project["version"] = f"{version}+upgradeprobe"
         tm.ok(u.Cli.atomic_write_text_file(pyproject, u.Cli.toml_dumps(document)))
-        (root / c.Infra.MAKEFILE_CUSTOM_INCLUDE).write_text(
+        (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
             "pre-upg:\n"
             '\t@touch "$(PROJECT_ROOT)/root-upgrade-started"\n'
-            "post-setup:\n"
+            "post-upg:\n"
             '\t@$(UV) lock --check --project "$(RUNTIME_ROOT)"\n'
+            f'\t@$(UV) lock --check --project "$(PROJECT_ROOT)/{member.path}"\n'
             "\t@$(UV_RUN) python -c 'import importlib.metadata; "
             "from pathlib import Path; import tomllib; "
-            "project = tomllib.loads(Path( "
-            'c.PYPROJECT_FILENAME).read_text())["project"]; '
+            "project = tomllib.loads(Path("
+            f'"{c.PYPROJECT_FILENAME}").read_text())["project"]; '
             'assert importlib.metadata.version(project["name"]) == project["version"]'
             "'\n"
-            "\t@printf '%s\\n' 'root-runtime-reconciled'\n",
+            "\t@printf '%s\\n' 'root-runtime-reconciled'\n"
+            "\t@printf '%s\\n' 'root-hook-stop' >&2; exit 29\n",
             encoding="utf-8",
         )
         checkout = root / member.path
-        (checkout / c.Infra.MAKEFILE_CUSTOM_INCLUDE).write_text(
-            "post-upg:\n"
-            '\t@$(UV) lock --check --project "$(RUNTIME_ROOT)"\n'
-            '\t@$(UV) lock --check --project "$(PROJECT_ROOT)"\n'
-            "\t@printf '%s\\n' 'member-runtime-reconciled'\n"
-            "\t@printf '%s\\n' 'member-hook-stop' >&2; exit 29\n",
+        (checkout / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
+            'post-upg:\n\t@touch "$(PROJECT_ROOT)/member-hook-ran"\n',
             encoding="utf-8",
         )
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "upg"],
                 cwd=checkout,
-                env={"GIT_ALLOW_PROTOCOL": "file:https:ssh"},
+                env={
+                    **u.Tests.route_declared_origins(
+                        {"GIT_CONFIG_COUNT": "0"}, {member.url: source}
+                    ),
+                    "GIT_ALLOW_PROTOCOL": "file:https:ssh",
+                },
             ),
         )
         tm.that(
@@ -912,8 +917,9 @@ class TestsFlextInfraCodegenMakeUpgrade:
         )
         tm.that(
             process.stdout,
-            has=["root-runtime-reconciled", "member-runtime-reconciled"],
+            has="root-runtime-reconciled",
         )
-        tm.that(process.stderr, has="member-hook-stop")
+        tm.that(process.stderr, has="root-hook-stop")
         tm.ok((root / "root-upgrade-started").exists())
+        tm.fail((checkout / "member-hook-ran").exists())
         tm.fail((checkout / ".venv").exists())
