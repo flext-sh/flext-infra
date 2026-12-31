@@ -230,6 +230,8 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             policy=context.policy,
             root=context.root,
         )
+        if prefix and cls._class_is_member_container(class_context):
+            return ()
         found = list(cls._scope_bindings(class_context))
         for statement in node.body:
             if isinstance(statement, ast.ClassDef) and facade_shape.match(
@@ -244,6 +246,29 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                     )
                 )
         return tuple(found)
+
+    @classmethod
+    def _class_is_member_container(cls, context: _ScopeContext) -> bool:
+        """Whether a class is a Pydantic, Enum, or Exception member container.
+
+        Returns:
+            True when its attributes are data members, not facade aliases.
+
+        """
+        owner = cls._owner_class(context)
+        if owner is None:
+            return False
+        for ancestor in owner.get_mro():
+            module = ancestor.get_module()
+            if module is None:
+                continue
+            if module.get_name().startswith(("pydantic", "enum")):
+                return True
+            if FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(
+                ancestor
+            ) and ancestor.get_name() in {"Exception", "BaseException"}:
+                return True
+        return False
 
     @classmethod
     def _scope_bindings(
