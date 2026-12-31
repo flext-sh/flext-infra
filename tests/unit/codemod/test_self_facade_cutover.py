@@ -57,9 +57,9 @@ class TestsFlextInfraSelfFacadeCutover:
                 f"from {auxiliary} import u as {alias}\n"
                 f"class {child_class}({alias}):\n"
                 '    """Compose the public parent, not this local class."""\n'
-                f"def shadow({alias}: str) -> str:\n"
+                f"def main({alias}: str) -> str:\n"
                 f"    return {alias}.upper()\n"
-                f"__all__ = ['{child_class}', 'shadow']\n"
+                f"__all__ = ['{child_class}', 'main']\n"
             ),
         }
         for path, source in sources.items():
@@ -115,10 +115,10 @@ class TestsFlextInfraSelfFacadeCutover:
                             "import sys; sys.path[:0] = sys.argv[1:]; "
                             f"from {package.name} import u as parent; "
                             f"from {auxiliary} import u as forwarded, {child_class}; "
-                            f"from {auxiliary}.utilities import shadow; "
+                            f"from {auxiliary}.utilities import main; "
                             "assert forwarded is parent; "
                             f"assert {child_class}.__bases__ == (parent,); "
-                            "assert shadow('local shadow') == 'LOCAL SHADOW'; "
+                            "assert main('local shadow') == 'LOCAL SHADOW'; "
                             "print('forwarded composition accepted')"
                         ),
                         str(package.parent),
@@ -424,7 +424,7 @@ class TestsFlextInfraSelfFacadeCutover:
                 + "    @classmethod\n"
                 + "    def normalized(cls, value: str) -> str:\n"
                 + f"        return {reference}.normalize(value)\n"
-                + "def shadow(u):\n    return u.normalize('local')\n"
+                + "def main(u):\n    return u.normalize('local')\n"
                 + "TEXT = 'u.normalize stays a string'\n"
             ),
         }
@@ -476,7 +476,7 @@ class TestsFlextInfraSelfFacadeCutover:
                     sys.executable,
                     "-c",
                     (
-                        f"from {module} import Consumer, TEXT, shadow\n"
+                        f"from {module} import Consumer, TEXT, main\n"
                         "first, second = Consumer(), Consumer()\n"
                         "first.values.append('independent')\n"
                         "assert second.values == []\n"
@@ -487,7 +487,7 @@ class TestsFlextInfraSelfFacadeCutover:
                         "assert TEXT == 'u.normalize stays a string'\n"
                         "class Local:\n"
                         "    def normalize(self, value): return value\n"
-                        "assert shadow(Local()) == 'local'\n"
+                        "assert main(Local()) == 'local'\n"
                         "print('model-owner-proven')\n"
                     ),
                 ),
