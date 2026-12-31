@@ -933,6 +933,8 @@ Infra:
     - { name: .agents, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
     # Beads, Dolt and Gas City state is host runtime, enabled per environment
     # and never tracked (operator order 2026-12-25): every project ignores it.
+    # Optional runtime owned by ai-hub: FLEXT only ignores it and never writes,
+    # reads or enforces .beads; ai-hub activates it from existing repo config.
     - { name: .beads, source_scan_ignore: true }
     - { name: .beads-credential-key, is_dir: false }
     - { name: .dolt, source_scan_ignore: true, analysis_exclude: true }
