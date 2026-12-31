@@ -858,9 +858,7 @@ class FlextInfraUtilitiesSemanticConstantSources:
         bases = levels
         seen: set[str] = set()
         owner_module = owner.get_module()
-        owner_module_name = (
-            owner_module.get_name() if owner_module is not None else ""
-        )
+        owner_module_name = owner_module.get_name() if owner_module is not None else ""
         for level in levels:
             own_getter = getattr(level, "_get_own_attributes", None)
             attributes = (
@@ -888,9 +886,7 @@ class FlextInfraUtilitiesSemanticConstantSources:
                 elif name in nested:
                     value = nested[name]
                 elif same_module:
-                    value = cls._constant_namespace_value(
-                        level, name, binding, nested
-                    )
+                    value = cls._constant_namespace_value(level, name, binding, nested)
                 else:
                     value = None
                 if value is not None and value in bases:
