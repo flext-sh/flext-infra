@@ -39,7 +39,7 @@ class _ClassificationFacts(NamedTuple):
 class FlextInfraCodemodLoopPhaseProductionUsage:
     """Compose native renames and retirements against one Rope candidate."""
 
-    name = "production-usage"
+    name: str = c.Infra.ModCallback.PRODUCTION_USAGE
 
     # Instance state is rebuilt by every ``plan`` call; the annotations keep the
     # assignments in that non-constructor method explicit for the type checker.

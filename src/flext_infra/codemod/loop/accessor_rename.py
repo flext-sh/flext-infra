@@ -23,7 +23,7 @@ class FlextInfraCodemodLoopPhaseAccessorRename(
     catalog does not own is never renamed inside the loop either.
     """
 
-    name: str = "accessor-rename"
+    name: str = c.Infra.ModCallback.ACCESSOR_RENAME
 
     def apply(
         self,
