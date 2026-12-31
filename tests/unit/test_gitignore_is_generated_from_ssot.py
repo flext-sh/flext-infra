@@ -147,7 +147,9 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
             )
             tm.that(
                 u.Tests.tracked_under(rendered, (*links, *authored)),
-                eq=frozenset(authored),
+                eq=frozenset(
+                    authored if profile is c.Infra.MakeProfile.WORKSPACE else ()
+                ),
             )
 
     @staticmethod
@@ -163,12 +165,21 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
             ".beads.gate.lock",
             ".dolt/state",
             ".gc/state",
+            ".codex/hooks.json",
+            ".codex/.hooks.json.agents-governance.json",
+            ".codex/aihub-hooks/codex-sessionstart.py",
+            ".opencode/plugins/aihub-governance.ts",
+            ".opencode/plugins/.aihub-governance.ts.agents-governance.json",
+            ".opencode/skills/project-review/SKILL.md",
+            ".mcp.json",
+            ".env",
+            "CLAUDE.md",
+            "GEMINI.md",
         )
         authored = (
             ".agents/skills/project-review/SKILL.md",
             ".agents/skills/project.lane-ops/SKILL.md",
             ".agents/skills/.agents-governance.json",
-            ".opencode/skills/project-review/SKILL.md",
         )
         workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
         for profile in (
@@ -185,7 +196,9 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
             )
             tm.that(
                 u.Tests.tracked_under(rendered, (*states, *authored)),
-                eq=frozenset(authored),
+                eq=frozenset(
+                    authored if profile is c.Infra.MakeProfile.WORKSPACE else ()
+                ),
             )
 
     @staticmethod

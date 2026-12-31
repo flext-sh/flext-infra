@@ -1765,7 +1765,12 @@ whitelist agrees with conform; the initial `.gitmodules` snapshot authenticates
 that input even when absent. Packaged defaults do not enumerate consumers.
 Gas City skill symlinks and ownership manifests are machine-local output for
 `.agents`, `.claude`, `.codex` and `.opencode`. The shared ignore sections exclude
-those projections while keeping authored skill directories trackable. Consumers
+those projections. Catalog copies of rules, skills, commands and agent
+definitions under `.claude`, `.codex`, `.cursor`, `.gemini`, `.opencode`,
+`.github/{agents,instructions,prompts,skills}` and, in member projects,
+`.agents` are ignored too. Only hand-written `.claude/settings.json`,
+`.agents/projection.json` and the workspace root's own `.agents/` tree stay
+trackable. Consumers
 regenerate their policy from this owner. An ignore change does not remove an
 already tracked file: retire only identified runtime projections and qualify the
 existing merge boundary against their reintroduction.
@@ -3108,7 +3113,11 @@ Their state is never tracked (operator order 2026-12-25): the default
 `.gitignore` every project receives lists `.beads/`, `.beads-credential-key`,
 `.beads.gate.lock`, `.dolt/`, `.gc/` and, in every provider skill tree, the links and the manifest
 that the Gas City pack runtime writes there. A checkout
-that still tracks them untracks them with `git rm --cached`. Source scans skip
+that still tracks them untracks them with `git rm --cached`. Codex and OpenCode
+hook wiring does not belong in a project: it is ignored, and generation removes
+the copies that carry their generator's evidence; a file without it is kept.
+`.beads/` is ignored whole: it is runtime state for AI Hub, and setup does not
+read it. Source scans skip
 `.beads`, `.dolt` and `.gc`.
 
 Project `.envrc` activation is storage-neutral: it does not export
