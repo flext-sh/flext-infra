@@ -698,7 +698,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
             # Rope can resolve an inherited class through its declaring module.
             # An alias owned by that module is not published by this resource.
             aliases = cls._declared_class_aliases(target) & frozenset(exports)
-            if not aliases and infer_missing:
+            if not aliases and infer_missing and missing_aliases:
                 aliases = missing_aliases or cls._inherited_class_aliases(
                     target,
                     visited=frozenset(),

@@ -134,7 +134,10 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                     workspace.rope_project,
                     working,
                 )
+            producer_root = Path(workspace.repository_root).resolve()
             for path in sorted(sources):
+                if not path.resolve().is_relative_to(producer_root):
+                    continue
                 if sources[path].startswith(c.Infra.AUTOGEN_MARKER):
                     continue
                 policy = workspace.convention(path).module_policy

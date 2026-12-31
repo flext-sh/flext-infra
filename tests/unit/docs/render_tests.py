@@ -64,7 +64,7 @@ def mkdocs_project_config(
 
 
 class TestsFlextInfraDocsRender:
-    """nav404 regression: exclude_docs must keep nested section READMEs (flext-3o9s).
+    """nav404: exclude_docs keeps nested section READMEs (flext-3o9s).
 
     MkDocs evaluates ``exclude_docs`` as ignore-style patterns
     (``pathspec.GitIgnoreSpec``). A bare ``README.md`` drops every section
@@ -76,7 +76,7 @@ class TestsFlextInfraDocsRender:
     def test_project_navigation_discovers_maintained_pages(
         tmp_path: Path,
     ) -> None:
-        """The real ProperDocs navigation has manual guides beyond generated indexes."""
+        """ProperDocs navigation has guides beyond generated indexes."""
         u.Tests.initialize_git_repo(tmp_path)
         scope = m.Infra.DocScope(
             name="flext-demo",
@@ -243,7 +243,7 @@ class TestsFlextInfraDocsRender:
     def test_declared_exclusions_reach_docs_and_plugin_without_duplicates(
         tmp_path: Path,
     ) -> None:
-        """Repository policy reaches page and physical-copy consumers exactly once."""
+        """Policy reaches page and copy consumers exactly once."""
         u.Tests.initialize_git_repo(tmp_path)
         scope = m.Infra.DocScope(
             name="flext-demo",
