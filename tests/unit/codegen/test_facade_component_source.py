@@ -417,6 +417,56 @@ class TestsFlextInfraFacadeComponentSource:
             cwd=root,
         )
 
+    def test_generated_order_moves_a_parameterized_part_behind_its_heir(
+        self, native_consumer: p.Tests.NativeConsumer, tmp_path: Path
+    ) -> None:
+        """A generic part listed before its heir keeps its type argument."""
+        covered, heir = sorted(self.PARTS)
+        root, directory, path = self._sample_family(
+            tmp_path,
+            self.PARTS,
+            "class FlextSampleConstants(FlextConstants):\n"
+            '    """Sample constants."""\n\n'
+            "    class Sample(\n"
+            f"        {covered}[str],\n"
+            f"        {heir},\n"
+            "    ):\n"
+            '        """Domain namespace."""',
+        )
+        (directory / f"{covered.lower()}.py").write_text(
+            '"""Generic part."""\n\n\n'
+            f"class {covered}[V]:\n"
+            '    """Generic."""\n\n'
+            '    MARKER = "base"\n\n\n'
+            f"__all__ = [{covered!r}]\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (directory / f"{heir.lower()}.py").write_text(
+            '"""Sample part."""\n\n'
+            f"from flext_sample._constants.{covered.lower()} import {covered}\n\n\n"
+            f"class {heir}({covered}[str]):\n"
+            '    """Inherits the part that used to stand beside it."""\n\n\n'
+            f"__all__ = [{heir!r}]\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        authored = path.read_text(encoding=c.DEFAULT_ENCODING)
+        path.write_text(
+            f"{c.Infra.AUTOGEN_HEADER}\n{authored}", encoding=c.DEFAULT_ENCODING
+        )
+        rendered = self._render(root, directory, path)
+        tm.that(
+            self._class_bases(rendered, "FlextSampleConstants", "Sample"),
+            eq=[heir, f"{covered}[str]"],
+        )
+        path.write_text(rendered, encoding=c.DEFAULT_ENCODING)
+        tm.that(self._render(root, directory, path), eq=rendered)
+        native_consumer(
+            f"sys.path.insert(0, {str(path.parent.parent)!r})\n"
+            "from flext_sample.constants import FlextSampleConstants\n"
+            "assert FlextSampleConstants.Sample.MARKER == 'base'\n",
+            cwd=root,
+        )
+
     def test_unchanged_facade_revalidates_candidate_provider(
         self, tmp_path: Path
     ) -> None:

@@ -929,8 +929,9 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         A generated base list is the previous projection. When a part it names
         moves under a sibling listed after it, the old order puts an ancestor
         before its heir, which Python cannot build. The heir still supplies the
-        part, so the composition starts without it. An authored facade keeps
-        its list and its refusal.
+        part, so the composition starts without it; a parameterized part moves
+        behind its heir instead. An authored facade keeps its list and its
+        refusal.
 
         Returns:
             The facade source without those bases and their unused imports, or
@@ -948,6 +949,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 )
             ),
             path,
+            reorder=True,
         )
 
     @classmethod
