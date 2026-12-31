@@ -260,7 +260,8 @@ class TestsFlextInfraFamilyDeclarationTypings:
         origin.parent.mkdir(parents=True)
         source = (
             "from __future__ import annotations\n\n"
-            "type _Json = dict[str, _Json]\n\n\n"
+            "type _Json = dict[str, _Json]\n"
+            '"""JSON object value."""\n\n\n'
             "class FlextTestProjectModelsSample:\n"
             '    """Sample model."""\n\n'
             "    value: _Json\n"
@@ -272,7 +273,12 @@ class TestsFlextInfraFamilyDeclarationTypings:
         by_path = {edit.file_path: edit for edit in edits}
         target = package / "_typings" / "sample.py"
         tm.that(by_path[target].updated_source, contains="type Json = dict[str, Json]")
+        tm.that(
+            by_path[target].updated_source,
+            contains='"""JSON object value."""',
+        )
         tm.that(by_path[origin].updated_source, contains="value: t.Json")
+        tm.that(by_path[origin].updated_source, lacks="JSON object value.")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

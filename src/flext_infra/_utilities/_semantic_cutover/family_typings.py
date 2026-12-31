@@ -52,6 +52,7 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         public_name: str
         kind: str
         text: str
+        doc: str
         start: int
         end: int
         binding: p.Infra.RopePyName
@@ -185,9 +186,10 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
 
         """
         root = Path(project.root.real_path)
-        statements = tuple(
+        all_statements = FlextInfraUtilitiesRopeStructure.logical_statements(source)
+        typing_statements = tuple(
             statement
-            for statement in FlextInfraUtilitiesRopeStructure.logical_statements(source)
+            for statement in all_statements
             if statement.enclosing_kind == c.Infra.RopeScopeKind.MODULE
             and statement.category
             in {
@@ -196,11 +198,11 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                 c.Infra.StatementCategory.ASSIGN,
             }
         )
-        if not statements:
+        if not typing_statements:
             return ()
         if not any(
             statement.category is c.Infra.StatementCategory.TYPE_ALIAS
-            for statement in statements
+            for statement in typing_statements
         ) and not cls._has_typing_marker(source):
             return ()
         resource = project.get_resource(path.relative_to(root).as_posix())
@@ -215,7 +217,7 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         )
         scope = module.get_scope()
         found: list[FlextInfraUtilitiesSemanticFamilyTypings._TypingDeclaration] = []
-        for statement in statements:
+        for position, statement in enumerate(all_statements):
             declaration = cls._declaration_at(
                 project,
                 scope,
@@ -223,9 +225,43 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                 statement,
                 source,
             )
-            if declaration is not None:
-                found.append(declaration)
+            if declaration is None:
+                continue
+            following = (
+                all_statements[position + 1]
+                if position + 1 < len(all_statements)
+                else None
+            )
+            if following is not None and cls._is_alias_docstring(statement, following):
+                end = following.end_offset
+                if end < len(source) and source[end] == "\n":
+                    end += 1
+                declaration = declaration._replace(
+                    doc=following.text.strip(),
+                    end=end,
+                )
+            found.append(declaration)
         return tuple(found)
+
+    @staticmethod
+    def _is_alias_docstring(
+        statement: p.Infra.LogicalStatement,
+        following: p.Infra.LogicalStatement,
+    ) -> bool:
+        """Whether a string statement is the moved alias's own docstring.
+
+        Returns:
+            True for an adjacent standalone string literal at the same indent.
+
+        """
+        stripped = following.text.strip()
+        return (
+            following.enclosing_kind == statement.enclosing_kind
+            and following.indent == statement.indent
+            and following.line == statement.end_line + 1
+            and following.category is c.Infra.StatementCategory.OTHER
+            and stripped.startswith(('"""', "'''", '"', "'"))
+        )
 
     @staticmethod
     def _has_typing_marker(source: str) -> bool:
@@ -315,6 +351,7 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
             public_name=public_name,
             kind=kind,
             text=statement.text.strip(),
+            doc="",
             start=statement.start_offset,
             end=end,
             binding=binding,
@@ -1023,11 +1060,11 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         return updated, updated != source
 
     @classmethod
-    def _public_text(cls, declaration: _TypingDeclaration) -> str:
-        """Rename the declaration to its public family name.
+    def _public_alias_text(cls, declaration: _TypingDeclaration) -> str:
+        """Rename the declaration alias to its public family name.
 
         Returns:
-            The declaration text with every private-name occurrence renamed.
+            The alias declaration text with every private-name occurrence renamed.
 
         """
         renamed = cls._rename_names(
@@ -1047,6 +1084,17 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                 f"'{declaration.public_name}'",
             )
         return renamed
+
+    @classmethod
+    def _public_text(cls, declaration: _TypingDeclaration) -> str:
+        """Rename the declaration and keep its own docstring.
+
+        Returns:
+            The complete public declaration text.
+
+        """
+        alias = cls._public_alias_text(declaration)
+        return f"{alias}\n{declaration.doc}" if declaration.doc else alias
 
     @classmethod
     def _rename_in_class(
@@ -1227,7 +1275,7 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
             ``(runtime imports, TYPE_CHECKING imports)``.
 
         """
-        used = cls._identifier_names(cls._public_text(declaration))
+        used = cls._identifier_names(cls._public_alias_text(declaration))
         if not used:
             return [], []
         origin = project.get_resource(
@@ -1712,7 +1760,7 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
             if owner.public_name == declaration.public_name
             and owner.path != declaration.path
         )
-        signature = cls._signature(cls._public_text(declaration))
+        signature = cls._signature(cls._public_alias_text(declaration))
         installed = cls._installed_owner(project, declaration, sources)
         if installed is not None:
             return cls._installed_collision(
