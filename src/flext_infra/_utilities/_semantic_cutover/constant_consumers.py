@@ -354,10 +354,9 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             "Path",
             "compile",
         })
-        ignored = tuple(
-            (start, end)
-            for start, end, _metadata in refactors.ignored_regions(expression)
-        )
+        ignored = cls._declarative_ignored_regions(expression)
+        if ignored is None:
+            return None
         needed: list[p.Infra.RopeImportInfo] = []
         offset = 0
         while offset < len(expression):
@@ -372,19 +371,41 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 offset = max(end, offset + 1)
                 continue
             word = expression[start:end]
-            if word in {"lambda", "yield", "await"}:
-                return None
             if words.is_a_function_being_called(start) and word not in allowed_calls:
                 return None
-            previous = expression[:start].rstrip()
-            if not previous.endswith(".") and word not in known_builtins:
-                info = imported.get(word)
-                if info is None:
-                    return None
+            resolved = cls._declarative_word_import(
+                word,
+                expression[:start].rstrip(),
+                imported,
+                known_builtins,
+            )
+            if resolved is None:
+                return None
+            for info in resolved:
                 if info not in needed:
                     needed.append(info)
             offset = max(end, offset + 1)
         return tuple(needed)
+
+    @staticmethod
+    def _declarative_word_import(
+        word: str,
+        previous: str,
+        imported: Mapping[str, p.Infra.RopeImportInfo],
+        known_builtins: frozenset[str],
+    ) -> tuple[p.Infra.RopeImportInfo, ...] | None:
+        """Resolve the import needed for one word of a declarative expression.
+
+        Returns:
+            The needed imports, or ``None`` when the word is refused.
+
+        """
+        if word in {"lambda", "yield", "await"}:
+            return None
+        if previous.endswith(".") or word in known_builtins:
+            return ()
+        info = imported.get(word)
+        return (info,) if info is not None else None
 
     @classmethod
     def _relocated_constant_annotation(
@@ -404,9 +425,12 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         layout, value_text = declaration
         if layout.annotation is None:
-            observed = FlextInfraUtilitiesRopeRuntimeRefactors.compiled_constant(
-                value_text
-            )
+            try:
+                observed = FlextInfraUtilitiesRopeRuntimeRefactors.compiled_constant(
+                    value_text
+                )
+            except (SyntaxError, TypeError, ValueError):
+                return "ClassVar", ()
             if observed.success and type(observed.value) in {
                 str,
                 bytes,
@@ -590,9 +614,17 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         ].strip()
         if origin_value == target_value:
             return True
-        left = refactors.compiled_constant(origin_value)
-        right = refactors.compiled_constant(target_value)
-        if left.success and right.success:
+        try:
+            left = refactors.compiled_constant(origin_value)
+            right = refactors.compiled_constant(target_value)
+        except (SyntaxError, TypeError, ValueError):
+            left = right = None
+        if (
+            left is not None
+            and right is not None
+            and left.success
+            and right.success
+        ):
             return type(left.value) is type(right.value) and left.value == right.value
         if all(part.isidentifier() for part in origin_value.split(".")):
             resolved = runtime.expression_name(origin_scope, origin_value)
@@ -667,9 +699,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             imports=False,
             options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False),
         )
-        ignored = tuple(
-            (start, end) for start, end, _metadata in refactors.ignored_regions(source)
-        )
+        ignored = cls._ignored_constant_regions(source)
         edits: list[p.Infra.SourceRewrite] = []
         for occurrence in finder.find_occurrences(resource=resource):
             if occurrence.is_defined():
@@ -710,6 +740,46 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 )
             )
         return tuple(edits)
+
+    @staticmethod
+    def _declarative_ignored_regions(
+        expression: str,
+    ) -> tuple[tuple[int, int], ...] | None:
+        """Read ignored expression regions, refusing f-strings.
+
+        Returns:
+            The ignored regions, or ``None`` when an f-string is present.
+
+        """
+        regions: list[tuple[int, int]] = []
+        for start, end, metadata in (
+            FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(expression)
+        ):
+            prefix = metadata.get("prefix")
+            if isinstance(prefix, str) and "f" in prefix.casefold():
+                return None
+            regions.append((start, end))
+        return tuple(regions)
+
+    @staticmethod
+    def _ignored_constant_regions(
+        source: str,
+    ) -> tuple[tuple[int, int], ...]:
+        """Read ignored source regions, keeping f-string expressions editable.
+
+        Returns:
+            The non-f-string ignored regions.
+
+        """
+        regions: list[tuple[int, int]] = []
+        for start, end, metadata in (
+            FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(source)
+        ):
+            prefix = metadata.get("prefix")
+            if isinstance(prefix, str) and "f" in prefix.casefold():
+                continue
+            regions.append((start, end))
+        return tuple(regions)
 
     @classmethod
     def _relocation_scopes(

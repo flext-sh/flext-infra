@@ -2195,6 +2195,7 @@ class FlextInfraCodemodSemanticApply(
         *,
         apply: bool,
         workspace_factory: Callable[[Path, Path | None], p.Infra.RopeWorkspaceDsl],
+        include_declaration_relocation: bool = True,
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Compose declaration and constant consumers before census acceptance.
 
@@ -2203,13 +2204,20 @@ class FlextInfraCodemodSemanticApply(
             rope_workspace: The native workspace DSL used for planning.
             apply: Whether the composed candidate is also published.
             workspace_factory: Validator workspace factory for staged candidates.
+            include_declaration_relocation: Whether payload relocation composes
+                with the constants phase.
 
         Returns:
             The resulting ``p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]``.
 
         """
         original = cls.source_inventory(root)
-        planned = cls.plan_census_constants(root, rope_workspace, sources=original)
+        planned = cls.plan_census_constants(
+            root,
+            rope_workspace,
+            sources=original,
+            include_declaration_relocation=include_declaration_relocation,
+        )
         if planned.failure:
             return planned
         working = dict(original)
@@ -2238,6 +2246,7 @@ class FlextInfraCodemodSemanticApply(
                     candidate_root,
                     candidate_workspace,
                     sources=cls.source_inventory(candidate_root),
+                    include_declaration_relocation=include_declaration_relocation,
                 )
             if fixed_point.failure:
                 return r[bool].from_failure(fixed_point)
@@ -2273,6 +2282,7 @@ class FlextInfraCodemodSemanticApply(
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         sources: Mapping[Path, str],
+        include_declaration_relocation: bool = True,
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Plan both census owners against one original-to-final source candidate.
 
@@ -2281,8 +2291,12 @@ class FlextInfraCodemodSemanticApply(
 
         """
         phases = (
-            c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
-            c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
+            (
+                c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
+            )
+            if include_declaration_relocation
+            else (c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,)
         )
         working = dict(sources)
         changed: set[Path] = set()
@@ -2310,12 +2324,12 @@ class FlextInfraCodemodSemanticApply(
             lambda _: tuple(
                 m.Infra.SemanticMigrationEdit(
                     file_path=path,
-                    original_source=sources[path],
+                    original_source=sources.get(path),
                     updated_source=working[path],
                     changes=("composed constants census",),
                 )
                 for path in sorted(changed)
-                if sources[path] != working[path]
+                if path not in sources or sources[path] != working[path]
             )
         )
 

@@ -72,6 +72,7 @@ class FlextInfraModHandlers:
                 rope,
                 apply=request.apply,
                 workspace_factory=context.rope_workspace,
+                include_declaration_relocation=False,
             )
         if planned.failure:
             return r[t.Cli.ResultValue].from_failure(planned)
