@@ -3097,13 +3097,14 @@ changes the mode of a `.beads` directory; the environment that enables Beads
 owns their projection. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`.
 Their state is never tracked (operator order 2026-12-25): the default
 `.gitignore` every project receives lists `.beads/`, `.beads-credential-key`,
-`.dolt/`, `.gc/` and, in every provider skill tree, the links and the manifest
+`.beads.gate.lock`, `.dolt/`, `.gc/` and, in every provider skill tree, the links and the manifest
 that the Gas City pack runtime writes there. A checkout
 that still tracks them untracks them with `git rm --cached`. Source scans skip
 `.beads`, `.dolt` and `.gc`.
 
 Project `.envrc` activation is storage-neutral: it does not export
-`AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`. It preserves operator host
+`AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`, and no verb reads or
+validates Beads files or variables. It preserves operator host
 shims before project tool activation. `.envrc.local` contains custom overrides;
 Conform removes historical generated activation sections while preserving authored
 content. Do not restore those sections, initialize an embedded database or set a
