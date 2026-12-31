@@ -130,6 +130,168 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         return u.Cli.template_render(template, context)
 
     @classmethod
+    def plan_facade_upstream_replacements(
+        cls,
+        root: Path,
+        project: p.Infra.RopeProject,
+        replacements: Mapping[str, str],
+    ) -> Mapping[str, p.Infra.CodegenFilePlan]:
+        """Retarget generated root bases without rewriting authored consumers.
+
+        Returns:
+            Source effects keyed by the changed facade letter.
+
+        Raises:
+            ValueError: The package replacement declaration is invalid.
+
+        """
+        if not replacements:
+            return {}
+        if any(
+            not old.isidentifier() or not new.isidentifier() or new in replacements
+            for old, new in replacements.items()
+        ):
+            message = "facade upstream replacements require distinct package names"
+            raise ValueError(message)
+        namespace = FlextInfraUtilitiesCodegenNamespace
+        package = namespace.project_package_names(root)[0]
+        previous = {plan.path: plan for plan in project.source_plans}
+        plans: dict[str, p.Infra.CodegenFilePlan] = {}
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        for letter, family in namespace.facade_families().items():
+            resource = project.find_module(f"{package}.{family.module}")
+            if resource is None or resource.is_folder():
+                continue
+            path = Path(resource.real_path)
+            if not path.is_relative_to(root):
+                continue
+            source = project.source_text(path)
+            if not source.startswith(c.Infra.AUTOGEN_MARKER):
+                continue
+            module = types.require_source_module(project.get_pymodule(resource))
+            edits = cls._facade_upstream_edits(project, module, letter, replacements)
+            if edits:
+                changed = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+                    resource, source, edits
+                ).new_contents
+                plans[letter] = (
+                    FlextInfraUtilitiesCodegenFilePlan.source_file_plan_from_edit(
+                        root,
+                        m.Infra.SemanticMigrationEdit(
+                            file_path=path,
+                            original_source=source,
+                            updated_source=changed,
+                        ),
+                        source_project=project,
+                        declared_files=previous,
+                    )
+                )
+        return plans
+
+    @classmethod
+    def _facade_upstream_edits(
+        cls,
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopeSourceModule,
+        letter: str,
+        replacements: Mapping[str, str],
+    ) -> tuple[p.Infra.SourceRewrite, ...]:
+        """Replace the exact import and its direct base span in place.
+
+        Returns:
+            Native source edits, or an empty tuple for an unaffected facade.
+
+        Raises:
+            ValueError: An affected base lacks a standalone import.
+
+        """
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        owner = module.get_attribute(letter).get_object()
+        if not types.py_class(owner):
+            return ()
+        index = module.get_source_binding_index()
+        declarations = index.import_bindings(module.get_scope())
+        runtime_imports = index.import_layouts(scope=module.get_scope())
+        edits: list[p.Infra.SourceRewrite] = []
+        for (start, end), binding in index.class_layout(
+            owner.get_scope()
+        ).base_bindings:
+            if not types.imported_name(binding):
+                continue
+            old = binding.imported_module.module_name
+            if old is None or binding.imported_module.level or old not in replacements:
+                continue
+            imports = declarations.get(module.source_code[start:end], ())
+            if (
+                len(imports) != 1
+                or (layout := imports[0]) not in runtime_imports
+                or layout.region[1] > start
+                or layout.module_region is None
+                or len(layout.aliases) != 1
+            ):
+                message = (
+                    f"facade upstream base needs one proven import: "
+                    f"{old}.{binding.imported_name}"
+                )
+                raise ValueError(message)
+            _name, alias, (left, right) = layout.aliases[0]
+            new = replacements[old]
+            successor = cls._facade_successor(
+                project, letter, old, binding.imported_name, new
+            )
+            edits.extend((
+                m.Infra.SourceRewrite(
+                    start=layout.module_region[0], end=layout.module_region[1], text=new
+                ),
+                m.Infra.SourceRewrite(
+                    start=left,
+                    end=right,
+                    text=f"{successor} as {alias}" if alias else successor,
+                ),
+            ))
+            if alias is None:
+                edits.append(
+                    m.Infra.SourceRewrite(start=start, end=end, text=successor)
+                )
+        return tuple(edits)
+
+    @staticmethod
+    def _facade_successor(
+        project: p.Infra.RopeProject, letter: str, old: str, name: str, new: str
+    ) -> str:
+        """Prove the replacement class through the native publication and MRO.
+
+        Returns:
+            The replacement facade's public class name.
+
+        Raises:
+            ValueError: The destination does not implement the published base.
+
+        """
+        members = FlextInfraUtilitiesFacadeMembers
+        successor = (
+            members.facade_source_classes(new, (letter,), source_project=project).get(
+                letter
+            )
+            if project.find_module(new) is not None
+            else None
+        )
+        if successor is None:
+            message = f"facade upstream {new!r} does not publish {letter!r}"
+            raise ValueError(message)
+        if project.find_module(old) is not None:
+            previous = FlextInfraUtilitiesRopeRuntimeModules.qualified_name(
+                project, name, module_name=old
+            ).get_object()
+            if (
+                not FlextInfraUtilitiesRopeRuntimeTypes.py_class(previous)
+                or successor not in previous.get_mro()[1:]
+            ):
+                message = f"{new}.{letter} is not an ancestor of {old}.{name}"
+                raise ValueError(message)
+        return successor.get_name()
+
+    @classmethod
     def facade_component_declarations(
         cls,
         project: p.Infra.RopeProject,

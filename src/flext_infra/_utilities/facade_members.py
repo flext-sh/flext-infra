@@ -1014,7 +1014,11 @@ class FlextInfraUtilitiesFacadeMembers:
 
     @staticmethod
     def _letter_receivers(
-        tree: ast.Module, package: str, letters: frozenset[str]
+        tree: ast.Module,
+        package: str,
+        letters: frozenset[str],
+        *,
+        own_only: bool = False,
     ) -> Mapping[str, str]:
         """Map each module-level receiver name to the facade letter it binds.
 
@@ -1022,12 +1026,13 @@ class FlextInfraUtilitiesFacadeMembers:
             The receiver name to letter binding of the parsed module.
 
         """
+        root = package.partition(".")[0]
         receivers: dict[str, str] = {}
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module:
                 if not (
-                    node.module.partition(".")[0] == package.partition(".")[0]
-                    or node.module.startswith("flext_")
+                    node.module.partition(".")[0] == root
+                    or (not own_only and node.module.startswith("flext_"))
                 ):
                     continue
                 for alias in node.names:
@@ -1036,7 +1041,11 @@ class FlextInfraUtilitiesFacadeMembers:
             elif isinstance(node, ast.Import):
                 for alias in node.names:
                     module, _separator, name = alias.name.rpartition(".")
-                    if name in letters and module.startswith("flext_"):
+                    if name in letters and (
+                        module.partition(".")[0] == root
+                        if own_only
+                        else module.startswith("flext_")
+                    ):
                         receivers[alias.asname or name] = name
         return receivers
 
@@ -1065,7 +1074,11 @@ class FlextInfraUtilitiesFacadeMembers:
 
     @classmethod
     def facade_references(
-        cls, snapshot: p.Infra.WorkspaceSnapshot, project: Path
+        cls,
+        snapshot: p.Infra.WorkspaceSnapshot,
+        project: Path,
+        *,
+        own_only: bool = False,
     ) -> tuple[frozenset[tuple[str, str]], frozenset[str]]:
         """Collect the facade references a project actually spells.
 
@@ -1086,7 +1099,7 @@ class FlextInfraUtilitiesFacadeMembers:
                 snapshot, path
             )
             tree = ast.parse(source.text)
-            receivers = cls._letter_receivers(tree, package, letters)
+            receivers = cls._letter_receivers(tree, package, letters, own_only=own_only)
             paths.update(
                 dotted
                 for node in ast.walk(tree)
