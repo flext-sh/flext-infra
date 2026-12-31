@@ -532,6 +532,10 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                 return True
             if annotated and module_name.startswith("pydantic"):
                 return True
+            if FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(
+                ancestor
+            ) and ancestor.get_name() in {"Exception", "BaseException"}:
+                return True
         return False
 
     @staticmethod
