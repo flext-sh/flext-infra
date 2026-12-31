@@ -1164,3 +1164,133 @@ class TestsFlextInfraApiAliasCutover:
             )
         tm.that(tm.ok(planned), eq=())
         tm.that(sources[helpers.resolve()], has="Loose = FlextSample")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_native_cutover_ignores_external_facade_named_root(
+        tmp_path: Path,
+    ) -> None:
+        """An external module aliased as a facade letter is not FLEXT-owned."""
+        repository, package = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-sample",
+            package_name="flext_sample",
+        )
+        canonical = package / "canonical.py"
+        source = (
+            "import requests as r\n\n"
+            "class FlextSample:\n"
+            "    pass\n\n"
+            "SessionAlias = r.Session\n"
+        )
+        canonical.write_text(source, encoding=c.DEFAULT_ENCODING)
+        sources = {canonical.resolve(): source}
+        with infra.rope_workspace(repository) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=sources,
+            )
+        tm.that(tm.ok(planned), eq=())
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "consumer_body",
+        [
+            (
+                "from builtins import getattr as lookup\n"
+                "from flext_sample.canonical import FlextFamily\n\n"
+                "def read():\n"
+                '    return lookup(FlextFamily, "Alias")\n'
+            ),
+            (
+                "from flext_sample.canonical import FlextFamily\n\n"
+                "def read():\n"
+                '    return getattr(FlextFamily(), "Alias")\n'
+            ),
+            (
+                "from flext_sample.canonical import FlextFamily\n\n"
+                "class Consumer(FlextFamily):\n"
+                "    def read(self):\n"
+                '        return getattr(self, "Alias")\n'
+            ),
+            (
+                "from flext_sample.canonical import FlextFamily\n\n"
+                "class Consumer(FlextFamily):\n"
+                "    def read(self):\n"
+                '        return getattr(type(self), "Alias")\n'
+            ),
+        ],
+        ids=("lookup", "instance", "self", "type-self"),
+    )
+    def test_native_cutover_refuses_reflection_forms(
+        tmp_path: Path,
+        consumer_body: str,
+    ) -> None:
+        """Refuse lookup aliases, instances, self and type(self) reflectors."""
+        repository, package = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-sample",
+            package_name="flext_sample",
+        )
+        (package / "canonical.py").write_text(
+            "class FlextSample:\n    pass\n\n"
+            "class FlextFamily:\n"
+            "    Alias = FlextSample\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (package / "consumer.py").write_text(
+            consumer_body,
+            encoding=c.DEFAULT_ENCODING,
+        )
+        sources = {
+            path.resolve(): path.read_text(encoding=c.DEFAULT_ENCODING)
+            for path in (package / "canonical.py", package / "consumer.py")
+        }
+        with infra.rope_workspace(repository) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=sources,
+            )
+        tm.fail(planned, has="reflective alias access blocks cutover")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_native_cutover_refuses_package_initializer_dynamic_reflection(
+        tmp_path: Path,
+    ) -> None:
+        """Package-init aliases cannot evade dynamic reflection detection."""
+        repository, package = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-sample",
+            package_name="flext_sample",
+        )
+        (package / "__init__.py").write_text(
+            "class FlextSample:\n    pass\n\nTarget: type[FlextSample] = FlextSample\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        tests_dir = repository / "tests"
+        tests_dir.mkdir()
+        (tests_dir / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
+        (tests_dir / "test_reflect.py").write_text(
+            "import flext_sample as package\n\n"
+            "def read(attribute):\n"
+            "    return getattr(package, attribute)\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        sources = {
+            path.resolve(): path.read_text(encoding=c.DEFAULT_ENCODING)
+            for path in repository.rglob("*.py")
+        }
+        with infra.rope_workspace(repository) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=sources,
+            )
+        tm.fail(planned, has="reflective alias access blocks cutover")

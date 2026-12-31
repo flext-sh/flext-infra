@@ -1090,16 +1090,24 @@ another import mechanism. Runtime qualification still exercises the complete
 phase and its unchanged-source second pass.
 
 The compat-alias and facade-base phases select their own targets natively from the
-planned sources; no scanner finding feeds them. The compat-alias phase retires a
-top-level `NAME = NEW` binding between two identifiers in a `src` module unless the
-module's own `__all__` publishes `NAME`: a published name is that module's declared
-facade alias. Dunder and private names never match. The facade-base phase selects a
-FLEXT family facade (`Flext*` or `TestsFlext*`) that extends a letter it imported and
-rebinds that letter to itself, annotated rebinds included, then closes the import base
-and the MRO composition in one candidate. A consumer facade outside the family keeps
-its letter base (flext-core ENFORCE-046). The name shapes are the
-`COMPAT_ALIAS_NAME_PATTERN`, `COMPAT_ALIAS_TARGET_PATTERN` and
-`FACADE_FAMILY_CLASS_PATTERN` constants.
+planned sources; no scanner finding feeds them. Under ADR-028 Decision 21, the
+compat-alias phase retires compatibility aliases in governed `src`, `tests`,
+`examples` and `scripts` sources (scenario data roots such as `tests/fixtures` stay
+out): plain and annotated assignments at module scope and on FLEXT facade classes
+(`FACADE_FAMILY_CLASS_PATTERN = ^(?:Tests)?Flext[A-Z]`), including dotted reference
+targets and alias chains. Its declarative policy is
+`src/flext_infra/config/rules/rope/compat-alias.yaml` (protected facade letters and
+admitted alias name shape); `src/flext_infra/config/rules/rope/README.md` documents the
+native engine. Dunder and private names never match. A name the module itself publishes
+in `__all__` is that module's declared facade alias and is preserved; Pydantic/Enum and
+annotated exception members, PEP 695 `type` declarations and non-FLEXT targets are not
+compatibility aliases. Rewriting uses Rope's native `InlineVariable(remove=False)`,
+native import organization and `ChangeContents`; reflective access, ambiguous bindings
+and same-name MRO conflicts refuse the complete cutover. The facade-base phase selects
+a FLEXT family facade (`Flext*` or `TestsFlext*`) that extends a letter it imported
+and rebinds that letter to itself, annotated rebinds included, then closes the import
+base and the MRO composition in one candidate. A consumer facade outside the family
+keeps its letter base (flext-core ENFORCE-046).
 
 Facade planning preserves the complete import identity elected by the project
 discovery owner, including nested and namespace packages. A directory basename is
