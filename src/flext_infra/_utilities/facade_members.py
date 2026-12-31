@@ -51,7 +51,7 @@ class FlextInfraUtilitiesFacadeMembers:
     """Derive facade member kinds and their single owner letter."""
 
     _model_contracts: ClassVar[
-        WeakKeyDictionary[p.Infra.RopeProject, tuple[int, frozenset[str]]]
+        WeakKeyDictionary[p.Infra.RopeProject, tuple[int | None, frozenset[str]]]
     ] = WeakKeyDictionary()
 
     @classmethod
@@ -617,6 +617,36 @@ class FlextInfraUtilitiesFacadeMembers:
         )
 
     @staticmethod
+    def _declared_in(
+        declaration: p.Infra.RopePyObject, source_project: p.Infra.RopeProject
+    ) -> bool:
+        """Tell whether the project declares a class or one of its ancestors.
+
+        A provider installed under an excluded directory of the root is not a
+        source of the project.
+
+        Returns:
+            Whether an edit to the project can change the class members.
+
+        """
+        root = Path(source_project.root.real_path)
+        excluded = FlextInfraUtilitiesProjectDiscovery.excluded_parts()
+        pending = [declaration]
+        while pending:
+            current = pending.pop()
+            module = current.get_module()
+            resource = None if module is None else module.get_resource()
+            if resource is not None:
+                path = Path(resource.real_path)
+                if path.is_relative_to(root) and excluded.isdisjoint(
+                    path.relative_to(root).parts
+                ):
+                    return True
+            if FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(current):
+                pending.extend(current.get_superclasses())
+        return False
+
+    @staticmethod
     def _model_class(
         origin: p.Infra.RopePyObject,
         ancestry: Sequence[p.Infra.RopePyObject],
@@ -625,6 +655,9 @@ class FlextInfraUtilitiesFacadeMembers:
         source_project: p.Infra.RopeProject,
     ) -> bool:
         """Recognize the canonical structural model contract and native TypedDict.
+
+        The contract is read once per project whose edits cannot reach it, and
+        once per data epoch of the project that declares any part of it.
 
         Returns:
             Whether the native declaration satisfies a model contract.
@@ -637,11 +670,12 @@ class FlextInfraUtilitiesFacadeMembers:
             source_project
         ).module_cache.data_epoch
         contract = FlextInfraUtilitiesFacadeMembers._model_contracts.get(source_project)
-        if contract is None or contract[0] != epoch:
+        if contract is None or contract[0] not in {None, epoch}:
             resolver = resolver_factory()
             model = resolver(f"{c.Infra.PKG_CORE_UNDERSCORE}.p.ModelType").get_object()
+            owned = FlextInfraUtilitiesFacadeMembers._declared_in(model, source_project)
             contract = (
-                epoch,
+                epoch if owned else None,
                 frozenset(
                     name for name in model.get_attributes() if not name.startswith("_")
                 ),

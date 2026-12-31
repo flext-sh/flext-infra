@@ -75,9 +75,17 @@ class FlextInfraUtilitiesFacadeInheritedBases:
 
     @classmethod
     def _without_inherited_bases(
-        cls, module: p.Infra.RopeSourceModule, facade: Path
+        cls,
+        module: p.Infra.RopeSourceModule,
+        facade: Path,
+        *,
+        reorder: bool = False,
     ) -> str | None:
         """Drop from every class of one module the facade bases it inherits.
+
+        With ``reorder``, a parameterized base listed before a base that
+        inherits its origin moves to the end: it keeps its type arguments and
+        the list becomes one Python can build.
 
         Returns:
             The source without those bases and their unused imports, or ``None``
@@ -85,18 +93,27 @@ class FlextInfraUtilitiesFacadeInheritedBases:
 
         """
         source = updated = module.source_code
-        spans = tuple(
-            span
-            for owner in cls._class_scopes(module.get_scope())
-            for span in cls._inherited_spans(module, owner, facade)
-        )
-        if not spans:
+        removed: list[tuple[int, int]] = []
+        edits: list[tuple[int, int, str]] = []
+        for owner in cls._class_scopes(module.get_scope()):
+            spans, moved, last = cls._inherited_spans(module, owner, facade)
+            removed.extend(spans)
+            moving = moved if reorder else ()
+            edits.extend((start, end, "") for start, end in (*spans, *moving))
+            if moving:
+                listed = "".join(f", {source[start:end]}" for start, end in moving)
+                edits.append((last, last, listed))
+        if not edits:
             return None
-        for span in sorted(spans, reverse=True):
-            updated = cls._facade_without_base(updated, span)
+        for first, end, listed in sorted(edits, reverse=True):
+            updated = (
+                updated[:first] + listed + updated[first:]
+                if listed
+                else cls._facade_without_base(updated, (first, end))
+            )
         return cls._facade_prune_dropped_imports(
             updated,
-            frozenset(source[start:end].partition(".")[0] for start, end in spans),
+            frozenset(source[start:end].partition(".")[0] for start, end in removed),
             "",
         )
 
@@ -119,7 +136,7 @@ class FlextInfraUtilitiesFacadeInheritedBases:
         module: p.Infra.RopeSourceModule,
         scope: p.Infra.RopeScope,
         facade: Path,
-    ) -> tuple[tuple[int, int], ...]:
+    ) -> tuple[tuple[tuple[int, int], ...], tuple[tuple[int, int], ...], int]:
         """Find the facade and domain parts one class already inherits.
 
         Only the facade and the parts of its private domain leave the list: a
@@ -128,7 +145,9 @@ class FlextInfraUtilitiesFacadeInheritedBases:
         covers what its origin inherits, and never leaves the list itself.
 
         Returns:
-            Source spans of the redundant base expressions.
+            Source spans of the redundant base expressions, source spans of the
+            parameterized parts listed before their heir, and the end of the
+            last base that stays in place.
 
         """
         types = FlextInfraUtilitiesRopeRuntimeTypes
@@ -144,15 +163,19 @@ class FlextInfraUtilitiesFacadeInheritedBases:
                 origin := cls._facade_base_origin(base := binding.get_object())
             )
         )
-        return tuple(
-            span
-            for span, base, _origin in bases
-            if types.py_class(base)
-            and (resource := base.get_module().get_resource()) is not None
+        owned = tuple(
+            (span, base, origin)
+            for span, base, origin in bases
+            if (resource := origin.get_module().get_resource()) is not None
             and (
                 (path := Path(resource.real_path)) == facade
                 or path.is_relative_to(domain)
             )
+        )
+        removed = tuple(
+            span
+            for span, base, _origin in owned
+            if types.py_class(base)
             and any(
                 other_span < span
                 if other is base
@@ -160,6 +183,20 @@ class FlextInfraUtilitiesFacadeInheritedBases:
                 for other_span, _base, other in bases
             )
         )
+        moved = tuple(
+            span
+            for span, base, origin in owned
+            if base is not origin
+            and any(
+                other_span > span and origin in cls._native_ancestors(other)
+                for other_span, _base, other in bases
+            )
+        )
+        last = max(
+            (end for (start, end), _, _ in bases if (start, end) not in moved),
+            default=0,
+        )
+        return removed, moved, last
 
     @staticmethod
     def _facade_base_origin(base: p.Infra.RopePyObject) -> p.Infra.RopePyObject:
