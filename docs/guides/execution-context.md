@@ -3119,12 +3119,14 @@ Installed interpreter and distribution fingerprints belong to workspace
 environment provenance. Gate receipts and testmon consume that same identity;
 reading a gate identity does not load the pytest execution or collection owners.
 The producer declares the Markdown collection plugin as a runtime dependency
-because its shipped pytest collection implementation imports that plugin.
+because its test runner passes that plugin's option.
 
-The pytest entry-point hooks live with their utility owners. Loading the
-registered plugin leaves the full utilities facade uncomposed. Explicit plugin
-selection uses the installed entry-point name, including when automatic plugin
-loading is disabled.
+flext-tests owns the pytest collection plugin (operator decision of 2026-12-31).
+flext-infra declares the entry point `flext_infra._pytest_collection`, whose target is
+that plugin, and the test runner activates the name, including when automatic plugin
+loading is disabled. A project that runs pytest with flext-infra installed therefore
+installs flext-tests too, as its generated development group does. Loading the plugin leaves the
+full utilities facade uncomposed, unless the session requests config receipts.
 
 An associated project installs from the lock and physical environment of its native
 UV workspace within the authenticated Git scope, while still tracking its own
@@ -5060,7 +5062,7 @@ that touches a flext-infra letter builds about 2,300 Pydantic classes
 (0.32 s) and pytest (0.06 s), despite the Cst module's documented deferral and the
 no-pre-discovery law.
 LibCST was retired after this measurement (ADR-028 Decision 17).
-`FlextInfraUtilitiesPytestConfigDependencies` imports
+The config-receipt recorder, which flext-tests now owns, imported
 pytest-testmon at module import. These are generator-owned; their repair belongs to
 the lazy-init and facade generator.
 
