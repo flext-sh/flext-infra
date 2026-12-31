@@ -2456,10 +2456,14 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             if definitions
         }
         module_names = {
-            path: modules[path].module_name
+            path: (modules[path].module_name if path in modules else "")
             or FlextInfraUtilitiesRopeCore.resolve_pymodule(
                 project,
-                project.get_resource(modules[path].resource_path),
+                project.get_resource(
+                    modules[path].resource_path
+                    if path in modules
+                    else path.relative_to(Path(project.root.real_path)).as_posix()
+                ),
             ).get_name()
             for path, _source in owned
         }
@@ -2513,8 +2517,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         owned = tuple(
             item
             for item in editable
-            if item[0] in modules
-            and item[0].is_relative_to(Path(rope_workspace.repository_root).resolve())
+            if item[0].is_relative_to(Path(rope_workspace.repository_root).resolve())
         )
         project, pytest_patterns, lifetime = cls._orphan_nesting_context(
             rope_workspace, sources, singleton_models
