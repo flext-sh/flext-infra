@@ -26,6 +26,7 @@ from flext_infra._utilities import (
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeClassMove,
     FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeImports,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
@@ -1141,16 +1142,18 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                 not FlextInfraUtilitiesRopeStructure.opens_type_checking(statement.text)
             ):
                 continue
-            has_body = False
+            body: list[p.Infra.LogicalStatement] = []
             for following in statements[position + 1 :]:
                 if following.line <= statement.line:
                     continue
                 if following.indent <= statement.indent:
                     break
-                has_body = True
-                break
-            if not has_body:
-                headers.append((statement.line - 1, statement.end_line))
+                body.append(following)
+            if not body or all(item.text.strip() == "pass" for item in body):
+                headers.append((
+                    statement.line - 1,
+                    max((item.end_line for item in body), default=statement.end_line),
+                ))
         if not headers:
             return source
         lines = source.splitlines(keepends=True)
@@ -1204,7 +1207,11 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
             tuple(runtime),
         )
         if guarded:
-            updated = cls._insert_guarded_imports(updated, tuple(guarded))
+            updated = cls._merge_guarded_imports(
+                project,
+                updated,
+                tuple(guarded),
+            )
         return updated
 
     @classmethod
@@ -1306,24 +1313,90 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
             imports.add_import(info)
         return imports.get_changed_source()
 
-    @staticmethod
-    def _insert_guarded_imports(
+    @classmethod
+    def _module_binds_name(
+        cls,
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopePyModule,
+        name: str,
+    ) -> bool:
+        """Whether any native import in the module binds ``name``.
+
+        Returns:
+            True for a top-level or TYPE_CHECKING binding.
+
+        """
+        return any(
+            (alias or imported.split(".", 1)[0]) == name
+            for info in cls.native_import_infos(project, module)
+            for imported, alias in info.names_and_aliases
+        )
+
+    @classmethod
+    def _merge_guarded_imports(
+        cls,
+        project: p.Infra.RopeProject,
         source: str,
         guarded: tuple[p.Infra.RopeImportInfo, ...],
     ) -> str:
-        """Add a ``TYPE_CHECKING`` import block after the import header.
+        """Merge guarded imports into one ``TYPE_CHECKING`` block.
 
         Returns:
-            The updated destination source.
+            The updated destination source with one deduplicated typing guard.
 
         """
-        lines = "\n".join(f"    {info.get_import_statement()}" for info in guarded)
-        block = f"\nif TYPE_CHECKING:\n{lines}\n"
         statements = FlextInfraUtilitiesRopeStructure.logical_statements(source)
-        last = max(
+        blocks = cls._type_checking_blocks(statements)
+        mergeable = tuple(
+            (header, body)
+            for header, body in blocks
+            if all(
+                item.category
+                in {
+                    c.Infra.StatementCategory.IMPORT,
+                    c.Infra.StatementCategory.FROM_IMPORT,
+                }
+                or item.text.strip() == "pass"
+                for item in body
+            )
+        )
+        existing_lines = {
+            line
+            for header, body in mergeable
+            for line in range(
+                header.line + 1,
+                max((item.end_line for item in body), default=header.line) + 1,
+            )
+        }
+        existing = tuple(
+            statement.import_info
+            for statement in FlextInfraUtilitiesRopeImports.source_import_statements(
+                project,
+                source,
+            )
+            if statement.start_line in existing_lines
+        )
+        cleaned = cls._drop_line_ranges(
+            source,
+            tuple(
+                (
+                    header.line - 1,
+                    max((item.end_line for item in body), default=header.end_line),
+                )
+                for header, body in mergeable
+            ),
+        )
+        rendered = cls._rendered_guarded_imports((*existing, *guarded))
+        if not rendered:
+            return cleaned
+        block = "\nif TYPE_CHECKING:\n" + "".join(f"    {line}\n" for line in rendered)
+        updated_statements = FlextInfraUtilitiesRopeStructure.logical_statements(
+            cleaned
+        )
+        last_import = max(
             (
                 statement.end_line
-                for statement in statements
+                for statement in updated_statements
                 if statement.indent == 0
                 and statement.category
                 in {
@@ -1333,9 +1406,110 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
             ),
             default=0,
         )
-        source_lines = source.splitlines(keepends=True)
-        source_lines.insert(min(last, len(source_lines)), block)
+        source_lines = cleaned.splitlines(keepends=True)
+        source_lines.insert(min(last_import, len(source_lines)), block)
         return "".join(source_lines)
+
+    @staticmethod
+    def _type_checking_blocks(
+        statements: Sequence[p.Infra.LogicalStatement],
+    ) -> tuple[
+        tuple[
+            p.Infra.LogicalStatement,
+            tuple[p.Infra.LogicalStatement, ...],
+        ],
+        ...,
+    ]:
+        """Find top-level TYPE_CHECKING guards and their body statements.
+
+        Returns:
+            Each guard header with its body statements.
+
+        """
+        blocks: list[
+            tuple[
+                p.Infra.LogicalStatement,
+                tuple[p.Infra.LogicalStatement, ...],
+            ]
+        ] = []
+        for position, statement in enumerate(statements):
+            if not (
+                statement.category is c.Infra.StatementCategory.IF_GUARD
+                and statement.indent == 0
+                and FlextInfraUtilitiesRopeStructure.opens_type_checking(statement.text)
+            ):
+                continue
+            body: list[p.Infra.LogicalStatement] = []
+            for following in statements[position + 1 :]:
+                if following.line <= statement.line:
+                    continue
+                if following.indent <= statement.indent:
+                    break
+                body.append(following)
+            blocks.append((statement, tuple(body)))
+        return tuple(blocks)
+
+    @staticmethod
+    def _rendered_guarded_imports(
+        infos: Sequence[p.Infra.RopeImportInfo],
+    ) -> tuple[str, ...]:
+        """Render one deduplicated import line per module under the guard.
+
+        Returns:
+            Sorted import lines.
+
+        """
+        normal: list[tuple[str, str | None]] = []
+        from_imports: dict[tuple[str, int], list[tuple[str, str | None]]] = {}
+        for info in infos:
+            if isinstance(info, p.Infra.RopeFromImport):
+                names = from_imports.setdefault(
+                    (info.module_name, info.level),
+                    [],
+                )
+                for item in info.names_and_aliases:
+                    if item not in names:
+                        names.append(item)
+            else:
+                for item in info.names_and_aliases:
+                    if item not in normal:
+                        normal.append(item)
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        lines: list[str] = []
+        if normal:
+            lines.append(
+                runtime.normal_import(tuple(sorted(normal))).get_import_statement()
+            )
+        for (module_name, level), names in sorted(from_imports.items()):
+            ordered = tuple(
+                sorted(names, key=lambda item: (item[1] or item[0], item[0]))
+            )
+            lines.append(
+                runtime.from_import(
+                    module_name,
+                    level,
+                    ordered,
+                ).get_import_statement()
+            )
+        return tuple(lines)
+
+    @staticmethod
+    def _drop_line_ranges(
+        source: str,
+        ranges: Sequence[tuple[int, int]],
+    ) -> str:
+        """Drop zero-based half-open line ranges from a source.
+
+        Returns:
+            The source without those lines.
+
+        """
+        if not ranges:
+            return source
+        lines = source.splitlines(keepends=True)
+        for start, end in sorted(ranges, reverse=True):
+            del lines[start:end]
+        return "".join(lines)
 
     @staticmethod
     def _identifier_names(text: str) -> frozenset[str]:
@@ -2292,7 +2466,11 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
             source,
             merged,
         ).new_contents
-        if destination.expression in updated:
+        if destination.expression in updated and not cls._module_binds_name(
+            project,
+            module,
+            "t",
+        ):
             updated = cls._add_facade_import(
                 project,
                 path,
