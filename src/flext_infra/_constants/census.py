@@ -142,7 +142,7 @@ class FlextInfraConstantsCensus:
         CensusRule.SINGLE_STATEMENT_HELPER,
     })
     "Extermination kinds selecting single-statement helper rows."
-    CENSUS_ALIAS_CURE: ClassVar[str] = "ban-compat-alias"
+    CENSUS_ALIAS_CURE: ClassVar[str] = "semantic:compat-alias"
     "Owned cure of a compatibility alias: the compat-alias semantic cutover."
     CENSUS_SINGLE_STATEMENT_KIND: ClassVar[str] = "single-statement"
     "Shortest-form kind of a one-call helper with an inline cure."
@@ -151,7 +151,7 @@ class FlextInfraConstantsCensus:
     CENSUS_MANUAL_CURE: ClassVar[str] = "manual-review"
     "Rows without an owned automatic cure."
     CENSUS_CURE_COMMANDS: ClassVar[Mapping[str, str]] = MappingProxyType({
-        "ban-compat-alias": "make mod RULES=ban-compat-alias",
+        "semantic:compat-alias": "make mod RULES=semantic:compat-alias",
         "duplicate-apply": "make mod",
         "inline-helper": "make mod",
     })

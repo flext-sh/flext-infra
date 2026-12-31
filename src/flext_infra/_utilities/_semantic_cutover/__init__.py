@@ -75,6 +75,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.family_type_references import (
         FlextInfraUtilitiesSemanticFamilyTypeReferences,
     )
+    from flext_infra._utilities._semantic_cutover.family_typings import (
+        FlextInfraUtilitiesSemanticFamilyTypings,
+    )
     from flext_infra._utilities._semantic_cutover.forbidden_imports import (
         FlextInfraUtilitiesSemanticCutoverForbiddenImports,
     )
@@ -160,6 +163,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticFamilyFlatten": ".family_flatten",
     "FlextInfraUtilitiesSemanticFamilyReferences": ".family_references",
     "FlextInfraUtilitiesSemanticFamilyTypeReferences": ".family_type_references",
+    "FlextInfraUtilitiesSemanticFamilyTypings": ".family_typings",
     "FlextInfraUtilitiesSemanticHelperReferences": ".helper_references",
     "FlextInfraUtilitiesSemanticLiteralElection": ".literal_election",
     "FlextInfraUtilitiesSemanticModelAliases": ".model_aliases",
@@ -200,6 +204,7 @@ __all__ = (
     "FlextInfraUtilitiesSemanticFamilyFlatten",
     "FlextInfraUtilitiesSemanticFamilyReferences",
     "FlextInfraUtilitiesSemanticFamilyTypeReferences",
+    "FlextInfraUtilitiesSemanticFamilyTypings",
     "FlextInfraUtilitiesSemanticHelperReferences",
     "FlextInfraUtilitiesSemanticLiteralElection",
     "FlextInfraUtilitiesSemanticModelAliases",

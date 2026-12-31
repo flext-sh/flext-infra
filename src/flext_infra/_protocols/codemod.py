@@ -174,6 +174,35 @@ class FlextInfraProtocolsCodemod:
             ...
 
     @runtime_checkable
+    class CompatibilityAliasRule(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def id(self) -> t.NonEmptyStr:
+            """Exact rule identity."""
+            ...
+
+        @property
+        def protected_names(self) -> Sequence[t.NonEmptyStr]:
+            """Canonical facade letter and runtime names never aliases."""
+            ...
+
+        @property
+        def alias_name_pattern(self) -> t.NonEmptyStr:
+            """Identifier shape admitted for an alias name."""
+            ...
+
+        @property
+        def public_alias_name_pattern(self) -> t.NonEmptyStr:
+            """Identifier shape admitted outside src for an alias name."""
+            ...
+
+        @property
+        def type_alias_policy(self) -> t.NonEmptyStr:
+            """Decision for PEP 695 type alias declarations."""
+            ...
+
+    @runtime_checkable
     class RopeContractOrigin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
