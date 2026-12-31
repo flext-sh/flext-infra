@@ -623,8 +623,11 @@ class FlextInfraUtilitiesSemanticConstantSources:
             Public reference paths bound to their native declaration identities.
 
         """
+        module_name = f"{package}.{Path(c.Infra.CONSTANTS_PY).stem}"
+        if project.find_module(module_name) is None:
+            return {}
         module = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
-            project.get_module(f"{package}.{Path(c.Infra.CONSTANTS_PY).stem}")
+            project.get_module(module_name)
         )
         facade = module.get_attributes().get("c")
         if facade is None:
@@ -857,6 +860,8 @@ class FlextInfraUtilitiesSemanticConstantSources:
         levels = cls._constant_mro_levels(owner, root=prefix == "c")
         bases = levels
         seen: set[str] = set()
+        owner_module = owner.get_module()
+        owner_module_name = owner_module.get_name() if owner_module is not None else ""
         for level in levels:
             own_getter = getattr(level, "_get_own_attributes", None)
             attributes = (
@@ -870,14 +875,23 @@ class FlextInfraUtilitiesSemanticConstantSources:
                     for child in scope_getter().get_scopes()
                     if child.get_kind() == c.Infra.RopeScopeKind.CLASS
                 }
+            level_module = level.get_module()
+            same_module = (
+                level_module is not None
+                and level_module.get_name() == owner_module_name
+            )
             for name, binding in attributes.items():
                 if name.startswith("_") or name in seen:
                     continue
-                value = (
-                    None
-                    if name.isupper()
-                    else cls._constant_namespace_value(level, name, binding, nested)
-                )
+                value: p.Infra.RopePyObject | None
+                if name.isupper():
+                    value = None
+                elif name in nested:
+                    value = nested[name]
+                elif same_module:
+                    value = cls._constant_namespace_value(level, name, binding, nested)
+                else:
+                    value = None
                 if value is not None and value in bases:
                     continue
                 seen.add(name)

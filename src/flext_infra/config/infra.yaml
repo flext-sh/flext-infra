@@ -189,6 +189,9 @@ Infra:
       - id: semantic:declaration-relocation
         kind: semantic
         phase: declaration-relocation
+      - id: semantic:loose-declarations
+        kind: semantic
+        phase: loose-declarations
       - id: semantic:external-model-owner
         kind: semantic
         phase: external-model-owner

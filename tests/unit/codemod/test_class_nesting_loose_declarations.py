@@ -44,7 +44,14 @@ class TestsFlextInfraClassNestingLooseDeclarations:
         return root, module, owner
 
     @staticmethod
-    def _plan(root: Path, sources: dict[Path, str]) -> tuple[dict[Path, str], object]:
+    def _plan(
+        root: Path,
+        sources: dict[Path, str],
+        *,
+        phase: c.Infra.SemanticCutoverPhase = (
+            c.Infra.SemanticCutoverPhase.CLASS_NESTING
+        ),
+    ) -> tuple[dict[Path, str], object]:
         """Plan class nesting and replan its result.
 
         Returns:
@@ -54,7 +61,7 @@ class TestsFlextInfraClassNestingLooseDeclarations:
         with infra.rope_workspace(root) as rope:
             planned = tm.ok(
                 u.Infra.plan_semantic_cutover(
-                    c.Infra.SemanticCutoverPhase.CLASS_NESTING,
+                    phase,
                     rope_workspace=rope,
                     sources=sources,
                 ),
@@ -62,7 +69,7 @@ class TestsFlextInfraClassNestingLooseDeclarations:
             updated = dict(sources)
             updated.update((edit.file_path, edit.updated_source) for edit in planned)
             replanned = u.Infra.plan_semantic_cutover(
-                c.Infra.SemanticCutoverPhase.CLASS_NESTING,
+                phase,
                 rope_workspace=rope,
                 sources=updated,
             )
@@ -225,6 +232,54 @@ class TestsFlextInfraClassNestingLooseDeclarations:
         tm.that(nested, has=f"class {owner}:")
         tm.that(nested, has="    class ScenarioPayload(m.BaseModel):")
         tm.that(nested, has="    class TestsScenarioKind(StrEnum):")
+        tm.that(nested, has="    SCENARIOS = (ScenarioPayload(value=1),)")
+        self._assert_definition_time_clean(path, nested)
+        tm.that(residue, eq={})
+
+    def test_loose_declarations_phase_keeps_assignments_at_module_level(
+        self, tmp_path: Path
+    ) -> None:
+        """The focused phase keeps eager model construction after the owner class."""
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        directory = root / c.Infra.DIR_TESTS
+        tm.ok(u.Cli.ensure_dir(directory))
+        tm.ok(u.Cli.atomic_write_text_file(directory / "__init__.py", ""))
+        path = directory / "_result_scenarios.py"
+        source = (
+            '"""Shared test scenarios."""\n\n'
+            "from __future__ import annotations\n\n"
+            "from enum import StrEnum\n\n"
+            "from flext_core import m\n\n\n"
+            "class TestsScenarioKind(StrEnum):\n"
+            '    """Scenario kind."""\n\n'
+            '    BASIC = "basic"\n\n\n'
+            "class ScenarioPayload(m.BaseModel):\n"
+            '    """Scenario payload."""\n\n'
+            "    value: int\n\n\n"
+            "SCENARIOS = (ScenarioPayload(value=1),)\n"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(path, source))
+        updated, residue = self._plan(
+            root,
+            {path: source},
+            phase=c.Infra.SemanticCutoverPhase.LOOSE_DECLARATIONS,
+        )
+        nested = updated[path]
+        owner = f"Tests{u.derive_class_stem(root.name)}ResultScenarios"
+        tm.that(nested, has=f"class {owner}:")
+        tm.that(nested, has=f"\nSCENARIOS = ({owner}.ScenarioPayload(value=1),)\n")
+        tm.that(nested, lacks="    SCENARIOS")
+        self._assert_definition_time_clean(path, nested)
+        tm.ok(u.Cli.atomic_write_text_file(path, nested))
+        tm.that(
+            u.Tests.run_lazy_init_probe(
+                "from tests._result_scenarios import SCENARIOS\n"
+                "print(SCENARIOS[0].value)",
+                python_paths=(str(root),),
+                cwd=root,
+            ),
+            eq=["1"],
+        )
         tm.that(residue, eq={})
 
     def test_loose_model_in_test_module_nests_under_test_owner(
@@ -393,6 +448,231 @@ class TestsFlextInfraClassNestingLooseDeclarations:
             edits[0].updated_source,
             has=f"    class {owner}(FlextModelsPydantic.BaseModel):",
         )
+
+    def test_singleton_wrapper_keeps_consumer_import(self, tmp_path: Path) -> None:
+        """A consumer keeps importing the same public owner name after the wrap."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        family = (
+            package / u.Infra.facade_family_declared_by(c.Infra.MODELS_PY).directory
+        )
+        directory = family / "_project_metadata"
+        tm.ok(u.Cli.ensure_dir(directory))
+        tm.ok(u.Cli.atomic_write_text_file(directory / "__init__.py", ""))
+        owner = (
+            f"{u.derive_class_stem(root.name)}"
+            f"{u.Infra.facade_family_declared_by(c.Infra.MODELS_PY).suffix}Contract"
+        )
+        contract = directory / "contract.py"
+        contract_source = (
+            '"""Project metadata model parts."""\n\n'
+            "from __future__ import annotations\n\n"
+            "from flext_core._models import FlextModelsPydantic\n\n\n"
+            f"class {owner}(FlextModelsPydantic.BaseModel):\n"
+            '    """Frozen declaration base."""\n\n'
+            "    model_config = FlextModelsPydantic.ConfigDict(frozen=True)\n\n\n"
+            f'__all__: list[str] = ["{owner}"]\n'
+        )
+        consumer = directory / "fields.py"
+        consumer_source = (
+            '"""Project metadata field parts."""\n\n'
+            "from __future__ import annotations\n\n"
+            f"from {package.name}._models._project_metadata.contract import "
+            f"{owner}\n\n\n"
+            "class Fields:\n"
+            '    """Field contracts."""\n\n'
+            f"    class Item({owner}):\n"
+            '        """One item."""\n\n'
+            "        name: str\n"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(contract, contract_source))
+        tm.ok(u.Cli.atomic_write_text_file(consumer, consumer_source))
+        updated, residue = self._plan(
+            root, {contract: contract_source, consumer: consumer_source}
+        )
+        nested = updated[consumer]
+        tm.that(
+            nested,
+            has=(
+                f"from {package.name}._models._project_metadata.contract import "
+                f"{owner}\n"
+            ),
+        )
+        tm.that(nested, has=f"class Item({owner}.{owner}):")
+        self._assert_definition_time_clean(contract, updated[contract])
+        self._assert_definition_time_clean(consumer, nested)
+        tm.that(residue, eq={})
+
+    def test_loose_declarations_phase_nests_protocol_and_functions(
+        self, tmp_path: Path
+    ) -> None:
+        """The focused phase creates the family owner for a Protocol and functions."""
+        source = (
+            '"""Runtime helpers."""\n\n'
+            "from __future__ import annotations\n\n"
+            "from typing import Protocol\n\n\n"
+            "class SpawnOptions(Protocol):\n"
+            '    """Resolved options."""\n\n'
+            "    capture: bool\n\n\n"
+            "def spawn(options: SpawnOptions) -> bool:\n"
+            '    """Read the capture flag."""\n'
+            "    return options.capture\n\n\n"
+            '__all__: list[str] = ["SpawnOptions", "spawn"]\n'
+        )
+        root, module, owner = self._family_module(
+            tmp_path, c.Infra.UTILITIES_PY, "runtime", source
+        )
+        family = module.parent
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                family / "__init__.py",
+                (
+                    "from __future__ import annotations\n\n"
+                    f"from {module.parent.parent.name}._utilities.runtime import "
+                    "SpawnOptions, spawn\n\n\n"
+                    '__all__: list[str] = ["SpawnOptions", "spawn"]\n'
+                ),
+            )
+        )
+        consumer = family.parent / "consumer.py"
+        consumer_source = (
+            '"""Runtime consumer."""\n\n'
+            "from __future__ import annotations\n\n"
+            f"from {module.parent.parent.name}._utilities import spawn\n\n\n"
+            "def run() -> bool:\n"
+            '    """Run the spawn helper."""\n'
+            "    return spawn(options=None)\n"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(consumer, consumer_source))
+        with infra.rope_workspace(root) as rope:
+            edits = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.LOOSE_DECLARATIONS,
+                    rope_workspace=rope,
+                    sources={module: source, consumer: consumer_source},
+                )
+            )
+        updated = {edit.file_path: edit.updated_source for edit in edits}
+        nested = updated[module]
+        tm.that(nested, has=f"class {owner}:")
+        tm.that(nested, has="    class SpawnOptions(Protocol):")
+        tm.that(nested, has="    @staticmethod\n    def spawn(")
+        self._assert_definition_time_clean(module, nested)
+        tm.that(
+            updated[consumer],
+            has=(f"from {module.parent.parent.name}._utilities import {owner}\n"),
+        )
+        tm.that(updated[consumer], has=f"{owner}.spawn(options=None)")
+
+    def test_loose_declarations_phase_refuses_early_eager_assignment(
+        self, tmp_path: Path
+    ) -> None:
+        """An eager assignment before the owner is refused before any edit."""
+        source = (
+            '"""Report models."""\n\n'
+            "from __future__ import annotations\n\n"
+            "from flext_core import m\n\n\n"
+            "class Payload(m.BaseModel):\n"
+            '    """Payload."""\n\n'
+            "    value: int\n\n\n"
+            "ITEMS = (Payload(value=1),)\n\n\n"
+            "class {owner}:\n"
+            '    """Report family."""\n\n\n'
+            '__all__: list[str] = ["{owner}"]\n'
+        )
+        root, module, owner = self._family_module(
+            tmp_path, c.Infra.MODELS_PY, "report", source
+        )
+        source = source.replace("{owner}", owner)
+        updated, residue = self._plan(
+            root,
+            {module: source},
+            phase=c.Infra.SemanticCutoverPhase.LOOSE_DECLARATIONS,
+        )
+        tm.that(updated[module], eq=source)
+        tm.that(residue, eq={})
+
+    def test_loose_declarations_phase_nests_settings_class(
+        self, tmp_path: Path
+    ) -> None:
+        """A loose BaseSettings class beside its module owner nests under it."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        module = package / "settings_helpers.py"
+        source = (
+            '"""Settings helpers."""\n\n'
+            "from __future__ import annotations\n\n"
+            "from pydantic_settings import BaseSettings\n\n\n"
+            "class Owner:\n"
+            '    """Module owner."""\n\n\n'
+            "class Settings(BaseSettings):\n"
+            '    """Loose settings declaration."""\n\n'
+            "    value: int\n\n\n"
+            '__all__: list[str] = ["Owner"]\n'
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+        updated, residue = self._plan(
+            root,
+            {module: source},
+            phase=c.Infra.SemanticCutoverPhase.LOOSE_DECLARATIONS,
+        )
+        nested = updated[module]
+        tm.that(nested, has="class Owner:")
+        tm.that(nested, has="    class Settings(BaseSettings):")
+        self._assert_definition_time_clean(module, nested)
+        tm.that(residue, eq={})
+
+    @staticmethod
+    def test_packaged_loose_declarations_owner_is_declared(tmp_path: Path) -> None:
+        """Every project can select the loose-declarations owner by rule id."""
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        owners = tm.ok(u.Infra.load_refactor_csv_campaigns(root)).owners
+        owner = next(
+            item for item in owners if item.id == "semantic:loose-declarations"
+        )
+        tm.that(owner.phase, eq="loose-declarations")
+
+    def test_loose_declarations_phase_skips_unrelated_loose_module(
+        self, tmp_path: Path
+    ) -> None:
+        """The focused phase changes only modules with a top-level entity."""
+        source = (
+            '"""Report models."""\n\n'
+            "from __future__ import annotations\n\n"
+            "from flext_core import m\n\n\n"
+            "class _Normalized(m.FrozenModel):\n"
+            '    """Frozen base."""\n\n\n'
+            "class {owner}:\n"
+            '    """Report family."""\n\n'
+            "    class ReportItem(_Normalized):\n"
+            '        """One item."""\n\n'
+            "        item: str\n\n\n"
+            '__all__: list[str] = ["{owner}"]\n'
+        )
+        root, module, owner = self._family_module(
+            tmp_path, c.Infra.MODELS_PY, "report", source
+        )
+        plain = module.parent.parent.parent / "plain.py"
+        plain_source = (
+            '"""Unrelated loose module."""\n\n'
+            "from __future__ import annotations\n\n\n"
+            "class Plain:\n"
+            '    """Plain helper."""\n\n'
+            "    value = 1\n\n\n"
+            "if __name__ == '__main__':\n"
+            "    Plain()\n"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(plain, plain_source))
+        model_source = source.replace("{owner}", owner)
+        with infra.rope_workspace(root) as rope:
+            edits = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.LOOSE_DECLARATIONS,
+                    rope_workspace=rope,
+                    sources={module: model_source, plain: plain_source},
+                )
+            )
+        edited = {edit.file_path: edit.updated_source for edit in edits}
+        tm.that(edited[module], has="    class _Normalized(m.FrozenModel):")
+        tm.that(edited.get(plain), eq=None)
 
     def test_model_namespace_in_nested_family_directory_is_normalized(
         self, tmp_path: Path
