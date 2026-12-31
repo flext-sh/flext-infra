@@ -440,7 +440,9 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                         "pre-setup:\n"
                         '\t@test ! -L "$(RUNTIME_VENV)"\n'
                         "post-setup:\n"
-                        '\t@test "$$MAKE_ACTIVATION_PROOF" = "$(PROJECT_ROOT)"\n'
+                        # CI provisions without direnv, so only a host proves it.
+                        '\t@test "$(CI)" = Y || '
+                        'test "$$MAKE_ACTIVATION_PROOF" = "$(PROJECT_ROOT)"\n'
                         '\t@test -x "$(MAKE_COMMAND)"\n'
                         '\t@test "$(MAKE_COMMAND)" = "$(SELF_MAKE_EXECUTABLE)"\n'
                         "\t@$(UV_RUN) python -c 'import importlib.metadata, sys; "
