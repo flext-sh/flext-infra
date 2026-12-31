@@ -336,7 +336,7 @@ class TestsFlextInfraMiseCredentialTools:
         setup = cls._setup(tmp_path, probe_error=verdict)
 
         tm.that(setup.stdout.splitlines(), has="locked=0")
-        tm.that(setup.stderr, has=verdict)
+        tm.that(setup.stderr, has="mise.lock misses sample-tool@1.0.0;")
         tm.that(lock.read_text(encoding=c.DEFAULT_ENCODING), eq="committed\n")
         tm.fail(lock.with_name(f"{lock.name}.committed").exists())
 

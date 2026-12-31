@@ -601,7 +601,8 @@ export MISE_LOCKED=1; \
 		if [ -f "$(PROJECT_ROOT)/mise.lock" ] && ! mise_probe="$$($(MISE_ENSURE) "$$mise_reader" -C "$(PROJECT_ROOT)" install --dry-run --yes 2>&1)"; then \
 			case "$${mise_probe}" in \
 				*"is not in the lockfile"*) \
-					printf '%s\ntoolchain: mise.lock misses a declared tool; installing unlocked, the committed lock is restored\n' "$${mise_probe}" >&2; \
+					mise_missing="$$(printf '%s\n' "$${mise_probe}" | sed -n 's/^\(.* \)\{0,1\}\([^ ]*\) is not in the lockfile.*/\2/p' | head -n 1)"; \
+					printf 'toolchain: mise.lock misses %s; installing unlocked, the committed lock is restored\n' "$${mise_missing}" >&2; \
 					export MISE_LOCKED=0; \
 					cp -p "$(PROJECT_ROOT)/mise.lock" "$${mise_lock_backup}.tmp"; \
 					mv -f "$${mise_lock_backup}.tmp" "$${mise_lock_backup}"; \

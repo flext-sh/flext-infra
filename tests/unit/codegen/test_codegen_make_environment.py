@@ -777,8 +777,11 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
         output = provisioned.stdout + provisioned.stderr
         tm.that(u.Cli.process_succeeded(provisioned.outcome), eq=True, msg=output)
-        tm.that(provisioned.stderr, has="is not in the lockfile")
-        tm.that(output, lacks=["WARN:", "mise WARN", "[warn]"])
+        tm.that(provisioned.stderr, has="toolchain: mise.lock misses ")
+        tm.that(
+            output,
+            lacks=["is not in the lockfile", "WARN:", "mise WARN", "[warn]"],
+        )
         tm.that(provisioned.stdout, has="setup: entering lifecycle")
         tm.that(
             (u.Infra.runtime_environment_dir(drifted) / "pyvenv.cfg").is_file(),
