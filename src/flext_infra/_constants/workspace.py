@@ -311,8 +311,6 @@ print(json.dumps({
     "Repository-local skills provisioning stamp observed by the gaps report."
     SKILLS_STAMP_DISTRIBUTION_VERSION_KEY: ClassVar[str] = "distribution_version"
     "Stamp field carrying the provisioned skills distribution version."
-    BEADS_RUNTIME_CONFIG_RELPATH: ClassVar[Path] = Path(".beads") / "config.yaml"
-    "Repository-local Beads runtime identity every participating checkout holds."
 
 
 __all__: list[str] = ["FlextInfraConstantsWorkspace"]

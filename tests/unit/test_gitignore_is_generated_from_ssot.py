@@ -157,6 +157,14 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
 
         The generated ignore policy keeps authored skills trackable.
         """
+        tm.that(
+            tuple(artifact.name for artifact in config.Infra.codegen.artifacts),
+            lacks=".beads",
+        )
+        tm.that(
+            tuple(artifact.name for artifact in config.Infra.codegen.artifacts),
+            lacks=".beads-credential-key",
+        )
         states = (".beads/state", ".beads-credential-key", ".dolt/state", ".gc/state")
         authored = (
             ".agents/skills/project-review/SKILL.md",

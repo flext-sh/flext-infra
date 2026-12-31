@@ -236,7 +236,6 @@ class FlextInfraMaintenanceClean(s[int]):
             c.Infra.ENVIRONMENT_DIRECTORY,
             c.Infra.WORKTREES_DIRNAME,
             c.Infra.TRANSACTION_STATE_DIRNAME,
-            c.Infra.BEADS_DIRNAME,
             c.Infra.JOURNAL_NAME,
             c.Infra.MISE_LOCK_JOURNAL_FILENAME,
             codegen.make.testmon_cache.database_filename,

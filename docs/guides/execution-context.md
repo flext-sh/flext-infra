@@ -3100,7 +3100,10 @@ Their state is never tracked (operator order 2026-12-25): the default
 `.dolt/`, `.gc/` and, in every provider skill tree, the links and the manifest
 that the Gas City pack runtime writes there. A checkout
 that still tracks them untracks them with `git rm --cached`. Source scans skip
-`.beads`, `.dolt` and `.gc`.
+`.beads`, `.dolt` and `.gc`. FLEXT never reads, writes or validates `.beads`
+(no setup, codegen, check, report or hook observes it); `.beads` is AI Hub
+runtime state, activated by AI Hub configuration in repositories that already
+use it.
 
 Project `.envrc` activation is storage-neutral: it does not export
 `AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`. It preserves operator host
