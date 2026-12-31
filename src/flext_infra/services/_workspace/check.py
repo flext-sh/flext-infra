@@ -6,17 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
 
-from flext_infra import c, config, infra, m, p, r, u
+from flext_infra import c, config, infra, m, p, r, t, u
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.docs import FlextInfraDocAuditor, FlextInfraDocValidator
 from flext_infra.workspace import FlextInfraWorkspaceLockCompleteness
-
-type _CaptureGateStatus = Callable[
-    [p.Infra.GateCaptureRequest, p.Infra.CodegenInputs], p.Result[int]
-]
 
 
 class FlextInfraWorkspaceCheck:
@@ -27,7 +22,7 @@ class FlextInfraWorkspaceCheck:
         cls,
         params: p.Infra.GateCaptureRequest,
         *,
-        capture_gate_status: _CaptureGateStatus,
+        capture_gate_status: t.Infra.CaptureGateStatus,
     ) -> p.Cli.ErasedCommandResult:
         """Run every read-only validation of the check verb in one process.
 
@@ -141,7 +136,7 @@ class FlextInfraWorkspaceCheck:
         inputs: p.Infra.CodegenInputs,
         *,
         converge: bool,
-        capture_gate_status: _CaptureGateStatus,
+        capture_gate_status: t.Infra.CaptureGateStatus,
     ) -> p.Cli.ErasedCommandResult:
         """Run the admitted check validations under the armed budget.
 

@@ -56,6 +56,7 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticDeclarationRetirement,
     FlextInfraUtilitiesSemanticDelegations,
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
+    FlextInfraUtilitiesSemanticFamilyTypings,
     FlextInfraUtilitiesSemanticModelFieldContracts,
     FlextInfraUtilitiesSemanticOpaquePorts,
 )
@@ -410,6 +411,21 @@ class FlextInfraUtilitiesSemanticContracts(
             The planned semantic migration edits.
 
         """
+        typing_rules = tuple(
+            rule
+            for rule in rules
+            if rule.operation
+            == c.Infra.RopeContractOperation.RELOCATE_TYPING_DECLARATION
+        )
+        if typing_rules:
+            if len(typing_rules) != len(rules):
+                return r[tuple[p.Infra.SemanticMigrationEdit, ...]].fail(
+                    "typing declaration relocation must be selected alone"
+                )
+            return FlextInfraUtilitiesSemanticFamilyTypings.plan_typing_declarations(
+                workspace,
+                sources,
+            )
         providers = cls._contract_receiver_sources(workspace, sources, rules)
         items = tuple(
             sorted({**dict(cls._editable_sources(sources)), **providers}.items())

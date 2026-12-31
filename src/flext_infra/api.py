@@ -37,12 +37,6 @@ if TYPE_CHECKING:
     from flext_infra.workspace import FlextInfraWorkspacePropagation
 
 
-type _WorkspaceTestAdmission = Callable[
-    [tuple[p.Infra.PytestConfig, ...], Callable[[], p.Result[int]]],
-    p.Result[int],
-]
-
-
 class FlextInfra(
     FlextInfraConformWiring,
     FlextInfraPreviewWiring,
@@ -601,7 +595,7 @@ class FlextInfra(
             c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
         ),
         fixture: p.Infra.PytestFixture | None = None,
-        admit: _WorkspaceTestAdmission | None = None,
+        admit: t.Infra.WorkspaceTestAdmission | None = None,
     ) -> p.Result[int]:
         """Execute native tests in the selected project contexts.
 
@@ -680,7 +674,7 @@ class FlextInfra(
     def _run_workspace_test_suites(
         projects: tuple[Path, ...],
         execute: Callable[[Mapping[Path, p.Infra.ToolConfigDocument]], p.Result[int]],
-        admit: _WorkspaceTestAdmission | None,
+        admit: t.Infra.WorkspaceTestAdmission | None,
     ) -> p.Result[int]:
         """Submit the same elected tooling to admission and suite execution.
 

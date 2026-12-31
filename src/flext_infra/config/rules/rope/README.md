@@ -5,6 +5,19 @@ accessor-renames, dataclass-modelizer, pydantic-presets, compat-alias, private-i
 future-annotations, class-nesting, deferred-models, contract-drift). Layer order stays
 in `config/tooling.yaml` (`lazy-init.import-layer-order`).
 
+`contracts.yaml` declares `ban-manual-typing-alias-outside-typings` with phase
+`declaration-relocation` and operation `relocate-typing-declaration`. It detects
+module-level `type`, `TypeAlias`, `TypeVar`, `ParamSpec`, `TypeVarTuple` and `NewType`
+declarations outside the typings owners (`typings.py`, `_typings.py`, `typings/**`,
+`_typings/**`) through native Rope bindings. Each declaration moves into family `t` (the
+declaring domain module when it exists, otherwise the existing family `base.py`), keeps
+its required imports (`TYPE_CHECKING` for own-package reverse imports), and rewrites
+every consumer to `t.<Name>` with the native occurrence and type-region owners. When the
+workspace exposes the same public name through the `t` MRO, the most upstream owner is
+canonical: equal contracts are reused and descendant duplicates removed; a different
+contract aborts with a finding naming both files. `make mod
+RULES=ban-manual-typing-alias-outside-typings` selects this rule alone.
+
 `flatten-family-namespace-wrapper.yaml` declares the single-wrapper family rule. The
 existing class-nesting phase consumes its typed operation and collision policy; it does
 not create another mod loop or publication path. Planning uses a closed, read-only Rope
