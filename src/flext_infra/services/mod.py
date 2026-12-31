@@ -223,20 +223,10 @@ class FlextInfraModHandlers:
             return outcome.from_failure(planned)
         if planned.value:
             return outcome.fail("selected semantic candidate is not a fixed point")
-        return (
-            FlextInfraValidateFreshImport(
-                repository_root=root,
-                runtime_root=u.Infra.runtime_owner_root(reports_root).unwrap(),
-            )
-            .build_report(repository_roots=(root,))
-            .flat_map(
-                lambda report: (
-                    outcome.ok(value=True)
-                    if report.passed
-                    else outcome.fail("\n".join((report.summary, *report.violations)))
-                )
-            )
-        )
+        return FlextInfraValidateFreshImport(
+            repository_root=root,
+            runtime_root=u.Infra.runtime_owner_root(reports_root).unwrap(),
+        ).accept((root,))
 
     @staticmethod
     def _semantic_decisions_request(

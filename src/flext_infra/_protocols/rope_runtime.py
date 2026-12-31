@@ -13,7 +13,6 @@ from collections.abc import (
     Mapping,
     Sequence,
     Set as AbstractSet,
-    Sized,
 )
 from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, runtime_checkable
 
@@ -572,7 +571,9 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             self, package: str
         ) -> tuple[frozenset[str], frozenset[str]]: ...
 
-        def quoted_annotation_references(self, name: str) -> Sized: ...
+        def quoted_annotation_references(
+            self, name: str
+        ) -> tuple[tuple[int, int, int, int, t.JsonValue, str], ...]: ...
 
         def import_layouts(
             self, *, scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None
