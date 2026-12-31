@@ -227,8 +227,12 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                 start, end = self._span(element)
                 if end < len(self.source) and self.source[end] == ",":
                     end += 1
-                elif start > 0 and self.source[start - 1] == ",":
-                    start -= 1
+                else:
+                    before = start
+                    while before > 0 and self.source[before - 1] in " \t":
+                        before -= 1
+                    if before > 0 and self.source[before - 1] == ",":
+                        start = before - 1
                 self._record(start, end, "")
 
         def _rewrite_name(self, node: ast.Name) -> None:
@@ -794,10 +798,13 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         """
         service_aliases, service_graph = cls._service_aliases(workspace, sources)
         root = Path(workspace.repository_root).resolve()
-        bindings = cls._compat_alias_bindings(
-            sources,
-            workspace.rope_project,
-        )
+        try:
+            bindings = cls._compat_alias_bindings(
+                sources,
+                workspace.rope_project,
+            )
+        except ValueError as exc:
+            return r[tuple[p.Infra.SemanticMigrationEdit, ...]].fail(str(exc))
         legacy_aliases: dict[Path, dict[str, str]] = {}
         for binding in bindings:
             if cls._is_legacy_binding(binding, root):
@@ -860,6 +867,8 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         """
         return (
             binding.owner is None
+            and not binding.annotated
+            and not binding.type_alias
             and binding.target.isidentifier()
             and binding.path.is_relative_to(root)
             and c.Infra.DEFAULT_SRC_DIR in binding.path.relative_to(root).parts
@@ -901,23 +910,36 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
 
         """
         working = dict(sources)
-        detect = FlextInfraUtilitiesCompatibilityAliasValidation.compat_alias_bindings
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            workspace.rope_project, working
+        ) as project:
+            modules = {
+                path.resolve(): FlextInfraUtilitiesRopeCore.resolve_pymodule(
+                    project,
+                    FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+                        project, path
+                    ),
+                )
+                for path in working
+            }
         while True:
-            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
-                workspace.rope_project, working
-            ) as project:
-                bindings = detect(working, project)
+            detected = cls._detect_native_bindings(workspace, working)
+            if detected.failure:
+                return r[tuple[p.Infra.SemanticMigrationEdit, ...]].from_failure(
+                    detected
+                )
+            bindings = detected.value
             if not bindings:
                 break
-            applied = cls._inline_compat_alias(workspace, working, bindings[0])
+            applied = cls._retire_native_binding(
+                workspace,
+                working,
+                modules,
+                bindings[0],
+            )
             if applied.failure:
                 return r[tuple[p.Infra.SemanticMigrationEdit, ...]].from_failure(
                     applied
-                )
-            if not applied.value:
-                return r[tuple[p.Infra.SemanticMigrationEdit, ...]].fail(
-                    "compatibility alias could not be retired: "
-                    f"{bindings[0].path}:{bindings[0].name}"
                 )
             working.update(applied.value)
         return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(
@@ -932,6 +954,81 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                 if updated != sources[path]
             )
         )
+
+    @classmethod
+    def _detect_native_bindings(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        working: Mapping[Path, str],
+    ) -> p.Result[tuple[FlextInfraUtilitiesCompatibilityAliasValidation.Binding, ...]]:
+        """Detect the next native compatibility bindings in the working view.
+
+        Returns:
+            The resolved bindings, or the first native classification refusal.
+
+        """
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            workspace.rope_project, working
+        ) as project:
+            try:
+                return r[
+                    tuple[
+                        FlextInfraUtilitiesCompatibilityAliasValidation.Binding,
+                        ...,
+                    ]
+                ].ok(
+                    FlextInfraUtilitiesCompatibilityAliasValidation.compat_alias_bindings(
+                        working,
+                        project,
+                    )
+                )
+            except ValueError as exc:
+                return r[
+                    tuple[
+                        FlextInfraUtilitiesCompatibilityAliasValidation.Binding,
+                        ...,
+                    ]
+                ].fail(str(exc))
+
+    @classmethod
+    def _retire_native_binding(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        working: Mapping[Path, str],
+        modules: Mapping[Path, p.Infra.RopeSourceModule],
+        binding: FlextInfraUtilitiesCompatibilityAliasValidation.Binding,
+    ) -> p.Result[Mapping[Path, str]]:
+        """Retire one native binding or return the first explicit refusal.
+
+        Returns:
+            The changed sources, or the first native refusal.
+
+        """
+        if binding.type_alias:
+            return r[Mapping[Path, str]].fail(
+                "PEP 695 type alias requires manual review: "
+                f"{binding.path}:{binding.name}"
+            )
+        if FlextInfraUtilitiesCompatibilityAliasValidation.reflective_alias_access(
+            modules,
+            binding,
+        ):
+            return r[Mapping[Path, str]].fail(
+                "reflective alias access blocks cutover: "
+                f"{binding.name} in {binding.path}"
+            )
+        try:
+            applied = cls._inline_compat_alias(workspace, working, binding)
+        except ValueError as exc:
+            return r[Mapping[Path, str]].fail(str(exc))
+        if applied.failure:
+            return applied
+        if not applied.value:
+            return r[Mapping[Path, str]].fail(
+                "compatibility alias could not be retired: "
+                f"{binding.path}:{binding.name}"
+            )
+        return applied
 
     @classmethod
     def _inline_compat_alias(
@@ -971,10 +1068,18 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                 resources,
             ):
                 updated = dict(working)
-                updated[binding.path] = cls._remove_alias_lines(
+                removed = cls._remove_alias_lines(
                     working[binding.path],
                     removal,
                 )
+                if binding.owner is None:
+                    removed = cls._remove_alias_export(
+                        project,
+                        resource,
+                        removed,
+                        binding.name,
+                    )
+                updated[binding.path] = removed
                 return r[Mapping[Path, str]].ok(updated)
             return cls._inline_used_compat_alias(
                 _NativeAliasCutover(
@@ -1044,7 +1149,49 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                 current_source,
                 request.removal,
             )
+        if request.binding.owner is None:
+            current_source = updated.get(
+                request.binding.path,
+                request.working[request.binding.path],
+            )
+            updated[request.binding.path] = cls._remove_alias_export(
+                request.project,
+                request.resource,
+                current_source,
+                request.binding.name,
+            )
         return r[Mapping[Path, str]].ok(updated)
+
+    @classmethod
+    def _remove_alias_export(
+        cls,
+        project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
+        source: str,
+        name: str,
+    ) -> str:
+        """Remove one alias name from the module ``__all__`` literal.
+
+        Returns:
+            The source without the alias export entry.
+
+        """
+        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            project,
+            source,
+            resource=resource,
+        )
+        span = FlextInfraUtilitiesCompatibilityAliasValidation.export_removal(
+            module,
+            name,
+        )
+        if span is None:
+            return source
+        return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+            resource,
+            source,
+            (m.Infra.SourceRewrite(start=span[0], end=span[1], text=""),),
+        ).new_contents
 
     @staticmethod
     def _remove_alias_lines(

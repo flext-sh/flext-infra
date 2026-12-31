@@ -35,6 +35,8 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         name: str
         target: str
         offset: int
+        annotated: bool
+        type_alias: bool
 
     class _Policy(NamedTuple):
         """Compiled declarative policy of the compatibility-alias cutover."""
@@ -42,6 +44,14 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         name_shape: re.Pattern[str]
         public_name_shape: re.Pattern[str]
         protected: frozenset[str]
+
+    class _Statement(NamedTuple):
+        """The target name and pure value expression of one binding statement."""
+
+        target: ast.Name
+        value: ast.expr
+        annotated: bool
+        type_alias: bool
 
     class _ScopeContext(NamedTuple):
         """The native scope and policy one binding scan shares."""
@@ -51,7 +61,6 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         module: p.Infra.RopeSourceModule
         module_scope: p.Infra.RopeScope
         owner: str | None
-        published: frozenset[str]
         policy: FlextInfraUtilitiesCompatibilityAliasValidation._Policy
         root: Path
 
@@ -92,61 +101,18 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         """Detect pure compatibility aliases through the native Rope model.
 
         A candidate is a module or class-body binding of one identifier to a
-        pure reference chain that resolves to a FLEXT-owned class declaration
-        under another name. Dunder and private names, protected facade letters,
-        generated sources, canonical module ``__all__`` publications, and
-        canonical same-name declarations are never aliases.
+        pure reference chain that resolves to a FLEXT-owned declaration under
+        another name. Dunder and private names, protected facade letters,
+        generated sources, and canonical same-name declarations are never
+        aliases.
 
         Returns:
             Every resolved alias binding in stable path order.
 
         """
+        policy = cls._compiled_policy()
         project_root = Path(project.root.real_path).resolve()
-        modules, candidates = cls._collect_candidates(
-            project,
-            sources,
-            project_root,
-            cls._compiled_policy(),
-        )
-        if not candidates:
-            return ()
-        references, imported_modules, dynamic_modules = cls._collect_references_index(
-            modules
-        )
-        referenced_paths = cls._module_paths(
-            project,
-            frozenset(imported_modules | dynamic_modules),
-            tuple(modules),
-        )
-        return tuple(
-            binding
-            for path in sorted(candidates)
-            for binding in candidates[path]
-            if binding.name in references or path in referenced_paths
-        )
-
-    @classmethod
-    def _collect_candidates(
-        cls,
-        project: p.Infra.RopeProject,
-        sources: Mapping[Path, str],
-        project_root: Path,
-        policy: _Policy,
-    ) -> tuple[
-        dict[Path, p.Infra.RopeSourceModule],
-        dict[Path, tuple[FlextInfraUtilitiesCompatibilityAliasValidation.Binding, ...]],
-    ]:
-        """Resolve every scope binding before any consumer reference filter.
-
-        Returns:
-            The native modules and each file's raw alias candidates.
-
-        """
-        modules: dict[Path, p.Infra.RopeSourceModule] = {}
-        candidates: dict[
-            Path,
-            tuple[FlextInfraUtilitiesCompatibilityAliasValidation.Binding, ...],
-        ] = {}
+        found: list[FlextInfraUtilitiesCompatibilityAliasValidation.Binding] = []
         for path, source in sorted(sources.items()):
             resolved = path.resolve()
             if (
@@ -155,218 +121,72 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                 or source.startswith(c.Infra.AUTOGEN_MARKER)
             ):
                 continue
-            module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
-                project,
-                FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
-                    project.get_resource(resolved.relative_to(project_root).as_posix()),
-                    resolved,
-                ),
+            resource = FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+                project.get_resource(resolved.relative_to(project_root).as_posix()),
+                resolved,
             )
-            modules[resolved] = module
+            module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
             scope = module.get_scope()
-            found = list(
-                cls._scope_bindings(
+            found.extend(
+                cls._module_bindings(
                     cls._ScopeContext(
                         path=resolved,
                         source=source,
                         module=module,
                         module_scope=scope,
                         owner=None,
-                        published=frozenset(
-                            module.get_string_sequence(c.Infra.DUNDER_ALL) or ()
-                        ),
                         policy=policy,
                         root=project_root,
                     )
                 )
             )
-            for statement in module.get_ast().body:
-                if not isinstance(statement, ast.ClassDef):
-                    continue
-                found.extend(
-                    cls._scope_bindings(
-                        cls._ScopeContext(
-                            path=resolved,
-                            source=source,
-                            module=module,
-                            module_scope=scope,
-                            owner=statement.name,
-                            published=frozenset(),
-                            policy=policy,
-                            root=project_root,
-                        )
-                    )
-                )
-            if found:
-                candidates[resolved] = tuple(found)
-        return modules, candidates
+        return tuple(found)
 
     @classmethod
-    def _collect_references_index(
+    def _module_bindings(
         cls,
-        modules: Mapping[Path, p.Infra.RopeSourceModule],
-    ) -> tuple[set[str], set[str], set[str]]:
-        """Collect references, imports, and dynamic-reflection modules.
+        context: _ScopeContext,
+    ) -> tuple[Binding, ...]:
+        """Resolve module-level aliases and every nested class body.
 
         Returns:
-            The reference names, imported module names and dynamic modules.
+            Every compatibility-alias binding of one module.
 
         """
-        references: set[str] = set()
-        imported_modules: set[str] = set()
-        dynamic_modules: set[str] = set()
-        for module in modules.values():
-            file_modules: set[str] = set()
-            cls._collect_references(
-                module,
-                references,
-                imported_modules,
-                file_modules,
-            )
-            if cls._has_dynamic_reflection(module):
-                dynamic_modules.update(file_modules)
-        return references, imported_modules, dynamic_modules
-
-    @staticmethod
-    def _module_paths(
-        project: p.Infra.RopeProject,
-        module_names: frozenset[str],
-        module_paths: tuple[Path, ...],
-    ) -> frozenset[Path]:
-        """Resolve imported or reflected modules to governed source paths.
-
-        Returns:
-            Each governed path imported, or reflected with a dynamic name.
-
-        """
-        found_paths: set[Path] = set()
-        for name in module_names:
-            found = project.find_module(name)
-            if found is not None:
-                found_paths.add(Path(found.real_path).resolve())
-            parts = tuple(name.split("."))
-            if not parts:
-                continue
-            for path in module_paths:
-                candidate = path.with_suffix("").parts
-                if any(
-                    candidate[index : index + len(parts)] == parts
-                    for index in range(len(candidate))
-                ):
-                    found_paths.add(path)
-        return frozenset(found_paths)
+        found = list(cls._scope_bindings(context))
+        for statement in context.module.get_ast().body:
+            if isinstance(statement, ast.ClassDef):
+                found.extend(cls._class_bindings(context, statement, ""))
+        return tuple(found)
 
     @classmethod
-    def _collect_references(
+    def _class_bindings(
         cls,
-        module: p.Infra.RopeSourceModule,
-        names: set[str],
-        imported_modules: set[str],
-        file_modules: set[str],
-    ) -> None:
-        """Collect every name a module reads, imports, or spells as text."""
-        for node in ast.walk(module.get_ast()):
-            cls._collect_node_reference(
-                node,
-                names,
-                imported_modules,
-                file_modules,
-            )
-
-    @staticmethod
-    def _collect_node_reference(
-        node: ast.AST,
-        names: set[str],
-        imported_modules: set[str],
-        file_modules: set[str],
-    ) -> None:
-        """Collect the reference contribution of one native AST node."""
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
-            names.add(node.id)
-        elif isinstance(node, ast.Attribute):
-            names.add(node.attr)
-        elif isinstance(node, ast.ImportFrom):
-            FlextInfraUtilitiesCompatibilityAliasValidation._collect_from_import(
-                node,
-                names,
-                imported_modules,
-                file_modules,
-            )
-        elif isinstance(node, ast.Import):
-            FlextInfraUtilitiesCompatibilityAliasValidation._collect_import(
-                node,
-                names,
-                imported_modules,
-                file_modules,
-            )
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            names.add(node.value)
-
-    @staticmethod
-    def _collect_from_import(
-        node: ast.ImportFrom,
-        names: set[str],
-        imported_modules: set[str],
-        file_modules: set[str],
-    ) -> None:
-        """Collect one native ``from`` import's module and bound names."""
-        if node.module and not node.level:
-            imported_modules.add(node.module)
-            file_modules.add(node.module)
-            for imported in node.names:
-                if imported.name == "*":
-                    continue
-                qualified = f"{node.module}.{imported.name}"
-                imported_modules.add(qualified)
-                file_modules.add(qualified)
-        for imported in node.names:
-            names.add(imported.name)
-            if imported.asname is not None:
-                names.add(imported.asname)
-
-    @staticmethod
-    def _collect_import(
-        node: ast.Import,
-        names: set[str],
-        imported_modules: set[str],
-        file_modules: set[str],
-    ) -> None:
-        """Collect one native ``import`` statement's modules and bindings."""
-        for imported in node.names:
-            imported_modules.add(imported.name)
-            file_modules.add(imported.name)
-            names.add(imported.asname or imported.name.partition(".")[0])
-
-    @staticmethod
-    def _has_dynamic_reflection(module: p.Infra.RopeSourceModule) -> bool:
-        """Whether a module reflectively reads an attribute with a dynamic name.
+        context: _ScopeContext,
+        node: ast.ClassDef,
+        prefix: str,
+    ) -> tuple[Binding, ...]:
+        """Resolve aliases of one class body and its nested classes.
 
         Returns:
-            True when ``getattr``/``hasattr``/``setattr``/``delattr`` receive a
-            non-literal attribute argument.
+            Every compatibility-alias binding of this class hierarchy.
 
         """
-        reflectors = frozenset({"getattr", "hasattr", "setattr", "delattr"})
-        for node in ast.walk(module.get_ast()):
-            if not isinstance(node, ast.Call):
-                continue
-            attribute_args = node.args[1:]
-            if not attribute_args:
-                continue
-            func = node.func
-            name = (
-                func.id
-                if isinstance(func, ast.Name)
-                else func.attr
-                if isinstance(func, ast.Attribute)
-                else None
-            )
-            attribute = attribute_args[0]
-            if name in reflectors and not (
-                isinstance(attribute, ast.Constant) and isinstance(attribute.value, str)
-            ):
-                return True
-        return False
+        owner = f"{prefix}{node.name}" if prefix else node.name
+        class_context = cls._ScopeContext(
+            path=context.path,
+            source=context.source,
+            module=context.module,
+            module_scope=context.module_scope,
+            owner=owner,
+            policy=context.policy,
+            root=context.root,
+        )
+        found = list(cls._scope_bindings(class_context))
+        for statement in node.body:
+            if isinstance(statement, ast.ClassDef):
+                found.extend(cls._class_bindings(class_context, statement, f"{owner}."))
+        return tuple(found)
 
     @classmethod
     def _scope_bindings(
@@ -379,24 +199,14 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             Every compatibility-alias binding of this scope.
 
         """
-        body: tuple[ast.stmt, ...] = tuple(context.module.get_ast().body)
-        if context.owner is not None:
-            owner_node = next(
-                (
-                    item
-                    for item in body
-                    if isinstance(item, ast.ClassDef) and item.name == context.owner
-                ),
-                None,
-            )
-            if owner_node is None:
-                return ()
-            body = tuple(owner_node.body)
+        body = cls._scope_body(context)
+        if body is None:
+            return ()
         targets: list[str] = []
         for statement in body:
             pair = cls._statement_pair(statement)
             if pair is not None:
-                targets.append(pair[0].id)
+                targets.append(pair.target.id)
         ambiguous = frozenset(name for name in targets if targets.count(name) > 1)
         found: list[FlextInfraUtilitiesCompatibilityAliasValidation.Binding] = []
         for statement in body:
@@ -404,6 +214,34 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             if binding is not None:
                 found.append(binding)
         return tuple(found)
+
+    @classmethod
+    def _scope_body(
+        cls,
+        context: _ScopeContext,
+    ) -> tuple[ast.stmt, ...] | None:
+        """Return the statements of the module or dotted owner class.
+
+        Returns:
+            The owned statement sequence, or None when the owner is absent.
+
+        """
+        body: tuple[ast.stmt, ...] = tuple(context.module.get_ast().body)
+        if context.owner is None:
+            return body
+        for part in context.owner.split("."):
+            node = next(
+                (
+                    item
+                    for item in body
+                    if isinstance(item, ast.ClassDef) and item.name == part
+                ),
+                None,
+            )
+            if node is None:
+                return None
+            body = tuple(node.body)
+        return body
 
     @classmethod
     def _statement_binding(
@@ -421,11 +259,16 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         pair = cls._statement_pair(statement)
         if pair is None:
             return None
-        target_node, value_node = pair
-        name = target_node.id
+        name = pair.target.id
         if name in ambiguous or not cls._alias_name_admitted(context, name):
             return None
-        target_text = cls._reference_text(value_node)
+        if (
+            pair.annotated
+            and context.owner is not None
+            and cls._owner_is_data_model(context)
+        ):
+            return None
+        target_text = cls._reference_text(pair.value)
         if target_text is None:
             return None
         if not cls._target_is_alias(context, name, target_text):
@@ -437,8 +280,10 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             target=target_text,
             offset=FlextInfraUtilitiesRopeRuntimeModules.source_offset(
                 context.source,
-                target_node,
+                pair.target,
             ),
+            annotated=pair.annotated,
+            type_alias=pair.type_alias,
         )
 
     @classmethod
@@ -448,10 +293,10 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         name: str,
         target_text: str,
     ) -> bool:
-        """Whether one pure reference targets a FLEXT-owned class under another name.
+        """Whether one pure reference targets a FLEXT-owned declaration.
 
         Returns:
-            True when the binding is a compatibility alias.
+            True when the binding is a compatibility alias under another name.
 
         """
         target_pyname = FlextInfraUtilitiesRopeRuntimeModules.expression_name(
@@ -460,9 +305,11 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         if target_pyname is None:
             return False
         target_object = target_pyname.get_object()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(target_object):
+        if not cls._target_kind_admitted(target_object):
             return False
         target_module = target_object.get_module()
+        if target_module is None:
+            return False
         target_resource = target_module.get_resource()
         target_path = (
             Path(target_resource.real_path).resolve()
@@ -474,11 +321,135 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         ) or target_module.get_name().startswith(c.Infra.INTERNAL_PREFIXES)
         if not internal:
             return False
-        return not (
+        if (
             context.owner is None
             and target_path == context.path
-            and target_object.get_name() == name
+            and FlextInfraUtilitiesRopeRuntimeTypes.require_named_object(
+                target_object,
+                "compatibility alias target",
+            ).get_name()
+            == name
+        ):
+            return False
+        if context.owner is not None:
+            cls._reject_mro_conflict(context, name, target_object)
+        return True
+
+    @staticmethod
+    def _target_kind_admitted(target_object: p.Infra.RopePyObject) -> bool:
+        """Whether a native target object is a class, function, or module.
+
+        Returns:
+            True for an inlinable declaration-like target.
+
+        """
+        return (
+            FlextInfraUtilitiesRopeRuntimeTypes.py_class(target_object)
+            or FlextInfraUtilitiesRopeRuntimeTypes.py_function(target_object)
+            or FlextInfraUtilitiesRopeRuntimeTypes.pymodule(target_object)
         )
+
+    @classmethod
+    def _reject_mro_conflict(
+        cls,
+        context: _ScopeContext,
+        name: str,
+        target_object: p.Infra.RopePyObject,
+    ) -> None:
+        """Refuse a same-name binding that denotes another object in the MRO.
+
+        Raises:
+            ValueError: If a base class binds the same name to another object.
+
+        """
+        owner_class = cls._owner_class(context)
+        if owner_class is None:
+            return
+        for ancestor in owner_class.get_mro():
+            if ancestor == owner_class:
+                continue
+            bound = ancestor.get_attributes().get(name)
+            if bound is None:
+                continue
+            other = bound.get_object()
+            if other == target_object:
+                continue
+            ancestor_module = ancestor.get_module()
+            module_name = (
+                ancestor_module.get_name() if ancestor_module is not None else ""
+            )
+            ancestor_name = FlextInfraUtilitiesRopeRuntimeTypes.require_named_object(
+                ancestor,
+                "compatibility alias MRO base",
+            ).get_name()
+            msg = (
+                "conflicting MRO compatibility alias: "
+                f"{context.path}:{context.owner}.{name} conflicts with "
+                f"{module_name}.{ancestor_name}.{name}"
+            )
+            raise ValueError(msg)
+
+    @classmethod
+    def _owner_class(
+        cls,
+        context: _ScopeContext,
+    ) -> p.Infra.RopeSourceClass | None:
+        """Resolve the native class object owning a class-scope binding.
+
+        Returns:
+            The owning class, or None when it cannot be resolved.
+
+        """
+        return cls._resolve_owner(context.module_scope, context.owner)
+
+    @staticmethod
+    def _resolve_owner(
+        module_scope: p.Infra.RopeScope,
+        owner: str | None,
+    ) -> p.Infra.RopeSourceClass | None:
+        """Resolve a dotted owner path from a native module scope.
+
+        Returns:
+            The owning class, or None when it cannot be resolved.
+
+        """
+        if owner is None:
+            return None
+        parts = owner.split(".")
+        pyname = module_scope.get_names().get(parts[0])
+        if pyname is None:
+            return None
+        current = pyname.get_object()
+        for part in parts[1:]:
+            if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(current):
+                return None
+            next_name = current.get_attributes().get(part)
+            if next_name is None:
+                return None
+            current = next_name.get_object()
+        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(current):
+            return None
+        return current
+
+    @classmethod
+    def _owner_is_data_model(cls, context: _ScopeContext) -> bool:
+        """Whether the owning class is a Pydantic model or Enum hierarchy.
+
+        Returns:
+            True when an annotated class member is a model field or enum member.
+
+        """
+        owner = cls._owner_class(context)
+        if owner is None:
+            return False
+        for ancestor in owner.get_mro():
+            module = ancestor.get_module()
+            if module is None:
+                continue
+            module_name = module.get_name()
+            if module_name.startswith(("pydantic", "enum")):
+                return True
+        return False
 
     @staticmethod
     def _alias_name_admitted(context: _ScopeContext, name: str) -> bool:
@@ -490,18 +461,16 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         """
         if name in context.policy.protected or name.startswith("_"):
             return False
-        if context.owner is None and name in context.published:
-            return False
         if c.Infra.DEFAULT_SRC_DIR in context.path.relative_to(context.root).parts:
             return context.policy.name_shape.match(name) is not None
         return context.policy.public_name_shape.match(name) is not None
 
-    @staticmethod
-    def _statement_pair(statement: ast.stmt) -> tuple[ast.Name, ast.expr] | None:
-        """Return the bound name and value of one pure assignment statement.
+    @classmethod
+    def _statement_pair(cls, statement: ast.stmt) -> _Statement | None:
+        """Return the target and value of one binding statement.
 
         Returns:
-            The name target and value expression, or None for another form.
+            The statement pair, or None for another statement form.
 
         """
         if isinstance(statement, ast.Assign):
@@ -509,13 +478,30 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                 statement.targets[0], ast.Name
             ):
                 return None
-            return statement.targets[0], statement.value
+            return cls._Statement(
+                target=statement.targets[0],
+                value=statement.value,
+                annotated=False,
+                type_alias=False,
+            )
         if (
             isinstance(statement, ast.AnnAssign)
             and isinstance(statement.target, ast.Name)
             and statement.value is not None
         ):
-            return statement.target, statement.value
+            return cls._Statement(
+                target=statement.target,
+                value=statement.value,
+                annotated=True,
+                type_alias=False,
+            )
+        if isinstance(statement, ast.TypeAlias):
+            return cls._Statement(
+                target=statement.name,
+                value=statement.value,
+                annotated=False,
+                type_alias=True,
+            )
         return None
 
     @classmethod
@@ -530,30 +516,46 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             The native assignment statement, or None when it no longer exists.
 
         """
-        body: tuple[ast.stmt, ...] = tuple(module.get_ast().body)
-        if binding.owner is not None:
-            owner = next(
-                (
-                    item
-                    for item in body
-                    if isinstance(item, ast.ClassDef) and item.name == binding.owner
-                ),
-                None,
-            )
-            if owner is None:
-                return None
-            body = tuple(owner.body)
+        body = cls._module_scope_body(module, binding)
         for statement in body:
             pair = cls._statement_pair(statement)
             if pair is None:
                 continue
-            target_node, value_node = pair
             if (
-                target_node.id == binding.name
-                and cls._reference_text(value_node) == binding.target
+                pair.target.id == binding.name
+                and cls._reference_text(pair.value) == binding.target
             ):
                 return statement
         return None
+
+    @classmethod
+    def _module_scope_body(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        binding: Binding,
+    ) -> tuple[ast.stmt, ...]:
+        """Return the statement body owning one resolved binding.
+
+        Returns:
+            The module or dotted owner class body.
+
+        """
+        body: tuple[ast.stmt, ...] = tuple(module.get_ast().body)
+        if binding.owner is None:
+            return body
+        for part in binding.owner.split("."):
+            node = next(
+                (
+                    item
+                    for item in body
+                    if isinstance(item, ast.ClassDef) and item.name == part
+                ),
+                None,
+            )
+            if node is None:
+                return ()
+            body = tuple(node.body)
+        return body
 
     @classmethod
     def binding_offset(
@@ -575,7 +577,7 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             return None
         return FlextInfraUtilitiesRopeRuntimeModules.source_offset(
             module.source_code,
-            pair[0],
+            pair.target,
         )
 
     @classmethod
@@ -627,6 +629,52 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         )
 
     @classmethod
+    def export_removal(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        name: str,
+    ) -> tuple[int, int] | None:
+        """Resolve the exact source span of one ``__all__`` entry.
+
+        Returns:
+            The character start and end of the entry (plus one comma), or None.
+
+        """
+        for statement in module.get_ast().body:
+            if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
+                continue
+            targets = (
+                statement.targets
+                if isinstance(statement, ast.Assign)
+                else (statement.target,)
+            )
+            if not any(
+                isinstance(target, ast.Name) and target.id == c.Infra.DUNDER_ALL
+                for target in targets
+            ):
+                continue
+            value = statement.value
+            if not isinstance(value, (ast.List, ast.Tuple, ast.Set)):
+                continue
+            for element in value.elts:
+                if isinstance(element, ast.Constant) and element.value == name:
+                    start = FlextInfraUtilitiesRopeRuntimeModules.source_offset(
+                        module.source_code,
+                        element,
+                    )
+                    end = FlextInfraUtilitiesRopeRuntimeModules.source_offset(
+                        module.source_code,
+                        element,
+                        end=True,
+                    )
+                    if end < len(module.source_code) and module.source_code[end] == ",":
+                        end += 1
+                    elif start > 0 and module.source_code[start - 1] == ",":
+                        start -= 1
+                    return start, end
+        return None
+
+    @classmethod
     def binding_has_uses(
         cls,
         project: p.Infra.RopeProject,
@@ -670,16 +718,58 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             The native binding, or None when it cannot be resolved.
 
         """
-        scope = module.get_scope()
         if binding.owner is None:
-            return scope.get_defined_names().get(binding.name)
-        owner = scope.get_defined_names().get(binding.owner)
+            return module.get_scope().get_defined_names().get(binding.name)
+        owner = cls._resolve_owner(module.get_scope(), binding.owner)
         if owner is None:
             return None
-        owner_object = owner.get_object()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner_object):
-            return None
-        return owner_object.get_attributes().get(binding.name)
+        return owner.get_attributes().get(binding.name)
+
+    @classmethod
+    def reflective_alias_access(
+        cls,
+        modules: Mapping[Path, p.Infra.RopeSourceModule],
+        binding: Binding,
+    ) -> bool:
+        """Whether any module reflects on one compatibility alias's name.
+
+        Returns:
+            True when a reflector call reads the alias name literally or
+            dynamically in a module that mentions it.
+
+        """
+        reflectors = frozenset({"getattr", "hasattr", "setattr", "delattr"})
+        for module in modules.values():
+            occurrence_names = module.get_occurrence_names()
+            if binding.name not in occurrence_names and (
+                binding.owner is None or binding.owner not in occurrence_names
+            ):
+                continue
+            for node in ast.walk(module.get_ast()):
+                if not isinstance(node, ast.Call):
+                    continue
+                attribute_args = node.args[1:]
+                if not attribute_args:
+                    continue
+                func = node.func
+                name = (
+                    func.id
+                    if isinstance(func, ast.Name)
+                    else func.attr
+                    if isinstance(func, ast.Attribute)
+                    else None
+                )
+                if name not in reflectors:
+                    continue
+                attribute = attribute_args[0]
+                if isinstance(attribute, ast.Constant) and isinstance(
+                    attribute.value, str
+                ):
+                    if attribute.value == binding.name:
+                        return True
+                elif binding.name in occurrence_names:
+                    return True
+        return False
 
     @staticmethod
     def _removal_text(
@@ -695,26 +785,29 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         """
         if binding.owner is None:
             return ""
-        owner = next(
-            (
-                item
-                for item in module.get_ast().body
-                if isinstance(item, ast.ClassDef) and item.name == binding.owner
-            ),
-            None,
-        )
-        if owner is None:
-            return ""
-        body = [
+        body = list(module.get_ast().body)
+        for part in binding.owner.split("."):
+            node = next(
+                (
+                    item
+                    for item in body
+                    if isinstance(item, ast.ClassDef) and item.name == part
+                ),
+                None,
+            )
+            if node is None:
+                return ""
+            body = list(node.body)
+        members = [
             item
-            for item in owner.body
+            for item in body
             if not (
                 isinstance(item, ast.Expr)
                 and isinstance(item.value, ast.Constant)
                 and isinstance(item.value.value, str)
             )
         ]
-        if len(body) == 1 and body[0] is statement:
+        if len(members) == 1 and members[0] is statement:
             return f"{' ' * statement.col_offset}pass\n"
         return ""
 

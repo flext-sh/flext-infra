@@ -248,7 +248,9 @@ class TestsFlextInfraApiAliasCutover:
         tm.that(len(edits), eq=2)
         tm.that(by_path[owner], lacks="sample = FlextSample")
         tm.that(by_path[owner], lacks='"sample"')
-        tm.that(by_path[owner], has="facade = FlextSample")
+        tm.that(by_path[owner], lacks="facade = sample")
+        tm.that(by_path[owner], lacks='"facade"')
+        tm.that(by_path[owner], has='__all__ = ["FlextSample"]')
         tm.that(by_path[consumer], has=f"from {owner_module} import FlextSample")
         tm.that(by_path[consumer], has="facade = FlextSample")
         tm.that(by_path[consumer], lacks="import sample")
@@ -520,8 +522,10 @@ class TestsFlextInfraApiAliasCutover:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_published_alias_is_a_declared_facade_alias(tmp_path: Path) -> None:
-        """A name the owner publishes in its own ``__all__`` is never retired."""
+    def test_published_second_name_is_retired_with_its_export(
+        tmp_path: Path,
+    ) -> None:
+        """A second name stays an alias even when the module lists it in __all__."""
         owner = tmp_path / "flext-sample/src/flext_sample/api.py"
         consumer = tmp_path / "flext-sample/tests/test_api.py"
         sources = {
@@ -541,7 +545,16 @@ class TestsFlextInfraApiAliasCutover:
                 rope_workspace=rope,
                 sources=sources,
             )
-        tm.that(tm.ok(planned), eq=())
+        tm.ok(planned)
+        updated = dict(sources)
+        updated.update((edit.file_path, edit.updated_source) for edit in planned.value)
+        tm.that(updated[owner.resolve()], lacks="sample = FlextSample")
+        tm.that(updated[owner.resolve()], lacks='"sample"')
+        tm.that(
+            updated[consumer.resolve()],
+            has="from flext_sample.api import FlextSample",
+        )
+        tm.that(updated[consumer.resolve()], has="facade = FlextSample")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -556,6 +569,7 @@ class TestsFlextInfraApiAliasCutover:
         )
         tests_dir = repository / "tests"
         tests_dir.mkdir()
+        (tests_dir / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
         canonical = package / "canonical.py"
         canonical.write_text(
             "class FlextSample:\n"
@@ -609,6 +623,11 @@ class TestsFlextInfraApiAliasCutover:
                 lacks="FlextFamily.Alias",
             )
             tm.that(
+                updated[consumer.resolve()],
+                has="payload = FlextHolder.Inner",
+            )
+            tm.that(updated[consumer.resolve()], has="family = FlextSample")
+            tm.that(
                 tm.ok(
                     u.Infra.plan_semantic_cutover(
                         c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
@@ -619,6 +638,22 @@ class TestsFlextInfraApiAliasCutover:
                 ),
                 eq=(),
             )
+        for path, source in updated.items():
+            path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        command = (
+            sys.executable,
+            "-c",
+            (
+                f"import sys; sys.path.insert(0, {str(repository)!r}); "
+                f"sys.path.insert(0, {str(package.parent)!r}); "
+                "from flext_sample import canonical; "
+                "from tests import test_consumer as consumer; "
+                "assert consumer.payload is canonical.FlextHolder.Inner; "
+                "assert consumer.family is canonical.FlextSample"
+            ),
+        )
+        outcome = tm.ok(u.Cli.run(command, m.Cli.RunRequest(check=False)))
+        tm.ok(u.Cli.process_succeeded(outcome.outcome))
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -651,7 +686,10 @@ class TestsFlextInfraApiAliasCutover:
             '"FlextInheritedConstants", "FlextExternalFamily"]\n',
             encoding=c.DEFAULT_ENCODING,
         )
-        consumer = package / "consumer.py"
+        tests_dir = repository / "tests"
+        tests_dir.mkdir()
+        (tests_dir / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
+        consumer = tests_dir / "test_consumer.py"
         consumer.write_text(
             "from flext_sample.canonical import (\n"
             "    FlextBaseConstants,\n"
@@ -716,8 +754,10 @@ class TestsFlextInfraApiAliasCutover:
             sys.executable,
             "-c",
             (
-                f"import sys; sys.path.insert(0, {str(package.parent)!r}); "
-                "from flext_sample import consumer, canonical; "
+                f"import sys; sys.path.insert(0, {str(repository)!r}); "
+                f"sys.path.insert(0, {str(package.parent)!r}); "
+                "from flext_sample import canonical; "
+                "from tests import test_consumer as consumer; "
                 "assert consumer.base is canonical.FlextSample; "
                 "assert consumer.child is canonical.FlextSample; "
                 "assert consumer.inherited is canonical.FlextSample; "
@@ -727,3 +767,177 @@ class TestsFlextInfraApiAliasCutover:
         )
         outcome = tm.ok(u.Cli.run(command, m.Cli.RunRequest(check=False)))
         tm.ok(u.Cli.process_succeeded(outcome.outcome))
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_native_cutover_handles_annotated_src_and_model_fields(
+        tmp_path: Path,
+    ) -> None:
+        """Retire annotated src aliases while preserving Pydantic fields."""
+        repository, package = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-sample",
+            package_name="flext_sample",
+        )
+        canonical = package / "canonical.py"
+        canonical.write_text(
+            "class FlextSample:\n"
+            "    pass\n\n"
+            "LocalAlias: type[FlextSample] = FlextSample\n"
+            "Unreferenced: type[FlextSample] = FlextSample\n"
+            '__all__ = ["FlextSample"]\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        annotated = package / "annotated.py"
+        annotated.write_text(
+            "from flext_sample.canonical import FlextSample\n\n"
+            "ImportedAlias: type[FlextSample] = FlextSample\n\n"
+            '__all__ = ["ImportedAlias"]\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        model = package / "model.py"
+        model_source = (
+            "from pydantic import BaseModel\n"
+            "from flext_sample.canonical import FlextSample\n\n"
+            "class FlextModelHolder(BaseModel):\n"
+            "    kind: type[FlextSample] = FlextSample\n"
+            "    value: str = 'x'\n"
+        )
+        model.write_text(model_source, encoding=c.DEFAULT_ENCODING)
+        tests_dir = repository / "tests"
+        tests_dir.mkdir()
+        (tests_dir / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
+        consumer = tests_dir / "test_consumer.py"
+        consumer.write_text(
+            "from flext_sample.annotated import ImportedAlias\n"
+            "from flext_sample.canonical import LocalAlias\n\n"
+            "local = LocalAlias\n"
+            "imported = ImportedAlias\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        sources = {
+            path.resolve(): path.read_text(encoding=c.DEFAULT_ENCODING)
+            for path in (canonical, annotated, model, consumer)
+        }
+        with infra.rope_workspace(repository) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=sources,
+            )
+            tm.ok(planned)
+            updated = dict(sources)
+            updated.update(
+                (edit.file_path, edit.updated_source) for edit in planned.value
+            )
+            tm.that(updated[canonical.resolve()], lacks="LocalAlias")
+            tm.that(updated[canonical.resolve()], lacks="Unreferenced")
+            tm.that(updated[annotated.resolve()], lacks="ImportedAlias:")
+            tm.that(updated[model.resolve()], eq=model_source)
+            tm.that(updated[consumer.resolve()], has="local = FlextSample")
+            tm.that(updated[consumer.resolve()], has="imported = FlextSample")
+            tm.that(
+                tm.ok(
+                    u.Infra.plan_semantic_cutover(
+                        c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                        import_normalizer=u.Infra.normalize_import_source,
+                        rope_workspace=rope,
+                        sources=updated,
+                    )
+                ),
+                eq=(),
+            )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_native_cutover_refuses_reflection_and_mro_conflict(
+        tmp_path: Path,
+    ) -> None:
+        """Refuse reflected aliases and same-name MRO bindings of other objects."""
+        reflected = tmp_path / "reflected"
+        reflected_repo, reflected_package = u.Tests.create_lazy_init_workspace(
+            reflected,
+            project_name="flext-sample",
+            package_name="flext_sample",
+        )
+        (reflected_package / "canonical.py").write_text(
+            "class FlextSample:\n"
+            "    pass\n\n"
+            "class FlextFamily:\n"
+            "    Alias = FlextSample\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (reflected_repo / "tests").mkdir()
+        (reflected_repo / "tests" / "test_consumer.py").write_text(
+            "from flext_sample.canonical import FlextFamily\n"
+            'value = getattr(FlextFamily, "Alias")\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        reflected_sources = {
+            path.resolve(): path.read_text(encoding=c.DEFAULT_ENCODING)
+            for path in reflected_repo.rglob("*.py")
+        }
+        with infra.rope_workspace(reflected_repo) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=reflected_sources,
+            )
+        tm.fail(planned, has="reflective alias access blocks cutover")
+        conflict = tmp_path / "conflict"
+        conflict_repo, conflict_package = u.Tests.create_lazy_init_workspace(
+            conflict,
+            project_name="flext-sample",
+            package_name="flext_sample",
+        )
+        (conflict_package / "canonical.py").write_text(
+            "class FlextSample:\n"
+            "    pass\n\n"
+            "class FlextOther:\n"
+            "    pass\n\n"
+            "class FlextBase:\n"
+            "    Alias = FlextSample\n\n"
+            "class FlextChild(FlextBase):\n"
+            "    Alias = FlextOther\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        conflict_sources = {
+            path.resolve(): path.read_text(encoding=c.DEFAULT_ENCODING)
+            for path in conflict_repo.rglob("*.py")
+        }
+        with infra.rope_workspace(conflict_repo) as rope:
+            planned_conflict = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=conflict_sources,
+            )
+        tm.fail(planned_conflict, has="conflicting MRO compatibility alias")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_native_cutover_refuses_pep695_type_alias(tmp_path: Path) -> None:
+        """Report a PEP 695 type alias instead of silently ignoring it."""
+        repository, package = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-sample",
+            package_name="flext_sample",
+        )
+        canonical = package / "canonical.py"
+        canonical.write_text(
+            "class FlextSample:\n    pass\n\ntype Alias = FlextSample\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        sources = {
+            canonical.resolve(): canonical.read_text(encoding=c.DEFAULT_ENCODING)
+        }
+        with infra.rope_workspace(repository) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=sources,
+            )
+        tm.fail(planned, has="PEP 695 type alias requires manual review")
