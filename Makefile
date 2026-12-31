@@ -596,8 +596,8 @@ export MISE_LOCKED=1; \
 			if [ "$$(cat "$${mise_lock_head}" 2>/dev/null)" = "$${mise_head_lock}" ]; then \
 				mv -f "$${mise_lock_backup}" "$(PROJECT_ROOT)/mise.lock"; \
 			else \
-				printf 'toolchain: the committed mise.lock changed since %s was taken; keeping the current lock and dropping the stale backup\n' "$${mise_lock_backup}" >&2; \
-				rm -f "$${mise_lock_backup}"; \
+				printf 'toolchain: the committed mise.lock changed since %s was taken; keeping the current lock and setting the backup aside as mise.lock.stale.tmp\n' "$${mise_lock_backup}" >&2; \
+				mv -f "$${mise_lock_backup}" "$(PROJECT_ROOT)/mise.lock.stale.tmp"; \
 			fi; \
 		fi; \
 		rm -f "$${mise_lock_head}"; \
