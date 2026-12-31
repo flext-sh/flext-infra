@@ -50,6 +50,26 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
     """Derive constant paths from declarations and rewrite proven bindings."""
 
     @classmethod
+    def _producer_sources(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+    ) -> tuple[tuple[Path, str], ...]:
+        """Return editable sources inside the producer root in stable order.
+
+        Returns:
+            The producer-root sources only; consumer roots supply references,
+            never structural constant edits.
+
+        """
+        root = Path(workspace.repository_root).resolve()
+        return tuple(
+            (path, source)
+            for path, source in cls._editable_sources(sources)
+            if path.resolve().is_relative_to(root)
+        )
+
+    @classmethod
     def _plan_constant_consumers(
         cls,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
@@ -126,7 +146,10 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
 
             def rewrite(path: Path, source: str) -> t.Infra.TransformResult:
                 convention = workspace.convention(path)
-                if convention.module_policy.expected_alias != "c":
+                if (
+                    convention.module_policy.expected_alias != "c"
+                    or not convention.package_name
+                ):
                     return source, ()
                 public = cls._constant_public_paths(
                     project, convention.package_name, local_namespaces_only=True
@@ -190,7 +213,9 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                     else (),
                 )
 
-            return cls._semantic_edits(cls._editable_sources(sources), rewrite)
+            return cls._semantic_edits(
+                cls._producer_sources(workspace, sources), rewrite
+            )
 
     @staticmethod
     def _equivalent_constant_declarations(
@@ -312,10 +337,10 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 last module, so a refusal never hides the literals of the others.
 
                 Yields:
-                    Every editable source.
+                    Every producer-root source.
 
                 """
-                yield from cls._editable_sources(sources)
+                yield from cls._producer_sources(rope_workspace, sources)
                 if (recorder := rope_workspace.ambiguous_literal_recorder) is not None:
                     recorder(tuple(kept))
 

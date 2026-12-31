@@ -599,8 +599,11 @@ class FlextInfraUtilitiesSemanticConstantSources:
             Public reference paths bound to their native declaration identities.
 
         """
+        module_name = f"{package}.{Path(c.Infra.CONSTANTS_PY).stem}"
+        if project.find_module(module_name) is None:
+            return {}
         module = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
-            project.get_module(f"{package}.{Path(c.Infra.CONSTANTS_PY).stem}")
+            project.get_module(module_name)
         )
         facade = module.get_attributes().get("c")
         if facade is None:

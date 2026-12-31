@@ -111,6 +111,9 @@ class FlextInfraUtilitiesSemanticCutoverBase(
             c.Infra.SemanticCutoverPhase.CLASS_NESTING: lambda: (
                 cls._plan_class_nesting_phase(rope_workspace, sources)
             ),
+            c.Infra.SemanticCutoverPhase.LOOSE_DECLARATIONS: lambda: (
+                cls._plan_loose_declarations_phase(rope_workspace, sources)
+            ),
             c.Infra.SemanticCutoverPhase.EXTERNAL_MODEL_OWNER: lambda: (
                 cls._plan_external_model_owner(rope_workspace, sources)
             ),
@@ -150,6 +153,27 @@ class FlextInfraUtilitiesSemanticCutoverBase(
         if captured.failure:
             return r[tuple[p.Infra.SemanticMigrationEdit, ...]].from_failure(captured)
         return cls._plan_class_nesting(rope_workspace, sources, captured.value.spec)
+
+    @classmethod
+    def _plan_loose_declarations_phase(
+        cls,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+    ) -> p.ResultView[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        """Plan only loose Protocol and model declarations under their module owner.
+
+        Returns:
+            The immutable result view of the phase's source edits.
+
+        """
+        captured = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
+            rope_workspace.repository_root, source_project=rope_workspace.rope_project
+        )
+        if captured.failure:
+            return r[tuple[p.Infra.SemanticMigrationEdit, ...]].from_failure(captured)
+        return cls._plan_loose_declarations(
+            rope_workspace, sources, captured.value.spec
+        )
 
     @classmethod
     def _plan_behavior_and_declarations(
