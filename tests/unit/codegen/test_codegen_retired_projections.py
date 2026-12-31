@@ -140,6 +140,63 @@ class TestsFlextInfraCodegenRetiredProjections:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("name", "content", "expected_retirement"),
+        [
+            FlextInfraTestRunner.nodes.param(
+                ".codex/hooks.json",
+                '{"command": "python3 ~/demo/.codex/aihub-hooks/start.py"}\n',
+                True,
+                id="codex-generated",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                ".codex/hooks.json",
+                '{"command": "./scripts/authored.sh"}\n',
+                False,
+                id="codex-authored",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                ".opencode/plugins/aihub-governance.ts",
+                'const CAPSULE = "AIHUB-GOVERNANCE-CAPSULE v1";\n',
+                True,
+                id="opencode-plugin",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                ".opencode/plugins/.aihub-governance.ts.agents-governance.json",
+                '{"owner": "agents-governance"}\n',
+                True,
+                id="opencode-manifest",
+            ),
+        ],
+    )
+    def test_agent_hook_wiring_retires_only_with_its_generator_evidence(
+        infra_git_repo: Path,
+        name: str,
+        content: str,
+        *,
+        expected_retirement: bool,
+    ) -> None:
+        """Remove machine hook wiring from a project; keep an authored file."""
+        root = infra_git_repo
+        u.Tests.standalone_workspace(root, config.Infra.name)
+        wiring = root / name
+        wiring.parent.mkdir(parents=True, exist_ok=True)
+        wiring.write_text(content, encoding=c.DEFAULT_ENCODING)
+
+        plans = tm.ok(
+            FlextInfraCodegenConform.Generate.retired_projection_plans(
+                root, c.Infra.MakeProfile.STANDALONE
+            )
+        )
+        tm.that(
+            {plan.path for plan in plans},
+            eq={wiring} if expected_retirement else set[Path](),
+        )
+        tm.ok(u.Infra.publish_codegen_plans(root, plans))
+        tm.that(wiring.exists(), eq=not expected_retirement)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize("relative_root", [False, True])
     def test_python_retirement_preserves_authored_and_foreign_sources(
         infra_git_repo: Path,
