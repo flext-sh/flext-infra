@@ -489,10 +489,10 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
 
     @classmethod
     def _skip_member(cls, context: _ScopeContext, *, annotated: bool) -> bool:
-        """Whether the owning class member is an Enum member or model field.
+        """Whether the owning class member is an Enum, exception or model field.
 
         Returns:
-            True when an Enum member or annotated Pydantic model field.
+            True for an Enum or exception member or an annotated Pydantic field.
 
         """
         owner = cls._owner_class(context)
@@ -506,6 +506,10 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             if module_name.startswith("enum"):
                 return True
             if annotated and module_name.startswith("pydantic"):
+                return True
+            if FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(
+                ancestor
+            ) and ancestor.get_name() in {"Exception", "BaseException"}:
                 return True
         return False
 
