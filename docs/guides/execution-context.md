@@ -3097,9 +3097,11 @@ changes the mode of a `.beads` directory; the environment that enables Beads
 owns their projection. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`.
 Their state is never tracked (operator order 2026-12-25): the default
 `.gitignore` every project receives lists `.beads/`, `.beads-credential-key`,
-`.dolt/`, `.gc/` and, in every provider skill tree, the links and the manifest
+`.beads.*.lock`, `.dolt/`, `.gc/` and, in every provider skill tree, the links and the manifest
 that the Gas City pack runtime writes there. A checkout
-that still tracks them untracks them with `git rm --cached`. Source scans skip
+that still tracks them untracks them with `git rm --cached`. Codex and OpenCode
+hook wiring does not belong in a project: it is ignored, and generation removes
+the copies found in a consumer. Source scans skip
 `.beads`, `.dolt` and `.gc`.
 
 Project `.envrc` activation is storage-neutral: it does not export

@@ -405,13 +405,13 @@ class TestsFlextInfraCodegenArtifactSsot:
             ".agents/skills/flext-development/SKILL.md",
             ".claude/settings.json",
             ".claude/skills/flext-development/SKILL.md",
-            ".codex/hooks.json",
             ".cursor/hooks.json",
             ".github/skills/flext-development/SKILL.md",
             ".opencode/skills/flext-development/SKILL.md",
         )
         machine_owned = (
             ".claude/settings.local.json",
+            ".codex/hooks.json",
             ".gemini/settings.json",
             ".agents/skills/flext-development/report.json",
         )
