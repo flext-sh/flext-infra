@@ -109,6 +109,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         """
         project = self.rope_project
         scope = self.repository_root
+        settled = True
         if selection is not None:
             destination, selected_family = selection
             scope = destination.parent
@@ -146,7 +147,9 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 domain,
                 u.Infra.facade_component_declarations(project, path.parent),
             ):
-                self._projection_domain(domain, (target, name), family)
+                settled &= self._projection_domain(domain, (target, name), family)
+        if not settled:
+            self._projection_adoptions_refused()
 
     def domain_module_projection(
         self,
@@ -230,6 +233,35 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             f"{reason}; its domain still publishes no generated call"
             for domain in sorted(self._refusals)
             for reason in self._refusals[domain].splitlines()
+        )
+
+    def _projection_adoptions_refused(self) -> None:
+        """Stop before a refused adoption publishes, naming every refused site.
+
+        Domains that need each other are the cause their owner must settle, so
+        they are named beside the operations that have no call form.
+        """
+        root, project = self.repository_root, self.rope_project
+        cycles = u.Infra.domain_reader_projection(
+            project,
+            root,
+            u.Infra.domain_module_sources(root, source_project=project).paths,
+        )[3]
+        self._projection_refused((
+            *self._projection_cycles(cycles),
+            *self._projection_refusals(),
+        ))
+
+    def _projection_cycles(self, cycles: Mapping[Path, str]) -> tuple[str, ...]:
+        """List each reader whose domain needs the one it reads.
+
+        Returns:
+            Its place and reason, in path order.
+
+        """
+        return tuple(
+            f"{path.relative_to(self.repository_root)}: {reason}"
+            for path, reason in sorted(cycles.items())
         )
 
     def _projection_refused_sites(self, sites: Iterable[tuple[Path, int, str]]) -> None:
@@ -354,10 +386,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             root,
             u.Infra.domain_module_sources(root, source_project=project).paths,
         )
-        self._projection_refused(
-            f"{path.relative_to(root)}: {reason}"
-            for path, reason in sorted(cycles.items())
-        )
+        self._projection_refused(self._projection_cycles(cycles))
         self._projection_sources(sources)
         for facade, name in facades.items():
             self._projection_sources(
@@ -733,15 +762,18 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         self._projection_exports(
             directory, initializer=initializer, selection=selection
         )
+        settled = True
         for domain, target, name in seeded.value:
-            self._projection_domain(domain, (target, name), selected)
+            settled &= self._projection_domain(domain, (target, name), selected)
             self._projection_sources(
                 u.Infra.facade_inherited_base_sources(self.rope_project, target, name)
             )
+        if not settled:
+            self._projection_adoptions_refused()
 
     def _projection_domain(
         self, domain: Path, owner: tuple[Path, str], family: c.Infra.FacadeFamily
-    ) -> None:
+    ) -> bool:
         """Render one domain owner in the form its family needs.
 
         A utility part is reached by a call, so the subfacade beside the family
@@ -749,9 +781,14 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         that call, and the other families declare: those owners inherit.
         An existing domain with no publishable call keeps its source and reports
         the refusal. A new or changed public surface must have a valid projection
-        before its coupled source effects can be published.
+        before its coupled source effects can be published: the caller stops the
+        run once it met every domain of the cohort.
         The renderer is imported by its class: it must run while the utility
         facade it writes does not compose it yet.
+
+        Returns:
+            Whether the domain has no refused adoption.
+
         """
         target, name = owner
         project = self.rope_project
@@ -803,11 +840,11 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             )
             if form != "calls":
                 self._refusals[domain] = str(rendered.error)
-                if not adopts:
-                    return
+                return not adopts
         if rendered.failure:
             u.Infra.codegen_raise_failure(domain, rendered)
         self._projection_sources({target: rendered.value})
+        return True
 
     def _projection_finish(
         self,

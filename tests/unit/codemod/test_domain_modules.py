@@ -435,22 +435,6 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
             has="Compose flext_sample._utilities._docx.writer and",
         )
 
-    @classmethod
-    def _also_inherits(cls, module: Path, base: str, added: str) -> None:
-        """Give one module of the family a second base, in alphabetical order."""
-        bases = ", ".join(f"{cls.PREFIX}{name}" for name in sorted((base, added)))
-        module.write_text(
-            module
-            .read_text(encoding=c.DEFAULT_ENCODING)
-            .replace(
-                f"import {cls.PREFIX}{base}\n",
-                f"import {cls.PREFIX}{base}\n"
-                f"from flext_sample._utilities import {cls.PREFIX}{added}\n",
-            )
-            .replace(f"({cls.PREFIX}{base})", f"({bases})"),
-            encoding=c.DEFAULT_ENCODING,
-        )
-
     @staticmethod
     def _facade_plans(root: Path) -> tuple[p.Infra.CodegenFilePlan, ...]:
         """Run the facade-component phase over the current sources.
@@ -673,57 +657,78 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
         tm.that(tm.ok(self._planned(root)), eq=())
 
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("read", [True, False])
     def test_a_facade_never_becomes_the_facade_of_a_domain_it_reads(
-        self, tmp_path: Path
+        self, tmp_path: Path, *, read: bool
     ) -> None:
         """The only heir of a domain keeps its own file when it owns another one.
 
-        Its facade calls the parts of its own domain, so what a part inherits
-        from another one would be lost. Such a domain keeps its bases, and the
-        next run fails at the inherited name.
+        The parts of a constants domain are inherited, so the layout publishes and
+        each facade stays the owner of its own domain.
         """
-        names = ("job_start", "job_state", "proc", "proc_group", "proc_monitor")
-        lost = tmp_path / "lost"
-        kept = tmp_path / "kept"
-        lost.mkdir()
-        kept.mkdir()
-        root, family = self._family(
-            lost,
-            ("job_start", "JobStart", ""),
-            ("job_state", "JobState", ""),
-            ("proc", "Proc", "ProcGroup"),
-            ("proc_group", "ProcGroup", "JobStart"),
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-sample", package_name="flext_sample"
         )
-        self._also_inherits(family / "proc_group.py", "JobStart", "JobState")
-        tm.that(u.Tests.run_lazy_init(root), eq=0)
-        tm.ok(u.Infra.publish_codegen_plans(root, tm.ok(self._planned(root))))
-        tm.that(self._operations(family, "job_start", "proc"), eq=("job_start", "proc"))
-        with FlextInfraTestRunner.nodes.raises(
-            e.OperationError, match="job_start: inherited from outside the domain"
-        ):
-            self._planned(root)
-
-        root, family = self._family(
-            kept,
-            ("job_start", "JobStart", ""),
-            ("job_state", "JobState", ""),
-            ("proc", "Proc", ""),
-            ("proc_group", "ProcGroup", "JobStart"),
-            ("proc_monitor", "ProcMonitor", ""),
+        prefix = "FlextSampleConstants"
+        family = package / "_constants"
+        family.mkdir()
+        parts = {
+            "job_start": ("JobStart", ()),
+            "job_state": ("JobState", ()),
+            "proc": ("Proc", ("ProcGroup",) if read else ()),
+            "proc_group": ("ProcGroup", ("JobStart", "JobState")),
+            "proc_monitor": ("ProcMonitor", ()),
+        }
+        composed = (
+            ("Proc", "ProcMonitor") if read else ("Proc", "ProcGroup", "ProcMonitor")
         )
-        self._also_inherits(family / "proc_group.py", "JobStart", "JobState")
+
+        def bases(names: tuple[str, ...]) -> tuple[str, str]:
+            listed = ", ".join(f"{prefix}{name}" for name in names)
+            return (
+                f"from flext_sample._constants import {listed}\n" if names else "",
+                f"({listed})" if names else "",
+            )
+
+        imported, inherited = bases(composed)
+        (package / "constants.py").write_text(
+            f'"""Constants."""\n\n{imported}\n\nclass {prefix}{inherited}:\n'
+            f'    """Constants facade."""\n\n\nc = {prefix}\n\n'
+            f"__all__ = ['{prefix}', 'c']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (family / c.Infra.INIT_PY).write_text(
+            '"""Constants family."""\n', encoding=c.DEFAULT_ENCODING
+        )
+        for module, (name, needs) in parts.items():
+            imported, inherited = bases(needs)
+            (family / f"{module}.py").write_text(
+                f'"""Own {module}."""\n\nfrom typing import ClassVar\n\n{imported}\n\n'
+                f"class {prefix}{name}{inherited}:\n"
+                f'    """Own {module}."""\n\n'
+                f"    {module.upper()}: ClassVar[str] = '{module}'\n\n\n"
+                f"__all__ = ['{prefix}{name}']\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
         tm.that(u.Tests.run_lazy_init(root), eq=0)
 
         tm.ok(u.Infra.publish_codegen_plans(root, tm.ok(self._planned(root))))
 
-        for facade, operation in (("proc", True), ("job", False)):
+        for facade, owner in (("proc", True), ("job", False)):
             source = (family / f"{facade}.py").read_text(encoding=c.DEFAULT_ENCODING)
-            tm.that("def proc() -> str:" in source, eq=operation)
-        tm.that(self._operations(family, *names), eq=names)
-        with FlextInfraTestRunner.nodes.raises(
-            e.OperationError, match="job_start: inherited from outside the domain"
-        ):
-            self._planned(root)
+            tm.that(f"class {prefix}Proc" in source, eq=owner)
+            tm.that(f"class {prefix}Job" in source, eq=not owner)
+        tm.that(
+            tuple(
+                u.Tests.run_lazy_init_probe(
+                    "from flext_sample import c\n"
+                    + "".join(f"print(c.{name.upper()})\n" for name in parts),
+                    python_paths=(str(package.parent),),
+                )
+            ),
+            eq=tuple(parts),
+        )
+        tm.that(tm.ok(self._planned(root)), eq=())
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_a_reader_of_one_part_adopts_the_facade(self, tmp_path: Path) -> None:
