@@ -1361,30 +1361,13 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         return "".join(kept)
 
     @classmethod
-    def _module_binds_name(
-        cls,
-        project: p.Infra.RopeProject,
-        module: p.Infra.RopePyModule,
-        name: str,
-    ) -> bool:
-        """Whether any native import in the module binds ``name``.
-
-        Returns:
-            True for a top-level or TYPE_CHECKING binding.
-
-        """
-        return any(
-            (alias or imported.split(".", 1)[0]) == name
-            for info in cls.native_import_infos(project, module)
-            for imported, alias in info.names_and_aliases
-        )
-
-    @classmethod
     def _merge_guarded_imports(
         cls,
         project: p.Infra.RopeProject,
         source: str,
         guarded: tuple[p.Infra.RopeImportInfo, ...],
+        *,
+        exclude: frozenset[str] = frozenset(),
     ) -> str:
         """Merge guarded imports into one ``TYPE_CHECKING`` block.
 
@@ -1433,7 +1416,10 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                 for header, body in mergeable
             ),
         )
-        rendered = cls._rendered_imports((*existing, *guarded))
+        rendered = cls._rendered_imports(
+            (*existing, *guarded),
+            exclude=exclude,
+        )
         if not rendered:
             return cleaned
         block = "\nif TYPE_CHECKING:\n" + "".join(f"    {line}\n" for line in rendered)
@@ -1499,8 +1485,10 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
     @staticmethod
     def _rendered_imports(
         infos: Sequence[p.Infra.RopeImportInfo],
+        *,
+        exclude: frozenset[str] = frozenset(),
     ) -> tuple[str, ...]:
-        """Render one deduplicated import line per module under the guard.
+        """Render one deduplicated import line per module.
 
         Returns:
             Sorted import lines.
@@ -1509,16 +1497,23 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         normal: list[tuple[str, str | None]] = []
         from_imports: dict[tuple[str, int], list[tuple[str, str | None]]] = {}
         for info in infos:
+            selected = tuple(
+                item
+                for item in info.names_and_aliases
+                if (item[1] or item[0].split(".", 1)[0]) not in exclude
+            )
+            if not selected:
+                continue
             if isinstance(info, p.Infra.RopeFromImport):
                 names = from_imports.setdefault(
                     (info.module_name, info.level),
                     [],
                 )
-                for item in info.names_and_aliases:
+                for item in selected:
                     if item not in names:
                         names.append(item)
             else:
-                for item in info.names_and_aliases:
+                for item in selected:
                     if item not in normal:
                         normal.append(item)
         runtime = FlextInfraUtilitiesRopeRuntimeModules
@@ -2513,16 +2508,18 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
             source,
             merged,
         ).new_contents
-        if destination.expression in updated and not cls._module_binds_name(
-            project,
-            module,
-            "t",
-        ):
+        if destination.expression in updated:
             updated = cls._add_facade_import(
                 project,
                 path,
                 updated,
                 cls._consumer_t_package(project, path),
+            )
+            updated = cls._merge_guarded_imports(
+                project,
+                updated,
+                (),
+                exclude=frozenset({"t"}),
             )
         cleaned = cls.remove_orphaned_imports(
             project,

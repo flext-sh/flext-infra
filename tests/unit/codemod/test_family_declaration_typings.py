@@ -736,10 +736,10 @@ class TestsFlextInfraFamilyDeclarationTypings:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_origin_keeps_guarded_t_without_duplicate_top_level_import(
+    def test_origin_moves_t_to_top_level_without_duplicate_or_empty_guard(
         tmp_path: Path,
     ) -> None:
-        """A guarded t binding stays guarded and no empty guard is emitted."""
+        """A needed t binding becomes a top-level import with no empty guard."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         origin = package / "_models" / "sample.py"
         origin.parent.mkdir(parents=True)
@@ -759,12 +759,10 @@ class TestsFlextInfraFamilyDeclarationTypings:
             edits = tm.ok(u.Infra.plan_contract_rules(rope, {origin: source}, (rule,)))
         by_path = {edit.file_path: edit for edit in edits}
         origin_source = by_path[origin].updated_source
-        tm.that(
-            origin_source,
-            contains="if TYPE_CHECKING:\n    from flext_test_project import t",
-        )
         tm.that(origin_source.count("from flext_test_project import t"), eq=1)
-        tm.that(origin_source, lacks="pass")
+        tm.that(origin_source, contains="from flext_test_project import t\n")
+        tm.that(origin_source, lacks="if TYPE_CHECKING:")
+        tm.that(origin_source, lacks="TYPE_CHECKING")
         tm.that(origin_source, contains="value: t.Alias")
 
     @staticmethod
