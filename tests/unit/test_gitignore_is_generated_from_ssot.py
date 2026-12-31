@@ -106,7 +106,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_skill_links_are_ignored_in_every_provider_tree() -> None:
-        """A runtime skill link is never trackable; an authored skill stays so."""
+        """No skill under an agent folder is trackable, linked or authored."""
         workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
         for profile in (
             c.Infra.MakeProfile.STANDALONE,
@@ -147,17 +147,15 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
             )
             tm.that(
                 u.Tests.tracked_under(rendered, (*links, *authored)),
-                eq=frozenset(
-                    authored if profile is c.Infra.MakeProfile.WORKSPACE else ()
-                ),
+                eq=frozenset(),
             )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_gitignore_ignores_tracker_state_and_keeps_authored_skills() -> None:
+    def test_gitignore_ignores_tracker_state_and_agent_folders() -> None:
         """Every project ignores the tracker's state and its credential.
 
-        The generated ignore policy keeps authored skills trackable.
+        The generated ignore policy excludes every agent folder too.
         """
         states = (
             ".beads/state",
@@ -196,9 +194,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
             )
             tm.that(
                 u.Tests.tracked_under(rendered, (*states, *authored)),
-                eq=frozenset(
-                    authored if profile is c.Infra.MakeProfile.WORKSPACE else ()
-                ),
+                eq=frozenset(),
             )
 
     @staticmethod

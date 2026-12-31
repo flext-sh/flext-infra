@@ -387,11 +387,11 @@ class TestsFlextInfraCodegenArtifactSsot:
         "profile",
         [c.Infra.MakeProfile.WORKSPACE, c.Infra.MakeProfile.STANDALONE],
     )
-    def test_ignore_tracks_governed_provider_projections(
+    def test_ignore_excludes_every_agent_folder(
         codegen: p.Infra.CodegenConfigSpec,
         profile: c.Infra.MakeProfile,
     ) -> None:
-        """Track portable governance and exclude machine-owned provider settings."""
+        """Keep agent folders out of Git while the instruction document stays in."""
         rendered = tm.ok(
             u.Infra.render_project_gitignore(
                 codegen,
@@ -399,30 +399,23 @@ class TestsFlextInfraCodegenArtifactSsot:
                 project_name="fixture-project",
             ),
         )
-        authored_tree = (
+        ignored = (
+            ".agents/projection.json",
             ".agents/runner-hooks/antigravity-preinvocation.py",
             ".agents/skills/flext-development/SKILL.md",
-        )
-        copies = (
+            ".claude/settings.json",
             ".claude/skills/flext-development/SKILL.md",
-            ".cursor/hooks.json",
-            ".github/skills/flext-development/SKILL.md",
-            ".opencode/skills/flext-development/SKILL.md",
             ".claude/settings.local.json",
             ".codex/hooks.json",
+            ".cursor/hooks.json",
             ".gemini/settings.json",
-            ".agents/skills/flext-development/report.json",
+            ".github/skills/flext-development/SKILL.md",
+            ".opencode/skills/flext-development/SKILL.md",
+            "CLAUDE.md",
         )
-        workspace_root = profile is c.Infra.MakeProfile.WORKSPACE
-        tracked = (
-            ".agents/projection.json",
-            ".claude/settings.json",
-            *(authored_tree if workspace_root else ()),
-        )
-        machine_owned = (*copies, *(() if workspace_root else authored_tree))
         tm.that(
-            sorted(u.Tests.tracked_under(rendered, (*tracked, *machine_owned))),
-            eq=sorted(tracked),
+            sorted(u.Tests.tracked_under(rendered, ("AGENTS.md", *ignored))),
+            eq=["AGENTS.md"],
             msg=profile.value,
         )
 
