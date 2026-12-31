@@ -4099,7 +4099,8 @@ and during upgrade to resolve releases. Only `make upg` writes `mise.lock` and
 resolving them; `make check` owns missing, stale or incomplete lock verdicts, and CI
 runs it after setup. Functional installation failures remain red with their original
 diagnostic and exit status, without disabling lockfiles or retrying. Setup installs
-`uv.lock` with `--frozen`, without a lock verdict or rewrite. `make check` judges manifest
+`uv.lock` with `--frozen`, without a lock verdict or rewrite. A missing `uv.lock` stops
+setup; only `make upg` forms it. `make check` judges manifest
 satisfaction and lock integrity; drift remains red until canonical upgrade repairs
 it. A failed native resolver or installer
 retains its original failure; no downgrade, retry or disabled lock policy masks it.

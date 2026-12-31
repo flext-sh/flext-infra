@@ -68,20 +68,37 @@ class FlextInfraUtilitiesFacadeInheritedBases:
                     )
                 )
             )
-            spans = tuple(
-                span
-                for owner in cls._class_scopes(module.get_scope())
-                for span in cls._inherited_spans(module, owner, facade)
-            )
-            if not spans:
-                continue
-            updated = source
-            for span in sorted(spans, reverse=True):
-                updated = cls._facade_without_base(updated, span)
-            sources[path] = cls._facade_prune_dropped_imports(
-                updated, frozenset(source[start:end] for start, end in spans), ""
-            )
+            updated = cls._without_inherited_bases(module, facade)
+            if updated is not None:
+                sources[path] = updated
         return sources
+
+    @classmethod
+    def _without_inherited_bases(
+        cls, module: p.Infra.RopeSourceModule, facade: Path
+    ) -> str | None:
+        """Drop from every class of one module the facade bases it inherits.
+
+        Returns:
+            The source without those bases and their unused imports, or ``None``
+            when no class lists one.
+
+        """
+        source = updated = module.source_code
+        spans = tuple(
+            span
+            for owner in cls._class_scopes(module.get_scope())
+            for span in cls._inherited_spans(module, owner, facade)
+        )
+        if not spans:
+            return None
+        for span in sorted(spans, reverse=True):
+            updated = cls._facade_without_base(updated, span)
+        return cls._facade_prune_dropped_imports(
+            updated,
+            frozenset(source[start:end].partition(".")[0] for start, end in spans),
+            "",
+        )
 
     @classmethod
     def _class_scopes(cls, scope: p.Infra.RopeScope) -> Iterator[p.Infra.RopeScope]:
@@ -107,7 +124,8 @@ class FlextInfraUtilitiesFacadeInheritedBases:
 
         Only the facade and the parts of its private domain leave the list: a
         marker such as ``Protocol`` is inherited too, and Python still requires
-        it. A facade listed twice keeps its first place.
+        it. A facade listed twice keeps its first place. A parameterized base
+        covers what its origin inherits, and never leaves the list itself.
 
         Returns:
             Source spans of the redundant base expressions.
@@ -116,17 +134,21 @@ class FlextInfraUtilitiesFacadeInheritedBases:
         types = FlextInfraUtilitiesRopeRuntimeTypes
         domain = facade.parent / f"_{facade.stem}"
         bases = tuple(
-            (span, base)
+            (span, base, origin)
             for span, binding in module
             .get_source_binding_index()
             .class_layout(scope)
             .base_bindings
-            if binding is not None and types.py_class(base := binding.get_object())
+            if binding is not None
+            and types.py_class(
+                origin := cls._facade_base_origin(base := binding.get_object())
+            )
         )
         return tuple(
             span
-            for span, base in bases
-            if (resource := base.get_module().get_resource()) is not None
+            for span, base, _origin in bases
+            if types.py_class(base)
+            and (resource := base.get_module().get_resource()) is not None
             and (
                 (path := Path(resource.real_path)) == facade
                 or path.is_relative_to(domain)
@@ -135,9 +157,27 @@ class FlextInfraUtilitiesFacadeInheritedBases:
                 other_span < span
                 if other is base
                 else base in cls._native_ancestors(other)
-                for other_span, other in bases
+                for other_span, _base, other in bases
             )
         )
+
+    @staticmethod
+    def _facade_base_origin(base: p.Infra.RopePyObject) -> p.Infra.RopePyObject:
+        """Return the class a base declares.
+
+        Returns:
+            The origin class of a parameterized base (``Part[T]``), otherwise
+            the base itself.
+
+        """
+        if not isinstance(
+            base,
+            FlextInfraUtilitiesRopeRuntimeTypes.runtime_type(
+                "rope.base.builtins", "GenericAlias"
+            ),
+        ):
+            return base
+        return base.get_attributes()["__origin__"].get_object()
 
     @staticmethod
     def _functions(
