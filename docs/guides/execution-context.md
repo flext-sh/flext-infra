@@ -187,7 +187,7 @@ assuming every MRO entry exposes a class name and a non-null module.
 
 For the active complete facade-generator rewrite, resume from the branch-matched
 root plan, section `Handoff de retomada — 2026-10-30, chat 01a18a11`, at
-`.kilo/plans/2026-10-28-gen-mod-parametrization-performance/plan.md`, and Bead
+`.kilo/plans/2026-10-28-gen-mod-parametrization-performance/plan.md`, and work record
 `flext-u9h2i`. It records the shared owners and failed/partial Make receipts;
 source implementation is not runtime acceptance. ADR-018 owns the template
 clarification: existing templates are the base of existing-module refactoring,
@@ -623,7 +623,7 @@ the existing projector and are never repaired manually.
 
 The dated [2026-10-30 consolidation handoff][make-consolidation-handoff]
 records the bootstrap source cursor, owners and unqualified command receipts
-under `flext-9t6gn`. Read the latest Bead updates before resuming; this contract
+under `flext-9t6gn`. Read the latest work record before resuming; this contract
 does not attest that the CLI is repaired.
 
 [make-consolidation-handoff]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/ways-of-working/make-consolidation-handoff.md
@@ -909,8 +909,8 @@ pathless validation message. Diagnostics identify the physical failing input
 before attributing it to a merge, source epoch or supplier. Never repair an
 unrelated active merge or select another parser to make that observation pass.
 
-These are the required boundaries for the in-progress lifecycle cutover; the active
-Bead owns current implementation and acceptance receipts. Their documentation is
+These are the required boundaries for the in-progress lifecycle cutover; the work
+record owns current implementation and acceptance receipts. Their documentation is
 not a claim that every existing generated consumer already enforces them. Consult
 and reconcile the applicable guide, ADR, instructions and canonical skills before
 each code change. Only after implementing the real runtime behavior are tests
@@ -1869,7 +1869,7 @@ incomplete. Recompose the admitted candidate through the same planners rather
 than filter a final global file list whose shared exports can reference pending
 outputs. Staged validation is not evidence of a published pilot. Another pattern
 waits for this entire pattern's fleet and consumer cutover, runtime/gates and
-integration closure under the ADR. Beads owns progress; publisher receipts supply
+integration closure under the ADR. Work records own progress; publisher receipts supply
 evidence, not a second tracker.
 The accepted DSL integration is `RopeWorkspaceDsl.protocol_projection()` with a
 typed invocation-local projection plan, consumed by both generation and an
@@ -6707,7 +6707,7 @@ and pending implementation/runtime proof. Dated partial-implementation
 observations do not attest fulfillment of that contract.
 
 The operator-approved 2026-10-28 STRICT campaign starts with the documentation
-and Bead alignment described in
+and work-record alignment described in
 [ADR-029](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/029-always-working-one-complete-cycle.md#current-state-and-recovery-order).
 `flext-brr3y` tracks the campaign; `flext-ir794`, `flext-jskve`, `flext-s9r3a`
 and `flext-1engx.15` keep their existing bounded responsibilities. A command that
@@ -6728,7 +6728,7 @@ remain unchanged.
 
 The approved rollout qualifies three peripheral pilots, one dbt, one tap and
 one target, before structural foundation rollout. Their identities and proof
-belong to the active plan and Beads, not a fixed project list in this guide.
+belong to the active plan and work record, not a fixed project list in this guide.
 The completion and admission owner remains
 [ADR-029](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/029-always-working-one-complete-cycle.md).
 
