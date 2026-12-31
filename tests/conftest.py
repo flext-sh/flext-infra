@@ -12,6 +12,7 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 from flext_cli import FlextCliSettings
@@ -97,9 +98,21 @@ def isolated_gate_admission(
 
     Heavy routes queue through ``$XDG_STATE_HOME/flext/gate-admission``. A test
     that runs a real heavy route requests this fixture so it never waits on
-    other sessions' holders of the host queue.
+    other sessions' holders of the host queue, nor on the host's CPU or disk
+    pressure: the fixture publishes a current normal snapshot, which admits one
+    run while the test's own queue is idle.
     """
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "gate-state"))
+    snapshot = tmp_path / "host-pressure.json"
+    snapshot.write_text(
+        m.Infra.HostPressureSnapshot(
+            level=c.Infra.HostPressureLevel.NORMAL,
+            observed_at=datetime.now(UTC),
+            valid_seconds=3600,
+        ).model_dump_json(),
+        encoding=c.DEFAULT_ENCODING,
+    )
+    monkeypatch.setenv(c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV, str(snapshot))
 
 
 @FlextInfraTestRunner.nodes.fixture
