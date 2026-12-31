@@ -726,12 +726,12 @@ class TestsFlextInfraCodegenMakeUpgrade:
             msg=setup.stdout + setup.stderr,
         )
         tm.ok((environment / "pyvenv.cfg").is_file())
-        audit = tm.ok(
+        checked = tm.ok(
             u.Tests.run_isolated_make(["check"], cwd=root, env=native_environment),
         )
-        u.Tests.record_dependency_command_output(audit)
-        tm.fail(u.Cli.process_succeeded(audit.outcome))
-        tm.that(audit.stdout + audit.stderr, has=["lock", "make upg"])
+        u.Tests.record_dependency_command_output(checked)
+        tm.fail(u.Cli.process_succeeded(checked.outcome))
+        tm.that(checked.stdout + checked.stderr, has=["lock", "make upg"])
         tm.that({path: path.read_bytes() for path in locks}, eq=before)
         tm.that(view.read_bytes(), eq=drifted_manifest)
 
@@ -882,6 +882,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             '\t@touch "$(PROJECT_ROOT)/root-upgrade-started"\n'
             "post-upg:\n"
             '\t@$(UV) lock --check --project "$(RUNTIME_ROOT)"\n'
+            f'\t@$(UV) lock --check --project "$(PROJECT_ROOT)/{member.path}"\n'
             "\t@$(UV_RUN) python -c 'import importlib.metadata; "
             "from pathlib import Path; import tomllib; "
             "project = tomllib.loads(Path("

@@ -4096,10 +4096,10 @@ Mise reaches GitHub during setup to install a declared tool missing from its cac
 and during upgrade to resolve releases. Only `make upg` writes `mise.lock` and
 `uv.lock`;
 `make setup` never writes either. Setup provisions current committed locks without
-resolving them; audit owns missing, stale or incomplete lock verdicts, and CI runs
-audit after setup. Functional installation failures remain red with their original
+resolving them; `make check` owns missing, stale or incomplete lock verdicts, and CI
+runs it after setup. Functional installation failures remain red with their original
 diagnostic and exit status, without disabling lockfiles or retrying. Setup installs
-`uv.lock` with `--frozen`, without an audit verdict or rewrite. Audit judges manifest
+`uv.lock` with `--frozen`, without a lock verdict or rewrite. `make check` judges manifest
 satisfaction and lock integrity; drift remains red until canonical upgrade repairs
 it. A failed native resolver or installer
 retains its original failure; no downgrade, retry or disabled lock policy masks it.
