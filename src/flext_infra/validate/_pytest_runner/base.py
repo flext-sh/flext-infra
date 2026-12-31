@@ -586,16 +586,20 @@ class FlextInfraPytestRunnerBase(s[int]):
         (``[project].name`` → absolute workers or CPU fraction); the fleet-wide
         default stays one worker so ``max-failures: 1`` remains exact
         everywhere else. CPU capacity is the process-scoped count (the cgroup
-        affinity the runner actually gets), not the host-wide count.
+        affinity or the admission-exported ``PYTHON_CPU_COUNT`` the runner
+        actually gets), not the host-wide count; it also caps an absolute
+        declared value, so a project declaring 4 on a 2-CPU run gets 2.
 
         Returns:
             The resulting ``int``.
 
         """
         ceiling = self._declared_worker_ceiling()
-        declared_workers = self.resolve_worker_ceiling(ceiling, u.Infra.process_cpus())
+        process_cpus = u.Infra.process_cpus()
+        declared_workers = self.resolve_worker_ceiling(ceiling, process_cpus)
         return min(
             declared_workers,
+            process_cpus,
             u.Infra.machine_worker_capacity(policy.parallel_worker_memory_gb),
         )
 

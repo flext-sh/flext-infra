@@ -107,6 +107,28 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_library_suite_verbs_render_their_cpus(tmp_path: Path) -> None:
+        """The library Makefile gives the tests verb the declared suite CPUs."""
+        root = TestsFlextInfraCodegenProjectVerbAdmission._declare(tmp_path, (), {})
+        repository = u.Tests.repository_ref(
+            TestsFlextInfraCodegenProjectVerbAdmission.PROJECT,
+            role=c.Infra.MakeProfile.STANDALONE,
+        )
+        rendered = u.Tests.conform_makefile_text(
+            root, u.Tests.workspace_spec(repository)
+        )
+        limits = config.Infra.codegen.make.admission.verb_limits
+        tm.that(limits["tests"].max_processes, eq=2)
+        tm.that(
+            rendered,
+            has=(
+                "ifeq ($(ADMISSION_VERB),tests)\n"
+                "override ADMISSION_MAX_PROCESSES := 2\n"
+            ),
+        )
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unknown_verb_override_fails_loud(tmp_path: Path) -> None:
         """An override naming no canonical or project verb is refused."""
         root = TestsFlextInfraCodegenProjectVerbAdmission._declare(

@@ -1,7 +1,8 @@
 """Behavioral tests for the tagged per-project pytest worker ceiling.
 
-Every expected value is derived from the typed SSOT (the PytestWorkerCeiling
-model and the live process CPU count) — no hardcoded worker counts.
+Expected values derive from the typed SSOT (the PytestWorkerCeiling model and
+the process CPU count). The two-CPU-run cases pin the 2 CPUs an agent suite run
+holds (ADR-032) on purpose, and declare the ceilings they exercise.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT.
@@ -14,7 +15,7 @@ from pathlib import Path
 import flext_infra
 from flext_infra import config
 from flext_infra.validate import FlextInfraPytestRunner
-from tests import c, m, tm, u
+from tests import c, m, t, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
@@ -122,10 +123,13 @@ class TestsFlextInfraPytestWorkerCeiling:
             )
         )
         policy = runner.pytest_policy()
-        declared = runner.resolve_worker_ceiling(
-            policy.parallel_workers
-            if declared_name is None
-            else policy.parallel_worker_overrides[declared_name],
+        declared = min(
+            runner.resolve_worker_ceiling(
+                policy.parallel_workers
+                if declared_name is None
+                else policy.parallel_worker_overrides[declared_name],
+                u.Infra.process_cpus(),
+            ),
             u.Infra.process_cpus(),
         )
         capacity = u.Infra.machine_worker_capacity(policy.parallel_worker_memory_gb)
@@ -159,4 +163,73 @@ class TestsFlextInfraPytestWorkerCeiling:
         policy = config.Infra.tooling.tools.pytest
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
         capacity = u.Infra.machine_worker_capacity(policy.parallel_worker_memory_gb)
-        tm.that(runner.parallel_worker_budget(policy), eq=min(workers, capacity))
+        tm.that(
+            runner.parallel_worker_budget(policy),
+            eq=min(workers, capacity, u.Infra.process_cpus()),
+        )
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("declared", "workers"),
+        (
+            ("1", "0"),
+            ("2", "2"),
+            ("3", "2"),
+            ("4", "2"),
+        ),
+        ids=("one", "two", "three", "four"),
+    )
+    def test_a_two_cpu_run_gets_at_most_two_workers(
+        cached_runner_project: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
+        declared: str,
+        workers: str,
+    ) -> None:
+        """A run holding 2 CPUs never starts more than 2 xdist workers."""
+        monkeypatch.setattr(u.Infra, "process_cpus", staticmethod(lambda: 2))
+        monkeypatch.setattr(
+            u.Infra, "machine_worker_capacity", staticmethod(lambda _gb: 8)
+        )
+        overlay = cached_runner_project / "config" / "tooling.yaml"
+        overlay.parent.mkdir(parents=True, exist_ok=True)
+        overlay.write_text(
+            "Infra:\n  tooling:\n    tools:\n      pytest:\n"
+            f"        parallel-workers: {declared}\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
+        policy = config.Infra.tooling.tools.pytest
+        tm.that(runner.parallel_worker_budget(policy), eq=max(int(workers), 1))
+        report = (
+            cached_runner_project
+            / config.Infra.codegen.make.testmon_cache.reports_directory
+        )
+        command = runner.build_command(report, serialize=False)
+        tm.that(command[command.index("-n") + 1], eq=workers)
+
+    @staticmethod
+    def test_a_cpu_fraction_ceiling_gets_two_workers_on_a_two_cpu_run(
+        cached_runner_project: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
+    ) -> None:
+        """A declared cpu_fraction ceiling resolves against the 2 CPUs of the run."""
+        monkeypatch.setattr(u.Infra, "process_cpus", staticmethod(lambda: 2))
+        monkeypatch.setattr(
+            u.Infra, "machine_worker_capacity", staticmethod(lambda _gb: 8)
+        )
+        ceiling = m.Infra.PytestWorkerCeiling.model_validate({"cpu_fraction": "1/1"})
+        monkeypatch.setattr(
+            FlextInfraPytestRunner,
+            "_declared_worker_ceiling",
+            lambda _self: ceiling,
+        )
+        runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
+        tm.that(
+            runner.parallel_worker_budget(config.Infra.tooling.tools.pytest), eq=2
+        )
+        report = (
+            cached_runner_project
+            / config.Infra.codegen.make.testmon_cache.reports_directory
+        )
+        command = runner.build_command(report, serialize=False)
+        tm.that(command[command.index("-n") + 1], eq="2")

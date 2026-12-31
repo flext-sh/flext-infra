@@ -216,6 +216,36 @@ class TestsFlextInfraExecutionBudget:
             type(infra).model_validate(payload)
 
     @staticmethod
+    def test_suite_verbs_get_the_agent_run_cpus_and_never_more() -> None:
+        """A suite run holds the budget's CPUs (2), every other verb one, none above."""
+        infra = FlextInfraConfig.fetch_global().Infra
+        admission = infra.codegen.make.admission
+        cpus = infra.execution_budget.cpu_count
+        limits = admission.verb_limits
+        for verb in ("tests", "tests-full", "tests-harness"):
+            tm.that(limits[verb].max_processes, eq=cpus)
+        tm.that(admission.max_processes, eq=1)
+        suite = {"tests", "tests-full", "tests-harness"}
+        for verb, limit in limits.items():
+            if verb not in suite:
+                tm.that(limit.max_processes, eq=1)
+        tm.that(max(item.max_processes for item in limits.values()), lte=cpus)
+
+    @staticmethod
+    def test_a_suite_run_above_the_agent_run_cpus_is_refused() -> None:
+        """A suite override of 3 CPUs breaks the admitted-runs arithmetic at load."""
+        infra = FlextInfraConfig.fetch_global().Infra
+        wider = infra.execution_budget.cpu_count + 1
+        payload = infra.model_dump(by_alias=True, exclude_computed_fields=True)
+        payload["codegen"]["make"]["admission"]["overrides"]["tests"] = {
+            "max_processes": wider
+        }
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            e.PydanticValidationError, match="max_parallel"
+        ):
+            type(infra).model_validate(payload)
+
+    @staticmethod
     def test_a_worker_the_memory_cannot_hold_fails_loud() -> None:
         """No silent clamp: capacity refuses a worker larger than the memory."""
         budget = FlextInfraConfig.fetch_global().Infra.execution_budget
