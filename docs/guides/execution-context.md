@@ -4104,9 +4104,12 @@ and during upgrade to resolve releases. Only `make upg` writes `mise.lock` and
 resolving them; `make check` owns missing, stale or incomplete lock verdicts, and CI
 runs it after setup. Functional installation failures remain red with their original
 diagnostic and exit status, without retrying. The one unlocked install is for a
-`mise.lock` that misses a declared tool, and the committed lock is restored after
-it; a `mise.lock.committed` left by a killed setup is restored by the next one.
-`make upg` never installs unlocked. Setup installs
+`mise.lock` that misses a declared tool (the dry run reports it `is not in the
+lockfile`, and setup echoes that to stderr); any other dry-run failure is left to
+the locked install. The committed lock is restored after it, and a
+`mise.lock.committed` left by a killed setup is restored by the next one only
+while it equals the lock committed at `HEAD`; otherwise it is dropped with the
+reason printed. `make upg` never installs unlocked. Setup installs
 `uv.lock` with `--frozen`, without a lock verdict or rewrite. A missing `uv.lock` stops
 setup; only `make upg` forms it. `make check` judges manifest
 satisfaction and lock integrity; drift remains red until canonical upgrade repairs
