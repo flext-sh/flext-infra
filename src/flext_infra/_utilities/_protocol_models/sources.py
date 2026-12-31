@@ -31,6 +31,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesDiscovery,
     FlextInfraUtilitiesFacadeComponents,
+    FlextInfraUtilitiesFacadeInheritedBases,
     FlextInfraUtilitiesLazyInitRender,
     FlextInfraUtilitiesLintRecipes,
     FlextInfraUtilitiesModelsProtocolContracts,
@@ -324,6 +325,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
         return projection.source_model_declarations()
 
     class _ModelProtocolProjection(
+        FlextInfraUtilitiesFacadeInheritedBases,
         FlextInfraUtilitiesSemanticCutover,
         FlextInfraUtilitiesModelsProtocolContracts,
         FlextInfraUtilitiesRope,
@@ -2889,7 +2891,9 @@ class FlextInfraUtilitiesModelsProtocolSources(
             """
             protocols_root, protocol_base = scope
             resolved_destination = destination.resolve()
-            for holder in owner.get_mro():
+            # A stale generated base list can put a part before its heir, which
+            # has no MRO; who declares the member does not depend on that order.
+            for holder in (owner, *self._native_ancestors(owner)):
                 if not self.py_class(holder):
                     continue
                 module = holder.get_module()
