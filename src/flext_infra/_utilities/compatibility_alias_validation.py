@@ -319,16 +319,16 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         internal = (
             target_path is not None and target_path.is_relative_to(context.root)
         ) or target_module.get_name().startswith(c.Infra.INTERNAL_PREFIXES)
-        if not internal:
+        target_name = FlextInfraUtilitiesRopeRuntimeTypes.require_named_object(
+            target_object,
+            "compatibility alias target",
+        ).get_name()
+        if not internal and target_name == name:
             return False
         if (
             context.owner is None
             and target_path == context.path
-            and FlextInfraUtilitiesRopeRuntimeTypes.require_named_object(
-                target_object,
-                "compatibility alias target",
-            ).get_name()
-            == name
+            and target_name == name
         ):
             return False
         if context.owner is not None:
@@ -347,6 +347,7 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             FlextInfraUtilitiesRopeRuntimeTypes.py_class(target_object)
             or FlextInfraUtilitiesRopeRuntimeTypes.py_function(target_object)
             or FlextInfraUtilitiesRopeRuntimeTypes.pymodule(target_object)
+            or FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(target_object)
         )
 
     @classmethod

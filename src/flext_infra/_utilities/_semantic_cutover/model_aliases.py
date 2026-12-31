@@ -57,7 +57,7 @@ class FlextInfraUtilitiesSemanticModelAliases:
             )
             is not None
             and family == c.Infra.FacadeFamily.U
-            for node in ast.parse(source).body
+            for node in cls._module_tree(workspace.rope_project, path, source).body
             if isinstance(node, ast.ClassDef) and cls._alias_body(node) is not None
         )
         for path, name in candidates:
@@ -80,7 +80,45 @@ class FlextInfraUtilitiesSemanticModelAliases:
         )
 
     @staticmethod
-    def _alias_body(node: ast.ClassDef) -> tuple[ast.Assign, ...] | None:
+    def _module_tree(
+        project: p.Infra.RopeProject | None,
+        path: Path,
+        source: str,
+    ) -> ast.Module:
+        """Parse one source through Rope's native module owner.
+
+        Returns:
+            The native parsed module AST.
+
+        """
+        resource = (
+            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
+            if project is not None
+            else None
+        )
+        return FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            project,
+            source,
+            resource=resource,
+        ).get_ast()
+
+    @staticmethod
+    def _reference_text(node: ast.AST) -> str | None:
+        """Return the dotted reference text of a pure name/attribute chain.
+
+        Returns:
+            The dotted reference, or None for any non-reference expression.
+
+        """
+        if isinstance(node, ast.Name):
+            return node.id
+        if isinstance(node, ast.Attribute):
+            base = FlextInfraUtilitiesSemanticModelAliases._reference_text(node.value)
+            return None if base is None else f"{base}.{node.attr}"
+        return None
+
+    @classmethod
+    def _alias_body(cls, node: ast.ClassDef) -> tuple[ast.Assign, ...] | None:
         if node.bases or node.keywords or node.decorator_list or node.type_params:
             return None
         body = node.body
@@ -98,8 +136,7 @@ class FlextInfraUtilitiesSemanticModelAliases:
             isinstance(item, ast.Assign)
             and len(item.targets) == 1
             and isinstance(item.targets[0], ast.Name)
-            and isinstance(item.value, ast.Attribute)
-            and all(part.isidentifier() for part in ast.unparse(item.value).split("."))
+            and cls._reference_text(item.value) is not None
             for item in body
         ):
             return None
@@ -119,7 +156,7 @@ class FlextInfraUtilitiesSemanticModelAliases:
         module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
         node = next(
             item
-            for item in ast.parse(working[path]).body
+            for item in cls._module_tree(project, path, working[path]).body
             if isinstance(item, ast.ClassDef) and item.name == name
         )
         assignments = cls._alias_body(node)
@@ -171,8 +208,14 @@ class FlextInfraUtilitiesSemanticModelAliases:
         aliases: dict[str, p.Infra.RopePyName] = {}
         targets: dict[str, tuple[str, str]] = {}
         for assignment in assignments:
-            alias = ast.unparse(assignment.targets[0])
-            target = runtime.expression_name(scope, ast.unparse(assignment.value))
+            if not isinstance(assignment.targets[0], ast.Name):
+                msg = f"unresolved model alias target: {path}:{namespace.get_name()}"
+                raise TypeError(msg)
+            alias = assignment.targets[0].id
+            target = runtime.expression_name(
+                scope,
+                cls._reference_text(assignment.value) or "",
+            )
             if target is None:
                 msg = (
                     f"unresolved model alias target: "
@@ -251,14 +294,15 @@ class FlextInfraUtilitiesSemanticModelAliases:
                 )
                 owner = next(
                     item
-                    for item in ast.parse(working[path]).body
+                    for item in cls._module_tree(project, path, working[path]).body
                     if isinstance(item, ast.ClassDef) and item.name == name
                 )
                 assignment = next(
                     item
                     for item in owner.body
                     if isinstance(item, ast.Assign)
-                    and ast.unparse(item.targets[0]) == alias
+                    and isinstance(item.targets[0], ast.Name)
+                    and item.targets[0].id == alias
                 )
                 offset = runtime.source_offset(working[path], assignment.targets[0])
                 changes = refactors.inline_variable_changes(
@@ -361,7 +405,10 @@ class FlextInfraUtilitiesSemanticModelAliases:
         # The wrapper's own declaration and export are the only authored
         # structural removal; consumer edits above belong entirely to Rope.
         source = working[path]
-        tree = ast.parse(source)
+        tree = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            None,
+            source,
+        ).get_ast()
         owner = next(
             item
             for item in tree.body
@@ -431,7 +478,7 @@ class FlextInfraUtilitiesSemanticModelAliases:
             resource = FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
                 project, path
             )
-            tree = ast.parse(source)
+            tree = cls._module_tree(project, path, source)
             module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
             imports, spellings = cls._alias_import_spellings(
                 project, resource, module, (source, tree), (name, wrapper, path)

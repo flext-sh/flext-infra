@@ -94,12 +94,11 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             self,
             source: str,
             plan: p.Infra.CompatibilityAliasRewritePlan,
+            tree: ast.Module,
         ) -> None:
             self.source = source
             self.plan = plan
-            self.resolver = FlextInfraUtilitiesQualifiedNames.NativeQualifiedNames(
-                ast.parse(source)
-            )
+            self.resolver = FlextInfraUtilitiesQualifiedNames.NativeQualifiedNames(tree)
             self.line_starts = [0]
             for line in source.splitlines(keepends=True):
                 self.line_starts.append(self.line_starts[-1] + len(line))
@@ -446,6 +445,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         cls,
         source: str,
         plan: p.Infra.CompatibilityAliasRewritePlan,
+        tree: ast.Module,
     ) -> str:
         """Rewrite compatibility aliases on the native scope owner.
 
@@ -453,7 +453,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             The rewritten source.
 
         """
-        return cls._AliasSourceEditor(source, plan).rewrite()
+        return cls._AliasSourceEditor(source, plan, tree).rewrite()
 
     @classmethod
     def _service_aliases(
@@ -476,7 +476,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             planned_sources=sources,
             source_project=workspace.rope_project,
         ) as source_project:
-            for path, source in cls._editable_sources(sources):
+            for path, _source in cls._editable_sources(sources):
                 if (
                     not path.is_relative_to(workspace.repository_root)
                     or path.parent.parent.name != c.Infra.DEFAULT_SRC_DIR
@@ -491,9 +491,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                         force_errors=True,
                     )
                 )
-                declaration = cls._local_service_declaration(
-                    path, source, module=module
-                )
+                declaration = cls._local_service_declaration(path, module=module)
                 if declaration is not None:
                     candidates[path] = declaration
         if not candidates:
@@ -510,6 +508,10 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                     qualified_aliases={},
                     target_bindings=frozenset(),
                 ),
+                FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+                    None,
+                    sources[path],
+                ).get_ast(),
             )
         selected: MutableMapping[Path, Mapping[str, str]] = {}
         with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
@@ -544,7 +546,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
 
     @staticmethod
     def _local_service_declaration(
-        path: Path, source: str, *, module: p.Infra.RopeSourceModule
+        path: Path, *, module: p.Infra.RopeSourceModule
     ) -> ast.ClassDef | None:
         """Find an unambiguous exported local declaration replacing the kernel alias.
 
@@ -553,9 +555,10 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
 
         Raises:
             ValueError: If multiple assignments compete for the service alias.
+            TypeError: If the elected assignment no longer names a class.
 
         """
-        tree = ast.parse(source)
+        tree = module.get_ast()
         exports = FlextInfraUtilitiesRopeAnalysis.public_export_names_source(module)
         declarations = {
             node.name: node for node in tree.body if isinstance(node, ast.ClassDef)
@@ -597,7 +600,11 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         if len(rebinds) != 1:
             message = f"ambiguous service alias assignments: {path}"
             raise ValueError(message)
-        return declarations[ast.unparse(assignments[0].value)]
+        value = assignments[0].value
+        if not isinstance(value, ast.Name):
+            msg = f"ambiguous service alias assignments: {path}"
+            raise TypeError(msg)
+        return declarations[value.id]
 
     @staticmethod
     def _published_service_declaration(
@@ -1334,14 +1341,21 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             The file's planned rewrite, or its unchanged source.
 
         """
-        tree = ast.parse(context.source, filename=str(context.path))
+        tree = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            None,
+            context.source,
+        ).get_ast()
         plan = cls._compatibility_alias_plan(context, tree)
         return _PlannedAliasSource(
             plan=plan,
             rewritten=(
                 context.source
                 if plan is None
-                else cls._rewrite_compatibility_alias_source(context.source, plan)
+                else cls._rewrite_compatibility_alias_source(
+                    context.source,
+                    plan,
+                    tree,
+                )
             ),
         )
 
