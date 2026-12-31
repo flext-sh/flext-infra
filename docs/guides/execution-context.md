@@ -4109,7 +4109,7 @@ lockfile`, and setup echoes that to stderr); any other dry-run failure is left t
 the locked install. The committed lock is restored after it, and a
 `mise.lock.committed.tmp` left by a killed setup is restored by the next one only
 while the lock committed at `HEAD` is the one that was there when the backup was
-taken; otherwise it is dropped with the reason printed. `make upg` never installs unlocked. Setup installs
+taken; otherwise it is set aside as `mise.lock.stale.tmp` with the reason printed. `make upg` never installs unlocked. Setup installs
 `uv.lock` with `--frozen`, without a lock verdict or rewrite. A missing `uv.lock` stops
 setup; only `make upg` forms it. `make check` judges manifest
 satisfaction and lock integrity; drift remains red until canonical upgrade repairs
