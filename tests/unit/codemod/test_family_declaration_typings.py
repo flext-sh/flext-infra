@@ -697,6 +697,78 @@ class TestsFlextInfraFamilyDeclarationTypings:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_guarded_imports_merge_into_one_type_checking_block(
+        tmp_path: Path,
+    ) -> None:
+        """Two moved aliases needing guarded imports produce one deduplicated block."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        origin = package / "_models" / "sample.py"
+        origin.parent.mkdir(parents=True)
+        source = (
+            "from __future__ import annotations\n\n"
+            "from typing import TYPE_CHECKING, TypeVar\n\n"
+            "if TYPE_CHECKING:\n"
+            "    from flext_test_project import e, p\n\n"
+            "type _First = p.One\n"
+            "type _Second = e.Two\n"
+            "_T = TypeVar('_T')\n\n\n"
+            "class Model:\n"
+            '    """Sample model."""\n\n'
+            "    first: _First\n"
+            "    second: _Second\n"
+            "    generic: _T\n"
+        )
+        origin.write_text(source, encoding=c.DEFAULT_ENCODING)
+        rule = TestsFlextInfraFamilyDeclarationTypings._rule(root)
+        with infra.rope_workspace(root) as rope:
+            edits = tm.ok(u.Infra.plan_contract_rules(rope, {origin: source}, (rule,)))
+        by_path = {edit.file_path: edit for edit in edits}
+        target = package / "_typings" / "sample.py"
+        target_source = by_path[target].updated_source
+        tm.that(target_source.count("if TYPE_CHECKING:"), eq=1)
+        tm.that(target_source.count("from typing import"), eq=1)
+        tm.that(target_source, contains="TYPE_CHECKING, TypeVar")
+        tm.that(
+            target_source,
+            contains="from flext_test_project import e, p",
+        )
+        tm.that(target_source, lacks="pass")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_origin_keeps_guarded_t_without_duplicate_top_level_import(
+        tmp_path: Path,
+    ) -> None:
+        """A guarded t binding stays guarded and no empty guard is emitted."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        origin = package / "_models" / "sample.py"
+        origin.parent.mkdir(parents=True)
+        source = (
+            "from __future__ import annotations\n\n"
+            "from typing import TYPE_CHECKING\n\n"
+            "if TYPE_CHECKING:\n"
+            "    from flext_test_project import t\n\n"
+            "type _Alias = t.JsonValue\n\n\n"
+            "class Model:\n"
+            '    """Sample model."""\n\n'
+            "    value: _Alias\n"
+        )
+        origin.write_text(source, encoding=c.DEFAULT_ENCODING)
+        rule = TestsFlextInfraFamilyDeclarationTypings._rule(root)
+        with infra.rope_workspace(root) as rope:
+            edits = tm.ok(u.Infra.plan_contract_rules(rope, {origin: source}, (rule,)))
+        by_path = {edit.file_path: edit for edit in edits}
+        origin_source = by_path[origin].updated_source
+        tm.that(
+            origin_source,
+            contains="if TYPE_CHECKING:\n    from flext_test_project import t",
+        )
+        tm.that(origin_source.count("from flext_test_project import t"), eq=1)
+        tm.that(origin_source, lacks="pass")
+        tm.that(origin_source, contains="value: t.Alias")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_valid_typing_forms_are_not_findings(tmp_path: Path) -> None:
         """Class-local and value bindings are outside the loose-declaration law."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
