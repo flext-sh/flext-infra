@@ -99,6 +99,45 @@ class TestsFlextInfraRenameCampaignMod:
         loaded = u.Infra.load_refactor_csv_campaigns(tmp_path)
         tm.that(loaded.success, truth=admitted)
 
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "selector",
+        [
+            "semantic:cutover",
+            *(f"semantic:{phase}" for phase in c.Infra.SemanticCutoverPhase),
+            *(f"callback:{callback}" for callback in c.Infra.ModCallback),
+        ],
+    )
+    def test_every_declared_owner_resolves(mod_workspace: Path, selector: str) -> None:
+        """Every name of both vocabularies loads and runs its operation."""
+        kind, _, name = selector.partition(":")
+        # The fixture module carries a deliberate defect that phases refuse.
+        (mod_workspace / "sample.py").write_text(
+            '"""Module every operation can plan."""\n\n'
+            "from __future__ import annotations\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        if selector not in {
+            owner.id
+            for owner in tm.ok(
+                u.Infra.load_refactor_csv_campaigns(mod_workspace)
+            ).owners
+        }:
+            field = "phase" if kind == "semantic" else "callback"
+            config_dir = mod_workspace / c.CONFIG_DIR_NAME
+            tm.ok(u.Cli.ensure_dir(config_dir))
+            (config_dir / c.Infra.INFRA_CONFIG_FILENAME).write_text(
+                "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
+                f"      - id: {selector}\n        kind: {kind}\n"
+                f"        {field}: {name}\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        request = m.Infra.ModCommand(
+            repository_root=mod_workspace, rule_id=selector, dry_run_mode=True
+        )
+        tm.ok(infra.mod(request, FlextInfraCliModProgress()))
+
     @FlextInfraTestRunner.nodes.mark.parametrize("dry_run", [False, True])
     @FlextInfraTestRunner.nodes.mark.slow
     def test_selected_csv_inspection_preserves_source(

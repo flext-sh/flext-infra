@@ -1355,7 +1355,7 @@ The operation preserves original source witnesses and authored frames while
 planning provider composition and its canonical ownership header. It recognizes
 no alternate bootstrap marker and never relaxes generation's authored guard.
 `require-facade-mro-completeness` is a phase law, not an independently declared
-public selector. The current `config/infra.yaml` declares `semantic:cutover` and
+public selector. The current `src/flext_infra/config/infra.yaml` declares `semantic:cutover` and
 the distinct `callback:facade-components` domain/nesting/consumer planner.
 `make mod RULES=callback:facade-components` selects that concrete owner. A single
 `RULES` ID is passed as `--rule` and selects one concrete owner; several IDs are passed

@@ -25,7 +25,7 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
     when no curable group remains.
     """
 
-    name: str = "duplicate-apply"
+    name: str = c.Infra.ModCallback.DUPLICATE_APPLY
 
     @staticmethod
     def apply(
