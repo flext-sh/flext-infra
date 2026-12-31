@@ -54,6 +54,10 @@ class FlextInfraUtilitiesRopeCorePyModule:
             TypeError: If Rope returns an invalid identifier index.
 
         """
+        # Rope and ``ast`` number lines at "\n" only, while a caller's
+        # ``str.splitlines`` also splits at a form feed: number them again.
+        rows = "".join(lines).split("\n")
+        lines = [f"{row}\n" for row in rows[:-1]] + ([rows[-1]] if rows[-1] else [])
         if line < 1 or line > len(lines):
             return None
         line_start = sum(len(item) for item in lines[: line - 1])
