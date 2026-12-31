@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from functools import cache
 from pathlib import Path
 from time import perf_counter
@@ -73,6 +73,8 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
     _external: dict[str, list[str]]
     _consumers: dict[str, p.Infra.RopeSourceModule]
     _index: Mapping[str, list[Path]]
+    _outside: list[str]
+    _orders: list[Sequence[p.Infra.RopePyObject]] | None
     _orphans: set[Path]
 
     def __init__(self, consumer_roots: tuple[Path, ...] = ()) -> None:
@@ -182,12 +184,16 @@ class _ProductionUsageAnalysis:
             member = u.Infra.workspace_source(rope_workspace.snapshot, path).member
             if path.relative_to(member).parts[0] == c.Infra.DEFAULT_SRC_DIR:
                 self._collect_production(path)
+        self._outside: list[str] = []
+        self._orders: list[Sequence[p.Infra.RopePyObject]] | None = None
         self._external = self._consumer_reads(root)
         self._consumers: dict[str, p.Infra.RopeSourceModule] = {}
         self._index = rope_workspace.reference_files(
-            frozenset(name for name, _, _ in self._definitions.values()).union(
-                *self._fixtures.values()
-            )
+            frozenset(
+                prefix + name
+                for name, _, _ in self._definitions.values()
+                for prefix in ("", "_")
+            ).union(*self._fixtures.values())
         )
         self._orphans = {
             path
@@ -271,6 +277,7 @@ class _ProductionUsageAnalysis:
                 message = f"Missing consumer source: {path}"
                 raise ValueError(message)
             source = state.content.decode(c.DEFAULT_ENCODING)
+            self._outside.append(source)
             occurrences, contracts = self._external_names(source)
             self._registrations.update(names.intersection(contracts))
             for name in names.intersection(occurrences):
@@ -300,16 +307,25 @@ class _ProductionUsageAnalysis:
             imports=True,
             options=m.Infra.RopeOccurrenceOptions(in_hierarchy=True, unsure=True),
         )
-        for source in self._external[name]:
-            if source not in self._consumers:
-                self._consumers[source] = (
-                    FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
-                        project, source
-                    )
+        return any(
+            any(finder.find_occurrences(pymodule=self._consumer(source)))
+            for source in self._external[name]
+        )
+
+    def _consumer(self, source: str) -> p.Infra.RopeSourceModule:
+        """Bind one consumer text to the project once.
+
+        Returns:
+            The module that resolves its imports in the active project.
+
+        """
+        if source not in self._consumers:
+            self._consumers[source] = (
+                FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+                    self._workspace.rope_project, source
                 )
-            if any(finder.find_occurrences(pymodule=self._consumers[source])):
-                return True
-        return False
+            )
+        return self._consumers[source]
 
     def _register(self, member: Path, config: object) -> None:
         """Protect plugin targets loaded by metadata outside Python call sites."""
@@ -766,12 +782,66 @@ class _ProductionUsageAnalysis:
         owner: p.Infra.RopeScope,
         hits: list[p.Infra.RopeLocation],
     ) -> None:
-        """Block collisions within the declaring class."""
+        """Block a private name that the hierarchy of the class already uses."""
         name = self._definitions[key][0]
-        if not name.startswith("_") and "_" + name in owner.get_names():
+        if not name.startswith("_") and self._taken(owner, "_" + name):
             self._unknown.add(key)
         else:
             self._locals[key] = hits
+
+    def _taken(self, owner: p.Infra.RopeScope, private: str) -> bool:
+        """Look for the private name in every class that shares an object.
+
+        A base, a subclass or a sibling in one composition answers for the
+        renamed method, or loses its own to it, when it holds the same name.
+
+        Returns:
+            Whether the new name would hide or be hidden.
+
+        """
+        cls = owner.pyobject
+        if private in owner.get_names() or private in cls.get_attributes():
+            return True
+        if private not in self._external and not self._index.get(private):
+            return False
+        if self._orders is None:
+            modules = [
+                *(self._module(path) for path in self._sources if path.suffix == ".py"),
+                *map(self._consumer, self._outside),
+            ]
+            self._orders = [
+                order
+                for module in modules
+                for order in self._class_orders(module.get_scope())
+            ]
+        return any(
+            private
+            in (
+                base.get_scope().get_names()
+                if isinstance(base, p.Infra.RopeSourceClass)
+                else base.get_attributes()
+            )
+            for order in self._orders
+            if cls in order
+            for base in order
+        )
+
+    @classmethod
+    def _class_orders(
+        cls, scope: p.Infra.RopeScope
+    ) -> Iterator[Sequence[p.Infra.RopePyObject]]:
+        """Read the resolution order of each class that composes another.
+
+        Yields:
+            The native order of every class below the scope.
+
+        """
+        for inner in scope.get_scopes():
+            if isinstance(inner.pyobject, p.Infra.RopeSourceClass):
+                order = inner.pyobject.get_consistent_mro()
+                if order is not None and len(order) > 1:
+                    yield order
+            yield from cls._class_orders(inner)
 
     def _link(self, key: tuple[Path, int], file: Path, offset: int) -> None:
         """Only a production root can make a dependency cycle live."""
