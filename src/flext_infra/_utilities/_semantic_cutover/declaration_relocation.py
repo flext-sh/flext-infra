@@ -903,7 +903,11 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             return proposed
         rewrites: list[p.Infra.SourceRewrite] = []
         lines = cls._source_lines(proposed)
-        for statement in runtime.module_imports_for_pymodule(project, after).imports:
+        for statement in FlextInfraUtilitiesRopeImports.source_import_statements(
+            project,
+            proposed,
+            resource=resource,
+        ):
             information = statement.import_info
             retained = tuple(
                 (name, alias)

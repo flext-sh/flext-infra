@@ -13,6 +13,7 @@ from pathlib import Path
 
 from flext_infra import c, m, p, u
 from flext_infra._utilities import (
+    FlextInfraUtilitiesCompatibilityAliasValidation,
     FlextInfraUtilitiesDiscovery,
     FlextInfraUtilitiesImportLaw,
 )
@@ -369,32 +370,6 @@ class FlextInfraRefactorCensusObjects:
         return ()
 
     @staticmethod
-    def _declared_alias(node: ast.stmt) -> tuple[str, str, str] | None:
-        """Return ``(alias, target, kind)`` when the statement only renames.
-
-        Returns:
-            The alias binding, or ``None`` for any other statement.
-
-        """
-        match node:
-            case ast.Assign(targets=[ast.Name(id=alias)], value=ast.Name(id=target)):
-                return alias, target, "assignment"
-            case ast.AnnAssign(target=ast.Name(id=alias), value=ast.Name(id=target)):
-                return alias, target, "assignment"
-            case ast.ImportFrom():
-                return next(
-                    (
-                        (imported.asname, imported.name, "import-alias")
-                        for imported in node.names
-                        if imported.asname is not None
-                        and imported.asname != imported.name
-                    ),
-                    None,
-                )
-            case _:
-                return None
-
-    @staticmethod
     def _forwards_variadics(
         node: ast.FunctionDef | ast.AsyncFunctionDef, call: ast.Call
     ) -> bool:
@@ -602,6 +577,7 @@ class FlextInfraRefactorCensusObjects:
         tree: ast.Module,
         module_name: str,
         by_site: Mapping[tuple[str, str], p.Infra.Object],
+        bindings: Sequence[FlextInfraUtilitiesCompatibilityAliasValidation.Binding],
     ) -> tuple[p.Infra.AliasCensus, ...]:
         """Classify the alias bindings and repeated exports of one module.
 
@@ -615,24 +591,19 @@ class FlextInfraRefactorCensusObjects:
             node.name for node in tree.body if isinstance(node, ast.ClassDef)
         )
         rows: list[p.Infra.AliasCensus] = []
-        for node in tree.body:
-            declared = cls._declared_alias(node)
-            if declared is None:
-                continue
-            alias, target, kind = declared
+        for binding in bindings:
+            alias, target = binding.name, binding.target
+            kind = "import-alias" if binding.import_alias else "assignment"
             if alias in c.Infra.CENSUS_FAMILY_NAMES and target in own_classes:
                 continue
-            if kind == "import-alias" and target in c.Infra.CENSUS_FAMILY_NAMES:
+            if binding.import_alias and target in c.Infra.CENSUS_FAMILY_NAMES:
                 kind = c.Infra.CENSUS_FAMILY_ALIAS_KIND
             item = by_site.get((str(path), alias))
             users = cls._object_reference_sites(item)
             dynamic = bool(item is not None and item.references_count and not users)
-            public = alias in declared_all
             reason = (
                 "reference sites not collected"
                 if dynamic
-                else "public export requires review"
-                if public
                 else "requires local facade namespace"
                 if kind == c.Infra.CENSUS_FAMILY_ALIAS_KIND
                 else ""
@@ -884,7 +855,7 @@ class FlextInfraRefactorCensusObjects:
         """Classify aliases, duplicate declarations and shortest-form defects.
 
         The rows consume the existing inventory and duplicate groups; ``fixable``
-        is true only where ``ban-compat-alias`` or ``duplicate-apply`` already
+        is true only where ``semantic:compat-alias`` or ``duplicate-apply`` already
         own the cure. Generated projections and package initializers are skipped.
 
         Returns:
@@ -899,6 +870,24 @@ class FlextInfraRefactorCensusObjects:
         modules = {Path(item.file_path): item.module_name for item in objects}
         aliases: list[p.Infra.AliasCensus] = []
         shortest: list[p.Infra.ShortestFormCensus] = []
+        bindings_by_path: MutableMapping[
+            Path,
+            tuple[FlextInfraUtilitiesCompatibilityAliasValidation.Binding, ...],
+        ] = {}
+        if wanted(c.Infra.CENSUS_ALIAS_SELECTORS):
+            shared_bindings = (
+                FlextInfraUtilitiesCompatibilityAliasValidation.compat_alias_bindings(
+                    sources,
+                    workspace.rope_project,
+                )
+            )
+            grouped: MutableMapping[
+                Path,
+                list[FlextInfraUtilitiesCompatibilityAliasValidation.Binding],
+            ] = defaultdict(list)
+            for binding in shared_bindings:
+                grouped[binding.path].append(binding)
+            bindings_by_path = {path: tuple(items) for path, items in grouped.items()}
         for path, source in sorted(sources.items()):
             if path.name == c.Infra.INIT_PY or source.lstrip().startswith(
                 c.Infra.AUTOGEN_MARKER
@@ -915,7 +904,11 @@ class FlextInfraRefactorCensusObjects:
             if wanted(c.Infra.CENSUS_ALIAS_SELECTORS):
                 aliases.extend(
                     cls._module_alias_rows(
-                        path, tree, modules.get(path, path.stem), by_site
+                        path,
+                        tree,
+                        modules.get(path, path.stem),
+                        by_site,
+                        bindings_by_path.get(path.resolve(), ()),
                     )
                 )
             if wanted(
