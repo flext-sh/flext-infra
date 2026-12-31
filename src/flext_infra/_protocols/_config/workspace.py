@@ -185,6 +185,11 @@ class FlextInfraProtocolsConfigWorkspace:
         """Structural data contract projected from the owning model."""
 
         @property
+        def facade_upstream_replacements(self) -> Mapping[t.NonEmptyStr, t.NonEmptyStr]:
+            """Explicit retired-to-retained facade package names."""
+            ...
+
+        @property
         def docs_audit(
             self,
         ) -> FlextInfraProtocolsConfigContract.DocsAuditOverridesSpec:

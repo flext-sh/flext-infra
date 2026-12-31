@@ -5,6 +5,7 @@
 <!-- TOC START -->
 
 - [Native Ruff Policy](#native-ruff-policy)
+- [Generated facade upstream replacement](#generated-facade-upstream-replacement)
 - [Local dependency binding](#local-dependency-binding)
 - [Generation and recovery](#generation-and-recovery)
 
@@ -59,6 +60,32 @@ project exclusion roster to hide incompatible requirements.
 Each Mise selector has one owner. A project declaration that duplicates a packaged
 selector is an ownership conflict and fails with its source path; generation never
 chooses a winner and reports the conflict as a warning.
+
+## Generated facade upstream replacement
+
+When a generated facade still names a retired supplier, declare the import
+packages under `Infra.codegen.repository.facade_upstream_replacements`:
+
+```yaml
+Infra:
+  codegen:
+    repository:
+      facade_upstream_replacements:
+        previous_supplier: retained_supplier
+```
+
+The native source candidate replaces the corresponding same-letter bases in
+generated facade roots before protocol and export projection. Their order and
+the other bases are preserved. The replacement package must publish the
+same-letter facade, including every member the repository still uses. When the
+previous facade is available, the replacement must be in its ancestry. Invalid
+composition or a missing used member fails before publication.
+A selected generation refuses when the pending replacement changes a facade
+outside that selection. Generate the repository's source surfaces together.
+
+The dependency manifest still declares the requirements. Generation publishes
+the migrated sources, and the dependency owner updates the lock. Once the
+migration converges, remove the declaration from the repository configuration.
 
 ## Native Ruff Policy
 
