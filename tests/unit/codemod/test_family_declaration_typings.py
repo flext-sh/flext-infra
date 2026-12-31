@@ -252,33 +252,54 @@ class TestsFlextInfraFamilyDeclarationTypings:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_full_declaration_phase_runs_the_typing_rule(tmp_path: Path) -> None:
-        """The unselected declaration phase includes the declared typing rule."""
+    def test_self_referential_alias_renames_its_value(tmp_path: Path) -> None:
+        """A recursive alias moves with its private self-reference renamed."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         origin = package / "_models" / "sample.py"
         origin.parent.mkdir(parents=True)
         source = (
             "from __future__ import annotations\n\n"
-            "type _Payload = str\n\n\n"
+            "type _Json = dict[str, _Json]\n\n\n"
             "class FlextTestProjectModelsSample:\n"
             '    """Sample model."""\n\n'
-            "    value: _Payload\n"
+            "    value: _Json\n"
         )
         origin.write_text(source, encoding=c.DEFAULT_ENCODING)
+        rule = TestsFlextInfraFamilyDeclarationTypings._rule(root)
         with infra.rope_workspace(root) as rope:
-            edits = tm.ok(
-                u.Infra.plan_semantic_cutover(
-                    c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
-                    rope_workspace=rope,
-                    sources={origin: source},
-                )
-            )
+            edits = tm.ok(u.Infra.plan_contract_rules(rope, {origin: source}, (rule,)))
         by_path = {edit.file_path: edit for edit in edits}
         target = package / "_typings" / "sample.py"
-        tm.that(target in by_path, eq=True)
-        tm.that(by_path[target].original_source, eq=None)
-        tm.that(by_path[origin].updated_source, contains="value: t.Payload")
-        tm.that(by_path[origin].updated_source, lacks="type _Payload")
+        tm.that(by_path[target].updated_source, contains="type Json = dict[str, Json]")
+        tm.that(by_path[origin].updated_source, contains="value: t.Json")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_type_checking_only_alias_removes_empty_guard(tmp_path: Path) -> None:
+        """Removing the only guarded alias never leaves an empty guard."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        origin = package / "_models" / "sample.py"
+        origin.parent.mkdir(parents=True)
+        source = (
+            "from __future__ import annotations\n\n"
+            "from typing import TYPE_CHECKING\n\n"
+            "if TYPE_CHECKING:\n"
+            "    from collections.abc import Callable\n\n"
+            "    type _Factory = Callable[[], int]\n"
+        )
+        origin.write_text(source, encoding=c.DEFAULT_ENCODING)
+        rule = TestsFlextInfraFamilyDeclarationTypings._rule(root)
+        with infra.rope_workspace(root) as rope:
+            edits = tm.ok(u.Infra.plan_contract_rules(rope, {origin: source}, (rule,)))
+        by_path = {edit.file_path: edit for edit in edits}
+        tm.that(
+            by_path[package / "_typings" / "sample.py"].updated_source,
+            contains="from collections.abc import Callable",
+        )
+        origin_source = by_path[origin].updated_source
+        tm.that(origin_source, lacks="if TYPE_CHECKING:")
+        tm.that(origin_source, lacks="Callable")
+        tm.that(origin_source, lacks="type _Factory")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -492,6 +513,62 @@ class TestsFlextInfraFamilyDeclarationTypings:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_workspace_mro_removes_existing_descendant_owner_with_imports(
+        tmp_path: Path,
+    ) -> None:
+        """An ancestor declaration removes a descendant t duplicate and import."""
+        root, loose = TestsFlextInfraFamilyDeclarationTypings._workspace_mro(tmp_path)
+        for loose_path in loose.values():
+            loose_path.write_text(
+                "from __future__ import annotations\n\n"
+                "from typing import TypeVar\n\n"
+                "_Shared = TypeVar('_Shared')\n\n\n"
+                "class Model:\n"
+                '    """Consumer model."""\n\n'
+                "    value: _Shared\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        meltano_base = (
+            root / "flext-meltano" / "src" / "flext_meltano" / "_typings" / "base.py"
+        )
+        meltano_base.parent.mkdir(parents=True)
+        meltano_base.write_text(
+            "from __future__ import annotations\n\n"
+            "from typing import TypeVar\n\n\n"
+            "class FlextMeltanoTypesBase:\n"
+            '    """Meltano base types."""\n\n'
+            "    Shared = TypeVar('Shared')\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        meltano_t = root / "flext-meltano" / "src" / "flext_meltano" / "typings.py"
+        meltano_t.write_text(
+            "from __future__ import annotations\n\n"
+            "from flext_core import FlextCoreTypes\n"
+            "from flext_meltano._typings.base import FlextMeltanoTypesBase\n\n\n"
+            "class FlextMeltanoTypes(FlextCoreTypes, FlextMeltanoTypesBase):\n"
+            '    """Meltano types."""\n\n\n'
+            "t = FlextMeltanoTypes\n"
+            '__all__ = ["FlextMeltanoTypes", "t"]\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        sources = TestsFlextInfraFamilyDeclarationTypings._sources(root)
+        rule = TestsFlextInfraFamilyDeclarationTypings._rule(root)
+        with infra.rope_workspace(root) as rope:
+            edits = tm.ok(u.Infra.plan_contract_rules(rope, sources, (rule,)))
+        by_path = {edit.file_path: edit for edit in edits}
+        tm.that(by_path[meltano_base].updated_source, lacks="Shared")
+        tm.that(by_path[meltano_base].updated_source, lacks="TypeVar")
+        core_target = (
+            root / "flext-core" / "src" / "flext_core" / "_typings" / "base.py"
+        )
+        tm.that(
+            by_path[core_target].updated_source,
+            contains="Shared = TypeVar('Shared')",
+        )
+        tm.that(loose["flext-tap-ldif"] in by_path, eq=True)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_mro_conflict_is_refused(tmp_path: Path) -> None:
         """A descendant redeclaring the same public name with another body fails."""
         root, loose = TestsFlextInfraFamilyDeclarationTypings._workspace_mro(tmp_path)
@@ -551,6 +628,7 @@ class TestsFlextInfraFamilyDeclarationTypings:
         origin_source = by_path[origin].updated_source
         tm.that(origin_source, contains="replay: t.Replay")
         tm.that(origin_source, contains="from flext_test_project import t")
+        tm.that(origin_source, lacks="from flext_test_project import p")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

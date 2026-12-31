@@ -83,6 +83,7 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
 
         destination: FlextInfraUtilitiesSemanticFamilyTypings._Destination
         remove: tuple[FlextInfraUtilitiesSemanticFamilyTypings._TypingOwner, ...]
+        reuse: bool = False
 
     @classmethod
     def plan_typing_declarations(
@@ -107,7 +108,7 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
             pending: set[Path] = {
                 path
                 for path, source in working.items()
-                if cls._candidate_path(project, path, source)
+                if cls._candidate_path(project, path)
                 and cls._declarations_in_source(project, path, source)
             }
             while pending:
@@ -154,7 +155,6 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         cls,
         project: p.Infra.RopeProject,
         path: Path,
-        source: str,
     ) -> bool:
         """Whether a source can hold a loose typing declaration.
 
@@ -168,7 +168,6 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
             and path.is_relative_to(root)
             and not cls._is_typings_owner(path)
             and not cls._is_scenario_path(project, root, path)
-            and not source.startswith(c.Infra.AUTOGEN_MARKER)
         )
 
     @classmethod
@@ -358,9 +357,15 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         """
         stripped = statement.text.strip()
         name = FlextInfraUtilitiesRopeStructure.target_name(statement)
-        if not name.isidentifier() or not stripped.startswith(f"{name}:"):
+        if (
+            not name.isidentifier()
+            or not stripped.startswith(f"{name}:")
+            or "=" not in stripped
+        ):
             return None
         annotation = stripped[len(name) + 1 :].split("=", 1)[0].strip()
+        if not stripped.split("=", 1)[1].strip():
+            return None
         if not annotation or not all(
             part.isidentifier() for part in annotation.split(".")
         ):
@@ -518,6 +523,36 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
 
         """
         result_type = r[MutableMapping[Path, str]]
+        generated = cls._generated_owner_failure(
+            sources,
+            declaration.path,
+            declaration.line,
+            declaration.name,
+        )
+        if generated is not None:
+            return result_type.fail(generated)
+        return cls._relocate_checked(
+            workspace,
+            project,
+            sources,
+            declaration,
+        )
+
+    @classmethod
+    def _relocate_checked(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        project: p.Infra.RopeProject,
+        sources: Mapping[Path, str],
+        declaration: _TypingDeclaration,
+    ) -> p.Result[MutableMapping[Path, str]]:
+        """Run destination, collision and rewire for one declaration.
+
+        Returns:
+            The updated source map.
+
+        """
+        result_type = r[MutableMapping[Path, str]]
         planned = cls._destination(workspace, project, declaration, sources)
         if planned.failure:
             return result_type.from_failure(planned)
@@ -532,28 +567,15 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         if collision.failure:
             return result_type.from_failure(collision)
         destination = collision.value.destination
-        working: MutableMapping[Path, str] = dict(sources)
-        for owner in collision.value.remove:
-            source = working[owner.path]
-            working[owner.path] = source[: owner.start] + source[owner.end :]
-        reuse = any(
-            owner.path == destination.path
-            and destination.expression == owner.expression
-            for owner in owners
+        applied = cls._apply_relocation(
+            project,
+            sources,
+            declaration,
+            collision.value,
         )
-        created_result = (
-            r[bool].ok(value=False)
-            if reuse
-            else cls._insert_into_destination(
-                project,
-                working,
-                destination,
-                declaration,
-            )
-        )
-        if created_result.failure:
-            return result_type.from_failure(created_result)
-        created = created_result.value
+        if applied.failure:
+            return result_type.from_failure(applied)
+        working, created = applied.value
         rewired = cls._rewire_consumers(
             project,
             working,
@@ -562,13 +584,126 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         )
         if rewired.failure:
             return result_type.from_failure(rewired)
-        working = rewired.value
-        if created:
-            projected = cls._project_facade(workspace, working, destination)
-            if projected.failure:
-                return result_type.from_failure(projected)
-            working = projected.value
-        return result_type.ok(working)
+        return cls._finalize_relocation(
+            workspace,
+            rewired.value,
+            destination,
+            created=created,
+        )
+
+    @classmethod
+    def _apply_relocation(
+        cls,
+        project: p.Infra.RopeProject,
+        sources: Mapping[Path, str],
+        declaration: _TypingDeclaration,
+        collision: _Collision,
+    ) -> p.Result[tuple[MutableMapping[Path, str], bool]]:
+        """Insert the declaration and remove duplicate descendant owners.
+
+        Returns:
+            The updated source map and whether a new module was created.
+
+        """
+        result_type = r[tuple[MutableMapping[Path, str], bool]]
+        working: MutableMapping[Path, str] = dict(sources)
+        removed = cls._remove_duplicate_owners(project, working, collision.remove)
+        if removed.failure:
+            return result_type.from_failure(removed)
+        working = removed.value
+        if collision.reuse:
+            return result_type.ok((working, False))
+        created = cls._insert_into_destination(
+            project,
+            working,
+            collision.destination,
+            declaration,
+        )
+        if created.failure:
+            return result_type.from_failure(created)
+        return result_type.ok((working, created.value))
+
+    @classmethod
+    def _finalize_relocation(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        working: MutableMapping[Path, str],
+        destination: _Destination,
+        *,
+        created: bool,
+    ) -> p.Result[MutableMapping[Path, str]]:
+        """Project the facade when the relocation created a new family module.
+
+        Returns:
+            The final source map.
+
+        """
+        if not created:
+            return r[MutableMapping[Path, str]].ok(working)
+        projected = cls._project_facade(workspace, working, destination)
+        if projected.failure:
+            return projected
+        return r[MutableMapping[Path, str]].ok(projected.value)
+
+    @staticmethod
+    def _generated_owner_failure(
+        sources: Mapping[Path, str],
+        path: Path,
+        line: int,
+        name: str,
+    ) -> str | None:
+        """Report a loose typing declaration inside a generated file.
+
+        Returns:
+            The generator-defect finding, or ``None`` for authored source.
+
+        """
+        if path in sources and sources[path].startswith(c.Infra.AUTOGEN_MARKER):
+            return (
+                f"{path}:{line}: loose typing declaration {name} lives in a "
+                "generated file; fix its generator"
+            )
+        return None
+
+    @classmethod
+    def _remove_duplicate_owners(
+        cls,
+        project: p.Infra.RopeProject,
+        working: MutableMapping[Path, str],
+        owners: Sequence[FlextInfraUtilitiesSemanticFamilyTypings._TypingOwner],
+    ) -> p.Result[MutableMapping[Path, str]]:
+        """Remove duplicate owners from descendant layers with import cleanup.
+
+        Returns:
+            The updated source map.
+
+        """
+        result_type = r[MutableMapping[Path, str]]
+        updated = dict(working)
+        for owner in owners:
+            source = updated[owner.path]
+            generated = cls._generated_owner_failure(
+                updated,
+                owner.path,
+                owner.line,
+                owner.name,
+            )
+            if generated is not None:
+                return result_type.fail(generated)
+            text = source[: owner.start] + source[owner.end :]
+            resource = project.get_resource(
+                owner.path.relative_to(Path(project.root.real_path)).as_posix()
+            )
+            if resource is not None:
+                text = cls.remove_orphaned_imports(
+                    project,
+                    resource,
+                    source,
+                    text,
+                )
+                text = cls._remove_empty_type_checking_guards(text)
+            updated[owner.path] = text
+        return result_type.ok(updated)
 
     @classmethod
     def _insert_into_destination(
@@ -604,6 +739,11 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                 f"{declaration.path}:{declaration.line}: cannot place "
                 f"{declaration.name} in {destination.path}"
             )
+        updated_target = cls._rename_names(
+            updated_target,
+            declaration.name,
+            declaration.public_name,
+        )
         updated_target = cls._add_required_imports(
             project,
             destination.path,
@@ -883,17 +1023,79 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         """Rename the declaration to its public family name.
 
         Returns:
-            The declaration text with the private name stripped.
+            The declaration text with every private-name occurrence renamed.
 
         """
-        if declaration.kind == "type_alias":
-            rhs = declaration.text.split("=", 1)[1].strip()
-            return f"type {declaration.public_name} = {rhs}"
-        return declaration.text.replace(
+        renamed = cls._rename_names(
+            declaration.text,
             declaration.name,
             declaration.public_name,
-            1,
         )
+        if declaration.kind == "type_alias":
+            rhs = renamed.split("=", 1)[1].strip() if "=" in renamed else renamed
+            return f"type {declaration.public_name} = {rhs}"
+        if declaration.kind == "factory":
+            renamed = renamed.replace(
+                f'"{declaration.name}"',
+                f'"{declaration.public_name}"',
+            ).replace(
+                f"'{declaration.name}'",
+                f"'{declaration.public_name}'",
+            )
+        return renamed
+
+    @staticmethod
+    def _rename_names(text: str, old: str, new: str) -> str:
+        """Rename identifier tokens while preserving strings and comments.
+
+        Returns:
+            The updated text.
+
+        """
+        if old == new:
+            return text
+        lines = text.splitlines(keepends=True)
+        positions = [
+            (token.start[0], token.start[1])
+            for token in tokenize.generate_tokens(StringIO(text).readline)
+            if token.type == tokenize.NAME and token.string == old
+        ]
+        for row, column in reversed(positions):
+            line = lines[row - 1]
+            lines[row - 1] = line[:column] + new + line[column + len(old) :]
+        return "".join(lines)
+
+    @classmethod
+    def _remove_empty_type_checking_guards(cls, source: str) -> str:
+        """Remove ``if TYPE_CHECKING:`` blocks left with no statements.
+
+        Returns:
+            The source without empty typing guards.
+
+        """
+        statements = FlextInfraUtilitiesRopeStructure.logical_statements(source)
+        headers: list[tuple[int, int]] = []
+        for position, statement in enumerate(statements):
+            if statement.category is not c.Infra.StatementCategory.IF_GUARD or (
+                not FlextInfraUtilitiesRopeStructure.opens_type_checking(statement.text)
+            ):
+                continue
+            has_body = False
+            for following in statements[position + 1 :]:
+                if following.line <= statement.line:
+                    continue
+                if following.indent <= statement.indent:
+                    break
+                has_body = True
+                break
+            if not has_body:
+                headers.append((statement.line - 1, statement.end_line))
+        if not headers:
+            return source
+        lines = source.splitlines(keepends=True)
+        for start, end in reversed(headers):
+            del lines[start:end]
+        return "".join(lines)
 
     @classmethod
     def _add_required_imports(
@@ -1235,11 +1437,19 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
             if owner.public_name == declaration.public_name
             and owner.path != declaration.path
         )
+        signature = cls._signature(cls._public_text(declaration))
+        installed = cls._installed_owner(project, declaration, sources)
+        if installed is not None:
+            return cls._installed_collision(
+                declaration,
+                installed,
+                same,
+                signature,
+            )
         if not same:
             return result_type.ok(
                 FlextInfraUtilitiesSemanticFamilyTypings._Collision(destination, ())
             )
-        signature = cls._signature(declaration.text)
         ancestors: list[
             tuple[int, FlextInfraUtilitiesSemanticFamilyTypings._TypingOwner]
         ] = []
@@ -1300,6 +1510,7 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                         canonical.expression,
                     )
                 ),
+                reuse=True,
             )
         )
 
@@ -1331,6 +1542,210 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         if decl_root in cls._typings_ancestors(project, owner.path, sources):
             return "descendant"
         return "conflict"
+
+    @classmethod
+    def _installed_collision(
+        cls,
+        declaration: _TypingDeclaration,
+        installed: FlextInfraUtilitiesSemanticFamilyTypings._TypingOwner,
+        same: Sequence[FlextInfraUtilitiesSemanticFamilyTypings._TypingOwner],
+        signature: str,
+    ) -> p.Result[_Collision]:
+        """Return the installed-MRO canonical owner or its conflict.
+
+        Returns:
+            The canonical installed owner collision or a conflict failure.
+
+        """
+        result_type = r[FlextInfraUtilitiesSemanticFamilyTypings._Collision]
+        if installed.signature != signature:
+            return result_type.fail(
+                f"{declaration.path}:{declaration.line}: {declaration.name} "
+                f"conflicts with installed {installed.path}: {installed.signature}"
+            )
+        for owner in same:
+            if owner.signature != signature:
+                return result_type.fail(
+                    f"{declaration.path}:{declaration.line}: {declaration.name} "
+                    f"conflicts with {owner.path}: {owner.signature}"
+                )
+        return result_type.ok(
+            FlextInfraUtilitiesSemanticFamilyTypings._Collision(
+                FlextInfraUtilitiesSemanticFamilyTypings._Destination(
+                    installed.path,
+                    installed.class_name,
+                    installed.expression,
+                    installed.package,
+                ),
+                tuple(same),
+                reuse=True,
+            )
+        )
+
+    @classmethod
+    def _installed_owner(
+        cls,
+        project: p.Infra.RopeProject,
+        declaration: _TypingDeclaration,
+        sources: Mapping[Path, str],
+    ) -> FlextInfraUtilitiesSemanticFamilyTypings._TypingOwner | None:
+        """Find an upstream ``t`` alias from an installed FLEXT dependency.
+
+        Returns:
+            The topmost installed owner, or ``None``.
+
+        """
+        root = Path(project.root.real_path)
+        project_root = FlextInfraUtilitiesProjectRoot.nearest_project_root(
+            root,
+            declaration.path,
+            source_project=project,
+        )
+        if project_root is None:
+            return None
+        typings = cls._typings_file(project, project_root, declaration.path, sources)
+        if typings is None or not typings.is_relative_to(root):
+            return None
+        resource = project.get_resource(typings.relative_to(root).as_posix())
+        if resource is None:
+            return None
+        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+            project,
+            FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+                resource,
+                typings,
+            ),
+        )
+        binding = module.get_attribute("t")
+        if binding is None:
+            return None
+        t_class = binding.get_object()
+        matches: list[FlextInfraUtilitiesSemanticFamilyTypings._TypingOwner] = []
+        for ancestor in cls.class_ancestry(t_class):
+            if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(ancestor):
+                continue
+            if ancestor.get_attributes().get(declaration.public_name) is None:
+                continue
+            found = cls._installed_owner_in_class(
+                project,
+                project_root,
+                t_class,
+                ancestor,
+                declaration.public_name,
+            )
+            if found is not None:
+                matches.append(found)
+        return matches[-1] if matches else None
+
+    @classmethod
+    def _installed_owner_in_class(
+        cls,
+        project: p.Infra.RopeProject,
+        project_root: Path,
+        t_class: p.Infra.RopePyObject,
+        ancestor: p.Infra.RopePyObject,
+        public_name: str,
+    ) -> FlextInfraUtilitiesSemanticFamilyTypings._TypingOwner | None:
+        """Build the owner tuple when the declaration is an installed typing alias.
+
+        Returns:
+            The installed owner, or ``None`` for a local or non-typing binding.
+
+        """
+        located = cls._installed_class_source(ancestor, project_root)
+        if located is None:
+            return None
+        path, module = located
+        owner_name = FlextInfraUtilitiesRopeRuntimeTypes.require_class_object(
+            ancestor,
+            "installed typing owner",
+        ).get_name()
+        scope = module.get_scope()
+        statement = next(
+            (
+                item
+                for item in FlextInfraUtilitiesRopeStructure.logical_statements(
+                    module.source_code
+                )
+                if item.enclosing_kind == c.Infra.RopeScopeKind.CLASS
+                and item.enclosing_name == owner_name
+                for shape in (cls._typing_shape(project, scope, item),)
+                if shape is not None and shape[0].lstrip("_") == public_name
+            ),
+            None,
+        )
+        if statement is None:
+            return None
+        prefix = cls._installed_expression_prefix(t_class, ancestor)
+        if prefix is None:
+            return None
+        return FlextInfraUtilitiesSemanticFamilyTypings._TypingOwner(
+            path=path,
+            project_root=project_root,
+            class_name=owner_name,
+            name=public_name,
+            public_name=public_name,
+            signature=cls._signature(statement.text),
+            expression=f"{prefix}.{public_name}",
+            package=module.get_name().split(".", 1)[0],
+            line=statement.line,
+            start=0,
+            end=0,
+        )
+
+    @staticmethod
+    def _installed_class_source(
+        ancestor: p.Infra.RopePyObject,
+        project_root: Path,
+    ) -> tuple[Path, p.Infra.RopeSourceModule] | None:
+        """Locate an installed ancestor's source beyond the local project.
+
+        Returns:
+            The installed source path and native module, or ``None``.
+
+        """
+        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(ancestor):
+            return None
+        module = ancestor.get_module()
+        if module is None or not FlextInfraUtilitiesRopeRuntimeTypes.source_module(
+            module
+        ):
+            return None
+        resource = module.get_resource()
+        if resource is None:
+            return None
+        path = Path(resource.real_path).resolve()
+        if path.is_relative_to(project_root):
+            return None
+        return (path, module)
+
+    @classmethod
+    def _installed_expression_prefix(
+        cls,
+        t_class: p.Infra.RopePyObject,
+        ancestor: p.Infra.RopePyObject,
+    ) -> str | None:
+        """Find the ``t.<namespace>`` prefix that reaches an installed class.
+
+        Returns:
+            The public prefix, or ``None``.
+
+        """
+        target = FlextInfraUtilitiesRopeRuntimeModules.native_object_identity(ancestor)
+        current = FlextInfraUtilitiesRopeRuntimeModules.native_object_identity(t_class)
+        if target and target == current:
+            return "t"
+        for name, attribute in t_class.get_attributes().items():
+            candidate = attribute.get_object()
+            if not FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(candidate):
+                continue
+            identities = {
+                FlextInfraUtilitiesRopeRuntimeModules.native_object_identity(item)
+                for item in cls.class_ancestry(candidate)
+            }
+            if target in identities:
+                return f"t.{name}"
+        return None
 
     @staticmethod
     def _signature(text: str) -> str:
@@ -1822,11 +2237,13 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                 updated,
                 cls._consumer_t_package(project, path),
             )
-        return cls.remove_orphaned_imports(
-            project,
-            resource,
-            source,
-            updated,
+        return cls._remove_empty_type_checking_guards(
+            cls.remove_orphaned_imports(
+                project,
+                resource,
+                source,
+                updated,
+            )
         )
 
     @classmethod
