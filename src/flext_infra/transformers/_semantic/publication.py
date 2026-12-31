@@ -53,9 +53,13 @@ class FlextInfraTransformersSemanticPublication:
         if changes.failure:
             return r[tuple[Path, ...]].from_failure(changes)
         accepted = (
-            selected.plan_validator(changes.value)
-            if selected.plan_validator is not None
-            else cls._previewed_acceptance(changes.value, repository_root, selected)
+            r[bool].ok(value=True)
+            if selected.plan_validator is None
+            else selected.plan_validator(changes.value)
+        ).flat_map(
+            lambda _: cls._previewed_acceptance(
+                changes.value, repository_root, selected
+            )
         )
         if accepted.failure:
             return r[tuple[Path, ...]].from_failure(accepted)
