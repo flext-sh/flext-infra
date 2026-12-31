@@ -8,13 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, p, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, p, tm, u
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("codegen_render_runtime")
+@FlextInfraTestRunner.nodes.mark.usefixtures("codegen_render_runtime")
 class TestsFlextInfraCodegenRenderPurityGolden:
     """Render remains f(SSOT, templates, PINS) across three host shapes."""
 
@@ -51,8 +48,8 @@ class TestsFlextInfraCodegenRenderPurityGolden:
             ("commit", "--no-verify", "-m", "commit managed artifacts"),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "environment",
         ["runner-clean", "host-runtime", "host-concurrent-wip"],
     )
@@ -99,7 +96,7 @@ class TestsFlextInfraCodegenRenderPurityGolden:
         for key, value in expected.items():
             tm.that(settings[key], eq=value, msg=f"{environment}: {key}")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_catalog_reads_committed_head_not_worktree_wip(
         self,
         tmp_path: Path,
@@ -130,7 +127,7 @@ class TestsFlextInfraCodegenRenderPurityGolden:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fixture_scaffold_year_is_the_production_ssot() -> None:
         """Fixture identity uses the same year declaration production renders."""
         year = config.Infra.codegen.scaffold.project.copyright_year

@@ -20,9 +20,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraModelsGitIdentity": ".identity",
     "FlextInfraModelsGitWorktreeState": ".worktree_state",
 }
-__all__ = (
-    "FlextInfraModelsGitIdentity",
-    "FlextInfraModelsGitWorktreeState",
-)
+__all__ = ("FlextInfraModelsGitIdentity", "FlextInfraModelsGitWorktreeState")
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

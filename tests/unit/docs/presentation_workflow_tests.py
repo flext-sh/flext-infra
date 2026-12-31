@@ -11,11 +11,18 @@ from typing import Never
 
 import pytest
 
-import flext_infra
-from flext_infra import FlextInfraCli, docs
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraDocGenerator,
+    FlextInfraTestRunner,
+    c,
+    m,
+    t,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraPresentationWorkflow:
@@ -40,7 +47,7 @@ class TestsFlextInfraPresentationWorkflow:
         )
 
     @staticmethod
-    def _workspace(tmp_path: Path) -> tuple[Path, Path, docs.FlextInfraDocGenerator]:
+    def _workspace(tmp_path: Path) -> tuple[Path, Path, FlextInfraDocGenerator]:
         """Create the existing real docs fixture and a project-only generator.
 
         Returns:
@@ -50,7 +57,7 @@ class TestsFlextInfraPresentationWorkflow:
         workspace = u.Tests.create_docs_workspace(
             tmp_path, project_names=("flext-a", "flext-b")
         )
-        generator = docs.FlextInfraDocGenerator(
+        generator = FlextInfraDocGenerator(
             repository_root=workspace,
             selected_projects=["flext-a", "flext-b"],
             include_root=False,
@@ -63,9 +70,7 @@ class TestsFlextInfraPresentationWorkflow:
         msg = "documentation selected a Python generation factory"
         tm.reject(msg)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "projection", [None, "en", "pt-BR"]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("projection", [None, "en", "pt-BR"])
     def test_generate_projects_metadata_and_portuguese_docs_in_one_publication(
         self, tmp_path: Path, projection: str | None
     ) -> None:
@@ -115,12 +120,10 @@ class TestsFlextInfraPresentationWorkflow:
         tm.that((path.read_bytes(), (project / "README.md").read_bytes()), eq=first)
         tm.that(sum(report.changed_files for report in second), eq=0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "invalid", ["authorial", "projection", "namespace", "custom"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "selected", ["flext-a", "flext-b"]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("selected", ["flext-a", "flext-b"])
     def test_invalid_metadata_fails_before_any_selected_project_write(
         self, tmp_path: Path, invalid: str, selected: str
     ) -> None:
@@ -191,7 +194,7 @@ class TestsFlextInfraPresentationWorkflow:
             encoding=c.DEFAULT_ENCODING,
         )
         self._declaration(project, "pt-BR")
-        generator = docs.FlextInfraDocGenerator(repository_root=project)
+        generator = FlextInfraDocGenerator(repository_root=project)
         request = m.Infra.DocsGenerateRequest(repository_root=project)
         reports = tm.ok(generator.generate(request))
         tm.that((project / "README.md").read_text(), has="## Finalidade")
@@ -251,10 +254,10 @@ class TestsFlextInfraPresentationWorkflow:
         tm.that(captured.out, lacks='"desired_content"')
         tm.that(captured.out, lacks='"source_states"')
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "entry", ["generate", c.ContextScope.REQUEST, "execute"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "failed_project", ["flext-a", "flext-b"]
     )
     def test_terminal_failure_retains_only_preceding_committed_effects(
@@ -279,7 +282,7 @@ class TestsFlextInfraPresentationWorkflow:
             include_root=False,
         )
         if entry == c.ContextScope.REQUEST:
-            result = docs.FlextInfraDocGenerator.execute_request(request)
+            result = FlextInfraDocGenerator.execute_request(request)
         elif entry == "execute":
             result = generator.execute()
         else:
@@ -328,7 +331,7 @@ class TestsFlextInfraPresentationWorkflow:
         tm.that(encoded, lacks='"desired_content"')
         tm.that(encoded, lacks='"source_states"')
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "entry", [c.ContextScope.REQUEST, "execute"]
     )
     def test_service_success_retains_the_existing_report_collection(
@@ -343,7 +346,7 @@ class TestsFlextInfraPresentationWorkflow:
             include_root=False,
         )
         result = (
-            docs.FlextInfraDocGenerator.execute_request(request)
+            FlextInfraDocGenerator.execute_request(request)
             if entry == c.ContextScope.REQUEST
             else generator.execute()
         )

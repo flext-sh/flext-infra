@@ -9,10 +9,15 @@ from __future__ import annotations
 import difflib
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, infra
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, tm, u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    tm,
+    u,
+)
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 
@@ -20,8 +25,8 @@ class TestsFlextInfraCodegenEditor:
     """Editor-only generation agrees with full conformance."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("packaged", [True, False])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("packaged", [True, False])
     def test_editor_surface_publishes_the_full_conform_manifest(
         infra_git_repo: Path,
         *,

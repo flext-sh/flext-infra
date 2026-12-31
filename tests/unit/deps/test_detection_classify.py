@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from flext_infra.deps import FlextInfraDependencyDetectionService
-from tests import t, tm
+from tests import FlextInfraDependencyDetectionService, t, tm
 
 
 class TestsFlextInfraDepsDetectionClassify:

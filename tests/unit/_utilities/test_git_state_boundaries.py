@@ -10,19 +10,16 @@ import errno
 import os
 from pathlib import Path
 
-import flext_infra
-from tests import m, p, tm, u
+from tests import FlextInfraTestRunner, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitStateBoundaries:
     """Keep unsupported flags explicit and retain independently owned gitlinks."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "broken_scratch", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("broken_scratch", [False, True])
     def test_symlink_checkpoint_preserves_unowned_pid_scratch(
         tmp_path: Path,
         *,

@@ -26,8 +26,7 @@ if TYPE_CHECKING:
 
 
 class FlextInfraProtocolsGit(
-    FlextInfraProtocolsGitIdentity,
-    FlextInfraProtocolsGitWorktreeState,
+    FlextInfraProtocolsGitIdentity, FlextInfraProtocolsGitWorktreeState
 ):
     """Own the structural contracts declared by its model source."""
 

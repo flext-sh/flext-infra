@@ -19,9 +19,10 @@ from shlex import quote
 
 import pytest
 
-from flext_infra import config, infra, workspace
+from flext_infra import workspace
+from tests import config, infra
 from tests import c, m, p, t, tm, u
-from flext_infra.workspace import FlextInfraWorkspaceEnvironmentProvenance
+from tests import FlextInfraWorkspaceEnvironmentProvenance
 
 _PROJECT_ROOT = tm.not_none(u.Infra.project_root(Path(__file__)))
 

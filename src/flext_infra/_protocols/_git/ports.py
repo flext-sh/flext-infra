@@ -14,7 +14,14 @@ if TYPE_CHECKING:
 
 
 if TYPE_CHECKING:
-    from flext_infra import p, t
+    from flext_core import p
+
+    from flext_infra import t
+    from flext_infra._protocols import FlextInfraProtocolsGit
+    from flext_infra._protocols._git import (
+        FlextInfraProtocolsGitIdentity,
+        FlextInfraProtocolsGitWorktreeState,
+    )
 
 
 class FlextInfraProtocolsGitPorts:
@@ -35,65 +42,75 @@ class FlextInfraProtocolsGitPorts:
 
         def publish_worktree_checkpoint(
             self,
-            checkpoint: p.Infra.GitWorktreeStateCheckpoint,
+            checkpoint: FlextInfraProtocolsGitWorktreeState.GitWorktreeStateCheckpoint,
             remote: str,
-        ) -> p.Result[p.Infra.GitWorktreeCheckpointPublication]: ...
+        ) -> p.Result[
+            FlextInfraProtocolsGitWorktreeState.GitWorktreeCheckpointPublication
+        ]: ...
 
         def verify_worktree_checkpoint_publication(
             self,
-            checkpoint: p.Infra.GitWorktreeStateCheckpoint,
-            publication: p.Infra.GitWorktreeCheckpointPublication,
+            checkpoint: FlextInfraProtocolsGitWorktreeState.GitWorktreeStateCheckpoint,
+            publication: (
+                FlextInfraProtocolsGitWorktreeState.GitWorktreeCheckpointPublication
+            ),
         ) -> p.Result[bool]: ...
 
         def apply_worktree_checkpoint(
             self,
-            checkpoint: p.Infra.GitWorktreeStateCheckpoint,
+            checkpoint: FlextInfraProtocolsGitWorktreeState.GitWorktreeStateCheckpoint,
             destination_root: Path,
         ) -> p.Result[bool]: ...
 
         def snapshot_worktree_state(
             self,
-            request: p.Infra.GitWorktreeStateRequest,
-        ) -> p.Result[p.Infra.GitWorktreeStateSnapshot]: ...
+            request: FlextInfraProtocolsGitWorktreeState.GitWorktreeStateRequest,
+        ) -> p.Result[FlextInfraProtocolsGitWorktreeState.GitWorktreeStateSnapshot]: ...
 
         def verify_worktree_state(
             self,
-            snapshot: p.Infra.GitWorktreeStateSnapshot,
+            snapshot: FlextInfraProtocolsGitWorktreeState.GitWorktreeStateSnapshot,
             destination_root: Path,
         ) -> p.Result[bool]: ...
 
         def verify_worktree_checkpoint_commit(
             self,
-            checkpoint: p.Infra.GitWorktreeStateCheckpoint,
+            checkpoint: FlextInfraProtocolsGitWorktreeState.GitWorktreeStateCheckpoint,
             destination_root: Path,
             saved_commit: str,
         ) -> p.Result[bool]: ...
 
         def cleanup_worktree_state(
             self,
-            checkpoint: p.Infra.GitWorktreeStateCheckpoint,
+            checkpoint: FlextInfraProtocolsGitWorktreeState.GitWorktreeStateCheckpoint,
             destination_root: Path,
             saved_commit: str,
             *,
-            publication: p.Infra.GitWorktreeCheckpointPublication,
+            publication: (
+                FlextInfraProtocolsGitWorktreeState.GitWorktreeCheckpointPublication
+            ),
         ) -> p.Result[bool]: ...
 
         def cleanup_retained_worktree(
             self,
-            checkpoint: p.Infra.GitWorktreeStateCheckpoint,
+            checkpoint: FlextInfraProtocolsGitWorktreeState.GitWorktreeStateCheckpoint,
             destination_root: Path,
             saved_commit: str,
             *,
-            publication: p.Infra.GitWorktreeCheckpointPublication,
+            publication: (
+                FlextInfraProtocolsGitWorktreeState.GitWorktreeCheckpointPublication
+            ),
         ) -> p.Result[bool]:
             """Preflight retirement before authenticated source cleanup."""
             ...
 
         def checkpoint_worktree_state(
             self,
-            snapshot: p.Infra.GitWorktreeStateSnapshot,
+            snapshot: FlextInfraProtocolsGitWorktreeState.GitWorktreeStateSnapshot,
             checkpoint_ref: str,
-        ) -> p.Result[p.Infra.GitWorktreeStateCheckpoint]: ...
+        ) -> p.Result[
+            FlextInfraProtocolsGitWorktreeState.GitWorktreeStateCheckpoint
+        ]: ...
 
         def discard_paths(
             self,
@@ -121,7 +138,9 @@ class FlextInfraProtocolsGitPorts:
     class GitFactsPort(Protocol):
         """Read-only repository identity, refs, status and topology facts."""
 
-        def status(self, repo_root: Path) -> p.Result[p.Infra.GitStatusReport]: ...
+        def status(
+            self, repo_root: Path
+        ) -> p.Result[FlextInfraProtocolsGit.GitStatusReport]: ...
 
         def blob_at(self, repo_root: Path, ref: str, path: str) -> p.Result[bytes]:
             """Read the exact bytes one path holds at one ref."""
@@ -131,41 +150,41 @@ class FlextInfraProtocolsGitPorts:
             self,
             repo_root: Path,
             commitish: str,
-        ) -> p.Result[p.Infra.GitOidReport]: ...
+        ) -> p.Result[FlextInfraProtocolsGit.GitOidReport]: ...
 
         def remote_url(
             self,
-            request: p.Infra.GitRemoteUrlRequest,
-        ) -> p.Result[p.Infra.GitTextReport]: ...
+            request: FlextInfraProtocolsGit.GitRemoteUrlRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitTextReport]: ...
 
         def remote_branch_oid(
             self,
-            request: p.Infra.GitRemoteBranchRequest,
-        ) -> p.Result[p.Infra.GitTextReport]: ...
+            request: FlextInfraProtocolsGit.GitRemoteBranchRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitTextReport]: ...
 
         def has_staged_changes(
             self,
-            request: p.Infra.GitRepoRequest,
-        ) -> p.Result[p.Infra.GitBoolReport]: ...
+            request: FlextInfraProtocolsGit.GitRepoRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitBoolReport]: ...
 
         def ref_heads(
             self,
-            request: p.Infra.GitRefHeadsRequest,
-        ) -> p.Result[p.Infra.GitRefHeadsReport]: ...
+            request: FlextInfraProtocolsGit.GitRefHeadsRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitRefHeadsReport]: ...
 
         def stash_oids(
             self,
-            request: p.Infra.GitRepoRequest,
-        ) -> p.Result[p.Infra.GitOidListReport]: ...
+            request: FlextInfraProtocolsGit.GitRepoRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitOidListReport]: ...
 
         def merge_is_noop(
             self,
-            request: p.Infra.GitMergeProbeRequest,
-        ) -> p.Result[p.Infra.GitBoolReport]: ...
+            request: FlextInfraProtocolsGit.GitMergeProbeRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitBoolReport]: ...
 
         def merge_incoming_paths(
             self,
-            request: p.Infra.GitRepoRequest,
+            request: FlextInfraProtocolsGit.GitRepoRequest,
         ) -> p.Result[tuple[str, ...]]: ...
 
         def changed_paths(
@@ -190,17 +209,19 @@ class FlextInfraProtocolsGitPorts:
             """List changed paths, including gitlinks and both sides of renames."""
             ...
 
-        def identity(self, repo_root: Path) -> p.Result[p.Infra.GitIdentityReport]: ...
+        def identity(
+            self, repo_root: Path
+        ) -> p.Result[FlextInfraProtocolsGitIdentity.GitIdentityReport]: ...
 
         def list_worktrees(
             self,
-            request: p.Infra.GitRepoRequest,
-        ) -> p.Result[p.Infra.GitWorktreeListReport]: ...
+            request: FlextInfraProtocolsGit.GitRepoRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitWorktreeListReport]: ...
 
         def last_activity(
             self,
-            request: p.Infra.GitRepoRequest,
-        ) -> p.Result[p.Infra.GitTimestampReport]: ...
+            request: FlextInfraProtocolsGit.GitRepoRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitTimestampReport]: ...
 
         def submodule_paths(
             self, repository_root: Path
@@ -260,48 +281,48 @@ class FlextInfraProtocolsGitPorts:
 
         def fetch_origin(
             self,
-            request: p.Infra.GitRepoRequest,
-        ) -> p.Result[p.Infra.GitBoolReport]: ...
+            request: FlextInfraProtocolsGit.GitRepoRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitBoolReport]: ...
 
         def submodule_update(
             self,
-            request: p.Infra.GitRefRequest,
-        ) -> p.Result[p.Infra.GitBoolReport]: ...
+            request: FlextInfraProtocolsGit.GitRefRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitBoolReport]: ...
 
         def conflicted_paths(
             self,
-            request: p.Infra.GitRepoRequest,
+            request: FlextInfraProtocolsGit.GitRepoRequest,
         ) -> p.Result[tuple[str, ...]]: ...
 
         def merge_abort(
             self,
-            request: p.Infra.GitRepoRequest,
-        ) -> p.Result[p.Infra.GitBoolReport]: ...
+            request: FlextInfraProtocolsGit.GitRepoRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitBoolReport]: ...
 
         def checkout_theirs(
             self,
-            request: p.Infra.GitPathsRequest,
-        ) -> p.Result[p.Infra.GitBoolReport]: ...
+            request: FlextInfraProtocolsGit.GitPathsRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitBoolReport]: ...
 
         def merge_conclude(
             self,
-            request: p.Infra.GitPathsRequest,
-        ) -> p.Result[p.Infra.GitBoolReport]: ...
+            request: FlextInfraProtocolsGit.GitPathsRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitBoolReport]: ...
 
         def fetch_remote(
             self,
-            request: p.Infra.GitRemoteRequest,
-        ) -> p.Result[p.Infra.GitBoolReport]: ...
+            request: FlextInfraProtocolsGit.GitRemoteRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitBoolReport]: ...
 
         def stash_drop(
             self,
-            request: p.Infra.GitStashDropRequest,
-        ) -> p.Result[p.Infra.GitBoolReport]: ...
+            request: FlextInfraProtocolsGit.GitStashDropRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitBoolReport]: ...
 
         def merge_ff_only(
             self,
-            request: p.Infra.GitCommitishRequest,
-        ) -> p.Result[p.Infra.GitTextReport]: ...
+            request: FlextInfraProtocolsGit.GitCommitishRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitTextReport]: ...
 
         def commit_tree(
             self,
@@ -315,38 +336,38 @@ class FlextInfraProtocolsGitPorts:
 
         def merge_no_edit(
             self,
-            request: p.Infra.GitCommitishRequest,
-        ) -> p.Result[p.Infra.GitTextReport]: ...
+            request: FlextInfraProtocolsGit.GitCommitishRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitTextReport]: ...
 
         def push_upstream(
             self,
-            request: p.Infra.GitPushRequest,
-        ) -> p.Result[p.Infra.GitTextReport]: ...
+            request: FlextInfraProtocolsGit.GitPushRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitTextReport]: ...
 
         def switch_branch(
             self,
-            request: p.Infra.GitBranchRequest,
-        ) -> p.Result[p.Infra.GitBoolReport]: ...
+            request: FlextInfraProtocolsGit.GitBranchRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitBoolReport]: ...
 
         def delete_remote_branch(
             self,
-            request: p.Infra.GitRemoteBranchRequest,
-        ) -> p.Result[p.Infra.GitBoolReport]: ...
+            request: FlextInfraProtocolsGit.GitRemoteBranchRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitBoolReport]: ...
 
         def create_branch(
             self,
-            request: p.Infra.GitBranchCreateRequest,
-        ) -> p.Result[p.Infra.GitBoolReport]: ...
+            request: FlextInfraProtocolsGit.GitBranchCreateRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitBoolReport]: ...
 
         def add_paths(
             self,
-            request: p.Infra.GitPathsRequest,
-        ) -> p.Result[p.Infra.GitBoolReport]: ...
+            request: FlextInfraProtocolsGit.GitPathsRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitBoolReport]: ...
 
         def commit(
             self,
-            request: p.Infra.GitCommitRequest,
-        ) -> p.Result[p.Infra.GitOidReport]: ...
+            request: FlextInfraProtocolsGit.GitCommitRequest,
+        ) -> p.Result[FlextInfraProtocolsGit.GitOidReport]: ...
 
         def add_lane_worktree(
             self,
@@ -364,7 +385,9 @@ class FlextInfraProtocolsGitPorts:
             worktree_root: Path,
             *,
             force: bool = False,
-        ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]: ...
+        ) -> p.Result[
+            tuple[FlextInfraProtocolsGit.GitIgnoredRetirementReceipt, ...]
+        ]: ...
 
         def delete_ref(
             self,

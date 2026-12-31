@@ -9,12 +9,8 @@ from __future__ import annotations
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
-from flext_infra import c, config, u
-
-if TYPE_CHECKING:
-    from flext_infra import p
+from flext_infra import c, config, p, u
 
 
 @dataclass(frozen=True, slots=True)

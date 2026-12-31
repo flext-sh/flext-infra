@@ -10,12 +10,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli
-from flext_infra.validate import (
+from tests import (
+    FlextInfraCli,
     FlextInfraInventoryService,
     FlextInfraTextPatternScanner,
+    c,
+    tm,
 )
-from tests import c, tm
 
 if TYPE_CHECKING:
     from pathlib import Path

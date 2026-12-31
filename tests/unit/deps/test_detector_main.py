@@ -8,19 +8,26 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraCli, config
-from flext_infra.deps import FlextInfraRuntimeDevDependencyDetector
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraRuntimeDevDependencyDetector,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraDepsDetectorMain:
     """Tests for ``FlextInfraDepsDetectorMain``."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.remote
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "entrypoint", ["cli", c.ContextScope.REQUEST]
     )
     def test_run_reports_without_mutating_the_project(
@@ -54,7 +61,7 @@ class TestsFlextInfraDepsDetectorMain:
         tm.that(root.name in report.projects, eq=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_main_reports_repository_failure(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -83,8 +90,8 @@ class TestsFlextInfraDepsDetectorMain:
     # binaries. This rewrites the retired "authoritative parent environment"
     # expectation to the current, intentional contract.
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.remote
     def test_member_without_own_venv_fails_closed_not_parent_environment(
         real_detector_project: Path,
     ) -> None:

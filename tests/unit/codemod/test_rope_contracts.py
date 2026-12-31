@@ -16,18 +16,26 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import get_protocol_members
 
-import flext_infra
-from flext_infra.transformers import FlextInfraTransformersSemantic
-from tests import c, config, m, p, t, tm, u
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraTransformersSemantic,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRopeContractCatalog:
     """Validate rule ownership, catalogue composition and public export retirement."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_source_module_matches_its_runtime_protocol(tmp_path: Path) -> None:
         """The real Rope module satisfies the provider port at runtime."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -48,7 +56,7 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(isinstance(module, p.Infra.RopeSourceModule), eq=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_provider_module_enters_source_binding_collector(tmp_path: Path) -> None:
         """Inventory a real flext-core provider through the typed source port.
 
@@ -102,8 +110,8 @@ class TestsFlextInfraRopeContractCatalog:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "expected"),
         [
             ("__all__ = ('First', 'Second')\n", ("First", "Second")),
@@ -135,7 +143,7 @@ class TestsFlextInfraRopeContractCatalog:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pydantic_field_facade_transfer_preserves_runtime_and_refuses_conflicts(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -205,7 +213,7 @@ class TestsFlextInfraRopeContractCatalog:
             empty=True,
         )
         # The destination's local name bound to another identity is refused.
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError,
             match=rf"{rule.id}: destination u\.Field is shadowed",
         ):
@@ -222,7 +230,7 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=updated)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_facade_surface_materializes_only_a_missing_declared_base(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -271,7 +279,7 @@ class TestsFlextInfraRopeContractCatalog:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_contract_scope_selects_exact_distribution_module_and_reaches_fixed_point(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -322,10 +330,10 @@ class TestsFlextInfraRopeContractCatalog:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_contract_scope_refuses_noncanonical_or_duplicate_targets() -> None:
         """Scope data is validated before it can widen a Rope planning pass."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="canonical PEP 503"
         ):
             m.Infra.RopeContractScopeTarget(
@@ -334,16 +342,14 @@ class TestsFlextInfraRopeContractCatalog:
         target = m.Infra.RopeContractScopeTarget(
             distribution="flext-grpc", module="flext_grpc.config_models"
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="targets must be unique"
         ):
             m.Infra.RopeContractScope(targets=(target, target))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "operation", ["lower", "upper"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("operation", ["lower", "upper"])
     def test_semantic_dry_run_validates_the_real_staged_consumer_without_effects(
         tmp_path: Path, operation: str
     ) -> None:
@@ -400,8 +406,8 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("condition", "typing_guard"),
         [
             ("checking", True),
@@ -443,7 +449,7 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_annotation_owner_preserves_existing_runtime_protocol(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -479,8 +485,8 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "target_owner", "message"),
         [
             (
@@ -540,15 +546,15 @@ class TestsFlextInfraRopeContractCatalog:
                 )
             ),
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=message):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match=message):
             u.Infra.plan_contract_rules(workspace, {path: source}, (rule,))
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_annotation_owner_catalog_rejects_model_typing() -> None:
         """Model destinations fail at catalogue admission, before Rope planning."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="cannot produce model typing"
         ):
             m.Infra.RopeContractRule(
@@ -560,13 +566,13 @@ class TestsFlextInfraRopeContractCatalog:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "pattern", ["p.Cli.${member}", "${receiver}.${member}"]
     )
     def test_annotation_owner_catalog_rejects_unbound_templates(pattern: str) -> None:
         """Protocol templates require scoped source and destination identities."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="native source and bound target"
         ):
             m.Infra.RopeContractRule(
@@ -579,7 +585,7 @@ class TestsFlextInfraRopeContractCatalog:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_catalog_phases_roundtrip_and_reject_unknown_values(
         tmp_path: Path,
     ) -> None:
@@ -600,14 +606,12 @@ class TestsFlextInfraRopeContractCatalog:
                 eq={c.Infra.RopeScopeKind} if rule.scope_kinds else set(),
             )
             payload["phase"] = "".join(c.Infra.SemanticCutoverPhase)
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match="phase"
-            ):
+            with FlextInfraTestRunner.nodes.raises(ValueError, match="phase"):
                 m.Infra.RopeContractRule.model_validate(payload)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "field", ["operation", "phase", "scope_kinds"]
     )
     def test_python_rules_reject_document_tokens_without_ingress_context(
@@ -627,11 +631,11 @@ class TestsFlextInfraRopeContractCatalog:
             tuple(serialized[field]) if field == "scope_kinds" else serialized[field]
         )
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
+        with FlextInfraTestRunner.nodes.raises(m.ValidationError):
             m.Infra.RopeContractRule.model_validate(payload)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_repository_overlay_composes_after_packaged_rules(
         tmp_path: Path,
     ) -> None:
@@ -654,7 +658,7 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(loaded[-1].owner_root, eq=tmp_path.resolve())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_loads_only_declared_member_overlays(tmp_path: Path) -> None:
         """One workspace catalogue discovers member policy without directory sweeps."""
         packaged = tuple(rule.id for rule in u.Infra.declared_contract_rules(tmp_path))
@@ -685,7 +689,7 @@ class TestsFlextInfraRopeContractCatalog:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_repository_overlay_cannot_redeclare_a_packaged_rule(
         tmp_path: Path,
     ) -> None:
@@ -701,7 +705,7 @@ class TestsFlextInfraRopeContractCatalog:
             "    arguments: {}\n",
             encoding=c.DEFAULT_ENCODING,
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError) as raised:
+        with FlextInfraTestRunner.nodes.raises(ValueError) as raised:
             u.Infra.declared_contract_rules(tmp_path)
         packaged_catalogue = (
             config.ssot_config_dir().parent / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
@@ -715,11 +719,9 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(message, has=str(overlay))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "asynchronous", [False, True]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("asynchronous", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "rejected", ["", "callback", "prototype", "snapshot", "default", "decorator"]
     )
     def test_native_delegation_contract(
@@ -840,9 +842,7 @@ class TestsFlextInfraRopeContractCatalog:
         )
         tm.that(len(rules), eq=1)
         if asynchronous and not rejected:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match="async prototype"
-            ):
+            with FlextInfraTestRunner.nodes.raises(ValueError, match="async prototype"):
                 u.Infra.plan_contract_rules(workspace, {path: source}, rules)
             tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
             return
@@ -850,7 +850,7 @@ class TestsFlextInfraRopeContractCatalog:
             decorated = runpy.run_path(str(path)) if rejected == "decorator" else None
             if decorated is not None:
                 tm.that(decorated["decorator_events"], eq=["decorate"])
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError,
                 match=r"delegation|descriptor|prototype|port|default|callback|async",
             ):
@@ -891,9 +891,9 @@ class TestsFlextInfraRopeConstructorContracts:
     """Preserve constructor targets, injected ports and native adapter behavior."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("readonly", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("chained", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("readonly", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("chained", [False, True])
     def test_constructor_target_preserves_arguments_and_noncall_references(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         *,
@@ -977,7 +977,7 @@ class TestsFlextInfraRopeConstructorContracts:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_constructor_missing_port_proof_rejects_expanded_keywords(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -999,15 +999,13 @@ class TestsFlextInfraRopeConstructorContracts:
             call_target="service",
             missing_keywords=("registry",),
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="expanded keywords"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="expanded keywords"):
             u.Infra.plan_contract_rules(workspace, {path: source}, (rule,))
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "rope_contract_consumer",
         u.Tests.contract_rule_targets("pydantic-adapter-construction"),
         indirect=True,
@@ -1036,13 +1034,13 @@ class TestsFlextInfraRopeTypePositionContracts:
     """Distinguish quoted type references from Literal and Annotated payload data."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "rope_contract_consumer",
         u.Tests.contract_rule_targets("pydantic-empty-factory"),
         indirect=True,
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("alias", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("alias", [False, True])
     def test_quoted_type_positions_require_explicit_declaring_source_repair(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         *,
@@ -1063,7 +1061,7 @@ class TestsFlextInfraRopeTypePositionContracts:
             f"    values: {annotation} = Field(default_factory=list)\n"
         )
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="fix the declaring source"
         ):
             u.Infra.plan_semantic_cutover(
@@ -1074,8 +1072,8 @@ class TestsFlextInfraRopeTypePositionContracts:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "rope_contract_consumer",
         u.Tests.contract_rule_targets("pydantic-annotated-empty-factory"),
         indirect=True,
@@ -1106,8 +1104,8 @@ class TestsFlextInfraRopeLoggingContracts:
     """Preserve logger identity, emission contracts and CLI diagnostic effects."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "factory"),
         [
             ("from logging import getLogger as acquire", "acquire"),
@@ -1184,8 +1182,8 @@ class TestsFlextInfraRopeLoggingContracts:
         tm.fail(declaration in updated)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "source",
         [
             (
@@ -1280,8 +1278,8 @@ class TestsFlextInfraRopeLoggingContracts:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "emission",
         [
             "logger.log(logging.WARNING, 'numeric contract')",
@@ -1306,7 +1304,7 @@ class TestsFlextInfraRopeLoggingContracts:
             f"{emission}\n"
         )
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match=r"unproven native logging|proven string message"
         ):
             u.Infra.plan_semantic_cutover(
@@ -1317,8 +1315,8 @@ class TestsFlextInfraRopeLoggingContracts:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "factory_arguments", ["'contract.bound'", ""]
     )
     def test_structlog_bound_context_and_stdout_are_not_collapsed(
@@ -1378,8 +1376,8 @@ class TestsFlextInfraRopeLoggingContracts:
             handler.close()
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "implementation", ["_native_logging", "moved_logging"]
     )
     def test_factory_contract_keeps_only_the_native_backend_unrewritten(
@@ -1441,7 +1439,7 @@ class TestsFlextInfraRopeLoggingContracts:
         tm.that(edits[0].updated_source, contains="u.fetch_logger('consumer.backend')")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_logging_factory_keeps_live_imports_and_a_richer_utilities_facade(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, t.Infra.RopeSourcePath],
     ) -> None:
@@ -1473,7 +1471,7 @@ class TestsFlextInfraRopeLoggingContracts:
         tm.fail("from flext_core import u" in updated)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_logging_factory_refuses_a_shadowed_destination(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, t.Infra.RopeSourcePath],
     ) -> None:
@@ -1486,7 +1484,7 @@ class TestsFlextInfraRopeLoggingContracts:
             "logger.info('authored %s', u)\n"
         )
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match=r"destination u.fetch_logger is shadowed"
         ):
             u.Infra.plan_semantic_cutover(
@@ -1497,8 +1495,8 @@ class TestsFlextInfraRopeLoggingContracts:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("literal", [True, False])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("literal", [True, False])
     def test_cli_result_error_retires_only_literal_verbose_flags(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, t.Infra.RopeSourcePath],
         *,
@@ -1563,8 +1561,8 @@ class TestsFlextInfraRopeLoggingContracts:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "expression", ["detail()", "settings.verbose", "verbose"]
     )
     def test_cli_result_error_never_discards_authored_argument_evaluation(
@@ -1579,7 +1577,7 @@ class TestsFlextInfraRopeLoggingContracts:
             f"    cli.Cli.commands_emit_result_error(result, verbose={expression})\n"
         )
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="cannot discard authored evaluation of verbose"
         ):
             u.Infra.plan_semantic_cutover(
@@ -1594,8 +1592,8 @@ class TestsFlextInfraRopeExportRetirement:
     """Retire one runtime alias export through its native source region."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "expected"),
         [
             (
@@ -1626,8 +1624,8 @@ class TestsFlextInfraRopeExportRetirement:
             tm.that(u.Infra.remove_runtime_alias_export(module, alias="u"), eq=expected)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "source",
         [
             "PUBLIC = __all__ = ['u']\n",
@@ -1648,13 +1646,13 @@ class TestsFlextInfraRopeExportRetirement:
                     project.get_resource(path.relative_to(root).as_posix())
                 )
             )
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match=r"__all__|exports"
             ):
                 u.Infra.remove_runtime_alias_export(module, alias="u")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_export_retirement_keeps_an_explicit_empty_literal(tmp_path: Path) -> None:
         """Empty literal exports stay explicit, so unrelated statements stay intact."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
