@@ -316,8 +316,6 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 and target.get_name() == destination_class
             ):
                 return reference
-        if destination_module.split(".", 1)[0] == "tests":
-            return "c.Tests"
         return "c"
 
     @classmethod
