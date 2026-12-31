@@ -2205,7 +2205,8 @@ class FlextInfraCodemodSemanticApply(
             apply: Whether the composed candidate is also published.
             workspace_factory: Validator workspace factory for staged candidates.
             include_declaration_relocation: Whether payload relocation composes
-                with the constants phase.
+                with the constants phase; false also defers static gates to the
+                generator-owned facade refresh.
 
         Returns:
             The resulting ``p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]``.
@@ -2254,6 +2255,8 @@ class FlextInfraCodemodSemanticApply(
                 return r[bool].fail(
                     "constants census candidate retains corrective edits"
                 )
+            if not include_declaration_relocation:
+                return r[bool].ok(value=True)
             return FlextInfraWorkspaceChecker(
                 repository_root=candidate_root,
             ).execute_payload(
