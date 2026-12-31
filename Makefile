@@ -558,7 +558,7 @@ bootstrap_stage=acquisition; \
 endef
 
 override define MISE_STAGING_CLEANUP
-if [ -n "$${mise_lock_committed:-}" ] && [ -f "$${mise_lock_committed}" ]; then mv -f "$${mise_lock_committed}" "$${mise_lock_committed%.committed.*}"; fi; \
+if [ -n "$${mise_lock_committed:-}" ] && [ -f "$${mise_lock_committed}" ]; then mv -f "$${mise_lock_committed}" "$${mise_lock_committed%.committed}"; fi; \
 		if [ -n "$${mise_stage}" ]; then \
 			if rm -rf "$${mise_stage}"; then :; else \
 				mise_cleanup_status=$$?; \
@@ -586,11 +586,18 @@ override define MISE_INSTALL
 export MISE_LOCKED=1; \
 	bootstrap_stage=tool-install; \
 	mise_lock_committed=; mise_install_status=0; \
-	if [ -f "$(PROJECT_ROOT)/mise.lock" ] && ! $(MISE_ENSURE) "$$mise_reader" -C "$(PROJECT_ROOT)" install --dry-run --yes >/dev/null 2>&1; then \
-		printf 'toolchain: mise.lock misses a declared tool; installing unlocked, the committed lock is restored\n' >&2; \
-		export MISE_LOCKED=0; \
-		cp -p "$(PROJECT_ROOT)/mise.lock" "$(PROJECT_ROOT)/mise.lock.committed.$$$$"; \
-		mise_lock_committed="$(PROJECT_ROOT)/mise.lock.committed.$$$$"; \
+	mise_lock_backup="$(PROJECT_ROOT)/mise.lock.committed"; \
+	if [ -n "$${mise_lock_strict:-}" ]; then \
+		rm -f "$${mise_lock_backup}"; \
+	else \
+		if [ -f "$${mise_lock_backup}" ]; then mv -f "$${mise_lock_backup}" "$(PROJECT_ROOT)/mise.lock"; fi; \
+		if [ -f "$(PROJECT_ROOT)/mise.lock" ] && ! $(MISE_ENSURE) "$$mise_reader" -C "$(PROJECT_ROOT)" install --dry-run --yes >/dev/null 2>&1; then \
+			printf 'toolchain: mise.lock misses a declared tool; installing unlocked, the committed lock is restored\n' >&2; \
+			export MISE_LOCKED=0; \
+			cp -p "$(PROJECT_ROOT)/mise.lock" "$${mise_lock_backup}.tmp"; \
+			mv -f "$${mise_lock_backup}.tmp" "$${mise_lock_backup}"; \
+			mise_lock_committed="$${mise_lock_backup}"; \
+		fi; \
 	fi; \
 	mise_shims_parent="$$(dirname "$(MISE_SHIMS_DIR)")"; \
 	mkdir -p "$${mise_shims_parent}"; \
@@ -1318,6 +1325,7 @@ _upg_toolchain: _builtin_require_workspace
 	set +f; \
 	uv_lock="$(RUNTIME_ROOT)/uv.lock"; \
 	$(call TOML_LOCK_PREFLIGHT,$$mise_reader,"$$uv_lock") \
+	mise_lock_strict=1; \
 	$(MISE_INSTALL) \
 	printf 'upg: locks classified, Mise locks current, locked toolchain provisioned\n'
 

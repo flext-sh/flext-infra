@@ -4105,7 +4105,8 @@ resolving them; `make check` owns missing, stale or incomplete lock verdicts, an
 runs it after setup. Functional installation failures remain red with their original
 diagnostic and exit status, without retrying. The one unlocked install is for a
 `mise.lock` that misses a declared tool, and the committed lock is restored after
-it. Setup installs
+it; a `mise.lock.committed` left by a killed setup is restored by the next one.
+`make upg` never installs unlocked. Setup installs
 `uv.lock` with `--frozen`, without a lock verdict or rewrite. A missing `uv.lock` stops
 setup; only `make upg` forms it. `make check` judges manifest
 satisfaction and lock integrity; drift remains red until canonical upgrade repairs

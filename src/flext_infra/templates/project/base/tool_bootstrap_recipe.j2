@@ -40,7 +40,7 @@
 {%- endmacro %}
 
 {% macro mise_staging_cleanup() -%}
-		if [ -n "$${mise_lock_committed:-}" ] && [ -f "$${mise_lock_committed}" ]; then mv -f "$${mise_lock_committed}" "$${mise_lock_committed%.committed.*}"; fi; \
+		if [ -n "$${mise_lock_committed:-}" ] && [ -f "$${mise_lock_committed}" ]; then mv -f "$${mise_lock_committed}" "$${mise_lock_committed%.committed}"; fi; \
 		if [ -n "$${mise_stage}" ]; then \
 			if rm -rf "$${mise_stage}"; then :; else \
 				mise_cleanup_status=$$?; \
@@ -117,11 +117,18 @@ $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PRO
 	export MISE_LOCKED=1; \
 	bootstrap_stage=tool-install; \
 	mise_lock_committed=; mise_install_status=0; \
-	if [ -f "{{ project_root }}/mise.lock" ] && ! $(MISE_ENSURE) {{ mise }} -C "{{ project_root }}" install --dry-run --yes >/dev/null 2>&1; then \
-		printf 'toolchain: mise.lock misses a declared tool; installing unlocked, the committed lock is restored\n' >&2; \
-		export MISE_LOCKED=0; \
-		cp -p "{{ project_root }}/mise.lock" "{{ project_root }}/mise.lock.committed.$$$$"; \
-		mise_lock_committed="{{ project_root }}/mise.lock.committed.$$$$"; \
+	mise_lock_backup="{{ project_root }}/mise.lock.committed"; \
+	if [ -n "$${mise_lock_strict:-}" ]; then \
+		rm -f "$${mise_lock_backup}"; \
+	else \
+		if [ -f "$${mise_lock_backup}" ]; then mv -f "$${mise_lock_backup}" "{{ project_root }}/mise.lock"; fi; \
+		if [ -f "{{ project_root }}/mise.lock" ] && ! $(MISE_ENSURE) {{ mise }} -C "{{ project_root }}" install --dry-run --yes >/dev/null 2>&1; then \
+			printf 'toolchain: mise.lock misses a declared tool; installing unlocked, the committed lock is restored\n' >&2; \
+			export MISE_LOCKED=0; \
+			cp -p "{{ project_root }}/mise.lock" "$${mise_lock_backup}.tmp"; \
+			mv -f "$${mise_lock_backup}.tmp" "$${mise_lock_backup}"; \
+			mise_lock_committed="$${mise_lock_backup}"; \
+		fi; \
 	fi; \
 	mise_shims_parent="$$(dirname "$(MISE_SHIMS_DIR)")"; \
 	mkdir -p "$${mise_shims_parent}"; \
