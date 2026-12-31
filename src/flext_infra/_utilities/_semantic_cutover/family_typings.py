@@ -1289,12 +1289,7 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         if not runtime:
             return source
         if not target_path.is_file():
-            rendered = "\n".join(info.get_import_statement() for info in runtime)
-            return source.replace(
-                "from __future__ import annotations\n",
-                f"from __future__ import annotations\n{rendered}\n",
-                1,
-            )
+            return cls._insert_planned_module_imports(project, source, runtime)
         resource = project.get_resource(
             target_path.relative_to(Path(project.root.real_path)).as_posix()
         )
@@ -1312,6 +1307,58 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         for info in runtime:
             imports.add_import(info)
         return imports.get_changed_source()
+
+    @classmethod
+    def _insert_planned_module_imports(
+        cls,
+        project: p.Infra.RopeProject,
+        source: str,
+        runtime: tuple[p.Infra.RopeImportInfo, ...],
+    ) -> str:
+        """Merge runtime imports into a module that exists only in the plan.
+
+        Returns:
+            The updated planned module source.
+
+        """
+        statements = FlextInfraUtilitiesRopeStructure.logical_statements(source)
+        import_lines = {
+            statement.line
+            for statement in statements
+            if statement.indent == 0
+            and statement.category
+            in {
+                c.Infra.StatementCategory.IMPORT,
+                c.Infra.StatementCategory.FROM_IMPORT,
+            }
+            and not statement.text.strip().startswith("from __future__ import")
+        }
+        existing = tuple(
+            statement.import_info
+            for statement in FlextInfraUtilitiesRopeImports.source_import_statements(
+                project,
+                source,
+            )
+            if statement.start_line in import_lines
+        )
+        rendered = cls._rendered_imports((*existing, *runtime))
+        lines = source.splitlines(keepends=True)
+        kept = [
+            line
+            for index, line in enumerate(lines, start=1)
+            if index not in import_lines
+        ]
+        future = next(
+            (
+                index
+                for index, line in enumerate(kept)
+                if line.strip() == "from __future__ import annotations"
+            ),
+            0,
+        )
+        block = "".join(f"{line}\n" for line in rendered)
+        kept.insert(future + 1, block)
+        return "".join(kept)
 
     @classmethod
     def _module_binds_name(
@@ -1386,7 +1433,7 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                 for header, body in mergeable
             ),
         )
-        rendered = cls._rendered_guarded_imports((*existing, *guarded))
+        rendered = cls._rendered_imports((*existing, *guarded))
         if not rendered:
             return cleaned
         block = "\nif TYPE_CHECKING:\n" + "".join(f"    {line}\n" for line in rendered)
@@ -1450,7 +1497,7 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         return tuple(blocks)
 
     @staticmethod
-    def _rendered_guarded_imports(
+    def _rendered_imports(
         infos: Sequence[p.Infra.RopeImportInfo],
     ) -> tuple[str, ...]:
         """Render one deduplicated import line per module under the guard.

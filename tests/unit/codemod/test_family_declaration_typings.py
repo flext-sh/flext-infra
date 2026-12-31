@@ -706,15 +706,17 @@ class TestsFlextInfraFamilyDeclarationTypings:
         origin.parent.mkdir(parents=True)
         source = (
             "from __future__ import annotations\n\n"
-            "from typing import TYPE_CHECKING\n\n"
+            "from typing import TYPE_CHECKING, TypeVar\n\n"
             "if TYPE_CHECKING:\n"
             "    from flext_test_project import e, p\n\n"
             "type _First = p.One\n"
-            "type _Second = e.Two\n\n\n"
+            "type _Second = e.Two\n"
+            "_T = TypeVar('_T')\n\n\n"
             "class Model:\n"
             '    """Sample model."""\n\n'
             "    first: _First\n"
             "    second: _Second\n"
+            "    generic: _T\n"
         )
         origin.write_text(source, encoding=c.DEFAULT_ENCODING)
         rule = TestsFlextInfraFamilyDeclarationTypings._rule(root)
@@ -724,6 +726,8 @@ class TestsFlextInfraFamilyDeclarationTypings:
         target = package / "_typings" / "sample.py"
         target_source = by_path[target].updated_source
         tm.that(target_source.count("if TYPE_CHECKING:"), eq=1)
+        tm.that(target_source.count("from typing import"), eq=1)
+        tm.that(target_source, contains="TYPE_CHECKING, TypeVar")
         tm.that(
             target_source,
             contains="from flext_test_project import e, p",
