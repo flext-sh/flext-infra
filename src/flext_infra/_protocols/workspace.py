@@ -989,11 +989,6 @@ class FlextInfraProtocolsWorkspace:
             """Stamp's distribution_version; empty when the stamp is absent."""
             ...
 
-        @property
-        def beads_config_present(self) -> bool:
-            """Whether the Beads runtime identity exists."""
-            ...
-
     @runtime_checkable
     class FleetGapsReport(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""

@@ -9,6 +9,7 @@ from __future__ import annotations
 import builtins
 import keyword
 from collections.abc import Mapping, MutableMapping, Sequence
+from itertools import takewhile
 from pathlib import Path
 from textwrap import dedent, indent
 from typing import cast
@@ -904,8 +905,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         )
         if not orphaned:
             return proposed
-        rewrites: list[p.Infra.SourceRewrite] = []
-        lines = cls._source_lines(proposed)
+        reduced: dict[int, tuple[p.Infra.RopeImportStatement, str]] = {}
         for statement in FlextInfraUtilitiesRopeImports.source_import_statements(
             project,
             proposed,
@@ -928,18 +928,58 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                 if isinstance(information, p.Infra.RopeFromImport)
                 else runtime.normal_import(retained)
             )
-            rewrites.append(
-                m.Infra.SourceRewrite(
-                    start=lines.get_line_start(statement.start_line),
-                    end=min(lines.get_line_start(statement.end_line), len(proposed)),
-                    text=replacement.get_import_statement() + "\n" if retained else "",
-                ),
+            reduced[statement.start_line] = (
+                statement,
+                replacement.get_import_statement() if retained else "",
             )
+        lines = cls._source_lines(proposed)
         return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource,
             proposed,
-            tuple(rewrites),
+            tuple(
+                m.Infra.SourceRewrite(
+                    start=lines.get_line_start(statement.start_line),
+                    end=min(lines.get_line_start(statement.end_line), len(proposed)),
+                    text=text,
+                )
+                for statement, text in cls._laid_out_imports(proposed, reduced)
+            ),
         ).new_contents
+
+    @staticmethod
+    def _laid_out_imports(
+        source: str, reduced: Mapping[int, tuple[p.Infra.RopeImportStatement, str]]
+    ) -> Sequence[tuple[p.Infra.RopeImportStatement, str]]:
+        """Keep each reduced import in its block and no block without a statement.
+
+        Args:
+            source: The source text that holds the imports.
+            reduced: By first line, each import with its remaining text; an
+                empty text removes it.
+
+        Returns:
+            Each import with its complete replacement lines.
+
+        """
+        facts = FlextInfraUtilitiesRopeStructure.logical_statements(source)
+        laid_out: list[tuple[p.Infra.RopeImportStatement, str]] = []
+        for index, fact in enumerate(facts):
+            if fact.line not in reduced:
+                continue
+            statement, text = reduced[fact.line]
+            opens = index > 0 and facts[index - 1].indent < fact.indent
+            if not text and opens:
+                block = takewhile(
+                    lambda item, column=fact.indent: item.indent >= column,
+                    facts[index:],
+                )
+                if not any(reduced.get(item.line, (None, "kept"))[1] for item in block):
+                    text = "pass"
+            laid_out.append((
+                statement,
+                f"{fact.text[: fact.indent]}{text}\n" if text else "",
+            ))
+        return laid_out
 
     @classmethod
     def _used_import_names(

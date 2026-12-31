@@ -298,7 +298,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         """Resolve the exact public facade path for one destination class.
 
         Returns:
-            The public facade prefix, such as ``c`` or ``c.Cli``.
+            The public facade prefix, such as ``c``, ``c.Cli`` or ``c.Tests``.
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
@@ -316,6 +316,8 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 and target.get_name() == destination_class
             ):
                 return reference
+        if destination_module.split(".", 1)[0] == c.Infra.DIR_TESTS:
+            return "c.Tests" if "c.Tests" in public else "c"
         return "c"
 
     @classmethod
@@ -1446,18 +1448,31 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         )
         for statement in imports.imports:
             info = statement.import_info
-            if not isinstance(info, p.Infra.RopeFromImport):
-                continue
-            module_moves = context[4].get(
-                cls._resolve_from_import_module(module, info), ()
-            )
-            if module_moves:
-                cls._rewrite_imported_module(
-                    evidence,
-                    statement,
-                    module_moves,
-                    output,
+            if isinstance(info, p.Infra.RopeFromImport):
+                module_moves = context[4].get(
+                    cls._resolve_from_import_module(module, info), ()
                 )
+                if module_moves:
+                    cls._rewrite_imported_module(
+                        evidence,
+                        statement,
+                        module_moves,
+                        output,
+                    )
+                continue
+            for imported_module, alias in info.names_and_aliases:
+                module_moves = context[4].get(imported_module, ())
+                local_name = alias or (
+                    imported_module if "." not in imported_module else ""
+                )
+                if module_moves and local_name:
+                    cls._rewrite_module_alias(
+                        evidence,
+                        statement,
+                        local_name,
+                        module_moves,
+                        output,
+                    )
         if not rewrites and not import_removals:
             return source, public_imports, direct_imports, import_removals
         resource = project.get_resource(
@@ -1658,6 +1673,104 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                     break
 
     @classmethod
+    def _constant_owner_class(cls, binding: p.Infra.RopePyName) -> str:
+        """Return the immediate declaring class name of a constant binding.
+
+        Returns:
+            The class name, or an empty string for a module-level constant.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        module, line = runtime.definition_location(binding)
+        if module is None or line is None:
+            return ""
+        module_obj = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(module)
+        scope = runtime.scope_at(module_obj, module_obj.lines.get_line_start(line))
+        return (
+            scope.pyobject.get_name()
+            if scope.get_kind() == c.Infra.RopeScopeKind.CLASS
+            else ""
+        )
+
+    @staticmethod
+    def _guard_unshadowed_facade(
+        module: p.Infra.RopeSourceModule,
+        resource: p.Infra.RopeResource,
+        offset: int,
+        facade: p.Infra.RopePyName | None,
+    ) -> None:
+        """Raise when ``c`` is shadowed at a rewritten constant read site.
+
+        Raises:
+            e.ValidationError: When ``c`` binds to another object.
+
+        """
+        if facade is None:
+            return
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        existing = runtime.scope_at(module, offset).lookup("c")
+        if existing is not None and not runtime.same_name(facade, existing):
+            msg = f"constant facade c is shadowed in {resource.real_path}"
+            raise e.ValidationError(
+                msg,
+                context={c.Infra.MOD_FAILURE_MODULE_KEY: resource.real_path},
+            )
+
+    @classmethod
+    def _constant_class_attribute_edits(
+        cls,
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopeSourceModule,
+        target: tuple[
+            str,
+            p.Infra.RopePyName,
+            Mapping[str, tuple[str, bool]],
+            Sequence[tuple[int, int]],
+        ],
+        facade: p.Infra.RopePyName | None,
+    ) -> tuple[tuple[p.Infra.SourceRewrite, ...], bool, frozenset[str]]:
+        """Rewrite imported class/module alias attribute reads to c references.
+
+        Returns:
+            The source rewrites, whether another alias use remains, and the
+            constant names rewritten.
+
+        """
+        local_name, local_binding, replacements, protected = target
+        resource = module.get_resource()
+        if resource is None:
+            return (), False, frozenset()
+        finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
+            project,
+            local_name,
+            local_binding,
+            imports=False,
+            options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False),
+        )
+        blocked = (*protected, *cls._ignored_constant_regions(module.source_code))
+        edits: list[p.Infra.SourceRewrite] = []
+        other_use = False
+        used: set[str] = set()
+        for occurrence in finder.find_occurrences(resource=resource):
+            if occurrence.is_defined() or any(
+                start <= occurrence.offset < end for start, end in blocked
+            ):
+                continue
+            start, end = occurrence.get_primary_range()
+            segments = tuple(
+                part.strip() for part in module.source_code[start:end].split(".")
+            )
+            if not segments[:-1] or segments[-1] not in replacements:
+                other_use = True
+                continue
+            replacement, direct = replacements[segments[-1]]
+            if not direct:
+                cls._guard_unshadowed_facade(module, resource, start, facade)
+            edits.append(m.Infra.SourceRewrite(start=start, end=end, text=replacement))
+            used.add(segments[-1])
+        return tuple(edits), other_use, frozenset(used)
+
+    @classmethod
     def _rewrite_imported_module(
         cls,
         evidence: tuple[
@@ -1689,7 +1802,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             MutableMapping[str, set[str]],
         ],
     ) -> None:
-        """Rewrite direct imports of constants moved out of one module."""
+        """Rewrite direct and class-based imports of moved constants."""
         module = evidence[0]
         info = statement.import_info
         if not isinstance(info, p.Infra.RopeFromImport):
@@ -1697,40 +1810,242 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         resource = module.get_resource()
         if resource is None:
             return
-        path = Path(resource.real_path)
+        import_start = module.lines.get_line_start(statement.start_line)
+        import_end = min(
+            module.lines.get_line_end(statement.end_line) + 1,
+            len(module.source_code),
+        )
         for imported_name, alias in info.names_and_aliases:
-            corresponding = next(
-                (move for move in module_moves if move[2] == imported_name),
-                None,
-            )
-            if corresponding is None:
-                continue
             local_name = alias or imported_name
             local_binding = module.get_scope().get_names().get(local_name)
             if local_binding is None:
                 continue
+            corresponding = next(
+                (move for move in module_moves if move[2] == imported_name),
+                None,
+            )
+            if corresponding is not None:
+                cls._rewrite_direct_import_constant(
+                    evidence,
+                    (local_name, local_binding, corresponding),
+                    ((import_start, import_end),),
+                    info.module_name,
+                    output,
+                )
+                continue
+            class_moves = tuple(
+                move
+                for move in module_moves
+                if cls._constant_owner_class(move[4]) == imported_name
+            )
+            if class_moves:
+                cls._rewrite_imported_class(
+                    evidence,
+                    (local_name, local_binding, info.module_name),
+                    class_moves,
+                    ((import_start, import_end),),
+                    output,
+                )
+
+    @classmethod
+    def _rewrite_direct_import_constant(
+        cls,
+        evidence: tuple[
+            p.Infra.RopeSourceModule,
+            p.Infra.RopeProjectLayout,
+            p.Infra.RopePyName | None,
+            str,
+        ],
+        imported: tuple[
+            str,
+            p.Infra.RopePyName,
+            tuple[
+                Path,
+                str,
+                str,
+                str,
+                p.Infra.RopePyName,
+                tuple[int, int],
+                str,
+                str,
+                str,
+                str,
+                str,
+            ],
+        ],
+        protected: Sequence[tuple[int, int]],
+        import_module_name: str,
+        output: tuple[
+            list[p.Infra.SourceRewrite],
+            set[str],
+            set[tuple[str, str]],
+            MutableMapping[str, set[str]],
+        ],
+    ) -> None:
+        """Rewrite one direct constant import to its c reference."""
+        module = evidence[0]
+        local_name, local_binding, move = imported
+        resource = module.get_resource()
+        if resource is None:
+            return
+        path = Path(resource.real_path)
+        reference, direct = cls._relocation_reference(
+            path, evidence[1], move[6], move[7]
+        )
+        edits = cls._constant_reference_edits(
+            module.pycore.project,
+            module,
+            (local_name, local_binding, protected),
+            reference,
+            None if direct else evidence[2],
+        )
+        output[0].extend(edits)
+        output[3].setdefault(import_module_name, set()).add(local_name)
+        if edits:
+            if direct:
+                output[2].add((move[8], move[9]))
+            else:
+                output[1].add(evidence[3])
+
+    @classmethod
+    def _rewrite_imported_class(
+        cls,
+        evidence: tuple[
+            p.Infra.RopeSourceModule,
+            p.Infra.RopeProjectLayout,
+            p.Infra.RopePyName | None,
+            str,
+        ],
+        local: tuple[str, p.Infra.RopePyName, str],
+        class_moves: Sequence[
+            tuple[
+                Path,
+                str,
+                str,
+                str,
+                p.Infra.RopePyName,
+                tuple[int, int],
+                str,
+                str,
+                str,
+                str,
+                str,
+            ]
+        ],
+        protected: Sequence[tuple[int, int]],
+        output: tuple[
+            list[p.Infra.SourceRewrite],
+            set[str],
+            set[tuple[str, str]],
+            MutableMapping[str, set[str]],
+        ],
+    ) -> None:
+        """Rewrite reads through an imported class alias."""
+        module = evidence[0]
+        resource = module.get_resource()
+        if resource is None:
+            return
+        path = Path(resource.real_path)
+        replacements: MutableMapping[str, tuple[str, bool]] = {}
+        origins: MutableMapping[str, tuple[str, str]] = {}
+        for move in class_moves:
             reference, direct = cls._relocation_reference(
-                path, evidence[1], corresponding[6], corresponding[7]
+                path, evidence[1], move[6], move[7]
             )
-            import_start = module.lines.get_line_start(statement.start_line)
-            import_end = min(
-                module.lines.get_line_end(statement.end_line) + 1,
-                len(module.source_code),
+            replacements[move[2]] = (reference, direct)
+            origins[move[2]] = (move[8], move[9])
+        edits, other_use, used = cls._constant_class_attribute_edits(
+            module.pycore.project,
+            module,
+            (local[0], local[1], replacements, protected),
+            evidence[2],
+        )
+        output[0].extend(edits)
+        if not edits:
+            return
+        for name in used:
+            _reference, direct = replacements[name]
+            if direct:
+                output[2].add(origins[name])
+            else:
+                output[1].add(evidence[3])
+        if not other_use:
+            output[3].setdefault(local[2], set()).add(local[0])
+
+    @classmethod
+    def _rewrite_module_alias(
+        cls,
+        evidence: tuple[
+            p.Infra.RopeSourceModule,
+            p.Infra.RopeProjectLayout,
+            p.Infra.RopePyName | None,
+            str,
+        ],
+        statement: p.Infra.RopeImportStatement,
+        alias: str,
+        module_moves: Sequence[
+            tuple[
+                Path,
+                str,
+                str,
+                str,
+                p.Infra.RopePyName,
+                tuple[int, int],
+                str,
+                str,
+                str,
+                str,
+                str,
+            ]
+        ],
+        output: tuple[
+            list[p.Infra.SourceRewrite],
+            set[str],
+            set[tuple[str, str]],
+            MutableMapping[str, set[str]],
+        ],
+    ) -> None:
+        """Rewrite reads through an imported module alias."""
+        module = evidence[0]
+        local_binding = module.get_scope().get_names().get(alias)
+        if local_binding is None:
+            return
+        resource = module.get_resource()
+        if resource is None:
+            return
+        path = Path(resource.real_path)
+        replacements: MutableMapping[str, tuple[str, bool]] = {}
+        origins: MutableMapping[str, tuple[str, str]] = {}
+        for move in module_moves:
+            if cls._constant_owner_class(move[4]):
+                continue
+            replacements[move[2]] = cls._relocation_reference(
+                path, evidence[1], move[6], move[7]
             )
-            edits = cls._constant_reference_edits(
-                module.pycore.project,
-                module,
-                (local_name, local_binding, ((import_start, import_end),)),
-                reference,
-                None if direct else evidence[2],
-            )
-            output[0].extend(edits)
-            output[3].setdefault(info.module_name, set()).add(local_name)
-            if edits:
-                if direct:
-                    output[2].add((corresponding[8], corresponding[9]))
-                else:
-                    output[1].add(evidence[3])
+            origins[move[2]] = (move[8], move[9])
+        if not replacements:
+            return
+        import_start = module.lines.get_line_start(statement.start_line)
+        import_end = min(
+            module.lines.get_line_end(statement.end_line) + 1,
+            len(module.source_code),
+        )
+        edits, other_use, used = cls._constant_class_attribute_edits(
+            module.pycore.project,
+            module,
+            (alias, local_binding, replacements, ((import_start, import_end),)),
+            evidence[2],
+        )
+        output[0].extend(edits)
+        if not edits:
+            return
+        for name in used:
+            if replacements[name][1]:
+                output[2].add(origins[name])
+            else:
+                output[1].add(evidence[3])
+        if not other_use:
+            output[3].setdefault(f"normal:{module_moves[0][1]}", set()).add(alias)
 
     @staticmethod
     def _apply_constant_rewrites(
@@ -2042,21 +2357,34 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         imports = runtime.module_imports_for_pymodule(project, module)
         for statement in imports.imports:
             info = statement.import_info
-            if not isinstance(info, p.Infra.RopeFromImport):
+            if isinstance(info, p.Infra.RopeFromImport):
+                removed = removals.get(info.module_name)
+                if not removed:
+                    continue
+                kept = tuple(
+                    (imported, alias)
+                    for imported, alias in info.names_and_aliases
+                    if (alias or imported) not in removed
+                )
+                if len(kept) == len(info.names_and_aliases):
+                    continue
+                statement.import_info = runtime.from_import(
+                    info.module_name, info.level, kept
+                )
                 continue
-            removed = removals.get(info.module_name)
-            if not removed:
-                continue
-            kept = tuple(
-                (imported, alias)
-                for imported, alias in info.names_and_aliases
-                if (alias or imported) not in removed
-            )
-            if len(kept) == len(info.names_and_aliases):
-                continue
-            statement.import_info = runtime.from_import(
-                info.module_name, info.level, kept
-            )
+            kept_normal: list[tuple[str, str | None]] = []
+            changed_normal = False
+            for imported_module, alias in info.names_and_aliases:
+                local_name = alias or (
+                    imported_module if "." not in imported_module else ""
+                )
+                removed = removals.get(f"normal:{imported_module}")
+                if local_name and removed and local_name in removed:
+                    changed_normal = True
+                    continue
+                kept_normal.append((imported_module, alias))
+            if changed_normal:
+                statement.import_info = runtime.normal_import(tuple(kept_normal))
         return imports.get_changed_source()
 
     @classmethod

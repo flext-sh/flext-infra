@@ -555,7 +555,8 @@ class FlextInfraCodemodSemanticApply(
                 scope = set(current_sources) if selected is None else set(selected)
                 plans = tuple(
                     m.Infra.CodegenFilePlan(
-                        project=view_root,
+                        project=u.Infra.nearest_project_root(view_root, path)
+                        or view_root,
                         path=path,
                         before=originals[path],
                         desired_content=None

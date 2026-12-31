@@ -3097,13 +3097,14 @@ changes the mode of a `.beads` directory; the environment that enables Beads
 owns their projection. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`.
 Their state is never tracked (operator order 2026-12-25): the default
 `.gitignore` every project receives lists `.beads/`, `.beads-credential-key`,
-`.dolt/`, `.gc/` and, in every provider skill tree, the links and the manifest
+`.beads.gate.lock`, `.dolt/`, `.gc/` and, in every provider skill tree, the links and the manifest
 that the Gas City pack runtime writes there. A checkout
 that still tracks them untracks them with `git rm --cached`. Source scans skip
 `.beads`, `.dolt` and `.gc`.
 
 Project `.envrc` activation is storage-neutral: it does not export
-`AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`. It preserves operator host
+`AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`, and no verb reads or
+validates Beads files or variables. It preserves operator host
 shims before project tool activation. `.envrc.local` contains custom overrides;
 Conform removes historical generated activation sections while preserving authored
 content. Do not restore those sections, initialize an embedded database or set a
@@ -4099,7 +4100,8 @@ and during upgrade to resolve releases. Only `make upg` writes `mise.lock` and
 resolving them; `make check` owns missing, stale or incomplete lock verdicts, and CI
 runs it after setup. Functional installation failures remain red with their original
 diagnostic and exit status, without disabling lockfiles or retrying. Setup installs
-`uv.lock` with `--frozen`, without a lock verdict or rewrite. `make check` judges manifest
+`uv.lock` with `--frozen`, without a lock verdict or rewrite. A missing `uv.lock` stops
+setup; only `make upg` forms it. `make check` judges manifest
 satisfaction and lock integrity; drift remains red until canonical upgrade repairs
 it. A failed native resolver or installer
 retains its original failure; no downgrade, retry or disabled lock policy masks it.
