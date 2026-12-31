@@ -217,13 +217,13 @@ Consumers that explicitly require only type-checking bindings retain that behavi
 ## Compatibility-alias cutover
 
 `compat-alias.yaml` declares the policy of the `semantic:compat-alias` owner: the
-protected facade letters and runtime names, the identifier shape admitted in `src`, and
-the public identifier shape admitted outside `src`. Detection resolves every governed
-source through Rope's own module model (`PyName`, `RopeScope`, and the AST already parsed
-by Rope in `module.get_ast()`); it does not call `ast.parse`, `libcst`, or `sed`.
-Rewriting uses Rope's native `InlineVariable` (`inline_variable_changes`) and
-`ChangeContents` over one captured source view, with all governed files as resources and
-`__all__` entries removed by exact source spans.
+protected facade letters and runtime names, the identifier shape admitted in `src`, the
+public identifier shape admitted outside `src`, and `type_alias_policy: preserve`.
+Detection resolves every governed source through Rope's own module model (`PyName`,
+`RopeScope`, and the AST already parsed by Rope in `module.get_ast()`); it does not call
+`ast.parse`, `libcst`, or `sed`. Rewriting uses Rope's native `InlineVariable`
+(`inline_variable_changes`) and `ChangeContents` over one captured source view, with all
+governed files as resources and `__all__` entries removed by exact source spans.
 
 The detector reads every governed tier, not only `src`: modules, classes and nested
 classes, plain and annotated assignments, dotted reference targets, and alias chains.
@@ -231,7 +231,9 @@ It refuses reflection on the alias name, ambiguous bindings, dynamic/unproven
 occurrences, and same-name bindings of different objects in an MRO. A second name is
 never made canonical by appearing in `__all__`: the export entry is removed with the
 alias. Canonical re-exports under the declaration's own name remain untouched.
-Pydantic model fields and Enum members are never aliases.
+Pydantic model fields and Enum members are never aliases. PEP 695 `type` declarations
+are canonical typing owners under `type_alias_policy: preserve`, not compatibility
+aliases; changing that policy requires an explicit operator decision.
 
 ## Patterns that never match
 

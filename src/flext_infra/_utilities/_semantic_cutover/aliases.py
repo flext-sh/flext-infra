@@ -883,7 +883,6 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         return (
             binding.owner is None
             and not binding.annotated
-            and not binding.type_alias
             and not binding.import_alias
             and binding.target.isidentifier()
             and binding.path.is_relative_to(root)
@@ -1014,11 +1013,6 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             The changed sources, or the first native refusal.
 
         """
-        if binding.type_alias:
-            return r[Mapping[Path, str]].fail(
-                "PEP 695 type alias requires manual review: "
-                f"{binding.path}:{binding.name}"
-            )
         if FlextInfraUtilitiesCompatibilityAliasValidation.reflective_alias_access(
             modules,
             binding,

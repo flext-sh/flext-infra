@@ -167,6 +167,10 @@ class FlextInfraModelsCodemod:
                 description="Identifier shape admitted outside src for an alias name"
             ),
         ]
+        type_alias_policy: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Decision for PEP 695 type alias declarations"),
+        ]
 
     class RopeContractOrigin(m.ContractModel):
         """Operational ownership elected independently of catalog document data."""

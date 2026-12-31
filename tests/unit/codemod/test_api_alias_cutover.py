@@ -936,8 +936,8 @@ class TestsFlextInfraApiAliasCutover:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_native_cutover_refuses_pep695_type_alias(tmp_path: Path) -> None:
-        """Report a PEP 695 type alias instead of silently ignoring it."""
+    def test_native_cutover_preserves_pep695_type_aliases(tmp_path: Path) -> None:
+        """Keep PEP 695 type declarations as canonical typing owners."""
         repository, package = u.Tests.create_lazy_init_workspace(
             tmp_path,
             project_name="flext-sample",
@@ -945,12 +945,13 @@ class TestsFlextInfraApiAliasCutover:
         )
         canonical = package / "canonical.py"
         canonical.write_text(
-            "class FlextSample:\n    pass\n\ntype Alias = FlextSample\n",
+            "class FlextSample:\n    pass\n\n"
+            "type Alias = FlextSample\n"
+            "type OptionalSample = FlextSample | None\n",
             encoding=c.DEFAULT_ENCODING,
         )
-        sources = {
-            canonical.resolve(): canonical.read_text(encoding=c.DEFAULT_ENCODING)
-        }
+        source = canonical.read_text(encoding=c.DEFAULT_ENCODING)
+        sources = {canonical.resolve(): source}
         with infra.rope_workspace(repository) as rope:
             planned = u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
@@ -958,7 +959,8 @@ class TestsFlextInfraApiAliasCutover:
                 rope_workspace=rope,
                 sources=sources,
             )
-        tm.fail(planned, has="PEP 695 type alias requires manual review")
+        tm.that(tm.ok(planned), eq=())
+        tm.that(canonical.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

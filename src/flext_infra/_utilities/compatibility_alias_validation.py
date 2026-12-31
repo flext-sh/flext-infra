@@ -36,7 +36,6 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         target: str
         offset: int
         annotated: bool
-        type_alias: bool
         import_alias: bool = False
 
     class _Policy(NamedTuple):
@@ -52,7 +51,6 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         target: ast.Name
         value: ast.expr
         annotated: bool
-        type_alias: bool
 
     class _ScopeContext(NamedTuple):
         """The native scope and policy one binding scan shares."""
@@ -194,7 +192,6 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                         imported,
                     ),
                     annotated=False,
-                    type_alias=False,
                     import_alias=True,
                 )
             )
@@ -322,7 +319,6 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                 pair.target,
             ),
             annotated=pair.annotated,
-            type_alias=pair.type_alias,
         )
 
     @classmethod
@@ -524,7 +520,6 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                 target=statement.targets[0],
                 value=statement.value,
                 annotated=False,
-                type_alias=False,
             )
         if (
             isinstance(statement, ast.AnnAssign)
@@ -535,14 +530,6 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                 target=statement.target,
                 value=statement.value,
                 annotated=True,
-                type_alias=False,
-            )
-        if isinstance(statement, ast.TypeAlias):
-            return cls._Statement(
-                target=statement.name,
-                value=statement.value,
-                annotated=False,
-                type_alias=True,
             )
         return None
 
