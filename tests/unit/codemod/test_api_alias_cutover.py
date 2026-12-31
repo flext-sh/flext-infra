@@ -827,6 +827,41 @@ class TestsFlextInfraApiAliasCutover:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_native_cutover_retires_alias_of_a_nested_model(tmp_path: Path) -> None:
+        """An unannotated alias in a nested model is retired; its fields stay."""
+        repository, package = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-sample",
+            package_name="flext_sample",
+        )
+        canonical = package / "canonical.py"
+        source = (
+            "from pydantic import BaseModel\n\n"
+            "class FlextSample:\n"
+            "    pass\n\n"
+            "class FlextContainers:\n"
+            "    class FlextNestedModel(BaseModel):\n"
+            "        Params = FlextSample\n"
+            "        kind: type[FlextSample] = FlextSample\n"
+        )
+        canonical.write_text(source, encoding=c.DEFAULT_ENCODING)
+        with infra.rope_workspace(repository) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources={canonical.resolve(): source},
+            )
+        updated = {edit.file_path: edit.updated_source for edit in tm.ok(planned)}
+        tm.that(set(updated), eq={canonical.resolve()})
+        tm.that(updated[canonical.resolve()], lacks="Params")
+        tm.that(
+            updated[canonical.resolve()],
+            has="kind: type[FlextSample] = FlextSample",
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_cutover_handles_annotated_src_and_model_fields(
         tmp_path: Path,
     ) -> None:
