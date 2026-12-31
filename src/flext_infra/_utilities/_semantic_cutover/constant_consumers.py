@@ -646,12 +646,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             right = refactors.compiled_constant(target_value)
         except (SyntaxError, TypeError, ValueError):
             left = right = None
-        if (
-            left is not None
-            and right is not None
-            and left.success
-            and right.success
-        ):
+        if left is not None and right is not None and left.success and right.success:
             return type(left.value) is type(right.value) and left.value == right.value
         if all(part.isidentifier() for part in origin_value.split(".")):
             resolved = runtime.expression_name(origin_scope, origin_value)
@@ -779,9 +774,11 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
 
         """
         regions: list[tuple[int, int]] = []
-        for start, end, metadata in (
-            FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(expression)
-        ):
+        for (
+            start,
+            end,
+            metadata,
+        ) in FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(expression):
             prefix = metadata.get("prefix")
             if isinstance(prefix, str) and "f" in prefix.casefold():
                 return None
@@ -799,9 +796,11 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
 
         """
         regions: list[tuple[int, int]] = []
-        for start, end, metadata in (
-            FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(source)
-        ):
+        for (
+            start,
+            end,
+            metadata,
+        ) in FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(source):
             prefix = metadata.get("prefix")
             if isinstance(prefix, str) and "f" in prefix.casefold():
                 continue

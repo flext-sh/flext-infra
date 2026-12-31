@@ -23,7 +23,7 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
     remain the responsibility of their selected rule or the full run.
     """
 
-    name: str = "import-normalization"
+    name: str = c.Infra.ModCallback.IMPORT_NORMALIZATION
 
     @classmethod
     def apply_files(cls, project_root: Path, files: Sequence[Path]) -> bool:
