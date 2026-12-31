@@ -350,7 +350,7 @@ Infra:
         version_probe:
           binary: prek
           arguments: [ --version ]
-          pattern: "^prek {version}$"
+          pattern: "^prek {version}( |$)"
       - name: gh
         version: latest
         version_probe:
@@ -1986,9 +1986,8 @@ Infra:
       - name: "--- codegen conform: tracked owner inputs ---"
         patterns:
         - "!base.mk"
-      # Beads and Gas City ignore lines belong to the environment that enables
-      # them, which writes them to .git/info/exclude (operator order
-      # 2026-12-17); flext-infra renders none.
+      # Beads, Dolt and Gas City directories are ignored in every project by the
+      # catalog entries above; Beads is optional and FLEXT never writes it.
       - name: "Local databases, hidden worktrees and legacy trees"
         patterns:
         - "*.db"

@@ -410,8 +410,7 @@ override export MISE_GLOBAL_CONFIG_FILE := $(MISE_CONFIG_DIR)/config.toml
 override export MISE_SYSTEM_CONFIG_DIR := $(MISE_CONFIG_DIR)
 # A file override wins over the system directory in native Mise discovery.
 unexport MISE_SYSTEM_CONFIG_FILE MISE_ENV MISE_ENV_FILE
-# Setup installs the committed mise.lock with a locked install and never
-# writes it; only `make upg` writes locks, and it resolves them through the
+# Setup installs what the committed mise.lock pins and never writes it; only `make upg` writes locks, and it resolves them through the
 # declared self-managed release (`MISE_LOCKFILE=0` on bootstrap calls).
 override export MISE_AUTO_INSTALL := 0
 # Project provisioning must never install or resolve tools from host config.
@@ -545,7 +544,7 @@ override UV_RUN = env -u VIRTUAL_ENV -u UV_PROJECT -u PROJECT_ROOT PATH="$(RUNTI
 override PROJECT_INFRA_RUN = $(NATIVE_ENV_UNSET) "$(FLEXT_INFRA_PYTHON)"
 override PROJECT_FLEXT_INFRA := $(PROJECT_INFRA_RUN) -m flext_infra
 
-# Setup checks native lock freshness without writing the lock. Native uv selects
+# Setup installs uv.lock frozen, without a freshness check. Native uv selects
 # every member's declared extras and groups, without copying dependency graphs.
 # Python compiles bytecode on first import (operator decision 2026-12-12).
 {% set setup_sync_arguments = ["--all-extras", "--all-groups", "--link-mode", uv_link_mode] %}

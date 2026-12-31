@@ -39,11 +39,11 @@ class TestsFlextInfraMiseToolchainProof:
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_configuration_contracts_preserve_coercion_bytes_and_immutability() -> None:
-        """Shared policy keeps schema coercion without trimming rendered payloads."""
+        """Shared policy stays strict, frozen and never trims rendered payloads."""
         text = "  preserved payload\n"
         move = m.Infra.LayoutMoveSpec(source=text, target=text)
         overrides = m.Infra.DocsAuditOverridesSpec.model_validate({
-            "stale_symbols": [text]
+            "stale_symbols": (text,)
         })
 
         tm.that(move.source, eq=text)
@@ -363,7 +363,7 @@ class TestsFlextInfraMiseToolchainProof:
             "version": "latest",
             "version_probe": {
                 "binary": "some-cli",
-                "arguments": ["--version"],
+                "arguments": ("--version",),
                 "pattern": "{version}",
             },
         }
@@ -371,7 +371,7 @@ class TestsFlextInfraMiseToolchainProof:
         with FlextInfraTestRunner.nodes.raises(ValueError, match="no npm backend"):
             m.Infra.ToolchainSpec.model_validate({
                 **declared,
-                "tools": [*declared["tools"], npm_tool],
+                "tools": (*declared["tools"], npm_tool),
             })
 
     @staticmethod

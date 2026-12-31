@@ -474,15 +474,19 @@ version into `--tool <selector>@<version>`: that is a new command-line request,
 not the original configured request and its lock binding. In particular, a tool
 declared `latest` and already installed from its lock must remain discoverable
 before upgrade advances that lock. Direnv's `mise env --shell bash` invocation
-must retain `MISE_LOCKED=1`, just as discovery does, and consume that same locked
-selection without requesting newer tools. The setting stays local to the activation
-command so explicit upgrade operations retain their declared resolution behavior.
+runs with `MISE_LOCKED=0`, just as discovery does: reading the configured
+selection writes nothing, and a lock that misses one declared tool must not stop
+activation. The setting stays local to the activation command so explicit upgrade
+operations retain their declared resolution behavior.
 Make, its shared runtime reader, setup and
 direnv consume the same configured native selection without a host-PATH fallback,
 custom lock parser or second resolver. Setup always bootstraps and never fails on
 lock drift (operator order 2026-10-24): `uv sync --frozen` installs the committed
 `uv.lock` without re-resolving or rewriting it, and a locked `mise install`
-installs the committed `mise.lock` entries without recording new ones. Check
+installs the committed `mise.lock` entries. When the lock misses a declared tool
+(native `mise install --dry-run`), setup installs without locked mode and restores
+the lock bytes. A lock that pins no Mise release, and a missing `uv.lock`, still
+stop setup. Check
 reports drift through `uv lock --check`; upgrade alone advances versions and
 writes the native locks, through the declared self-managed Mise release.
 
@@ -538,7 +542,7 @@ before the first one is read.
    no native shortcut: Mise locks every declared tool again and verifies each
    provenance artifact for every declared platform.
 
-4. The locked `mise install` of the declared toolchain, from that lock, so a
+4. The `mise install` of the declared toolchain, from that lock, so a
    missing, bumped or newly declared tool (Python and uv included) is the one
    the UV stage uses.
 
@@ -4098,7 +4102,9 @@ and during upgrade to resolve releases. Only `make upg` writes `mise.lock` and
 `make setup` never writes either. Setup provisions current committed locks without
 resolving them; `make check` owns missing, stale or incomplete lock verdicts, and CI
 runs it after setup. Functional installation failures remain red with their original
-diagnostic and exit status, without disabling lockfiles or retrying. Setup installs
+diagnostic and exit status, without retrying. The one unlocked install is for a
+`mise.lock` that misses a declared tool, and the committed lock is restored after
+it. Setup installs
 `uv.lock` with `--frozen`, without a lock verdict or rewrite. A missing `uv.lock` stops
 setup; only `make upg` forms it. `make check` judges manifest
 satisfaction and lock integrity; drift remains red until canonical upgrade repairs
