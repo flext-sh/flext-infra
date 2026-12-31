@@ -1114,19 +1114,12 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         )
         if offset is None:
             return r[Mapping[Path, str]].ok({})
-        annotated = (
-            FlextInfraUtilitiesCompatibilityAliasValidation.binding_is_annotated(
-                request.module,
-                request.binding,
-            )
-        )
-        keep_declaration = request.binding.owner is not None or annotated
         changes = FlextInfraUtilitiesRopeRuntimeRefactors.inline_variable_changes(
             request.project,
             request.resource,
             offset,
             resources=request.resources,
-            remove=not keep_declaration,
+            remove=False,
         )
         members = FlextInfraUtilitiesRopeRuntimeRefactors.change_set_members(
             changes.changes,
@@ -1143,16 +1136,20 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                     "compatibility alias consumer is outside captured "
                     f"inventory: {changed}"
                 )
-            updated[changed] = change.new_contents
-        if keep_declaration:
-            current_source = updated.get(
-                request.binding.path,
-                request.working[request.binding.path],
+            updated[changed] = cls._remove_unused_alias_imports(
+                request.project,
+                changed,
+                change.new_contents,
+                request.binding.name,
             )
-            updated[request.binding.path] = cls._remove_alias_lines(
-                current_source,
-                request.removal,
-            )
+        current_source = updated.get(
+            request.binding.path,
+            request.working[request.binding.path],
+        )
+        updated[request.binding.path] = cls._remove_alias_lines(
+            current_source,
+            request.removal,
+        )
         if request.binding.owner is None:
             current_source = updated.get(
                 request.binding.path,
@@ -1165,6 +1162,59 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                 request.binding.name,
             )
         return r[Mapping[Path, str]].ok(updated)
+
+    @staticmethod
+    def _remove_unused_alias_imports(
+        project: p.Infra.RopeProject,
+        path: Path,
+        source: str,
+        name: str,
+    ) -> str:
+        """Remove the retired alias name from imports after inlining.
+
+        Returns:
+            The source without an unused import of the alias name.
+
+        """
+        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            project,
+            source,
+            resource=FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+                project,
+                path,
+            ),
+        )
+        tree = module.get_ast()
+        if any(
+            isinstance(node, ast.Name)
+            and isinstance(node.ctx, ast.Load)
+            and node.id == name
+            for node in ast.walk(tree)
+        ):
+            return source
+        imports = FlextInfraUtilitiesRopeRuntimeModules.module_imports_for_pymodule(
+            project,
+            module,
+        )
+        changed = False
+        for statement in imports.imports:
+            info = statement.import_info
+            if not isinstance(info, p.Infra.RopeFromImport):
+                continue
+            kept = tuple(
+                (imported, alias)
+                for imported, alias in info.names_and_aliases
+                if (alias or imported) != name
+            )
+            if len(kept) == len(info.names_and_aliases):
+                continue
+            statement.import_info = FlextInfraUtilitiesRopeRuntimeModules.from_import(
+                info.module_name,
+                info.level,
+                kept,
+            )
+            changed = True
+        return imports.get_changed_source() if changed else source
 
     @classmethod
     def _remove_alias_export(
