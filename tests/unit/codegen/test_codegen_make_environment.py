@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
-import re
 import shutil
 import sys
 from collections.abc import Mapping
@@ -608,32 +607,33 @@ class TestsFlextInfraCodegenMakeEnvironment:
             tm.that(refused.stderr, has="workspace owner leaves its Git scope")
 
     @staticmethod
-    def _assert_lockless_setup_provisions(
-        project_root: Path,
+    def _assert_lockless_setup_refused(
+        template: Path,
+        parent: Path,
+        profile: c.Infra.MakeProfile,
         active_env: Mapping[str, str],
     ) -> None:
-        """Without a committed lock, setup provisions from the manifest.
+        """Without a committed ``uv.lock``, setup stops and writes none.
 
-        Premise (operator-ruling-2026-10-09-setup-resilient): a missing lock
-        never aborts installation. Setup installs the manifest's requirements
-        into the runtime environment and never resolves or writes a lock;
-        only ``make upg`` creates uv.lock.
+        Setup installs the committed lock frozen; only ``make upg`` forms it.
         """
-        lockless = tm.ok(
+        checkout = u.Tests.resolved_make_checkout(
+            template,
+            parent / "lockless",
+            profile,
+        )
+        (checkout / c.Infra.UV_LOCK_FILENAME).unlink()
+        refused = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "setup"],
-                cwd=project_root,
+                cwd=checkout,
                 env=active_env,
             ),
         )
-        output = lockless.stdout + lockless.stderr
-        tm.that(u.Cli.process_succeeded(lockless.outcome), eq=True, msg=output)
-        tm.that(output, lacks=["WARN:", "mise WARN", "[warn]"])
-        tm.fail((project_root / c.Infra.UV_LOCK_FILENAME).exists())
-        tm.that(
-            (u.Infra.runtime_environment_dir(project_root) / "pyvenv.cfg").is_file(),
-            eq=True,
-        )
+        output = refused.stdout + refused.stderr
+        tm.fail(u.Cli.process_succeeded(refused.outcome))
+        tm.that(output, has="Unable to find lockfile at `uv.lock`")
+        tm.fail((checkout / c.Infra.UV_LOCK_FILENAME).exists())
 
     @staticmethod
     def _assert_upg_receipts(template: Path, receipts: Path) -> None:
@@ -645,17 +645,10 @@ class TestsFlextInfraCodegenMakeEnvironment:
         """
         upgraded = u.Tests.command_receipt(receipts / c.Tests.MAKE_TEMPLATE_UPG_RECEIPT)
         tm.that(upgraded.stdout, has="upg-hook-ran")
-        # One upg resolves the toolchain once: gen re-renders the manifest the
-        # resolve half locked, so the relock half installs from that lock.
-        tm.that(upgraded.stderr.count("setup probe: begin stage=lock.log"), eq=1)
-        tm.that(upgraded.stdout, has="upg relock: .mise.toml is byte-identical")
-        tool_receipts = re.findall(
-            r"uv setup selector=\S+ receipt=(\S+) selected=(\S+)",
+        tm.that(
             upgraded.stdout,
+            has="upg: locks classified, Mise locks current, locked toolchain",
         )
-        tm.that(len(tool_receipts), gte=2)
-        for reported, selected in tool_receipts:
-            tm.that(reported, eq=selected)
         for lock in (c.Infra.UV_LOCK_FILENAME, c.Infra.MISE_LOCK_FILENAME):
             tm.ok((template / lock).is_file())
         tm.that(
@@ -864,19 +857,12 @@ class TestsFlextInfraCodegenMakeEnvironment:
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
         profile: c.Infra.MakeProfile,
     ) -> None:
-        """Setup creates the venv and syncs dependencies before any runtime use."""
-        project_root, _repository_root = u.Tests.render_make_environment(
-            tmp_path,
-            profile,
-            bootstrap=True,
-        )
+        """Setup provisions from committed locks and never resolves them."""
         hostile_venv = tmp_path / c.Tests.MAKE_TEMPLATE_HOSTILE_VENV
         (hostile_venv / "bin").mkdir(parents=True)
         active_env = u.Tests.hostile_uv_environment(hostile_venv)
-        tm.fail(u.Infra.runtime_environment_dir(project_root).exists())
-        self._assert_lockless_setup_provisions(project_root, active_env)
-
         template = resolved_make_templates[profile]
+        self._assert_lockless_setup_refused(template, tmp_path, profile, active_env)
         receipts = template.parent.parent
         self._assert_upg_receipts(template, receipts)
         resolved_locks = self._assert_cold_storage_ci(template, profile)
@@ -887,12 +873,30 @@ class TestsFlextInfraCodegenMakeEnvironment:
             active_env,
             resolved_locks,
         )
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "profile",
+        [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
+    )
+    # Why: a cold Mise storage downloads the declared toolchain (an external gate).
+    @FlextInfraTestRunner.nodes.mark.remote
+    def test_setup_survives_a_mise_lock_missing_a_declared_tool(
+        self,
+        tmp_path: Path,
+        resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
+        profile: c.Infra.MakeProfile,
+    ) -> None:
+        """An incomplete ``mise.lock`` is left for ``make upg``; setup still runs."""
+        hostile_venv = tmp_path / c.Tests.MAKE_TEMPLATE_HOSTILE_VENV
+        (hostile_venv / "bin").mkdir(parents=True)
+        template = resolved_make_templates[profile]
         self._assert_drifted_lock_install(
             template,
             tmp_path,
             profile,
-            active_env,
-            resolved_locks,
+            u.Tests.hostile_uv_environment(hostile_venv),
+            self._assert_cold_storage_ci(template, profile),
         )
 
     @staticmethod
