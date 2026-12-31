@@ -172,9 +172,6 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
             "skills_stamp_distribution_version": (
                 self._stamp_distribution_version(stamp)
             ),
-            "beads_config_present": (
-                (repo_root / c.Infra.BEADS_RUNTIME_CONFIG_RELPATH).is_file()
-            ),
         })
 
     @staticmethod
