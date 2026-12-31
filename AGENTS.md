@@ -82,7 +82,7 @@ discovery rejects any other stem.
 
 This catalog is the enforcement owner; any remaining Core declarations are migration
 inputs. Follow [FLEXT ADR-028 Decision 5][adr-028-decision-5]
-and track the complete owner census in Bead `flext-43iz8`.
+and track the complete owner census (`flext-43iz8`).
 
 - Codegen owns facets / `py.typed` / `[MANAGED]` sections — change SSOT/templates, run
   the generator; never hand-edit output.
@@ -124,7 +124,7 @@ and track the complete owner census in Bead `flext-43iz8`.
 ## Recovering this work
 
 For namespace/runtime stabilization, read `docs/guides/execution-context.md` and the
-active canonical Bead before restarting discovery. Preserve the declared scope,
+work record before restarting discovery. Preserve the declared scope,
 branch/PR, measured runtime, first failed gate and next action. Historical receipts
 do not validate a changed revision; execution context never becomes another tracker.
 
@@ -154,7 +154,7 @@ lock parser or installer. Native declarations and lock consistency replace the
 stronger independent pre-install supplier admission. Ordinary installed Infra
 verification runs after provision and cannot attest the preceding install. Keep
 the real source-authenticated import guard separate, with its actual consumer.
-The active Bead records cutover and runtime acceptance; this prose does not prove them.
+The work record holds cutover and runtime acceptance; this prose does not prove them.
 
 Keep the independently consumed post-install stdlib guard, handing off to the
 existing typed environment, lock and provenance owners after provisioning.
@@ -163,7 +163,7 @@ Repeat bounded native QA after causal repairs and for convergence; change tests
 only after real subsystem and cold-bootstrap execution, never from a smoke alone.
 
 Before changing an implementation, reconcile its documented contract in
-`docs/guides/execution-context.md`, the active Bead and parent ADR-010. README and
+`docs/guides/execution-context.md`, the work record and parent ADR-010. README and
 instruction projections remain owned by their declared generators; canonical
 governance and skill changes belong to `agents-governance`, not installed copies.
 
