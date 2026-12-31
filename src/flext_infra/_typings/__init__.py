@@ -18,7 +18,6 @@ if TYPE_CHECKING:
     from flext_infra._typings.bundle import FlextInfraTypesBundle
     from flext_infra._typings.check import FlextInfraTypesCheck
     from flext_infra._typings.collections import FlextInfraTypesCollections
-    from flext_infra._typings.pytest_surface import FlextInfraTypesPytest
     from flext_infra._typings.rope import FlextInfraTypesRope
     from flext_infra._typings.semantic_lane import FlextInfraTypesSemanticLane
 
@@ -30,7 +29,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraTypesBundle": ".bundle",
     "FlextInfraTypesCheck": ".check",
     "FlextInfraTypesCollections": ".collections",
-    "FlextInfraTypesPytest": ".pytest_surface",
     "FlextInfraTypesRope": ".rope",
     "FlextInfraTypesSemanticLane": ".semantic_lane",
 }
@@ -41,7 +39,6 @@ __all__ = (
     "FlextInfraTypesBundle",
     "FlextInfraTypesCheck",
     "FlextInfraTypesCollections",
-    "FlextInfraTypesPytest",
     "FlextInfraTypesRope",
     "FlextInfraTypesSemanticLane",
 )

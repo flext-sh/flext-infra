@@ -2205,8 +2205,7 @@ class FlextInfraCodemodSemanticApply(
             apply: Whether the composed candidate is also published.
             workspace_factory: Validator workspace factory for staged candidates.
             include_declaration_relocation: Whether payload relocation composes
-                with the constants phase; false also defers static gates to the
-                generator-owned facade refresh.
+                with the constants phase.
 
         Returns:
             The resulting ``p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]``.
@@ -2255,8 +2254,6 @@ class FlextInfraCodemodSemanticApply(
                 return r[bool].fail(
                     "constants census candidate retains corrective edits"
                 )
-            if not include_declaration_relocation:
-                return r[bool].ok(value=True)
             return FlextInfraWorkspaceChecker(
                 repository_root=candidate_root,
             ).execute_payload(
@@ -2318,6 +2315,7 @@ class FlextInfraCodemodSemanticApply(
             if planned.failure:
                 return result_type.from_failure(planned)
             cls.apply_plan(working, planned.value, changed)
+        cls._compose_constant_facades(rope_workspace, sources, working, changed)
         if changed:
             verified = cls._verify_phase_sequences(working, rope_workspace, phases)
             if verified.failure:
@@ -2335,6 +2333,49 @@ class FlextInfraCodemodSemanticApply(
                 if path not in sources or sources[path] != working[path]
             )
         )
+
+    @classmethod
+    def _compose_constant_facades(
+        cls,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+        working: MutableMapping[Path, str],
+        changed: set[Path],
+    ) -> None:
+        """Compose every created constants module into its facade candidate.
+
+        A relocated constant is read through ``c`` as soon as it publishes, so
+        the facade joins the same candidate through its native projection owner.
+
+        Raises:
+            ValueError: If composing a facade requires a source retirement.
+
+        """
+        family = u.Infra.facade_families()["c"]
+        facades = sorted({
+            path.parent.parent / c.Infra.CONSTANTS_PY
+            for path in changed
+            if path not in sources and path.parent.name == family.directory
+        })
+        for facade in facades:
+            project = rope_workspace.rope_project
+            projected = rope_workspace.facade_projection(
+                declared_files=u.Infra.workspace_declared_sources(
+                    Path(project.root.real_path),
+                    (),
+                    working,
+                    source_project=project,
+                ),
+                selection=(facade, c.Infra.FacadeFamily.C),
+            )
+            for plan in projected.files:
+                if plan.desired_content is None:
+                    msg = f"constants composition requires a retirement: {plan.path}"
+                    raise ValueError(msg)
+                content = plan.desired_content.decode(c.DEFAULT_ENCODING)
+                if working.get(plan.path) != content:
+                    working[plan.path] = content
+                    changed.add(plan.path)
 
     @classmethod
     def _verify_phase_sequences(

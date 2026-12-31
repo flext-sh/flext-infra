@@ -1355,7 +1355,7 @@ The operation preserves original source witnesses and authored frames while
 planning provider composition and its canonical ownership header. It recognizes
 no alternate bootstrap marker and never relaxes generation's authored guard.
 `require-facade-mro-completeness` is a phase law, not an independently declared
-public selector. The current `config/infra.yaml` declares `semantic:cutover` and
+public selector. The current `src/flext_infra/config/infra.yaml` declares `semantic:cutover` and
 the distinct `callback:facade-components` domain/nesting/consumer planner.
 `make mod RULES=callback:facade-components` selects that concrete owner. A single
 `RULES` ID is passed as `--rule` and selects one concrete owner; several IDs are passed
@@ -3119,12 +3119,14 @@ Installed interpreter and distribution fingerprints belong to workspace
 environment provenance. Gate receipts and testmon consume that same identity;
 reading a gate identity does not load the pytest execution or collection owners.
 The producer declares the Markdown collection plugin as a runtime dependency
-because its shipped pytest collection implementation imports that plugin.
+because its test runner passes that plugin's option.
 
-The pytest entry-point hooks live with their utility owners. Loading the
-registered plugin leaves the full utilities facade uncomposed. Explicit plugin
-selection uses the installed entry-point name, including when automatic plugin
-loading is disabled.
+flext-tests owns the pytest collection plugin (operator decision of 2026-12-31) and
+declares its entry point, `flext_infra._pytest_collection`. The test runner activates that
+name, including when automatic plugin loading is disabled, so a project that uses the
+runner installs flext-tests, as its generated development group does. Plain pytest starts
+without it. Loading the plugin leaves the
+full utilities facade uncomposed, unless the session requests config receipts.
 
 An associated project installs from the lock and physical environment of its native
 UV workspace within the authenticated Git scope, while still tracking its own
@@ -5060,7 +5062,7 @@ that touches a flext-infra letter builds about 2,300 Pydantic classes
 (0.32 s) and pytest (0.06 s), despite the Cst module's documented deferral and the
 no-pre-discovery law.
 LibCST was retired after this measurement (ADR-028 Decision 17).
-`FlextInfraUtilitiesPytestConfigDependencies` imports
+The config-receipt recorder, which flext-tests now owns, imported
 pytest-testmon at module import. These are generator-owned; their repair belongs to
 the lazy-init and facade generator.
 
