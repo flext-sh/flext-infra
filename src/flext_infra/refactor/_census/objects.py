@@ -601,9 +601,12 @@ class FlextInfraRefactorCensusObjects:
             item = by_site.get((str(path), alias))
             users = cls._object_reference_sites(item)
             dynamic = bool(item is not None and item.references_count and not users)
+            public = alias in declared_all
             reason = (
                 "reference sites not collected"
                 if dynamic
+                else "public export requires review"
+                if public
                 else "requires local facade namespace"
                 if kind == c.Infra.CENSUS_FAMILY_ALIAS_KIND
                 else ""
