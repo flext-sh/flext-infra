@@ -14,6 +14,15 @@ inheritance, or a second prefix collision fails the complete plan. Receipts repo
 exact wrapper and source-edit counts. Publication remains owned by the semantic
 transaction, and generated facades remain owned by `make check`.
 
+Class-nesting derives one owner per module and nests every other top-level class inside
+it, including `typing.Protocol`, `typing_extensions.Protocol` and Pydantic model
+declarations (`BaseModel`, `RootModel`, `BaseSettings`, FLEXT `m.*` presets) proven by
+native identity. A sole model in a `_models` domain, including a nested `_models/<domain>/`
+package, is wrapped by its same-named namespace without renaming the entity. In the test
+tier, non-collected helper modules derive their `Tests<Unit>` owner by the same policy.
+Classes bound to the owner by inheritance stay at module level because Python evaluates
+the owner's bases before its body exists.
+
 The same class-nesting phase promotes shared behavior from private test fixtures to the
 unique declared utilities facade of its tier. Rope resolves the original class and its
 external consumers before planning a move; classes with pytest cases and unused helpers

@@ -765,10 +765,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         if len(classes) <= 1 and not loose and not composition:
             if (
                 len(classes) == 1
-                and FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                    file_path.parent.name
-                )
-                == c.Infra.FacadeFamily.M
+                and cls._module_family(project, file_path) == c.Infra.FacadeFamily.M
                 and file_data_to_unicode(project.source_text(file_path))[0]
                 != file_data_to_unicode(source)[0]
             ):
@@ -780,11 +777,6 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             return planned.ok(
                 cls._singleton_model_namespace(project, file_path, classes)
             )
-        declaration_error = cls._nesting_declaration_error(
-            project, file_path, classes, (tree, loose), convention
-        )
-        if declaration_error is not None:
-            return planned.fail(declaration_error)
         owned = (
             cls._test_module_owner(
                 convention,
@@ -800,6 +792,11 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         )
         if owned.failure:
             return planned.from_failure(owned)
+        declaration_error = cls._nesting_declaration_error(
+            project, file_path, (tree, loose), convention, owned.value
+        )
+        if declaration_error is not None:
+            return planned.fail(declaration_error)
         return cls._nesting_owned_definitions(
             convention,
             (tree, classes, loose),
@@ -846,7 +843,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             singleton=cls._module_singleton(convention, codegen),
         )
         # Collect syntax before admitting canonical native bindings.
-        relocated = cls._family_relocated_names(tree, file_path)
+        relocated = cls._family_relocated_names(project, tree, file_path)
         loose = tuple(
             name
             for name in cls._loose_members(tree, values=True, strict=True)
@@ -898,24 +895,26 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         cls,
         project: p.Infra.RopeProject,
         file_path: Path,
-        classes: Mapping[str, ast.ClassDef],
         members: tuple[ast.Module, t.StrTuple],
         convention: p.Infra.RopeModuleConvention,
+        owner: str,
     ) -> str | None:
         tree, loose = members
+        classes = {
+            node.name: node for node in tree.body if isinstance(node, ast.ClassDef)
+        }
         entities = cls._module_declaration_entities(project, file_path, classes)
-        if entities:
+        if entities and owner in entities:
+            sites = ", ".join(
+                f"{name}@{classes[name].lineno}" for name in sorted(entities)
+            )
             return (
                 "class-nesting requires canonical declaration relocation "
-                f"before electing a namespace in {convention.module_name}: "
-                f"{', '.join(sorted(entities))}; data/protocol entities "
+                f"before electing a namespace in {convention.module_name} "
+                f"({file_path}): {sites}; data/protocol entities "
                 "cannot own utility behavior"
             )
-        family = FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
-            file_path.name,
-        ) or FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-            file_path.parent.name,
-        )
+        family = cls._module_family(project, file_path)
         utility_family = FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
             c.Infra.UTILITIES_PY
         )
@@ -1038,12 +1037,19 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             frozenset(definitions),
             owner,
         )
-        blocked = bound | pinned | (frozenset(loose) - frozenset(movable.value))
+        # Inheritance edges keep their classes at module level for definition
+        # order (a class cannot be based on a class nested in its own body).
+        # They are left untouched instead of pinning unrelated loose members.
+        blocked = (
+            pinned
+            | (frozenset(loose) - frozenset(movable.value))
+            | (bound if definitions else frozenset())
+        )
         if blocked:
             return planned.fail(
-                f"class-nesting cannot safely nest {convention.module_name} under "
-                f"{owner}: definition-time dependencies pin "
-                f"{', '.join(sorted(blocked))}",
+                f"class-nesting cannot safely nest {convention.module_name} "
+                f"({convention.file_path}) under {owner}: definition-time "
+                f"dependencies pin {', '.join(sorted(blocked))}",
             )
         owner_node = classes.get(owner)
         occupied: frozenset[str] = (
@@ -1057,7 +1063,8 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         if collisions:
             return planned.fail(
                 f"class-nesting owner {owner} already defines "
-                f"{', '.join(sorted(collisions))} in {convention.module_name}",
+                f"{', '.join(sorted(collisions))} in {convention.module_name} "
+                f"({convention.file_path})",
             )
         return planned.ok({
             name: owner for name, owner in definitions.items() if name not in pinned
@@ -2157,10 +2164,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         """
         if (
             not path.is_relative_to(model_root)
-            or FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                path.parent.name
-            )
-            != c.Infra.FacadeFamily.M
+            or cls._module_family(project, path) != c.Infra.FacadeFamily.M
         ):
             return {}
         module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
@@ -2225,11 +2229,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
 
         """
         for path, _source in cls._editable_sources(sources):
-            if not path.is_relative_to(model_root) or (
-                FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                    path.parent.name
-                )
-                != c.Infra.FacadeFamily.M
+            if (
+                not path.is_relative_to(model_root)
+                or cls._module_family(project, path) != c.Infra.FacadeFamily.M
             ):
                 continue
             module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
