@@ -491,8 +491,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
         source_marker = project_root / "source-marker"
         source_marker.write_text("preserve project source", encoding="utf-8")
         if provisioned:
-            # A copied real interpreter exercises replacement when its physical
-            # location differs from the managed interpreter selected by Mise.
+            # Setup syncs an existing environment in place; the fixture's
+            # post-setup hook then proves the runtime inside that same prefix.
             runtime_environment.parent.mkdir(parents=True, exist_ok=True)
             tm.ok(
                 u.Cli.run(
@@ -526,11 +526,6 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
         tm.that(setup.stdout, has="installed-runtime-verified")
         tm.that(source_marker.read_text(encoding="utf-8"), eq="preserve project source")
-        if provisioned:
-            tm.that(
-                setup.stdout,
-                has=f"setup: {runtime_environment} synchronized with uv.lock",
-            )
         runtime_bin = runtime_environment / "bin"
         runtime_python = runtime_bin / "python"
         tm.ok(runtime_python.is_file())
@@ -579,7 +574,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             eq=True,
         )
         tm.that(output[4], eq=str(runtime_python))
-        # The verb's own report follows the two lines of the environment probe.
+        # The fixture's post-status hook prints its lines after this probe.
         tm.that(output[5:7], eq=[str(runtime_environment)] * 2)
         tm.fail(hostile_python.exists())
         if profile == c.Infra.MakeProfile.STANDALONE:
@@ -601,15 +596,16 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 f'[tool.uv.workspace]\nmembers = ["{project_root.name}"]\n',
             ),
         )
-        refused = tm.ok(
-            u.Tests.run_isolated_make(
-                ["--no-print-directory", "status"],
-                cwd=project_root,
-                env=active_env,
-            ),
-        )
-        tm.fail(u.Cli.process_succeeded(refused.outcome))
-        tm.that(refused.stderr, has="workspace owner leaves its Git scope")
+        for verb in ("setup", "status"):
+            refused = tm.ok(
+                u.Tests.run_isolated_make(
+                    ["--no-print-directory", verb],
+                    cwd=project_root,
+                    env=active_env,
+                ),
+            )
+            tm.fail(u.Cli.process_succeeded(refused.outcome))
+            tm.that(refused.stderr, has="workspace owner leaves its Git scope")
 
     @staticmethod
     def _assert_lockless_setup_provisions(

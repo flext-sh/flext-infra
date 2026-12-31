@@ -3451,7 +3451,7 @@ runtime invokes `codegen init`; then the destination runs `make upg`,
 `make setup` and `make check`. Native Mise, Python and UV are prerequisites of
 the generation tool runtime. Only setup creates the destination's product
 environment; initialization and generation neither install nor resolve locks.
-Setup and audit verify the environment's installed PEP 610 and RECORD-owned editable
+Setup and check verify the environment's installed PEP 610 and RECORD-owned editable
 paths against that same topology; a frozen Git artifact is not a live local source.
 
 Operational Make prerequisites also verify that provenance before dispatch. An
