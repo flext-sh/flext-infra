@@ -2324,12 +2324,12 @@ class FlextInfraCodemodSemanticApply(
             lambda _: tuple(
                 m.Infra.SemanticMigrationEdit(
                     file_path=path,
-                    original_source=sources[path],
+                    original_source=sources.get(path),
                     updated_source=working[path],
                     changes=("composed constants census",),
                 )
                 for path in sorted(changed)
-                if sources[path] != working[path]
+                if path not in sources or sources[path] != working[path]
             )
         )
 
