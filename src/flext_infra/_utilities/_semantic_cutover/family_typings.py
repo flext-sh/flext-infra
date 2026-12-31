@@ -702,6 +702,12 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                     text,
                 )
                 text = cls._remove_empty_type_checking_guards(text)
+                text = cls.remove_orphaned_imports(
+                    project,
+                    resource,
+                    source,
+                    text,
+                )
             updated[owner.path] = text
         return result_type.ok(updated)
 
@@ -739,8 +745,9 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                 f"{declaration.path}:{declaration.line}: cannot place "
                 f"{declaration.name} in {destination.path}"
             )
-        updated_target = cls._rename_names(
+        updated_target = cls._rename_in_class(
             updated_target,
+            destination.class_name,
             declaration.name,
             declaration.public_name,
         )
@@ -1002,11 +1009,7 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
         )
         if header is None:
             return source, False
-        body_lines = [
-            statement
-            for statement in statements
-            if statement.line > header.line and statement.indent > header.indent
-        ]
+        body_lines = cls._class_body_lines(statements, header)
         insert_line = max(
             (statement.end_line for statement in body_lines),
             default=header.line,
@@ -1043,6 +1046,64 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                 f"'{declaration.public_name}'",
             )
         return renamed
+
+    @classmethod
+    def _rename_in_class(
+        cls,
+        source: str,
+        class_name: str,
+        old: str,
+        new: str,
+    ) -> str:
+        """Rename identifier tokens inside one class only.
+
+        Returns:
+            The updated source.
+
+        """
+        statements = FlextInfraUtilitiesRopeStructure.logical_statements(source)
+        header = next(
+            (
+                statement
+                for statement in statements
+                if statement.category is c.Infra.StatementCategory.CLASS_DEF
+                and FlextInfraUtilitiesRopeStructure.header_name(statement.text)
+                == class_name
+            ),
+            None,
+        )
+        if header is None:
+            return source
+        body_lines = cls._class_body_lines(statements, header)
+        last_line = max(
+            (statement.end_line for statement in body_lines),
+            default=header.line,
+        )
+        lines = source.splitlines(keepends=True)
+        before = "".join(lines[: header.line - 1])
+        segment = "".join(lines[header.line - 1 : last_line])
+        after = "".join(lines[last_line:])
+        return before + cls._rename_names(segment, old, new) + after
+
+    @staticmethod
+    def _class_body_lines(
+        statements: Sequence[p.Infra.LogicalStatement],
+        header: p.Infra.LogicalStatement,
+    ) -> tuple[p.Infra.LogicalStatement, ...]:
+        """Return the statements that belong to one class body.
+
+        Returns:
+            The class body statements, stopping at the next same-level statement.
+
+        """
+        body: list[p.Infra.LogicalStatement] = []
+        for statement in statements:
+            if statement.line <= header.line:
+                continue
+            if statement.indent <= header.indent:
+                break
+            body.append(statement)
+        return tuple(body)
 
     @staticmethod
     def _rename_names(text: str, old: str, new: str) -> str:
@@ -1319,10 +1380,8 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                     if path.is_file()
                     else project.source_text(path)
                 )
-            if (
-                path.suffix != c.Infra.EXT_PYTHON
-                or source.startswith(c.Infra.AUTOGEN_MARKER)
-                or cls._is_scenario_path(project, root, path)
+            if path.suffix != c.Infra.EXT_PYTHON or cls._is_scenario_path(
+                project, root, path
             ):
                 continue
             project_root = FlextInfraUtilitiesProjectRoot.nearest_project_root(
@@ -1732,8 +1791,10 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
 
         """
         target = FlextInfraUtilitiesRopeRuntimeModules.native_object_identity(ancestor)
-        current = FlextInfraUtilitiesRopeRuntimeModules.native_object_identity(t_class)
-        if target and target == current:
+        if target and target in {
+            FlextInfraUtilitiesRopeRuntimeModules.native_object_identity(item)
+            for item in cls.class_ancestry(t_class)
+        }:
             return "t"
         for name, attribute in t_class.get_attributes().items():
             candidate = attribute.get_object()
@@ -2237,13 +2298,18 @@ class FlextInfraUtilitiesSemanticFamilyTypings(
                 updated,
                 cls._consumer_t_package(project, path),
             )
-        return cls._remove_empty_type_checking_guards(
-            cls.remove_orphaned_imports(
-                project,
-                resource,
-                source,
-                updated,
-            )
+        cleaned = cls.remove_orphaned_imports(
+            project,
+            resource,
+            source,
+            updated,
+        )
+        cleaned = cls._remove_empty_type_checking_guards(cleaned)
+        return cls.remove_orphaned_imports(
+            project,
+            resource,
+            source,
+            cleaned,
         )
 
     @classmethod

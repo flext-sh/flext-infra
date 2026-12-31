@@ -95,14 +95,14 @@ class TestsFlextInfraFamilyDeclarationTypings:
             "from __future__ import annotations\n\n"
             "from typing import Protocol, TypeVar, runtime_checkable\n\n"
             "from flext_test_project import t\n\n"
-            "T_co = TypeVar('T_co', covariant=True)\n\n\n"
+            "_T_co = TypeVar('_T_co', covariant=True)\n\n\n"
             "class FlextTestProjectProtocolsResult:\n"
             '    """Result protocols."""\n\n'
             "    @runtime_checkable\n"
-            "    class View(Protocol[T_co]):\n"
+            "    class View(Protocol[_T_co]):\n"
             '        """Read-only view."""\n\n'
             "        @property\n"
-            "        def value(self) -> T_co: ...\n"
+            "        def value(self) -> _T_co: ...\n"
         )
         origin.write_text(source, encoding=c.DEFAULT_ENCODING)
         rule = TestsFlextInfraFamilyDeclarationTypings._rule(root)
@@ -114,6 +114,7 @@ class TestsFlextInfraFamilyDeclarationTypings:
         target_source = by_path[target].updated_source
         tm.that(target_source, contains="from typing import TypeVar")
         tm.that(target_source, contains="T_co = TypeVar('T_co', covariant=True)")
+        tm.that(target_source, lacks="_T_co")
         tm.that(
             target_source,
             contains="class FlextTestProjectTypesResult:",
@@ -298,6 +299,7 @@ class TestsFlextInfraFamilyDeclarationTypings:
         )
         origin_source = by_path[origin].updated_source
         tm.that(origin_source, lacks="if TYPE_CHECKING:")
+        tm.that(origin_source, lacks="TYPE_CHECKING")
         tm.that(origin_source, lacks="Callable")
         tm.that(origin_source, lacks="type _Factory")
 
@@ -312,7 +314,10 @@ class TestsFlextInfraFamilyDeclarationTypings:
         target.write_text(
             "from __future__ import annotations\n\n\n"
             "class FlextTestProjectTypesSample:\n"
-            '    """Sample types."""\n',
+            '    """Sample types."""\n\n\n'
+            "class UnrelatedTypes:\n"
+            '    """Unrelated types."""\n\n'
+            '    _Payload = "kept"\n',
             encoding=c.DEFAULT_ENCODING,
         )
         package.joinpath("typings.py").write_text(
@@ -344,6 +349,9 @@ class TestsFlextInfraFamilyDeclarationTypings:
             edits = tm.ok(
                 u.Infra.plan_contract_rules(rope, {consumer: source}, (rule,))
             )
+        by_path = {edit.file_path: edit for edit in edits}
+        tm.that(by_path[target].updated_source, contains="type Payload = str")
+        tm.that(by_path[target].updated_source, contains='_Payload = "kept"')
         for edit in edits:
             edit.file_path.write_text(edit.updated_source, encoding=c.DEFAULT_ENCODING)
         probe = u.Tests.run_lazy_init_probe(
@@ -629,6 +637,63 @@ class TestsFlextInfraFamilyDeclarationTypings:
         tm.that(origin_source, contains="replay: t.Replay")
         tm.that(origin_source, contains="from flext_test_project import t")
         tm.that(origin_source, lacks="from flext_test_project import p")
+        tm.that(origin_source, lacks="TYPE_CHECKING")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_generated_loose_declaration_reports_generator_defect(
+        tmp_path: Path,
+    ) -> None:
+        """A loose declaration in an AUTO-GENERATED file is never skipped."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        generated = package / "legacy.py"
+        generated.write_text(
+            "# AUTO-GENERATED FILE — Regenerate with: make check\n"
+            "from __future__ import annotations\n\n"
+            "type Loose = str\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        rule = TestsFlextInfraFamilyDeclarationTypings._rule(root)
+        with infra.rope_workspace(root) as rope:
+            tm.fail(
+                u.Infra.plan_contract_rules(
+                    rope,
+                    {generated: generated.read_text(encoding=c.DEFAULT_ENCODING)},
+                    (rule,),
+                ),
+                has="fix its generator",
+            )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_installed_t_ancestor_owner_is_found(tmp_path: Path) -> None:
+        """An inherited alias from an installed FLEXT t is reused, not shadowed."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        package.joinpath("typings.py").write_text(
+            "from __future__ import annotations\n\n"
+            "from flext_core import FlextTypes\n\n\n"
+            "class FlextTestProjectTypes(FlextTypes):\n"
+            '    """Project types."""\n\n\n'
+            "t = FlextTestProjectTypes\n"
+            '__all__ = ["FlextTestProjectTypes", "t"]\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        origin = package / "_models" / "loose.py"
+        origin.parent.mkdir(parents=True)
+        source = (
+            "from __future__ import annotations\n\n"
+            "type JsonValue = pydantic.JsonValue\n\n\n"
+            "class Model:\n"
+            '    """Model using the inherited alias."""\n\n'
+            "    value: JsonValue\n"
+        )
+        origin.write_text(source, encoding=c.DEFAULT_ENCODING)
+        rule = TestsFlextInfraFamilyDeclarationTypings._rule(root)
+        with infra.rope_workspace(root) as rope:
+            edits = tm.ok(u.Infra.plan_contract_rules(rope, {origin: source}, (rule,)))
+        by_path = {edit.file_path: edit for edit in edits}
+        tm.that(package / "_typings" / "loose.py" in by_path, eq=False)
+        tm.that(by_path[origin].updated_source, contains="value: t.JsonValue")
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -640,6 +705,7 @@ class TestsFlextInfraFamilyDeclarationTypings:
             "from __future__ import annotations\n\n"
             "from typing import TypeAlias, TypeVar\n\n"
             "VALUE: int = 1\n"
+            "NoValue: TypeAlias\n"
             "result = factory('T')\n\n\n"
             "class Consumer:\n"
             "    type Inner = int\n"
