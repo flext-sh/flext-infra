@@ -752,8 +752,9 @@ class TestsFlextInfraCodegenMakeEnvironment:
 
         Premise (operator-ruling-2026-10-09-setup-resilient): setup installs
         what the lock pins ``--locked`` and the remaining declared tools
-        without the lock, enters the lifecycle, provisions the environment,
-        warns about nothing, and leaves the incomplete lock for ``make upg``.
+        without the lock, names the tool the lock misses, enters the
+        lifecycle, provisions the environment, warns about nothing else, and
+        leaves the incomplete lock for ``make upg``.
         """
         drifted = u.Tests.resolved_make_checkout(
             template,
@@ -776,10 +777,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
         output = provisioned.stdout + provisioned.stderr
         tm.that(u.Cli.process_succeeded(provisioned.outcome), eq=True, msg=output)
-        tm.that(
-            output,
-            lacks=["is not in the lockfile", "WARN:", "mise WARN", "[warn]"],
-        )
+        tm.that(provisioned.stderr, has="is not in the lockfile")
+        tm.that(output, lacks=["WARN:", "mise WARN", "[warn]"])
         tm.that(provisioned.stdout, has="setup: entering lifecycle")
         tm.that(
             (u.Infra.runtime_environment_dir(drifted) / "pyvenv.cfg").is_file(),

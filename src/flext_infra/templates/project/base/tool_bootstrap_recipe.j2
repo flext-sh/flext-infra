@@ -90,9 +90,11 @@ $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PRO
 {%- endmacro %}
 
 {#- Native installation preserves valid pins: setup installs what the committed
-    lock pins, locked. Only when the native dry run says the lock misses a
-    declared tool does it install without locked mode and then restore the
-    lock bytes. Upgrade installs the pins its preceding resolution published.
+    lock pins, locked. Only when the native dry run says a declared tool is not
+    in the lockfile does it echo that verdict, install without locked mode and
+    then restore the lock bytes; any other probe failure is left to the locked
+    install to report. A backup left by a killed setup is restored only while it
+    is still the lock HEAD commits, never over a newer one. Upgrade installs the pins its preceding resolution published.
     The caller elects the executable: every lock write
     belongs to the declared self-managed release, never to the host bootstrap. -#}
 {#- A secret-bound tool (ADR-025 amendment 2026-12-12) joins the explicit
@@ -121,13 +123,23 @@ $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PRO
 	if [ -n "$${mise_lock_strict:-}" ]; then \
 		rm -f "$${mise_lock_backup}"; \
 	else \
-		if [ -f "$${mise_lock_backup}" ]; then mv -f "$${mise_lock_backup}" "{{ project_root }}/mise.lock"; fi; \
-		if [ -f "{{ project_root }}/mise.lock" ] && ! $(MISE_ENSURE) {{ mise }} -C "{{ project_root }}" install --dry-run --yes >/dev/null 2>&1; then \
-			printf 'toolchain: mise.lock misses a declared tool; installing unlocked, the committed lock is restored\n' >&2; \
-			export MISE_LOCKED=0; \
-			cp -p "{{ project_root }}/mise.lock" "$${mise_lock_backup}.tmp"; \
-			mv -f "$${mise_lock_backup}.tmp" "$${mise_lock_backup}"; \
-			mise_lock_committed="$${mise_lock_backup}"; \
+		if [ -f "$${mise_lock_backup}" ]; then \
+			if git -C "{{ project_root }}" show HEAD:./mise.lock | cmp -s - "$${mise_lock_backup}"; then \
+				mv -f "$${mise_lock_backup}" "{{ project_root }}/mise.lock"; \
+			else \
+				printf 'toolchain: %s is not the mise.lock committed at HEAD; keeping the current lock and dropping the stale backup\n' "$${mise_lock_backup}" >&2; \
+				rm -f "$${mise_lock_backup}"; \
+			fi; \
+		fi; \
+		if [ -f "{{ project_root }}/mise.lock" ] && ! mise_probe="$$($(MISE_ENSURE) {{ mise }} -C "{{ project_root }}" install --dry-run --yes 2>&1)"; then \
+			case "$${mise_probe}" in \
+				*"is not in the lockfile"*) \
+					printf '%s\ntoolchain: mise.lock misses a declared tool; installing unlocked, the committed lock is restored\n' "$${mise_probe}" >&2; \
+					export MISE_LOCKED=0; \
+					cp -p "{{ project_root }}/mise.lock" "$${mise_lock_backup}.tmp"; \
+					mv -f "$${mise_lock_backup}.tmp" "$${mise_lock_backup}"; \
+					mise_lock_committed="$${mise_lock_backup}" ;; \
+			esac; \
 		fi; \
 	fi; \
 	mise_shims_parent="$$(dirname "$(MISE_SHIMS_DIR)")"; \

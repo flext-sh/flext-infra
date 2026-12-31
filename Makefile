@@ -590,13 +590,23 @@ export MISE_LOCKED=1; \
 	if [ -n "$${mise_lock_strict:-}" ]; then \
 		rm -f "$${mise_lock_backup}"; \
 	else \
-		if [ -f "$${mise_lock_backup}" ]; then mv -f "$${mise_lock_backup}" "$(PROJECT_ROOT)/mise.lock"; fi; \
-		if [ -f "$(PROJECT_ROOT)/mise.lock" ] && ! $(MISE_ENSURE) "$$mise_reader" -C "$(PROJECT_ROOT)" install --dry-run --yes >/dev/null 2>&1; then \
-			printf 'toolchain: mise.lock misses a declared tool; installing unlocked, the committed lock is restored\n' >&2; \
-			export MISE_LOCKED=0; \
-			cp -p "$(PROJECT_ROOT)/mise.lock" "$${mise_lock_backup}.tmp"; \
-			mv -f "$${mise_lock_backup}.tmp" "$${mise_lock_backup}"; \
-			mise_lock_committed="$${mise_lock_backup}"; \
+		if [ -f "$${mise_lock_backup}" ]; then \
+			if git -C "$(PROJECT_ROOT)" show HEAD:./mise.lock | cmp -s - "$${mise_lock_backup}"; then \
+				mv -f "$${mise_lock_backup}" "$(PROJECT_ROOT)/mise.lock"; \
+			else \
+				printf 'toolchain: %s is not the mise.lock committed at HEAD; keeping the current lock and dropping the stale backup\n' "$${mise_lock_backup}" >&2; \
+				rm -f "$${mise_lock_backup}"; \
+			fi; \
+		fi; \
+		if [ -f "$(PROJECT_ROOT)/mise.lock" ] && ! mise_probe="$$($(MISE_ENSURE) "$$mise_reader" -C "$(PROJECT_ROOT)" install --dry-run --yes 2>&1)"; then \
+			case "$${mise_probe}" in \
+				*"is not in the lockfile"*) \
+					printf '%s\ntoolchain: mise.lock misses a declared tool; installing unlocked, the committed lock is restored\n' "$${mise_probe}" >&2; \
+					export MISE_LOCKED=0; \
+					cp -p "$(PROJECT_ROOT)/mise.lock" "$${mise_lock_backup}.tmp"; \
+					mv -f "$${mise_lock_backup}.tmp" "$${mise_lock_backup}"; \
+					mise_lock_committed="$${mise_lock_backup}" ;; \
+			esac; \
 		fi; \
 	fi; \
 	mise_shims_parent="$$(dirname "$(MISE_SHIMS_DIR)")"; \
