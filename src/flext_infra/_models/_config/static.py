@@ -50,31 +50,43 @@ class FlextInfraModelsConfigStatic:
                 le=4, description="Ceiling of every worker pool and xdist worker count"
             ),
         ]
-        load_per_cpu_ceiling: Annotated[
-            t.PositiveFloat,
+        cpu_pressure_ceiling: Annotated[
+            float,
             m.Field(
+                gt=0,
+                lt=100,
                 description=(
-                    "1-minute load average per host CPU above which the host is hot "
-                    "and batch work needs current normal pressure, or an overdue "
-                    "wait, to start"
+                    "Percentage of the last 10 seconds some task waited for a CPU "
+                    "(kernel some avg10) above which the host is hot"
                 ),
             ),
         ]
-        load_source: Annotated[
+        io_pressure_ceiling: Annotated[
+            float,
+            m.Field(
+                gt=0,
+                lt=100,
+                description=(
+                    "Percentage of the last 10 seconds some task waited for disk "
+                    "(kernel some avg10) above which the host is hot"
+                ),
+            ),
+        ]
+        kernel_pressure_root: Annotated[
             t.NonEmptyStr,
             m.Field(
                 description=(
-                    "Absolute path of the load-average file the admission reads "
-                    "(first field is the 1-minute load)"
+                    "Absolute directory of the kernel pressure files the admission "
+                    "reads (cpu and io)"
                 ),
             ),
         ]
 
-        @m.field_validator("load_source")
+        @m.field_validator("kernel_pressure_root")
         @classmethod
-        def _validate_absolute_load_source(cls, value: str) -> str:
+        def _validate_absolute_kernel_pressure_root(cls, value: str) -> str:
             if not PurePosixPath(value).is_absolute():
-                msg = f"execution_budget.load_source must be absolute: {value}"
+                msg = f"execution_budget.kernel_pressure_root must be absolute: {value}"
                 raise ValueError(msg)
             return value
 

@@ -19,7 +19,7 @@ from flext_infra import c
 from flext_infra._protocols import FlextInfraProtocolsMixins
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import ItemsView, Mapping, MutableMapping
     from datetime import datetime
 
     from flext_cli import p
@@ -124,6 +124,44 @@ class FlextInfraProtocolsCheck:
             self,
             scope_root: Path,
         ) -> Sequence[str] | None: ...
+
+    @runtime_checkable
+    class TestmonSourceTree(Protocol):
+        """The files pytest-testmon already read in this session."""
+
+        @property
+        def cache(self) -> MutableMapping[str, p.AttributeProbe | None]:
+            """Fingerprinted modules by rootdir-relative path."""
+            ...
+
+    @runtime_checkable
+    class TestmonData(Protocol):
+        """The data pytest-testmon leaves on the pytest config."""
+
+        @property
+        def source_tree(self) -> FlextInfraProtocolsCheck.TestmonSourceTree:
+            """Files read for the stability decision."""
+            ...
+
+        def determine_stable(self) -> None:
+            """Decide again which tests the changed files affect."""
+            ...
+
+    @runtime_checkable
+    class ConfigView(Protocol):
+        """Config documents whose domains are validated when they are read."""
+
+        def __getattr__(self, name: str) -> t.Infra.ConfigLeafValue:
+            """Validate one domain and keep it."""
+            ...
+
+        def __getitem__(self, key: str) -> t.JsonValue:
+            """Return one domain's document."""
+            ...
+
+        def items(self) -> ItemsView[str, t.JsonValue]:
+            """Return every document by domain name."""
+            ...
 
     @runtime_checkable
     class NativeStorageSlot[ValueT](Protocol):
@@ -369,6 +407,15 @@ class FlextInfraProtocolsCheck:
             ...
 
         @property
+        def repair(self) -> bool:
+            """Structural member projected from the owning model.
+
+            Whether the gates repair; a project where none applies then has nothing
+            to repair, while a verification stays incomplete.
+            """
+            ...
+
+        @property
         def pending_gates(self) -> Sequence[str]:
             """Requested gates whose project applicability is still pending."""
             ...
@@ -551,6 +598,11 @@ class FlextInfraProtocolsCheck:
         @property
         def passed(self) -> bool:
             """Whether every gate passed."""
+            ...
+
+        @property
+        def failed(self) -> bool:
+            """Whether an executed gate did not pass; no gate, no failure."""
             ...
 
         @property

@@ -28,7 +28,7 @@
   `FlextInfraSettings`, `settings`, `FlextInfra`, `infra`, `FlextInfraServiceBase`,
   `FlextInfraProjectSelectionServiceBase`, `FlextInfraCli` (+17 more)
 - Exported module shortcuts: *none*
-- Generated module pages: `23`
+- Generated module pages: `21`
 
 ## Next Pages
 

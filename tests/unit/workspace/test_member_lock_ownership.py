@@ -10,10 +10,10 @@ from pathlib import Path
 
 from tests import (
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceLockCompleteness,
     c,
     infra,
+    p,
     tm,
     u,
 )
@@ -39,6 +39,28 @@ class TestsFlextInfraWorkspaceMemberLockOwnership:
         project = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "standalone")
         return project, project
 
+    @classmethod
+    def _generation_repository(
+        cls, tmp_path: Path, session_runtime: p.Tests.SessionRuntime, *, attached: bool
+    ) -> tuple[Path, Path]:
+        """Add the runtime that proves a generated import surface.
+
+        Returns:
+            The containing root and the project selected for conformance.
+
+        """
+        root, project = cls._repository(tmp_path, attached=attached)
+        tm.ok(
+            u.Tests.create_python_environment(
+                root,
+                dependency_projects=u.Tests.python_dependency_projects(
+                    root, session_runtime=session_runtime
+                ),
+                session_runtime=session_runtime,
+            )
+        )
+        return root, project
+
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
     def test_verification_uses_selected_owner_without_repair(
@@ -49,7 +71,7 @@ class TestsFlextInfraWorkspaceMemberLockOwnership:
     ) -> None:
         """Attached and standalone validation name their own selected missing lock."""
         root, project = self._repository(tmp_path, attached=attached)
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(project))
+        context = tm.ok(u.Infra.resolution_context(project))
         tm.that(context.runtime_root, eq=root)
         _ = u.Tests.provision_runtime_environment(root)
         unselected_root = (
@@ -72,11 +94,14 @@ class TestsFlextInfraWorkspaceMemberLockOwnership:
     def test_conform_preserves_existing_locks(
         self,
         tmp_path: Path,
+        session_runtime: p.Tests.SessionRuntime,
         *,
         attached: bool,
     ) -> None:
         """Conform a real project while retaining each owner's exact lock bytes."""
-        root, project = self._repository(tmp_path, attached=attached)
+        root, project = self._generation_repository(
+            tmp_path, session_runtime, attached=attached
+        )
         paths = tuple(
             dict.fromkeys(
                 checkout / filename
@@ -105,11 +130,14 @@ class TestsFlextInfraWorkspaceMemberLockOwnership:
     def test_conform_does_not_create_missing_uv_lock(
         self,
         tmp_path: Path,
+        session_runtime: p.Tests.SessionRuntime,
         *,
         attached: bool,
     ) -> None:
         """Projection generation succeeds without becoming a dependency resolver."""
-        root, project = self._repository(tmp_path, attached=attached)
+        root, project = self._generation_repository(
+            tmp_path, session_runtime, attached=attached
+        )
         locks = tuple(
             dict.fromkeys(
                 checkout / c.Infra.UV_LOCK_FILENAME for checkout in (root, project)

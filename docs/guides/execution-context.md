@@ -516,7 +516,10 @@ Python, each lock written by its own native writer:
 
 `_upg_toolchain` runs in the `make upg` process itself, which elects the
 bootstrap scope without the native workspace reader, so neither a missing
-toolchain nor a corrupt lock stops it:
+toolchain nor a corrupt lock stops it. After network admission and
+the `pre-upg` hook it runs the shared WIP-preserving submodule alignment, because
+this stage already writes member Mise locks: a fresh clone initializes its members
+before the first one is read.
 
 1. Acquire the pinned Mise through the official installer.
 
@@ -933,6 +936,12 @@ and attaches assets through `make release-publish`. Dispatch with an existing ta
 rebuilds and republishes. The project's orchestrator verb creates the tag
 (for example a host runner's tag verb); the workflow never pushes tags.
 
+Repositories that require explicit publication set
+`Infra.codegen.repository.publish_on_tag_push: false` in their repository
+declaration. Integration pushes still prepare the release. Publishing an
+existing tag in this mode requires explicit workflow dispatch and canonical
+candidate CI.
+
 ### Catalog, Templates, and Semantic Refactoring Boundaries
 
 The Make catalog owns public builtin names, descriptions, profile applicability and
@@ -1346,7 +1355,7 @@ The operation preserves original source witnesses and authored frames while
 planning provider composition and its canonical ownership header. It recognizes
 no alternate bootstrap marker and never relaxes generation's authored guard.
 `require-facade-mro-completeness` is a phase law, not an independently declared
-public selector. The current `config/infra.yaml` declares `semantic:cutover` and
+public selector. The current `src/flext_infra/config/infra.yaml` declares `semantic:cutover` and
 the distinct `callback:facade-components` domain/nesting/consumer planner.
 `make mod RULES=callback:facade-components` selects that concrete owner. A single
 `RULES` ID is passed as `--rule` and selects one concrete owner; several IDs are passed
@@ -1826,9 +1835,10 @@ dependency ports retain their consumer-owned capability contracts and normal
 Protocol placement follows ADR-018: model mirrors correspond to `_models/`,
 internal service contracts and DI ports use `_protocols/_services/`, and external
 integration capabilities use `_protocols/_external/`. The public `p` identities
-stay unchanged. `make mod` owns the semantic moves and consumer rewiring;
-the generation stage of `make check` projects declarations and retires generated
-conformance witnesses.
+stay unchanged. Each public receiver composes its category namespace and keeps
+an existing composition verified through native MRO. `make mod` owns the
+semantic moves and consumer rewiring. The generation stage of `make check`
+projects declarations and retires generated conformance witnesses.
 Candidate admission requires no separate model-to-protocol witness module.
 The accepted 2026-10-28 [model and service protocol
 projection](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/018-generator-declarations.md#model-and-service-protocol-projection)
@@ -2113,7 +2123,16 @@ providers. The families `c`, `t`, `p` and `m` expose them by generated
 inheritance, without delegation wrappers or duplicated entities. Opposing base
 precedence and competing owners remain errors.
 
-A direct module of `_utilities/` does not inherit the parts of its private
+The XLSX pilot uses the native MRO of its utility parts. The import planner
+moves engine values behind a private lazy module and resolves postponed
+annotations through the matching type facade. Calls, exception handlers,
+runtime generic arguments and class checks read the real engine attributes
+inside the operation. A missing binding, conflicting provider or eager read
+refuses the candidate. The generator removes only authenticated call groups
+and preserves the public owner and its readers. Repeating the plan must
+leave both the engine boundary and the inherited facade unchanged.
+
+Outside the pilot, a direct module of `_utilities/` does not inherit the parts of its private
 domain (operator order 2026-12-25). It publishes generated calls: each static
 method imports its part inside the body, through the domain package, and passes
 its arguments on. Opening `u` therefore loads no part through these calls. The
@@ -2130,16 +2149,16 @@ a campaign binds the part and its generated class of calls. A subfacade that onl
 writes its own operations keeps them, and never opens a part. Generation reports each part imported anywhere else, whatever way
 the import is spelled, and each private folder read as a module object; the code that
 uses the part moves to a part. An operation that uses the class itself, by passing it
-on, comparing it or reading its `__name__`, has no call form. A refused domain keeps
-its source, or inherits its parts when nothing offered them, while the other domains
-convert. Generation sees one project: a class of another package that reads a private
+on, comparing it or reading its `__name__`, has no call form. A refused existing domain
+keeps its exact source while independent domains convert. Generation sees one project:
+a class of another package that reads a private
 member of `u` is found only by searching the consumers, and a member read by a name
 that the code computes, a cache cleared through another name of its operation, or an
 operation that a module replaces on the subfacade, is never found. A class that stands
 before the subfacade among the bases of an heir does not change what a call reads. Once nothing else is
 pending, generation and `make mod` fail with the file, line and reason of every
-refusal (ADR-028 Decision 21). A domain that already publishes calls fails at
-once, because its old calls would hide the change.
+refusal (ADR-028 Decision 21). A domain that already publishes calls, or has a pending
+adoption, fails before any coupled effects are published.
 Domains inside a private folder still compose by inheritance.
 
 `plan_component_facades` stages domains deepest-first, their dependent
@@ -2153,9 +2172,11 @@ retirement plans and the canonical candidate's native composition proof.
 Conformance and other callers inject the same
 `FlextInfraCodegenLazyInit.plan_candidate` initializer capability. Module moves
 authenticate any existing candidate against its declared `CodegenFilePlan`
-bytes and original physical witness; lazy installer targets participate in the
-same move as ordinary imports. A later physical edit still fails publication
-CAS. Planning performs no target-provider imports and publishes no intermediate
+bytes and original physical witness. An exact-file move admits one owning project.
+The Rope session follows authenticated moves of candidate-only resources when it
+compares native class lineages. On-disk retirement still requires the original
+physical witness. Lazy installer targets follow their modules, and a later
+physical edit fails publication CAS. Planning performs no target-provider imports and publishes no intermediate
 source state.
 
 Conform supplies its complete initial lazy plan through the existing
@@ -2277,7 +2298,8 @@ reconcile installed metadata through `make setup` before running its consumer te
 
 `make setup` provisions the declared frozen locks. Only `make upg` resolves
 updates and writes them. After editing source, run `make gen`, `make lints`
-and incremental `make tests`. Commit hooks and CI own `make check`.
+and incremental `make tests`. Commit hooks and CI run one cycle, in this order:
+`make setup`, `make check`, `make tests`.
 Run `make check-full` and `make tests-full` only on explicit operator request.
 An acceptance that
 requires complete checks or slow tests still requires that evidence; primary or
@@ -2457,7 +2479,9 @@ supplied by the caller, then the submodule's branch in the governing
 For a standalone checkout without a declaration, Infra checks the supplied or
 configured branch policy against published Git. Each checkout's configuration
 is captured once. Only the repository declaration and, when needed, the branch
-policy enter validation. The [project-kind guide](project-kinds.md) describes
+policy enter validation. This query ignores a key that the repository
+declaration does not know, so a checkout can still save the change that removes
+a retired key; generation and `make check` refuse that key. The [project-kind guide](project-kinds.md) describes
 package identity, upstream dependency, license and authorship inputs.
 Prepare the target's Git checkout and follow the
 [bootstrap owner](recovery.md#broken-bootstrap-the-checkouts-makefile-misbehaves):
@@ -3069,13 +3093,14 @@ flext-infra generates nothing for Beads or Gas City (operator order
 beads, isso é papel de [o host runner] somente"). Codegen declares no artifact under
 `.beads/`, no `config/beads.yaml` identity and no Beads policy script, carries
 no Gas City participation flag, and never creates, rewrites, retires or
-changes the mode of a `.beads` directory. A checkout's existing `.beads/*` and
-`config/beads.yaml` stay exactly as committed; the environment that enables Beads
-owns their projection. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`
-and renders no Beads, Dolt or Gas City line in `.gitignore`: that environment
-enables both runtime components and writes their ignore lines to the checkout's
-`.git/info/exclude`. The only remaining knowledge is read-side:
-source scans skip a `.beads` directory.
+changes the mode of a `.beads` directory; the environment that enables Beads
+owns their projection. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`.
+Their state is never tracked (operator order 2026-12-25): the default
+`.gitignore` every project receives lists `.beads/`, `.beads-credential-key`,
+`.dolt/`, `.gc/` and, in every provider skill tree, the links and the manifest
+that the Gas City pack runtime writes there. A checkout
+that still tracks them untracks them with `git rm --cached`. Source scans skip
+`.beads`, `.dolt` and `.gc`.
 
 Project `.envrc` activation is storage-neutral: it does not export
 `AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`. It preserves operator host
@@ -3608,8 +3633,8 @@ candidate remains invalid. Both routes use the same marker scanner.
 `workspace tests-full`, `codegen generate` and `refactor mod` admit themselves into one
 per-host FIFO queue before any work
 ([ADR-032](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/032-host-wide-heavy-gate-admission.md)).
-`make tests TESTS=<selection>` starts at once: it takes no ticket, waits for no host
-load and keeps the native test deadlines (`u.Infra.gate_admitted_tests`).
+`make tests TESTS=<selection>` starts at once: it takes no ticket, never waits for a
+hot host and keeps the native test deadlines (`u.Infra.gate_admitted_tests`).
 `u.Infra.gate_admitted` owns the queue; the routes
 enter it in their own process, and the generated Make recipes carry no `timeout`
 prefix for these verbs.
@@ -3625,26 +3650,29 @@ prefix for these verbs.
   ticket names its gate, pid and repository.
 - `Infra.execution_budget` in `config/infra.yaml` (operator order 2026-12-10) declares
   what one agent-run command may use: `memory_gib`, `max_parallel` (the ceiling of
-  every worker pool and xdist worker count), `load_per_cpu_ceiling` (2.0 load per
-  host CPU, counted from `/proc/cpuinfo` so `PYTHON_CPU_COUNT` never changes it), `load_source`
-  (the absolute path of the load-average file; it has one declaration, validated as
-  absolute, and no model default).
+  every worker pool and xdist worker count), `cpu_pressure_ceiling` (40) and
+  `io_pressure_ceiling` (30), the percentages of the last ten seconds in which some
+  task waited for a CPU or for disk (the kernel's `some avg10`), and
+  `kernel_pressure_root` (the absolute directory of the kernel's `cpu` and `io`
+  pressure files; it has one declaration, validated as absolute, and no model
+  default). A kernel without those files fails loud: an unreadable measure is never
+  taken for an idle host.
   `Infra.gate_admission` declares the batch `capacity`, the `interactive` class
   (its own `capacity`), the heartbeat ceiling and the
   budgets of generation, modification and `converge` (the extra budget a converging
   local check adds for its gen, fix and fmt phases; operator order 2026-12-05).
   Check arms the largest declared budget of the gates it runs; tests keep the
   deadline of the pytest runner.
-- When the 1-minute load per host CPU exceeds `load_per_cpu_ceiling`, the queue
+- When CPU or disk pressure exceeds its ceiling, the queue
   can admit one eligible batch waiter if no batch run is admitted and the host
   publishes a current normal pressure reading. A commit-hook run does not hold it.
   FIFO order, class capacity and workspace conflicts still apply.
-  A missing, expired or future reading cannot authorize progress over the
+  A missing, expired or future reading cannot authorize progress over a
   ceiling. High or critical pressure holds batch work, with one exception: the first
   batch waiter, once it waited `overdue_seconds`, starts between two commits above
-  the ceiling and under high pressure, never under critical pressure or without a
-  current reading. While a commit runs, it reserves the next gap for itself, in every
-  other `overdue_seconds` period.
+  either ceiling and under high pressure, never under critical pressure, nor above a
+  ceiling without a current reading. While a commit runs, it reserves the next gap
+  for itself, in every other `overdue_seconds` period.
   The snapshot path resolves from `make.admission.pressure_file` under
   `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
   Makefile exports it only when the file exists. An expired or missing snapshot never
@@ -3653,14 +3681,14 @@ prefix for these verbs.
   traceback. A CI runner (`CI=Y` or `GITHUB_ACTIONS=true`) has no host-budget
   owner: without an explicit `FLEXT_GATE_ADMISSION_PRESSURE_FILE` the snapshot is
   not consulted there and its absence logs nothing (FLEXT ADR-032 amendment
-  2026-12-12); the load ceiling still applies. A snapshot that exists but is
+  2026-12-12); the CPU and disk ceilings still apply. A snapshot that exists but is
   corrupt or half-written fails loud (`ValueError` naming its path). A queued waiter
   is never timed out by waiting (operator order 2026-12-18): it obeys FIFO, its class
   and the workspace conflicts until it is admitted, and the route's own budget bounds
   the admitted execution from admission on. One lane holds at most one live ticket,
   whatever its gate: a second enqueue for the same checkout is refused at once,
-  naming the live ticket. Every limit (`capacity`,
-  `load_per_cpu_ceiling`, the budget) is declared in config, has no model default and
+  naming the live ticket. Every limit (`capacity`, `cpu_pressure_ceiling`,
+  `io_pressure_ceiling`, the budget) is declared in config, has no model default and
   is overridden through the standard config layers. A waiter polls every
   `poll_seconds` and doubles that interval up to `poll_seconds_max` while the queue
   state does not change; any change resets it. Every verb holds one ticket
@@ -3691,8 +3719,8 @@ prefix for these verbs.
   batch convergence, full forms and mod never hold a commit; a batch waiter counts
   only batch holders, so it never takes an interactive slot, and a batch gate run
   under the marker fails loud. Workspace conflicts still read every holder.
-  Projected commit hooks are exempt from the host-load and pressure-snapshot
-  wait. Their FIFO, capacity and workspace conflict checks still apply.
+  Projected commit hooks are exempt from the CPU, disk and pressure-snapshot
+  waits. Their FIFO, capacity and workspace conflict checks still apply.
 - One commit takes one turn. Its check and its tests are two processes of one hook
   runner, so a passed check reserves the interactive slot for that runner, and the
   tests enter ahead of the FIFO. A reservation (a `.turn` file in the queue
@@ -5016,13 +5044,13 @@ and in a consumer application worktree at `origin/dev` bound with
 process counts come from `strace -f -e trace=execve,chdir`, with one count per child
 PID and the failed `PATH` probes excluded, and do not depend on load.
 
-| Operation                                 | Wall   | Dominant cost                                                          |
-| ----------------------------------------- | ------ | ---------------------------------------------------------------------- |
-| superproject `make setup`, fresh worktree | 33.1 s | uv sync of 32 members, hook refresh per member                         |
-| consumer `make setup`                     | 43.1 s | uv sync and editable rebind                                            |
-| consumer `make setup FLEXT=<worktree>`    | 51.9 s | editable rebuild of 7 FLEXT distributions                              |
+| Operation                                 | Wall   | Dominant cost                                                            |
+| ----------------------------------------- | ------ | ------------------------------------------------------------------------ |
+| superproject `make setup`, fresh worktree | 33.1 s | uv sync of 32 members, hook refresh per member                           |
+| consumer `make setup`                     | 43.1 s | uv sync and editable rebind                                              |
+| consumer `make setup FLEXT=<worktree>`    | 51.9 s | editable rebuild of 7 FLEXT distributions                                |
 | consumer CLI `--help`                     | 3.9 s  | import: flext-infra `c/t/m/u` 1.2 s, consumer `m` 0.8 s, flext-cli 0.4 s |
-| consumer status command                   | 9.8 s  | 424 Git/forge processes, import 3.4 s, consumer `api` 1.4 s            |
+| consumer status command                   | 9.8 s  | 424 Git/forge processes, import 3.4 s, consumer `api` 1.4 s              |
 
 Import findings (cProfile and `-X importtime` of the consumer CLI `--help`): every process
 that touches a flext-infra letter builds about 2,300 Pydantic classes
@@ -5850,7 +5878,7 @@ The CLI emits the typed report as JSON, excluding native values. Neither this
 observation nor original check/test capture selects signing: capture binds the
 typed target policy and producer evidence. Direct
 `u.Infra.gate_receipt_sign(lane, receipt, tree)` and
-`u.Infra.gate_receipts_verify(documents, tree, ...)` select signing or
+`u.Infra.gate_receipts_verify(documents, tree, target=..., ...)` select signing or
 signature verification; their native key/signature failures remain fail-loud. A valid
 observation is never signed proof, and absent signing material does not gate unrelated
 offline producers.
@@ -5862,9 +5890,12 @@ over those bytes in the `flext-gate-receipt` namespace, made with the key that t
 native `gpg.format=ssh` and `user.signingkey` declare. Signing refuses any receipt that
 is not CLEAN, started or ended dirty, or whose tree is not `T`. Verification requires
 the bytes to match the digest, `ssh-keygen -Y verify` to accept the signature for a
-principal of the given allowed signers file in that namespace, and each receipt to be a
-clean receipt of `T` naming the expected repository and commit before and after the
-run; the default gate set is `(c.Infra.VERB_CHECK,)`. flext-infra neither stores nor
+principal of the given allowed signers file in that namespace, and each receipt to be
+clean on `T` and name the expected repository and one stable commit before and after
+the run. The `GitCommitishRequest` binds the expected repository to its native
+origin. Git must prove the receipt commit is the target or its ancestor and the
+target names `T`. A caller that supplies no tree uses the target's native tree.
+The default gate set is `(c.Infra.VERB_CHECK,)`. flext-infra neither stores nor
 transports documents: the consumer that owns the forge publishes and reads them.
 
 `smells` belongs to the registered push-stage gates. The local complete check
@@ -6090,8 +6121,10 @@ executable with `exec --`. Run `make setup` only when Mise has not been provisio
 
 The workspace JSON formatter unwraps the CLI serializer's Result. An encoding
 failure propagates with its available cause. Group argument normalization consumes
-the `list[str]` returned by `u.Cli.reorder_prefixed_options` directly. The shared
-option declarations remain the input to that owner.
+the `list[str]` returned by `FlextCli.reorder_prefixed_options` directly. The shared
+option declarations remain the input to that owner. Module execution uses the public
+`FlextCliProcess.process_main` to preserve the CLI signal and exit contract through
+the static package root.
 
 The existing Infra dependency owner, exposed as
 `u.Infra.workspace_dependency_roots`, receives the already observed repository

@@ -1,0 +1,14 @@
+id: compat-alias
+protected_names:
+- c
+- t
+- p
+- m
+- u
+- e
+- s
+- h
+- d
+- r
+- x
+alias_name_pattern: '^[A-Za-z][A-Za-z0-9_]+$'

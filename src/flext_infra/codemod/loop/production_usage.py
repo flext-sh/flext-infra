@@ -39,7 +39,7 @@ class _ClassificationFacts(NamedTuple):
 class FlextInfraCodemodLoopPhaseProductionUsage:
     """Compose native renames and retirements against one Rope candidate."""
 
-    name = "production-usage"
+    name: str = c.Infra.ModCallback.PRODUCTION_USAGE
 
     # Instance state is rebuilt by every ``plan`` call; the annotations keep the
     # assignments in that non-constructor method explicit for the type checker.
@@ -233,7 +233,7 @@ class _ProductionUsageAnalysis:
         return module.get_occurrence_names(), contracts
 
     def _consumer_reads(self, root: Path) -> dict[str, list[str]]:
-        """Collect possible production reads outside the writable workspace.
+        """Collect possible production reads outside the rewritable sources.
 
         Returns:
             Source modules grouped by referenced declaration.
@@ -250,22 +250,31 @@ class _ProductionUsageAnalysis:
         roots = set(u.Infra.import_project_roots(root, include_consumers=True))
         for consumer in self._consumer_roots:
             roots.update(u.Infra.import_project_roots(consumer.resolve()))
-        for consumer in sorted(roots - members):
-            for target in u.Infra.governed_scan_targets(consumer):
-                path = consumer / target
-                if path.suffix != ".py" or c.Infra.DIR_TESTS in Path(target).parts:
-                    continue
-                state = u.Cli.atomic_read_binary_file_state(
-                    path, required=True
-                ).unwrap()
-                if state.content is None:
-                    message = f"Missing consumer source: {path}"
-                    raise ValueError(message)
-                source = state.content.decode(c.DEFAULT_ENCODING)
-                occurrences, contracts = self._external_names(source)
-                self._registrations.update(names.intersection(contracts))
-                for name in names.intersection(occurrences):
-                    reads[name].append(source)
+        paths = [
+            consumer / target
+            for consumer in sorted(roots - members)
+            for target in u.Infra.governed_scan_targets(consumer)
+        ]
+        # The scan inventory names what a rule may rewrite. Tracked code that it
+        # leaves out, such as a legacy package, still calls this workspace.
+        paths.extend(
+            path
+            for member in sorted(members)
+            for target in u.Infra.git_tracked_scope_relative_paths(str(member)) or ()
+            if (path := member / target) not in self._sources and path.is_file()
+        )
+        for path in paths:
+            if path.suffix != ".py" or c.Infra.DIR_TESTS in path.parts:
+                continue
+            state = u.Cli.atomic_read_binary_file_state(path, required=True).unwrap()
+            if state.content is None:
+                message = f"Missing consumer source: {path}"
+                raise ValueError(message)
+            source = state.content.decode(c.DEFAULT_ENCODING)
+            occurrences, contracts = self._external_names(source)
+            self._registrations.update(names.intersection(contracts))
+            for name in names.intersection(occurrences):
+                reads[name].append(source)
         return reads
 
     def _external_reference(self, path: Path, name: str, offset: int) -> bool:
@@ -487,7 +496,7 @@ class _ProductionUsageAnalysis:
             for node in owner.body:
                 if not isinstance(
                     node, (ast.FunctionDef, ast.AsyncFunctionDef)
-                ) or not self._eligible(node):
+                ) or not self._retirable(module, node):
                     continue
                 offset = finder.find_function_offset(
                     module.lines.get_line_start(node.lineno)
@@ -540,7 +549,7 @@ class _ProductionUsageAnalysis:
             self._definitions[path, line] = (name, offset, statement.end_lineno or line)
             self._assignments.add((path, line))
         for owner in self._suites[path]:
-            if not all(self._plain_member(child) for child in owner.body):
+            if not all(self._plain_member(module, child) for child in owner.body):
                 continue
             scope = module.get_scope().get_inner_scope_for_line(owner.lineno)
             if scope.get_kind() != "Class":
@@ -552,8 +561,7 @@ class _ProductionUsageAnalysis:
                 owner.end_lineno or owner.lineno,
             )
 
-    @classmethod
-    def _plain_member(cls, node: ast.stmt) -> bool:
+    def _plain_member(self, module: p.Infra.RopeSourceModule, node: ast.stmt) -> bool:
         """Exclude class bodies with side effects.
 
         Returns:
@@ -561,13 +569,73 @@ class _ProductionUsageAnalysis:
 
         """
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            return cls._eligible(node)
+            return self._retirable(module, node)
         return isinstance(node, ast.Pass) or (
             isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
         )
 
+    def _retirable(
+        self,
+        module: p.Infra.RopeSourceModule,
+        node: ast.FunctionDef | ast.AsyncFunctionDef,
+    ) -> bool:
+        """Admit a cache of the standard library beside the transparent headers.
+
+        Returns:
+            Whether the function may be retired or renamed.
+
+        """
+        return self._eligible(
+            node,
+            tuple(
+                item
+                for item in node.decorator_list
+                if not self._standard_cache(module, item)
+            ),
+        )
+
     @staticmethod
-    def _eligible(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    def _standard_cache(module: p.Infra.RopeSourceModule, item: ast.expr) -> bool:
+        """Resolve a decorator to its declaration, never to its spelling.
+
+        Returns:
+            Whether the decorator is ``cache`` or ``lru_cache`` of ``functools``.
+
+        """
+        if isinstance(item, ast.Call):
+            if not all(
+                isinstance(value, ast.Constant)
+                for value in (*item.args, *(word.value for word in item.keywords))
+            ):
+                return False
+            item = item.func
+        if not isinstance(item, (ast.Name, ast.Attribute)):
+            return False
+        # Rope keeps the last binding of a name, not the one the decorator read.
+        name = ast.unparse(item).partition(".")[0]
+        index = module.get_source_binding_index()
+        if (
+            len(index.import_bindings().get(name, ())) != 1
+            or name in index.direct_definition_names()
+        ):
+            return False
+        region = u.Infra.source_spans(module.source_code)(item)
+        if region is None:
+            return False
+        binding = FlextInfraUtilitiesRopeRuntimeRefactors.runtime_callable(
+            "rope.base.evaluate", "eval_location"
+        )(module, region[1] - 1)
+        return isinstance(
+            binding, p.Infra.RopePyName
+        ) and FlextInfraUtilitiesRopeRuntimeModules.native_object_identity(
+            binding.get_object()
+        ) in {"functools::cache", "functools::lru_cache"}
+
+    @staticmethod
+    def _eligible(
+        node: ast.FunctionDef | ast.AsyncFunctionDef,
+        decorators: Sequence[ast.expr] | None = None,
+    ) -> bool:
         """Exclude runtime hooks and registrations.
 
         Returns:
@@ -580,7 +648,7 @@ class _ProductionUsageAnalysis:
             and all(
                 isinstance(item, ast.Name)
                 and item.id in {"property", "classmethod", "staticmethod"}
-                for item in node.decorator_list
+                for item in (node.decorator_list if decorators is None else decorators)
             )
             and all(
                 isinstance(arg, ast.Constant)
@@ -773,11 +841,8 @@ class _ProductionUsageAnalysis:
                     or self._classes[key] in self._live
                 ):
                     self._retire(path, self._decorators.get(key, line), end)
-                if (
-                    self._decorators.get(key, line) == line
-                    and self._module(path).lines.get_line(line)
-                    == self._module(path).lines.get_line(line).lstrip()
-                ):
+                declaration = self._module(path).lines.get_line(line)
+                if declaration == declaration.lstrip():
                     self._exports[path].add(name)
                 for consumer in self._imports.get(key, ()):
                     self._retired_imports[consumer].add(name)
@@ -785,12 +850,8 @@ class _ProductionUsageAnalysis:
                 for file, first, last in self._tests.get(key, ()):
                     self._retire(file, first, last)
                 removed += 1
-            elif (
-                key in self._locals
-                and key not in self._unknown
-                and self._rename(path, name, self._locals[key] + self._test_hits[key])
-            ):
-                renamed += 1
+            else:
+                renamed += self._privatize(key)
         for path, line in sorted(self._unknown):
             u.Cli.info(f"production-usage unresolved {path}:{line}")
         u.Cli.info(
@@ -799,8 +860,54 @@ class _ProductionUsageAnalysis:
             f"unresolved={len(self._unknown)} elapsed={perf_counter() - started:.2f}s"
         )
 
+    def _privatize(self, key: tuple[Path, int]) -> bool:
+        """Make a live method private when only its own class calls it.
+
+        Returns:
+            Whether the method was renamed.
+
+        """
+        if key not in self._locals or key in self._unknown:
+            return False
+        path, line = key
+        name = self._definitions[key][0]
+        if self._test_hits[key] and not name.startswith("_"):
+            # A test must not read a private member, and only its author can
+            # move it to the public behavior.
+            u.Cli.info(f"production-usage public only for tests {path}:{line}")
+            return False
+        if not self._rename(path, name, self._locals[key]):
+            return False
+        self._redocument(key)
+        return True
+
+    def _redocument(self, key: tuple[Path, int]) -> None:
+        """Keep the docstring of a renamed method on its new name."""
+        path, line = key
+        name = self._definitions[key][0]
+        module = self._module(path)
+        scope = module.get_scope().get_inner_scope_for_line(line)
+        node = scope.pyobject.get_ast()
+        if (
+            not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            or ast.get_docstring(node, clean=False) is None
+            or (region := u.Infra.source_spans(module.source_code)(node.body[0]))
+            is None
+        ):
+            return
+        start, end = region
+        literal = f"``{name}``"
+        while (found := self._sources[path].find(literal, start, end)) >= 0:
+            start = found + len(literal)
+            self._changes[path].append(
+                m.Infra.SourceRewrite(start=found, end=start, text=f"``_{name}``")
+            )
+
     def _internal(self, path: Path, owner: p.Infra.RopeScope, offset: int) -> bool:
         """Resolve the enclosing class using the native lexical scope.
+
+        The private-member lint reads the receiver as written: it admits the
+        class through `self`, `cls` or its own name, not through a local alias.
 
         Returns:
             Whether the receiver belongs to the declaring class.
@@ -808,10 +915,15 @@ class _ProductionUsageAnalysis:
         """
         if owner.get_kind() != "Class":
             return False
-        scope = self._module(path).get_scope().get_inner_scope_for_offset(offset)
+        module = self._module(path)
+        scope = module.get_scope().get_inner_scope_for_offset(offset)
         while scope.get_kind() == "Function" and scope.parent is not None:
             scope = scope.parent
-        return scope is owner
+        if scope is not owner:
+            return False
+        primary = u.Infra.word_finder(module.source_code).get_primary_at(offset)
+        receiver = primary.rpartition(".")[0].strip()
+        return receiver in {"", "self", "cls", owner.pyobject.get_name()}
 
     def _references(
         self, path: Path, name: str, offset: int

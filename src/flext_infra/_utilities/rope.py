@@ -95,22 +95,6 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
         return part.name_of(node)
 
     @staticmethod
-    def node_span_offsets(
-        source: str,
-        node: p.AttributeProbe,
-    ) -> tuple[int, int] | None:
-        """Resolve one AST node's start and end character offsets in source.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
-
-        part = FlextInfraUtilitiesRopeAnalysis
-        return part.node_span_offsets(source, node)
-
-    @staticmethod
     def parse_string_module(source: str) -> p.Infra.RopeSourceModule:
         """Parse ``source`` to a rope ``PyModule`` via a shared parsing project.
 
@@ -140,6 +124,21 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
         return part.resource_cache_key(rope_project, resource)
 
     @staticmethod
+    def source_spans(
+        source: str,
+    ) -> Callable[[p.AttributeProbe], tuple[int, int] | None]:
+        """Read the lines of one source once and locate any of its nodes.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
+
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.source_spans(source)
+
+    @staticmethod
     def statement_target_names(statement: p.Infra.RopeAstNode) -> list[str]:
         """Extract target names from an Assign/AnnAssign/PEP-695 TypeAlias.
 
@@ -151,6 +150,19 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
 
         part = FlextInfraUtilitiesRopeAnalysis
         return part.statement_target_names(statement)
+
+    @staticmethod
+    def text_start(source: str) -> int:
+        """Locate the first character the parser reads.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
+
+        part = FlextInfraUtilitiesRopeAnalysis
+        return part.text_start(source)
 
     @staticmethod
     def walk_ast_nodes(root: p.Infra.RopeAstNode) -> Sequence[p.Infra.RopeAstNode]:
@@ -655,7 +667,7 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
     def module_assignment_strings_source(
         source_module: p.Infra.RopePyModule, name: str
     ) -> Sequence[str]:
-        """Read the effective declared strings from the native binding index.
+        """Read the effective declared strings from the native source module.
 
         Returns:
             The result of the part.
@@ -1713,8 +1725,10 @@ class _FlextInfraUtilitiesRopeModulePatch:
         module: p.Infra.RopeSourceModule,
         source: str,
         *,
-        route: Callable[[str, str], tuple[str, str] | None],
-    ) -> tuple[str, tuple[tuple[int, str], ...]]:
+        route: Callable[
+            [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ],
+    ) -> tuple[str, tuple[tuple[int, str, bool], ...]]:
         """Bind every published name through the lazy package that publishes it.
 
         Returns:
@@ -1992,6 +2006,19 @@ class _FlextInfraUtilitiesRopeRuntimeAliasIndices:
 
 class _FlextInfraUtilitiesRopeRuntimeBase:
     """Calls to ``FlextInfraUtilitiesRopeRuntimeBase``."""
+
+    @staticmethod
+    def changed_source(source: str, rewrites: Sequence[p.Infra.SourceRewrite]) -> str:
+        """Apply checked, disjoint edits through Rope's change collector.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
+
+        part = FlextInfraUtilitiesRopeRuntimeBase
+        return part.changed_source(source, rewrites)
 
     @staticmethod
     def exception_type(module_name: str, attribute: str) -> type[BaseException]:

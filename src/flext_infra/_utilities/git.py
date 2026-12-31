@@ -48,10 +48,10 @@ class _FlextInfraUtilitiesGitAttestation:
     @staticmethod
     def gate_receipts_verify(
         documents: Sequence[p.Infra.GateReceiptDocument],
-        tree: str,
+        tree: str | None,
         *,
         allowed_signers: Path,
-        target: tuple[str, str],
+        target: p.Infra.GitCommitishRequest,
         gates: tuple[str, ...] = c.Infra.GATE_ATTESTATION_REQUIRED_GATES,
     ) -> p.Result[tuple[p.Infra.GateReceiptDocument, ...]]:
         """Prove every gate of one tree, repository and commit from signed receipts.
@@ -783,6 +783,21 @@ class _FlextInfraUtilitiesGitSemanticPublish:
     """Calls to ``FlextInfraUtilitiesGitSemanticPublish``."""
 
     @staticmethod
+    def git_adopt_merge_candidate(
+        request: p.Infra.GitMergeAdoptionRequest,
+    ) -> p.Result[p.Infra.GitOidReport]:
+        """Publish a qualified merge while preserving unrelated staged work.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._git import FlextInfraUtilitiesGitSemanticPublish
+
+        part = FlextInfraUtilitiesGitSemanticPublish
+        return part.git_adopt_merge_candidate(request)
+
+    @staticmethod
     def git_checkout_theirs(
         request: p.Infra.GitPathsRequest,
     ) -> p.Result[p.Infra.GitBoolReport]:
@@ -888,6 +903,21 @@ class _FlextInfraUtilitiesGitSemanticPublish:
         return part.git_fetch_remote(request)
 
     @staticmethod
+    def git_fetch_remote_branch(
+        request: p.Infra.GitRemoteBranchRequest,
+    ) -> p.Result[p.Infra.GitBoolReport]:
+        """Fetch one branch of one named remote; a branch it lacks is a failure.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._git import FlextInfraUtilitiesGitSemanticPublish
+
+        part = FlextInfraUtilitiesGitSemanticPublish
+        return part.git_fetch_remote_branch(request)
+
+    @staticmethod
     def git_merge_abort(
         request: p.Infra.GitRepoRequest,
     ) -> p.Result[p.Infra.GitBoolReport]:
@@ -950,8 +980,10 @@ class _FlextInfraUtilitiesGitSemanticPublish:
     @staticmethod
     def git_merge_no_edit(
         request: p.Infra.GitCommitishRequest,
+        *,
+        prepare_only: bool = False,
     ) -> p.Result[p.Infra.GitTextReport]:
-        """Merge ``commitish`` into HEAD with an explicit merge commit.
+        """Merge ``commitish`` into HEAD with ``--no-ff``.
 
         Returns:
             The result of the part.
@@ -960,7 +992,7 @@ class _FlextInfraUtilitiesGitSemanticPublish:
         from flext_infra._utilities._git import FlextInfraUtilitiesGitSemanticPublish
 
         part = FlextInfraUtilitiesGitSemanticPublish
-        return part.git_merge_no_edit(request)
+        return part.git_merge_no_edit(request, prepare_only=prepare_only)
 
     @staticmethod
     def git_push_upstream(

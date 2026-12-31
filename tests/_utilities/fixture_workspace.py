@@ -15,17 +15,7 @@ from pathlib import Path
 from flext_cli import config as cli_config
 
 from flext_infra import u
-from tests import (
-    FlextInfraWorkspaceDetector,
-    FlextInfraWorktreeService,
-    c,
-    config,
-    infra,
-    m,
-    p,
-    t,
-    tm,
-)
+from tests import FlextInfraWorktreeService, c, config, infra, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesCodegen,
     TestsFlextInfraUtilitiesGit,
@@ -425,7 +415,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             name,
             url=origin.text.strip(),
         )
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(project_dir))
+        workspace = tm.ok(u.Infra.load_workspace_spec(project_dir))
         return workspace.model_copy(update={"project": spec})
 
     @staticmethod

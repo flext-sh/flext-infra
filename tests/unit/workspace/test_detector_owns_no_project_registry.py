@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, FlextInfraWorkspaceDetector, c, config, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -101,9 +101,9 @@ class TestsFlextInfraDetectorOwnsNoProjectRegistry:
         if directory_exists:
             (root / relative).mkdir(parents=True)
 
-        strict = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        strict = u.Infra.load_workspace_spec(root)
         pending = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(
+            u.Infra.load_workspace_spec(
                 root,
                 allow_unprovisioned_members=True,
             ),
@@ -264,7 +264,7 @@ class TestsFlextInfraDetectorOwnsNoProjectRegistry:
             "totally-unknown",
         )
 
-        spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        spec = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(spec.repository.name, eq="totally-unknown")
         # The workspace identity is the repository's own, never a flext-infra

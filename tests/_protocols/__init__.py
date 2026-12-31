@@ -13,6 +13,7 @@ from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
     from tests._protocols.base import TestsFlextInfraProtocolsBase
+    from tests._protocols.receipts import TestsFlextInfraProtocolsReceipts
     from tests._protocols.semantic_cutover import (
         TestsFlextInfraProtocolsSemanticCutover,
     )
@@ -20,8 +21,13 @@ if TYPE_CHECKING:
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "TestsFlextInfraProtocolsBase": ".base",
+    "TestsFlextInfraProtocolsReceipts": ".receipts",
     "TestsFlextInfraProtocolsSemanticCutover": ".semantic_cutover",
 }
-__all__ = ("TestsFlextInfraProtocolsBase", "TestsFlextInfraProtocolsSemanticCutover")
+__all__ = (
+    "TestsFlextInfraProtocolsBase",
+    "TestsFlextInfraProtocolsReceipts",
+    "TestsFlextInfraProtocolsSemanticCutover",
+)
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

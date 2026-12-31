@@ -51,7 +51,7 @@ class TestsFlextInfraGateAdmission:
             "MISE_STATE_DIR": os.environ.get(
                 "MISE_STATE_DIR", str(state_home / "mise")
             ),
-            **TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, 0.0),
+            **TestsFlextInfraGateAdmissionHolder.declare_pressure(tmp_path, 0.0),
         }
         if level is not None:
             snapshot = tmp_path / "pressure.json"
@@ -450,13 +450,10 @@ class TestsFlextInfraGateAdmission:
     def test_gates_are_admitted_one_at_a_time_in_fifo_order(
         cls, tmp_path: Path, *, hot: bool
     ) -> None:
-        """Normal pressure permits serial FIFO progress even above the load limit."""
+        """Normal pressure permits serial FIFO progress even on a hot host."""
         environment = cls._environment(tmp_path, "normal")
         if hot:
-            budget = FlextInfraConfig.fetch_global().Infra.execution_budget
-            TestsFlextInfraGateAdmissionHolder.declare_load(
-                tmp_path, budget.load_per_cpu_ceiling + 1
-            )
+            TestsFlextInfraGateAdmissionHolder.declare_pressure(tmp_path, 100.0)
         # Start interpreters together. FIFO follows ticket order, not spawn order.
         gates = {name: cls._gate(environment, name) for name in ("a", "b", "c")}
         try:
@@ -989,7 +986,7 @@ class TestsFlextInfraGateAdmission:
             """
             return {
                 **TestsFlextInfraGateAdmission._environment(root, None),
-                **TestsFlextInfraGateAdmissionHolder.declare_load(
+                **TestsFlextInfraGateAdmissionHolder.declare_pressure(
                     root, 0.0, poll_seconds=1
                 ),
             }

@@ -1204,5 +1204,5 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 .strip()
             )
             tm.that(Path(resolved).name, eq=tool)
+            # Mise serves a tool from its shims or from its own install directory.
             tm.that(str(Path(resolved).parent), has=["/mise/"], msg=resolved)
-            tm.that(Path(resolved).parent, eq=Path(resolved_gc).parent)

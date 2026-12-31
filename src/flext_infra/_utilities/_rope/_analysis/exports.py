@@ -33,7 +33,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
 
         """
         resolved_options = export_options or m.Infra.ExportOptions()
-        declared = source_module.get_source_binding_index().assignment_string_sequence(
+        declared = source_module.get_string_sequence(
             c.Infra.DUNDER_ALL, class_metadata=True
         )
         model = FlextInfraUtilitiesPythonModel
@@ -194,9 +194,10 @@ class FlextInfraUtilitiesRopeAnalysisExports:
         if not guards:
             return frozenset()
         helper = FlextInfraUtilitiesRopeAnalysisAstHelpers
+        locate = helper.source_spans(module.source_code)
         names: set[str] = set()
         for node in helper.walk_ast_nodes(module.get_ast()):
-            span = helper.node_span_offsets(module.source_code, node)
+            span = locate(node)
             if span is None or not any(start <= span[0] < end for start, end in guards):
                 continue
             called = helper.name_of(getattr(node, "func", None))

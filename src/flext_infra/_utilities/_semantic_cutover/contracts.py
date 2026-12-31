@@ -56,6 +56,7 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticDeclarationRetirement,
     FlextInfraUtilitiesSemanticDelegations,
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
+    FlextInfraUtilitiesSemanticFamilyTypings,
     FlextInfraUtilitiesSemanticModelFieldContracts,
     FlextInfraUtilitiesSemanticOpaquePorts,
 )
@@ -410,6 +411,21 @@ class FlextInfraUtilitiesSemanticContracts(
             The planned semantic migration edits.
 
         """
+        typing_rules = tuple(
+            rule
+            for rule in rules
+            if rule.operation
+            == c.Infra.RopeContractOperation.RELOCATE_TYPING_DECLARATION
+        )
+        if typing_rules:
+            if len(typing_rules) != len(rules):
+                return r[tuple[p.Infra.SemanticMigrationEdit, ...]].fail(
+                    "typing declaration relocation must be selected alone"
+                )
+            return FlextInfraUtilitiesSemanticFamilyTypings.plan_typing_declarations(
+                workspace,
+                sources,
+            )
         providers = cls._contract_receiver_sources(workspace, sources, rules)
         items = tuple(
             sorted({**dict(cls._editable_sources(sources)), **providers}.items())
@@ -939,22 +955,13 @@ class FlextInfraUtilitiesSemanticContracts(
         findings = context[4].get(stage)
         if findings is None:
             findings = context[4][stage] = checker(context[1])
-        transform = (
-            cls.model_envelope_changes
-            if rule.operation == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES
-            else FlextInfraUtilitiesSemanticOpaquePorts.opaque_port_changes
-        )
-        return transform(
-            project,
-            rule,
-            cls._contract_scope_resources(project, rule, tuple(context[1])),
-            findings,
-            (
-                workspace.model_protocol_identities
-                if rule.operation
-                == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES
-                else workspace.model_protocol_routes
-            ),
+        resources = cls._contract_scope_resources(project, rule, tuple(context[1]))
+        if rule.operation == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES:
+            return cls.model_envelope_changes(
+                project, rule, resources, findings, workspace.model_protocol_identities
+            )
+        return FlextInfraUtilitiesSemanticOpaquePorts.opaque_port_changes(
+            project, rule, resources, findings, workspace
         )
 
     @classmethod

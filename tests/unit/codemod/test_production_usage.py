@@ -12,30 +12,10 @@ from tests import FlextInfraCliModProgress, FlextInfraTestRunner, infra, m, tm, 
 
 
 class TestsFlextInfraProductionUsage:
-    """Prove application, negative cases and a second clean pass."""
+    """Prove application, negative cases and a second clean pass.
 
-    @staticmethod
-    def _declare_production_usage(root: Path) -> None:
-        """Declare the callback in the workspace overlay, as this repository does."""
-        tm.ok(
-            u.Cli.yaml_dump(
-                root / "config" / "infra.yaml",
-                {
-                    "Infra": {
-                        "refactor_csv_campaigns": {
-                            "owners": [
-                                {
-                                    "id": "callback:production-usage",
-                                    "kind": "callback",
-                                    "callback": "production-usage",
-                                    "max_passes": 64,
-                                }
-                            ]
-                        }
-                    }
-                },
-            )
-        )
+    No fixture declares the callback: every project receives it packaged.
+    """
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -108,14 +88,34 @@ class Service:
     def indirect(self):
         return 3
 
+    def named(self):
+        return 4
+
+    def aliased(self):
+        return 5
+
+    def legacy_only(self):
+        return 6
+
+    def read_both(self):
+        alias = Service
+        return Service.named(self) + alias.aliased(self)
+
 def main():
     name = "indirect"
     alias = name
     result = Service().run() + getattr(Service(), "dynamic")()
+    result += Service().read_both()
     return result + getattr(Service(), alias)()
 
 main()
 """,
+            encoding="utf-8",
+        )
+        legacy = package / "legado" / "report.py"
+        legacy.parent.mkdir()
+        legacy.write_text(
+            "from sample import Service\nprint(Service().legacy_only())\n",
             encoding="utf-8",
         )
         consumer = tmp_path / "tests" / "test_service.py"
@@ -149,7 +149,6 @@ def test_live():
 """,
             encoding="utf-8",
         )
-        TestsFlextInfraProductionUsage._declare_production_usage(tmp_path)
         u.Tests.initialize_git_repo(tmp_path)
         original = service.read_bytes()
         preview = m.Infra.ModCommand(
@@ -183,21 +182,124 @@ def test_live():
                 tm.that(tests, lacks=name)
             for name in (
                 "from math import ceil",
-                "def _local(",
-                "self._local()",
+                "def local(",
+                "self.local()",
                 "def dynamic(",
                 "def indirect(",
                 "self._local_computation()",
+                "Service._named(self) + alias.aliased(self)",
                 "def protocol(",
+                "def legacy_only(",
                 "def run(",
             ):
                 tm.that(result, has=name)
             tm.that(tests, has="test_live")
             tm.that(
-                tests, has="def test_local_only():\n    assert Service()._local() == 1"
+                tests, has="def test_local_only():\n    assert Service().local() == 1"
             )
-            tm.that(tests, has="Service()._local()")
             tm.that(tests, has="Service().run()")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_standard_cache_and_docstring_follow_the_method(tmp_path: Path) -> None:
+        """Judge a ``functools`` cache as a method and rename its own docstring."""
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nname="sample"\nversion="1.0"\n', encoding="utf-8"
+        )
+        package = tmp_path / "src" / "sample"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text(
+            'from .report import Report\n__all__ = ["Report"]\n', encoding="utf-8"
+        )
+        (package / "local.py").write_text(
+            "def cache(function):\n    return function\n\n"
+            "def registered(function):\n    return function\n",
+            encoding="utf-8",
+        )
+        report = package / "report.py"
+        report.write_text(
+            """import functools
+from functools import cache as remember, lru_cache
+
+from .local import cache
+
+try:
+    from .local import registered
+except ImportError:
+    from functools import cache as registered
+
+__all__ = ["Report", "stale"]
+
+
+@lru_cache
+def stale():
+    return 1
+
+
+class Report:
+    def unused(self):
+        return Report._orphan("a")
+
+    @staticmethod
+    @lru_cache(maxsize=8)
+    def _orphan(path):
+        return path
+
+    @staticmethod
+    @functools.cache
+    def rows(path):
+        \"\"\"Lê ``rows``, não ``rowset`` nem rows.\"\"\"
+        return Report.cells(path)
+
+    @staticmethod
+    @remember
+    def cells(path):
+        return [path]
+
+    @cache
+    def foreign(self):
+        return 1
+
+    @registered
+    def rebound(self):
+        return 1
+
+    @remember
+    def label(self):
+        "Name ``label``."; note = "``label``"
+        return note
+
+    def run(self):
+        \"\"\"Return what ``rows`` reads.\"\"\"
+        return [self.label(), *Report.rows("a")]
+
+
+print(Report().run())
+""",
+            encoding="utf-8",
+        )
+        u.Tests.initialize_git_repo(tmp_path)
+        request = m.Infra.ModCommand(
+            repository_root=tmp_path, rule_id="callback:production-usage", check=False
+        )
+        for command in (request, request.model_copy(update={"check": True})):
+            tm.ok(infra.mod(command, FlextInfraCliModProgress()))
+            result = report.read_text(encoding="utf-8")
+            for name in ("unused", "_orphan", "lru_cache", "stale"):
+                tm.that(result, lacks=name)
+            for text in (
+                "@functools.cache\n    def _rows(path):",
+                "Lê ``_rows``, não ``rowset`` nem rows.",
+                "@remember\n    def _cells(path):",
+                "return Report._cells(path)",
+                "@cache\n    def foreign(self):",
+                "@registered\n    def rebound(self):",
+                "Name ``_label``.",
+                'note = "``label``"',
+                "Return what ``rows`` reads.",
+                '[self._label(), *Report._rows("a")]',
+            ):
+                tm.that(result, has=text)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -275,8 +377,6 @@ assert Different().homonym() == 9
             encoding="utf-8",
         )
         u.Tests.git_bootstrap(member, ("add", "tests"))
-        for root in (workspace, member):
-            TestsFlextInfraProductionUsage._declare_production_usage(root)
         for repository in (member, workspace):
             u.Tests.git_bootstrap(repository, ("add", "src"))
         for check in (False, True):

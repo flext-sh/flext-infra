@@ -16,27 +16,6 @@ if TYPE_CHECKING:
     from flext_infra import p
 
 
-class _FlextInfraUtilitiesModelsProtocolBootstrapSources:
-    """Calls to ``FlextInfraUtilitiesModelsProtocolBootstrapSources``."""
-
-    @staticmethod
-    def bootstrap_protocol_model_sources(
-        repository_root: Path, *, ports: p.Infra.CodegenConformPorts
-    ) -> p.Result[bool]:
-        """Publish bootstrap sources for every declared package owning models.
-
-        Returns:
-            The result of the part.
-
-        """
-        from flext_infra._utilities._protocol_models import (
-            FlextInfraUtilitiesModelsProtocolSources,
-        )
-
-        part = FlextInfraUtilitiesModelsProtocolSources
-        return part.bootstrap_protocol_model_sources(repository_root, ports=ports)
-
-
 class _FlextInfraUtilitiesModelsProtocolProjectionCache:
     """Calls to ``FlextInfraUtilitiesModelsProtocolProjectionCache``."""
 
@@ -262,7 +241,6 @@ class _FlextInfraUtilitiesModelsProtocolSources:
 
 
 class FlextInfraUtilitiesModelsProtocol(
-    _FlextInfraUtilitiesModelsProtocolBootstrapSources,
     _FlextInfraUtilitiesModelsProtocolProjectionCache,
     _FlextInfraUtilitiesModelsProtocolSources,
 ):

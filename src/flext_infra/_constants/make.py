@@ -163,8 +163,6 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     # Field 5 (pgrp) of /proc/<pid>/stat, counted from field 3 after comm.
     PROC_STAT_GROUP_INDEX: ClassVar[int] = 2
     PROC_ROOT: ClassVar[str] = "/proc"
-    PROC_CPUINFO: ClassVar[str] = "/proc/cpuinfo"
-    PROC_CPUINFO_PROCESSOR: ClassVar[str] = "processor"
     GATE_ADMISSION_TICKET_ENV: ClassVar[str] = "FLEXT_GATE_ADMISSION_TICKET"
     GATE_ADMISSION_GENERATION: ClassVar[str] = VERB_GEN
     GATE_ADMISSION_MODIFICATION: ClassVar[str] = "mod"

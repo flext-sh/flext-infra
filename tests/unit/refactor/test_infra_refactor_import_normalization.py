@@ -9,13 +9,94 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from tests import FlextInfraTestRunner, FlextInfraTransformersSemantic, c, m, tm, u
+from tests import FlextInfraTestRunner, FlextInfraTransformersSemantic, c, m, t, tm, u
 from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+class TestsFlextInfraImportPlanGraph(
+    TestsFlextInfraRefactorImportNormalizationSupport,
+):
+    """Graph construction observed through the import planner's progress."""
+
+    @classmethod
+    def test_unchanged_import_plan_reads_one_graph(
+        cls, tmp_path: Path, capsys: t.Tests.CaptureFixture[str]
+    ) -> None:
+        """A stable batch checks cycles on the graph it already reported."""
+        project, package = cls._project(tmp_path)
+        target = package / "consumer.py"
+        target.write_text("value = 1\n", encoding=c.DEFAULT_ENCODING)
+        with u.Infra.workspace_snapshot(project, (project,)) as snapshot:
+            sources = {
+                path: entry.text
+                for path, entry in u.Infra.workspace_sources(snapshot).items()
+            }
+            capsys.readouterr()
+            planned = u.Infra.plan_import_normalization(
+                project,
+                (target,),
+                sources=sources,
+                declared_files=(),
+                snapshot=snapshot,
+            )
+            captured = capsys.readouterr()
+        tm.that(tm.ok(planned), eq=())
+        tm.that((captured.out + captured.err).count("import graph finish"), eq=1)
+
+    @classmethod
+    def test_batch_reuses_provider_scan_across_consumers(
+        cls, tmp_path: Path, capsys: t.Tests.CaptureFixture[str]
+    ) -> None:
+        """A second reader of the same package must not rescan provider files."""
+        project, package = cls._project(tmp_path)
+        (package / "services" / "runner.py").write_text(
+            "class DemoRunner:\n    pass\n\n__all__ = ['DemoRunner']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        targets = (package / "consumer.py", package / "second.py")
+        for target in targets:
+            target.write_text(
+                "from demo_pkg import DemoRunner\n\ninstance = DemoRunner()\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        with u.Infra.workspace_snapshot(project, (project,)) as snapshot:
+            sources = {
+                path: entry.text
+                for path, entry in u.Infra.workspace_sources(snapshot).items()
+            }
+            scans: list[int] = []
+            for batch in (targets[:1], targets):
+                capsys.readouterr()
+                plans = tm.ok(
+                    u.Infra.plan_import_normalization(
+                        project,
+                        batch,
+                        sources=sources,
+                        declared_files=(),
+                        snapshot=snapshot,
+                    )
+                )
+                captured = capsys.readouterr()
+                tm.that({plan.path for plan in plans}, eq=set(batch))
+                for plan in plans:
+                    tm.that(
+                        tm.not_none(plan.desired_content).decode(c.DEFAULT_ENCODING),
+                        has="from demo_pkg.services import DemoRunner",
+                    )
+                summary = next(
+                    line
+                    for line in (captured.out + captured.err).splitlines()
+                    if "import publication scan summary" in line
+                )
+                tm.that(summary, has=f"consumers={len(batch)} ")
+                scans.append(int(summary.partition("files-scanned=")[2].split()[0]))
+        tm.that(scans[0], gt=0)
+        tm.that(scans[1], eq=scans[0])
 
 
 class TestsFlextInfraRefactorImportNormalization(

@@ -52,6 +52,8 @@ class FlextInfraConstantsDeps(FlextInfraConstantsConfig):
     """Entry-point group naming the executables an installed distribution ships."""
     PYTEST_PLUGIN_ENTRY_POINT_GROUP: ClassVar[str] = "pytest11"
     """Entry-point group through which pytest autoloads an installed plugin."""
+    PYTEST_COLLECTION_PLUGIN: ClassVar[str] = "flext_infra._pytest_collection"
+    """Entry-point name of the runner's own collection plugin, as ``-p`` takes it."""
     DEPTRY_SCAN_COVERAGE_RE: ClassVar[t.RegexPattern] = re.compile(
         r"^Scanning (?P<count>[0-9]+) files?\.\.\.$",
     )

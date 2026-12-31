@@ -691,38 +691,12 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             The resulting ``p.Infra.RopeChangeContents``.
 
         Raises:
-            TypeError: If Rope ChangeCollector has an invalid contract; or if Rope
-                ChangeCollector returned a non-source result; or if Rope ChangeContents
-                returned an invalid content plan.
-            ValueError: If Rope source edits overlap or escape their snapshot.
+            TypeError: If Rope ChangeContents returned an invalid content plan.
 
         """
-        collector = cls.runtime_callable("rope.base.codeanalyze", "ChangeCollector")(
-            source,
-        )
-        add = getattr(collector, "add_change", None)
-        changed = getattr(collector, "get_changed", None)
-        if not callable(add) or not callable(changed):
-            msg = "Rope ChangeCollector has an invalid contract"
-            raise TypeError(msg)
-        end = 0
-        for rewrite in sorted(rewrites, key=lambda item: (item.start, item.end)):
-            if rewrite.start < end or not 0 <= rewrite.start <= rewrite.end <= len(
-                source,
-            ):
-                msg = "Rope source edits overlap or escape their snapshot"
-                raise ValueError(msg)
-            add(rewrite.start, rewrite.end, rewrite.text)
-            end = rewrite.end
-        updated = changed()
-        if updated is None:
-            updated = source
-        if not isinstance(updated, str):
-            msg = "Rope ChangeCollector returned a non-source result"
-            raise TypeError(msg)
         change = cls.runtime_callable("rope.base.change", "ChangeContents")(
             resource,
-            updated,
+            cls.changed_source(source, rewrites),
         )
         if not isinstance(change, p.Infra.RopeChangeContents):
             msg = "Rope ChangeContents returned an invalid content plan"
@@ -1455,7 +1429,17 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                         parts.pop()
                     elected = project.find_module(".".join(parts))
             if elected is None or Path(elected.real_path) != resource_path:
-                msg = f"native rename lost its elected module: {module_name}"
+                if elected is not None and project is not projects[0]:
+                    local = Path(elected.real_path)
+                    if elected.is_folder():
+                        local /= c.Infra.INIT_PY
+                    if local in sources and project.source_owned(local):
+                        # The consumer resolves its own captured homonym.
+                        continue
+                msg = (
+                    f"native rename lost its elected module: {module_name} "
+                    f"({resource_path} in {project.root.real_path})"
+                )
                 raise ValueError(msg)
             changes.append((
                 project,
@@ -1483,7 +1467,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                             )
                         ),
                         in_hierarchy=True,
-                        docs=True,
+                        docs=False,
                     ),
                 ),
             ))

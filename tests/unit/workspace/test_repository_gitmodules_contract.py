@@ -20,7 +20,9 @@ class TestsFlextInfraRepositoryGitmodulesContract:
     @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_repository_path_fails_closed(tmp_path: Path) -> None:
         """Return a typed failure for a path that is not a repository directory."""
-        result = FlextInfraWorkspaceDetector().detect(tmp_path / "absent")
+        result = FlextInfraWorkspaceDetector(
+            repository_root=tmp_path / "absent"
+        ).execute()
 
         tm.fail(result, has="not a directory")
 
@@ -44,7 +46,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
             ).map(lambda _: True)
         )
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has="No item found with id origin")
 
@@ -86,7 +88,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
             encoding="utf-8",
         )
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has=expected_error)
 
@@ -108,7 +110,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
             encoding="utf-8",
         )
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has="duplicate Git submodule path")
 
@@ -125,7 +127,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
             encoding="utf-8",
         )
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has="failed to read Git submodule declarations")
 
@@ -149,7 +151,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
             encoding="utf-8",
         )
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has="invalid Git submodule path")
 
@@ -160,7 +162,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         root = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "missing-checkout")
         u.Tests.WorktreeFixture.write_gitmodules(root, ("fixture-child",))
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has="governed subproject checkout is missing")
 
@@ -201,7 +203,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         )
         (root / child_path).mkdir()
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has=f"governed subproject checkout is missing: {child_path}")
 
@@ -220,7 +222,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
             encoding="utf-8",
         )
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has="branch differs from the workspace integration line")
 
@@ -242,7 +244,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
             encoding="utf-8",
         )
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(workspace.subprojects, empty=True)
         tm.that(workspace.external_dependency_paths, eq=(Path("external-fork"),))
@@ -297,7 +299,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
             },
         )
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
 
         tm.that(
             [item.path.as_posix() for item in workspace.subprojects],
@@ -319,7 +321,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
             encoding="utf-8",
         )
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has="subproject origin differs from its .gitmodules URL")
 
@@ -341,7 +343,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
             encoding="utf-8",
         )
 
-        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        result = u.Infra.load_workspace_spec(root)
 
         tm.fail(result, has="subproject origin differs from its .gitmodules URL")
         tm.that(result.error or "", lacks=raw_host_marker)

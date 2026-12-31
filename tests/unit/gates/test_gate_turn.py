@@ -161,8 +161,8 @@ class TestsFlextInfraGateTurn:
             return deadline
 
         def heat(self, level: c.Infra.HostPressureLevel) -> None:
-            """Declare load above the ceiling and a current ``level`` snapshot."""
-            TestsFlextInfraGateAdmissionHolder.declare_load(self.root, _HOT)
+            """Declare CPU and disk above their ceilings and a current ``level``."""
+            TestsFlextInfraGateAdmissionHolder.declare_pressure(self.root, _HOT, _HOT)
             u.Cli.atomic_write_text_file(
                 self.snapshot,
                 json.dumps({
@@ -263,7 +263,7 @@ class TestsFlextInfraGateTurn:
                     os.killpg(process.pid, signal.SIGKILL)
                     process.wait(timeout=_READY_SECONDS)
             self.free()
-            TestsFlextInfraGateAdmissionHolder.declare_load(self.root, 0.0)
+            TestsFlextInfraGateAdmissionHolder.declare_pressure(self.root, 0.0)
             self.snapshot.unlink(missing_ok=True)
 
     @FlextInfraTestRunner.nodes.fixture
@@ -283,7 +283,7 @@ class TestsFlextInfraGateTurn:
         m.Infra.GateAdmissionSpec.model_validate(infra.gate_admission.model_dump())
         with u.Tests.env_vars_context(
             {
-                **TestsFlextInfraGateAdmissionHolder.declare_load(
+                **TestsFlextInfraGateAdmissionHolder.declare_pressure(
                     tmp_path, 0.0, poll_seconds=1
                 ),
                 "MISE_STATE_DIR": os.environ.get("MISE_STATE_DIR", str(state / "mise")),

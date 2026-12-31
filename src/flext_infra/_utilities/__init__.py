@@ -141,25 +141,11 @@ if TYPE_CHECKING:
         FlextInfraUtilitiesModelsProtocolContracts,
     )
     from flext_infra._utilities.protocol_models import FlextInfraUtilitiesModelsProtocol
-    from flext_infra._utilities.protocol_publication import (
-        FlextInfraUtilitiesProtocolPublication,
-    )
     from flext_infra._utilities.protocol_retirement import (
         FlextInfraUtilitiesModelsProtocolRetirement,
     )
     from flext_infra._utilities.pydantic_census import FlextInfraUtilitiesPydanticCensus
     from flext_infra._utilities.pyrefly import FlextInfraUtilitiesPyrefly
-    from flext_infra._utilities.pytest_collection import (
-        FlextInfraUtilitiesPytestCollection,
-    )
-    from flext_infra._utilities.pytest_config_dependencies import (
-        FlextInfraUtilitiesPytestConfigDependencies,
-    )
-    from flext_infra._utilities.pytest_plugin import FlextInfraUtilitiesPytestPlugin
-    from flext_infra._utilities.pytest_suite_stop import (
-        FlextInfraUtilitiesPytestSuiteStop,
-    )
-    from flext_infra._utilities.pytest_surface import FlextInfraUtilitiesPytest
     from flext_infra._utilities.python_model import FlextInfraUtilitiesPythonModel
     from flext_infra._utilities.qualified_names import FlextInfraUtilitiesQualifiedNames
     from flext_infra._utilities.quality_ledger import FlextInfraUtilitiesQualityLedger
@@ -188,6 +174,9 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities.workspace_snapshot import (
         FlextInfraUtilitiesWorkspaceSnapshot,
+    )
+    from flext_infra._utilities.workspace_topology import (
+        FlextInfraUtilitiesWorkspaceTopology,
     )
     from flext_infra._utilities.worktree_lifecycle import FlextInfraWorktreeLifecycle
     from flext_infra._utilities.worktree_provisioning import (
@@ -263,14 +252,8 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesProtectedEditLinting": ".protected_edit_linting",
     "FlextInfraUtilitiesProtectedEditPreview": ".protected_edit_preview",
     "FlextInfraUtilitiesProtectedEditWrites": ".protected_edit_writes",
-    "FlextInfraUtilitiesProtocolPublication": ".protocol_publication",
     "FlextInfraUtilitiesPydanticCensus": ".pydantic_census",
     "FlextInfraUtilitiesPyrefly": ".pyrefly",
-    "FlextInfraUtilitiesPytest": ".pytest_surface",
-    "FlextInfraUtilitiesPytestCollection": ".pytest_collection",
-    "FlextInfraUtilitiesPytestConfigDependencies": ".pytest_config_dependencies",
-    "FlextInfraUtilitiesPytestPlugin": ".pytest_plugin",
-    "FlextInfraUtilitiesPytestSuiteStop": ".pytest_suite_stop",
     "FlextInfraUtilitiesPythonModel": ".python_model",
     "FlextInfraUtilitiesQualifiedNames": ".qualified_names",
     "FlextInfraUtilitiesQualityLedger": ".quality_ledger",
@@ -291,6 +274,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesWorkspaceInventory": ".workspace_inventory",
     "FlextInfraUtilitiesWorkspaceManifest": ".workspace_manifest",
     "FlextInfraUtilitiesWorkspaceSnapshot": ".workspace_snapshot",
+    "FlextInfraUtilitiesWorkspaceTopology": ".workspace_topology",
     "FlextInfraWorktreeLifecycle": ".worktree_lifecycle",
     "FlextInfraWorktreeProvisioning": ".worktree_provisioning",
 }
@@ -358,14 +342,8 @@ __all__ = (
     "FlextInfraUtilitiesProtectedEditLinting",
     "FlextInfraUtilitiesProtectedEditPreview",
     "FlextInfraUtilitiesProtectedEditWrites",
-    "FlextInfraUtilitiesProtocolPublication",
     "FlextInfraUtilitiesPydanticCensus",
     "FlextInfraUtilitiesPyrefly",
-    "FlextInfraUtilitiesPytest",
-    "FlextInfraUtilitiesPytestCollection",
-    "FlextInfraUtilitiesPytestConfigDependencies",
-    "FlextInfraUtilitiesPytestPlugin",
-    "FlextInfraUtilitiesPytestSuiteStop",
     "FlextInfraUtilitiesPythonModel",
     "FlextInfraUtilitiesQualifiedNames",
     "FlextInfraUtilitiesQualityLedger",
@@ -386,6 +364,7 @@ __all__ = (
     "FlextInfraUtilitiesWorkspaceInventory",
     "FlextInfraUtilitiesWorkspaceManifest",
     "FlextInfraUtilitiesWorkspaceSnapshot",
+    "FlextInfraUtilitiesWorkspaceTopology",
     "FlextInfraWorktreeLifecycle",
     "FlextInfraWorktreeProvisioning",
 )

@@ -8,16 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import (
-    FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
-    c,
-    config,
-    infra,
-    m,
-    tm,
-    u,
-)
+from tests import FlextInfraTestRunner, c, config, infra, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -62,13 +53,13 @@ class TestsFlextInfraCodegenWorkspaceMemberGroup:
         _ = u.Tests.WorktreeFixture.governed_workspace_with_member(root)
         root_pyproject = root / c.PYPROJECT_FILENAME
         members = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(root),
+            u.Infra.load_workspace_spec(root),
         ).subprojects
         tm.that(members, length=1)
         member = members[0]
         tm.ok(
             tm.ok(
-                FlextInfraWorkspaceDetector.conform_repository(
+                u.Infra.conform_repository(
                     root / member.path,
                     member,
                 ),

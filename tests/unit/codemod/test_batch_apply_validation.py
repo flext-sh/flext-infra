@@ -125,6 +125,23 @@ class TestsFlextInfraCodemodBatchApplyValidation:
                 ]),
                 eq=0,
             )
+            # The whole pipeline reports its own fixed point, not gate verdicts,
+            # so the tree it leaves is read by the same gates the census runs.
+            tm.that(
+                FlextInfraCli.infra_main([
+                    "check",
+                    "run",
+                    "--repository-root",
+                    str(root),
+                    "--gates",
+                    f"{c.Infra.LINT},{c.Infra.PYREFLY},{c.Infra.FRESH_IMPORT}",
+                    "--projects",
+                    ".",
+                    "--reports-dir",
+                    str(tmp_path / "reports"),
+                ]),
+                eq=0,
+            )
         else:
             with infra.rope_workspace(root) as rope:
                 result = FlextInfraCodemodSemanticApply.census_constants(
@@ -138,17 +155,17 @@ class TestsFlextInfraCodemodBatchApplyValidation:
             else:
                 tm.ok(result)
         console = capsys.readouterr().out
-        # The census route prints its gate verdicts; a refused gate stops the later
-        # ones. The whole pipeline reports its own fixed point instead.
-        verdicts = {
-            "census": (("OK", c.Infra.LINT), ("FAIL", c.Infra.PYREFLY)),
-            "noop": (
+        # A refused gate stops the later ones.
+        verdicts = (
+            (("OK", c.Infra.LINT), ("FAIL", c.Infra.PYREFLY))
+            if broken
+            else (
                 ("OK", c.Infra.LINT),
                 ("OK", c.Infra.PYREFLY),
                 ("OK", c.Infra.FRESH_IMPORT),
-            ),
-        }
-        for verdict, gate in verdicts.get(entry, ()):
+            )
+        )
+        for verdict, gate in verdicts:
             tm.that(console, has=f"[{verdict}] {gate}")
         if broken:
             tm.that(console, has="bad-assignment")

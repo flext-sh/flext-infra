@@ -35,6 +35,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesLintRecipes,
     FlextInfraUtilitiesModelsProtocolContracts,
     FlextInfraUtilitiesModelsProtocolRetirement,
+    FlextInfraUtilitiesNativeTooling,
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesProtectedEditLinting,
@@ -46,7 +47,7 @@ from flext_infra._utilities import (
 from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopeState
 from flext_infra._utilities._git import FlextInfraUtilitiesGitignore
 from flext_infra._utilities._protocol_models import (
-    FlextInfraUtilitiesModelsProtocolBootstrapSources,
+    FlextInfraUtilitiesModelsProtocolNormalization,
     FlextInfraUtilitiesModelsProtocolProjectionCache,
 )
 from flext_infra._utilities._rope import (
@@ -62,10 +63,6 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticDeclarationRelocation,
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
-from flext_infra.protocols_bootstrap import (
-    is_source_bootstrap_owned,
-    normalize_protocol_source,
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +75,6 @@ class _SourceFieldProjection:
 
 
 class FlextInfraUtilitiesModelsProtocolSources(
-    FlextInfraUtilitiesModelsProtocolBootstrapSources,
     FlextInfraUtilitiesModelsProtocolProjectionCache,
 ):
     """Own the existing projector while its native semantic cutover is completed."""
@@ -323,11 +319,9 @@ class FlextInfraUtilitiesModelsProtocolSources(
             source_project,
             package_name=package_name,
         )
-        layout = projection.source_layout()
-        if layout is None:
+        if projection.source_model_inventory() is None:
             return ()
-        inventory = projection.source_model_inventory()
-        return () if inventory is None else projection.source_model_declarations()
+        return projection.source_model_declarations()
 
     class _ModelProtocolProjection(
         FlextInfraUtilitiesSemanticCutover,
@@ -403,7 +397,9 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 ],
             ] = {}
             # Invocation-local: a native class's elected identity resolves once.
-            self.source_class_identities: dict[str, tuple[str, str]] = {}
+            self.source_class_identities: dict[
+                p.Infra.RopeSourceClass, tuple[str, str]
+            ] = {}
             # Invocation-local: one facade ownership walk per package.
             self.source_model_facade_results: dict[
                 str,
@@ -415,7 +411,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 ],
             ] = {}
             self.source_model_facade_model_routes: dict[str, str] = {}
-            self.source_model_frozen: dict[str, bool] = {}
             self.source_model_root_annotations: dict[str, ast.expr] = {}
             self.source_model_package_exports: dict[tuple[str, str], str] = {}
             self.source_module_names: dict[int, str] = {}
@@ -616,10 +611,10 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 ValueError: The native declaration has no qualified scope path.
 
             """
-            identity = FlextInfraUtilitiesRopeRuntime.native_object_identity(value)
-            remembered = self.source_class_identities.get(identity)
+            remembered = self.source_class_identities.get(value)
             if remembered is not None:
                 return remembered
+            identity = FlextInfraUtilitiesRopeRuntime.native_object_identity(value)
             _module, separator, declaration = identity.partition("::")
             if not separator or not declaration:
                 message = "source class has no native declaration identity"
@@ -630,7 +625,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 ),
                 declaration,
             )
-            self.source_class_identities[identity] = elected
+            self.source_class_identities[value] = elected
             return elected
 
         def source_model_declarations(self) -> tuple[tuple[str, str, Path], ...]:
@@ -651,15 +646,14 @@ class FlextInfraUtilitiesModelsProtocolSources(
                     module_name=f"{self.source_package_name}.protocols",
                 )
             )
+            scope = facade.get_scope()
+            witnessed = frozenset(self.source_model_facade_model_routes.values())
             for destination, classes in self.source_model_protocol_classes.items():
                 for _node, path, tree in classes:
                     module_name = self.source_module_names[id(tree)]
                     model = ".".join((module_name, *path))
-                    source = self.qualified_name(
-                        self.project, ".".join(path), module_name=module_name
-                    )
                     target_binding = self.resolve_symbol(
-                        facade.get_scope(),
+                        scope,
                         self.source_model_protocol_routes[model].removeprefix("p."),
                     )
                     if target_binding is None:
@@ -681,13 +675,14 @@ class FlextInfraUtilitiesModelsProtocolSources(
                             raise ValueError(message)
                         protocol = ".".join(self._source_class_identity(target))
                         protocol_source = Path(resource.real_path)
-                    declarations.append((
-                        ".".join(
+                    if model not in witnessed:
+                        source = self.qualified_name(
+                            self.project, ".".join(path), module_name=module_name
+                        )
+                        model = ".".join(
                             self._source_class_identity(self._source_class(source))
-                        ),
-                        protocol,
-                        protocol_source,
-                    ))
+                        )
+                    declarations.append((model, protocol, protocol_source))
             return tuple(declarations)
 
         def source_model_inventory(
@@ -853,6 +848,9 @@ class FlextInfraUtilitiesModelsProtocolSources(
             if inventory is None:
                 return result_type.ok({})
             package_dir, package_name, grouped = inventory
+            self.source_protocol_retirements = self._source_retired_protocol_owners(
+                package_dir, package_name, grouped
+            )
             # Every module a model declaration still maps to stays owned, even
             # when no public Protocol owner is elected for it in this run.
             retired = self._source_retired_projections(
@@ -1178,7 +1176,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 normalized = (
                     FlextInfraUtilitiesProtectedEditLinting.normalize_python_text(
                         destination,
-                        normalize_protocol_source(
+                        FlextInfraUtilitiesModelsProtocolNormalization.normalize(
                             content,
                             package_name=package_name,
                             filename=str(destination),
@@ -1919,7 +1917,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
             )
             return FlextInfraUtilitiesProtectedEditLinting.normalize_python_text(
                 protocol_sibling,
-                normalize_protocol_source(
+                FlextInfraUtilitiesModelsProtocolNormalization.normalize(
                     source,
                     package_name=package_name,
                     filename=str(protocol_sibling),
@@ -2091,8 +2089,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
             if not self.project.source_query(destination, "isfile"):
                 return None
             source = self.project.source_text(destination)
-            if is_source_bootstrap_owned(source):
-                source = c.Infra.AUTOGEN_HEADER + "\n" + source.partition("\n")[2]
             source = self._source_drop_retired_bases(
                 source, self._source_superseded_holders(rendered)
             )
@@ -2497,9 +2493,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
             self._source_unpublished_protocol_owners()
             self._source_index_model_aliases(grouped)
             self._source_index_module_level_model_aliases(grouped)
-            self.source_protocol_retirements = self._source_retired_protocol_owners(
-                package_dir, package_name, grouped
-            )
 
         def _source_index_model_aliases(
             self,
@@ -2915,13 +2908,13 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 ):
                     continue
                 for protocol, stale in self._source_holder_member_protocols(
-                    (holder, holder_node, source_path), member_name, protocol_base
+                    (holder, holder_node), member_name, protocol_base
                 ):
                     yield source_path, holder_node.name, protocol, stale
 
         def _source_holder_member_protocols(
             self,
-            holder: tuple[p.Infra.RopeSourceClass, ast.ClassDef, Path],
+            holder: tuple[p.Infra.RopeSourceClass, ast.ClassDef],
             member_name: str,
             protocol_base: p.Infra.RopePyObject,
         ) -> Iterator[tuple[p.Infra.RopeSourceClass, bool]]:
@@ -2931,20 +2924,17 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 Each native Protocol class and whether it is a stale projection.
 
             """
-            native, holder_node, source_path = holder
+            native, holder_node = holder
             for candidate in holder_node.body:
                 if not isinstance(candidate, ast.ClassDef) or candidate.name != (
                     member_name
                 ):
                     continue
-                # Generated holders are stale projections, never
-                # competing owners: they retire with no member check.
-                stale = is_source_bootstrap_owned(
-                    self.project.source_text(source_path),
-                    candidate,
-                    contract_docstrings=(
-                        c.Infra.DocumentationText.MODEL_PROTOCOL_CONTRACT.value
-                    ),
+                # A projected contract names its projection, so it is a stale
+                # projection, never a competing owner: it retires unchecked.
+                stale = (
+                    ast.get_docstring(candidate)
+                    in c.Infra.DocumentationText.MODEL_PROTOCOL_CONTRACT.value
                 )
                 candidate_binding = self.resolve_symbol(native.get_scope(), member_name)
                 if candidate_binding is None:
@@ -3379,7 +3369,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
             identity = FlextInfraUtilitiesRopeRuntime.native_object_identity(owner)
             if identity in seen:
                 return
-            for name, binding, value in self._source_facade_attributes(owner):
+            for name, _binding, value in self._source_facade_attributes(owner):
                 if not self.py_class(value):
                     continue
                 declaring_module, declaration = self._source_class_identity(value)
@@ -3394,7 +3384,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
                             route,
                         ),
                         declaring_module,
-                        binding,
                     )
                     self._source_collect_facade_owners(
                         value,
@@ -3415,7 +3404,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
                         indexes,
                         (f"m.{public_path}", f"p.{public_path}", route),
                         declaring_module,
-                        binding,
                     )
                 else:
                     namespace_suffix = self._source_model_facade_namespace(value)
@@ -3440,7 +3428,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
             ],
             entry: tuple[str, str, str],
             declaring_module: str,
-            binding: p.Infra.RopePyName,
         ) -> None:
             """Record one public model route with its port and declaring route."""
             owners, protocols, model_routes = indexes
@@ -3451,9 +3438,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
             self.source_model_facade_import_roots |= {
                 declaring_module.partition(".")[0]
             }
-            self.source_model_frozen[route] = self._source_effective_model_frozen(
-                binding
-            )
 
         def _source_upstream_port(
             self,
@@ -3471,23 +3455,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
             if port_binding is None:
                 return False
             port = port_binding.get_object()
-            if not self.py_class(port) or protocol_base not in port.get_mro():
-                # An authored model in the protocol family is not an upstream
-                # port; the model projection replaces it during publication.
-                return False
-            if not any(
-                self._denotes(
-                    decorator,
-                    port.get_scope().parent,
-                    "typing",
-                    "runtime_checkable",
-                )
-                for decorator in port.get_ast().decorator_list
-            ):
-                # A Protocol port is valid; the projection adds the
-                # runtime_checkable decorator during publication.
-                return True
-            return True
+            return self.py_class(port) and protocol_base in port.get_mro()
 
         def _source_unique_protocol_routes(
             self,
@@ -3501,11 +3469,13 @@ class FlextInfraUtilitiesModelsProtocolSources(
 
             """
             routes: dict[str, str] = {}
+            scope = protocol_facade.get_scope()
             for route, targets in protocols.items():
+                if len(targets) == 1:
+                    routes[route] = next(iter(targets))
+                    continue
                 bindings = [
-                    self.resolve_symbol(
-                        protocol_facade.get_scope(), target.removeprefix("p.")
-                    )
+                    self.resolve_symbol(scope, target.removeprefix("p."))
                     for target in targets
                 ]
                 identities = {
@@ -3519,8 +3489,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
                     routes[route] = min(
                         targets, key=lambda target: (target.count("."), target)
                     )
-                elif len(targets) == 1:
-                    routes[route] = next(iter(targets))
             return routes
 
         def _source_model_facade_namespace(
@@ -3832,7 +3800,11 @@ class FlextInfraUtilitiesModelsProtocolSources(
             )
             classes: list[tuple[ast.ClassDef, tuple[str, ...]]] = []
 
-            def collect(body: list[ast.stmt], parents: tuple[str, ...]) -> None:
+            def collect(
+                owner: p.Infra.RopeSemanticModule | p.Infra.RopeSourceClass,
+                body: list[ast.stmt],
+                parents: tuple[str, ...],
+            ) -> None:
                 for node in body:
                     if not isinstance(node, ast.ClassDef):
                         continue
@@ -3849,9 +3821,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
                         # Pydantic model sources; they belong to t/p/u.
                         continue
                     path = (*parents, node.name)
-                    owner = module
-                    for part in path[:-1]:
-                        owner = owner.get_attribute(part).get_object()
                     try:
                         source = self._source_class(owner.get_attribute(path[-1]))
                     except TypeError as exc:
@@ -3880,9 +3849,9 @@ class FlextInfraUtilitiesModelsProtocolSources(
                             f"{module_name}.{'.'.join(path)}"
                         )
                         raise ValueError(message)
-                    collect(node.body, path)
+                    collect(source, node.body, path)
 
-            collect(tree.body, ())
+            collect(module, tree.body, ())
             return classes
 
         def _source_mro_base_matches(
@@ -5545,7 +5514,15 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 definition, tree = owned
                 module, qualified = self._source_class_identity(ancestor)
                 self.source_module_names[id(tree)] = module
-                declarations.append((definition, tuple(qualified.split(".")), tree))
+                if not any(
+                    candidate is definition and source is tree
+                    for candidate, _path, source in declarations
+                ):
+                    declarations.append((
+                        definition,
+                        tuple(qualified.split(".")),
+                        tree,
+                    ))
                 for method in definition.body:
                     if not isinstance(
                         method, c.Infra.AST_FUNCTION_TYPES
@@ -5695,6 +5672,14 @@ class FlextInfraUtilitiesModelsProtocolSources(
                     expression = (
                         decorator.func if isinstance(decorator, ast.Call) else decorator
                     )
+                    if any(
+                        self._denotes(expression, scope, provider, "override")
+                        for provider in ("typing", "typing_extensions")
+                    ):
+                        # ``@override`` is a static marker: it changes neither
+                        # the callable nor its descriptor binding, so the
+                        # Protocol keeps the method without the decorator.
+                        continue
                     if any(
                         self._denotes(expression, scope, "pydantic", capability)
                         for capability in (
@@ -6040,7 +6025,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
             (the class enclosing the model), instead of the model's own body.
 
             The semantic projector already treats ``Annotated`` as its value
-            type. Mirror that contract in the source bootstrap so Pydantic
+            type. Mirror that contract in the projection so Pydantic
             ``Field`` metadata remains owned by ``m`` and is never evaluated
             while importing a Protocol mirror. A model reference becomes its
             protocol route; only then is the value covariant, so a mutable
@@ -6714,8 +6699,9 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 }
             return providers
 
+        @staticmethod
         def _source_wrap_overflowing_spellings(
-            self, path: Path, source: str, spellings: tuple[str, ...]
+            path: Path, source: str, spellings: tuple[str, ...]
         ) -> str:
             """Let respelled annotations that outgrow the line length wrap.
 
@@ -6727,7 +6713,9 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 The normalized source, rewrapped only where a line overflowed.
 
             """
-            limit = self._source_line_length()
+            limit = FlextInfraUtilitiesNativeTooling.native_tool_setting(
+                config.Infra.tooling, "ruff", "line-length", int
+            )
             lines = source.splitlines(keepends=True)
             for index, line in enumerate(lines):
                 if len(line.rstrip("\n")) <= limit:
@@ -6753,29 +6741,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
             return FlextInfraUtilitiesProtectedEditLinting.normalize_python_text(
                 path, wrapped
             ).unwrap()
-
-        def _source_line_length(self) -> int:
-            """Read the line length the repository declares for Ruff.
-
-            Returns:
-                ``[tool.ruff] line-length`` from the repository manifest.
-
-            Raises:
-                TypeError: The manifest declares no integer Ruff line length.
-
-            """
-            manifest = self.repository_root / "pyproject.toml"
-            declared = (
-                tomllib
-                .loads(self.project.source_text(manifest))
-                .get("tool", {})
-                .get("ruff", {})
-                .get("line-length")
-            )
-            if not isinstance(declared, int):
-                message = f"repository declares no Ruff line-length: {manifest}"
-                raise TypeError(message)
-            return declared
 
         @staticmethod
         def module_name_for(relative: Path) -> str:
@@ -8025,7 +7990,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
             source = FlextInfraUtilitiesTransformerHeader.ensure_future_annotations(
                 source
             )
-            source = normalize_protocol_source(
+            source = FlextInfraUtilitiesModelsProtocolNormalization.normalize(
                 source, package_name=package_name, filename=str(destination)
             )
             source = self._source_bind_runtime_imports(source, runtime_imports)
@@ -8068,7 +8033,7 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 source = FlextInfraUtilitiesTransformerHeader.ensure_alias_import(
                     source, provider, "p"
                 )
-            normalized = normalize_protocol_source(
+            normalized = FlextInfraUtilitiesModelsProtocolNormalization.normalize(
                 source, package_name=package_name, filename=str(destination)
             )
             return self._source_wrap_overflowing_spellings(

@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import override
 
 from flext_infra import c, config, m, p, r, s, t, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
@@ -50,7 +49,7 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
 
         """
         root = self.repository_root
-        loaded = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+        loaded = u.Infra.load_workspace_spec(root)
         if loaded.failure:
             return r[p.Infra.FleetGapsReport].from_failure(loaded)
         workspace = loaded.value

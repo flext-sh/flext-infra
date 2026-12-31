@@ -66,20 +66,29 @@ class FlextInfraProtocolsConfigStatic:
             ...
 
         @property
-        def load_per_cpu_ceiling(self) -> t.PositiveFloat:
+        def cpu_pressure_ceiling(self) -> float:
             """Structural member projected from the owning model.
 
-            1-minute load average per host CPU above which the host is hot and batch
-            work needs current normal pressure, or an overdue wait, to start.
+            Percentage of the last 10 seconds some task waited for a CPU (kernel
+            some avg10) above which the host is hot.
             """
             ...
 
         @property
-        def load_source(self) -> t.NonEmptyStr:
+        def io_pressure_ceiling(self) -> float:
             """Structural member projected from the owning model.
 
-            Absolute path of the load-average file the admission reads (first field
-            is the 1-minute load).
+            Percentage of the last 10 seconds some task waited for disk (kernel some
+            avg10) above which the host is hot.
+            """
+            ...
+
+        @property
+        def kernel_pressure_root(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model.
+
+            Absolute directory of the kernel pressure files the admission reads (cpu
+            and io).
             """
             ...
 

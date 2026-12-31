@@ -565,17 +565,6 @@ class FlextInfraUtilitiesPythonModel:
         return module.members.get(name) not in {None, "alias"}
 
     @staticmethod
-    def python_model_value_root(module: p.Infra.PythonModuleFacts, name: str) -> str:
-        """Return the root name of an attribute bound to a name or attribute chain.
-
-        Returns:
-            The root name, or ``""`` for any other binding.
-
-        """
-        parts = module.values.get(name, "").split(".")
-        return parts[0] if all(part.isidentifier() for part in parts) else ""
-
-    @staticmethod
     def python_model_class_alias(module: p.Infra.PythonModuleFacts, name: str) -> str:
         """Return the local class a module-level name is bound to (``c = Cls``).
 
@@ -588,7 +577,10 @@ class FlextInfraUtilitiesPythonModel:
 
     @classmethod
     def python_model_letters(cls, module: p.Infra.PythonModuleFacts) -> frozenset[str]:
-        """Return exported lower-case names bound to a class or imported name.
+        """Return exported lower-case aliases of classes or imported names.
+
+        The complete assigned value must be the declaration name. An attribute
+        of a class, such as an exported bound method, is not a facade alias.
 
         Returns:
             The facade letters the module declares.
@@ -600,7 +592,7 @@ class FlextInfraUtilitiesPythonModel:
             for name in cls.python_model_exports(module) or ()
             if name.islower()
             and not name.startswith("_")
-            and cls.python_model_value_root(module, name) in owners
+            and module.values.get(name, "") in owners
         )
 
     @classmethod

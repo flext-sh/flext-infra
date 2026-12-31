@@ -18,22 +18,6 @@ if TYPE_CHECKING:
     from flext_infra import p, t
 
 
-class _FlextInfraUtilitiesImportLawAst:
-    """Calls to ``FlextInfraUtilitiesImportLawAst``."""
-
-    @staticmethod
-    def import_law_is_type_checking_test(test: ast.expr) -> bool:
-        """Return whether one ``if`` test is the ``TYPE_CHECKING`` guard.
-
-        The part documents the rest.
-
-        """
-        from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
-
-        part = FlextInfraUtilitiesImportLawAst
-        return part.import_law_is_type_checking_test(test)
-
-
 class _FlextInfraUtilitiesImportLawGraph:
     """Calls to ``FlextInfraUtilitiesImportLawGraph``."""
 
@@ -98,6 +82,23 @@ class _FlextInfraUtilitiesImportLawGraph:
 
         part = FlextInfraUtilitiesImportLawGraph
         return part.project_import_cycles(graph)
+
+    @staticmethod
+    def requested_import_graph(
+        project: p.Infra.RopeProject,
+        *,
+        resources: Sequence[p.Infra.RopeFile] | None = None,
+    ) -> tuple[Mapping[str, frozenset[str]], Mapping[Path, str]]:
+        """Name every module and read the imports of the requested ones only.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawGraph
+
+        part = FlextInfraUtilitiesImportLawGraph
+        return part.requested_import_graph(project, resources=resources)
 
     @staticmethod
     def snapshot_import_graph(
@@ -170,7 +171,7 @@ class _FlextInfraUtilitiesImportLawNormalization:
 
     @staticmethod
     def import_violation_verdict(*files: Path) -> p.Result[bool]:
-        """Refuse the forbidden imports the last plans could not repair.
+        """Refuse, or only warn, what no plan could repair.
 
         Returns:
             The result of the part.
@@ -446,6 +447,28 @@ class _FlextInfraUtilitiesImportLawPolicyNamespace:
         )
 
     @staticmethod
+    def ruff_per_file_ignores(
+        project_root: Path,
+        document: p.Infra.ToolConfigDocument,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> t.JsonDict:
+        """Compose the declared rows with one exact row per generated subfacade.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._import_law import (
+            FlextInfraUtilitiesImportLawPolicy,
+        )
+
+        part = FlextInfraUtilitiesImportLawPolicy
+        return part.ruff_per_file_ignores(
+            project_root, document, source_project=source_project
+        )
+
+    @staticmethod
     def subfacade_modules(
         project_root: Path,
         *,
@@ -598,7 +621,6 @@ class _FlextInfraUtilitiesImportLawPolicyPublication:
 
 
 class FlextInfraUtilitiesImportLaw(
-    _FlextInfraUtilitiesImportLawAst,
     _FlextInfraUtilitiesImportLawGraph,
     _FlextInfraUtilitiesImportLawNormalization,
     _FlextInfraUtilitiesImportLawPolicyNamespace,
