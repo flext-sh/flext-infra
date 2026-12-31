@@ -110,6 +110,7 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
 
         """
         policy = cls._compiled_policy()
+        facade_shape = re.compile(c.Infra.FACADE_FAMILY_CLASS_PATTERN)
         project_root = Path(project.root.real_path).resolve()
         found: list[FlextInfraUtilitiesCompatibilityAliasValidation.Binding] = []
         for path, source in sorted(sources.items()):
@@ -139,7 +140,8 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                         ),
                         policy=policy,
                         root=project_root,
-                    )
+                    ),
+                    facade_shape,
                 )
             )
         return tuple(found)
@@ -148,8 +150,9 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
     def _module_bindings(
         cls,
         context: _ScopeContext,
+        facade_shape: re.Pattern[str],
     ) -> tuple[Binding, ...]:
-        """Resolve module-level aliases and every nested class body.
+        """Resolve module-level aliases and facade class aliases.
 
         Returns:
             Every compatibility-alias binding of one module.
@@ -157,8 +160,10 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         """
         found = list(cls._scope_bindings(context))
         for statement in context.module.get_ast().body:
-            if isinstance(statement, ast.ClassDef):
-                found.extend(cls._class_bindings(context, statement, ""))
+            if isinstance(statement, ast.ClassDef) and facade_shape.match(
+                statement.name
+            ):
+                found.extend(cls._class_bindings(context, statement, "", facade_shape))
             elif isinstance(statement, ast.ImportFrom):
                 found.extend(cls._import_alias_bindings(context, statement))
         return tuple(found)
@@ -206,11 +211,12 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         context: _ScopeContext,
         node: ast.ClassDef,
         prefix: str,
+        facade_shape: re.Pattern[str],
     ) -> tuple[Binding, ...]:
-        """Resolve aliases of one class body and its nested classes.
+        """Resolve aliases of one facade class and its nested facade classes.
 
         Returns:
-            Every compatibility-alias binding of this class hierarchy.
+            Every compatibility-alias binding of this facade class hierarchy.
 
         """
         owner = f"{prefix}{node.name}" if prefix else node.name
@@ -226,8 +232,17 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         )
         found = list(cls._scope_bindings(class_context))
         for statement in node.body:
-            if isinstance(statement, ast.ClassDef):
-                found.extend(cls._class_bindings(class_context, statement, f"{owner}."))
+            if isinstance(statement, ast.ClassDef) and facade_shape.match(
+                statement.name
+            ):
+                found.extend(
+                    cls._class_bindings(
+                        class_context,
+                        statement,
+                        f"{owner}.",
+                        facade_shape,
+                    )
+                )
         return tuple(found)
 
     @classmethod

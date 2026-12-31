@@ -504,22 +504,10 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         if not candidates:
             return {}, {}
         # Native ancestry sees the pre-rebind declaration, never a self-reference.
-        ancestry_sources = dict(sources)
-        for path, declaration in candidates.items():
-            ancestry_sources[path] = cls._rewrite_compatibility_alias_source(
-                sources[path],
-                m.Infra.CompatibilityAliasRewritePlan(
-                    local_aliases={"s": declaration.name},
-                    import_aliases={},
-                    attribute_aliases={},
-                    qualified_aliases={},
-                    target_bindings=frozenset(),
-                ),
-                FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
-                    None,
-                    sources[path],
-                ).get_ast(),
-            )
+        ancestry_sources = {
+            path: cls._neutralize_service_alias(path, sources[path], declaration)
+            for path, declaration in candidates.items()
+        } | {path: source for path, source in sources.items() if path not in candidates}
         selected: MutableMapping[Path, Mapping[str, str]] = {}
         with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
             workspace.rope_project, ancestry_sources
@@ -550,6 +538,40 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                 project
             )
         return selected, graph
+
+    @classmethod
+    def _neutralize_service_alias(
+        cls,
+        path: Path,
+        source: str,
+        declaration: ast.ClassDef,
+    ) -> str:
+        """Drop the local ``s = Class`` binding for ancestry resolution.
+
+        Returns:
+            The source without the service alias assignment.
+
+        Raises:
+            ValueError: If the service alias assignment is absent.
+
+        """
+        binding = FlextInfraUtilitiesCompatibilityAliasValidation.Binding(
+            path=path.resolve(),
+            owner=None,
+            name="s",
+            target=declaration.name,
+            offset=0,
+            annotated=False,
+        )
+        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
+        removal = FlextInfraUtilitiesCompatibilityAliasValidation.binding_removal(
+            module,
+            binding,
+        )
+        if removal is None:
+            message = f"service alias assignment not found: {path}"
+            raise ValueError(message)
+        return cls._remove_alias_lines(source, removal)
 
     @staticmethod
     def _local_service_declaration(
@@ -1154,6 +1176,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             The changed sources, or the first native refusal.
 
         """
+        cls._ensure_source_folders(request.project, request.working)
         offset = FlextInfraUtilitiesCompatibilityAliasValidation.binding_offset(
             request.module,
             request.binding,
@@ -1279,6 +1302,38 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             source,
             (m.Infra.SourceRewrite(start=span[0], end=span[1], text=""),),
         ).new_contents
+
+    @staticmethod
+    def _ensure_source_folders(
+        project: p.Infra.RopeProject,
+        paths: Mapping[Path, str],
+    ) -> None:
+        """Elect the ``src`` roots of planned sources not yet on disk."""
+        root = Path(project.root.real_path).resolve()
+        existing = {folder.path for folder in project.get_source_folders()}
+        added: set[str] = set()
+        for path in paths:
+            resolved = Path(path).resolve()
+            if not resolved.is_relative_to(root):
+                continue
+            source_root = next(
+                (
+                    parent
+                    for parent in resolved.parents
+                    if parent.name == c.Infra.DEFAULT_SRC_DIR
+                ),
+                None,
+            )
+            if source_root is None:
+                continue
+            relative = source_root.relative_to(root).as_posix()
+            if relative and relative not in existing:
+                added.add(relative)
+        if added:
+            project.get_prefs().set(
+                "source_folders",
+                value=sorted(existing | added),
+            )
 
     @staticmethod
     def _remove_alias_lines(
