@@ -3451,7 +3451,7 @@ runtime invokes `codegen init`; then the destination runs `make upg`,
 `make setup` and `make check`. Native Mise, Python and UV are prerequisites of
 the generation tool runtime. Only setup creates the destination's product
 environment; initialization and generation neither install nor resolve locks.
-Setup and audit verify the environment's installed PEP 610 and RECORD-owned editable
+Setup and check verify the environment's installed PEP 610 and RECORD-owned editable
 paths against that same topology; a frozen Git artifact is not a live local source.
 
 Operational Make prerequisites also verify that provenance before dispatch. An
@@ -4096,10 +4096,11 @@ Mise reaches GitHub during setup to install a declared tool missing from its cac
 and during upgrade to resolve releases. Only `make upg` writes `mise.lock` and
 `uv.lock`;
 `make setup` never writes either. Setup provisions current committed locks without
-resolving them; audit owns missing, stale or incomplete lock verdicts, and CI runs
-audit after setup. Functional installation failures remain red with their original
+resolving them; `make check` owns missing, stale or incomplete lock verdicts, and CI
+runs it after setup. Functional installation failures remain red with their original
 diagnostic and exit status, without disabling lockfiles or retrying. Setup installs
-`uv.lock` with `--frozen`, without an audit verdict or rewrite. Audit judges manifest
+`uv.lock` with `--frozen`, without a lock verdict or rewrite. A missing `uv.lock` stops
+setup; only `make upg` forms it. `make check` judges manifest
 satisfaction and lock integrity; drift remains red until canonical upgrade repairs
 it. A failed native resolver or installer
 retains its original failure; no downgrade, retry or disabled lock policy masks it.

@@ -569,7 +569,8 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             })
         )
         for package in packages:
-            for letter, family in families.items():
+            layers = []
+            for family in families.values():
                 directory = package / family.directory
                 if not project.source_query(directory, "isdir"):
                     continue
@@ -589,13 +590,10 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                     declared_files=(), additional_source_folders=None
                 ):
                     observed = self._projection_observed(directory, domains)
-                self._projection_domains(
-                    (directory, family, c.Infra.FacadeFamily(letter)),
-                    domains,
-                    observed,
-                    initializer=initializer,
-                    selection=selection,
-                )
+                layers.append((directory, family, domains, observed))
+            self._projection_domains(
+                layers, initializer=initializer, selection=selection
+            )
         return m.Infra.CodegenRepositoryPlanOutcome(
             repository=layout.project_name if layout is not None else root.as_posix(),
             files=tuple(
@@ -711,37 +709,47 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
 
     def _projection_domains(
         self,
-        item: tuple[Path, p.Infra.FacadeFamily, c.Infra.FacadeFamily],
-        domains: AbstractSet[Path],
-        observed: Mapping[Path, Sequence[tuple[Path, str]]],
+        layers: Sequence[
+            tuple[
+                Path,
+                p.Infra.FacadeFamily,
+                AbstractSet[Path],
+                Mapping[Path, Sequence[tuple[Path, str]]],
+            ]
+        ],
         *,
         initializer: p.Infra.SourceInitializerPlanner,
         selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
     ) -> None:
-        """Seed and render domain cohorts from the deepest level upward.
+        """Seed and render one package's domains from the deepest level upward.
 
-        ``observed`` holds the owners the original source declares. A domain
-        the candidate creates has none to preserve, so its owner is observed
-        when its level comes, beside the facades its nested domains gained.
+        A layer is one family directory, its domains and the owners the original
+        source declares for them. A domain the candidate creates has none to
+        preserve, so its owner is observed when its level comes, beside the
+        facades its nested domains gained. The families share each level: one
+        export pass serves all of them.
         """
-        directory, family, selected = item
-        for depth in sorted({len(domain.parts) for domain in domains}, reverse=True):
-            level = {domain for domain in domains if len(domain.parts) == depth}
-            owners = {
-                **self._projection_observed(directory, level - observed.keys()),
-                **{domain: observed[domain] for domain in level & observed.keys()},
-            }
-            cohort = tuple(
-                (domain, directory, family, owners[domain])
-                for domain in sorted(owners)
-                if u.Infra.facade_component_declarations(self.rope_project, domain)
-            )
+        depths = {
+            len(domain.parts) for _, _, domains, _ in layers for domain in domains
+        }
+        for depth in sorted(depths, reverse=True):
+            cohort: list[
+                tuple[Path, Path, p.Infra.FacadeFamily, Sequence[tuple[Path, str]]]
+            ] = []
+            for directory, family, domains, observed in layers:
+                level = {domain for domain in domains if len(domain.parts) == depth}
+                owners = {
+                    **self._projection_observed(directory, level - observed.keys()),
+                    **{domain: observed[domain] for domain in level & observed.keys()},
+                }
+                cohort.extend(
+                    (domain, directory, family, owners[domain])
+                    for domain in sorted(owners)
+                    if u.Infra.facade_component_declarations(self.rope_project, domain)
+                )
             if cohort:
                 self._projection_depth(
-                    cohort,
-                    selected,
-                    initializer=initializer,
-                    selection=selection,
+                    tuple(cohort), initializer=initializer, selection=selection
                 )
 
     def _projection_depth(
@@ -749,22 +757,27 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         cohort: tuple[
             tuple[Path, Path, p.Infra.FacadeFamily, Sequence[tuple[Path, str]]], ...
         ],
-        selected: c.Infra.FacadeFamily,
         *,
         initializer: p.Infra.SourceInitializerPlanner,
         selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
     ) -> None:
         """Seed one same-depth cohort, refresh exports, then render its domains."""
-        directory = cohort[0][1]
-        seeded = r.traverse(cohort, self._projection_seed)
-        if seeded.failure:
-            u.Infra.codegen_raise_failure(directory, seeded)
+        seeds: list[tuple[Path, Path, str]] = []
+        for item in cohort:
+            seeded = self._projection_seed(item)
+            if seeded.failure:
+                u.Infra.codegen_raise_failure(item[1], seeded)
+            seeds.append(seeded.value)
         self._projection_exports(
-            directory, initializer=initializer, selection=selection
+            cohort[0][1].parent, initializer=initializer, selection=selection
         )
         settled = True
-        for domain, target, name in seeded.value:
-            settled &= self._projection_domain(domain, (target, name), selected)
+        for (_, _, family, _), (domain, target, name) in zip(
+            cohort, seeds, strict=True
+        ):
+            settled &= self._projection_domain(
+                domain, (target, name), c.Infra.FacadeFamily(family.letter)
+            )
             self._projection_sources(
                 u.Infra.facade_inherited_base_sources(self.rope_project, target, name)
             )
