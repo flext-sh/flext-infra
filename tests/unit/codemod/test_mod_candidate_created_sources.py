@@ -23,31 +23,6 @@ from tests import (
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
-_GENERATED_ROOT = (
-    "# AUTO-GENERATED FILE — Regenerate with: make check\n"
-    '"""Sample Pkg package.\n'
-    "\n"
-    "Copyright (c) 2026 FLEXT Team. All rights reserved.\n"
-    "SPDX-License-Identifier: MIT\n"
-    '"""\n'
-    "\n"
-    "from __future__ import annotations\n"
-    "\n"
-    "from typing import TYPE_CHECKING\n"
-    "\n"
-    "from flext_core.lazy import install_lazy_exports\n"
-    "from sample_pkg.service import SamplePkgService\n"
-    "\n"
-    "if TYPE_CHECKING:\n"
-    "    pass\n"
-    "\n"
-    "\n"
-    "_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = "
-    '{"SamplePkgService": ".service"}\n'
-    '__all__ = ("SamplePkgService",)\n'
-    "\n"
-    "install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)\n"
-)
 _SERVICE = (
     "from __future__ import annotations\n"
     "\n"
@@ -116,11 +91,13 @@ def _candidate_package_fixture(tmp_path: Path) -> tuple[Path, Path]:
         pyproject=manifest.replace("'sample'", "'workspace-root'"),
     )
     u.Tests.copy_tracked_mise_seeds(project)
-    _ = (package / "__init__.py").write_text(_GENERATED_ROOT, encoding="utf-8")
     _ = (package / "service.py").write_text(_SERVICE, encoding="utf-8")
     subpackage = package / "inner"
     subpackage.mkdir()
     _ = (subpackage / "contract.py").write_text(_CONTRACT, encoding="utf-8")
+    # Only the subpackage lacks what the generator writes for the package.
+    tm.that(u.Tests.run_lazy_init(project), eq=0)
+    (subpackage / "__init__.py").unlink()
     u.Tests.provision_checkout(workspace)
     return project, subpackage
 

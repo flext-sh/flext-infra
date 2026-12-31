@@ -399,22 +399,27 @@ class TestsFlextInfraCodegenArtifactSsot:
                 project_name="fixture-project",
             ),
         )
-        tracked = (
-            ".agents/projection.json",
+        authored_tree = (
             ".agents/runner-hooks/antigravity-preinvocation.py",
             ".agents/skills/flext-development/SKILL.md",
-            ".claude/settings.json",
+        )
+        copies = (
             ".claude/skills/flext-development/SKILL.md",
-            ".codex/hooks.json",
             ".cursor/hooks.json",
             ".github/skills/flext-development/SKILL.md",
             ".opencode/skills/flext-development/SKILL.md",
-        )
-        machine_owned = (
             ".claude/settings.local.json",
+            ".codex/hooks.json",
             ".gemini/settings.json",
             ".agents/skills/flext-development/report.json",
         )
+        workspace_root = profile is c.Infra.MakeProfile.WORKSPACE
+        tracked = (
+            ".agents/projection.json",
+            ".claude/settings.json",
+            *(authored_tree if workspace_root else ()),
+        )
+        machine_owned = (*copies, *(() if workspace_root else authored_tree))
         tm.that(
             sorted(u.Tests.tracked_under(rendered, (*tracked, *machine_owned))),
             eq=sorted(tracked),

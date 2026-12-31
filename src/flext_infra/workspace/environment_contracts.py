@@ -33,9 +33,8 @@ class FlextInfraWorkspaceEnvironmentContracts:
         r"^# === SECTION: .* \(managed\) ===$",
     )
     _MANAGED_SECTION_END: Final[t.RegexPattern] = re.compile(r"^# End SECTION: .*$")
-    # Local overrides carry operator customization only. Beads activation is a
-    # generated property of `.envrc`; any residue here is a second activation
-    # owner whose drift already diverged (historical jq conditions differed).
+    # Local overrides carry operator customization only; any activation residue
+    # here is a second activation owner.
     _ENVRC_LOCAL_FORBIDDEN_VARS: Final[Sequence[str]] = (
         c.Infra.ENVRC_LOCAL_FORBIDDEN_VARS
     )
@@ -179,9 +178,8 @@ class FlextInfraWorkspaceEnvironmentContracts:
     ) -> tuple[p.Infra.EnvironmentContractViolation, ...]:
         """Return one typed violation per activation residue in ``.envrc.local``.
 
-        Local overrides never activate Beads: managed section markers,
-        generated ownership markers, and inherited orchestration or Beads
-        endpoint variables are all residue of a second activation owner.
+        Managed section markers, generated ownership markers and inherited
+        orchestration variables are all residue of a second activation owner.
 
         Returns:
             One typed violation per activation residue in ``.envrc.local``.
@@ -223,7 +221,7 @@ class FlextInfraWorkspaceEnvironmentContracts:
                         m.Infra.EnvironmentContractViolation(
                             line=line_number,
                             message=(
-                                f"Beads activation variable in local overrides: {token}"
+                                f"orchestration variable in local overrides: {token}"
                             ),
                             token=token,
                         ),

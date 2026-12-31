@@ -829,8 +829,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 ),
             )
         if destination == c.Infra.ENVRC_FILENAME:
-            # The workspace declaration owns whether a Beads route exists.
-            # A repository without one must not render ledger activation.
             return r[p.BaseModel].ok(
                 m.Infra.EnvrcRenderSpec.model_validate({
                     "native_environment_unset": (codegen.make.native_environment_unset),
