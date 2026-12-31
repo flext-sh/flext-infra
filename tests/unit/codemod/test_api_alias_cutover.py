@@ -827,8 +827,12 @@ class TestsFlextInfraApiAliasCutover:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_native_cutover_retires_alias_of_a_nested_model(tmp_path: Path) -> None:
-        """An unannotated alias in a nested model is retired; its fields stay."""
+    @FlextInfraTestRunner.nodes.mark.parametrize("base", ["BaseModel", "Exception"])
+    def test_native_cutover_retires_unannotated_alias_of_member_containers(
+        tmp_path: Path,
+        base: str,
+    ) -> None:
+        """Unannotated aliases of models and exceptions go; annotated members stay."""
         repository, package = u.Tests.create_lazy_init_workspace(
             tmp_path,
             project_name="flext-sample",
@@ -839,8 +843,11 @@ class TestsFlextInfraApiAliasCutover:
             "from pydantic import BaseModel\n\n"
             "class FlextSample:\n"
             "    pass\n\n"
+            f"class FlextTop({base}):\n"
+            "    Params = FlextSample\n"
+            "    kind: type[FlextSample] = FlextSample\n\n"
             "class FlextContainers:\n"
-            "    class FlextNestedModel(BaseModel):\n"
+            f"    class FlextNested({base}):\n"
             "        Params = FlextSample\n"
             "        kind: type[FlextSample] = FlextSample\n"
         )
@@ -856,8 +863,8 @@ class TestsFlextInfraApiAliasCutover:
         tm.that(set(updated), eq={canonical.resolve()})
         tm.that(updated[canonical.resolve()], lacks="Params")
         tm.that(
-            updated[canonical.resolve()],
-            has="kind: type[FlextSample] = FlextSample",
+            updated[canonical.resolve()].count("kind: type[FlextSample] = FlextSample"),
+            eq=2,
         )
 
     @staticmethod
