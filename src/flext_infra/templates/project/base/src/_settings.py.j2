@@ -32,16 +32,16 @@ from typing import Annotated, ClassVar
 # NOTE: measure rendered lines so every project is Ruff-native.
 {# NOTE: FlextSettingsConfig is the public flext-core owner of SettingsConfigDict; Ruff orders the module imports by name. -#}
 {% if config_base_module == upstream and upstream == "flext_core" -%}
-from flext_core import {{ settings_base_class }}, FlextSettingsConfig, m, t
+from flext_core import {{ settings_base_class }}, FlextSettingsConfig, m
 {% else -%}
 {%- if config_base_module == upstream -%}
-{%- set settings_import_lines = ["from " ~ upstream ~ " import " ~ settings_base_class ~ ", m, t", "from flext_core import FlextSettingsConfig"] -%}
+{%- set settings_import_lines = ["from " ~ upstream ~ " import " ~ settings_base_class ~ ", m", "from flext_core import FlextSettingsConfig"] -%}
 {%- elif config_base_module == "flext_core" -%}
-{%- set settings_import_lines = ["from flext_core import " ~ settings_base_class ~ ", FlextSettingsConfig", "from " ~ upstream ~ " import m, t"] -%}
+{%- set settings_import_lines = ["from flext_core import " ~ settings_base_class ~ ", FlextSettingsConfig", "from " ~ upstream ~ " import m"] -%}
 {%- elif upstream == "flext_core" -%}
-{%- set settings_import_lines = [settings_base_import, "from flext_core import FlextSettingsConfig, m, t"] -%}
+{%- set settings_import_lines = [settings_base_import, "from flext_core import FlextSettingsConfig, m"] -%}
 {%- else -%}
-{%- set settings_import_lines = [settings_base_import, "from flext_core import FlextSettingsConfig", "from " ~ upstream ~ " import m, t"] -%}
+{%- set settings_import_lines = [settings_base_import, "from flext_core import FlextSettingsConfig", "from " ~ upstream ~ " import m"] -%}
 {%- endif -%}
 {% for settings_import_line in settings_import_lines | sort -%}
 {{ settings_import_line }}
@@ -62,7 +62,7 @@ from flext_core import {{ settings_base_class }}, FlextSettingsConfig, m, t
         ),
     ]
 
-    model_config: ClassVar[t.SettingsConfigDict] = (
+    model_config: ClassVar[FlextSettingsConfig.SettingsConfigDict] = (
         FlextSettingsConfig.SettingsConfigDict(
             env_prefix={{ class_stem }}ConstantsSettings.ENV_PREFIX,
             env_nested_delimiter="__",
