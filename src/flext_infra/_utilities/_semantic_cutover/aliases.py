@@ -75,6 +75,13 @@ class _NativeAliasCutover(NamedTuple):
     removal: tuple[int, int, str]
 
 
+class _NativeScan(NamedTuple):
+    """One native detection result bound to the current working view."""
+
+    bindings: tuple[FlextInfraUtilitiesCompatibilityAliasValidation.Binding, ...]
+    modules: Mapping[Path, p.Infra.RopeSourceModule]
+
+
 class FlextInfraUtilitiesSemanticCutoverAliases(
     FlextInfraUtilitiesSemanticCutoverEdits,
 ):
@@ -839,7 +846,8 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         working = dict(sources)
         working.update((edit.file_path, edit.updated_source) for edit in legacy.value)
         native_candidates = any(
-            not cls._is_legacy_binding(binding, root) for binding in bindings
+            not binding.import_alias and not cls._is_legacy_binding(binding, root)
+            for binding in bindings
         )
         if native_candidates:
             native = cls._plan_native_compat_aliases(workspace, working)
@@ -876,6 +884,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             binding.owner is None
             and not binding.annotated
             and not binding.type_alias
+            and not binding.import_alias
             and binding.target.isidentifier()
             and binding.path.is_relative_to(root)
             and c.Infra.DEFAULT_SRC_DIR in binding.path.relative_to(root).parts
@@ -917,31 +926,19 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
 
         """
         working = dict(sources)
-        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
-            workspace.rope_project, working
-        ) as project:
-            modules = {
-                path.resolve(): FlextInfraUtilitiesRopeCore.resolve_pymodule(
-                    project,
-                    FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
-                        project, path
-                    ),
-                )
-                for path in working
-            }
         while True:
-            detected = cls._detect_native_bindings(workspace, working)
-            if detected.failure:
+            scanned = cls._scan_native_bindings(workspace, working)
+            if scanned.failure:
                 return r[tuple[p.Infra.SemanticMigrationEdit, ...]].from_failure(
-                    detected
+                    scanned
                 )
-            bindings = detected.value
+            bindings = scanned.value.bindings
             if not bindings:
                 break
             applied = cls._retire_native_binding(
                 workspace,
                 working,
-                modules,
+                scanned.value.modules,
                 bindings[0],
             )
             if applied.failure:
@@ -963,39 +960,45 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         )
 
     @classmethod
-    def _detect_native_bindings(
+    def _scan_native_bindings(
         cls,
         workspace: p.Infra.RopeWorkspaceDsl,
         working: Mapping[Path, str],
-    ) -> p.Result[tuple[FlextInfraUtilitiesCompatibilityAliasValidation.Binding, ...]]:
+    ) -> p.Result[_NativeScan]:
         """Detect the next native compatibility bindings in the working view.
 
         Returns:
-            The resolved bindings, or the first native classification refusal.
+            The resolved bindings and current modules, or the first refusal.
 
         """
         with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
             workspace.rope_project, working
         ) as project:
+            detect = (
+                FlextInfraUtilitiesCompatibilityAliasValidation.compat_alias_bindings
+            )
             try:
-                return r[
-                    tuple[
-                        FlextInfraUtilitiesCompatibilityAliasValidation.Binding,
-                        ...,
-                    ]
-                ].ok(
-                    FlextInfraUtilitiesCompatibilityAliasValidation.compat_alias_bindings(
-                        working,
-                        project,
-                    )
-                )
+                detected = detect(working, project)
             except ValueError as exc:
-                return r[
-                    tuple[
-                        FlextInfraUtilitiesCompatibilityAliasValidation.Binding,
-                        ...,
-                    ]
-                ].fail(str(exc))
+                return r[_NativeScan].fail(str(exc))
+            bindings = tuple(
+                binding for binding in detected if not binding.import_alias
+            )
+            modules = (
+                {
+                    path.resolve(): FlextInfraUtilitiesRopeCore.resolve_pymodule(
+                        project,
+                        FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+                            project,
+                            path,
+                        ),
+                    )
+                    for path in working
+                }
+                if bindings
+                else {}
+            )
+            return r[_NativeScan].ok(_NativeScan(bindings=bindings, modules=modules))
 
     @classmethod
     def _retire_native_binding(

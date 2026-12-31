@@ -37,6 +37,7 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         offset: int
         annotated: bool
         type_alias: bool
+        import_alias: bool = False
 
     class _Policy(NamedTuple):
         """Compiled declarative policy of the compatibility-alias cutover."""
@@ -157,6 +158,46 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         for statement in context.module.get_ast().body:
             if isinstance(statement, ast.ClassDef):
                 found.extend(cls._class_bindings(context, statement, ""))
+            elif isinstance(statement, ast.ImportFrom):
+                found.extend(cls._import_alias_bindings(context, statement))
+        return tuple(found)
+
+    @classmethod
+    def _import_alias_bindings(
+        cls,
+        context: _ScopeContext,
+        node: ast.ImportFrom,
+    ) -> tuple[Binding, ...]:
+        """Collect renamed ``from`` imports for census parity.
+
+        Returns:
+            Every import-alias binding declared by one import statement.
+
+        """
+        found: list[FlextInfraUtilitiesCompatibilityAliasValidation.Binding] = []
+        for imported in node.names:
+            if imported.asname is None or imported.asname == imported.name:
+                continue
+            if (
+                imported.asname.startswith("_")
+                or imported.asname in context.policy.protected
+            ):
+                continue
+            found.append(
+                cls.Binding(
+                    path=context.path,
+                    owner=None,
+                    name=imported.asname,
+                    target=imported.name,
+                    offset=FlextInfraUtilitiesRopeRuntimeModules.source_offset(
+                        context.source,
+                        imported,
+                    ),
+                    annotated=False,
+                    type_alias=False,
+                    import_alias=True,
+                )
+            )
         return tuple(found)
 
     @classmethod
@@ -262,10 +303,8 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         name = pair.target.id
         if name in ambiguous or not cls._alias_name_admitted(context, name):
             return None
-        if (
-            pair.annotated
-            and context.owner is not None
-            and cls._owner_is_data_model(context)
+        if context.owner is not None and cls._skip_member(
+            context, annotated=pair.annotated
         ):
             return None
         target_text = cls._reference_text(pair.value)
@@ -433,11 +472,11 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         return current
 
     @classmethod
-    def _owner_is_data_model(cls, context: _ScopeContext) -> bool:
-        """Whether the owning class is a Pydantic model or Enum hierarchy.
+    def _skip_member(cls, context: _ScopeContext, *, annotated: bool) -> bool:
+        """Whether the owning class member is an Enum member or model field.
 
         Returns:
-            True when an annotated class member is a model field or enum member.
+            True when an Enum member or annotated Pydantic model field.
 
         """
         owner = cls._owner_class(context)
@@ -448,7 +487,9 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             if module is None:
                 continue
             module_name = module.get_name()
-            if module_name.startswith(("pydantic", "enum")):
+            if module_name.startswith("enum"):
+                return True
+            if annotated and module_name.startswith("pydantic"):
                 return True
         return False
 
@@ -740,12 +781,9 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
 
         """
         reflectors = frozenset({"getattr", "hasattr", "setattr", "delattr"})
+        owner_names = tuple((binding.owner or "").split("."))
         for module in modules.values():
             occurrence_names = module.get_occurrence_names()
-            if binding.name not in occurrence_names and (
-                binding.owner is None or binding.owner not in occurrence_names
-            ):
-                continue
             for node in ast.walk(module.get_ast()):
                 if not isinstance(node, ast.Call):
                     continue
@@ -768,7 +806,9 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
                 ):
                     if attribute.value == binding.name:
                         return True
-                elif binding.name in occurrence_names:
+                elif binding.name in occurrence_names or any(
+                    part in occurrence_names for part in owner_names if part
+                ):
                     return True
         return False
 

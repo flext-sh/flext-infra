@@ -668,6 +668,7 @@ class TestsFlextInfraApiAliasCutover:
         )
         canonical = package / "canonical.py"
         canonical.write_text(
+            "from enum import Enum\n"
             "from pydantic import BaseModel\n\n"
             "class FlextSample:\n"
             "    pass\n\n"
@@ -681,9 +682,11 @@ class TestsFlextInfraApiAliasCutover:
             "    pass\n\n"
             "class FlextExternalFamily:\n"
             "    BaseModel = BaseModel\n\n"
+            "class FlextEnum(Enum):\n"
+            "    SAMPLE = FlextSample\n\n"
             '__all__ = ["FlextSample", "FlextHolder", '
             '"FlextBaseConstants", "FlextChildConstants", '
-            '"FlextInheritedConstants", "FlextExternalFamily"]\n',
+            '"FlextInheritedConstants", "FlextExternalFamily", "FlextEnum"]\n',
             encoding=c.DEFAULT_ENCODING,
         )
         tests_dir = repository / "tests"
@@ -694,6 +697,7 @@ class TestsFlextInfraApiAliasCutover:
             "from flext_sample.canonical import (\n"
             "    FlextBaseConstants,\n"
             "    FlextChildConstants,\n"
+            "    FlextEnum,\n"
             "    FlextExternalFamily,\n"
             "    FlextHolder,\n"
             "    FlextInheritedConstants,\n"
@@ -702,6 +706,7 @@ class TestsFlextInfraApiAliasCutover:
             "child = FlextChildConstants.Alias\n"
             "inherited = FlextInheritedConstants.Alias\n"
             "external = FlextExternalFamily.BaseModel\n"
+            "enum_value = FlextEnum.SAMPLE\n"
             "literal = FlextHolder(value='y')\n",
             encoding=c.DEFAULT_ENCODING,
         )
@@ -728,7 +733,15 @@ class TestsFlextInfraApiAliasCutover:
             )
             tm.that(
                 updated[canonical.resolve()],
+                has="class FlextEnum(Enum):\n    SAMPLE = FlextSample",
+            )
+            tm.that(
+                updated[canonical.resolve()],
                 has="    value: str = 'x'",
+            )
+            tm.that(
+                updated[consumer.resolve()],
+                has="enum_value = FlextEnum.SAMPLE",
             )
             tm.that(updated[consumer.resolve()], has="base = FlextSample")
             tm.that(updated[consumer.resolve()], has="child = FlextSample")
@@ -783,6 +796,7 @@ class TestsFlextInfraApiAliasCutover:
         canonical.write_text(
             "class FlextSample:\n"
             "    pass\n\n"
+            "type OptionalSample = FlextSample | None\n"
             "LocalAlias: type[FlextSample] = FlextSample\n"
             "Unreferenced: type[FlextSample] = FlextSample\n"
             '__all__ = ["FlextSample"]\n',
@@ -830,6 +844,10 @@ class TestsFlextInfraApiAliasCutover:
             updated = dict(sources)
             updated.update(
                 (edit.file_path, edit.updated_source) for edit in planned.value
+            )
+            tm.that(
+                updated[canonical.resolve()],
+                has="type OptionalSample = FlextSample | None",
             )
             tm.that(updated[canonical.resolve()], lacks="LocalAlias")
             tm.that(updated[canonical.resolve()], lacks="Unreferenced")
@@ -941,3 +959,75 @@ class TestsFlextInfraApiAliasCutover:
                 sources=sources,
             )
         tm.fail(planned, has="PEP 695 type alias requires manual review")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_native_cutover_refuses_module_and_nested_reflection(
+        tmp_path: Path,
+    ) -> None:
+        """Refuse literal reflection without relying on Rope occurrence names."""
+        module_repo, module_package = u.Tests.create_lazy_init_workspace(
+            tmp_path / "module",
+            project_name="flext-sample",
+            package_name="flext_sample",
+        )
+        (module_package / "canonical.py").write_text(
+            "class FlextSample:\n    pass\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        module_tests = module_repo / "tests"
+        module_tests.mkdir()
+        (module_tests / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
+        (module_tests / "helpers.py").write_text(
+            "from flext_sample.canonical import FlextSample\n\nLoose = FlextSample\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (module_tests / "test_reflect.py").write_text(
+            'from tests import helpers\n\nvalue = getattr(helpers, "Loose")\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        module_sources = {
+            path.resolve(): path.read_text(encoding=c.DEFAULT_ENCODING)
+            for path in module_repo.rglob("*.py")
+        }
+        with infra.rope_workspace(module_repo) as rope:
+            planned_module = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=module_sources,
+            )
+        tm.fail(planned_module, has="reflective alias access blocks cutover")
+
+        nested_repo, nested_package = u.Tests.create_lazy_init_workspace(
+            tmp_path / "nested",
+            project_name="flext-sample",
+            package_name="flext_sample",
+        )
+        (nested_package / "canonical.py").write_text(
+            "class FlextSample:\n    pass\n\n"
+            "class FlextOuter:\n"
+            "    class FlextInner:\n"
+            "        Alias = FlextSample\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        nested_tests = nested_repo / "tests"
+        nested_tests.mkdir()
+        (nested_tests / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
+        (nested_tests / "test_reflect.py").write_text(
+            "from flext_sample import canonical\n\n"
+            'value = getattr(canonical.FlextOuter.FlextInner, "Alias")\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        nested_sources = {
+            path.resolve(): path.read_text(encoding=c.DEFAULT_ENCODING)
+            for path in nested_repo.rglob("*.py")
+        }
+        with infra.rope_workspace(nested_repo) as rope:
+            planned_nested = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=nested_sources,
+            )
+        tm.fail(planned_nested, has="reflective alias access blocks cutover")
