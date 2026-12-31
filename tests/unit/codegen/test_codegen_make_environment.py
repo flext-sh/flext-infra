@@ -490,10 +490,9 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
         source_marker = project_root / "source-marker"
         source_marker.write_text("preserve project source", encoding="utf-8")
-        previous_environment_marker = runtime_environment / "old-environment"
         if provisioned:
-            # A copied real interpreter exercises replacement when its physical
-            # location differs from the managed interpreter selected by Mise.
+            # Setup syncs an existing environment in place; the fixture's
+            # post-setup hook then proves the runtime inside that same prefix.
             runtime_environment.parent.mkdir(parents=True, exist_ok=True)
             tm.ok(
                 u.Cli.run(
@@ -507,19 +506,6 @@ class TestsFlextInfraCodegenMakeEnvironment:
                     ],
                     m.Cli.RunRequest(cwd=project_root),
                 ).map(lambda _: True),
-            )
-            previous_environment_marker.write_text(
-                "replace owned environment",
-                encoding="utf-8",
-            )
-        if profile == c.Infra.MakeProfile.STANDALONE:
-            # Without Make's explicit binding, uv selects this parent's default
-            # .venv even when --project names the member checkout.
-            tm.ok(
-                u.Cli.atomic_write_text_file(
-                    project_root.parent / c.PYPROJECT_FILENAME,
-                    f'[tool.uv.workspace]\nmembers = ["{project_root.name}"]\n',
-                ),
             )
         # Why (S1, operator law 2026-09-14): every verb, including setup,
         # always applies unconditionally — there is no APPLY/check-mode
@@ -540,9 +526,6 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
         tm.that(setup.stdout, has="installed-runtime-verified")
         tm.that(source_marker.read_text(encoding="utf-8"), eq="preserve project source")
-        if provisioned:
-            tm.that(setup.stdout, has="setup: replacing environment for Python")
-            tm.fail(previous_environment_marker.exists())
         runtime_bin = runtime_environment / "bin"
         runtime_python = runtime_bin / "python"
         tm.ok(runtime_python.is_file())
@@ -561,7 +544,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
             eq=True,
             msg=process.stderr or process.stdout or "make probe failed without output",
         )
-        output = process.stdout.strip().splitlines()
+        banner, *output = process.stdout.strip().splitlines()
+        tm.that(banner, starts=f"==> status | project={project_root} |")
         tm.that(output[0], eq=f"FLEXT_INFRA_PYTHON={runtime_python}")
         tm.that(output[1], eq=f"UV_PROJECT_ENVIRONMENT={runtime_environment}")
         tm.that(output[2], eq=f"VIRTUAL_ENV={runtime_environment}")
@@ -571,12 +555,17 @@ class TestsFlextInfraCodegenMakeEnvironment:
         # never was: whatever launched make — a tool shim, a wrapper — may
         # legitimately have inserted its own managed bin dir before make read
         # the environment at all, and that entry is not the hostile venv.
+        # Mise activation replaces its own install dirs with the locked ones,
+        # so a caller entry under them is Mise's to select, not Make's to keep.
         path_entries = output[3].removeprefix("PATH=").split(os.pathsep)
         tm.that(path_entries[0], eq=str(runtime_bin))
         tm.fail(str(hostile_bin) in path_entries)
         surviving = iter(path_entries[1:])
-        orig_path = os.environ["PATH"].split(os.pathsep)
-        [e for e in orig_path if e not in list(path_entries[1:])]
+        orig_path = [
+            entry
+            for entry in os.environ["PATH"].split(os.pathsep)
+            if "/mise/installs/" not in Path(entry).as_posix()
+        ]
         tm.that(
             all(
                 any(entry == candidate for candidate in surviving)
@@ -585,9 +574,38 @@ class TestsFlextInfraCodegenMakeEnvironment:
             eq=True,
         )
         tm.that(output[4], eq=str(runtime_python))
-        tm.that(output[5:], eq=[str(runtime_environment)] * 2)
+        # The fixture's post-status hook prints its lines after this probe.
+        tm.that(output[5:7], eq=[str(runtime_environment)] * 2)
         tm.fail(hostile_python.exists())
+        if profile == c.Infra.MakeProfile.STANDALONE:
+            TestsFlextInfraCodegenMakeEnvironment._assert_foreign_owner_refused(
+                project_root,
+                active_env,
+            )
         tm.fail((project_root.parent / ".venv").exists())
+
+    @staticmethod
+    def _assert_foreign_owner_refused(
+        project_root: Path,
+        active_env: Mapping[str, str],
+    ) -> None:
+        """Make refuses a uv workspace owner outside the checkout's Git scope."""
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                project_root.parent / c.PYPROJECT_FILENAME,
+                f'[tool.uv.workspace]\nmembers = ["{project_root.name}"]\n',
+            ),
+        )
+        for verb in ("setup", "status"):
+            refused = tm.ok(
+                u.Tests.run_isolated_make(
+                    ["--no-print-directory", verb],
+                    cwd=project_root,
+                    env=active_env,
+                ),
+            )
+            tm.fail(u.Cli.process_succeeded(refused.outcome))
+            tm.that(refused.stderr, has="workspace owner leaves its Git scope")
 
     @staticmethod
     def _assert_lockless_setup_provisions(
@@ -697,7 +715,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
 
         Only upg writes locks, and setup always runs: it installs the
         committed lock frozen, prints no warning, and leaves every lock
-        untouched; ``make audit`` owns the drift verdict.
+        untouched; ``make check`` owns the drift verdict.
         """
         checkout = u.Tests.resolved_make_checkout(template, parent / "stale", profile)
         dependency_root = parent / "external-runtime"
