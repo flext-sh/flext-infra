@@ -3121,11 +3121,11 @@ reading a gate identity does not load the pytest execution or collection owners.
 The producer declares the Markdown collection plugin as a runtime dependency
 because its test runner passes that plugin's option.
 
-flext-tests owns the pytest collection plugin (operator decision of 2026-12-31).
-flext-infra declares the entry point `flext_infra._pytest_collection`, whose target is
-that plugin, and the test runner activates the name, including when automatic plugin
-loading is disabled. A project that runs pytest with flext-infra installed therefore
-installs flext-tests too, as its generated development group does. Loading the plugin leaves the
+flext-tests owns the pytest collection plugin (operator decision of 2026-12-31) and
+declares its entry point, `flext_infra._pytest_collection`. The test runner activates that
+name, including when automatic plugin loading is disabled, so a project that uses the
+runner installs flext-tests, as its generated development group does. Plain pytest starts
+without it. Loading the plugin leaves the
 full utilities facade uncomposed, unless the session requests config receipts.
 
 An associated project installs from the lock and physical environment of its native
