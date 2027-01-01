@@ -163,13 +163,6 @@ class FlextInfraCodegenRoutes:
                 "lazy-init complete",
             ),
             (
-                "census",
-                "Count namespace violations across workspace projects",
-                m.Infra.CodegenCommand,
-                infra.codegen_census,
-                None,
-            ),
-            (
                 "scaffold",
                 "Generate missing base modules in src/ and tests/",
                 FlextInfraCodegenScaffolder,
@@ -256,7 +249,7 @@ class FlextInfraCodegenRoutes:
             ),
             (
                 "cooldown-admission",
-                "Lower upg-owned bounds into the uv cooldown; report every refusal",
+                "Bind declared overrides, lower upg bounds into the uv cooldown",
                 m.Infra.WorkspaceRequest,
                 FlextInfraCodegenRoutes.execute_cooldown_admission,
                 "every declared requirement is inside the cooldown",

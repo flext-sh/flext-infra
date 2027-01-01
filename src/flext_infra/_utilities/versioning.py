@@ -9,12 +9,14 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Sequence
+from itertools import dropwhile
 from typing import TYPE_CHECKING
 
 from flext_cli import u
 from packaging.version import InvalidVersion, Version
 
-from flext_infra import c, m, p, r, t
+from flext_infra import c, config, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesCodegenFilePlan
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -194,7 +196,7 @@ class FlextInfraUtilitiesVersioning:
             The highest release tag under PEP 440, or ``""`` when none exist.
 
         """
-        prefix = c.Infra.TAG_FORMAT.format(version="")
+        prefix = c.Infra.TAG_PREFIX
         highest_version: Version | None = None
         highest_tag = ""
         for raw_tag in tags:
@@ -219,6 +221,37 @@ class FlextInfraUtilitiesVersioning:
         return r[str].ok(highest_tag)
 
     @staticmethod
+    def render_pyproject_header(content: str, generator_version: str) -> str:
+        """Replace the generated header, retaining authored comments.
+
+        Returns:
+            The manifest with one header naming the requested generator.
+
+        """
+        # Any earlier header goes as a whole: its lines change between releases.
+        source = "".join(
+            dropwhile(
+                lambda line: line.startswith("# @flext-"),
+                content.lstrip().splitlines(keepends=True),
+            )
+        )
+        banner = FlextInfraUtilitiesVersioning.pyproject_banner()
+        stamp = f"{c.Infra.RENDERED_BY_MARKER}{generator_version}"
+        return f"{banner}{stamp}\n{source.lstrip()}"
+
+    @staticmethod
+    def pyproject_banner() -> str:
+        """Compose the maintenance banner with the policy the catalog declares.
+
+        Returns:
+            The banner every published pyproject opens with.
+
+        """
+        return FlextInfraUtilitiesCodegenFilePlan.stamp_governed(
+            config.Infra.codegen, c.PYPROJECT_FILENAME, c.Infra.BANNER
+        )
+
+    @staticmethod
     def render_project_version(content: str, version: str) -> p.Result[str]:
         """Render one canonical project-version update without writing it.
 
@@ -236,7 +269,18 @@ class FlextInfraUtilitiesVersioning:
         if u.Cli.toml_item_child(project, c.Infra.VERSION) is None:
             return r[str].fail("missing [project] version")
         u.Cli.toml_sync_value(project, c.Infra.VERSION, version)
-        return r[str].ok(u.Cli.toml_dumps(document))
+        rendered = u.Cli.toml_dumps(document)
+        name = u.Cli.toml_value(project, "name")
+        if (
+            name == config.Infra.name
+            and FlextInfraUtilitiesCodegenFilePlan.generated_content(
+                content.encode(c.DEFAULT_ENCODING)
+            )
+        ):
+            rendered = FlextInfraUtilitiesVersioning.render_pyproject_header(
+                rendered, version
+            )
+        return r[str].ok(rendered)
 
     @staticmethod
     def project_version_plan(
@@ -278,7 +322,7 @@ class FlextInfraUtilitiesVersioning:
 
     @staticmethod
     def expected_release_lock(
-        project_path: Path, name: str, version: str
+        project_path: Path, name: str, version: str, *, base: str | None = None
     ) -> p.Result[bytes]:
         """Compute the only lock bytes a non-upgrading native release may publish.
 
@@ -288,16 +332,34 @@ class FlextInfraUtilitiesVersioning:
         """
         result = r[bytes]
         root = project_path.resolve()
-        captured = u.Cli.atomic_read_binary_file_state(
-            root / c.Infra.UV_LOCK_FILENAME, required=True
-        )
-        if captured.failure:
-            return result.from_failure(captured)
-        before = captured.value
-        try:
-            document = u.Cli.toml_parse_text(
-                (before.content or b"").decode(c.DEFAULT_ENCODING)
+        if base is None:
+            captured = u.Cli.atomic_read_binary_file_state(
+                root / c.Infra.UV_LOCK_FILENAME, required=True
             )
+            if captured.failure:
+                return result.from_failure(captured)
+            content = captured.value.content or b""
+        else:
+            committed = u.Cli.run(
+                (c.Infra.GIT, "show", f"{base}:{c.Infra.UV_LOCK_FILENAME}"),
+                m.Cli.RunRequest(cwd=root),
+            )
+            if committed.failure:
+                return result.from_failure(committed)
+            content = committed.value.stdout.encode(c.DEFAULT_ENCODING)
+        return FlextInfraUtilitiesVersioning.render_release_lock(content, name, version)
+
+    @staticmethod
+    def render_release_lock(content: bytes, name: str, version: str) -> p.Result[bytes]:
+        """Apply only the project's version stamp to the supplied lock.
+
+        Returns:
+            The exact bytes a release may publish for this root package.
+
+        """
+        result = r[bytes]
+        try:
+            document = u.Cli.toml_parse_text(content.decode(c.DEFAULT_ENCODING))
         except UnicodeError as exc:
             return result.fail_op("read release lock", exc)
         if document is None:
@@ -321,6 +383,94 @@ class FlextInfraUtilitiesVersioning:
             )
         u.Cli.toml_sync_value(local[0], c.Infra.VERSION, version)
         return result.ok(u.Cli.toml_dumps(document).encode(c.DEFAULT_ENCODING))
+
+    @staticmethod
+    def verify_release_locks(root: Path, expected: bytes, base: str) -> p.Result[bool]:
+        """Require only the expected root lock change and no changed gitlinks.
+
+        Returns:
+            The first failed verification, or success.
+
+        """
+        actual = u.Cli.atomic_read_binary_file_state(
+            root / c.Infra.UV_LOCK_FILENAME, required=True
+        )
+        if actual.failure:
+            return r[bool].from_failure(actual)
+        if actual.value.content != expected:
+            return r[bool].fail(
+                "release changed the dependency resolution; run make upg"
+            )
+        raw = u.Cli.run(
+            (
+                c.Infra.GIT,
+                "status",
+                c.Infra.GIT_STATUS_PORCELAIN_V2,
+                c.Infra.GIT_STATUS_NUL_OPTION,
+                "--no-renames",
+                c.Infra.GIT_STATUS_IGNORE_SUBMODULES_NONE,
+                c.Infra.GIT_STATUS_UNTRACKED_ALL,
+            ),
+            m.Cli.RunRequest(cwd=root),
+        )
+        if raw.failure:
+            return r[bool].from_failure(raw)
+        locks = {c.Infra.MISE_LOCK_FILENAME, c.Infra.UV_LOCK_FILENAME}
+        for record in filter(None, raw.value.stdout.split("\0")):
+            kind = record.split(" ", 1)[0]
+            if kind == c.Infra.GIT_STATUS_UNTRACKED:
+                path = record[2:]
+                is_gitlink = path.endswith("/")
+            elif kind == "1":
+                fields = record.split(" ", 8)
+                path = fields[-1]
+                is_gitlink = c.Infra.GIT_GITLINK_MODE_TEXT in fields[3:6]
+            else:
+                return r[bool].fail(f"unexpected release worktree status: {record!r}")
+            if is_gitlink or (
+                path.rsplit("/", 1)[-1] in locks and path != c.Infra.UV_LOCK_FILENAME
+            ):
+                return r[bool].fail(
+                    "release cannot change other locks or gitlinks; run make upg"
+                )
+        return FlextInfraUtilitiesVersioning.verify_release_committed_paths(root, base)
+
+    @staticmethod
+    def verify_release_committed_paths(root: Path, base: str) -> p.Result[bool]:
+        """Refuse protected changes already committed to a resumed release lane.
+
+        Returns:
+            Success when only the root UV lock may differ from the integration base.
+
+        """
+        raw = u.Cli.run(
+            (
+                c.Infra.GIT,
+                "diff",
+                "--raw",
+                "-z",
+                "--no-renames",
+                "--ignore-submodules=none",
+                base,
+                c.Infra.GIT_HEAD,
+                "--",
+            ),
+            m.Cli.RunRequest(cwd=root),
+        )
+        if raw.failure:
+            return r[bool].from_failure(raw)
+        entries = raw.value.stdout.removesuffix("\0").split("\0")
+        locks = {c.Infra.MISE_LOCK_FILENAME, c.Infra.UV_LOCK_FILENAME}
+        for record, path in zip(entries[::2], entries[1::2], strict=False):
+            if c.Infra.GIT_GITLINK_MODE_TEXT in record.removeprefix(":").split()[
+                :2
+            ] or (
+                path.rsplit("/", 1)[-1] in locks and path != c.Infra.UV_LOCK_FILENAME
+            ):
+                return r[bool].fail(
+                    "release commits changed other locks or gitlinks; run make upg"
+                )
+        return r[bool].ok(value=True)
 
     @staticmethod
     def replace_project_version(project_path: Path, version: str) -> p.Result[bool]:

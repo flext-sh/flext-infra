@@ -14,7 +14,6 @@ from flext_core.lazy import install_lazy_exports
 if TYPE_CHECKING:
     from flext_infra._models._config.artifact import FlextInfraModelsConfigArtifact
     from flext_infra._models._config.base import FlextInfraModelsConfig
-    from flext_infra._models._config.beads import FlextInfraModelsConfigBeads
     from flext_infra._models._config.contexts import FlextInfraModelsConfigContexts
     from flext_infra._models._config.contract import FlextInfraModelsConfigContract
     from flext_infra._models._config.make import FlextInfraModelsConfigMake
@@ -38,7 +37,6 @@ if TYPE_CHECKING:
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraModelsConfig": ".base",
     "FlextInfraModelsConfigArtifact": ".artifact",
-    "FlextInfraModelsConfigBeads": ".beads",
     "FlextInfraModelsConfigContexts": ".contexts",
     "FlextInfraModelsConfigContract": ".contract",
     "FlextInfraModelsConfigMake": ".make",
@@ -59,7 +57,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
 __all__ = (
     "FlextInfraModelsConfig",
     "FlextInfraModelsConfigArtifact",
-    "FlextInfraModelsConfigBeads",
     "FlextInfraModelsConfigContexts",
     "FlextInfraModelsConfigContract",
     "FlextInfraModelsConfigMake",

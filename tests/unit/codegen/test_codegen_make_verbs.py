@@ -9,11 +9,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 def _run_make_help(
@@ -53,8 +51,8 @@ class TestsFlextInfraCodegenMakeVerbs:
     """Prove every declared verb renders one reachable, inert-input target."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "profile",
         [c.Infra.MakeProfile.WORKSPACE, c.Infra.MakeProfile.STANDALONE],
     )
@@ -78,8 +76,8 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(makefile, lacks="package=false (content-only root)")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "profile",
         [c.Infra.MakeProfile.WORKSPACE, c.Infra.MakeProfile.STANDALONE],
     )
@@ -90,7 +88,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         """A content-only root (package=false) builds nothing and says so.
 
         `uv build` on a package:false root cannot produce a wheel (no content
-        to ship) and fails the wheel step after wasting an sdist — the invest
+        to ship) and fails the wheel step after wasting an sdist — a consumer
         root proof (92MB sdist, wheel failure, exit 2). The generated verb
         must instead emit a typed receipt and exit zero. The `package` flag is
         the fixture input; both branches are exercised across the twins.
@@ -108,8 +106,8 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(makefile, has="_builtin_build_artifacts:")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "profile",
         [c.Infra.MakeProfile.WORKSPACE, c.Infra.MakeProfile.STANDALONE],
     )
@@ -186,10 +184,8 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(makefile, lacks="--report-findings")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "profile", tuple(c.Infra.MakeProfile)
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("profile", tuple(c.Infra.MakeProfile))
     def test_help_prints_description_as_literal_data(
         tmp_path: Path,
         profile: c.Infra.MakeProfile,
@@ -214,7 +210,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.fail((project_root / "shell-effect").exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_make_ignores_forbidden_makeflags_overrides(
         tmp_path: Path,
     ) -> None:
@@ -258,7 +254,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(output, lacks="declared public inputs are")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_make_dispatches_script_verbs_to_builtin_targets(
         tmp_path: Path,
     ) -> None:
@@ -293,7 +289,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(makefile, has=f"python -m {'.'.join(dispatcher.parts)}")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_arbitrary_unknown_command_line_variable_is_ignored(
         tmp_path: Path,
     ) -> None:
@@ -311,7 +307,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         _run_make_help(project_root, "FOO=bar")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_makefile_routes_every_verb_unconditionally(
         tmp_path: Path,
     ) -> None:
@@ -324,17 +320,27 @@ class TestsFlextInfraCodegenMakeVerbs:
         project_root, _repository_root = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            makefile_only=True,
         )
         makefile = (project_root / "Makefile").read_text(encoding="utf-8")
 
         tm.that(
             makefile,
-            has="upg: _builtin_require_workspace _upg_toolchain",
+            has="_upg_locked: _builtin_require_workspace _upg_toolchain",
             lacks="_builtin_require_github_credential",
         )
         # A fresh checkout is trusted before anything resolves a Mise-managed
         # executable.
-        tm.that(makefile, has="setup: _setup_trust")
+        tm.that(makefile, has="_setup_locked: _setup_trust")
+        tm.that(makefile, has="setup upg: $$(if $$(PROVISION_SIMULATED),")
+        for operation in ("setup", "upg"):
+            tm.that(
+                makefile,
+                has=(
+                    f"_provision-{operation}:\n"
+                    f"\t+@$(PROVISION_LOCKED) _{operation}_locked"
+                ),
+            )
         tm.that(makefile, has="_setup_trust: _builtin_require_workspace\n")
         # An activated verb provisions a never-set-up checkout before direnv.
         tm.that(
@@ -353,7 +359,8 @@ class TestsFlextInfraCodegenMakeVerbs:
                 makefile,
                 has=f"_builtin_{phase}_all: _builtin_require_environment",
             )
-        for retired in ("gen", "gen-scope", "fmt", "fix"):
+        tm.that(makefile, has="_builtin-gen: _builtin_gen_all")
+        for retired in ("gen-scope", "fmt", "fix"):
             tm.that(makefile, lacks=f"_builtin-{retired}:")
         # Each repository evaluates only itself: no _builtin-self-* fan-out.
         tm.that(makefile, lacks="_builtin-self-")
@@ -363,7 +370,7 @@ class TestsFlextInfraCodegenMakeVerbs:
             if profile not in verb.profiles:
                 continue
             rendered = re.search(
-                rf"^_builtin-{re.escape(verb.name)}:(\s|$)"
+                rf"^_(?:builtin|provision)-{re.escape(verb.name)}:(\s|$)"
                 rf"|^{re.escape(verb.name)}:(\s|$)",
                 makefile,
                 re.MULTILINE,
@@ -383,7 +390,7 @@ class TestsFlextInfraCodegenMakeVerbs:
             tm.that(makefile, lacks=forbidden)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_every_declared_verb_renders_implementation_target(
         tmp_path: Path,
     ) -> None:
@@ -451,7 +458,7 @@ class TestsFlextInfraCodegenMakeVerbs:
             ),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_help_renders_declared_sections_in_order(self, tmp_path: Path) -> None:
         """Declared sections print in order, each listing only its own verbs."""
         project_root, _repository_root = u.Tests.render_make_environment(
@@ -468,7 +475,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(infra < stdout.index("  infra-preview ") < diag, eq=True, msg=stdout)
         tm.that(diag < stdout.index("  diag-route "), eq=True, msg=stdout)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_cli_verb_renders_quoted_transport(self, tmp_path: Path) -> None:
         """A CLI verb forwards each declared input as one quoted option."""
         project_root, _repository_root = u.Tests.render_make_environment(
@@ -485,8 +492,8 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(target, lacks="_dispatch")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("verb_group", "declared"),
         [("diag", ()), ("unknown", ("diag",))],
     )
@@ -496,7 +503,7 @@ class TestsFlextInfraCodegenMakeVerbs:
     ) -> None:
         """A verb names a declared section; a section exists only by declaration."""
         provider = u.Tests.provider()
-        with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
+        with FlextInfraTestRunner.nodes.raises(m.ValidationError):
             m.Infra.RepositoryRef(
                 name="demo",
                 distribution="demo",
@@ -521,13 +528,13 @@ class TestsFlextInfraCodegenMakeVerbs:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "token", ["infra;rm", "Infra", "$(X)", ""]
     )
     def test_cli_route_tokens_are_shell_inert(token: str) -> None:
         """Route words are lowercase identifiers; anything else is refused."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
+        with FlextInfraTestRunner.nodes.raises(m.ValidationError):
             m.Infra.MakeVerbSpec(
                 name="infra-preview",
                 cli=("fixture-cli", token),

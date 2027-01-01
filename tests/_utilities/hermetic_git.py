@@ -24,7 +24,6 @@ from typing import ClassVar
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from flext_infra import u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, config, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesProjectFixture,
@@ -192,12 +191,12 @@ class TestsFlextInfraUtilitiesHermeticGit:
             Every ``(url, rev, sha)`` Git source the checkout lock pins.
 
         """
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(project_root))
+        context = tm.ok(u.Infra.resolution_context(project_root))
         lock = context.lock_path.read_text(encoding="utf-8")
         # The runtime workspace declares the identity of itself and of every
         # composed member once; a local lock source is one of those checkouts.
         workspace = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(context.runtime_root),
+            u.Infra.load_workspace_spec(context.runtime_root),
         )
         repositories = {
             context.runtime_root.resolve(): workspace.repository,
@@ -306,7 +305,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
 
         """
         name = tm.not_none(u.Infra.dep_name(requirement))
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(project_root))
+        context = tm.ok(u.Infra.resolution_context(project_root))
         document = tm.ok(u.Cli.toml_read_json(context.lock_path))
         locked = m.Infra.LockedEnvironment.model_validate_json(json.dumps(document))
         packages = tuple(
@@ -515,9 +514,9 @@ class TestsFlextInfraUtilitiesHermeticGit:
                 ).map(lambda output: output.stdout.strip()),
             ).strip(),
         )
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(project_root))
+        context = tm.ok(u.Infra.resolution_context(project_root))
         workspace = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(context.runtime_root),
+            u.Infra.load_workspace_spec(context.runtime_root),
         )
         origins = TestsFlextInfraUtilitiesHermeticGit._commit_origins(
             (

@@ -47,7 +47,7 @@ class FlextInfraModelsWorkspaceSnapshot:
         """Bootstrap closure bound to native modules and their resolver roots."""
 
         namespace: Annotated[str, m.Field(description="Publishing namespace")]
-        modules: t.Port[tuple[t.Infra.RopeSourceModule, ...]] = m.Field(
+        modules: t.Port[tuple[p.Infra.RopeSourceModule, ...]] = m.Field(
             exclude=True, description="Native modules of the source epoch"
         )
         source_folders: Annotated[
@@ -94,7 +94,7 @@ class FlextInfraModelsWorkspaceSnapshot:
             tuple[Path, ...],
             m.Field(description="Resolved member roots"),
         ]
-        engine: t.Port[t.Infra.RopeProject] = m.Field(
+        engine: t.Port[p.Infra.RopeProject] = m.Field(
             exclude=True,
             description=(
                 "The one source engine project; planned effects enter its overlay"
@@ -166,23 +166,6 @@ class FlextInfraModelsWorkspaceSnapshot:
         )
         pyproject_texts: t.Port[dict[tuple[Path, str], str]] = m.Field(
             exclude=True, description="Recovered pyproject text per path and digest"
-        )
-        codemod_catalogs: t.Port[dict[tuple[str, Path], t.Infra.CodemodCatalogRead]] = (
-            m.Field(exclude=True, description="Authenticated catalogs in this snapshot")
-        )
-        codemod_utility_catalogs: t.Port[dict[Path, Mapping[str, t.JsonMapping]]] = (
-            m.Field(exclude=True, description="Authenticated utility catalogs")
-        )
-        codemod_renderings: t.Port[
-            dict[
-                tuple[Path, str],
-                p.Infra.CodemodNativeGenerated,
-            ]
-        ] = m.Field(
-            exclude=True,
-            description=(
-                "Native codemod rendering per member root and render-input digest"
-            ),
         )
 
 

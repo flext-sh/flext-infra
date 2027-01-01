@@ -8,12 +8,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import config
-from flext_infra.gates import FlextInfraGatesPyrefly
-from tests import c, m, tm, u
+from tests import FlextInfraGatesPyrefly, FlextInfraTestRunner, c, config, m, tm, u
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
 
@@ -21,7 +19,7 @@ class TestsFlextInfraPyreflyExplicitTargets:
     """Literal files retain native scope; discovery retains artifact exclusions."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_literal_excluded_stub_preserves_native_scope_and_config(
         real_python_package: Path,
         suite_runtime_root: Path,
@@ -93,7 +91,7 @@ class TestsFlextInfraPyreflyExplicitTargets:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_explicit_targets_keep_configured_excludes(
         real_python_package: Path,
         suite_runtime_root: Path,
@@ -139,3 +137,60 @@ class TestsFlextInfraPyreflyExplicitTargets:
             eq=True,
             msg=str(governed.issues),
         )
+
+    class _CommandProbe(FlextInfraGatesPyrefly):
+        """Expose the native command the gate would run, without running it."""
+
+        def command(
+            self,
+            project: Path,
+            context: m.Infra.GateContext,
+        ) -> Sequence[str]:
+            """Return the Pyrefly invocation for ``project``.
+
+            Returns:
+                The native command tuple.
+
+            """
+            return self._build_check_command(project, context, ("src",))
+
+    @classmethod
+    def test_check_command_bounds_pyrefly_threads(
+        cls,
+        real_python_package: Path,
+        suite_runtime_root: Path,
+    ) -> None:
+        """The native thread count is the declared width, never every host core."""
+        context = m.Infra.GateContext(
+            repository_root=real_python_package,
+            runtime_root=suite_runtime_root,
+            reports_dir=real_python_package / ".reports",
+        )
+        command = cls._CommandProbe(real_python_package).command(
+            real_python_package,
+            context,
+        )
+        flag = command.index(c.Infra.PYREFLY_THREADS_FLAG)
+        tm.that(
+            command[flag + 1],
+            eq=str(u.Infra.pool_width(config.Infra.codegen.make.scan_threads)),
+        )
+
+    @classmethod
+    def test_check_command_threads_follow_parallel_share(
+        cls,
+        real_python_package: Path,
+        suite_runtime_root: Path,
+    ) -> None:
+        """A one-wide parallel share yields one native thread."""
+        context = m.Infra.GateContext(
+            repository_root=real_python_package,
+            runtime_root=suite_runtime_root,
+            reports_dir=real_python_package / ".reports",
+            parallel_share=1,
+        )
+        command = cls._CommandProbe(real_python_package).command(
+            real_python_package,
+            context,
+        )
+        tm.that(command[command.index(c.Infra.PYREFLY_THREADS_FLAG) + 1], eq="1")

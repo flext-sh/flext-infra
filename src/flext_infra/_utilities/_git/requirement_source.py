@@ -15,7 +15,7 @@ class FlextInfraUtilitiesGitRequirementSource:
     """Parse declared Git requirement sources without guessing their policy."""
 
     @staticmethod
-    def _canonical_https_url(url: str) -> p.Result[str]:
+    def canonical_https_url(url: str) -> p.Result[str]:
         """Canonicalize one Git remote URL to its HTTPS form, fail loud.
 
         Returns:
@@ -98,7 +98,7 @@ class FlextInfraUtilitiesGitRequirementSource:
                 f"internal dependency git source must declare a branch or ref: "
                 f"{requirement}",
             )
-        canonical = FlextInfraUtilitiesGitRequirementSource._canonical_https_url(url)
+        canonical = FlextInfraUtilitiesGitRequirementSource.canonical_https_url(url)
         if canonical.failure:
             return r[tuple[str, str]].from_failure(canonical)
         return r[tuple[str, str]].ok((canonical.value, ref))

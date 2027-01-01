@@ -47,19 +47,21 @@ class FlextInfraConstantsGit:
     )
     "A ref naming a commit, abbreviated or full, rather than an integration line."
 
-    GIT_UNBORN_HEAD_MARKER: ClassVar[str] = "UNBORN"
-    "Fingerprint input standing for HEAD when the current branch has no commit."
     GIT_REF_MISSING_EXIT_CODE: ClassVar[int] = 2
     "The documented git show-ref --exists result for an absent reference."
 
-    GATE_ATTESTATION_TAG_ROOT: ClassVar[str] = "attest/gates/v4"
-    "Root of the signed per-tree gate attestation tags."
+    GATE_RECEIPT_SIGNATURE_NAMESPACE: ClassVar[str] = "flext-gate-receipt"
+    "ssh-keygen -Y namespace binding a signature to the gate-receipt protocol."
+    SSH_KEYGEN: ClassVar[str] = "ssh-keygen"
+    "Native OpenSSH executable that signs and verifies gate receipts."
     GATE_ATTESTATION_REQUIRED_GATES: ClassVar[t.StrTuple] = ("check",)
     "Gates a tree must prove by default (the check verb)."
     GATE_ATTESTATION_SIGNING_FORMAT: ClassVar[str] = "ssh"
-    "Only SSH signing is accepted for gate attestation tags."
+    "Only SSH signing is accepted for gate receipts."
     GIT_CONFIG_SIGNING_FORMAT: ClassVar[str] = "gpg.format"
     "Native Git setting selecting the signature format."
+    GIT_CONFIG_SIGNING_KEY: ClassVar[str] = "user.signingkey"
+    "Native Git setting naming the SSH signing key."
     GIT_CONFIG_ALLOWED_SIGNERS: ClassVar[str] = "gpg.ssh.allowedSignersFile"
     "Native Git setting naming the trusted SSH signers file."
 
@@ -81,9 +83,9 @@ class FlextInfraConstantsGit:
     GATE_CAPTURE_RESULT_FILENAME: ClassVar[str] = "capture-result.json"
     "Local original capture outcome, including causal issue details."
     GIT_SIGNING_CONFIGURATION_KEYS: ClassVar[t.StrTuple] = (
-        "gpg.format",
-        "user.signingkey",
-        "gpg.ssh.allowedSignersFile",
+        GIT_CONFIG_SIGNING_FORMAT,
+        GIT_CONFIG_SIGNING_KEY,
+        GIT_CONFIG_ALLOWED_SIGNERS,
     )
     "Native Git settings inspected by the bounded public signing identity query."
 
@@ -91,6 +93,8 @@ class FlextInfraConstantsGit:
     "rev-parse option resolving a path inside the git directory."
     GIT_INDEX_NAME: ClassVar[str] = "index"
     "Name of the index file inside the git directory."
+    GIT_MERGE_ADOPTION_RECEIPT_PREFIX: ClassVar[str] = "flext-merge-adoption-"
+    "Private Git directory receipt recording a recoverable merge adoption."
     IGNORED_RETIREMENT_SAMPLE_LIMIT: ClassVar[int] = 8
     "Maximum ignored paths listed by name before counting the remainder."
     GIT_ADD_ALL: ClassVar[str] = "-A"
@@ -121,10 +125,6 @@ class FlextInfraConstantsGit:
     "Environment variable that selects the git directory explicitly."
     GIT_BARE_MARKERS: ClassVar[t.StrTuple] = ("HEAD", "objects", "refs")
     "Entries that together mark the root of a bare repository."
-    GIT_STDIN_OPTION: ClassVar[str] = "--stdin"
-    "hash-object option reading the object bytes from standard input."
-    GIT_WRITE_OPTION: ClassVar[str] = "-w"
-    "hash-object option storing the object in the object database."
     GIT_STATUS_SUBMODULE_PREFIX: ClassVar[str] = "S"
     "Porcelain v2 submodule field prefix of a gitlink entry."
 
@@ -134,8 +134,6 @@ class FlextInfraConstantsGit:
     "Normal tracked file index mode."
     GIT_MODE_EXECUTABLE: ClassVar[int] = 0o100755
     "Executable tracked file index mode."
-    GIT_MODE_SYMLINK: ClassVar[int] = 0o120000
-    "Symbolic link index mode."
     GIT_MODE_GITLINK: ClassVar[int] = 0o160000
     "Submodule gitlink index mode (used by BaseIndexEntry)."
     GIT_GITLINK_MODE_TEXT: ClassVar[str] = f"{GIT_MODE_GITLINK:o}"
@@ -151,11 +149,11 @@ class FlextInfraConstantsGit:
 
     GIT_OID_HEX_LENGTH_SHA1: ClassVar[int] = 40
     "Hex length of a SHA-1 Git object id."
-    GIT_OID_HEX_LENGTH_SHA256: ClassVar[int] = 64
-    "Hex length of a SHA-256 Git object id."
 
     # --- Remote defaults ---
 
+    GIT_FETCH_LOCK_NAME: ClassVar[str] = "flext-infra-fetch.lock"
+    "Lock of the shared Git directory: one fetch of a repository at a time."
     GIT_DEFAULT_REMOTE: ClassVar[str] = "origin"
     "Canonical upstream remote name."
     GIT_EXIT_NEGATIVE: ClassVar[int] = 1

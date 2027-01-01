@@ -7,12 +7,12 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence, Sequence
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
 
-from flext_infra import c, m, p, t, u
+from flext_infra import c, m, p, u
 
 
 class FlextInfraCodemodRenameSymbols:
@@ -299,22 +299,26 @@ class FlextInfraCodemodRenameSymbols:
         sources: Mapping[Path, str],
         item: p.Infra.Object,
         replacement: str,
-    ) -> Path:
+    ) -> Path | None:
         """Validate a module rename and elect the resource Rope renames.
 
+        A module outside the authenticated inventory is not governed source:
+        the Git-owned inventory decides what may be renamed, so the item stays
+        untouched instead of failing the whole campaign.
+
         Returns:
-            The declaration file, or a renamed package's folder.
+            The declaration file, a renamed package's folder, or ``None`` when
+            the module is not governed.
 
         Raises:
-            ValueError: If a module rename escapes the inventory or is occupied.
+            ValueError: If a module rename destination is occupied.
 
         """
         path = Path(item.file_path).resolve()
         if item.kind != "module":
             return path
         if path not in sources:
-            msg = f"native module rename escapes authenticated inventory: {path}"
-            raise ValueError(msg)
+            return None
         destination = ".".join((*item.module_name.split(".")[:-1], replacement))
         occupied = producer.find_module(destination)
         if occupied is not None:
@@ -382,15 +386,118 @@ class FlextInfraCodemodRenameSymbols:
         producer = projects[0]
         root = Path(producer.root.real_path)
         path = cls._native_rename_path(producer, sources, item, replacement)
+        if path is None:
+            return
         resource = producer.get_resource(path.relative_to(root).as_posix())
         offset = cls._native_identifier_offset(producer, sources, item, replacement)
-        for project, changes in u.Infra.rename_all_changes(
+        elected = u.Infra.rename_all_changes(
             projects, resource, offset, replacement, sources=sources
-        ):
+        )
+        for project, changes in elected:
             cls._record_native_changes(project, changes, sources, effects, root)
+        projects = tuple(project for project, _ in elected)
         if item.kind == "class":
             cls._plan_class_publications(
                 projects, sources, item, replacement, effects[0]
+            )
+        elif item.kind == "module":
+            cls._plan_module_publications(
+                projects, sources, item, replacement, effects[0]
+            )
+
+    @classmethod
+    def _plan_module_publications(
+        cls,
+        projects: Sequence[p.Infra.RopeProject],
+        sources: Mapping[Path, str],
+        item: p.Infra.Object,
+        replacement: str,
+        planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
+    ) -> None:
+        """Retarget every lazy publication that names the renamed module."""
+        parent, _, name = item.module_name.rpartition(".")
+        moves = {item.module_name: f"{parent}.{replacement}".lstrip(".")}
+        for path, project, module in cls._publication_modules(
+            projects, {path: text for path, text in sources.items() if name in text}
+        ):
+            cls._record_publication(
+                (path, project, module),
+                u.Infra.module_move_literal_edits(
+                    module,
+                    package=module.get_name().removesuffix(".__init__"),
+                    moves=moves,
+                ),
+                sources,
+                planned,
+            )
+
+    @classmethod
+    def _publication_modules(
+        cls, projects: Sequence[p.Infra.RopeProject], sources: Mapping[Path, str]
+    ) -> Iterator[tuple[Path, p.Infra.RopeProject, p.Infra.RopeSourceModule]]:
+        """Read every owned package initializer through its producing project.
+
+        Yields:
+            The initializer path, its project and its native module.
+
+        Raises:
+            ValueError: If an initializer differs from its source snapshot.
+
+        """
+        for path in sources:
+            if path.name != c.Infra.INIT_PY:
+                continue
+            owners = tuple(
+                project
+                for project in projects
+                if path.is_relative_to(Path(project.root.real_path))
+                and project.source_owned(path)
+            )
+            if not owners:
+                continue
+            project = cls._native_producer(owners, path)
+            module = u.Infra.require_source_module(
+                project.get_pymodule(
+                    project.get_resource(
+                        path.relative_to(Path(project.root.real_path)).as_posix()
+                    )
+                )
+            )
+            if module.source_code != sources[path]:
+                msg = f"native publication differs from its source snapshot: {path}"
+                raise ValueError(msg)
+            yield path, project, module
+
+    @classmethod
+    def _record_publication(
+        cls,
+        owner: tuple[Path, p.Infra.RopeProject, p.Infra.RopeSourceModule],
+        publication: p.Result[tuple[p.Infra.SourceRewrite, ...]],
+        sources: Mapping[Path, str],
+        planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
+    ) -> None:
+        """Record one initializer's literal edits in the native plan.
+
+        Raises:
+            ValueError: If the publication is ambiguous.
+
+        """
+        path, project, _module = owner
+        if publication.failure:
+            raise ValueError(publication.error)
+        if publication.value:
+            cls._record_campaign_change(
+                u.Infra.content_change(
+                    project.get_resource(
+                        path.relative_to(Path(project.root.real_path)).as_posix()
+                    ),
+                    sources[path],
+                    publication.value,
+                ),
+                context=(project, sources),
+                identity=(),
+                planned=planned,
+                rename_definitions=True,
             )
 
     @classmethod
@@ -405,7 +512,7 @@ class FlextInfraCodemodRenameSymbols:
         """Include identity-proven lazy class publications in the native plan.
 
         Raises:
-            ValueError: If the declaration or a selected publication is ambiguous.
+            ValueError: If the declaration is ambiguous.
 
         """
         binding = cls.resolve_member(projects[0], item.module_name, item.scope_path)
@@ -416,38 +523,18 @@ class FlextInfraCodemodRenameSymbols:
         if not identity:
             msg = f"native publication declaration has no identity: {item.scope_path}"
             raise ValueError(msg)
-        for path in sources:
-            if path.name != c.Infra.INIT_PY:
-                continue
-            owners = tuple(
-                project
-                for project in projects
-                if path.is_relative_to(Path(project.root.real_path))
-                and project.source_owned(path)
+        for path, project, module in cls._publication_modules(projects, sources):
+            cls._record_publication(
+                (path, project, module),
+                u.Infra.class_rename_publication_edits(
+                    module,
+                    identity=identity,
+                    replacement=replacement,
+                    projects=projects,
+                ),
+                sources,
+                planned,
             )
-            if not owners:
-                continue
-            project = cls._native_producer(owners, path)
-            resource = project.get_resource(
-                path.relative_to(Path(project.root.real_path)).as_posix()
-            )
-            module = u.Infra.require_source_module(project.get_pymodule(resource))
-            if module.source_code != sources[path]:
-                msg = f"native publication differs from its source snapshot: {path}"
-                raise ValueError(msg)
-            publication = u.Infra.class_rename_publication_edits(
-                module, identity=identity, replacement=replacement, projects=projects
-            )
-            if publication.failure:
-                raise ValueError(publication.error)
-            if publication.value:
-                cls._record_campaign_change(
-                    u.Infra.content_change(resource, sources[path], publication.value),
-                    context=(project, sources),
-                    identity=(),
-                    planned=planned,
-                    rename_definitions=True,
-                )
 
     @classmethod
     def _record_native_move(
@@ -960,7 +1047,7 @@ class FlextInfraCodemodRenameSymbols:
         sources: Mapping[Path, str],
         ordered_paths: Sequence[Path],
         root: Path,
-    ) -> Mapping[Path, t.Infra.RopeFile]:
+    ) -> Mapping[Path, p.Infra.RopeFile]:
         """Authenticate every planned source against its live Rope resource.
 
         Returns:
@@ -971,7 +1058,7 @@ class FlextInfraCodemodRenameSymbols:
             ValueError: If Rope input changed after authentication.
 
         """
-        resources: MutableMapping[Path, t.Infra.RopeFile] = {}
+        resources: MutableMapping[Path, p.Infra.RopeFile] = {}
         for path in ordered_paths:
             resource = project.get_resource(path.relative_to(root).as_posix())
             if not u.Infra.file_resource(resource):
@@ -1005,7 +1092,7 @@ class FlextInfraCodemodRenameSymbols:
             Mapping[Path, str],
             Mapping[Path, frozenset[tuple[str, ...]]],
         ],
-        inventory: tuple[Sequence[Path], Mapping[Path, t.Infra.RopeResource]],
+        inventory: tuple[Sequence[Path], Mapping[Path, p.Infra.RopeResource]],
         plan: tuple[
             MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
             bool,
@@ -1104,7 +1191,7 @@ class FlextInfraCodemodRenameSymbols:
         project: p.Infra.RopeProject,
         identity: tuple[str, str, str],
         sources: Mapping[Path, str],
-        inventory: tuple[Sequence[Path], Mapping[Path, t.Infra.RopeResource]],
+        inventory: tuple[Sequence[Path], Mapping[Path, p.Infra.RopeResource]],
         planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
     ) -> None:
         """Extend the existing campaign to bare imports of its native source owner."""
@@ -1130,14 +1217,17 @@ class FlextInfraCodemodRenameSymbols:
                 inventory[1][path], source, planned.get(path, ())
             ).new_contents
             updated = u.Infra.retarget_imported_names(
-                current,
-                owner,
-                (old, new),
+                u.Infra.build_string_module(
+                    project, current, resource=inventory[1][path]
+                ),
+                expected,
+                (owner, new),
                 member_target=(
                     partial(
                         cls._declaring_member_target,
                         u.Infra.source_member_resolver(project, sources={}),
                         (path, package_path),
+                        f"{owner}.{old}",
                     )
                 )
                 if package_path is not None
@@ -1165,7 +1255,8 @@ class FlextInfraCodemodRenameSymbols:
     def _declaring_member_target(
         resolver: p.Infra.RopeSourceMemberResolver,
         location: tuple[Path, Path],
-        qualified: str,
+        identity: str,
+        member: str,
     ) -> tuple[str, str] | None:
         """Elect a member's actual source class and nearest package export.
 
@@ -1176,14 +1267,14 @@ class FlextInfraCodemodRenameSymbols:
             ValueError: If the native declaration lacks a source namespace.
 
         """
+        qualified = f"{identity}.{member}"
         binding = resolver(qualified)
         if not u.Infra.py_class(binding.get_object()):
             return None
-        module, _line = binding.get_definition_location()
-        resource = module.get_resource() if module is not None else None
+        value = u.Infra.require_source_object(binding.get_object(), qualified)
+        resource = value.get_module().get_resource()
         if resource is None or not Path(resource.real_path).is_relative_to(location[1]):
             return None
-        value = u.Infra.require_source_object(binding.get_object(), qualified)
         scope = value.get_scope()
         names: list[str] = []
         while scope.get_kind() == "Class":
@@ -1209,7 +1300,7 @@ class FlextInfraCodemodRenameSymbols:
         identity: tuple[str, str, str],
         corpus: tuple[
             Mapping[Path, str],
-            Mapping[Path, t.Infra.RopeResource],
+            Mapping[Path, p.Infra.RopeResource],
         ],
         planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
         *,
@@ -1267,7 +1358,7 @@ class FlextInfraCodemodRenameSymbols:
                     }.values()
                 ),
                 in_hierarchy=True,
-                docs=True,
+                docs=False,
             ),
         )
         for change in changes.changes:

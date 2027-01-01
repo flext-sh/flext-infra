@@ -41,7 +41,10 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
 
     @classmethod
     def _twins(
-        cls, project: p.Infra.RopeProject, routes: Mapping[str, str]
+        cls,
+        project: p.Infra.RopeProject,
+        routes: Mapping[str, str],
+        identities: Mapping[str, str],
     ) -> dict[str, tuple[p.Infra.RopeSourceClass, str]]:
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         twins: dict[str, tuple[p.Infra.RopeSourceClass, str]] = {}
@@ -51,9 +54,10 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
             concrete = runtime.qualified_name(project, model).get_object()
             if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(concrete):
                 continue
-            projected = runtime.qualified_name(
-                project, f"{model.partition('.')[0]}.{protocol}"
-            ).get_object()
+            # Source checkouts have declaration witnesses; installed suppliers
+            # expose a native binding through their published facade.
+            declaration = identities.get(model, f"{model.partition('.')[0]}.{protocol}")
+            projected = runtime.qualified_name(project, declaration).get_object()
             twins[runtime.native_object_identity(projected)] = (concrete, protocol)
         return twins
 
@@ -373,7 +377,7 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
         rule: p.Infra.RopeContractRule,
         resources: Sequence[p.Infra.RopeResource],
         issues: Sequence[p.Infra.Issue],
-        routes: Mapping[str, str],
+        workspace: p.Infra.RopeWorkspaceDsl,
     ) -> list[p.Infra.RopeChangeContents]:
         """Restructure only opaque fields linked to a diagnosed returning mutator.
 
@@ -385,7 +389,11 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        twins = cls._twins(project, routes)
+        twins = cls._twins(
+            project,
+            workspace.model_protocol_routes,
+            workspace.model_protocol_identities,
+        )
         admitted = {
             Path(resource.real_path).resolve(): resource for resource in resources
         }

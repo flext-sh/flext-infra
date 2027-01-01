@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 
@@ -146,7 +146,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 standalone=target.make_profile is c.Infra.MakeProfile.STANDALONE,
             ),
             uv_resolution=m.Infra.UvResolutionSpec.model_validate({
-                "link_mode": (cls.link_mode(target.repository, toolchain)),
+                "link_mode": (u.Infra.link_mode(target.repository, toolchain)),
                 "cooldown_days": toolchain.dependency_cooldown_days,
                 "cooldown_exceptions": tuple(
                     sorted(toolchain.dependency_cooldown_exceptions)
@@ -304,7 +304,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 "infra_cli": (config.Infra.name),
                 "examples_module": (repository.examples_module),
                 "python_version": (codegen.toolchain.python_version),
-                "uv_link_mode": (self.link_mode(repository, codegen.toolchain)),
+                "uv_link_mode": (u.Infra.link_mode(repository, codegen.toolchain)),
                 "ruff_delegated_rules": (delegated_rules),
                 "make_profile": (profile),
                 "workspace_cli_group": (c.Infra.CLI_GROUP_WORKSPACE),
@@ -646,7 +646,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 "docs_audit": (workspace.docs_audit),
                 "dist": (repository.distribution),
                 "make_profile": (profile),
-                "uv_link_mode": (self.link_mode(repository, codegen.toolchain)),
+                "uv_link_mode": (u.Infra.link_mode(repository, codegen.toolchain)),
                 "tooling_runtime": (tooling_runtime),
                 "scaffold": (codegen.scaffold),
                 "gitignore_sections": (
@@ -668,10 +668,6 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 "tooling": (tooling),
                 "environment_path_prepends": (
                     codegen.toolchain.environment_path_prepends
-                ),
-                "beads": (workspace.beads),
-                "ownership_command_prefix": (
-                    codegen.toolchain.beads.ownership_command_prefix
                 ),
                 "canonical_project_name": (target.canonical_project_name),
                 "const_name": (project.constant_name),
@@ -944,56 +940,6 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             project_root_rel: str = workspace.project.repository_root_rel
             return project_root_rel
         return "."
-
-    @staticmethod
-    def _beads_project_id(repository_root: Path) -> str | None:
-        """Return the checkout's own ledger identity, or None if unminted.
-
-        `.beads/identity.toml` is the canonical owner (`[project] id`); the
-        generated marker is its projection. An absent file is not a failure —
-        it means Beads has not minted an identity for this checkout yet.
-
-        Why the marker read-back: identity.toml is a gitignored per-checkout
-        file, so CI clones and fresh runners run unminted while the TRACKED
-        marker still carries the ledger identity the repository was cloned
-        with. Rendering ``project_id: null`` over it dirties the tree (the
-        generated-drift check goes red) and, worse, a pushed rewrite would
-        strand every clone's identity — the same class of loss already
-        observed in a consumer rig. When identity.toml is absent, read the id
-        back from the existing marker so an unminted checkout preserves the
-        identity it cloned instead of clobbering it.
-
-        Returns:
-            The checkout's own ledger identity, or None if unminted.
-
-        Raises:
-            RuntimeError: If failed to read beads identity at.
-            ValueError: If beads identity at.
-
-        """
-        identity = repository_root / c.Infra.BEADS_DIRNAME / "identity.toml"
-        if identity.is_file():
-            source = u.Cli.files_read_text(identity)
-            if source.failure:
-                msg = f"failed to read beads identity at {identity}: {source.error}"
-                raise RuntimeError(msg)
-            payload = u.Cli.toml_mapping_from_text(source.value)
-            if payload is None:
-                msg = f"beads identity at {identity} is not valid TOML"
-                raise ValueError(msg)
-            project = payload.get("project")
-            if not isinstance(project, Mapping):
-                return None
-            value = project.get("id")
-            return value.strip() if isinstance(value, str) and value.strip() else None
-        marker = repository_root / c.Infra.BEADS_METADATA_RELPATH
-        if not marker.is_file():
-            return None
-        document = u.Cli.json_loads(marker.read_text(encoding="utf-8"))
-        if document.failure or not isinstance(document.value, dict):
-            return None
-        value = document.value.get("project_id")
-        return value.strip() if isinstance(value, str) and value.strip() else None
 
 
 __all__: list[str] = ["FlextInfraCodegenConformContextRender"]

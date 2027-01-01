@@ -7,26 +7,19 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-import json
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra.codemod import (
-    FlextInfraModGateEngine,
-    FlextInfraModReplacements,
-    FlextInfraModTextGateEngine,
-)
-from tests import c, m, p, tm, u
+from tests import FlextInfraModTextGateEngine, FlextInfraTestRunner, c, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSymbolicTextCutover:
     """Exercise native findings, binding snapshots, and public publication."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unresolved_imports_do_not_share_symbol_identity(tmp_path: Path) -> None:
         """Distinct unresolved imports cannot authorize a semantic rewrite."""
         consumer = tmp_path / "consumer.py"
@@ -107,8 +100,8 @@ class TestsFlextInfraSymbolicTextCutover:
                 tm.ok(u.Infra.same_name(provider, actual))
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("binding", "body", "runtime_output", "proven"),
         [
             (
@@ -187,10 +180,8 @@ class TestsFlextInfraSymbolicTextCutover:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "module_import", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("module_import", [False, True])
     def test_prior_class_import_preserves_provider_identity(
         cls,
         mod_workspace: Path,
@@ -220,10 +211,8 @@ class TestsFlextInfraSymbolicTextCutover:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "outer_function", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("outer_function", [False, True])
     def test_nested_class_refuses_future_function_local(
         cls,
         mod_workspace: Path,
@@ -261,10 +250,8 @@ class TestsFlextInfraSymbolicTextCutover:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "annotation_only", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("annotation_only", [False, True])
     def test_uninitialized_class_name_selects_module_global(
         cls,
         mod_workspace: Path,
@@ -292,7 +279,7 @@ class TestsFlextInfraSymbolicTextCutover:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_conditional_class_prior_remains_unproven(
         cls,
         mod_workspace: Path,
@@ -312,7 +299,7 @@ class TestsFlextInfraSymbolicTextCutover:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_initialized_outer_local_preserves_class_identity(
         cls,
         mod_workspace: Path,
@@ -336,103 +323,7 @@ class TestsFlextInfraSymbolicTextCutover:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "binding", ["same", "absent", "independent"]
-    )
-    def test_packaged_cutover_preserves_json_and_same_spelling_owners(
-        mod_workspace: Path,
-        binding: str,
-    ) -> None:
-        """The real legacy payload survives while proven code references migrate."""
-        tests = mod_workspace / "tests"
-        codegen = tests / "unit" / "codegen"
-        codegen.mkdir(parents=True)
-        (tests / "__init__.py").write_text(
-            "from tests.utilities import TestsFlextInfraUtilities as u\n",
-            encoding="utf-8",
-        )
-        (tests / "utilities.py").write_text(
-            "class TestsFlextInfraUtilities:\n"
-            "    class CodegenTestSupport:\n"
-            "        class Ci:\n"
-            "            value = 'owned'\n",
-            encoding="utf-8",
-        )
-        consumer = codegen / "consumer.py"
-        imports = "from tests import c, r, u, utilities\n"
-        separate = (
-            "class SeparateFacade:\n    pass\nu = SeparateFacade\n"
-            if binding == "independent"
-            else ""
-        )
-        source = (
-            '"""utilities.TestsFlextInfraUtilities.CodegenTestSupport.Ci"""\n'
-            "from __future__ import annotations\n"
-            "import json\n"
-            "from typing import Annotated, Literal\n"
-            f"{imports}{separate}"
-            "from flext_infra import c\n"
-            '\npayload = \'{"status": "TOOL_ERROR"}\'\n'
-            'spelling = "utilities.TestsFlextInfraUtilities.CodegenTestSupport.Ci"\n'
-            'tag: Literal["utilities.TestsFlextInfraUtilities.CodegenTestSupport.Ci"]\n'
-            "meta: Annotated[str, "
-            '"utilities.TestsFlextInfraUtilities.CodegenTestSupport.Ci"]\n'
-            "identity_metadata: Annotated[str, "
-            "utilities.TestsFlextInfraUtilities.CodegenTestSupport.Ci]\n"
-            "owned = utilities.TestsFlextInfraUtilities.CodegenTestSupport.Ci.value\n"
-            'outcome = c.Infra.ToolOutcome.ERROR == "TOOL_ERROR"\n'
-            "class Other:\n"
-            "    class TestsFlextInfraUtilities:\n"
-            "        class CodegenTestSupport:\n"
-            "            class Ci:\n"
-            "                value = 'independent'\n"
-            "def independent(utilities):\n"
-            "    return utilities.TestsFlextInfraUtilities."
-            "CodegenTestSupport.Ci.value\n"
-            "print(json.dumps([json.loads(payload), owned, independent(Other), "
-            "spelling, __doc__, outcome]))\n"
-        )
-        consumer.write_text(source, encoding="utf-8")
-        u.Tests.git_bootstrap(mod_workspace, ("add", "tests"))
-        scanned = tm.ok(FlextInfraModGateEngine.scan(mod_workspace, fix=False))
-        ids = {"codegen-test-public-utility-namespace", "gate-tool-error-typed-code"}
-        selected = FlextInfraModGateEngine.recounted(
-            tuple(entry for entry in scanned.entries if entry.rule_id in ids)
-        )
-        # The provider's c lives outside this synthetic closed project. Its
-        # NoProject inference is explicitly unsupported, never a guessed fixer.
-        tm.that(selected.actionable, eq=1 if binding == "same" else 0)
-        binding_findings = tuple(
-            entry
-            for entry in scanned.entries
-            if entry.rule_id == "codegen-test-public-utility-binding-required"
-        )
-        tm.that(len(binding_findings), eq=0 if binding == "same" else 1)
-        tm.ok(all(not entry.actionable for entry in binding_findings))
-        tm.that(consumer.read_text(encoding="utf-8"), eq=source)
-        tm.ok(FlextInfraModReplacements.publish(mod_workspace, selected))
-        published = consumer.read_bytes()
-        output = tm.ok(
-            u.Cli.run(
-                (sys.executable, "-m", "tests.unit.codegen.consumer"),
-                m.Cli.RunRequest(cwd=mod_workspace),
-            )
-        )
-        observed = json.loads(output.stdout)
-        tm.that(observed[0], eq={"status": "TOOL_ERROR"})
-        tm.that(observed[1:3], eq=["owned", "independent"])
-        tm.that(observed[3], eq=observed[4])
-        tm.that(observed[5], eq=str(c.Infra.ToolOutcome.ERROR) == "TOOL_ERROR")
-        remaining = tm.ok(FlextInfraModGateEngine.scan(mod_workspace, fix=False))
-        tm.that(
-            tuple(entry for entry in remaining.entries if entry.rule_id in ids),
-            empty=True,
-        )
-        tm.that(consumer.read_bytes(), eq=published)
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_packaged_text_phase_preserves_the_json_counterexample(
         mod_workspace: Path,
     ) -> None:

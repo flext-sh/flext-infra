@@ -26,64 +26,6 @@ class FlextInfraModelsDepsToolConfig(
 ):
     """Models for tool configuration loaded from YAML."""
 
-    class ModStageConfig(m.ArbitraryTypesModel):
-        """One ordered stage of the native ``make mod`` cascade."""
-
-        name: Annotated[t.NonEmptyStr, m.Field(description="Stage identity")]
-        kind: Annotated[
-            t.DocumentInput[c.Infra.ModStageKind],
-            m.Field(description="Native ast-grep apply or Ruff import repair"),
-        ]
-        shapes: Annotated[
-            t.StrTuple,
-            m.Field(
-                description=(
-                    "Generated rule shapes (id prefix before '--') a native "
-                    "stage owns; empty for the catalog stage, which owns "
-                    "every other native rule"
-                ),
-            ),
-        ] = ()
-        select: Annotated[
-            t.StrTuple,
-            m.Field(description="Ruff rule codes the ruff stage repairs"),
-        ] = ()
-
-        @m.field_validator("shapes", "select", mode="before")
-        @classmethod
-        def _freeze_yaml_selection(
-            cls, value: t.Infra.SettingsContainerInput
-        ) -> t.Infra.SettingsContainerInput:
-            """Freeze YAML arrays while retaining strict element validation.
-
-            Returns:
-                The array as a tuple, or the original non-array input.
-
-            """
-            return tuple(value) if isinstance(value, list) else value
-
-        @m.model_validator(mode="after")
-        def _validate_kind_fields(self) -> Self:
-            """Keep each stage's fields to its kind.
-
-            Returns:
-                The validated stage.
-
-            Raises:
-                ValueError: If a native stage selects Ruff codes, or a ruff
-                    stage claims shapes or selects nothing.
-
-            """
-            if self.kind == c.Infra.ModStageKind.NATIVE and self.select:
-                msg = f"native stage {self.name} cannot select Ruff codes"
-                raise ValueError(msg)
-            if self.kind == c.Infra.ModStageKind.RUFF and (
-                self.shapes or not self.select
-            ):
-                msg = f"ruff stage {self.name} requires select and no shapes"
-                raise ValueError(msg)
-            return self
-
     class ModPhasesConfig(m.ArbitraryTypesModel):
         """Component selection for ``make mod`` phases (toggles are data)."""
 
@@ -92,65 +34,6 @@ class FlextInfraModelsDepsToolConfig(
             alias="import-alignment",
             description="Run the rope-native import-alignment phase of make mod.",
         )
-        pass_cap: int = m.Field(
-            alias="pass-cap",
-            gt=0,
-            description=(
-                "Most passes of the native stage sequence before the cascade must reach"
-                " its fixed point; reaching it fails."
-            ),
-        )
-        stages: Annotated[
-            t.DocumentInput[
-                tuple[
-                    FlextInfraModelsDepsToolConfig.ModStageConfig,
-                    ...,
-                ]
-            ],
-            m.Field(
-                min_length=1,
-                description=(
-                    "Ordered native cascade stages of make mod: ast-grep "
-                    "stages apply natively, the ruff stage repairs imports."
-                ),
-            ),
-        ]
-
-        @m.model_validator(mode="after")
-        def _validate_stages(self) -> Self:
-            """Require unique stage names, one catalog stage and one ruff stage.
-
-            Returns:
-                The validated phases.
-
-            Raises:
-                ValueError: If a stage name repeats, the catalog or ruff stage
-                    is not declared exactly once, or a shape is claimed twice.
-
-            """
-            names = [stage.name for stage in self.stages]
-            if len(set(names)) != len(names):
-                msg = "make mod stage names must be unique"
-                raise ValueError(msg)
-            native = [
-                stage
-                for stage in self.stages
-                if stage.kind == c.Infra.ModStageKind.NATIVE
-            ]
-            if sum(not stage.shapes for stage in native) != 1:
-                msg = "make mod requires exactly one native catalog stage"
-                raise ValueError(msg)
-            shapes = [shape for stage in native for shape in stage.shapes]
-            if len(set(shapes)) != len(shapes):
-                msg = "make mod stage shapes must be claimed once"
-                raise ValueError(msg)
-            if (
-                sum(stage.kind == c.Infra.ModStageKind.RUFF for stage in self.stages)
-                != 1
-            ):
-                msg = "make mod requires exactly one ruff import-fix stage"
-                raise ValueError(msg)
-            return self
 
     class ModConfig(m.ArbitraryTypesModel):
         """Declarative policy for the unified modernize verb ``mod``."""
@@ -158,75 +41,6 @@ class FlextInfraModelsDepsToolConfig(
         phases: FlextInfraModelsDepsToolConfig.ModPhasesConfig = m.Field(
             description="Phase toggles read from config/tooling.yaml.",
         )
-        scan_threads: Annotated[
-            t.PositiveInt,
-            m.Field(
-                default=4,
-                description="Bounded thread budget for ast-grep scan execution.",
-            ),
-        ] = 4
-
-    class PytestWorkerCeiling(m.ArbitraryTypesModel):
-        """Tagged per-project pytest worker ceiling: absolute or CPU fraction.
-
-        Exactly one of ``workers`` (absolute count) or ``cpu_fraction``
-        (``"numerator/denominator"`` of the process CPU count) must be set.
-        A bare integer (legacy YAML form) coerces to ``workers``.
-        """
-
-        workers: Annotated[
-            int | None,
-            m.Field(
-                gt=0,
-                le=64,
-                description="Absolute xdist worker ceiling for the project.",
-            ),
-        ] = None
-        cpu_fraction: Annotated[
-            str | None,
-            m.Field(
-                pattern=r"^[1-9][0-9]*/[1-9][0-9]*$",
-                description=(
-                    "CPU-fraction worker ceiling (numerator/denominator of "
-                    'the process CPU count), e.g. "1/4".'
-                ),
-            ),
-        ] = None
-
-        @m.model_validator(mode="before")
-        @classmethod
-        def _coerce_legacy_int(cls, data: t.JsonValue) -> t.JsonValue:
-            """Accept the legacy bare-integer form as an absolute ceiling.
-
-            Returns:
-                The resulting ``t.JsonValue``.
-
-            """
-            if isinstance(data, int) and not isinstance(data, bool):
-                return {"workers": data}
-            return data
-
-        @m.model_validator(mode="after")
-        def _require_exactly_one_form(
-            self,
-        ) -> Self:
-            """Reject ambiguous (both or neither) ceiling forms.
-
-            Returns:
-                The resulting ``FlextInfraModelsDepsToolConfig.PytestWorkerCeiling``.
-
-            Raises:
-                ValueError: If PytestWorkerCeiling requires exactly one of workers or
-                    cpu_fraction.
-
-            """
-            if (self.workers is None) == (self.cpu_fraction is None):
-                msg = (
-                    "PytestWorkerCeiling requires exactly one of"
-                    " workers or cpu_fraction"
-                )
-                raise ValueError(msg)
-            return self
 
     class PytestFixtureConfig(FlextInfraModelsMiseToolchainBase.SchemaRecord):
         """Elect an existing prepared, setup-qualified pytest fixture."""
@@ -350,7 +164,10 @@ class FlextInfraModelsDepsToolConfig(
             alias="parallel-workers",
             gt=0,
             le=16,
-            description="Upper pytest-xdist worker ceiling for full runs.",
+            description=(
+                "Upper pytest-xdist worker ceiling for full runs; a project changes "
+                "it only in its own config/tooling.yaml overlay."
+            ),
         )
         parallel_worker_memory_gb: int = m.Field(
             alias="parallel-worker-memory-gb",
@@ -379,21 +196,6 @@ class FlextInfraModelsDepsToolConfig(
                 " boundary in every worker instead of after each worker drains a large "
                 "pre-assigned chunk, so a red suite exits typed and early at fleet "
                 "scale inside the fixed run budget."
-            ),
-        )
-        parallel_worker_overrides: Mapping[
-            str,
-            FlextInfraModelsDepsToolConfig.PytestWorkerCeiling,
-        ] = m.Field(
-            default_factory=dict,
-            alias="parallel-worker-overrides",
-            description=(
-                "Per declared-project worker ceilings (``[project].name`` → absolute "
-                "``workers`` or CPU ``cpu_fraction``) resolved by the runner over the "
-                "fleet-wide ``parallel-workers`` default: a consumer whose measured "
-                "suite cannot fit the single-worker process boundary declares its "
-                "ceiling here, inside the fleet cycle. The legacy bare-integer form "
-                "still reads as an absolute ``workers`` ceiling."
             ),
         )
         profile_sort: Literal[
@@ -446,11 +248,6 @@ class FlextInfraModelsDepsToolConfig(
                 " selects only them."
             ),
         )
-
-        @property
-        def external_gate_deselection(self) -> str:
-            """Pytest ``-m`` expression that skips external gates."""
-            return f"not ({' or '.join(self.external_gate_markers)})"
 
         ci_excluded_markers: t.DocumentInput[
             Annotated[tuple[str, ...], m.Field(strict=True)]
@@ -715,6 +512,13 @@ class FlextInfraModelsDepsToolConfig(
             alias="extend-enable",
             description="Opt-in rules activated on top of the default set.",
         )
+        flavor: str = m.Field(
+            min_length=1,
+            description=(
+                "rumdl global Markdown flavor; declared so rumdl never infers one "
+                "from a project's mkdocs.yml."
+            ),
+        )
         rules: Annotated[
             t.Infra.SettingsPairs,
             m.Field(description="Ordered rumdl rules and their options."),
@@ -861,6 +665,28 @@ class FlextInfraModelsDepsToolConfig(
                     raise ValueError(msg)
             return self
 
+    class ImportLawConfig(m.ContractModel):
+        """Service isolation declared by one project (operator, 2026-12-22).
+
+        A list declares that its surface is governed; an absent list leaves the
+        surface out of the law. Entries only leave: a listed service or test
+        module that already obeys the law is itself a finding.
+        """
+
+        pending_services: t.DocumentInput[tuple[t.NonEmptyStr, ...]] | None = m.Field(
+            default=None,
+            alias="pending-services",
+            description="Services that still import outside the isolation law.",
+        )
+        pending_tests: t.DocumentInput[tuple[t.NonEmptyStr, ...]] | None = m.Field(
+            default=None,
+            alias="pending-tests",
+            description=(
+                "Project-relative test modules that still import outside the "
+                "isolation law."
+            ),
+        )
+
     class FacadeMembersConfig(m.ArbitraryTypesModel):
         """Single owner of every facade member, derived from its runtime object."""
 
@@ -987,6 +813,11 @@ class FlextInfraModelsDepsToolConfig(
         lazy_init: FlextInfraModelsDepsToolConfig.LazyInitConfig = m.Field(
             alias="lazy-init",
             description="Declarative lazy-init generation policy.",
+        )
+        import_law: FlextInfraModelsDepsToolConfig.ImportLawConfig | None = m.Field(
+            default=None,
+            alias="import-law",
+            description="Service isolation the project declares, if any.",
         )
         facade_members: FlextInfraModelsDepsToolConfig.FacadeMembersConfig = m.Field(
             alias="facade-members",

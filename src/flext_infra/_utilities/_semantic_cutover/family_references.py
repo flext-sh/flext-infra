@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from flext_infra import c, m, p, t
+from flext_infra import c, m, p
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeStructure,
@@ -57,7 +57,6 @@ class FlextInfraUtilitiesSemanticFamilyReferences(
             flatten.wrapper_name,
             flatten.wrapper,
             imports=True,
-            in_hierarchy=False,
         )
         for occurrence in finder.find_occurrences(resource=resource):
             if occurrence.is_defined():
@@ -112,7 +111,7 @@ class FlextInfraUtilitiesSemanticFamilyReferences(
     @staticmethod
     def _occurrence_in_function(
         statements: Sequence[p.Infra.LogicalStatement],
-        occurrence: t.Infra.RopeOccurrence,
+        occurrence: p.Infra.RopeOccurrence,
     ) -> bool:
         """Whether one occurrence sits inside a function scope.
 
@@ -132,7 +131,7 @@ class FlextInfraUtilitiesSemanticFamilyReferences(
         flatten: p.Infra.FamilyWrapperFlatten,
         statements: Sequence[p.Infra.LogicalStatement],
         source: str,
-        occurrence: t.Infra.RopeOccurrence,
+        occurrence: p.Infra.RopeOccurrence,
         name_replacement: tuple[str, str],
     ) -> p.Infra.SourceRewrite | None:
         """Build one member occurrence rewrite, or ``None`` when unrelated.
@@ -193,7 +192,6 @@ class FlextInfraUtilitiesSemanticFamilyReferences(
                 name,
                 member,
                 imports=True,
-                in_hierarchy=False,
             )
             for occurrence in members.find_occurrences(resource=resource):
                 if any(start <= occurrence.offset < end for start, end in opaque):

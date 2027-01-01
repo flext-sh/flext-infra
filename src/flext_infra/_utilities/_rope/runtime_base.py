@@ -6,11 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from importlib import import_module
 from typing import TypeIs, get_protocol_members
 
-from flext_infra import c, p, t
+from flext_infra import c, p
 
 
 class FlextInfraUtilitiesRopeRuntimeBase:
@@ -84,26 +84,6 @@ class FlextInfraUtilitiesRopeRuntimeBase:
                 f"expected a native Rope class: {label} (found {type(value).__name__})"
             )
             raise TypeError(msg)
-        return value
-
-    @classmethod
-    def maybe_class_object(
-        cls,
-        value: p.AttributeProbe,
-    ) -> p.Infra.RopeClassObject | None:
-        """Admit native classes, yielding ``None`` for unresolved ancestors.
-
-        Library and external bases may stay outside Rope's resolution; family
-        ancestry checks must skip them instead of failing the whole analysis.
-
-        Returns:
-            The original native class by reference, or ``None``.
-
-        """
-        if not isinstance(
-            value, cls.runtime_type(c.Infra.ROPE_PYOBJECTS_MODULE, "AbstractClass")
-        ) or not isinstance(value, p.Infra.RopeClassObject):
-            return None
         return value
 
     @classmethod
@@ -199,8 +179,17 @@ class FlextInfraUtilitiesRopeRuntimeBase:
     @classmethod
     def import_organizer(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
     ) -> p.Infra.RopeImportOrganizer:
+        """Open Rope's import organizer for one project.
+
+        Returns:
+            The native organizer.
+
+        Raises:
+            TypeError: If the native organizer lacks the declared contract.
+
+        """
         organizer_factory = cls.runtime_callable(
             c.Infra.ROPE_IMPORTUTILS_MODULE,
             "ImportOrganizer",
@@ -230,6 +219,15 @@ class FlextInfraUtilitiesRopeRuntimeBase:
 
     @classmethod
     def runtime_type(cls, module_name: str, attribute: str) -> type[p.AttributeProbe]:
+        """Load one Rope class by module and name.
+
+        Returns:
+            The native class.
+
+        Raises:
+            TypeError: If the attribute is not a class.
+
+        """
         candidate: type[p.AttributeProbe] | p.AttributeProbe = getattr(
             import_module(module_name),
             attribute,
@@ -245,6 +243,15 @@ class FlextInfraUtilitiesRopeRuntimeBase:
         module_name: str,
         attribute: str,
     ) -> Callable[..., p.AttributeProbe]:
+        """Load one Rope callable by module and name.
+
+        Returns:
+            The native callable.
+
+        Raises:
+            TypeError: If the attribute is not callable.
+
+        """
         candidate: Callable[..., p.AttributeProbe] | p.AttributeProbe = getattr(
             import_module(module_name),
             attribute,
@@ -255,7 +262,56 @@ class FlextInfraUtilitiesRopeRuntimeBase:
         return candidate
 
     @classmethod
+    def changed_source(
+        cls, source: str, rewrites: Sequence[p.Infra.SourceRewrite]
+    ) -> str:
+        """Apply checked, disjoint edits through Rope's change collector.
+
+        Returns:
+            The edited source, or the same source when no edit changes it.
+
+        Raises:
+            TypeError: If Rope ChangeCollector has an invalid contract; or if Rope
+                ChangeCollector returned a non-source result.
+            ValueError: If Rope source edits overlap or escape their snapshot.
+
+        """
+        collector = cls.runtime_callable("rope.base.codeanalyze", "ChangeCollector")(
+            source,
+        )
+        add = getattr(collector, "add_change", None)
+        changed = getattr(collector, "get_changed", None)
+        if not callable(add) or not callable(changed):
+            msg = "Rope ChangeCollector has an invalid contract"
+            raise TypeError(msg)
+        end = 0
+        for rewrite in sorted(rewrites, key=lambda item: (item.start, item.end)):
+            if rewrite.start < end or not 0 <= rewrite.start <= rewrite.end <= len(
+                source,
+            ):
+                msg = "Rope source edits overlap or escape their snapshot"
+                raise ValueError(msg)
+            add(rewrite.start, rewrite.end, rewrite.text)
+            end = rewrite.end
+        updated = changed()
+        if updated is None:
+            updated = source
+        if not isinstance(updated, str):
+            msg = "Rope ChangeCollector returned a non-source result"
+            raise TypeError(msg)
+        return updated
+
+    @classmethod
     def exception_type(cls, module_name: str, attribute: str) -> type[BaseException]:
+        """Load one Rope exception class by module and name.
+
+        Returns:
+            The native exception class.
+
+        Raises:
+            TypeError: If the attribute is not an exception class.
+
+        """
         candidate = cls.runtime_type(module_name, attribute)
         if not issubclass(candidate, BaseException):
             msg = f"rope attribute is not an exception type: {module_name}.{attribute}"

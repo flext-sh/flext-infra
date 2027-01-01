@@ -12,8 +12,7 @@ from pathlib import Path
 
 from flext_infra import FlextInfraConfig, c, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformBootstrap
-from flext_infra.deps import phases as dependency_phases
-from flext_infra.workspace import FlextInfraWorkspaceDetector
+from flext_infra.deps.phases import FlextInfraEnsurePackagingPhase
 
 
 class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
@@ -95,14 +94,12 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
         state, delta, legacy = captured.value
         project = delta.project
         if project is not None and project.package_name is not None:
-            selected = (
-                dependency_phases.FlextInfraEnsurePackagingPhase.resolve_data_paths
-            )(
+            selected = (FlextInfraEnsurePackagingPhase.resolve_data_paths)(
                 root,
                 project.package_name,
                 project.packaged_data_paths,
             )
-            dependency_phases.FlextInfraEnsurePackagingPhase.resolve_data_excludes(
+            FlextInfraEnsurePackagingPhase.resolve_data_excludes(
                 root,
                 selected,
                 project.packaged_data_excludes,
@@ -167,7 +164,7 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
         parsed = u.Infra.read_codegen_config_document(captured.value.content)
         if parsed.failure:
             return result_type.from_failure(parsed)
-        legacy = u.validate_value(m.Infra.WorkspaceManifestSpec, parsed.value)
+        legacy = u.Infra.decode_workspace_manifest(parsed.value, str(legacy_path))
         if legacy.failure:
             return result_type.from_failure(legacy)
         delta = u.Infra.repository_declaration_delta(legacy.value)
@@ -214,15 +211,19 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
         )
         if own_values is None:
             return r[bool].ok(value=True)
-        own_delta = u.validate_value(m.Infra.RepositoryDeltaSpec, own_values)
+        own_delta = u.Infra.decode_repository_declaration(
+            own_values,
+            "own repository declaration",
+        )
         if own_delta.failure:
             return r[bool].from_failure(own_delta)
+        own = m.Infra.RepositoryDeltaSpec.model_validate(own_delta.value)
         conflicting = tuple(
             field
-            for field in own_delta.value.model_fields_set.intersection(
+            for field in own.model_fields_set.intersection(
                 delta.model_dump(exclude_unset=True, exclude_computed_fields=True),
             )
-            if getattr(own_delta.value, field) != getattr(delta, field)
+            if getattr(own, field) != getattr(delta, field)
         )
         if conflicting:
             error = ValueError(
@@ -272,11 +273,6 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
         )
         if composed.failure:
             return result_type.from_failure(composed)
-        beads = FlextInfraWorkspaceDetector.resolve_beads(
-            root, composed.value.spec.repository
-        )
-        if beads.failure:
-            return result_type.from_failure(beads)
         declaration = cls._codegen_declaration_plan(
             root,
             layers[1],
@@ -542,7 +538,7 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
             workspace_excluded_top_dirs=frozenset(),
         )
         # A retired directory retires each file under it; the generated
-        # marker (or declared evidence) below still guards every removal.
+        # header (or declared evidence) below still guards every removal.
         candidates = (
             (destination, path)
             for destination in destinations
@@ -573,10 +569,13 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
                 if isinstance(getattr(current, "exception", None), UnicodeDecodeError):
                     continue
                 return result_type.from_failure(current)
-            evidence = evidence_by_path.get(
-                destination, c.Infra.TEMPLATE_GENERATED_MARKERS
+            evidence = evidence_by_path.get(destination)
+            retired = (
+                u.Infra.generated_content(current.value.encode(c.DEFAULT_ENCODING))
+                if evidence is None
+                else any(marker in current.value for marker in evidence)
             )
-            if not any(marker in current.value for marker in evidence):
+            if not retired:
                 continue
             absent_plan = cls._absent_file_plan(root, path)
             if absent_plan.failure:

@@ -11,18 +11,16 @@ from pathlib import Path
 
 from typing_extensions import TypeForm
 
-import flext_infra
-from flext_infra import config
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, tm, u
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.unit
+@FlextInfraTestRunner.nodes.mark.unit
 class TestsFlextInfraPytestSelectedRun:
     """A declared selection replaces the suite directory as the only node targets."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("budgeted", "slow", "failure"),
         [
             (True, False, ""),
@@ -77,7 +75,7 @@ class TestsFlextInfraPytestSelectedRun:
         status = tm.ok(runner.execute_file())
 
         tm.that(
-            status == flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value,
+            status == FlextInfraTestRunner.nodes.ExitCode.OK.value,
             eq=bool(expected) and not failure,
         )
         if failure == "collection" or not expected:
@@ -100,7 +98,9 @@ class TestsFlextInfraPytestSelectedRun:
         modes = [c.Infra.PytestExecutionMode.FULL]
         tm.that([receipt.execution_mode for receipt in receipts], eq=modes)
         tm.that(len({receipt.testmon_db for receipt in receipts}), eq=1)
-        tm.that({receipt.deadline_monotonic for receipt in receipts}, eq={None})
+        for receipt in receipts:
+            tm.that(receipt.target_selection, eq=(str(relative),))
+            tm.that(receipt.deadline_monotonic, none=False)
         if expected and not failure:
             TestsFlextInfraPytestSelectedRun._assert_rerun_executes_again(
                 root,
@@ -159,7 +159,7 @@ class TestsFlextInfraPytestSelectedRun:
 
         tm.that(
             tm.ok(runner.execute_file()),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.OK.value,
         )
 
         after = proof.read_text(encoding=c.Infra.ENCODING_DEFAULT).splitlines()
@@ -206,7 +206,7 @@ class TestsFlextInfraPytestSelectedRun:
         tm.that(outcome, eq="value-error")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_file_operation_executes_fresh_tests(
         cached_runner_project: Path,
     ) -> None:
@@ -225,14 +225,14 @@ class TestsFlextInfraPytestSelectedRun:
             cached_runner_project, target_selection=(str(relative),)
         )
         outcome = tm.ok(runner.execute_file())
-        tm.that(outcome, eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value)
+        tm.that(outcome, eq=FlextInfraTestRunner.nodes.ExitCode.OK.value)
         tm.that(
             declared.with_suffix(".executed").read_text(encoding="utf-8"),
             eq="executed",
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_file_rerun_over_a_warm_cache_executes_again(
         cached_runner_project: Path,
     ) -> None:
@@ -249,7 +249,7 @@ class TestsFlextInfraPytestSelectedRun:
             )
             tm.that(
                 tm.ok(runner.execute_file()),
-                eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value,
+                eq=FlextInfraTestRunner.nodes.ExitCode.OK.value,
             )
             report = u.Tests.PytestRunner.summary(
                 cached_runner_project / cache.reports_directory
@@ -257,7 +257,7 @@ class TestsFlextInfraPytestSelectedRun:
             tm.that(report, has="executed=1\n")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_file_edit_reruns_the_complete_file(
         cached_runner_project: Path,
     ) -> None:
@@ -280,7 +280,7 @@ class TestsFlextInfraPytestSelectedRun:
             )
             tm.that(
                 tm.ok(runner.execute_file()),
-                eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value,
+                eq=FlextInfraTestRunner.nodes.ExitCode.OK.value,
             )
             report = u.Tests.PytestRunner.summary(
                 cached_runner_project / cache.reports_directory

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping
 
-from flext_infra import m, p, t
+from flext_infra import m, p
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCoreResources,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -27,7 +27,7 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
         request: p.Infra.SourceBindingInventoryRequest,
         definitions: MutableMapping[str, p.Infra.SourceClassDefinition],
         *,
-        provider: t.Infra.RopePyModule | None = None,
+        provider: p.Infra.RopePyModule | None = None,
     ) -> Mapping[str, p.Infra.SourceClassReference | None]:
         """Index lexical bindings without installing a cross-module Rope overlay.
 
@@ -86,8 +86,8 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
     def source_provider(
         request: p.Infra.SourceBindingInventoryRequest,
         *,
-        provider: t.Infra.RopePyModule | None = None,
-    ) -> t.Infra.RopeSourceModule:
+        provider: p.Infra.RopePyModule | None = None,
+    ) -> p.Infra.RopeSourceModule:
         """Elect one native provider for the exact captured source.
 
         An explicitly supplied mismatched provider raises ValueError with its

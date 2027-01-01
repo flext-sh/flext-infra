@@ -8,7 +8,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -20,20 +19,6 @@ if TYPE_CHECKING:
 
 class TestsFlextInfraProtocolsBase:
     """Own the structural contracts declared by its model source."""
-
-    @runtime_checkable
-    class AstGrepFixtureSnapshots(FlextInfraProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def id(self) -> str:
-            """Native rule identity."""
-            ...
-
-        @property
-        def snapshots(self) -> Mapping[str, t.JsonMapping]:
-            """Source cases and their native snapshot metadata."""
-            ...
 
     @runtime_checkable
     class PytestDiagOptions(FlextInfraProtocols.BaseModel, Protocol):

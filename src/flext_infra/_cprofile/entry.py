@@ -1,4 +1,4 @@
-"""Render the canonical focused pytest cProfile artifact.
+"""Profile the infrastructure CLI and render focused pytest cProfile artifacts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -7,14 +7,47 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
+from collections.abc import Sequence
+from importlib.metadata import EntryPoint
 from pathlib import Path
 
-from flext_infra import c, config, u
+from flext_infra import c, config, settings, u
+from flext_infra._pytest import FlextInfraPytestClock
 from flext_infra.validate import FlextInfraCProfileReport
 
 
 class FlextInfraCprofileEntry:
     """Thin transport for the canonical cProfile report service."""
+
+    @staticmethod
+    def infra_main(args: Sequence[str] | None = None) -> int:
+        """Admit the requested capture, then load and run the CLI inside it.
+
+        Loading the CLI inside the capture measures its import as well.
+
+        Returns:
+            The native CLI status.
+
+        Raises:
+            ValueError: If profiling has no destination.
+
+        """
+
+        def dispatch() -> int:
+            return int(EntryPoint(**c.Infra.PROFILED_COMMAND).load()(args))
+
+        output = settings.Infra.profile_output
+        if output is None:
+            msg = (
+                "a profiled run requires FLEXT_INFRA_PROFILE_OUTPUT; if none was "
+                "requested, this installed command is outdated: run make setup"
+            )
+            raise ValueError(msg)
+        return FlextInfraPytestClock.profile_command(
+            dispatch,
+            output,
+            prepare_profile=FlextInfraCProfileReport.prepare_capture,
+        )
 
     @staticmethod
     def main() -> int:

@@ -6,11 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from pathlib import Path
-
-from tests import t, tm, u
-
-type RopeWorkspace = tuple[t.Infra.RopeProject, Path]
+from tests import p, t, tm, u
 
 
 class TestsFlextInfraRefactorRopeSemantic:
@@ -18,8 +14,8 @@ class TestsFlextInfraRefactorRopeSemantic:
 
     @staticmethod
     def test_returns_imports(
-        semantic_rope_workspace: RopeWorkspace,
-        services_resource: t.Infra.RopeFile,
+        semantic_rope_workspace: t.Tests.RopeWorkspace,
+        services_resource: p.Infra.RopeFile,
     ) -> None:
         """Test returns imports."""
         proj, _ = semantic_rope_workspace
@@ -28,8 +24,8 @@ class TestsFlextInfraRefactorRopeSemantic:
 
     @staticmethod
     def test_no_imports_returns_empty(
-        semantic_rope_workspace: RopeWorkspace,
-        models_resource: t.Infra.RopeFile,
+        semantic_rope_workspace: t.Tests.RopeWorkspace,
+        models_resource: p.Infra.RopeFile,
     ) -> None:
         """Test no imports returns empty."""
         proj, _ = semantic_rope_workspace
@@ -41,8 +37,8 @@ class TestsFlextInfraRefactorRopeSemantic:
 
     @staticmethod
     def test_returns_defined_classes(
-        semantic_rope_workspace: RopeWorkspace,
-        models_resource: t.Infra.RopeFile,
+        semantic_rope_workspace: t.Tests.RopeWorkspace,
+        models_resource: p.Infra.RopeFile,
     ) -> None:
         """Test returns defined classes."""
         proj, _ = semantic_rope_workspace
@@ -52,8 +48,8 @@ class TestsFlextInfraRefactorRopeSemantic:
 
     @staticmethod
     def test_excludes_imported_classes(
-        semantic_rope_workspace: RopeWorkspace,
-        services_resource: t.Infra.RopeFile,
+        semantic_rope_workspace: t.Tests.RopeWorkspace,
+        services_resource: p.Infra.RopeFile,
     ) -> None:
         """Test excludes imported classes."""
         proj, _ = semantic_rope_workspace
@@ -63,8 +59,8 @@ class TestsFlextInfraRefactorRopeSemantic:
 
     @staticmethod
     def test_returns_base_classes(
-        semantic_rope_workspace: RopeWorkspace,
-        models_resource: t.Infra.RopeFile,
+        semantic_rope_workspace: t.Tests.RopeWorkspace,
+        models_resource: p.Infra.RopeFile,
     ) -> None:
         """Test returns base classes."""
         proj, _ = semantic_rope_workspace
@@ -73,8 +69,8 @@ class TestsFlextInfraRefactorRopeSemantic:
 
     @staticmethod
     def test_no_bases_for_root_class(
-        semantic_rope_workspace: RopeWorkspace,
-        models_resource: t.Infra.RopeFile,
+        semantic_rope_workspace: t.Tests.RopeWorkspace,
+        models_resource: p.Infra.RopeFile,
     ) -> None:
         """Test no bases for root class."""
         proj, _ = semantic_rope_workspace
@@ -84,8 +80,8 @@ class TestsFlextInfraRefactorRopeSemantic:
 
     @staticmethod
     def test_nonexistent_class_returns_empty(
-        semantic_rope_workspace: RopeWorkspace,
-        models_resource: t.Infra.RopeFile,
+        semantic_rope_workspace: t.Tests.RopeWorkspace,
+        models_resource: p.Infra.RopeFile,
     ) -> None:
         """Test nonexistent class returns empty."""
         proj, _ = semantic_rope_workspace
@@ -94,8 +90,8 @@ class TestsFlextInfraRefactorRopeSemantic:
 
     @staticmethod
     def test_returns_public_methods(
-        semantic_rope_workspace: RopeWorkspace,
-        models_resource: t.Infra.RopeFile,
+        semantic_rope_workspace: t.Tests.RopeWorkspace,
+        models_resource: p.Infra.RopeFile,
     ) -> None:
         """Test returns public methods."""
         proj, _ = semantic_rope_workspace
@@ -107,8 +103,8 @@ class TestsFlextInfraRefactorRopeSemantic:
 
     @staticmethod
     def test_excludes_private_by_default(
-        semantic_rope_workspace: RopeWorkspace,
-        models_resource: t.Infra.RopeFile,
+        semantic_rope_workspace: t.Tests.RopeWorkspace,
+        models_resource: p.Infra.RopeFile,
     ) -> None:
         """Test excludes private by default."""
         proj, _ = semantic_rope_workspace
@@ -117,8 +113,8 @@ class TestsFlextInfraRefactorRopeSemantic:
 
     @staticmethod
     def test_includes_private_when_requested(
-        semantic_rope_workspace: RopeWorkspace,
-        models_resource: t.Infra.RopeFile,
+        semantic_rope_workspace: t.Tests.RopeWorkspace,
+        models_resource: p.Infra.RopeFile,
     ) -> None:
         """Test includes private when requested."""
         proj, _ = semantic_rope_workspace
@@ -133,8 +129,8 @@ class TestsFlextInfraRefactorRopeSemantic:
 
     @staticmethod
     def test_returns_character_offset_for_semantic_definition(
-        semantic_rope_workspace: RopeWorkspace,
-        models_resource: t.Infra.RopeFile,
+        semantic_rope_workspace: t.Tests.RopeWorkspace,
+        models_resource: p.Infra.RopeFile,
     ) -> None:
         """Test returns character offset for semantic definition."""
         proj, _ = semantic_rope_workspace

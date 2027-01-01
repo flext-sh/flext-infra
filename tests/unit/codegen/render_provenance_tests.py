@@ -12,24 +12,18 @@ from collections.abc import Mapping
 from pathlib import Path
 from shlex import quote
 
-import flext_infra
-from flext_infra import config
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, config, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRenderProvenance:
     """Rendered Make controls execute the installed, metadata-owned namespace."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "profile", list(c.Infra.MakeProfile)
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "ci_context", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("profile", list(c.Infra.MakeProfile))
+    @FlextInfraTestRunner.nodes.mark.parametrize("ci_context", [False, True])
     def test_controller_ignores_undeclared_and_caller_sources(
         tmp_path: Path,
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],

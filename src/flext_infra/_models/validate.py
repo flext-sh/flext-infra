@@ -85,28 +85,6 @@ class FlextInfraModelsCore:
         rules_list: Annotated[t.JsonList, m.Field(description="Rules to evaluate")]
         skill_dir: Annotated[Path, m.Field(description="Skill directory path")]
         root: Annotated[Path, m.Field(description="Repository root path")]
-        mode: Annotated[
-            c.Infra.OperationMode,
-            m.Field(description="Skill validation mode"),
-        ]
-        include_globs: Annotated[Sequence[str], m.Field(description="Include globs")]
-        exclude_globs: Annotated[Sequence[str], m.Field(description="Exclude globs")]
-
-    class SkillReportContext(m.ArbitraryTypesModel):
-        """Resolved inputs for one skill validation report."""
-
-        rules: Annotated[
-            Mapping[str, t.JsonValue],
-            m.Field(description="Rules payload"),
-        ]
-        root: Annotated[Path, m.Field(description="Repository root path")]
-        skill_name: Annotated[str, m.Field(description="Skill folder name")]
-        mode: Annotated[
-            c.Infra.OperationMode,
-            m.Field(description="Skill validation mode"),
-        ]
-        counts: Annotated[t.IntMapping, m.Field(description="Violation counts")]
-        violations: Annotated[Sequence[str], m.Field(description="Violations")]
 
     class StubAnalysisReport(
         FlextInfraModelsMixins.ProjectNameMixin,
@@ -278,26 +256,6 @@ class FlextInfraModelsCore:
                 "The project declares no test files under the config-owned "
                 "collection roots: an empty suite by design, not a broken run"
             ),
-        )
-
-    class PytestInvocation(m.Value):
-        """How one suite invocation runs: manifest coupling and mode."""
-
-        manifest_path: Path | None = m.Field(
-            default=None,
-            description="Collection manifest enforcing a nonempty selection",
-        )
-        serialize: bool = m.Field(
-            default=False,
-            description="Run serially without xdist workers",
-        )
-        whole_target: bool = m.Field(
-            default=False,
-            description="Selection covers the complete test target",
-        )
-        execution_mode: c.Infra.PytestExecutionMode = m.Field(
-            default=c.Infra.PytestExecutionMode.INCREMENTAL,
-            description="Canonical execution mode for this invocation",
         )
 
     class PytestRunContext(m.Value):
@@ -686,19 +644,6 @@ class FlextInfraModelsCore:
             MutableSequence[str],
             m.Field(description="Written report file paths"),
         ] = m.Field(default_factory=list)
-
-    class NamespaceValidateCommand(m.ContractModel):
-        """CLI payload for ``flext-infra validate namespace``.
-
-        Read-only rule-catalog scan of one repository root's namespace scope.
-        """
-
-        repository_root: Annotated[
-            Path,
-            m.Field(
-                description="Repository root whose namespace contract is validated",
-            ),
-        ]
 
 
 __all__: list[str] = ["FlextInfraModelsCore"]

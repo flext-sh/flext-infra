@@ -12,18 +12,14 @@ from contextlib import ExitStack, contextmanager
 from functools import partial
 from pathlib import Path
 
-from flext_infra import (
-    c,
-    deps as dependency_services,
-    m,
-    p,
-    r,
-    settings,
-    u,
-    workspace as workspace_services,
-)
+from flext_infra import c, m, p, r, settings, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from flext_infra.codegen._conform import FlextInfraCodegenConformEditor
+from flext_infra.deps import FlextInfraPyprojectModernizer
+from flext_infra.workspace import (
+    FlextInfraRopeWorkspace,
+    FlextInfraWorkspaceEnvironmentContracts,
+)
 
 
 class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
@@ -299,7 +295,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
 
         """
         if contract.pyproject or contract.tooling:
-            return dependency_services.FlextInfraPyprojectModernizer(
+            return FlextInfraPyprojectModernizer(
                 repository_root=target.root,
                 skip_check=True,
                 managed_artifacts=managed_artifacts.resolution,
@@ -589,7 +585,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             )
         with (
             self._source_view(root, declared_files=declared_files) as source_project,
-            workspace_services.FlextInfraRopeWorkspace.open_workspace(
+            FlextInfraRopeWorkspace.open_workspace(
                 root,
                 rope_repository_root=Path(source_project.root.real_path),
                 source_project=source_project,
@@ -637,12 +633,15 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             # The workspace plan already read this snapshot: when every
             # declared initializer carries exactly its planned bytes, the
             # projection is that plan and planning it again reads nothing new.
+            # A pending source effect changes the published interfaces, so the
+            # remembered plan is stale there.
             planned = {plan.path: plan for plan in remembered}
             if all(
                 (owner := planned.get(plan.path)) is not None
                 and owner.desired_content == plan.desired_content
-                for plan in declared_files
                 if plan.path.name == c.Infra.INIT_PY
+                else not u.Infra.codegen_file_requires_effect(plan)
+                for plan in declared_files
             ):
                 return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(
                     tuple(
@@ -866,7 +865,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             The modernizer's tooling context or its original failure.
 
         """
-        modernizer = dependency_services.FlextInfraPyprojectModernizer(
+        modernizer = FlextInfraPyprojectModernizer(
             repository_root=request.path.parent,
             skip_check=True,
             managed_artifacts=managed_resolution,
@@ -1198,7 +1197,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             return r[p.Infra.ToolingRuntimeContext].fail(
                 f"scaffold control has no declared project: {root}"
             )
-        return dependency_services.FlextInfraPyprojectModernizer(
+        return FlextInfraPyprojectModernizer(
             repository_root=root,
             skip_check=True,
             managed_artifacts=managed.resolution,
@@ -1276,7 +1275,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             and target.make_profile in entry.profiles
             and u.Infra.codegen_bootstrap_provider_available(entry, workspace)
             and (not entry.requires_release_protocol or target.publishes_release)
-            and (not entry.requires_beads or workspace.beads is not None)
             and (not entry.requires_package or target.repository.package)
         )
 
@@ -1428,7 +1426,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             if planned.failure:
                 return result_type.from_failure(planned)
             plans.append(planned.value)
-        return self._artifact_dependency_plans(codegen, target.root, plans)
+        return self.artifact_dependency_plans(codegen, target.root, plans)
 
     def _bootstrap_destination_plan(
         self,
@@ -1580,7 +1578,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         plan = self.file_plan(
             target.root,
             destination,
-            rendered.value.rendered,
+            u.Infra.stamp_governed(codegen, destination, rendered.value.rendered),
             mode=managed[0].mode,
         )
         if plan.failure:
@@ -1635,7 +1633,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 managed,
             ):
                 continue
-            resolved = self._managed_render_entry(codegen, workspace, root, managed)
+            resolved = self._managed_render_entry(codegen, root, managed)
             if resolved.failure:
                 u.Infra.codegen_raise_failure(root / managed.path, resolved)
             (entry, path), present = resolved.value
@@ -1675,7 +1673,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             if rendered.failure:
                 u.Infra.codegen_raise_failure(path, rendered)
             planned.append(rendered.value)
-        return self._artifact_dependency_plans(codegen, root, planned)
+        return self.artifact_dependency_plans(codegen, root, planned)
 
     @staticmethod
     def _managed_file_skipped(
@@ -1691,8 +1689,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         """
         target = render_inputs.target
         codegen = render_inputs.codegen
-        if target.beads is None and managed.path.parts[:1] == (".beads",):
-            return True
         if not target.ci_enabled and managed.path.parts[:2] == (
             ".github",
             "workflows",
@@ -1709,7 +1705,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
     @staticmethod
     def _managed_render_entry(
         codegen: p.Infra.CodegenConfigSpec,
-        workspace: p.Infra.WorkspaceSpec,
         root: Path,
         managed: p.Infra.ManagedFileSpec,
     ) -> p.Result[tuple[tuple[p.Infra.TemplateEntrySpec | None, Path | None], bool]]:
@@ -1738,8 +1733,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 f"managed file requires exactly one render template: {managed.path}",
             )
         entry = entries[0]
-        if entry.requires_beads and workspace.beads is None:
-            return result_type.ok(((None, None), False))
         path = FlextInfraCodegenConformExistingPlan._managed_entry_path(root, entry)
         if path.failure:
             return result_type.from_failure(path)
@@ -2010,11 +2003,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
 
         """
         root = target.root
-        governed_by_path = {
-            item.path: item
-            for item in codegen.managed_file_specs
-            if target.beads is not None or item.path.parts[:1] != (".beads",)
-        }
+        governed_by_path = {item.path: item for item in codegen.managed_file_specs}
         bound = self._bind_governed_ownership(root, planned, governed_by_path)
         if bound.failure:
             return r[Sequence[p.Infra.CodegenFilePlan]].from_failure(bound)
@@ -2154,7 +2143,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         return any(
             entry.destination == relative.as_posix()
             and target.make_profile in entry.profiles
-            and (not entry.requires_beads or target.beads is not None)
             and (not entry.requires_release_protocol or target.publishes_release)
             for entry in codegen.templates.entries
         )
@@ -2224,7 +2212,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         ):
             # Local overrides never carry generated content: the merge strips
             # stale generated sections and deletes the file when nothing
-            # custom remains, so `.envrc` stays the single beads owner.
+            # custom remains, so `.envrc` stays the single activation owner.
             return cls._envrc_local_plan(request)
         return r[tuple[p.Infra.CodegenFilePlan, bool]].ok((None, False))
 
@@ -2276,9 +2264,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         root = request.root
         relative = request.relative
         path = root / relative
-        normalized = (
-            workspace_services.FlextInfraWorkspaceEnvironmentContracts.envrc_local_normalized
-        )(
+        normalized = (FlextInfraWorkspaceEnvironmentContracts.envrc_local_normalized)(
             request.current,
         )
         if normalized and normalized == request.current:
@@ -2302,6 +2288,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                         desired_mode=None,
                         owner=request.governed.owner,
                         policy=request.governed.policy,
+                        tracking=request.governed.tracking,
                     ),
                     True,
                 ),

@@ -40,6 +40,24 @@ class FlextInfraRefactorCensusCollect(
             return module.project_root.name
         return ""
 
+    @staticmethod
+    def generated_module(rope: p.Infra.RopeWorkspaceDsl, file_path: Path) -> bool:
+        """Return whether the workspace view holds a generated module there.
+
+        A generated initializer is a projection of its source owner: the
+        generator's fixed point verifies it, so the census owns authored
+        declarations only and never classifies its runtime lazy map. The
+        view is the candidate, so an initializer a phase planned counts too.
+
+        Returns:
+            Whether the module's current bytes carry the generator marker.
+
+        """
+        resource = rope.resource(file_path)
+        return resource is not None and resource.read().startswith(
+            c.Infra.AUTOGEN_MARKER
+        )
+
     def _scan_module(
         self,
         rope: p.Infra.RopeWorkspaceDsl,
@@ -58,11 +76,7 @@ class FlextInfraRefactorCensusCollect(
         project = self.project_name_for_module(module, convention)
         if not project:
             return
-        resource = rope.resource(module.file_path)
-        if resource is not None and resource.read().startswith(c.Infra.AUTOGEN_MARKER):
-            # A generated initializer is a projection of its source owner: the
-            # generator's fixed point verifies it, so the census owns authored
-            # declarations only and never classifies its runtime lazy map.
+        if self.generated_module(rope, module.file_path):
             return
         report_projects.add(project)
         objects = tuple(

@@ -13,10 +13,12 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, Sequence
+import re
+from collections.abc import Callable, Mapping, Sequence, Set as AbstractSet
+from functools import cache
 from pathlib import Path
 
-from flext_infra import m, p, t
+from flext_infra import c, m, p, t
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -35,8 +37,34 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
     """Plan the retirement of authored Protocols displaced by their projection."""
 
     @staticmethod
+    def _locators(
+        project: p.Infra.RopeProject,
+    ) -> Callable[[Path], Callable[[p.AttributeProbe], tuple[int, int] | None]]:
+        """Read the lines of each module once per plan.
+
+        Returns:
+            The node locator of one module path.
+
+        """
+
+        @cache
+        def locator(path: Path) -> Callable[[p.AttributeProbe], tuple[int, int] | None]:
+            """Read the lines of one module.
+
+            Returns:
+                The node locator of the module.
+
+            """
+            return FlextInfraUtilitiesRopeAnalysisAstHelpers.source_spans(
+                project.source_text(path)
+            )
+
+        return locator
+
+    @staticmethod
     def _identifier_offset(
         source: str,
+        locate: Callable[[p.AttributeProbe], tuple[int, int] | None],
         node: ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef | ast.AnnAssign,
     ) -> int:
         """Locate the declared identifier of one native declaration.
@@ -49,9 +77,7 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
 
         """
         target = node.target if isinstance(node, ast.AnnAssign) else node
-        span = FlextInfraUtilitiesRopeAnalysisAstHelpers.node_span_offsets(
-            source, target
-        )
+        span = locate(target)
         if span is None:
             message = "retired declaration has no native source extent"
             raise ValueError(message)
@@ -78,8 +104,7 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
             FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path),
             offset,
             resources=None,
-            in_hierarchy=False,
-            unsure=False,
+            options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False, unsure=False),
         ):
             if location.resource is None:
                 message = f"retired declaration occurrence has no module: {path}"
@@ -107,19 +132,137 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
 
         """
         reported: list[str] = []
+        locators = cls._locators(project)
         for node, path in members.values():
             if not isinstance(
                 node, ast.FunctionDef | ast.AsyncFunctionDef | ast.AnnAssign
             ):
                 message = "authored member is not a native declaration"
                 raise TypeError(message)
-            offset = cls._identifier_offset(project.source_text(path), node)
+            offset = cls._identifier_offset(
+                project.source_text(path), locators(path), node
+            )
             reported.extend(
                 f"{site}:{line}"
                 for site, position, line in cls._sites(project, path, offset)
                 if (site, position) != (path.resolve(), offset)
             )
         return tuple(reported)
+
+    @classmethod
+    def holder_consumers(
+        cls,
+        project: p.Infra.RopeProject,
+        holders: Mapping[Path, AbstractSet[str]],
+        candidate: Mapping[Path, str],
+    ) -> tuple[str, ...]:
+        """Report every use of a retired holder that its candidate still carries.
+
+        ``candidate`` holds the sources this run publishes: a use one of them no
+        longer spells was rewired. The lazy exports are regenerated from it. An
+        import of the module itself counts too, whatever it reads from it.
+
+        Returns:
+            ``path:line`` for each use left pointing to a retired holder.
+
+        """
+        leaving = {path.resolve() for path in holders}
+        retired = frozenset().union(*holders.values())
+        rewired = {
+            path
+            for path, source in candidate.items()
+            if retired.isdisjoint(cls._spelled_names(source))
+        }
+        locators = cls._locators(project)
+        reported = {
+            (site, line)
+            for path, names in holders.items()
+            for node in ast.parse(project.source_text(path)).body
+            if isinstance(node, ast.ClassDef) and node.name in names
+            for site, _position, line in cls._sites(
+                project,
+                path,
+                cls._identifier_offset(project.source_text(path), locators(path), node),
+            )
+            if site not in leaving | rewired
+        }
+        if leaving:
+            reported |= cls._module_imports(project, leaving, candidate)
+        return tuple(
+            f"{site}:{line}"
+            for site, line in sorted(reported)
+            if site.name != c.Infra.INIT_PY
+            or not project.source_text(site).startswith(c.Infra.AUTOGEN_MARKER)
+        )
+
+    @staticmethod
+    def _module_imports(
+        project: p.Infra.RopeProject,
+        leaving: AbstractSet[Path],
+        candidate: Mapping[Path, str],
+    ) -> set[tuple[Path, int]]:
+        """Find the imports that still name a module of a retired holder.
+
+        Returns:
+            The surviving module and line of each import.
+
+        """
+        modules = FlextInfraUtilitiesRopeRuntimeModules
+
+        def dotted(path: Path) -> str:
+            return FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                project.get_pymodule(modules.file_resource_at(project, path))
+            ).get_name()
+
+        retired = frozenset(map(dotted, leaving))
+        spelled = frozenset(path.stem for path in leaving)
+        found: set[tuple[Path, int]] = set()
+        for resource in project.get_python_files():
+            path = Path(resource.real_path).resolve()
+            source = candidate.get(path, project.source_text(path))
+            if path in leaving or not any(name in source for name in spelled):
+                continue
+            package = dotted(path).split(".")
+            if path.name != c.Infra.INIT_PY:
+                package.pop()
+            layouts = (
+                modules
+                .build_string_module(project, source)
+                .get_source_binding_index()
+                .import_layouts()
+            )
+            for layout in layouts:
+                above = len(package) - layout.level + 1 if layout.level else 0
+                provider = (*package[:above], *filter(None, (layout.module_name,)))
+                named = {
+                    ".".join(provider),
+                    *(".".join((*provider, name)) for name, _as, _at in layout.aliases),
+                }
+                if not retired.isdisjoint(named):
+                    found.add((path, source.count("\n", 0, layout.region[0]) + 1))
+        return found
+
+    @staticmethod
+    def _spelled_names(source: str) -> frozenset[str]:
+        """Name every identifier a module reads or imports.
+
+        Returns:
+            The names, attributes, imported names and quoted references.
+
+        """
+        spelled: set[str] = set()
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Name):
+                spelled.add(node.id)
+            elif isinstance(node, ast.Attribute):
+                spelled.add(node.attr)
+            elif isinstance(node, ast.alias):
+                spelled.add(node.name)
+            elif isinstance(node, ast.Constant) and re.fullmatch(
+                r"[\w.]+", str(node.value)
+            ):
+                spelled.update(str(node.value).split("."))
+        return frozenset(spelled)
 
     @classmethod
     def _retired_declarations(
@@ -143,6 +286,7 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
         """
         spans: list[tuple[Path, int, int]] = []
         declarations: list[tuple[Path, int, p.Infra.RopeSourceClass, str]] = []
+        locators = cls._locators(project)
         for protocol, route in zip(protocols, routes, strict=True):
             module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
                 protocol.get_module()
@@ -156,16 +300,14 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
                 raise ValueError(message)
             path = Path(resource.real_path).resolve()
             source = project.source_text(path)
-            span = FlextInfraUtilitiesRopeAnalysisAstHelpers.node_span_offsets(
-                source, node
-            )
+            span = locators(path)(node)
             if span is None:
                 message = f"retired Protocol has no source extent: {node.name}"
                 raise ValueError(message)
             spans.append((path, *span))
             declarations.append((
                 path,
-                cls._identifier_offset(source, node),
+                cls._identifier_offset(source, locators(path), node),
                 protocol,
                 route,
             ))

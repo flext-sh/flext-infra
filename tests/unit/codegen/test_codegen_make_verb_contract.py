@@ -8,19 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, m, tm, u
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests import FlextInfraTestRunner, c, config, m, tm, u
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 
 class TestsFlextInfraCodegenMakeVerbContract:
     """The generated contract mode runs no prerequisite, hook or handler."""
 
-    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_catalog_help_and_contracts_preserve_files(
         infra_git_repo: Path,
     ) -> None:
@@ -78,7 +76,7 @@ class TestsFlextInfraCodegenMakeVerbContract:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_help_reads_the_unhooked_catalog_once(infra_git_repo: Path) -> None:
         """Plain help should never re-evaluate the project in a second Make."""
         root = infra_git_repo
@@ -119,8 +117,8 @@ class TestsFlextInfraCodegenMakeVerbContract:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("verb", "selector"),
         [
             ("upg", "OPTIONS=Y"),
@@ -153,17 +151,17 @@ class TestsFlextInfraCodegenMakeVerbContract:
         tm.that(after, eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_disabled_selector_keeps_the_verb_executing(tmp_path: Path) -> None:
-        """A disabled selector reaches the native environment prerequisite."""
-        root, _ = u.Tests.render_make_environment(
-            tmp_path, c.Infra.MakeProfile.STANDALONE
-        )
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_disabled_selector_keeps_the_verb_executing(plain_checkout: Path) -> None:
+        """A disabled selector reaches setup and propagates its refusal."""
+        root = plain_checkout
         output = tm.ok(
             u.Tests.run_isolated_make(
-                ["--no-print-directory", "check", "OPTIONS=N"], cwd=root
+                ["--no-print-directory", "check", "OPTIONS=N"],
+                cwd=root,
+                env=TestsFlextInfraConformSupport.rejected_setup_environment(root),
             ),
         )
         tm.fail(u.Cli.process_succeeded(output.outcome))
-        tm.that(output.stderr, has="workspace interpreter is not provisioned")
+        TestsFlextInfraConformSupport.assert_unprovisioned_failure(root, output.stderr)
         tm.that(output.stdout + output.stderr, lacks="displays this contract")

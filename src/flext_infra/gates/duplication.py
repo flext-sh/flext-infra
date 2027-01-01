@@ -14,7 +14,6 @@ from typing import ClassVar, override
 from urllib.parse import urlsplit
 
 from flext_infra import c, config, m, p, r, t, u
-from flext_infra.codemod import FlextInfraCodemodSnapshotReconciler
 from flext_infra.gates import (
     FlextInfraDuplicationEvidence,
     FlextInfraDuplicationReport,
@@ -758,54 +757,23 @@ class FlextInfraGatesDuplication(FlextInfraDuplicationReport, FlextInfraGates):
             return ""
         return "jscpd comparison roots skipped (absent): " + ", ".join(absent)
 
-    def _derived_ignore_patterns(self) -> Sequence[str]:
+    @staticmethod
+    def _derived_ignore_patterns() -> Sequence[str]:
         """Derive the complete jscpd ignore list from declared owners.
 
         Every pattern names a declared semantic fact, never a hand-maintained
-        exception: the ast-grep corpus topology read from the declared
-        sgconfig fixtures (provider resource and the repository-local delta
-        when declared), the declared ast-grep snapshot directory,
-        and resolver-owned lockfile emission. Case directories, part
-        directories and helper filenames do not establish ownership exemptions.
-        Owned generated sources remain subject to clone analysis.
+        exception: resolver-owned lockfile emission. Case directories, part
+        directories and helper filenames do not establish ownership
+        exemptions. Owned generated sources remain subject to clone analysis.
 
         Returns:
             The resulting ``Sequence[str]``.
 
         """
-        globs: list[str] = []
-        corpus_root_rel = c.Infra.CODEMOD_CONFIG_RELPATH.parent.as_posix()
-        # The same relative corpus path names the governed checkout's
-        # catalog and the copy the distribution ships as <pkg>/config, so
-        # the packaged provider root resolves beside its packaged config
-        # directory.
-        provider_root = config.ssot_config_dir().parent / corpus_root_rel
-        if (provider_root / c.Infra.CODEMOD_CONFIG_FILENAME).is_file():
-            globs.extend(
-                self._sgconfig_fixture_globs(corpus_root_rel, provider_root),
-            )
-        local_root = self._repository_root / corpus_root_rel
-        if (local_root / c.Infra.CODEMOD_CONFIG_FILENAME).is_file():
-            globs.extend(self._sgconfig_fixture_globs(corpus_root_rel, local_root))
-        globs.append(f"**/{c.Infra.CODEMOD_SNAPSHOT_DIRNAME}/**")
-        globs.extend(f"**/{name}" for name in config.Infra.codegen.resolver_owned_files)
-        return tuple(dict.fromkeys(globs))
-
-    @staticmethod
-    def _sgconfig_fixture_globs(
-        corpus_root_rel: str,
-        config_root: Path,
-    ) -> Sequence[str]:
-        """Derive corpus globs from one declared sgconfig's fixture topology.
-
-        Returns:
-            The resulting ``Sequence[str]``.
-
-        """
-        fixtures = FlextInfraCodemodSnapshotReconciler.fixture_directories(config_root)
         return tuple(
-            f"**/{corpus_root_rel}/{directory.name}/**"
-            for directory in sorted({*fixtures.rule_dirs, *fixtures.test_dirs})
+            dict.fromkeys(
+                f"**/{name}" for name in config.Infra.codegen.resolver_owned_files
+            )
         )
 
     @staticmethod

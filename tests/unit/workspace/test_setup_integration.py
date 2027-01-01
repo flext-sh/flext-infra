@@ -14,12 +14,25 @@ import sys
 import time
 from io import StringIO
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import FlextInfraConfig, config
-from tests import FlextInfraCli, FlextInfraNativeSetup, c, m, p, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraConfig,
+    FlextInfraNativeSetup,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSetupIntegration:
@@ -36,6 +49,26 @@ class TestsFlextInfraSetupIntegration:
         return root
 
     @staticmethod
+    def _policy_env(
+        *, remote: bool = False, mise_data: Path | None = None
+    ) -> Mapping[str, str]:
+        """Declare the CI policy and tool store of one setup process.
+
+        Mise colours its diagnostics whenever a CI variable is present, even
+        empty, so a native control run must share this environment.
+
+        Returns:
+            The child environment overrides.
+
+        """
+        policy = config.Infra.codegen.make.ci
+        return {
+            policy.variable: "",
+            policy.remote_variable: policy.remote_value if remote else "",
+            **({} if mise_data is None else {"MISE_DATA_DIR": str(mise_data)}),
+        }
+
+    @staticmethod
     def _run(
         root: Path,
         command: str,
@@ -44,7 +77,6 @@ class TestsFlextInfraSetupIntegration:
         mise_data: Path | None = None,
         log_level: str | None = None,
     ) -> p.Cli.CommandOutput:
-        policy = config.Infra.codegen.make.ci
         return tm.ok(
             u.Cli.run(
                 (
@@ -61,15 +93,9 @@ class TestsFlextInfraSetupIntegration:
                     check=False,
                     cwd=Path(__file__).resolve().parents[3],
                     timeout=c.Infra.TIMEOUT_SHORT,
-                    env={
-                        policy.variable: "",
-                        policy.remote_variable: policy.remote_value if remote else "",
-                        **(
-                            {"MISE_DATA_DIR": str(mise_data)}
-                            if mise_data is not None
-                            else {}
-                        ),
-                    },
+                    env=TestsFlextInfraSetupIntegration._policy_env(
+                        remote=remote, mise_data=mise_data
+                    ),
                     remove_env_keys=("PREK_HOOK_STAGE",),
                 ),
             )
@@ -157,7 +183,7 @@ class TestsFlextInfraSetupIntegration:
             )
         return member
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_prek_preserves_foreign_sections_and_stops_on_failure(
         self, tmp_path: Path
     ) -> None:
@@ -271,7 +297,7 @@ class TestsFlextInfraSetupIntegration:
             time.sleep(0.05)
         return False
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_validator_binds_runner_lifetime_to_the_hook(self, tmp_path: Path) -> None:
         """Terminating the hook terminates the runner instead of orphaning it."""
         root = self._checkout(tmp_path)
@@ -306,7 +332,7 @@ class TestsFlextInfraSetupIntegration:
         finally:
             release.touch()
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_installed_hook_binds_validator_lifetime(self, tmp_path: Path) -> None:
         """Hook termination reaches the validator with and without foreign sections."""
         root = self._checkout(tmp_path)
@@ -357,7 +383,7 @@ class TestsFlextInfraSetupIntegration:
             finally:
                 release.touch()
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_prek_refuses_installation_without_provisioning(
         self, tmp_path: Path
     ) -> None:
@@ -389,7 +415,7 @@ class TestsFlextInfraSetupIntegration:
                         cwd=root,
                         timeout=c.Infra.TIMEOUT_SHORT,
                         env={
-                            "MISE_DATA_DIR": str(mise_data),
+                            **self._policy_env(mise_data=mise_data),
                             c.Infra.MISE_CEILING_PATHS: str(root.parent),
                         },
                     ),
@@ -409,7 +435,7 @@ class TestsFlextInfraSetupIntegration:
         installs = mise_data / "installs"
         tm.fail(installs.exists() or installs.is_symlink())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_absent_validator_retires_only_managed_sections(
         self, tmp_path: Path
     ) -> None:
@@ -443,8 +469,8 @@ class TestsFlextInfraSetupIntegration:
         tm.fail(legacy.exists())
         tm.fail((mise_data / "installs").exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("restore_logging")
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("restore_logging")
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_closed_log_sink_preserves_failure_and_published_hooks(
         self, tmp_path: Path
     ) -> None:
@@ -496,7 +522,7 @@ class TestsFlextInfraSetupIntegration:
         tm.ok(cause.__traceback__ is not None)
         tm.that(hook.read_bytes(), eq=c.Infra.SETUP_HOOK_SHEBANG + foreign)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pre_push_uses_the_invoking_worktree_and_replays_stdin(
         self, tmp_path: Path
     ) -> None:
@@ -536,7 +562,7 @@ class TestsFlextInfraSetupIntegration:
         tm.that((sibling / "invoked-worktree").read_text().strip(), eq=str(sibling))
         tm.fail((root / "received-hook-stdin").exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_checkout_is_refused_before_hook_effects(
         self, tmp_path: Path
     ) -> None:
@@ -565,7 +591,7 @@ class TestsFlextInfraSetupIntegration:
         tm.ok(hook.is_file())
         tm.fail((root / "absent").exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_direnv_authorizes_non_python_members_with_spaces(
         self, tmp_path: Path
     ) -> None:
@@ -610,7 +636,7 @@ class TestsFlextInfraSetupIntegration:
         )
         tm.that(refused.outcome.raw_return_code, ne=0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_hook_filesystem_failure_is_not_reported_as_success(
         self, tmp_path: Path
     ) -> None:
@@ -624,7 +650,7 @@ class TestsFlextInfraSetupIntegration:
         tm.ok(hook.is_dir())
         tm.that(process.stderr, has="pre-commit")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_remote_runner_has_no_local_integration_effects(
         self, tmp_path: Path
     ) -> None:
@@ -639,7 +665,7 @@ class TestsFlextInfraSetupIntegration:
         tm.fail((root / ".git" / "hooks" / "pre-commit").exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_qualification_refusal_preserves_original_cause(tmp_path: Path) -> None:
         """An invalid receipt returns its original refusal without setup effects."""
         root = tmp_path / "checkout"

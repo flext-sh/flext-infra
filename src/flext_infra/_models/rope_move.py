@@ -11,7 +11,7 @@ from typing import Annotated
 
 from flext_cli import m
 
-from flext_infra import t
+from flext_infra import p, t
 from flext_infra._models import FlextInfraModelsBase, FlextInfraModelsMixins
 
 
@@ -25,7 +25,7 @@ class FlextInfraModelsRopeMove:
         """One exact, prevalidated Rope class-move request."""
 
         rope_project: Annotated[
-            t.Port[t.Infra.RopeProject],
+            t.Port[p.Infra.RopeProject],
             m.Field(description="Active Rope project that owns both files"),
         ]
         source_file: Annotated[
@@ -53,7 +53,7 @@ class FlextInfraModelsRopeMove:
             m.Field(description="Prevalidated class-move request being planned"),
         ]
         declaration: Annotated[
-            t.Port[t.Infra.RopePyName],
+            t.Port[p.Infra.RopePyName],
             m.Field(description="Original Rope identity of the moved declaration"),
         ]
         origin_module: Annotated[

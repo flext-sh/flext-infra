@@ -14,9 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraConfig
-from tests import c, e, tm, u
+from tests import FlextInfraConfig, FlextInfraTestRunner, e, tm, u
 
 
 class TestsFlextInfraExecutionBudget:
@@ -26,21 +24,21 @@ class TestsFlextInfraExecutionBudget:
 
     @staticmethod
     def test_declared_budget_is_valid() -> None:
-        """The packaged block carries positive limits and an absolute load source."""
+        """The packaged block carries positive limits and an absolute pressure root."""
         budget = FlextInfraConfig.fetch_global().Infra.execution_budget
         tm.that(budget.memory_gib, gt=0)
         tm.that(budget.max_parallel, gt=0)
-        tm.that(budget.load_per_cpu_ceiling, gt=0)
-        tm.that(budget.admission_wait_seconds, gt=0)
-        tm.that(Path(budget.load_source).is_absolute(), eq=True)
+        tm.that(budget.cpu_pressure_ceiling, gt=0)
+        tm.that(budget.io_pressure_ceiling, gt=0)
+        tm.that(Path(budget.kernel_pressure_root).is_absolute(), eq=True)
 
     @staticmethod
-    def test_a_relative_load_source_is_refused() -> None:
-        """The load source is validated as an absolute path."""
+    def test_a_relative_pressure_root_is_refused() -> None:
+        """The kernel pressure root is validated as an absolute path."""
         infra = FlextInfraConfig.fetch_global().Infra
         payload = infra.model_dump(by_alias=True, exclude_computed_fields=True)
-        payload["execution_budget"]["load_source"] = "loadavg"
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        payload["execution_budget"]["kernel_pressure_root"] = "pressure"
+        with FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="absolute"
         ):
             type(infra).model_validate(payload)
@@ -120,33 +118,6 @@ class TestsFlextInfraExecutionBudget:
         tm.that(peak, lte=total)
 
     @staticmethod
-    def test_scan_threads_of_a_batch_pool_stay_inside_the_total(
-        tmp_path: Path,
-    ) -> None:
-        """Batch workers times their ast-grep scan threads never exceed the total."""
-        total = min(
-            FlextInfraConfig.fetch_global().Infra.execution_budget.max_parallel,
-            u.Infra.process_cpus(),
-        )
-        project = tmp_path / "rules" / "ast-grep"
-        project.mkdir(parents=True)
-        (project / c.Infra.CODEMOD_CONFIG_FILENAME).write_text(
-            "scope: universal\n", encoding=c.DEFAULT_ENCODING
-        )
-        rules = project / c.Cli.RULES_DIR_NAME
-        rules.mkdir()
-        rule = rules / "sample-rule.yml"
-        rule.write_text("id: sample-rule\n", encoding=c.DEFAULT_ENCODING)
-        for requested in (1, 2, 64):
-            width = u.Infra.pool_width(requested)
-            with u.Infra.bounded_pool(requested):
-                command = u.Infra.ast_grep_scan_command(
-                    rule, remaining=u.Infra.bounded_pool_share(requested)
-                )
-                threads = int(command[command.index(c.Infra.SG_THREADS_FLAG) + 1])
-                tm.that(width * threads, lte=total)
-
-    @staticmethod
     def test_bounded_pool_runs_no_more_than_its_width() -> None:
         """The pool every caller builds never runs wider than ``pool_width``."""
         width = u.Infra.pool_width(64)
@@ -170,26 +141,15 @@ class TestsFlextInfraExecutionBudget:
 
     @staticmethod
     def test_pytest_workers_above_the_budget_are_refused() -> None:
-        """The fleet default and every per-project override stay under the cap."""
+        """The worker ceiling stays under the execution budget cap."""
         infra = FlextInfraConfig.fetch_global().Infra
         cap = infra.execution_budget.max_parallel
         payload = infra.model_dump(by_alias=True, exclude_computed_fields=True)
         pytest_payload = payload["tooling"]["tools"]["pytest"]
         tm.that(pytest_payload["parallel-workers"], lte=cap)
-        for override in pytest_payload["parallel-worker-overrides"].values():
-            if override["workers"] is not None:
-                tm.that(override["workers"], lte=cap)
         type(infra).model_validate(payload)
-        pytest_payload["parallel-worker-overrides"]["over-budget"] = {
-            "workers": cap + 1
-        }
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            e.PydanticValidationError, match="max_parallel"
-        ):
-            type(infra).model_validate(payload)
-        del pytest_payload["parallel-worker-overrides"]["over-budget"]
         pytest_payload["parallel-workers"] = cap + 1
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="max_parallel"
         ):
             type(infra).model_validate(payload)
@@ -204,12 +164,42 @@ class TestsFlextInfraExecutionBudget:
         tm.that(admission["max_processes"], lte=cap)
         verb = infra.codegen.make.verbs[0].name
         admission["overrides"][verb] = {"max_processes": cap + 1}
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="max_parallel"
         ):
             type(infra).model_validate(payload)
         del admission["overrides"][verb]
         admission["max_processes"] = cap + 1
+        with FlextInfraTestRunner.nodes.raises(
+            e.PydanticValidationError, match="max_parallel"
+        ):
+            type(infra).model_validate(payload)
+
+    @staticmethod
+    def test_suite_verbs_get_the_agent_run_cpus_and_never_more() -> None:
+        """A suite run holds the budget's CPUs (2), every other verb one, none above."""
+        infra = FlextInfraConfig.fetch_global().Infra
+        admission = infra.codegen.make.admission
+        cpus = infra.execution_budget.cpu_count
+        limits = admission.verb_limits
+        for verb in ("tests", "tests-full", "tests-harness"):
+            tm.that(limits[verb].max_processes, eq=cpus)
+        tm.that(admission.max_processes, eq=1)
+        suite = {"tests", "tests-full", "tests-harness"}
+        for verb, limit in limits.items():
+            if verb not in suite:
+                tm.that(limit.max_processes, eq=1)
+        tm.that(max(item.max_processes for item in limits.values()), lte=cpus)
+
+    @staticmethod
+    def test_a_suite_run_above_the_agent_run_cpus_is_refused() -> None:
+        """A suite override of 3 CPUs breaks the admitted-runs arithmetic at load."""
+        infra = FlextInfraConfig.fetch_global().Infra
+        wider = infra.execution_budget.cpu_count + 1
+        payload = infra.model_dump(by_alias=True, exclude_computed_fields=True)
+        payload["codegen"]["make"]["admission"]["overrides"]["tests"] = {
+            "max_processes": wider
+        }
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="max_parallel"
         ):
@@ -219,9 +209,7 @@ class TestsFlextInfraExecutionBudget:
     def test_a_worker_the_memory_cannot_hold_fails_loud() -> None:
         """No silent clamp: capacity refuses a worker larger than the memory."""
         budget = FlextInfraConfig.fetch_global().Infra.execution_budget
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="cannot hold one"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="cannot hold one"):
             u.Infra.machine_worker_capacity(budget.memory_gib + 1)
 
     @staticmethod
@@ -264,7 +252,7 @@ class TestsFlextInfraExecutionBudget:
         ):
             payload = budget.model_dump()
             payload[field] = value
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 e.PydanticValidationError, match=field
             ):
                 type(budget).model_validate(payload)

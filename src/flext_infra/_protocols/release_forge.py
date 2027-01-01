@@ -28,6 +28,10 @@ class FlextInfraProtocolsReleaseForge:
         one remote read or one remote effect and returns its first failure.
         """
 
+        def release_forge_pr_title(self, root: Path, head: str) -> p.Result[str]:
+            """Read the release title only for this repository and commit."""
+            ...
+
         def release_forge_tag_commit(self, root: Path, tag: str) -> p.Result[str]:
             """Return the commit the remote tag resolves to."""
             ...
@@ -50,8 +54,7 @@ class FlextInfraProtocolsReleaseForge:
         def release_forge_download(
             self,
             root: Path,
-            tag: str,
-            name: str,
+            asset_id: int,
             destination: Path,
         ) -> p.Result[bool]:
             """Download one release asset's bytes to ``destination``."""
@@ -64,20 +67,25 @@ class FlextInfraProtocolsReleaseForge:
             title: str,
             notes: Path,
         ) -> p.Result[bool]:
-            """Create an unpublished draft release for an existing remote tag."""
+            """Create the draft once the remote tag and the upload host answer."""
             ...
 
         def release_forge_upload(
             self,
             root: Path,
-            tag: str,
+            release_id: int,
             paths: Sequence[str],
         ) -> p.Result[bool]:
-            """Upload local files as assets of the release for ``tag``."""
+            """Upload local files as assets of the identified release."""
             ...
 
-        def release_forge_publish(self, root: Path, tag: str) -> p.Result[bool]:
-            """Publish the draft release for ``tag``: the single commit point."""
+        def release_forge_publish(
+            self,
+            root: Path,
+            tag: str,
+            release_id: int,
+        ) -> p.Result[bool]:
+            """Publish the identified draft of ``tag``: the single commit point."""
             ...
 
 

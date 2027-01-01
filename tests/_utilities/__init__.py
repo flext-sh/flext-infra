@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from tests._utilities.gates import TestsFlextInfraUtilitiesGates
     from tests._utilities.git import TestsFlextInfraUtilitiesGit
     from tests._utilities.hermetic_git import TestsFlextInfraUtilitiesHermeticGit
+    from tests._utilities.module_moves import TestsFlextInfraUtilitiesModuleMoves
     from tests._utilities.promoted import TestsFlextInfraUtilitiesPromoted
     from tests._utilities.release import TestsFlextInfraUtilitiesRelease
     from tests._utilities.semantic_cutover import (
@@ -41,6 +42,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "TestsFlextInfraUtilitiesGates": ".gates",
     "TestsFlextInfraUtilitiesGit": ".git",
     "TestsFlextInfraUtilitiesHermeticGit": ".hermetic_git",
+    "TestsFlextInfraUtilitiesModuleMoves": ".module_moves",
     "TestsFlextInfraUtilitiesProjectFixture": ".fixture_project",
     "TestsFlextInfraUtilitiesPromoted": ".promoted",
     "TestsFlextInfraUtilitiesRelease": ".release",
@@ -58,6 +60,7 @@ __all__ = (
     "TestsFlextInfraUtilitiesGates",
     "TestsFlextInfraUtilitiesGit",
     "TestsFlextInfraUtilitiesHermeticGit",
+    "TestsFlextInfraUtilitiesModuleMoves",
     "TestsFlextInfraUtilitiesProjectFixture",
     "TestsFlextInfraUtilitiesPromoted",
     "TestsFlextInfraUtilitiesRelease",
