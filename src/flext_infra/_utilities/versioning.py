@@ -102,6 +102,18 @@ class FlextInfraUtilitiesVersioning:
         )
 
     @staticmethod
+    def is_prerelease_version(version: str) -> p.Result[bool]:
+        """Whether ``version`` is not a final one: a candidate or a dev version.
+
+        Returns:
+            True for any pre-release; the failure of an invalid version.
+
+        """
+        return FlextInfraUtilitiesVersioning.parse_semver(version).map(
+            lambda _: Version(version).is_prerelease,
+        )
+
+    @staticmethod
     def current_workspace_version(repository_root: Path) -> p.Result[str]:
         """Read the current version from the main pyproject.toml.
 
