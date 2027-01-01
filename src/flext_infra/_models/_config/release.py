@@ -31,9 +31,10 @@ class FlextInfraModelsConfigRelease:
         Unless explicit maintenance finalization is selected, `bump_types` maps
         a Conventional Commits type found in a merged
         pull-request title to the bump it earns; a type absent from the map
-        releases nothing, and `!` in the title always earns a major bump. The
-        Conventional Commits defaults are the typed default, so a consumer
-        repository declares only what differs.
+        releases nothing, and `!` in the title earns a minor bump. No title
+        starts a major line: that takes a declared version. The Conventional
+        Commits defaults are the typed default, so a consumer repository
+        declares only what differs.
         """
 
         # The bump map is consumed as enum members by the strict release plan,
@@ -76,7 +77,7 @@ class FlextInfraModelsConfigRelease:
             bool,
             m.Field(
                 description=(
-                    "Finalize the declared maintenance line with a patch release "
+                    "Finalize the declared maintenance line with a patch bump "
                     "instead of deriving a new major/minor line from commit titles"
                 ),
             ),
@@ -111,18 +112,22 @@ class FlextInfraModelsConfigRelease:
         ]
 
         @m.model_validator(mode="after")
-        def _validate_maintenance_finalization(self) -> Self:
-            """Require a declared line for an explicit maintenance release.
+        def _validate_release_policy(self) -> Self:
+            """Refuse a policy the release protocol cannot honour.
 
             Returns:
                 The validated policy.
 
             Raises:
-                ValueError: If finalization has no declared maintenance line.
+                ValueError: If finalization has no declared maintenance line, or
+                    a commit type would start a major line.
 
             """
             if self.finalize_maintenance and self.maintenance_line is None:
                 msg = "maintenance finalization requires a declared maintenance line"
+                raise ValueError(msg)
+            if c.Infra.VersionBump.MAJOR in self.bump_types.values():
+                msg = "bump_types cannot start a major line: declare the version"
                 raise ValueError(msg)
             return self
 

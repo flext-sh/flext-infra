@@ -183,10 +183,11 @@ class FlextInfraUtilitiesRelease:
 
         Every subject is the merge commit of one pull request, so it carries the
         pull-request title. A Conventional Commits title maps through
-        ``bump_types``; ``!`` marks a breaking change. A GitHub default merge
-        subject carries no release information and therefore fails loudly: the
-        protocol requires the title, never a guess. Any other merge subject (a
-        lane absorbing its integration base) contributes nothing.
+        ``bump_types``; ``!`` marks a breaking change, which a minor release
+        carries: a major one starts only from a declared version. A GitHub
+        default merge subject carries no release information and therefore fails
+        loudly: the protocol requires the title, never a guess. Any other merge
+        subject (a lane absorbing its integration base) contributes nothing.
 
         Returns:
             The resulting ``p.Result[c.Infra.VersionBump]``.
@@ -204,7 +205,7 @@ class FlextInfraUtilitiesRelease:
             if match is None:
                 continue
             candidate = (
-                c.Infra.VersionBump.MAJOR
+                c.Infra.VersionBump.MINOR
                 if match.group("breaking")
                 else bump_types.get(match.group("type"), c.Infra.VersionBump.NONE)
             )

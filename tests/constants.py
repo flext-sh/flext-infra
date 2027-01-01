@@ -220,6 +220,7 @@ class TestsFlextInfraConstants(FlextInfraConstants):
         RELEASE_VERSION_BASE: ClassVar[str] = "0.1.0"
         RELEASE_VERSION_PATCH: ClassVar[str] = "0.1.1"
         RELEASE_VERSION_PRERELEASE: ClassVar[str] = "0.1.0rc0"
+        RELEASE_VERSION_NEXT_CANDIDATE: ClassVar[str] = "0.1.0rc1"
         RELEASE_PROJECTS: ClassVar[tuple[str, str]] = ("flext-a", "flext-b")
         # Fixture members depend on these siblings, so a release build must see
         # them to pin their declared versions.

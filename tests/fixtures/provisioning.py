@@ -843,6 +843,12 @@ def release_lane_template(
                 truth=True,
                 msg=setup.stderr + setup.stdout,
             )
+            # A tagged candidate with later work, so a release stamps the next
+            # one; built here to stay outside the item deadline.
+            u.Tests.checkout_integration(lane)
+            u.Tests.commit_git_changes(lane, "chore: provision the release lane")
+            u.Tests.git_run(lane, "tag", f"v{c.Tests.RELEASE_VERSION_PRERELEASE}")
+            u.Tests.merge_pull_request(lane, "fix: repair the candidate")
             _write_receipt(receipt, setup)
     return parent / "lane" / profile.value / c.Tests.WORKSPACE_PROJECT_NAME
 

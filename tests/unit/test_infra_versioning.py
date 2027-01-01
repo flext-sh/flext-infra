@@ -62,8 +62,11 @@ class TestsFlextInfraInfraVersioning:
             ("1.2.3", "minor", "1.3.0"),
             ("1.2.3", "patch", "1.2.4"),
             ("0.0.0", "major", "1.0.0"),
+            ("1.3.0rc0", "patch", "1.3.0rc1"),
+            ("2.0.0rc9", "major", "2.0.0rc10"),
+            ("1.3.0.dev0", "minor", "1.3.0.dev0"),
         ],
-        ids=["major", "minor", "patch", "from-zero"],
+        ids=["major", "minor", "patch", "from-zero", "candidate", "ten", "dev"],
     )
     def test_bump_version_valid(
         version: str,
