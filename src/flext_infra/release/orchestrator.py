@@ -283,12 +283,12 @@ class FlextInfraReleaseOrchestrator(
             return r[bool].from_failure(projects)
         release_dir = self._release_dir(root, plan.tag)
         notes = release_dir / c.Infra.RELEASE_NOTES_FILENAME
-        generated = u.Infra.generate_notes(
-            plan.next,
-            plan.tag,
-            projects.value,
-            "\n".join(plan.merges),
-            notes,
+        generated = self._titles_without_notes(root, plan, base).flat_map(
+            lambda titles: u.Infra.release_take_notes(root, base, plan.next).flat_map(
+                lambda written: u.Infra.generate_notes(
+                    plan.tag, projects.value, titles, notes, written=written
+                )
+            )
         )
         if generated.failure:
             return generated

@@ -36,6 +36,7 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     SMELLS: ClassVar[str] = "smells"
     CUBIC: ClassVar[str] = "cubic"
     FRESH_IMPORT: ClassVar[str] = "fresh-import"
+    RELEASE_NOTES_GATE: ClassVar[str] = "release-notes"
     CONFLICT_MARKERS: ClassVar[str] = "conflict-markers"
     DEPS: ClassVar[str] = "deps"
     RUNTIME_INTEGRITY: ClassVar[str] = "runtime-integrity"
@@ -222,6 +223,13 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
                 False,
                 False,
                 FlextInfraConstantsConfig.GateStage.PUSH,
+            ),
+            RELEASE_NOTES_GATE: (
+                "Flext Release Note Gate",
+                "internal://flext-infra/release-notes",
+                False,
+                False,
+                FlextInfraConstantsConfig.GateStage.COMMIT,
             ),
         }),
     })

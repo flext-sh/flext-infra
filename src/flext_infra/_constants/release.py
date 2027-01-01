@@ -79,6 +79,19 @@ class FlextInfraConstantsRelease:
     RELEASE_NOTES_FILENAME: ClassVar[str] = "RELEASE_NOTES.md"
     RELEASE_PULL_REQUEST_BODY_FILENAME: ClassVar[str] = "PULL_REQUEST.md"
     "Summary body of the release pull request; the full notes ship in the commit."
+    RELEASE_NOTES_CONFIG: ClassVar[str] = "towncrier.toml"
+    "Its presence turns on the release-notes gate and the notes the release reads."
+    RELEASE_NOTES_DIRECTORY: ClassVar[str] = "changelog.d"
+    "One note per pull request, ``+<name>.<type>.md``."
+    RELEASE_NOTES_INTERNAL_RE: ClassVar[t.RegexPattern] = re.compile(
+        r"\.internal(\.\d+)?\.md$",
+    )
+    "A note declaring there is nothing to tell a user."
+    RELEASE_NOTES_HINT: ClassVar[str] = (
+        "Write one: towncrier create +<name>.<breaking|feat|fix|internal>.md "
+        "-c '<what a user reads, and what a consumer must change>' "
+        "(internal declares there is no note)"
+    )
     RELEASE_NOTES_LINE_LENGTH: ClassVar[int] = 88
     "Markdown line ceiling the notes satisfy (MD013 line_length)."
     RELEASE_NOTES_CONTINUATION_INDENT: ClassVar[str] = "  "

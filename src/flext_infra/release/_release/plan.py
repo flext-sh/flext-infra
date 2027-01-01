@@ -479,14 +479,43 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         )
 
     @classmethod
+    def _titles_without_notes(
+        cls,
+        root: Path,
+        plan: p.Infra.ReleasePlan,
+        base: str,
+    ) -> p.Result[str]:
+        """Titles of the merged pull requests that brought no note of their own.
+
+        Returns:
+            One title per line.
+
+        """
+        return cls._subjects(
+            root,
+            plan.previous_tag or "",
+            merges_only=True,
+            head=base,
+            adding=c.Infra.RELEASE_NOTES_DIRECTORY,
+        ).map(
+            lambda noted: "\n".join(
+                title for title in plan.merges if title not in noted
+            )
+        )
+
+    @classmethod
     def _subjects(
         cls,
         root: Path,
         since: str,
         *,
         merges_only: bool,
+        head: str = c.Infra.GIT_HEAD,
+        adding: str = "",
     ) -> p.Result[tuple[str, ...]]:
-        """Return commit subjects reachable from HEAD since ``since``.
+        """Return commit subjects reachable from ``head`` since ``since``.
+
+        ``adding`` keeps only the commits that add a file under that directory.
 
         Follow the integration line for pull-request titles. A squash has
         one parent and GitHub's PR-number suffix. A regular merge has
@@ -506,7 +535,9 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 "log",
                 *(("--first-parent",) if merges_only else ()),
                 *cls._LOG_FORMAT,
-                f"{since}..{c.Infra.GIT_HEAD}",
+                *(("--diff-filter=A",) if adding else ()),
+                f"{since}..{head}",
+                *(("--", adding) if adding else ()),
             ],
             m.Cli.RunRequest(cwd=root),
         )

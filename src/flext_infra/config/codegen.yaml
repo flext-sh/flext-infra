@@ -1315,6 +1315,7 @@ Infra:
       - CLAUDE.md
       - GEMINI.md
       - mkdocs.yml
+      - towncrier.toml
       canonical_root_dotfiles:
       - .gitattributes
       - .gitmodules
@@ -1331,6 +1332,7 @@ Infra:
       - dist
       - docker
       - dbt_packages
+      - changelog.d
       # Per-project-type extra canonical root files; the profile of a project
       # is resolved by matching its name against profile_project_patterns.
       profile_extra_root_files:

@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import sys
 import tarfile
 import textwrap
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
@@ -17,7 +18,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
-from flext_infra import c, p, r
+from flext_infra import c, m, p, r
 from flext_infra._utilities import FlextInfraUtilitiesDependencies
 
 
@@ -284,24 +285,88 @@ class FlextInfraUtilitiesRelease:
         return r[bool].ok(value=True)
 
     @staticmethod
+    def release_take_notes(root: Path, base: str, version: str) -> p.Result[str]:
+        """Render the notes pull requests wrote and remove them for the release.
+
+        The files are restored from ``base`` first, so a rerun on an open
+        release lane renders the same text. An ``internal`` note is removed
+        without being rendered.
+
+        Returns:
+            The markdown of the notes; empty where there is none.
+
+        """
+        if not (root / c.Infra.RELEASE_NOTES_CONFIG).is_file():
+            return r[str].ok("")
+        directory = c.Infra.RELEASE_NOTES_DIRECTORY
+        request = m.Cli.RunRequest(cwd=root)
+        tracked = u.Cli.run(
+            [c.Infra.GIT, "ls-tree", "-r", "--name-only", base, "--", directory],
+            request,
+        ).map(
+            lambda output: [
+                name for name in output.stdout.splitlines() if name.endswith(".md")
+            ]
+        )
+        if tracked.failure:
+            return r[str].from_failure(tracked)
+        if not tracked.value:
+            return r[str].ok("")
+        restored = u.Cli.run(
+            [c.Infra.GIT, "restore", f"--source={base}", "--worktree", "--", directory],
+            request,
+        )
+        if restored.failure:
+            return r[str].from_failure(restored)
+        written = []
+        for name in tracked.value:
+            if c.Infra.RELEASE_NOTES_INTERNAL_RE.search(name):
+                (root / name).unlink()
+            else:
+                written.append(root / name)
+        if not written:
+            return r[str].ok("")
+        rendered = u.Cli.run(
+            [
+                sys.executable,
+                "-m",
+                "towncrier",
+                "build",
+                "--draft",
+                "--version",
+                version,
+            ],
+            request,
+        ).map(lambda output: output.stdout.strip())
+        if rendered.success:
+            for note in written:
+                note.unlink()
+        return rendered
+
+    @staticmethod
     def generate_notes(
-        version: str,
         tag: str,
         project_list: Sequence[p.Infra.ProjectInfo],
         changes: str,
         output_path: Path,
+        *,
+        written: str = "",
     ) -> p.Result[bool]:
-        """Generate the full release notes: one bullet per merged pull request.
+        """Generate the full release notes: written notes, then merged titles.
 
         The notes become ``docs/releases/<tag>.md``, which ``release-publish``
         sends verbatim as the GitHub release body, so notes GitHub would
         refuse fail here, before the release pull request and the tag exist.
+        ``changes`` carries the titles of the pull requests that brought no
+        note of their own.
 
         Returns:
             The resulting ``p.Result[bool]``.
 
         """
-        lines = FlextInfraUtilitiesRelease._notes_header(tag, version, project_list)
+        lines = FlextInfraUtilitiesRelease._notes_header(
+            tag, tag.removeprefix(c.Infra.TAG_PREFIX), project_list
+        )
         # Only Conventional Commits subjects are listed: as in ``plan_bump``,
         # any other merge subject (an automated lane title such as a
         # branch-sync pull request) carries no release information, and
@@ -313,14 +378,19 @@ class FlextInfraUtilitiesRelease:
                 " ".join(raw.split()).removeprefix("- "),
             )
         )
-        lines.append(
-            FlextInfraUtilitiesRelease._markdown_changelog(
-                listed if changes else "Initial tagged release",
-            ),
-        )
-        written = FlextInfraUtilitiesRelease._write_document(output_path, lines)
-        if written.failure:
-            return written
+        if written:
+            lines[-2:-2] = ["## Changes", "", written, ""]
+        if written and not changes:
+            del lines[-2:]
+        else:
+            lines.append(
+                FlextInfraUtilitiesRelease._markdown_changelog(
+                    listed if changes else "Initial tagged release",
+                ),
+            )
+        saved = FlextInfraUtilitiesRelease._write_document(output_path, lines)
+        if saved.failure:
+            return saved
         return FlextInfraUtilitiesRelease.release_body_admitted(output_path)
 
     @staticmethod

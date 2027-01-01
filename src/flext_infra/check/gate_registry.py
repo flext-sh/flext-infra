@@ -30,6 +30,7 @@ from flext_infra.gates import (
     FlextInfraGatesProjectModule,
     FlextInfraGatesPydanticCensus,
     FlextInfraGatesPyrefly,
+    FlextInfraGatesReleaseNotes,
     FlextInfraGatesRuffFormat,
     FlextInfraGatesRuffLint,
     FlextInfraGatesRuntimeIntegrity,
@@ -141,6 +142,7 @@ class FlextInfraGateRegistry:
             FlextInfraGatesDirenv,
             FlextInfraGatesDuplication,
             FlextInfraGatesCubic,
+            FlextInfraGatesReleaseNotes,
         )
 
     def get(self, gate_id: str) -> type[FlextInfraGates] | None:

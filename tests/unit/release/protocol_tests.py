@@ -183,7 +183,17 @@ def opened_release_lane(
     with _lane_with_shim(
         tmp_path, hermetic_git_environment, prepared=release_lane_copy
     ) as (workspace, _):
-        _apply_release_version(workspace, u.Tests.integration_branch(workspace))
+        integration = u.Tests.integration_branch(workspace)
+        note = workspace / c.Infra.RELEASE_NOTES_DIRECTORY / "+value.fix.md"
+        note.parent.mkdir()
+        note.write_text("The value is set.\n", encoding="utf-8")
+        config = Path(__file__).parents[3] / c.Infra.RELEASE_NOTES_CONFIG
+        (workspace / config.name).write_text(
+            config.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        u.Tests.commit_git_changes(workspace, "docs: write a release note")
+        u.Tests.git_run(workspace, "push", c.Infra.GIT_ORIGIN, integration)
+        _apply_release_version(workspace, integration)
         yield workspace
 
 
@@ -1243,6 +1253,27 @@ class TestsFlextInfraReleaseProtocol:
                         version=c.Tests.RELEASE_VERSION_NEXT_CANDIDATE
                     )
                 ],
+            )
+            tm.that(
+                u.Tests.git_capture(
+                    opened_release_lane,
+                    "show",
+                    f"{c.Infra.RELEASE_BRANCH}:docs/releases/"
+                    f"v{c.Tests.RELEASE_VERSION_NEXT_CANDIDATE}.md",
+                ),
+                has="The value is set.",
+            )
+            tm.that(
+                u.Tests.git_capture(
+                    opened_release_lane,
+                    "ls-tree",
+                    "-r",
+                    "--name-only",
+                    c.Infra.RELEASE_BRANCH,
+                    "--",
+                    c.Infra.RELEASE_NOTES_DIRECTORY,
+                ).strip(),
+                eq="",
             )
 
     class TestsAdmission:
