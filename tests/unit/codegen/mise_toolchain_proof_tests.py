@@ -36,20 +36,14 @@ class TestsFlextInfraMiseToolchainProof:
     def test_configuration_contracts_preserve_coercion_bytes_and_immutability() -> None:
         """Shared policy keeps schema coercion without trimming rendered payloads."""
         text = "  preserved payload\n"
-        endpoint = m.Infra.BeadsEndpointSpec.model_validate({
-            "host": text,
-            "port": "1234",
-        })
         move = m.Infra.LayoutMoveSpec(source=text, target=text)
         overrides = m.Infra.DocsAuditOverridesSpec.model_validate({
             "stale_symbols": [text]
         })
 
-        tm.that(endpoint.host, eq=text)
-        tm.that(endpoint.port, eq=1234)
         tm.that(move.source, eq=text)
         tm.that(overrides.stale_symbols, eq=(text,))
-        for record in (endpoint, move, overrides):
+        for record in (move, overrides):
             contract = type(record)
             tm.that(contract.model_validate_json(record.model_dump_json()), eq=record)
             with flext_infra.FlextInfraTestRunner.nodes.raises(

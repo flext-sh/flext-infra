@@ -35,7 +35,6 @@ class TestsFlextInfraConformSupport:
             branch=integration.branch,
         )
         u.Tests.copy_tracked_mise_seeds(root)
-        u.Tests.write_project_beads_config(root, name)
         declaration = m.Infra.RepositoryDeltaSpec.model_validate({
             "project": project,
             "integration": integration,
@@ -73,7 +72,6 @@ class TestsFlextInfraConformSupport:
             "root": (root),
             "toolchain_root": (root),
             "make_profile": (make_profile),
-            "beads": (u.Tests.beads_project(repository.name)),
             "canonical_project_name": (repository.distribution),
             "ci_enabled": (True),
         })

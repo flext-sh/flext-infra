@@ -30,12 +30,6 @@ class TestsFlextInfraPyreflyEnvDirsSingleOwner:
                 issue_prefix="project-prefix",
             ),
         )
-        tm.ok(
-            u.Cli.yaml_dump(
-                root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME,
-                {"Infra": {"codegen": {"repository": {"gascity_enabled": False}}}},
-            ),
-        )
         (root / "tools").mkdir()
         (root / "tools" / "probe.py").write_text("", encoding="utf-8")
         _, repository_layer, _ = FlextInfraConfig.config_layer_paths_for_repository(

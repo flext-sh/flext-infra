@@ -1198,7 +1198,10 @@ class TestsFlextInfraCodegenBootstrap:
         tm.that(plan.request.root, eq=root.resolve())
         manifest = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
         tm.that(manifest.name, eq=name)
-        tm.ok((root / "config" / "beads.yaml").is_file())
+        # Beads belongs to ai-hub (operator order 2026-12-17): a new project
+        # carries no generated ledger identity nor route.
+        tm.fail((root / "config" / "beads.yaml").exists())
+        tm.fail((root / c.Infra.BEADS_DIRNAME).exists())
         tm.ok((root / c.PYPROJECT_FILENAME).is_file())
         tm.ok((root / ".env.example").is_file())
 

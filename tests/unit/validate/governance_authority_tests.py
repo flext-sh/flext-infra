@@ -76,6 +76,7 @@ class TestsFlextInfraGovernanceAuthority:
             eq=sorted(dict.fromkeys(codegen.markdown_exclude_globs)),
         )
         tm.that(global_options.get("extend-enable"), eq=["MD060"])
+        tm.that(global_options["flavor"], eq=policy.flavor)
         md013 = u.Tests.toml_mapping(native["MD013"])
         tm.that({"strict", "stern"} & set(md013), eq=set())
         for name, value in rules.items():

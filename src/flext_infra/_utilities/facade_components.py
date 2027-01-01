@@ -1567,8 +1567,14 @@ class FlextInfraUtilitiesFacadeComponents:
                 deferred_holders.add(reference.attributes)
             else:
                 proven.append((reference,))
+        # One resolver serves every group: its captured sources are fixed, so
+        # each memoized ancestry answers the following groups.
         return result_type.create_from_callable(
-            lambda: tuple(resolver_factory().class_order(group) for group in proven)
+            lambda: tuple(
+                resolver.class_order(group)
+                for resolver in (resolver_factory(),)
+                for group in proven
+            )
         )
 
     @staticmethod

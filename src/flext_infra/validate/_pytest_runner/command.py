@@ -189,12 +189,23 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         only its consumers. Only the elected pytest policy, which shapes the
         run itself rather than any test's behavior, keys the environment.
 
+        Outside CI no slow phase shares the database, so a local FULL run
+        records under the incremental scope's environment: one
+        ``make tests-full`` warms the selection ``make tests`` reads.
+
         Returns:
             The resulting ``str``.
 
         """
+        scope_mode = (
+            c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
+            if execution_mode == c.Infra.PytestExecutionMode.FULL
+            and not self.ci_context
+            and not self.slow_phase
+            else execution_mode
+        )
         scope = hashlib.sha256(
-            self._marker_expression(execution_mode).encode(),
+            self._marker_expression(scope_mode).encode(),
         ).hexdigest()[:8]
         policy = hashlib.sha256(
             self.pytest_policy().model_dump_json().encode(),

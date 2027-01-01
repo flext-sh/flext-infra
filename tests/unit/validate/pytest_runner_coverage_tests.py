@@ -16,6 +16,18 @@ class TestsFlextInfraPytestRunnerCoverage:
     """Exercise the real coverage pass and its published accounting."""
 
     @staticmethod
+    def _install_branch_consumer(project: Path) -> None:
+        """Install the two-branch consumer fixture as the project package."""
+        source = (
+            Path(__file__).resolve().parents[2]
+            / "fixtures"
+            / "pytest-branch-coverage"
+            / "consumer.py"
+        )
+        package = project / c.Infra.DEFAULT_SRC_DIR / "runner_sample"
+        (package / "__init__.py").write_bytes(source.read_bytes())
+
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_coverage_verb_publishes_artifact_without_testmon(
         cached_runner_project: Path,
@@ -24,18 +36,9 @@ class TestsFlextInfraPytestRunnerCoverage:
         codegen = config.Infra.codegen
         cache = codegen.make.testmon_cache
         reports_root = cached_runner_project / cache.reports_directory
-        source = (
-            Path(__file__).resolve().parents[2]
-            / "fixtures"
-            / "pytest-branch-coverage"
-            / "consumer.py"
+        TestsFlextInfraPytestRunnerCoverage._install_branch_consumer(
+            cached_runner_project,
         )
-        (
-            cached_runner_project
-            / c.Infra.DEFAULT_SRC_DIR
-            / "runner_sample"
-            / "__init__.py"
-        ).write_bytes(source.read_bytes())
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
 
         exit_code = tm.ok(runner.execute_coverage())
@@ -70,8 +73,20 @@ class TestsFlextInfraPytestRunnerCoverage:
             eq=True,
         )
         tm.fail(tm.not_none(runner.testmon_db).exists())
-        # The same generated branch policy remains compatible with incremental
-        # Testmon: its recorder disables configuration and pytest-cov is absent.
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_branch_policy_stays_compatible_with_incremental_testmon(
+        cached_runner_project: Path,
+    ) -> None:
+        """The branch-coverage consumer passes an incremental run that records testmon.
+
+        The same generated branch policy remains compatible with incremental
+        Testmon: its recorder disables configuration and pytest-cov is absent.
+        """
+        TestsFlextInfraPytestRunnerCoverage._install_branch_consumer(
+            cached_runner_project,
+        )
         incremental = u.Tests.PytestRunner.runner_for(cached_runner_project)
         tm.that(
             tm.ok(incremental.execute()),

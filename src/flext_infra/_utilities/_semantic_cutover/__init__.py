@@ -18,6 +18,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.base import (
         FlextInfraUtilitiesSemanticCutoverBase,
     )
+    from flext_infra._utilities._semantic_cutover.base_addition import (
+        FlextInfraUtilitiesSemanticBaseAddition,
+    )
     from flext_infra._utilities._semantic_cutover.bindings import (
         FlextInfraUtilitiesSemanticCutoverBindings,
     )
@@ -136,6 +139,7 @@ if TYPE_CHECKING:
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesDeclarationPayload": ".declaration_payload",
+    "FlextInfraUtilitiesSemanticBaseAddition": ".base_addition",
     "FlextInfraUtilitiesSemanticComposition": ".composition",
     "FlextInfraUtilitiesSemanticConstantConsumers": ".constant_consumers",
     "FlextInfraUtilitiesSemanticConstantSources": ".constant_sources",
@@ -178,6 +182,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
 }
 __all__ = (
     "FlextInfraUtilitiesDeclarationPayload",
+    "FlextInfraUtilitiesSemanticBaseAddition",
     "FlextInfraUtilitiesSemanticComposition",
     "FlextInfraUtilitiesSemanticConstantConsumers",
     "FlextInfraUtilitiesSemanticConstantSources",

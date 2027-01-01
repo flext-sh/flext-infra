@@ -684,7 +684,7 @@ _setup_provision: _bootstrap_setup_tools
 {% endif %}
 else
 _provision-setup: _builtin_require_workspace
-	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" setup
+	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" FLEXT_INVOKING_CHECKOUT="$(PROJECT_ROOT)" setup
 	@$(if $(IN_CI),:,$(DIRENV) allow "$(PROJECT_ROOT)")
 endif
 
@@ -752,6 +752,7 @@ _setup_activated:
 	esac
 ifneq ($({{ make.ci.variable }}),{{ make.ci.value }})
 	@$(PROJECT_FLEXT_INFRA) workspace install-hooks --repository-root "$(PROJECT_ROOT)"
+	@$(PROJECT_FLEXT_INFRA) workspace publish-shell-activation --repository-root "$(PROJECT_ROOT)"
 endif
 
 _builtin-help:
@@ -770,7 +771,7 @@ _builtin-help:
 # A project owns the sources declared by its manifest. Generated setup
 # initializes only uninitialized governed gitlinks and never touches an
 # initialized checkout.
-{{ submodule_setup_recipe("_builtin_setup_submodules", timeout_command, timeout_kill_after_seconds, make.submodule_timeout_seconds, make.submodule_jobs) }}
+{{ submodule_setup_recipe("_builtin_setup_submodules", timeout_command, timeout_kill_after_seconds, make.submodule_timeout_seconds, make.submodule_jobs, owned_locks=["mise.lock", "uv.lock"]) }}
 _builtin_setup_submodules: _builtin_require_workspace
 
 .PHONY: _builtin_require_interpreter

@@ -75,8 +75,6 @@ class TestsFlextInfraCodegenSetupSubmodules:
             c.Infra.ENVRC_LOCAL_RELPATH,
             c.Infra.CUSTOM_MAKE_FILENAME,
             config.Infra.codegen.scaffold.project.readme,
-            f"{c.CONFIG_DIR_NAME}/{c.Infra.BEADS_CONFIG_FILENAME}",
-            c.Infra.BEADS_METADATA_RELPATH,
         ):
             destination = root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)

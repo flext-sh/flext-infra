@@ -226,11 +226,6 @@ class FlextInfraProtocolsConfigTemplates:
             ...
 
         @property
-        def requires_beads(self) -> bool:
-            """Whether the projection requires Beads participation."""
-            ...
-
-        @property
         def requires_package(self) -> bool:
             """Structural member projected from the owning model.
 

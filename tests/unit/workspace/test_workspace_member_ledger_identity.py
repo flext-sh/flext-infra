@@ -1,4 +1,4 @@
-"""Workspace members must resolve one ledger without owning a second identity.
+"""Workspace members keep their own coordinates; no ledger identity is read.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import flext_infra
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, p, tm, u
+from tests import c, m, tm, u
 
 # Real workspace-ledger work dominates this module; measured up to 2.08 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
@@ -80,22 +80,6 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
         tm.that(loaded[0].repository.extra_verbs, eq=(root_verb,))
         tm.that(loaded[0].members, len=1)
         tm.that(loaded[0].members[0].extra_verbs, eq=(member_verb,))
-
-    @staticmethod
-    def _member_ledger_identity(member: Path) -> p.Infra.WorkspaceSpec:
-        """Rewrite the member's ledger input and self-load its typed identity.
-
-        Returns:
-            The resulting ``m.Infra.WorkspaceSpec``.
-
-        """
-        u.Tests.WorktreeFixture.write_beads_project(
-            member,
-            workspace="member-workspace",
-            database="member-database",
-            issue_prefix="member-prefix",
-        )
-        return tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(member))
 
     @staticmethod
     def _attach_member_to_workspace(tmp_path: Path) -> tuple[Path, Path]:
@@ -168,6 +152,30 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
         tm.that(workspace.repository.extra_verbs, empty=True)
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_member_ledger_input_never_reaches_the_workspace_contract(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A divergent member ledger input is not read: Beads belongs to ai-hub.
+
+        Operator order 2026-12-17: flext-infra reads, routes and validates no
+        Beads identity, so a member carrying its own ledger input self-loads
+        exactly like any other checkout.
+        """
+        member, _ = self._attach_member_to_workspace(tmp_path)
+        u.Tests.WorktreeFixture.write_beads_project(
+            member,
+            workspace="rogue-workspace",
+            database="rogue-database",
+            issue_prefix="rogue-prefix",
+        )
+
+        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(member))
+
+        tm.that(workspace.name, eq=workspace.repository.name)
+        tm.fail("beads" in m.Infra.WorkspaceSpec.model_fields)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_parent_rejects_invalid_member_command_declaration(
         self,
         tmp_path: Path,
@@ -183,49 +191,3 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
             FlextInfraWorkspaceDetector.load_workspace_spec(parent),
             has="extra_verbs",
         )
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_submodule_self_load_accepts_an_independent_ledger(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """A member owning a real ledger directory keeps its own identity."""
-        member, _ = self._attach_member_to_workspace(tmp_path)
-        member_beads = member / ".beads"
-        member_beads.unlink()
-        member_beads.mkdir()
-        workspace = self._member_ledger_identity(member)
-        beads = tm.not_none(workspace.beads)
-        tm.that(beads.workspace, eq="member-workspace")
-        tm.that(beads.database, eq="member-database")
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_submodule_self_load_accepts_config_only_ledger(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """A member's config remains sufficient when it owns no ledger directory."""
-        member, _ = self._attach_member_to_workspace(tmp_path)
-        (member / ".beads").unlink()
-        workspace = self._member_ledger_identity(member)
-        tm.that(tm.not_none(workspace.beads).workspace, eq="member-workspace")
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_submodule_self_load_rejects_a_divergent_linked_identity(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """A linked member cannot self-authorize a second ledger."""
-        member, _ = self._attach_member_to_workspace(tmp_path)
-        u.Tests.WorktreeFixture.write_beads_project(
-            member,
-            workspace="rogue-workspace",
-            database="rogue-database",
-            issue_prefix="rogue-prefix",
-        )
-
-        workspace = FlextInfraWorkspaceDetector.load_workspace_spec(member)
-
-        tm.ok(workspace.failure)
-        tm.that(str(workspace.error), has="member Beads routing identity differs")
-        tm.that(str(workspace.error), has="rogue-workspace")

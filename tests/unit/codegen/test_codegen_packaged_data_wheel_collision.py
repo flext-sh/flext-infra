@@ -730,7 +730,6 @@ class TestsFlextInfraCodegenPackagedDataWheel:
             and c.Infra.MakeProfile.STANDALONE in entry.profiles
             and entry.source is not None
             and entry.source_kind == "template"
-            and not entry.requires_beads
             and not entry.requires_release_protocol
         )
         project = u.Tests.project_spec(repository.name).model_copy(

@@ -12,6 +12,8 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from functools import cache, partial
 from pathlib import Path
 from types import MappingProxyType
+from typing import ClassVar
+from weakref import WeakKeyDictionary
 
 from flext_infra import c, m, p, t
 from flext_infra._utilities._rope import (
@@ -119,6 +121,44 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         return cls._RuntimeBaseResolver(project, {}).member_relocation_origin(
             receiver, canonical, member
         )
+
+    _external_inventories: ClassVar[
+        WeakKeyDictionary[
+            p.Infra.RopeProject,
+            dict[
+                tuple[str, Path, str, int | None],
+                tuple[
+                    Mapping[str, p.Infra.SourceClassReference | None],
+                    Mapping[str, p.Infra.SourceClassDefinition],
+                    t.Infra.RopeSourceModule,
+                ],
+            ],
+        ]
+    ] = WeakKeyDictionary()
+    """External provider inventories per project, shared by its resolvers.
+
+    An external module's lexical inventory is a pure function of its captured
+    text; each entry keeps the bindings, the class definitions the inventory
+    declared, and the elected provider.
+    """
+
+    _declared_bases: ClassVar[
+        WeakKeyDictionary[
+            p.Infra.RopeProject,
+            dict[
+                tuple[str, Path, str],
+                tuple[
+                    tuple[p.Infra.SourceClassReference, ...],
+                    Mapping[str, p.Infra.SourceClassDefinition],
+                ],
+            ],
+        ]
+    ] = WeakKeyDictionary()
+    """Materialized source bases per class identity and captured text.
+
+    Each entry keeps the lexical base references of one declaration and the
+    class definitions its materialization introduced.
+    """
 
     class _RuntimeBaseResolver:
         """Resolve owned classes in C3 order and external classes through Rope.
@@ -590,10 +630,8 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
             Returns:
                 The module's explicit lexical bindings, including value
-                shadowing.
-
-            Raises:
-                ValueError: If the source provider is ambiguous.
+                shadowing. An ambiguous source provider escapes from
+                ``_ensure_single_provider``.
 
             """
             path, source = captured
@@ -605,16 +643,33 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 required_line=required_line,
                 allow_conditional=allow_conditional,
             )
+            shared = (
+                FlextInfraUtilitiesRopeSourceBasesRuntime._external_inventories.setdefault(
+                    self._project, {}
+                )
+                if allow_conditional
+                else None
+            )
+            key = (module, path, source, required_line)
+            entry = None if shared is None else shared.get(key)
+            if entry is not None and entry[1].keys().isdisjoint(self._definitions):
+                bindings, declared, elected = entry
+                provider = (
+                    elected
+                    if provider is None
+                    else FlextInfraUtilitiesRopeSourceBasesInventory.source_provider(
+                        request, provider=provider
+                    )
+                )
+                self._ensure_single_provider(module, provider)
+                self._definitions.update(declared)
+                self._providers[module] = provider
+                return bindings
             provider = FlextInfraUtilitiesRopeSourceBasesInventory.source_provider(
                 request, provider=provider
             )
-            previous = self._providers.get(module)
-            if previous is not None and (
-                previous.get_resource() != provider.get_resource()
-                or previous.source_code != provider.source_code
-            ):
-                message = f"Ambiguous source provider: {module}"
-                raise ValueError(message)
+            self._ensure_single_provider(module, provider)
+            before = {} if shared is None else dict(self._definitions)
             bindings = FlextInfraUtilitiesRopeSourceBasesInventory.inventory(
                 request,
                 self._definitions,
@@ -624,7 +679,41 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 provider=None,
             )
             self._providers[module] = provider
+            if shared is not None and all(
+                self._definitions[identity] is definition
+                for identity, definition in before.items()
+            ):
+                # Only an inventory that declared new classes and amended no
+                # earlier one is a pure function of its captured text.
+                shared[key] = (
+                    bindings,
+                    {
+                        identity: definition
+                        for identity, definition in self._definitions.items()
+                        if identity not in before
+                    },
+                    provider,
+                )
             return bindings
+
+        def _ensure_single_provider(
+            self,
+            module: str,
+            provider: t.Infra.RopeSourceModule,
+        ) -> None:
+            """Reject a second, different provider for one module.
+
+            Raises:
+                ValueError: If the source provider is ambiguous.
+
+            """
+            previous = self._providers.get(module)
+            if previous is not None and (
+                previous.get_resource() != provider.get_resource()
+                or previous.source_code != provider.source_code
+            ):
+                message = f"Ambiguous source provider: {module}"
+                raise ValueError(message)
 
         def _external_identity(self, value: t.Infra.RopePyObject) -> str:
             """Return the declaration identity of one external Rope object.
@@ -2269,10 +2358,24 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             if resource is None:
                 message = f"Source class has no declared resource: {identity}"
                 raise ValueError(message)
+            path = Path(resource.real_path)
+            shared = (
+                FlextInfraUtilitiesRopeSourceBasesRuntime._declared_bases.setdefault(
+                    self._project, {}
+                )
+            )
+            key = (identity, path, provider.source_code)
+            entry = shared.get(key)
+            if entry is not None:
+                declared, introduced = entry
+                for introduced_identity, definition in introduced.items():
+                    self._definitions.setdefault(introduced_identity, definition)
+                return declared
+            before = frozenset(self._definitions)
             request = m.Infra.SourceBindingInventoryRequest(
                 project=self._project,
                 module=module_name,
-                path=Path(resource.real_path),
+                path=path,
                 source=provider.source_code,
                 required_base_line=int(line),
                 allow_conditional=True,
@@ -2286,6 +2389,14 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             if declared is None:
                 message = f"Requested source bases were not declared: {identity}"
                 raise ValueError(message)
+            shared[key] = (
+                declared,
+                {
+                    introduced_identity: definition
+                    for introduced_identity, definition in self._definitions.items()
+                    if introduced_identity not in before
+                },
+            )
             return declared
 
         def _external_bases(self, identity: str) -> t.StrTuple:

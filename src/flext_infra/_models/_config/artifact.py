@@ -1129,8 +1129,8 @@ class FlextInfraModelsConfigArtifact(
                 FlextInfraModelsConfigScaffold.ScaffoldGitignoreSectionSpec
             ] = []
             # Declared sections are emitted verbatim. Cross-section dedup is
-            # unsound for ignore files: repeating `.beads/*` after an
-            # intervening `!.beads/` is what keeps the directory scanned, so
+            # unsound for ignore files: repeating `dir/*` after an
+            # intervening `!dir/` is what keeps the directory scanned, so
             # dropping the repeat silently un-ignores its contents.
             sections.extend(
                 FlextInfraModelsConfigScaffold.ScaffoldGitignoreSectionSpec.model_validate(

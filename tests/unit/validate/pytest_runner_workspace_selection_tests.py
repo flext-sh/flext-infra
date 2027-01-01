@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import infra
+from flext_infra import FlextInfraTestRunner, infra
 from tests import c, m, tm, u
 
 
@@ -16,6 +16,7 @@ class TestsFlextInfraPytestRunnerWorkspaceSelection:
     """Workspace-relative entries are attributed before any member runs."""
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_selection_outside_every_member_fails_loud(tmp_path: Path) -> None:
         """An entry no governed member owns is refused, never silently dropped."""
         workspace, _project, _package = u.Tests.namespace_workspace(

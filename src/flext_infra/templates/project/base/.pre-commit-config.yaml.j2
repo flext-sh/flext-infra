@@ -3,7 +3,7 @@
         name: {{ step.make_command }}
         language: system
         entry: >-
-          bash -eu -o pipefail -c 'unset $(git rev-parse --local-env-vars); {{ step.make_command }}
+          bash -eu -o pipefail -c 'invoking=$(git rev-parse --show-toplevel); unset $(git rev-parse --local-env-vars); FLEXT_INVOKING_CHECKOUT="$invoking" {{ step.make_command }}
 {%- if context == "pre_commit" %} {{ make.admission.hook_admission.variable }}={{ make.admission.hook_admission.value }}{% endif %}'
         pass_filenames: false
 {%- if context == "pre_commit" and step.pre_commit_files %}

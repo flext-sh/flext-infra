@@ -15,7 +15,6 @@ if TYPE_CHECKING:
     from flext_infra._protocols._config.artifact import (
         FlextInfraProtocolsConfigArtifact,
     )
-    from flext_infra._protocols._config.beads import FlextInfraProtocolsConfigBeads
     from flext_infra._protocols._config.contexts import (
         FlextInfraProtocolsConfigContexts,
     )
@@ -58,7 +57,6 @@ if TYPE_CHECKING:
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraProtocolsConfigArtifact": ".artifact",
-    "FlextInfraProtocolsConfigBeads": ".beads",
     "FlextInfraProtocolsConfigContexts": ".contexts",
     "FlextInfraProtocolsConfigContract": ".contract",
     "FlextInfraProtocolsConfigMake": ".make",
@@ -78,7 +76,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
 }
 __all__ = (
     "FlextInfraProtocolsConfigArtifact",
-    "FlextInfraProtocolsConfigBeads",
     "FlextInfraProtocolsConfigContexts",
     "FlextInfraProtocolsConfigContract",
     "FlextInfraProtocolsConfigMake",

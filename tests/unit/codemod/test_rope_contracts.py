@@ -223,6 +223,55 @@ class TestsFlextInfraRopeContractCatalog:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_facade_surface_materializes_only_a_missing_declared_base(
+        rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
+    ) -> None:
+        """Insert the declared surface once and keep a satisfied facade unchanged."""
+        workspace, path = rope_contract_consumer
+        surface = path.with_name("surface.py")
+        surface.write_text("class Surface:\n    pass\n", encoding=c.DEFAULT_ENCODING)
+        rule = m.Infra.RopeContractRule(
+            id="facade-surface-materialization",
+            operation=c.Infra.RopeContractOperation.MATERIALIZE_FACADE_SURFACE,
+            pattern="${facade}",
+            goal="${facade}",
+            arguments={},
+            scope=m.Infra.RopeContractScope(
+                targets=(
+                    m.Infra.RopeContractScopeTarget(
+                        distribution="flext-test-project",
+                        module="flext_test_project.consumer",
+                    ),
+                )
+            ),
+            bindings={"Surface": "flext_test_project.surface.Surface"},
+        )
+        source = (
+            "from flext_test_project.surface import Surface\n\n"
+            "class Facade:\n"
+            "    pass\n"
+        )
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        edits = tm.ok(u.Infra.plan_contract_rules(workspace, {path: source}, (rule,)))
+        tm.that(len(edits), eq=1)
+        updated = edits[0].updated_source
+        tm.that(updated, contains="class Facade(Surface):")
+        tm.that(
+            tm.ok(u.Infra.plan_contract_rules(workspace, {path: updated}, (rule,))),
+            empty=True,
+        )
+        satisfied = (
+            "from flext_test_project.surface import Surface\n\n"
+            "class Facade(Surface):\n"
+            "    pass\n"
+        )
+        tm.that(
+            tm.ok(u.Infra.plan_contract_rules(workspace, {path: satisfied}, (rule,))),
+            empty=True,
+        )
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_contract_scope_selects_exact_distribution_module_and_reaches_fixed_point(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:

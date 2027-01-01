@@ -327,6 +327,7 @@ class FlextInfraConstantsRefactor:
 
         RESTRUCTURE = "restructure"
         MATERIALIZE_DELEGATIONS = "materialize-delegations"
+        MATERIALIZE_FACADE_SURFACE = "materialize-facade-surface"
         NORMALIZE_EXHAUSTIVE_ENUM = "normalize-exhaustive-enum"
         NORMALIZE_MODEL_ENVELOPES = "normalize-model-envelopes"
         NORMALIZE_OPAQUE_MUTABLE_PORTS = "normalize-opaque-mutable-ports"

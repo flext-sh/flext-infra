@@ -180,15 +180,6 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
-        def gascity_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Gas City runtime-contract participation; gates the Dolt server mode the
-            generated Beads policy script asserts.
-            """
-            ...
-
-        @property
         def repository_branch(self) -> t.NonEmptyStr:
             """Repository integration branch."""
             ...
@@ -658,6 +649,11 @@ class FlextInfraProtocolsCodegenRender:
         @property
         def documentation_language(self) -> t.Infra.DocumentationLanguage:
             """Project-local generated documentation language."""
+            ...
+
+        @property
+        def markdown_list_indent(self) -> int:
+            """Nested-list indent declared by the Markdown MD007 rule."""
             ...
 
         @property

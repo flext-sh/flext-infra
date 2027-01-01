@@ -124,9 +124,6 @@ class FlextInfraConstantsSharedInfra:
     "SonarCloud web API routes of the proven settings-sync contract."
     SONARCLOUD_PROJECT_KEY_SEPARATOR: ClassVar[str] = "_"
     "Joins organization and repository into the SonarCloud project key."
-    BEADS_CONFIG_RELPATH: ClassVar[str] = ".beads/config.yaml"
-    BEADS_METADATA_RELPATH: ClassVar[str] = ".beads/metadata.json"
-    "Generated project-owned Beads configuration paths."
     GITIGNORE_DERIVED_SECTION_NAME: ClassVar[str] = "Derived build and tool artifacts"
     "Heading of the trailing .gitignore section holding derived artifacts."
     GITIGNORE_MANAGED_SECTION_NAME: ClassVar[str] = "Tracked managed artifacts"
@@ -238,11 +235,17 @@ class FlextInfraConstantsSharedInfra:
         "            and callable(vars(module)[n])\n"
         "            and vars(module)[n] is vars(_owner).get(n)\n"
         "        )]\n"
-        "if _eager:\n"
-        "    raise ImportError(\n"
-        "        f'{{module.__name__}}: pre-discovery bound {{_eager[:5]}} '\n"
-        "        'before the first access'\n"
-        "    )\n"
+        # The snapshot is graded only after the origin gate, so a module loaded
+        # from outside the checkout reports its foreign path first.
+        "_pre_discovery[module.__name__] = _eager\n"
+    )
+    FRESH_IMPORT_EAGER_VERDICT_CODE: ClassVar[str] = (
+        "for _package, _eager in _pre_discovery.items():\n"
+        "    if _eager:\n"
+        "        raise ImportError(\n"
+        "            f'{_package}: pre-discovery bound {_eager[:5]} '\n"
+        "            'before the first access'\n"
+        "        )\n"
     )
     # The origin gate runs between the import and the name resolution: a
     # module loaded from outside this checkout must fail with the origin

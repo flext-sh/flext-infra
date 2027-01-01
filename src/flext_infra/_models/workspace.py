@@ -711,10 +711,6 @@ class FlextInfraModelsWorkspace:
                 description="Successfully resolved workspace integration line",
             ),
         ]
-        workspace_beads: Annotated[
-            FlextInfraModelsConfig.BeadsProjectSpec | None,
-            m.Field(description="Workspace Beads ledger spec; absent disables routing"),
-        ] = None
         allow_unprovisioned_members: Annotated[
             bool,
             m.Field(

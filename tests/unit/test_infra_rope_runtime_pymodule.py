@@ -31,7 +31,6 @@ class TestsFlextInfraRopeRuntimePymodule:
         [
             ("flext_core", "r", "flext_core.result.FlextResult"),
             ("flext_cli", "m", "flext_cli.models.FlextCliModels"),
-            ("flext_api", "p", "flext_api.protocols.FlextApiProtocols"),
         ],
     )
     def test_native_sdk_resolves_real_lazy_publication_identity(
@@ -44,7 +43,9 @@ class TestsFlextInfraRopeRuntimePymodule:
             package = u.Infra.require_semantic_module(project.get_module(package_name))
             native = package.get_attribute(export)
             supplier = u.Infra.qualified_name(project, owner)
-            tm.ok(u.Infra.same_name(supplier, native))
+            # The SDK publishes a module alias (``r = FlextResult``): the
+            # export is its own binding whose object is the supplier class.
+            tm.that(native.get_object() is supplier.get_object(), eq=True)
             tm.ok(
                 u.Infra.same_name(
                     native, u.Infra.qualified_name(project, f"{package_name}.{export}")

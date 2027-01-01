@@ -16,7 +16,6 @@ if TYPE_CHECKING:
 
     from flext_infra import c, t
     from flext_infra._protocols._config import (
-        FlextInfraProtocolsConfigBeads,
         FlextInfraProtocolsConfigMake,
         FlextInfraProtocolsConfigRepository,
     )
@@ -248,20 +247,6 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def beads_enabled(self) -> bool:
-            """Repository participates in the Beads contract."""
-            ...
-
-        @property
-        def gascity_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Repository consumes the Gas City runtime contract; opt-in only, never a
-            default or a prerequisite.
-            """
-            ...
-
-        @property
         def ci_enabled(self) -> bool:
             """Repository projects its canonical CI surface."""
             ...
@@ -425,15 +410,6 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def beads_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Whether the repository participates in Beads; an overlay that omits it
-            means the same as no overlay (enabled).
-            """
-            ...
-
-        @property
         def ci_enabled(self) -> bool:
             """Whether conform owns the CI surface."""
             ...
@@ -441,17 +417,6 @@ class FlextInfraProtocolsConfigWorkspace:
         @property
         def ci_matrix_auto_run(self) -> bool:
             """Whether the CI matrix runs automatically."""
-            ...
-
-        @property
-        def gascity_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Whether the repository consumes the Gas City runtime contract (city-
-            owned Dolt server, gc tool projection, inherited endpoint keys). False
-            renders the standalone shape: repository-local Dolt server owned by
-            Beads.
-            """
             ...
 
     @runtime_checkable
@@ -728,21 +693,6 @@ class FlextInfraProtocolsConfigWorkspace:
             self,
         ) -> FlextInfraProtocolsConfigContract.DocsAuditOverridesSpec:
             """Validated local documentation audit declarations."""
-            ...
-
-        @property
-        def beads(self) -> FlextInfraProtocolsConfigBeads.BeadsProjectSpec | None:
-            """Repository-local Beads identity when enabled."""
-            ...
-
-        @property
-        def gascity_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Gas City runtime-contract participation resolved from the repository
-            declaration; opt-in only, False when the checkout declares no explicit
-            participation.
-            """
             ...
 
         @property

@@ -14,7 +14,6 @@ from flext_cli import m
 
 from flext_infra import c, p, t
 from flext_infra._models._config import (
-    FlextInfraModelsConfigBeads,
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigMake,
     FlextInfraModelsConfigTemplates,
@@ -531,10 +530,6 @@ class FlextInfraModelsConfigRepository:
             c.Infra.MakeProfile,
             m.Field(description="Make profile inferred from live Git topology"),
         ]
-        beads: Annotated[
-            FlextInfraModelsConfigBeads.BeadsProjectSpec | None,
-            m.Field(description="Repository-local Beads identity when enabled"),
-        ] = None
         project: Annotated[
             FlextInfraModelsConfigRepository.ProjectSpec | None,
             m.Field(
@@ -558,16 +553,6 @@ class FlextInfraModelsConfigRepository:
             m.Field(
                 default=False,
                 description="Whether conform renders release-protocol artifacts",
-            ),
-        ] = False
-        gascity_enabled: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "Whether the repository consumes the Gas City runtime "
-                    "contract; gates the gc tool projection and the inherited "
-                    "Dolt endpoint keys at render time."
-                ),
             ),
         ] = False
         external_dependency_paths: Annotated[

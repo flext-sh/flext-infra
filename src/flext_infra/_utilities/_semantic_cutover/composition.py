@@ -29,6 +29,9 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverEdits,
     FlextInfraUtilitiesSemanticCutoverOwnMro,
 )
+from flext_infra._utilities._semantic_cutover.base_addition import (
+    FlextInfraUtilitiesSemanticBaseAddition,
+)
 
 
 class FlextInfraUtilitiesSemanticComposition(
@@ -126,6 +129,33 @@ class FlextInfraUtilitiesSemanticComposition(
                 for path, source in authored.items()
                 if working[path] != source
             )
+        )
+
+    @classmethod
+    def materialize_facade_surface(
+        cls,
+        project: p.Infra.RopeProject,
+        path: Path,
+        source: str,
+        owner: p.Infra.RopeSourceClass,
+        additions: Sequence[str],
+    ) -> p.Infra.RopeChangeContents:
+        """Insert declared surfaces into one facade declaration through Rope.
+
+        Returns:
+            The native content change retaining the original source witness.
+
+        """
+        return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+            cls.file_resource_at(project, path),
+            source,
+            (
+                cls._class_base_addition(
+                    source.splitlines(keepends=True),
+                    cls._composition_class_ast(owner),
+                    additions,
+                ),
+            ),
         )
 
     @classmethod
@@ -857,30 +887,10 @@ class FlextInfraUtilitiesSemanticComposition(
             The insertion rewrite after the last declared base, or the rewrite
             opening a base list on a previously bare declaration.
 
-        Raises:
-            ValueError: If the declaration or its last base has no complete span.
-
         """
-        rendered = ", ".join(additions)
-        if declaration.bases:
-            last = declaration.bases[-1]
-            if last.end_lineno is None or last.end_col_offset is None:
-                msg = "composition base has no complete source span"
-                raise ValueError(msg)
-            prefix = lines[last.end_lineno - 1].encode(c.DEFAULT_ENCODING)
-            end = sum(len(line) for line in lines[: last.end_lineno - 1]) + len(
-                prefix[: last.end_col_offset].decode(c.DEFAULT_ENCODING)
-            )
-            return m.Infra.SourceRewrite(start=end, end=end, text=f", {rendered}")
-        line = lines[declaration.lineno - 1]
-        column = len(
-            line.encode(c.DEFAULT_ENCODING)[: declaration.col_offset].decode(
-                c.DEFAULT_ENCODING
-            )
+        return FlextInfraUtilitiesSemanticBaseAddition.class_base_addition(
+            lines, declaration, additions
         )
-        colon = line.index(":", column)
-        start = sum(len(item) for item in lines[: declaration.lineno - 1]) + colon
-        return m.Infra.SourceRewrite(start=start, end=start + 1, text=f"({rendered}):")
 
 
 __all__: list[str] = ["FlextInfraUtilitiesSemanticComposition"]

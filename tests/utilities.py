@@ -394,8 +394,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                 executor_root=repository_root,
             )
             # Materialize the complete activation contract through its guarded
-            # publisher, including Beads metadata consumed by the generated
-            # .envrc. The Mise lock publisher scripts retired with Mise
+            # publisher. The Mise lock publisher scripts retired with Mise
             # self-management (config/codegen.yaml retired_projections).
             paths = {
                 project_root / c.Infra.MAKEFILE_FILENAME,
@@ -416,16 +415,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                         for file in plan.files
                         if file.path.is_relative_to(layout.package_dir)
                     )
-            artifacts = tuple(
-                file
-                for file in plan.files
-                if file.path in paths
-                or (
-                    c.Infra.BEADS_DIRNAME in file.path.parts
-                    and project_root in file.path.parents
-                    and file.desired_content is not None
-                )
-            )
+            artifacts = tuple(file for file in plan.files if file.path in paths)
             tm.that(paths <= {file.path for file in artifacts}, truth=True)
             tm.ok(
                 u.Tests.materialize_codegen_plans(

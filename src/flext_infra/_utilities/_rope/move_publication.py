@@ -865,8 +865,7 @@ class FlextInfraUtilitiesRopeMovePublication:
                 candidate,
                 definition[0],
                 resources=None,
-                in_hierarchy=False,
-                unsure=False,
+                options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False, unsure=False),
             ):
                 if location.resource is None:
                     message = "Class publication literal has an unlocated native use"

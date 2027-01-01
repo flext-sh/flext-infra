@@ -645,19 +645,6 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
                 if projected is not None
                 else dict(payload)
             )
-            # A command is one ordered invocation, not an additive rule list.
-            beads_path = ("Infra", "codegen", "toolchain", "beads")
-            declared_beads = u.Cli.json_walk_path(values, beads_path)
-            if isinstance(declared_beads, Mapping) and (
-                "ownership_command_prefix" in declared_beads
-            ):
-                retained_beads: t.JsonValue = merged
-                for namespace in beads_path:
-                    if not isinstance(retained_beads, dict):
-                        break
-                    retained_beads = retained_beads.get(namespace)
-                if isinstance(retained_beads, dict):
-                    retained_beads.pop("ownership_command_prefix", None)
             # ADR-032: a tracked project layer never disables or bypasses the
             # host load gate; only the packaged SSOT and an untracked local
             # layer declare it (operator decision 2026-11-19, flext-lgbai).

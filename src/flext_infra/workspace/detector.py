@@ -89,117 +89,6 @@ class FlextInfraWorkspaceDetector(
             ),
         )
 
-    @classmethod
-    def resolve_beads(
-        cls,
-        resolved_root: Path,
-        declaration: p.Infra.RepositoryDeltaSpec,
-    ) -> p.Result[tuple[p.Infra.BeadsProjectSpec | None, bool]]:
-        """Resolve the declared Beads ledger under the repository policy.
-
-        Returns:
-            The resulting workspace Beads specification with a presence flag
-            (False when the repository policy opts out).
-
-        """
-        result_type = r[tuple[p.Infra.BeadsProjectSpec | None, bool]]
-        beads_enabled = declaration.beads_enabled
-        if not beads_enabled:
-            if declaration.gascity_enabled:
-                return result_type.fail(
-                    "Gas City requires Beads participation in the repository policy",
-                )
-            return result_type.ok((None, False))
-        beads_result = cls.load_beads_spec(resolved_root)
-        if beads_result.failure:
-            return result_type.from_failure(beads_result)
-        return result_type.ok((beads_result.value, True))
-
-    @staticmethod
-    def _beads_path(repository_root: Path) -> Path:
-        """Return the repository-local Beads identity path when enabled.
-
-        Returns:
-            The repository-local Beads identity path when enabled.
-
-        """
-        return repository_root / c.CONFIG_DIR_NAME / c.Infra.BEADS_CONFIG_FILENAME
-
-    @classmethod
-    def _composed_beads_identity_error(
-        cls,
-        subproject_root: Path,
-        workspace_beads: p.Infra.BeadsProjectSpec,
-    ) -> str | None:
-        member_identity_path = (
-            subproject_root / c.CONFIG_DIR_NAME / c.Infra.BEADS_CONFIG_FILENAME
-        )
-        # Detection observes the topology; it does not enforce the ledger-route
-        # prohibition. Refusing to load a workspace because one composed project
-        # still carries the old cross-project symlink makes the migration
-        # impossible to perform — nothing can plan the fix for a repository it
-        # cannot describe. `codegen conform` owns the prohibition and rejects
-        # the link there, per repository and within the requested scope.
-        if not member_identity_path.is_file():
-            return (
-                "missing required member Beads routing identity: "
-                f"{member_identity_path}"
-            )
-        member_identity_result = cls.load_beads_spec(subproject_root)
-        if member_identity_result.failure:
-            return member_identity_result.error
-        member_identity = member_identity_result.value
-        member_key = (
-            member_identity.workspace,
-            member_identity.database,
-            member_identity.issue_prefix,
-        )
-        workspace_key = (
-            workspace_beads.workspace,
-            workspace_beads.database,
-            workspace_beads.issue_prefix,
-        )
-        if member_key != workspace_key:
-            return (
-                "member Beads routing identity differs from the workspace ledger: "
-                f"{member_key} != {workspace_key}"
-            )
-        return None
-
-    @classmethod
-    def load_beads_spec(
-        cls,
-        repository_root: Path,
-    ) -> p.Result[p.Infra.BeadsProjectSpec]:
-        """Load and validate the required local ``config/beads.yaml``.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.BeadsProjectSpec]``.
-
-        """
-        resolved_root = repository_root.expanduser().resolve()
-        beads_path = cls._beads_path(resolved_root)
-        if not beads_path.is_file():
-            return r[p.Infra.BeadsProjectSpec].fail(
-                f"missing required repository-local Beads configuration: {beads_path}",
-            )
-        loaded = u.Cli.config_load(beads_path, expand_env=False)
-        if loaded.failure:
-            return r[p.Infra.BeadsProjectSpec].fail(
-                f"invalid repository-local Beads configuration ({beads_path}): "
-                f"{loaded.error or 'configuration load failed'}",
-            )
-        try:
-            spec = u.Cli.config_decode(
-                loaded.value.data, m.Infra.BeadsProjectSpec, source_path=beads_path
-            )
-        except m.ValidationError as exc:
-            return r[p.Infra.BeadsProjectSpec].fail_op(
-                f"Beads configuration model validation ({beads_path})",
-                str(exc),
-            )
-        return r[p.Infra.BeadsProjectSpec].ok(spec)
-
     @staticmethod
     def _git_origin_url(repository_root: Path) -> p.Result[str]:
         """Read the repository's required origin without inventing one.
@@ -254,17 +143,15 @@ class FlextInfraWorkspaceDetector(
         *,
         observed: p.Infra.RepositoryRef,
         sources: tuple[p.Cli.AtomicFileState, ...] = (),
-    ) -> p.Result[tuple[p.Infra.RepositoryRef, bool, p.Infra.ProjectSpec | None]]:
+    ) -> p.Result[tuple[p.Infra.RepositoryRef, p.Infra.ProjectSpec | None]]:
         """Load a selected repository manifest and reconcile it with Git truth.
 
         The checkout's own manifest is mandatory for identity: its complete
         typed ``repository`` record is authoritative for repository policy and
         must agree with the immutable identity and topology observed from Git.
-        The matched repository policy overlay's Gas City participation rides
-        along: ``True`` when the manifest declares no overlay.
 
         Returns:
-            The resulting ``p.Result[tuple[p.Infra.RepositoryRef, bool,
+            The resulting ``p.Result[tuple[p.Infra.RepositoryRef,
                 p.Infra.ProjectSpec | None]]``.
 
         """
@@ -284,16 +171,15 @@ class FlextInfraWorkspaceDetector(
         validated = u.validate_value(m.Infra.RepositoryRef, values)
         if validated.failure:
             return r[
-                tuple[p.Infra.RepositoryRef, bool, p.Infra.ProjectSpec | None]
+                tuple[p.Infra.RepositoryRef, p.Infra.ProjectSpec | None]
             ].from_failure(validated)
         # The observations are live witnesses excluded from serialization, so
         # they ride on the validated record instead of through its payload.
         reference = validated.value.model_copy(
             update={"inputs": (*observed.inputs, *sources)},
         )
-        return r[tuple[p.Infra.RepositoryRef, bool, p.Infra.ProjectSpec | None]].ok((
+        return r[tuple[p.Infra.RepositoryRef, p.Infra.ProjectSpec | None]].ok((
             reference,
-            declaration.gascity_enabled,
             declaration.project,
         ))
 
@@ -590,7 +476,6 @@ class FlextInfraWorkspaceDetector(
         cls,
         repository_root: Path,
         *,
-        workspace_beads: p.Infra.BeadsProjectSpec | None,
         inputs: p.Infra.CodegenInputs,
         allow_unprovisioned_members: bool = False,
     ) -> p.Result[
@@ -636,7 +521,6 @@ class FlextInfraWorkspaceDetector(
             return result_type.from_failure(baseline)
         context = m.Infra.SubprojectLoadContext.model_validate({
             "integration_branch": (baseline.value),
-            "workspace_beads": (workspace_beads),
             "allow_unprovisioned_members": (allow_unprovisioned_members),
         })
         for declaration in declared.value:
@@ -755,7 +639,6 @@ class FlextInfraWorkspaceDetector(
             subproject_root,
             declaration.path,
             declared_url=declaration.url,
-            context=context,
         )
 
     @classmethod
@@ -765,7 +648,6 @@ class FlextInfraWorkspaceDetector(
         path: Path,
         *,
         declared_url: str,
-        context: p.Infra.SubprojectLoadContext,
     ) -> p.Result[p.Infra.RepositoryRef | Path | p.Infra.GitSubmoduleDeclaration]:
         """Derive a composed member from its provisioned Python checkout.
 
@@ -774,9 +656,6 @@ class FlextInfraWorkspaceDetector(
 
         """
         result_type = r[p.Infra.RepositoryRef | Path | m.Infra.GitSubmoduleDeclaration]
-        routed = cls._beads_route_gate(subproject_root, context.workspace_beads)
-        if routed.failure:
-            return result_type.from_failure(routed)
         inputs = u.Infra.load_repository_declaration_inputs(subproject_root)
         if inputs.failure:
             return result_type.from_failure(inputs)
@@ -793,37 +672,6 @@ class FlextInfraWorkspaceDetector(
         # declarations; being attached to a superproject is an execution mode
         # Make decides at run time and never selects what is generated.
         return cls._member_commands_ref(repository.value, inputs.value)
-
-    @classmethod
-    def _beads_route_gate(
-        cls,
-        subproject_root: Path,
-        workspace_beads: p.Infra.BeadsProjectSpec | None,
-    ) -> p.Result[bool]:
-        """Require a composed member to follow the workspace Beads ledger.
-
-        Returns:
-            Success when the member routes to the workspace ledger or owns a
-            valid ledger of its own.
-
-        """
-        if workspace_beads is None:
-            return r[bool].ok(value=True)
-        if (subproject_root / c.Infra.BEADS_DIRNAME).is_symlink():
-            route_error = cls._composed_beads_identity_error(
-                subproject_root,
-                workspace_beads,
-            )
-            if route_error is not None:
-                return r[bool].fail(
-                    "composed project must follow the workspace Beads ledger: "
-                    f"{route_error}",
-                )
-            return r[bool].ok(value=True)
-        beads = cls.load_beads_spec(subproject_root)
-        if beads.failure:
-            return r[bool].from_failure(beads)
-        return r[bool].ok(value=True)
 
     @classmethod
     def _member_commands_ref(
@@ -932,7 +780,6 @@ class FlextInfraWorkspaceDetector(
             resolved_root,
             identity,
             inputs=inputs_value,
-            declaration=declaration,
             allow_unprovisioned_members=allow_unprovisioned_members,
         )
         if workspace.failure:
@@ -943,7 +790,7 @@ class FlextInfraWorkspaceDetector(
         )
         if external_consumers.failure:
             return r[p.Infra.WorkspaceSpec].from_failure(external_consumers)
-        (workspace_beads, resolved_refs, name) = workspace.value
+        (resolved_refs, name) = workspace.value
         observations = (
             topology.value,
             *inputs_value.sources,
@@ -964,10 +811,8 @@ class FlextInfraWorkspaceDetector(
                 "inputs": (observations),
                 "name": (name),
                 "flext_source": (bootstrap_source),
-                "beads": (workspace_beads),
-                "gascity_enabled": (resolved_refs[0][1]),
                 "repository": (resolved_refs[0][0]),
-                "project": (resolved_refs[0][2]),
+                "project": (resolved_refs[0][1]),
                 "namespace_scan_dirs": (declaration.namespace_scan_dirs),
                 "integration": (declaration.integration),
                 "candidate_dependencies": (declaration.candidate_dependencies),
@@ -1005,13 +850,11 @@ class FlextInfraWorkspaceDetector(
         identity: p.Infra.GitIdentityReport,
         *,
         inputs: p.Infra.CodegenInputs,
-        declaration: p.Infra.RepositoryDeltaSpec,
         allow_unprovisioned_members: bool,
     ) -> p.Result[
         tuple[
-            p.Infra.BeadsProjectSpec | None,
             tuple[
-                tuple[p.Infra.RepositoryRef, bool, p.Infra.ProjectSpec | None],
+                tuple[p.Infra.RepositoryRef, p.Infra.ProjectSpec | None],
                 tuple[
                     Sequence[p.Infra.RepositoryRef],
                     Sequence[Path],
@@ -1021,18 +864,16 @@ class FlextInfraWorkspaceDetector(
             str,
         ]
     ]:
-        """Resolve the Beads ledger, repository refs, and workspace name.
+        """Resolve the repository refs and the workspace name.
 
         Returns:
-            The resulting ``(beads ledger, resolved refs, workspace name)``
-            triple.
+            The resulting ``(resolved refs, workspace name)`` pair.
 
         """
         result_type = r[
             tuple[
-                p.Infra.BeadsProjectSpec | None,
                 tuple[
-                    tuple[p.Infra.RepositoryRef, bool, p.Infra.ProjectSpec | None],
+                    tuple[p.Infra.RepositoryRef, p.Infra.ProjectSpec | None],
                     tuple[
                         Sequence[p.Infra.RepositoryRef],
                         Sequence[Path],
@@ -1042,23 +883,15 @@ class FlextInfraWorkspaceDetector(
                 str,
             ]
         ]
-        beads = cls._effective_workspace_beads(resolved_root, identity, declaration)
-        if beads.failure:
-            return result_type.from_failure(beads)
-        workspace_beads = beads.value[0] if beads.value else None
         refs = cls._resolved_workspace_refs(
             resolved_root,
-            workspace_beads,
             inputs=inputs,
             composed=identity.is_attached_submodule,
             allow_unprovisioned_members=allow_unprovisioned_members,
         )
         if refs.failure:
             return result_type.from_failure(refs)
-        named = cls._workspace_name(workspace_beads, refs.value[0][0])
-        if named.failure:
-            return result_type.from_failure(named)
-        return result_type.ok((workspace_beads, refs.value, named.value))
+        return result_type.ok((refs.value, refs.value[0][0].name))
 
     @classmethod
     def _authenticated_identity(
@@ -1082,142 +915,16 @@ class FlextInfraWorkspaceDetector(
         )
 
     @classmethod
-    def _effective_workspace_beads(
-        cls,
-        resolved_root: Path,
-        identity: p.Infra.GitIdentityReport,
-        declaration: p.Infra.RepositoryDeltaSpec,
-    ) -> p.Result[tuple[p.Infra.BeadsProjectSpec, ...]]:
-        """Resolve the effective Beads ledger from the declared policy overlay.
-
-        Returns:
-            The effective ledger as a 0-or-1 tuple; a Beads-free repository is
-            the empty tuple, never a ``None`` success payload.
-
-        """
-        resolved_beads = cls.resolve_beads(
-            resolved_root,
-            declaration,
-        )
-        if resolved_beads.failure:
-            return r[tuple[p.Infra.BeadsProjectSpec, ...]].from_failure(
-                resolved_beads,
-            )
-        return cls._effective_beads(
-            resolved_root,
-            identity,
-            resolved_beads.value[0],
-        )
-
-    @classmethod
-    def _effective_beads(
-        cls,
-        resolved_root: Path,
-        identity: p.Infra.GitIdentityReport,
-        beads: p.Infra.BeadsProjectSpec | None,
-    ) -> p.Result[tuple[p.Infra.BeadsProjectSpec, ...]]:
-        """Resolve the effective Beads ledger, inheriting through submodules.
-
-        Returns:
-            The effective workspace Beads specification as a 0-or-1 tuple.
-
-        """
-        result_type = r[tuple[p.Infra.BeadsProjectSpec, ...]]
-        member_root = identity.primary_root
-        member_beads = member_root / c.Infra.BEADS_DIRNAME
-        if not (
-            beads is not None
-            and identity.is_attached_submodule
-            and member_beads.is_symlink()
-        ):
-            return result_type.ok(() if beads is None else (beads,))
-        superproject_root = identity.superproject_root
-        if superproject_root is None:
-            return result_type.fail(
-                f"Git submodule has no superproject: {resolved_root}",
-            )
-        inherited = cls._inherited_member_beads(superproject_root, member_root)
-        if inherited.failure:
-            return result_type.from_failure(inherited)
-        inherited_beads, _loaded_member = inherited.value
-        route_error = cls._composed_beads_identity_error(resolved_root, inherited_beads)
-        if route_error is not None:
-            return result_type.fail(
-                "composed project must follow the workspace Beads ledger: "
-                f"{route_error}",
-            )
-        return result_type.ok((inherited_beads,))
-
-    @classmethod
-    def _inherited_member_beads(
-        cls,
-        superproject_root: Path,
-        member_root: Path,
-    ) -> p.Result[tuple[p.Infra.BeadsProjectSpec, p.Infra.RepositoryRef]]:
-        """Load the superproject's Beads ledger and the member's governed ref.
-
-        Resolve this independent member's native declaration once, after its
-        integration context has been elected.
-
-        Returns:
-            The resulting ``(inherited_beads, loaded_member)`` pair.
-
-        """
-        result_type = r[tuple[p.Infra.BeadsProjectSpec, p.Infra.RepositoryRef]]
-        inherited_beads = cls.load_beads_spec(superproject_root)
-        if inherited_beads.failure:
-            return result_type.from_failure(inherited_beads)
-        if not member_root.is_relative_to(superproject_root):
-            return result_type.fail(
-                f"Git submodule escapes its superproject: {member_root}",
-            )
-        member_path = member_root.relative_to(superproject_root)
-        # Same owner as the parent load: the declared versioned integration
-        # line resolves against published Git, never against a name list.
-        baseline = u.Infra.resolve_integration_branch(
-            superproject_root,
-            policy_branch=config.Infra.codegen.branch_policy.integration_branch,
-        )
-        context = baseline.map(
-            lambda branch: m.Infra.SubprojectLoadContext.model_validate({
-                "integration_branch": branch,
-                "workspace_beads": inherited_beads.value,
-            }),
-        )
-        if context.failure:
-            return result_type.from_failure(context)
-        loaded_member = u.Infra.git_submodule_declaration(
-            m.Infra.GitSubmoduleContractRequest(
-                repo_root=superproject_root,
-                member_path=member_path.as_posix(),
-            ),
-        ).flat_map(
-            lambda declaration: cls._load_subproject(
-                superproject_root,
-                declaration,
-                context=context.value,
-            ),
-        )
-        undeclared = f"Git submodule is not a declared governed project: {member_root}"
-        if loaded_member.failure:
-            return result_type.from_failure(loaded_member)
-        member_ref = loaded_member.value
-        if not isinstance(member_ref, m.Infra.RepositoryRef):
-            return result_type.fail(undeclared)
-        return result_type.ok((inherited_beads.value, member_ref))
-
-    @classmethod
     def _resolved_workspace_refs(
         cls,
         resolved_root: Path,
-        beads: p.Infra.BeadsProjectSpec | None,
         *,
         inputs: p.Infra.CodegenInputs,
         composed: bool,
         allow_unprovisioned_members: bool,
     ) -> p.Result[
         tuple[
-            tuple[p.Infra.RepositoryRef, bool, p.Infra.ProjectSpec | None],
+            tuple[p.Infra.RepositoryRef, p.Infra.ProjectSpec | None],
             tuple[
                 Sequence[p.Infra.RepositoryRef],
                 Sequence[Path],
@@ -1228,13 +935,13 @@ class FlextInfraWorkspaceDetector(
         """Resolve the repository ref and the composed subproject topology.
 
         Returns:
-            The resulting ``((repository_ref, gascity_enabled, declared_project),
-            (subprojects, external))`` pair pair.
+            The resulting ``((repository_ref, declared_project),
+            (subprojects, external, pending))`` pair.
 
         """
         result_type = r[
             tuple[
-                tuple[p.Infra.RepositoryRef, bool, p.Infra.ProjectSpec | None],
+                tuple[p.Infra.RepositoryRef, p.Infra.ProjectSpec | None],
                 tuple[
                     Sequence[p.Infra.RepositoryRef],
                     Sequence[Path],
@@ -1251,7 +958,6 @@ class FlextInfraWorkspaceDetector(
             return result_type.from_failure(repository)
         topology = cls._load_subprojects(
             resolved_root,
-            workspace_beads=beads,
             inputs=inputs,
             allow_unprovisioned_members=allow_unprovisioned_members,
         )
@@ -1280,21 +986,6 @@ class FlextInfraWorkspaceDetector(
         return result_type.ok(
             (declared_repository.value, (subprojects, external, pending)),
         )
-
-    @staticmethod
-    def _workspace_name(
-        beads: p.Infra.BeadsProjectSpec | None,
-        repository: p.Infra.RepositoryRef,
-    ) -> p.Result[str]:
-        """Resolve the workspace name from Beads or the declared manifest.
-
-        Returns:
-            The resulting workspace name.
-
-        """
-        if beads is not None:
-            return r[str].ok(beads.workspace)
-        return r[str].ok(repository.name)
 
     @classmethod
     def conform_target(
@@ -1348,12 +1039,10 @@ class FlextInfraWorkspaceDetector(
                 "root": (resolved_root),
                 "toolchain_root": (resolved_root),
                 "make_profile": (workspace.repository.role),
-                "beads": (workspace.beads),
                 "project": (workspace.project),
                 "canonical_project_name": (canonical_project_name),
                 "ci_enabled": (declaration.ci_enabled),
                 "publishes_release": (workspace.repository.publishes_release),
-                "gascity_enabled": (workspace.gascity_enabled),
                 "external_dependency_paths": (workspace.external_dependency_paths),
             }),
         )
