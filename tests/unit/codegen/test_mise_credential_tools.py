@@ -169,6 +169,7 @@ class TestsFlextInfraMiseCredentialTools:
         template = tmp_path / "install.j2"
         template.write_text(
             '{% from "tool_bootstrap_recipe.j2" import mise_install %}'
+            "MISE_ENSURE := env INSTALL_ONLY=1\n"
             "MISE_SHIMS_DIR := $(CURDIR)/data/shims\n"
             "setup:\n"
             "\t@set -eu; \\\n"
@@ -256,12 +257,16 @@ class TestsFlextInfraMiseCredentialTools:
 
         """
         (tmp_path / "mise").write_text(
-            'case " $* " in *" --dry-run "*)\n'
+            'case " $* " in *" current "*)\n'
+            '  [ -z "${INSTALL_ONLY:-}" ] || exit 2\n'
+            '  echo "sample-tool 1.2.3"; exit 0 ;;\n'
+            '*" --dry-run "*)\n'
             '  [ -z "${PROBE_ERROR:-}" ] && exit 0\n'
             "  printf '%s\\n' \"$PROBE_ERROR\" >&2; exit 1 ;;\n"
             "esac\n"
             "printf 'locked=%s\\n' \"$MISE_LOCKED\"\n"
-            '[ "$MISE_LOCKED" = 1 ] || printf \'rewritten\\n\' > "$2/mise.lock"\n',
+            '[ "$MISE_LOCKED" = 1 ] || printf \'rewritten\\n\' > "$2/mise.lock"\n'
+            'exit "${INSTALL_STATUS:-0}"\n',
             encoding=c.DEFAULT_ENCODING,
         )
         cls._install_project(tmp_path, mise='sh "$(CURDIR)/mise"')
@@ -325,10 +330,45 @@ class TestsFlextInfraMiseCredentialTools:
         lock.write_text("uncommitted\n", encoding=c.DEFAULT_ENCODING)
         backup = cls._killed_setup_leftovers(lock, cls._head_lock(lock))
 
+        lock.unlink()
         cls._setup(tmp_path)
 
         tm.that(lock.read_text(encoding=c.DEFAULT_ENCODING), eq="uncommitted\n")
         tm.fail(backup.exists())
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_setup_preserves_edits_after_an_interruption(cls, tmp_path: Path) -> None:
+        """Different live and saved locks require explicit reconciliation."""
+        lock = cls._locked_project(tmp_path, "committed\n")
+        backup = cls._killed_setup_leftovers(lock, cls._head_lock(lock))
+        lock.write_text("newer edit\n", encoding=c.DEFAULT_ENCODING)
+        setup = tm.ok(
+            u.Tests.run_isolated_make(["--no-print-directory", "setup"], cwd=tmp_path),
+        )
+        tm.fail(u.Cli.process_succeeded(setup.outcome))
+        tm.that(setup.stderr, has=f"{lock} and {backup}")
+        tm.that(lock.read_text(encoding=c.DEFAULT_ENCODING), eq="newer edit\n")
+        tm.that(backup.read_text(encoding=c.DEFAULT_ENCODING), eq="committed\n")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_setup_restores_the_lock_on_failed_install(cls, tmp_path: Path) -> None:
+        """A failed unlocked install cannot leave its lock edits behind."""
+        lock = cls._locked_project(tmp_path, "committed\n")
+        setup = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "setup"],
+                cwd=tmp_path,
+                env={
+                    "PROBE_ERROR": "sample-tool@latest is not in the lockfile",
+                    "INSTALL_STATUS": "7",
+                },
+            ),
+        )
+        tm.fail(u.Cli.process_succeeded(setup.outcome))
+        tm.that(setup.stdout.splitlines(), has="locked=0")
+        tm.that(lock.read_text(encoding=c.DEFAULT_ENCODING), eq="committed\n")
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -354,12 +394,14 @@ class TestsFlextInfraMiseCredentialTools:
     ) -> None:
         """The missing tool is named and the committed lock survives the install."""
         lock = cls._locked_project(tmp_path, "committed\n")
-        verdict = "sample-tool@1.0.0 is not in the lockfile"
+        verdict = "sample-tool@latest is not in the lockfile"
 
         setup = cls._setup(tmp_path, probe_error=verdict)
 
         tm.that(setup.stdout.splitlines(), has="locked=0")
-        tm.that(setup.stderr, has="mise.lock misses sample-tool@1.0.0;")
+        tm.that(setup.stderr, has="mise.lock misses sample-tool@latest;")
+        tm.that(setup.stderr, has="sample-tool 1.2.3")
+        tm.that(setup.stderr, has="make upg")
         tm.that(lock.read_text(encoding=c.DEFAULT_ENCODING), eq="committed\n")
         tm.fail(lock.with_name(f"{lock.name}.committed.tmp").exists())
         tm.fail(lock.with_name(f"{lock.name}.committed.head.tmp").exists())
