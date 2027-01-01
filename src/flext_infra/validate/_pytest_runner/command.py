@@ -423,9 +423,13 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         if selection_plan is not None:
             manifest_args = (
                 "-p",
+<<<<<<< HEAD
                 FlextInfraTestRunner.pytest_plugin_name(
                     FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
                 ),
+=======
+                c.Infra.PYTEST_COLLECTION_PLUGIN,
+>>>>>>> origin/0.12.0-dev
                 (
                     f"{c.Infra.PYTEST_SELECTED_COLLECTION_OPTION}="
                     f"{selection_plan.manifest_path}"
@@ -436,9 +440,13 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         ):
             manifest_args = (
                 "-p",
+<<<<<<< HEAD
                 FlextInfraTestRunner.pytest_plugin_name(
                     FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
                 ),
+=======
+                c.Infra.PYTEST_COLLECTION_PLUGIN,
+>>>>>>> origin/0.12.0-dev
                 (
                     f"{c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION}="
                     f"{report_dir / 'testmon-inventory.json'}"

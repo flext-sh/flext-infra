@@ -667,7 +667,7 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
     def module_assignment_strings_source(
         source_module: p.Infra.RopePyModule, name: str
     ) -> Sequence[str]:
-        """Read the effective declared strings from the native binding index.
+        """Read the effective declared strings from the native source module.
 
         Returns:
             The result of the part.
@@ -1725,8 +1725,10 @@ class _FlextInfraUtilitiesRopeModulePatch:
         module: p.Infra.RopeSourceModule,
         source: str,
         *,
-        route: Callable[[str, str, frozenset[t.StrTuple]], tuple[str, str] | None],
-    ) -> tuple[str, tuple[tuple[int, str], ...]]:
+        route: Callable[
+            [str, str, frozenset[t.StrTuple] | None], tuple[str, str] | None
+        ],
+    ) -> tuple[str, tuple[tuple[int, str, bool], ...]]:
         """Bind every published name through the lazy package that publishes it.
 
         Returns:

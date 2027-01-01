@@ -155,8 +155,18 @@ _SHARED_GROUP = (
 )
 
 
-def _run_test_route(project: Path, verb: str, *arguments: str) -> None:
-    """Run one public test route over a governed project and require success."""
+def _run_test_route(
+    project: Path,
+    verb: str,
+    *arguments: str,
+    expected_exit: int = 0,
+) -> str:
+    """Run a public test route over a governed standalone project.
+
+    Returns:
+        The route diagnostics after checking its native exit.
+
+    """
     u.Tests.write_project_beads_config(project, "runner-sample")
     u.Tests.git_bootstrap(
         project,
@@ -184,7 +194,9 @@ def _run_test_route(project: Path, verb: str, *arguments: str) -> None:
             m.Cli.RunRequest(check=False, cwd=project),
         )
     )
-    tm.that(completed.exit_code, eq=0, msg=completed.stdout + completed.stderr)
+    diagnostic = completed.stdout + completed.stderr
+    tm.that(completed.exit_code, eq=expected_exit, msg=diagnostic)
+    return diagnostic
 
 
 def _hook_marker(admission_class: str | None) -> Mapping[str, str | None]:
@@ -807,44 +819,130 @@ class TestsFlextInfraGateAdmissionBudget:
 
     @staticmethod
     def test_a_bounded_suite_route_declares_a_run_budget() -> None:
-        """The suite budget is the native per-project clock plus its reserve."""
+        """Sum the selected project clocks and reserve the longest shutdown."""
         policy = FlextInfraConfig.fetch_global().Infra.tooling.tools.pytest
-        grace = policy.termination_grace_seconds
+        policies = (
+            policy.model_copy(
+                update={
+                    "run_timeout_seconds": 267,
+                    "harness_run_timeout_seconds": 333,
+                    "termination_grace_seconds": 10,
+                }
+            ),
+            policy.model_copy(
+                update={
+                    "run_timeout_seconds": 251,
+                    "harness_run_timeout_seconds": 301,
+                    "termination_grace_seconds": 11,
+                }
+            ),
+        )
         mode = c.Infra.PytestExecutionMode
-        for execution_mode, selected, clock in (
-            (mode.GLOBAL_INCREMENTAL, False, policy.run_timeout_seconds),
-            (mode.GLOBAL_INCREMENTAL, True, policy.run_timeout_seconds),
-            (mode.FULL, True, policy.run_timeout_seconds),
-            (mode.HARNESS, False, policy.harness_run_timeout_seconds),
+        for execution_mode, selected, deadline in (
+            (mode.GLOBAL_INCREMENTAL, False, 529),
+            (mode.GLOBAL_INCREMENTAL, True, 529),
+            (mode.FULL, True, 529),
+            (mode.HARNESS, False, 645),
         ):
             budget = tm.not_none(
                 u.Infra.gate_admission_suite_budget(
-                    execution_mode, 4, selected=selected
+                    execution_mode,
+                    policies,
+                    selected=selected,
                 )
             )
-            tm.that(budget.budget_seconds, eq=4 * clock + grace)
-            tm.that(budget.grace_seconds, eq=grace)
+            tm.that(budget.budget_seconds, eq=deadline)
+            tm.that(budget.grace_seconds, eq=11)
 
     @staticmethod
-    def test_an_unselected_full_run_holds_a_ticket_without_a_deadline(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("verb", "selection", "budget", "grace"),
+        (
+            (c.Infra.VERB_TEST, (), 278, 11),
+            (c.Infra.VERB_TEST_FULL, ("--tests", "tests/test_runtime.py"), 278, 11),
+            (c.Infra.VERB_TEST_FULL, (), None, None),
+        ),
+        ids=("incremental-collection-error", "bounded-file", "unbounded-population"),
+    )
+    def test_workspace_admission_respects_the_execution_mode(
         cached_runner_project: Path,
+        verb: str,
+        selection: tuple[str, ...],
+        budget: int | None,
+        grace: int | None,
     ) -> None:
-        """The public full route never bounds a run its runner leaves unbounded."""
+        """Observe bounded tickets before real collection failures reach the CLI.
+
+        The complete population without explicit selection runs a healthy suite
+        to prove that its admission ticket has no deadline.
+        """
+        tooling = cached_runner_project / "config" / "tooling.yaml"
+        tooling.parent.mkdir(exist_ok=True)
+        tooling.write_text(
+            "Infra:\n"
+            "  tooling:\n"
+            "    tools:\n"
+            "      pytest:\n"
+            "        run-timeout-seconds: 267\n"
+            "        termination-grace-seconds: 11\n"
+            "        parallel-workers: 1\n",
+            encoding="utf-8",
+        )
         observed = cached_runner_project.parent / "ticket.json"
-        (cached_runner_project / "tests" / "test_ticket.py").write_text(
-            "import os\nimport pathlib\n\n\n"
-            "def test_ticket() -> None:\n"
+        imports = "import os\nimport pathlib\n\n"
+        read_ticket = (
             f"    ticket = os.environ[{c.Infra.GATE_ADMISSION_TICKET_ENV!r}]\n"
             f"    pathlib.Path({str(observed)!r}).write_bytes(\n"
             "        pathlib.Path(ticket).read_bytes()\n"
-            "    )\n",
-            encoding="utf-8",
+            "    )\n"
         )
-        _run_test_route(cached_runner_project, c.Infra.VERB_TEST_FULL)
+        fixture = cached_runner_project / "tests" / "test_runtime.py"
+        bounded = budget is not None
+        expected_exit = int(c.Infra.PytestExitCode.OK)
+        if bounded:
+            (cached_runner_project / "conftest.py").write_text(
+                imports + "def pytest_sessionstart(session):\n" + read_ticket,
+                encoding="utf-8",
+            )
+            fixture.write_text(
+                "import flext_absent_admission_test_dependency\n", encoding="utf-8"
+            )
+            expected_exit = (
+                1 if verb == c.Infra.VERB_TEST else c.Infra.PytestExitCode.INTERRUPTED
+            )
+        else:
+            fixture.write_text(
+                imports + "def test_ticket() -> None:\n" + read_ticket, encoding="utf-8"
+            )
+        diagnostic = _run_test_route(
+            cached_runner_project,
+            verb,
+            *selection,
+            expected_exit=expected_exit,
+        )
+        if bounded:
+            tm.that(
+                "No module named 'flext_absent_admission_test_dependency'"
+                in diagnostic,
+                eq=True,
+            )
+            make = FlextInfraConfig.fetch_global().Infra.codegen.make
+            reports = make.testmon_cache.reports_directory
+            receipt = (
+                "selection-outcome.json"
+                if verb == c.Infra.VERB_TEST
+                else "suite-outcome.json"
+            )
+            outcome_path = next((cached_runner_project / reports).glob(f"*/{receipt}"))
+            outcome = m.Cli.ProcessOutcome.model_validate_json(
+                outcome_path.read_bytes()
+            )
+            tm.that(outcome.raw_return_code, eq=c.Infra.PytestExitCode.INTERRUPTED)
         ticket = m.Infra.GateTicket.model_validate_json(observed.read_bytes())
-        tm.that(ticket.gate, eq=c.Infra.VERB_TEST_FULL)
-        tm.that(ticket.budget_seconds, none=True)
-        tm.that(ticket.deadline_at, none=True)
+        tm.that(ticket.gate, eq=verb)
+        tm.that(ticket.budget_seconds, eq=budget)
+        tm.that(ticket.grace_seconds, eq=grace)
+        tm.that(ticket.deadline_at is None, eq=budget is None)
 
     @classmethod
     def test_sweep_deletes_orphan_lock_files_not_held(

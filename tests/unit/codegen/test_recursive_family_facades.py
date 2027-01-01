@@ -627,6 +627,7 @@ class TestsFlextInfraRecursiveFamilyFacades:
         cls._write(
             existing,
             '"""Existing domain composition."""\n'
+            "from __future__ import annotations\n"
             f"from {package.name}.{family.directory}._domain.bridge "
             "import IntermediateHolder\n"
             f"from {package.name}.{family.directory}._domain.notes "

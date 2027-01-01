@@ -60,9 +60,13 @@ class TestsFlextInfraPytestCollectionManifest:
                     "-p",
                     config.Infra.tooling.tools.pytest.enforcement_plugin,
                     "-p",
+<<<<<<< HEAD
                     FlextInfraTestRunner.pytest_plugin_name(
                         FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
                     ),
+=======
+                    c.Infra.PYTEST_COLLECTION_PLUGIN,
+>>>>>>> origin/0.12.0-dev
                     *(
                         ("-p", "pytest_markdown_docs.plugin", "--markdown-docs")
                         if markdown is not None

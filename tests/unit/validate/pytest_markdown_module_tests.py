@@ -106,9 +106,13 @@ class TestsFlextInfraMarkdownModule:
                     "-p",
                     config.Infra.tooling.tools.pytest.enforcement_plugin,
                     "-p",
+<<<<<<< HEAD
                     FlextInfraTestRunner.pytest_plugin_name(
                         FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
                     ),
+=======
+                    c.Infra.PYTEST_COLLECTION_PLUGIN,
+>>>>>>> origin/0.12.0-dev
                 ),
                 m.Cli.RunRequest(
                     check=False,

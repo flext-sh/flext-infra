@@ -59,6 +59,27 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
         )
         tm.that(self._run(script), eq="[]\n")
 
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "opened",
+        [
+            "from flext_infra import t",
+            "from flext_infra import u",
+            "from flext_infra import s",
+            "from flext_infra import infra",
+            "from flext_infra import FlextInfraCli",
+            "import flext_infra.cli",
+        ],
+    )
+    def test_public_entry_loads_no_pytest(self, opened: str) -> None:
+        """Letters, service base, API and CLI start without the test runner."""
+        script = (
+            "import sys\n"
+            f"{opened}\n"
+            "print(sorted(name for name in sys.modules"
+            " if name.partition('.')[0] in {'pytest', '_pytest'}))\n"
+        )
+        tm.that(self._run(script), eq="[]\n")
+
     @staticmethod
     def test_no_source_or_test_imports_the_retired_engine() -> None:
         """Rope's import inventory of src and tests names no LibCST module."""
@@ -71,8 +92,12 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
                 path = Path(resource.real_path)
                 if not any(path.is_relative_to(scope) for scope in scopes):
                     continue
+                source = resource.read()
+                if RETIRED_ENGINE not in source:
+                    # An import spells the module, so this file cannot name it.
+                    continue
                 for module, names in u.Infra.source_import_targets(
-                    project, resource.read(), resource=resource
+                    project, source, resource=resource
                 ):
                     imported = (module,) if module is not None else tuple(names)
                     if any(
@@ -115,13 +140,16 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
 
     def test_installed_pytest_plugin_keeps_utilities_facade_unloaded(self) -> None:
         """Loading the native plugin registration leaves the facade untouched."""
+<<<<<<< HEAD
         name = FlextInfraTestRunner.pytest_plugin_name(
             FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
         )
+=======
+>>>>>>> origin/0.12.0-dev
         script = (
             "import sys\n"
             "from importlib.metadata import entry_points\n"
-            f"plugin, = entry_points(name={name!r},"
+            f"plugin, = entry_points(name={c.Infra.PYTEST_COLLECTION_PLUGIN!r},"
             f" group={c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP!r})\n"
             "plugin.load()\n"
             "print('flext_infra.utilities' in sys.modules)\n"

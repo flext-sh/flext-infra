@@ -149,6 +149,18 @@ class FlextInfraConstantsBase(
     "Pytest-asyncio ini key selecting the asynchronous fixture event-loop scope."
     PYTHON_FILES: ClassVar[str] = "python_files"
     "Pytest python_files settings key."
+    PYTEST_COLLECTION_DEFAULTS: ClassVar[Mapping[str, tuple[str, ...]]] = (
+        MappingProxyType({
+            PYTHON_FILES: ("test_*.py", "*_test.py"),
+            "python_classes": ("Test",),
+            "python_functions": ("test",),
+        })
+    )
+    """Pytest's own patterns for each setting a project leaves out.
+
+    The generated ``pyproject.toml`` never declares ``python_functions``. A test
+    compares this external contract with the installed pytest.
+    """
     MARKERS: ClassVar[str] = "markers"
     "Pytest markers settings key."
     FLEXT_FIXTURE_TREES_ROOT: ClassVar[str] = "flext_fixture_trees_root"
@@ -318,19 +330,11 @@ class FlextInfraConstantsBase(
         RETAIN = "retain"
         SKIP = "skip"
 
-    @unique
-    class OperationMode(StrEnum):
-        """SSOT operation mode values."""
-
-        BASELINE = "baseline"
-        STRICT = "strict"
-
     DEFAULT_UNKNOWN: ClassVar[str] = "unknown"
 
     RK_FILE: ClassVar[str] = "file"
     RK_MESSAGE: ClassVar[str] = "message"
     RK_SUMMARY: ClassVar[str] = c.MetricType.SUMMARY
-    RK_TOTAL: ClassVar[str] = "total"
     RK_RULES: ClassVar[str] = "rules"
     RK_RELEASE: ClassVar[str] = "release"
     RK_SCOPE: ClassVar[str] = "scope"

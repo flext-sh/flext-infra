@@ -194,6 +194,89 @@ class TestsFlextInfraSourceMemberResolver:
             )
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("packaged", "owned", "homonym"),
+        [
+            FlextInfraTestRunner.nodes.param(
+                True, "dispatch.py", "dispatch.py", id="packaged"
+            ),
+            FlextInfraTestRunner.nodes.param(
+                False, "dispatch.py", "dispatch.py", id="unpackaged"
+            ),
+            FlextInfraTestRunner.nodes.param(
+                False, "dispatch/__init__.py", "dispatch.py", id="package-target"
+            ),
+            FlextInfraTestRunner.nodes.param(
+                False, "dispatch.py", "unrelated.py", id="homonym-lacks-target"
+            ),
+        ],
+    )
+    def test_member_module_wins_over_parent_and_installed_homonyms(
+        tmp_path: Path,
+        installed_dependency_path: Path,
+        *,
+        packaged: bool,
+        owned: str,
+        homonym: str,
+    ) -> None:
+        """The analysed member owns its qualified name, in a package or not."""
+        workspace = tmp_path / "workspace"
+        member = workspace / "apps" / "consumer"
+        for parent in (installed_dependency_path, workspace, member):
+            scripts = parent / "scripts"
+            source = scripts / (owned if parent == member else homonym)
+            source.parent.mkdir(parents=True)
+            source.write_text(
+                "class Dispatch:\n    pass\n", encoding=c.DEFAULT_ENCODING
+            )
+            if packaged or parent != member:
+                (scripts / c.Infra.INIT_PY).touch()
+        with u.Infra.open_project(
+            workspace, project_roots=(member,), consumer_root=member
+        ) as project:
+            binding = u.Infra.source_member_binding(
+                project,
+                m.Infra.SourceClassReference(
+                    target="scripts.dispatch",
+                    attributes=("Dispatch",),
+                    qualified_base="scripts.dispatch.Dispatch",
+                ),
+            )
+            declared = u.Infra.resolve_pymodule(
+                project, project.get_file(f"apps/consumer/scripts/{owned}")
+            ).get_attributes()["Dispatch"]
+            tm.that(binding.get_object() is declared.get_object(), eq=True)
+
+    @staticmethod
+    def test_planned_member_deletion_elects_the_installed_module(
+        tmp_path: Path, installed_dependency_path: Path
+    ) -> None:
+        """A member module hidden by the plan no longer owns its name."""
+        member = tmp_path / "member"
+        installed = installed_dependency_path / "scripts" / "dispatch.py"
+        deleted = member / "scripts" / "dispatch.py"
+        for source in (installed, deleted):
+            source.parent.mkdir(parents=True)
+            source.write_text(
+                "class Dispatch:\n    flag = True\n", encoding=c.DEFAULT_ENCODING
+            )
+        (installed.parent / c.Infra.INIT_PY).touch()
+        plan = m.Infra.CodegenFilePlan(
+            project=member,
+            path=deleted,
+            before=tm.ok(u.Cli.atomic_read_binary_file_state(deleted)),
+            desired_content=None,
+            desired_mode=None,
+        )
+        with u.Infra.workspace_overlay_project(
+            member, (member,), declared_files=(plan,)
+        ) as project:
+            resolver = u.Infra.source_member_resolver(project, sources={})
+            binding = resolver("scripts.dispatch.Dispatch.flag")
+            origin = tm.not_none(binding.get_definition_location()[0]).get_resource()
+            tm.that(tm.not_none(origin).real_path, eq=str(installed))
+
+    @staticmethod
     def test_external_bases_are_resolved_only_for_requested_lineages(
         tmp_path: Path, installed_dependency_path: Path
     ) -> None:

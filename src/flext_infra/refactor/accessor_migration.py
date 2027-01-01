@@ -84,9 +84,9 @@ class FlextInfraAccessorMigrationOrchestrator(
             preview_limit=self.preview_limit,
             apply=not self.effective_dry_run,
         )
-        with u.Infra.open_project(
+        with u.Infra.workspace_overlay_project(
             self.repository_root,
-            project_roots=tuple(project.path for project in resolved.value),
+            tuple(project.path for project in resolved.value),
         ) as rope_project:
             processed = self._process_files(
                 rope_project,
