@@ -60,7 +60,7 @@ Infra:
     max_parallel: 4
     # While the 1-minute load average per host CPU is above this ceiling the
     # host is hot: no heavy gate is admitted, even with no holder, until the
-    # load falls or the wait below ends.
+    # load falls.
     load_per_cpu_ceiling: 2.0
     # File whose first field is the 1-minute load average (kernel default).
     load_source: /proc/loadavg
