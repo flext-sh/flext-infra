@@ -354,6 +354,13 @@ class TestsFlextInfraGitStateCheckpoint:
         tm.fail(verify(remote, "HEAD", borrowed=objects))
         tm.fail(verify(remote, legacy.snapshot.head))
         tm.ok(verify(remote, legacy.snapshot.head, borrowed=objects))
+        linked = tmp_path / 'données:"a\\b"'
+        linked.symlink_to(objects, target_is_directory=True)
+        tm.that(
+            u.Infra.git_alternate_object_directory(Path('données:"a\\b"')),
+            eq=r'"données:\"a\\b\""',
+        )
+        tm.ok(verify(remote, legacy.snapshot.head, borrowed=linked))
         tm.fail(
             verify(remote, legacy.worktree_commit, borrowed=objects),
             has="legacy checkpoint",

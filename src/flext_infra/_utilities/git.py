@@ -1451,6 +1451,19 @@ class _FlextInfraUtilitiesGitStatePublication:
     """Calls to ``FlextInfraUtilitiesGitStatePublication``."""
 
     @staticmethod
+    def git_alternate_object_directory(directory: Path) -> str:
+        """Encode one Git alternate without splitting a path at list separators.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._git import FlextInfraUtilitiesGitStatePublication
+
+        part = FlextInfraUtilitiesGitStatePublication
+        return part.git_alternate_object_directory(directory)
+
+    @staticmethod
     def git_create_checkpoint_branch(
         checkpoint: p.Infra.GitWorktreeStateCheckpoint,
         publication: p.Infra.GitWorktreeCheckpointPublication,

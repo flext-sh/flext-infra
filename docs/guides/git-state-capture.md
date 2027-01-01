@@ -56,7 +56,10 @@ publication and alias deletion affect only the requested ref even when
 
 `git_verify_checkpoint_history` checks a full commit OID and all visible
 ancestors, including merge parents. It accepts an optional borrowed object
-directory. Git selects candidate messages before their JSON fields are
+directory. Call `git_alternate_object_directory(directory)` to encode one
+entry for `GIT_ALTERNATE_OBJECT_DIRECTORIES` when invoking Git directly.
+This keeps separators, quotes and backslashes inside the path.
+Git selects candidate messages before their JSON fields are
 checked. A shallow repository proves only its visible history. Exporting a
 checkpoint additionally requires a complete repository and the exact public
 digest message at the tip.

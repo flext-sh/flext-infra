@@ -155,6 +155,17 @@ class FlextInfraUtilitiesGitStatePublication(
             for key in ("head_entries", "index_entries", "files")
         )
 
+    @staticmethod
+    def git_alternate_object_directory(directory: Path) -> str:
+        """Encode one Git alternate without splitting a path at list separators.
+
+        Returns:
+            A C-quoted entry for GIT_ALTERNATE_OBJECT_DIRECTORIES.
+
+        """
+        escaped = str(directory).replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
+
     @classmethod
     def git_verify_checkpoint_history(
         cls,
@@ -176,7 +187,9 @@ class FlextInfraUtilitiesGitStatePublication(
             with repo.git.custom_environment(
                 GIT_NO_REPLACE_OBJECTS="1",
                 GIT_GRAFT_FILE=os.devnull,
-                GIT_ALTERNATE_OBJECT_DIRECTORIES=str(borrowed) if borrowed else None,
+                GIT_ALTERNATE_OBJECT_DIRECTORIES=(
+                    cls.git_alternate_object_directory(borrowed) if borrowed else None
+                ),
             ):
                 resolved = repo.git.rev_parse(
                     "--verify", "--end-of-options", f"{revision}^{{commit}}"
