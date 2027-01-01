@@ -1208,7 +1208,7 @@ class TestsFlextInfraCodegenBootstrap:
         # Beads belongs to the environment that enables it (operator order
         # 2026-12-17): a new project carries no generated ledger identity nor route.
         tm.fail((root / "config" / "beads.yaml").exists())
-        tm.fail((root / c.Infra.BEADS_DIRNAME).exists())
+        tm.fail((root / ".beads").exists())
         tm.ok((root / c.PYPROJECT_FILENAME).is_file())
         tm.ok((root / ".env.example").is_file())
 

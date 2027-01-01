@@ -23,7 +23,6 @@ from flext_infra._typings import (
     FlextInfraTypesBundle,
     FlextInfraTypesCheck,
     FlextInfraTypesCollections,
-    FlextInfraTypesPytest,
     FlextInfraTypesRope,
     FlextInfraTypesSemanticLane,
 )
@@ -42,7 +41,6 @@ class FlextInfraTypes(FlextCliTypes):
         FlextInfraTypesAdapters,
         FlextInfraTypesBase,
         FlextInfraTypesCollections,
-        FlextInfraTypesPytest,
         FlextInfraTypesRope,
         FlextInfraTypesApi,
         FlextInfraTypesBundle,

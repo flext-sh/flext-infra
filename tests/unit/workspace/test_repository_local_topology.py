@@ -139,7 +139,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         root = self._self_named_governed_root(tmp_path, "without-beads")
         observed = tm.ok(u.Infra.load_workspace_spec(root))
         (root / "config" / "beads.yaml").unlink()
-        ledger = root / c.Infra.BEADS_DIRNAME
+        ledger = root / ".beads"
         if ledger.is_dir():
             shutil.rmtree(ledger)
 

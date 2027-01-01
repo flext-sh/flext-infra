@@ -25,7 +25,7 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
     facades these declarations determine.
     """
 
-    name: str = "facade-components"
+    name: str = c.Infra.ModCallback.FACADE_COMPONENTS
 
     def __init__(self) -> None:
         """Retain the protocol organization admitted by this phase's plan."""

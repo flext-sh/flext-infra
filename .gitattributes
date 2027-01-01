@@ -10,8 +10,6 @@
 # This control file uses ordinary text merging.
 /.gitattributes text merge
 # Full projections are regenerated, never combined with a textual merge.
-"/.beads/config.yaml" -merge linguist-generated
-"/.beads/metadata.json" -merge linguist-generated
 "/.envrc" -merge linguist-generated
 "/.github/renovate.json" -merge linguist-generated
 "/.github/scripts/validate-git-hook.sh" -merge linguist-generated

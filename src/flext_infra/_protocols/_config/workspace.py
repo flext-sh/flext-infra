@@ -354,47 +354,6 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
     @runtime_checkable
-    class WorkspaceBeadsServerSpec(
-        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def backend(self) -> Literal["dolt"]:
-            """Workspace ledger storage engine."""
-            ...
-
-        @property
-        def mode(self) -> Literal["server"]:
-            """Workspace ledger connection mode."""
-            ...
-
-        @property
-        def shared_server(self) -> Literal[False]:
-            """Workspace ledger uses an external Dolt endpoint."""
-            ...
-
-        @property
-        def host(self) -> t.NonEmptyStr:
-            """Dolt server host."""
-            ...
-
-        @property
-        def port(self) -> int:
-            """Dolt server TCP port."""
-            ...
-
-        @property
-        def user(self) -> t.NonEmptyStr:
-            """Dolt server user."""
-            ...
-
-        @property
-        def auto_commit(self) -> Literal["off", "on", "batch"]:
-            """Dolt auto-commit policy."""
-            ...
-
-    @runtime_checkable
     class RepositoryPolicyOverlaySpec(
         FlextInfraProtocolsConfigContract.ConfigContract, Protocol
     ):
@@ -470,13 +429,6 @@ class FlextInfraProtocolsConfigWorkspace:
         @property
         def ledger_prefix(self) -> t.NonEmptyStr | None:
             """Optional workspace issue-prefix identity."""
-            ...
-
-        @property
-        def beads_server(
-            self,
-        ) -> FlextInfraProtocolsConfigWorkspace.WorkspaceBeadsServerSpec | None:
-            """Optional workspace-local Dolt connection."""
             ...
 
         @property

@@ -70,7 +70,6 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
         SUBMODULE = "submodule"
         INDEPENDENT = "independent"
 
-    BEADS_DIRNAME: ClassVar[str] = ".beads"
     CONFORM_NAMESPACE_TABLE: ClassVar[tuple[str, ...]] = (
         "tool",
         "flext",

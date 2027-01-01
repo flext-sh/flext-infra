@@ -555,7 +555,8 @@ class FlextInfraCodemodSemanticApply(
                 scope = set(current_sources) if selected is None else set(selected)
                 plans = tuple(
                     m.Infra.CodegenFilePlan(
-                        project=view_root,
+                        project=u.Infra.nearest_project_root(view_root, path)
+                        or view_root,
                         path=path,
                         before=originals[path],
                         desired_content=None
@@ -2195,6 +2196,7 @@ class FlextInfraCodemodSemanticApply(
         *,
         apply: bool,
         workspace_factory: Callable[[Path, Path | None], p.Infra.RopeWorkspaceDsl],
+        include_declaration_relocation: bool = True,
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Compose declaration and constant consumers before census acceptance.
 
@@ -2203,13 +2205,20 @@ class FlextInfraCodemodSemanticApply(
             rope_workspace: The native workspace DSL used for planning.
             apply: Whether the composed candidate is also published.
             workspace_factory: Validator workspace factory for staged candidates.
+            include_declaration_relocation: Whether payload relocation composes
+                with the constants phase.
 
         Returns:
             The resulting ``p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]``.
 
         """
         original = cls.source_inventory(root)
-        planned = cls.plan_census_constants(root, rope_workspace, sources=original)
+        planned = cls.plan_census_constants(
+            root,
+            rope_workspace,
+            sources=original,
+            include_declaration_relocation=include_declaration_relocation,
+        )
         if planned.failure:
             return planned
         working = dict(original)
@@ -2238,6 +2247,7 @@ class FlextInfraCodemodSemanticApply(
                     candidate_root,
                     candidate_workspace,
                     sources=cls.source_inventory(candidate_root),
+                    include_declaration_relocation=include_declaration_relocation,
                 )
             if fixed_point.failure:
                 return r[bool].from_failure(fixed_point)
@@ -2273,6 +2283,7 @@ class FlextInfraCodemodSemanticApply(
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         sources: Mapping[Path, str],
+        include_declaration_relocation: bool = True,
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Plan both census owners against one original-to-final source candidate.
 
@@ -2281,8 +2292,12 @@ class FlextInfraCodemodSemanticApply(
 
         """
         phases = (
-            c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
-            c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
+            (
+                c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
+            )
+            if include_declaration_relocation
+            else (c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,)
         )
         working = dict(sources)
         changed: set[Path] = set()
@@ -2301,6 +2316,7 @@ class FlextInfraCodemodSemanticApply(
             if planned.failure:
                 return result_type.from_failure(planned)
             cls.apply_plan(working, planned.value, changed)
+        cls._compose_constant_facades(rope_workspace, sources, working, changed)
         if changed:
             verified = cls._verify_phase_sequences(working, rope_workspace, phases)
             if verified.failure:
@@ -2310,14 +2326,57 @@ class FlextInfraCodemodSemanticApply(
             lambda _: tuple(
                 m.Infra.SemanticMigrationEdit(
                     file_path=path,
-                    original_source=sources[path],
+                    original_source=sources.get(path),
                     updated_source=working[path],
                     changes=("composed constants census",),
                 )
                 for path in sorted(changed)
-                if sources[path] != working[path]
+                if path not in sources or sources[path] != working[path]
             )
         )
+
+    @classmethod
+    def _compose_constant_facades(
+        cls,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+        working: MutableMapping[Path, str],
+        changed: set[Path],
+    ) -> None:
+        """Compose every created constants module into its facade candidate.
+
+        A relocated constant is read through ``c`` as soon as it publishes, so
+        the facade joins the same candidate through its native projection owner.
+
+        Raises:
+            ValueError: If composing a facade requires a source retirement.
+
+        """
+        family = u.Infra.facade_families()["c"]
+        facades = sorted({
+            path.parent.parent / c.Infra.CONSTANTS_PY
+            for path in changed
+            if path not in sources and path.parent.name == family.directory
+        })
+        for facade in facades:
+            project = rope_workspace.rope_project
+            projected = rope_workspace.facade_projection(
+                declared_files=u.Infra.workspace_declared_sources(
+                    Path(project.root.real_path),
+                    (),
+                    working,
+                    source_project=project,
+                ),
+                selection=(facade, c.Infra.FacadeFamily.C),
+            )
+            for plan in projected.files:
+                if plan.desired_content is None:
+                    msg = f"constants composition requires a retirement: {plan.path}"
+                    raise ValueError(msg)
+                content = plan.desired_content.decode(c.DEFAULT_ENCODING)
+                if working.get(plan.path) != content:
+                    working[plan.path] = content
+                    changed.add(plan.path)
 
     @classmethod
     def _verify_phase_sequences(

@@ -124,6 +124,43 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
         tm.that({path: path.read_bytes() for path in before}, eq=before)
         return str(refused.value)
 
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("read", "reasons"),
+        [
+            (
+                True,
+                (
+                    "_job/start.py:7 job_start: inherited from outside the domain",
+                    "_job/state.py:7 job_state: inherited from outside the domain",
+                ),
+            ),
+            (False, ("proc.py:7 def proc() -> str:: authored beside generated calls",)),
+        ],
+    )
+    def test_a_utility_facade_that_reads_a_domain_is_refused_whole(
+        self, tmp_path: Path, *, read: bool, reasons: tuple[str, ...]
+    ) -> None:
+        """A refused utility domain stops the run before any facade is written.
+
+        The facade of a utility domain calls its own parts, so what a part inherits
+        from another domain, or what an author wrote beside the calls, would be
+        lost: each is refused at its line.
+        """
+        root, family = self._family(
+            tmp_path,
+            ("job_start", "JobStart", ""),
+            ("job_state", "JobState", ""),
+            ("proc", "Proc", "ProcGroup" if read else ""),
+            ("proc_group", "ProcGroup", "JobStart"),
+        )
+        self._also_inherits(family / "proc_group.py", "JobStart", "JobState")
+        tm.that(u.Tests.run_lazy_init(root), eq=0)
+
+        refusal = self._stopped(root, "without one canonical layout")
+
+        tm.that(refusal, has=list(reasons))
+
     @classmethod
     def _consumer(cls, package: Path, body: str) -> None:
         """Write one module that reads the family beside it."""

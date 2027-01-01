@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from flext_infra import p, r, u
+from flext_infra import c, p, r, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 
 
@@ -20,7 +20,7 @@ class FlextInfraCodemodLoopPhaseDomainModules:
     and the domain facade ``<domain>.py`` composes the parts by MRO.
     """
 
-    name: str = "domain-modules"
+    name: str = c.Infra.ModCallback.DOMAIN_MODULES
 
     @staticmethod
     def plan(
