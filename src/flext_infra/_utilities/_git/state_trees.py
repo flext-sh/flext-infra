@@ -11,6 +11,8 @@ from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
+from flext_cli import u
+
 from flext_infra import c, m, p
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitStateSnapshot,
@@ -158,6 +160,11 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
             for file in snapshot.files
         )
 
+    @staticmethod
+    def _state_checkpoint_message(snapshot: p.Infra.GitWorktreeStateSnapshot) -> str:
+        digest = u.Cli.sha256_content(snapshot.model_dump_json())
+        return f"{c.Infra.GIT_CHECKPOINT_PUBLIC_FORMAT}{digest}"
+
     @classmethod
     def _state_validate_checkpoint_content(
         cls,
@@ -176,8 +183,10 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
         ):
             msg = "checkpoint parents do not preserve both recorded layers"
             raise ValueError(msg)
-        recorded = m.Infra.GitWorktreeStateSnapshot.model_validate_json(commit.message)
-        if recorded != snapshot:
+        recorded = commit.message
+        if recorded != cls._state_checkpoint_message(snapshot) and (
+            recorded != snapshot.model_dump_json()
+        ):
             msg = "checkpoint metadata does not match its snapshot"
             raise ValueError(msg)
         for oid, expected in (

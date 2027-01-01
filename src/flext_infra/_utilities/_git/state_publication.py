@@ -137,12 +137,36 @@ class FlextInfraUtilitiesGitStatePublication(
         cls._state_verify_remote(checkpoint.snapshot.repo_root, publication)
 
     @classmethod
+    def _state_require_public_history(
+        cls, checkpoint: p.Infra.GitWorktreeStateCheckpoint
+    ) -> None:
+        # Scan the actual object graph. Tracking refs may describe an old endpoint.
+        repo = cls._repo(checkpoint.snapshot.repo_root)
+        patterns = c.Infra.GIT_CHECKPOINT_LEGACY_PATTERNS
+        with repo.git.custom_environment(GIT_NO_REPLACE_OBJECTS="1"):
+            if repo.git.rev_parse("--is-shallow-repository") != "false":
+                msg = "checkpoint export requires complete history"
+                raise ValueError(msg)
+            if repo.git.rev_list(
+                "--max-count=1",
+                "--extended-regexp",
+                "--all-match",
+                *(f"--grep={pattern}" for pattern in patterns),
+                "--end-of-options",
+                checkpoint.worktree_commit,
+                "--",
+            ):
+                msg = "legacy checkpoint contains local metadata and cannot be exported"
+                raise ValueError(msg)
+
+    @classmethod
     def _state_publish(
         cls,
         checkpoint: p.Infra.GitWorktreeStateCheckpoint,
         remote: str,
     ) -> p.Infra.GitWorktreeCheckpointPublication:
         cls._state_validate_checkpoint(checkpoint)
+        cls._state_require_public_history(checkpoint)
         root = checkpoint.snapshot.repo_root
         publication = m.Infra.GitWorktreeCheckpointPublication(
             remote_name=remote,
@@ -163,6 +187,7 @@ class FlextInfraUtilitiesGitStatePublication(
         if not advertised:
             cls._repo(root).git.push(
                 "--atomic",
+                "--no-follow-tags",
                 remote,
                 f"{checkpoint.worktree_commit}:{checkpoint.checkpoint_ref}",
             )
@@ -331,6 +356,7 @@ class FlextInfraUtilitiesGitStatePublication(
     ) -> None:
         root = checkpoint.snapshot.repo_root
         reference = cls._state_checkpoint_branch_ref(checkpoint, publication, branch)
+        cls._state_require_public_history(checkpoint)
         repo = cls._repo(root)
         if repo.commit(reference).hexsha != checkpoint.worktree_commit:
             msg = "recovery branch no longer names the retained checkpoint"
@@ -345,6 +371,7 @@ class FlextInfraUtilitiesGitStatePublication(
             # The empty lease permits creation only, never rewriting a live ref.
             repo.git.push(
                 "--atomic",
+                "--no-follow-tags",
                 f"--force-with-lease={reference}:",
                 publication.remote_name,
                 f"{checkpoint.worktree_commit}:{reference}",
@@ -393,6 +420,7 @@ class FlextInfraUtilitiesGitStatePublication(
             msg = "recovery deletion lease is not the retained checkpoint"
             raise ValueError(msg)
         cls._repo(root).git.push(
+            "--no-follow-tags",
             f"--force-with-lease={reference}:{expected_oid}",
             publication.remote_name,
             f":{reference}",

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, m, p, tm, u
+from tests import FlextInfraTestRunner, c, m, p, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -205,6 +205,182 @@ class TestsFlextInfraGitStateCheckpoint:
         tm.that(u.Tests.git_capture(source, "status", "--porcelain=v1"), eq=before)
         tm.that((source / "README.md").read_text(), eq="new concurrent change\n")
         tm.ok((source / "added.txt").exists())
+
+    def test_checkpoint_binds_the_local_receipt_without_publishing_it(
+        self, tmp_path: Path
+    ) -> None:
+        checkpoint = self._capture(tmp_path)
+        snapshot = checkpoint.snapshot
+        message = u.Tests.git_capture(
+            snapshot.repo_root, "show", "-s", "--format=%B", checkpoint.worktree_commit
+        ).strip()
+        tm.that(message, lacks=str(snapshot.repo_root))
+        tm.that(message, lacks=str(snapshot.common_dir))
+        digest = u.Cli.sha256_content(snapshot.model_dump_json())
+        tm.that(c.Infra.GIT_CHECKPOINT_PUBLIC_FORMAT, eq="FLEXT checkpoint v1 sha256:")
+        tm.that(message, eq=f"{c.Infra.GIT_CHECKPOINT_PUBLIC_FORMAT}{digest}")
+        sibling = self._lane(tmp_path, checkpoint)
+        receipt = m.Infra.GitWorktreeStateCheckpoint.model_validate(checkpoint)
+        moved = receipt.snapshot.model_copy(update={"repo_root": sibling})
+        other = receipt.model_copy(update={"snapshot": moved})
+        tm.fail(
+            u.Infra.git_publish_worktree_checkpoint(other, "archive"),
+            has="metadata does not match",
+        )
+
+    def _historical_checkpoint(
+        self, tmp_path: Path
+    ) -> p.Infra.GitWorktreeStateCheckpoint:
+        checkpoint = self._capture(tmp_path)
+        snapshot = checkpoint.snapshot
+        source = snapshot.repo_root
+        message = tmp_path / "receipt.json"
+        message.write_text(snapshot.model_dump_json(), encoding="utf-8")
+        reference = "refs/captures/test/historical"
+        oid = u.Tests.git_capture(
+            source,
+            "commit-tree",
+            f"{checkpoint.worktree_commit}^{{tree}}",
+            "-p",
+            snapshot.head,
+            "-p",
+            checkpoint.index_commit,
+            "-F",
+            str(message),
+        ).strip()
+        u.Tests.git_run(source, "update-ref", reference, oid)
+        legacy = tm.ok(u.Infra.git_checkpoint_worktree_state(snapshot, reference))
+        tm.that(legacy.worktree_commit, eq=oid)
+        return legacy
+
+    @staticmethod
+    def _verify_private_recovery(
+        tmp_path: Path, legacy: p.Infra.GitWorktreeStateCheckpoint
+    ) -> None:
+        snapshot = legacy.snapshot
+        source = snapshot.repo_root
+        reference = legacy.checkpoint_ref
+        oid = legacy.worktree_commit
+        remote = tmp_path / "historical.git"
+        u.Tests.git_run(source, "init", "--bare", str(remote))
+        u.Tests.git_run(source, "remote", "add", "archive", str(remote))
+        refused = u.Infra.git_publish_worktree_checkpoint(legacy, "archive")
+        tm.fail(refused, has="legacy checkpoint")
+        tm.that(refused.error or "", lacks=str(source))
+        tm.that(u.Tests.git_capture(remote, "for-each-ref").strip(), eq="")
+
+        # Reproduce an archive retained before the message format changed.
+        u.Tests.git_run(remote, "fetch", str(source), f"{reference}:{reference}")
+        publication = tm.ok(
+            u.Infra.git_read_worktree_checkpoint_publication(
+                source, reference, "archive"
+            )
+        )
+        u.Tests.git_run(source, "update-ref", "-d", reference, oid)
+        tm.that(
+            tm.ok(u.Infra.git_fetch_worktree_checkpoint(snapshot, publication)),
+            eq=legacy,
+        )
+        tm.ok(u.Infra.git_create_checkpoint_branch(legacy, publication, "recover"))
+        tm.fail(
+            u.Infra.git_publish_checkpoint_branch(legacy, publication, "recover"),
+            has="legacy checkpoint",
+        )
+        tm.that(
+            u.Tests.git_capture(remote, "for-each-ref", "refs/heads").strip(), eq=""
+        )
+
+    def test_legacy_checkpoint_remains_recoverable_but_cannot_be_exported(
+        self, tmp_path: Path
+    ) -> None:
+        self._verify_private_recovery(tmp_path, self._historical_checkpoint(tmp_path))
+
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "via", ["retained", "indirect", "head", "index"]
+    )
+    def test_publish_refuses_private_ancestry(self, tmp_path: Path, via: str) -> None:
+        legacy = self._historical_checkpoint(tmp_path)
+        source = legacy.snapshot.repo_root
+        parent = legacy.worktree_commit
+        if via == "indirect":
+            parent = u.Tests.git_capture(
+                source, "commit-tree", f"{parent}^{{tree}}", "-p", parent, "-m", "child"
+            ).strip()
+        if via == "head":
+            u.Tests.git_run(source, "update-ref", "HEAD", parent, legacy.snapshot.head)
+        retained = (parent,) if via in {"retained", "indirect"} else ()
+        snapshot = tm.ok(
+            u.Infra.git_snapshot_worktree_state(
+                m.Infra.GitWorktreeStateRequest(
+                    repo_root=source,
+                    paths=(),
+                    retained_commits=retained,
+                )
+            )
+        )
+        reference = "refs/captures/test/current"
+        current = tm.ok(u.Infra.git_checkpoint_worktree_state(snapshot, reference))
+        if via == "index":
+            message = tmp_path / "digest"
+            digest = u.Cli.sha256_content(snapshot.model_dump_json())
+            message.write_text(f"FLEXT checkpoint v1 sha256:{digest}", encoding="utf-8")
+            oid = u.Tests.git_capture(
+                source,
+                "commit-tree",
+                f"{current.worktree_commit}^{{tree}}",
+                "-p",
+                snapshot.head,
+                "-p",
+                parent,
+                "-F",
+                str(message),
+            ).strip()
+            u.Tests.git_run(
+                source, "update-ref", reference, oid, current.worktree_commit
+            )
+            current = tm.ok(u.Infra.git_checkpoint_worktree_state(snapshot, reference))
+        self._verify_private_recovery(tmp_path, current)
+
+    def test_publish_accepts_a_documented_path_example(self, tmp_path: Path) -> None:
+        source = u.Tests.git_repository(tmp_path)
+        u.Tests.git_run(
+            source, "commit", "--allow-empty", "-m", '{"repo_root":"/example"}'
+        )
+        snapshot = tm.ok(
+            u.Infra.git_snapshot_worktree_state(
+                m.Infra.GitWorktreeStateRequest(repo_root=source, paths=())
+            )
+        )
+        checkpoint = tm.ok(
+            u.Infra.git_checkpoint_worktree_state(snapshot, "refs/captures/test/docs")
+        )
+        publication = self._publish(tmp_path, checkpoint)
+        tm.ok(u.Infra.git_create_checkpoint_branch(checkpoint, publication, "docs"))
+        tm.ok(u.Infra.git_publish_checkpoint_branch(checkpoint, publication, "docs"))
+
+    def test_checkpoint_pushes_never_follow_annotated_tags(
+        self, tmp_path: Path
+    ) -> None:
+        checkpoint = self._capture(tmp_path)
+        source = checkpoint.snapshot.repo_root
+        remote = tmp_path / "checkpoint-remote.git"
+        u.Tests.git_run(source, "config", "push.followTags", "true")
+        u.Tests.git_run(source, "tag", "-a", "local-only", "-m", "private", "HEAD")
+        publication = self._publish(tmp_path, checkpoint)
+        tm.that(u.Tests.git_capture(remote, "tag", "--list").strip(), eq="")
+        tm.ok(u.Infra.git_create_checkpoint_branch(checkpoint, publication, "recover"))
+        tm.ok(u.Infra.git_publish_checkpoint_branch(checkpoint, publication, "recover"))
+        tm.that(u.Tests.git_capture(remote, "tag", "--list").strip(), eq="")
+        tm.ok(
+            u.Infra.git_delete_checkpoint_branch(
+                checkpoint, publication, "recover", checkpoint.worktree_commit
+            )
+        )
+        tm.that(
+            u.Tests.git_capture(remote, "for-each-ref", "--format=%(refname)").strip(),
+            eq=checkpoint.checkpoint_ref,
+        )
+        tm.that(u.Tests.git_capture(source, "tag", "--list").strip(), eq="local-only")
 
     def test_publish_retains_both_layers_on_remote(self, tmp_path: Path) -> None:
         checkpoint = self._capture(tmp_path)
