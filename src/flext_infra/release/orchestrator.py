@@ -288,7 +288,7 @@ class FlextInfraReleaseOrchestrator(
                 lambda written: u.Infra.generate_notes(
                     plan.tag,
                     projects.value,
-                    None if plan.merges and not titles else titles,
+                    None if plan.previous_tag and not titles else titles,
                     notes,
                     written=written,
                 )

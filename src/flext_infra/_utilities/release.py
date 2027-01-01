@@ -367,8 +367,8 @@ class FlextInfraUtilitiesRelease:
         sends verbatim as the GitHub release body, so notes GitHub would
         refuse fail here, before the release pull request and the tag exist.
         ``changes`` carries the titles of the pull requests that brought no
-        note of their own; ``None`` says every merged one brought its note,
-        so there is no title list.
+        note of their own; ``None`` says a tagged line has no title left to
+        list, so the section is omitted.
 
         Returns:
             The resulting ``p.Result[bool]``.
