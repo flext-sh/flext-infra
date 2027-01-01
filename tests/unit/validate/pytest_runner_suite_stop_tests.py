@@ -11,12 +11,21 @@ import sqlite3
 import time
 from collections.abc import Sequence
 from contextlib import closing
+from importlib import metadata
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from flext_infra.validate import FlextInfraPytestDiagExtractor, FlextInfraPytestRunner
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraPytestDiagExtractor,
+    FlextInfraPytestRunner,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraPytestRunnerSuiteStop:
@@ -36,6 +45,28 @@ class TestsFlextInfraPytestRunnerSuiteStop:
     def _git_checkout(project: Path) -> None:
         """Initialize the checkout the runner's source discovery requires."""
         u.Tests.git_bootstrap(project, ("init", "-b", c.Infra.GIT_MAIN))
+
+    @staticmethod
+    def _persisted(runner: FlextInfraPytestRunner) -> set[str]:
+        """Read the passed tests testmon holds with a measured duration.
+
+        testmon names a test by its file path followed by its own ``::`` name.
+
+        Returns:
+            The node ids the next selection excludes.
+
+        """
+        with closing(
+            sqlite3.connect(f"file:{runner.testmon_db}?mode=ro", uri=True),
+        ) as connection:
+            return {
+                name
+                for (name,) in connection.execute(
+                    "SELECT file.path || test.name FROM test"
+                    " JOIN file ON file.id = test.file_id"
+                    " WHERE test.failed = 0 AND test.duration IS NOT NULL",
+                )
+            }
 
     @staticmethod
     def _spent_runner(project: Path, *, serial: bool) -> FlextInfraPytestRunner:
@@ -91,7 +122,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         self,
         project: Path,
         *,
-        expected_raw_exit: flext_infra.FlextInfraTestRunner.nodes.ExitCode,
+        expected_raw_exit: FlextInfraTestRunner.nodes.ExitCode,
     ) -> tuple[Path, t.StrTuple, int]:
         """Return the published run, its selection and its executed count.
 
@@ -116,7 +147,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         return bounded, selected, executed
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_interrupted_startup_preserves_exit_without_completed_reports(
         cached_runner_project: Path,
     ) -> None:
@@ -137,7 +168,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
 
         tm.that(
             tm.ok(result),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
         )
         reports = config.Infra.codegen.make.testmon_cache.reports_directory
         (outcome_path,) = (cached_runner_project / reports).glob(
@@ -148,7 +179,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         )
         tm.that(
             outcome.raw_return_code,
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
         )
         tm.fail(outcome.timed_out)
         tm.that(outcome.forwarded_signal, none=True)
@@ -170,7 +201,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
             TypeError: If the declaration is not a literal positive integer.
 
         """
-        distribution = u.Infra.codemod_environment_distributions()["pytest-testmon"]
+        distribution = metadata.distribution("pytest-testmon")
         installed_files = tm.not_none(distribution.files)
         (batch_owner,) = (
             entry
@@ -199,15 +230,38 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         tm.that(batch_size > 0, truth=True)
         return batch_size
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "distributed", [True, False], ids=["xdist", "serial"]
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_native_xdist_controller_stops_with_one_worker(
+        pytester: t.Tests.Pytester,
+    ) -> None:
+        """A single admitted worker still exercises pytest's xdist controller."""
+        test_names = tuple(f"test_item_{index}" for index in range(6))
+        pytester.makepyfile(
+            "\n\n".join(f"def {name}():\n    pass" for name in test_names),
+        )
+        result = pytester.runpytest_subprocess(
+            "-v",
+            "-n",
+            "1",
+            "-p",
+            c.Infra.PYTEST_COLLECTION_PLUGIN,
+            f"{c.Infra.PYTEST_SUITE_STOP_OPTION}=0",
+        )
+        tm.that(result.ret, eq=FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED)
+        tm.that(result.stdout.str(), has=["[gw0]", "suite stop instant"])
+        executed = result.parseoutcomes().get("passed", 0)
+        tm.that(executed, gt=0, lt=len(test_names))
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "request_parallel", [True, False], ids=["parallel-request", "serial-request"]
     )
     def test_suite_stop_instant_persists_the_executed_prefix(
         self,
         cached_runner_project: Path,
         *,
-        distributed: bool,
+        request_parallel: bool,
     ) -> None:
         """A run reaching its stop instant ends itself and testmon keeps progress.
 
@@ -215,14 +269,12 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         hold every executed test, so the next selection excludes them.
         """
         TestsFlextInfraPytestRunnerSuiteStop._git_checkout(cached_runner_project)
-        if distributed:
-            u.Tests.PytestRunner.declare_parallel_project(cached_runner_project)
-        runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
-        workers = (
-            runner.parallel_worker_budget(config.Infra.tooling.tools.pytest)
-            if distributed
-            else 1
+        u.Tests.PytestRunner.declare_worker_ceiling(
+            cached_runner_project, 2 if request_parallel else 1
         )
+        runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
+        workers = runner.parallel_worker_budget(config.Infra.tooling.tools.pytest)
+        distributed = workers > 1
         # Both dispatches stay far below one testmon batch: the stop must
         # never wait for a batch-size flush. xdist flushes every worker
         # through its shutdown marker; a single process makes its next item
@@ -239,22 +291,24 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         runner = self._spent_runner(cached_runner_project, serial=not distributed)
         tm.that(
             tm.ok(runner.execute()),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
         )
 
         bounded, selected, executed = self._published_run(
             cached_runner_project,
-            expected_raw_exit=flext_infra.FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED,
+            expected_raw_exit=FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED,
         )
         tm.that(executed, gt=0)
         tm.that(executed, lt=len(selected))
+        command = self._read(bounded / "command.txt")
         if distributed:
-            tm.that(workers, gt=1)
-            tm.that(self._read(bounded / "command.txt"), has=f"-n {workers}")
+            tm.that(command, has=f"-n {workers}")
             tm.that(
                 self._read(bounded / "pytest.log"),
                 has=["[gw0]", "[gw1]", "suite stop instant"],
             )
+        else:
+            tm.that(command, has="-n 0")
         tm.that(
             self._read(bounded / "summary.txt"),
             has=[
@@ -268,20 +322,11 @@ class TestsFlextInfraPytestRunnerSuiteStop:
 
         # pytest-testmon's durable record is what the next selection excludes:
         # collected-but-unexecuted tests keep a row without a measured duration.
-        with closing(
-            sqlite3.connect(f"file:{runner.testmon_db}?mode=ro", uri=True),
-        ) as connection:
-            persisted = {
-                name
-                for (name,) in connection.execute(
-                    "SELECT test_name FROM test_execution"
-                    " WHERE failed = 0 AND duration IS NOT NULL",
-                )
-            }
+        persisted = self._persisted(runner)
         tm.that(len(persisted), eq=executed)
         tm.ok(persisted <= set(selected))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_stop_instant_after_the_last_selected_test_completes_the_run(
         self,
         cached_runner_project: Path,
@@ -302,12 +347,12 @@ class TestsFlextInfraPytestRunnerSuiteStop:
 
         tm.that(
             tm.ok(runner.execute()),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.OK.value,
         )
 
         bounded, selected, executed = self._published_run(
             cached_runner_project,
-            expected_raw_exit=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK,
+            expected_raw_exit=FlextInfraTestRunner.nodes.ExitCode.OK,
         )
         tm.that(executed, eq=len(selected))
         tm.that(
@@ -324,7 +369,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
 
     @staticmethod
     def _hanging_runner(project: Path) -> FlextInfraPytestRunner:
-        """Leave native startup time before the configured shutdown reserve.
+        """Leave selection and suite startup time before the shutdown reserve.
 
         Returns:
             The resulting ``FlextInfraPytestRunner``.
@@ -338,11 +383,11 @@ class TestsFlextInfraPytestRunnerSuiteStop:
                 "started_at_monotonic": time.monotonic()
                 - policy.run_timeout_seconds
                 + policy.termination_grace_seconds
-                + 3 * policy.ordinary_timeout_seconds,
+                + 6 * policy.ordinary_timeout_seconds,
             },
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_deadline_before_any_item_completes_reports_the_timeout(
         self,
         cached_runner_project: Path,
@@ -354,6 +399,8 @@ class TestsFlextInfraPytestRunnerSuiteStop:
             "pytest-runner-hanging-first",
             destination=cached_runner_project / target,
         )
+        # A second worker would complete the project's own item meanwhile.
+        (cached_runner_project / target / "test_runtime.py").unlink()
         runner = self._hanging_runner(cached_runner_project)
 
         result = tm.ok(runner.execute())
@@ -372,7 +419,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         tm.that(self._read(bounded / "summary.txt"), has="outcome=interrupted")
         tm.fail((bounded / "run-accounting.json").exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_deadline_inside_a_fixture_publishes_the_executed_prefix(
         self,
         cached_runner_project: Path,
@@ -409,16 +456,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         summary = self._read(bounded / "summary.txt")
         tm.that(summary, has="outcome=incomplete")
         tm.that(summary, lacks="executed=unknown")
-        with closing(
-            sqlite3.connect(f"file:{runner.testmon_db}?mode=ro", uri=True),
-        ) as connection:
-            persisted = {
-                name
-                for (name,) in connection.execute(
-                    "SELECT test_name FROM test_execution"
-                    " WHERE failed = 0 AND duration IS NOT NULL",
-                )
-            }
+        persisted = self._persisted(runner)
         tm.that(
             "tests/test_hanging_fixture.py::test_a_completes" in persisted,
             truth=True,
@@ -456,7 +494,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
             "",
             encoding=c.DEFAULT_ENCODING,
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="incomplete pytest lifecycle"
         ):
             FlextInfraPytestDiagExtractor.extract_report_log(

@@ -12,21 +12,17 @@ from pathlib import Path
 
 import flext_tests
 
-import flext_infra
-from flext_infra import infra
-from tests import c, m, tm, u
-from tests.unit.codemod.declaration_relocation_support import (
-    TestsFlextInfraDeclarationRelocationSupport,
-)
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
+from tests.unit.codemod import TestsFlextInfraDeclarationRelocationSupport
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDeclarationRelocation:
     """Exercise real Rope bindings and preserve the original source inventory."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_catalog_owner_inside_the_workspace_owns_its_contract(
         tmp_path: Path,
     ) -> None:
@@ -50,22 +46,24 @@ class TestsFlextInfraDeclarationRelocation:
         tm.that(resolved, eq=owner)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("lazy", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "consumer_name", ["_config.py", "_settings.py"]
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("lazy", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("bootstrap", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "role", sorted(c.Infra.IMPORT_LAW_ROOT_SINGLETONS)
     )
     def test_settings_imports_do_not_promote_family_payload_to_layer_zero(
         tmp_path: Path,
-        consumer_name: str,
+        role: str,
         *,
+        bootstrap: bool,
         lazy: bool,
     ) -> None:
-        """Family payloads retain their finding, never gaining a leaf-import bypass."""
+        """Only bootstrap consumers report the preserved family imports."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         family = package / "_models"
         family.mkdir()
-        consumer = package / consumer_name
+        consumer = package / f"_{role}.py"
         owner = family / "config.py"
         base = family / "base.py"
         sources = {
@@ -86,6 +84,12 @@ class TestsFlextInfraDeclarationRelocation:
                 "class Config(ModelsBase):\n    payload = Payload\n"
             ),
         }
+        if bootstrap:
+            # The root executes the consumer before its lazy exports exist.
+            sources[package / "__init__.py"] = (
+                f"from {package.name}.{consumer.stem} import Config\n"
+            )
+        original = sources.copy()
         for path, source in sources.items():
             path.write_text(source, encoding="utf-8")
         with infra.rope_workspace(root) as rope:
@@ -97,27 +101,27 @@ class TestsFlextInfraDeclarationRelocation:
                 ),
             )
             tm.that(planned, eq=())
-            proposed = dict(sources)
-            proposed.update({edit.file_path: edit.updated_source for edit in planned})
-            tm.that(consumer.read_text(encoding="utf-8"), eq=sources[consumer])
-            tm.that(
-                proposed[consumer],
-                lacks="._models.config import ConfigPayload as Payload",
+            tm.that(sources, eq=original)
+            findings = u.Infra.declaration_relocation_findings(rope, sources)
+            expected = (
+                (
+                    f"{package.name}._models.ConfigPayload",
+                    f"{package.name}._models.ModelsBase",
+                )
+                if bootstrap
+                else ()
             )
-            tm.that(proposed[consumer], has="._models import ConfigPayload as Payload")
-            tm.that(proposed[consumer], has="._models.base import ModelsBase")
-            findings = u.Infra.declaration_relocation_findings(rope, proposed)
-            tm.that(len(findings), eq=2)
+            tm.that(tuple(item.declaration for item in findings), eq=expected)
             repeated = tm.ok(
                 u.Infra.plan_semantic_cutover(
                     c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
                     rope_workspace=rope,
-                    sources=proposed,
+                    sources=sources,
                 ),
             )
             tm.that(repeated, eq=())
-        for path, source in proposed.items():
-            path.write_text(source, encoding="utf-8")
+        for path, source in original.items():
+            tm.that(path.read_text(encoding="utf-8"), eq=source)
         result = tm.ok(
             u.Cli.run(
                 (
@@ -140,16 +144,23 @@ class TestsFlextInfraDeclarationRelocation:
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "role", sorted(c.Infra.IMPORT_LAW_ROOT_SINGLETONS)
+    )
     def test_own_reexport_rebinds_to_its_real_external_provider(
         tmp_path: Path,
+        role: str,
     ) -> None:
         """Rope proves the external identity before changing a declaration import."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         family = package / "_models"
         family.mkdir()
-        consumer = package / "_config.py"
+        consumer = package / f"_{role}.py"
         sources = {
+            package / "__init__.py": (
+                f"from {package.name}.{consumer.stem} import Config\n"
+            ),
             family / "__init__.py": "from flext_core import m\n__all__ = ['m']\n",
             consumer: (
                 f"from {package.name}._models import m\n"
@@ -168,6 +179,7 @@ class TestsFlextInfraDeclarationRelocation:
             )
             proposed = dict(sources)
             proposed.update({edit.file_path: edit.updated_source for edit in edits})
+            tm.that(proposed[consumer], ne=sources[consumer])
             tm.that(u.Infra.declaration_relocation_findings(rope, proposed), eq=())
         for path, source in proposed.items():
             path.write_text(source, encoding="utf-8")
@@ -191,7 +203,7 @@ class TestsFlextInfraDeclarationRelocation:
         tm.that(result.stdout.strip(), eq="real-value")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_settings_imports_preserve_external_lazy_package(
         tmp_path: Path,
     ) -> None:
@@ -214,20 +226,25 @@ class TestsFlextInfraDeclarationRelocation:
         tm.that(consumer.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_settings_imports_do_not_evade_illegal_declaration_owners(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "role", sorted(c.Infra.IMPORT_LAW_ROOT_SINGLETONS)
+    )
+    def test_layer_zero_imports_do_not_evade_illegal_declaration_owners(
         tmp_path: Path,
+        role: str,
     ) -> None:
         """A non-config model leaf remains a finding, never a direct-import bypass."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         family = package / "_models"
         family.mkdir()
         sources = {
+            package / "__init__.py": f"from {package.name}._{role} import Config\n",
             family / "payload.py": "class Payload:\n    pass\n",
             family / "__init__.py": (
                 f"from {package.name}._models.payload import Payload\n"
             ),
-            package / "_config.py": (
+            package / f"_{role}.py": (
                 f"from {package.name}._models import Payload\n"
                 "class Config:\n    payload = Payload\n"
             ),
@@ -247,10 +264,8 @@ class TestsFlextInfraDeclarationRelocation:
             tm.that(len(findings), eq=1)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "existing_imports", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("existing_imports", [False, True])
     def test_move_preserves_payloads_and_is_immutable_idempotent(
         tmp_path: Path,
         *,
@@ -333,8 +348,9 @@ class TestsFlextInfraDeclarationRelocation:
                         "from typing import get_args, get_type_hints; "
                         f"from {target.parent.parent.name} import m; "
                         f"from {target.parent.parent.name} import consumer; "
-                        "assert consumer.build().__class__ is m.Payload; "
-                        "assert get_type_hints(consumer.build)['return'] is m.Payload; "
+                        "assert consumer.Consumer.build().__class__ is m.Payload; "
+                        "assert get_type_hints(consumer.Consumer.build)"
+                        "['return'] is m.Payload; "
                         "assert consumer.text == 'Original.Payload'; "
                         "hints = get_type_hints(consumer, include_extras=True); "
                         "assert get_args(hints['literal']) == ('Original.Payload',); "
@@ -351,8 +367,8 @@ class TestsFlextInfraDeclarationRelocation:
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("body", "base"),
         [
             (
@@ -386,7 +402,7 @@ class TestsFlextInfraDeclarationRelocation:
         tm.that(planned.value, empty=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_cycle_refuses_without_mutation(tmp_path: Path) -> None:
         """Test cycle refuses without mutation."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(
@@ -395,9 +411,7 @@ class TestsFlextInfraDeclarationRelocation:
         )
         with (
             infra.rope_workspace(root) as rope,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match="runtime import cycle"
-            ),
+            FlextInfraTestRunner.nodes.raises(ValueError, match="runtime import cycle"),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
@@ -408,7 +422,7 @@ class TestsFlextInfraDeclarationRelocation:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_proposed_sources_not_disk_own_the_identity_snapshot(
         tmp_path: Path,
     ) -> None:
@@ -447,16 +461,28 @@ class TestsFlextInfraDeclarationRelocation:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_local_destination_capture_refuses_without_mutation(tmp_path: Path) -> None:
-        """Test local destination capture refuses without mutation."""
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("before", "after"),
+        [
+            ("def build()", "def build(m)"),
+            (
+                "        return Original",
+                "        m = object()\n        return Original",
+            ),
+        ],
+    )
+    def test_local_destination_capture_refuses_without_mutation(
+        tmp_path: Path, before: str, after: str
+    ) -> None:
+        """Parameters and assignments cannot shadow the relocated facade."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(tmp_path)
         consumer = next(path for path in sources if path.name == "consumer.py")
-        sources[consumer] = sources[consumer].replace("def build()", "def build(m)")
+        sources[consumer] = sources[consumer].replace(before, after)
         consumer.write_text(sources[consumer], encoding="utf-8")
         with (
             infra.rope_workspace(root) as rope,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 ValueError, match="shadowed quoted type destination"
             ),
         ):
@@ -469,7 +495,7 @@ class TestsFlextInfraDeclarationRelocation:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_quoted_field_dependency_is_transferred(tmp_path: Path) -> None:
         """Test quoted field dependency is transferred.
 
@@ -502,6 +528,14 @@ class TestsFlextInfraDeclarationRelocation:
                 if edit.file_path.parent.name
                 == u.Infra.facade_family_declared_by(c.Infra.MODELS_PY).directory
             )
+            providers = tuple(
+                module
+                for module, names in u.Infra.source_import_targets(
+                    rope.rope_project, target.updated_source
+                )
+                if "Decimal" in names
+            )
+            tm.that(providers, eq=("decimal",))
         published = tmp_path / "published_decimal.py"
         published.write_text(target.updated_source, encoding="utf-8")
         spec = importlib.util.spec_from_file_location("published_decimal", published)
@@ -522,15 +556,15 @@ class TestsFlextInfraDeclarationRelocation:
             del sys.modules[spec.name]
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("dependency", "annotation", "shadow"),
         [
             ("from decimal import Decimal as Amount", "Amount", "Amount"),
             ("import decimal as amounts", "amounts.Decimal", "amounts"),
         ],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("conflict", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("conflict", [False, True])
     def test_guarded_dependency_public_consumer(
         tmp_path: Path,
         dependency: str,
@@ -558,7 +592,7 @@ class TestsFlextInfraDeclarationRelocation:
             path.write_text(source, encoding="utf-8")
         with infra.rope_workspace(root) as rope:
             if conflict:
-                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                with FlextInfraTestRunner.nodes.raises(
                     ValueError, match="conflicting dependency"
                 ):
                     u.Infra.plan_semantic_cutover(
@@ -602,7 +636,8 @@ class TestsFlextInfraDeclarationRelocation:
                     "-c",
                     (
                         f"from {target.parent.parent.name} import m; "
-                        f"from {target.parent.parent.name}.consumer import build; "
+                        f"from {target.parent.parent.name}.consumer import Consumer; "
+                        "build = Consumer.build; "
                         f"from {target.parent.parent.name}._utilities.payload import "
                         f"shadow; "
                         "from decimal import Decimal; "

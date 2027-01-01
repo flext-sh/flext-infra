@@ -47,12 +47,33 @@ class FlextInfraUtilitiesGitSemanticSubmodule(FlextInfraUtilitiesGitRepo):
             repo.git.submodule(
                 c.MergeStrategy.UPDATE, "--init", "--", request.reference
             )
+            cls._clear_module_worktree_hint(
+                Path(repo.working_tree_dir or ".") / request.reference
+            )
         except (GitCommandError, OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
                 f"could not initialize the governed gitlink {request.reference}: {exc}",
                 exception=exc,
             )
         return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+
+    @classmethod
+    def _clear_module_worktree_hint(cls, checkout: Path) -> None:
+        """Drop a submodule's stale ``core.worktree`` hint from its shared config.
+
+        Git stores the module's ``core.worktree`` relative to the git dir that
+        performed the checkout. When a linked superproject worktree initializes
+        the submodule, that value lands in the shared module config where it
+        resolves against another scope, so every later read fails. Git's
+        worktree registry is the native authority for real checkouts, so the
+        hint is removed, never rewritten to another guess.
+
+        Args:
+            checkout: The initialized member checkout.
+
+        """
+        member = cls._repo(checkout)
+        member.git.config("--unset-all", "core.worktree", with_exceptions=False)
 
     @classmethod
     def recorded_member_sources(

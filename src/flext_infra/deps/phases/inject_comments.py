@@ -41,7 +41,7 @@ class FlextInfraInjectCommentsPhase:
 
         """
         markers = {c.Infra.LEGACY_AUTO_BANNER_LINE}
-        markers.update(c.Infra.BANNER.splitlines())
+        markers.update(u.Infra.pyproject_banner().splitlines())
         return markers
 
     @classmethod
@@ -67,7 +67,10 @@ class FlextInfraInjectCommentsPhase:
                     skip_broken_group_section = False
                 else:
                     continue
-            if stripped.startswith(tuple(cls._STRIP_PREFIXES)):
+            if stripped.startswith((
+                *cls._STRIP_PREFIXES,
+                f"# {c.Infra.GENERATED_KEY}",
+            )):
                 continue
             if stripped == "[group.dev.dependencies]":
                 skip_broken_group_section = True
@@ -112,7 +115,7 @@ class FlextInfraInjectCommentsPhase:
         lines = rendered.splitlines()
         cleaned_lines, cleanup_changes = self._strip_managed_lines(lines)
         changes.extend(cleanup_changes)
-        banner_lines = c.Infra.BANNER.splitlines()
+        banner_lines = u.Infra.pyproject_banner().splitlines()
         first_content = next(
             (index for index, line in enumerate(cleaned_lines) if line.strip()),
             len(cleaned_lines),

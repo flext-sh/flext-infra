@@ -10,12 +10,11 @@ import pstats
 import sys
 from pathlib import Path
 
-import flext_infra
-from tests import FlextInfraFlextInfraPytest, c, m, tm, u
+from tests import FlextInfraFlextInfraPytest, FlextInfraTestRunner, c, m, tm, u
 
 # Real profile-preservation admission work dominates this module; measured up
 # to 11.46 s against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraProfilePreservationAdmission:
@@ -40,9 +39,7 @@ class TestsFlextInfraProfilePreservationAdmission:
         root = tmp_path / "root"
         root.mkdir()
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="must be absolute"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="must be absolute"):
             FlextInfraFlextInfraPytest.admit_profile_output(Path("suite.pstats"), root)
 
     @staticmethod
@@ -51,9 +48,7 @@ class TestsFlextInfraProfilePreservationAdmission:
         root = tmp_path / "root"
         root.mkdir()
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="must be normalized"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="must be normalized"):
             FlextInfraFlextInfraPytest.admit_profile_output(
                 root / "run" / ".." / "suite.pstats", root
             )
@@ -64,9 +59,7 @@ class TestsFlextInfraProfilePreservationAdmission:
         root = tmp_path / "root"
         root.mkdir()
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="must stay under"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="must stay under"):
             FlextInfraFlextInfraPytest.admit_profile_output(
                 tmp_path / "suite.pstats", root
             )
@@ -80,9 +73,7 @@ class TestsFlextInfraProfilePreservationAdmission:
         escape.mkdir()
         (root / "alias").symlink_to(escape, target_is_directory=True)
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="must stay under"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="must stay under"):
             FlextInfraFlextInfraPytest.admit_profile_output(
                 root / "alias" / "suite.pstats", root
             )
@@ -177,7 +168,7 @@ class TestsFlextInfraProfilePreservationAdmission:
         output.write_bytes(original)
         foreign = tmp_path / "foreign.pstats"
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             OSError, match="not the artifact sibling"
         ):
             FlextInfraFlextInfraPytest.publish_profile(
@@ -201,7 +192,7 @@ class TestsFlextInfraProfilePreservationAdmission:
         destination = capture / "profile.previous-owned.pstats"
         destination.symlink_to(target)
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             OSError, match="not the artifact sibling"
         ):
             FlextInfraFlextInfraPytest.publish_profile(

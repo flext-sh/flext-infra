@@ -219,56 +219,5 @@ class FlextInfraUtilitiesProtectedEditPreview(FlextInfraUtilitiesProtectedEditLi
             validate,
         ).unwrap()
 
-    @staticmethod
-    def preview_source_lint(
-        py_file: Path,
-        workspace: Path,
-        *,
-        updated_source: str,
-        source_preview: p.Infra.SourcePreview,
-        gates: Sequence[str] | None = None,
-    ) -> tuple[
-        t.Infra.LintSnapshot[p.Infra.LintGateResult],
-        t.Infra.LintSnapshot[p.Infra.LintGateResult],
-    ]:
-        """Compare live and staged lint snapshots without changing live source.
-
-        Args:
-            py_file: The Python file to lint.
-            workspace: The root of the workspace containing the file.
-            updated_source: The updated source code for the file.
-            source_preview: The injected staged-source preview collaborator.
-            gates: Optional sequence of gate names to apply during linting.
-
-        Returns:
-            A pair of lint snapshots, the first for the original source and the second
-              for the updated source.
-
-        """
-        original_source = py_file.read_text(encoding=c.DEFAULT_ENCODING)
-        before = FlextInfraUtilitiesProtectedEditPreview.lint_snapshot(
-            py_file, workspace, gates=gates
-        )
-        if updated_source == original_source:
-            return before, before
-
-        path = py_file.resolve()
-
-        def validate(
-            _view_root: Path,
-            candidates: Mapping[Path, Path],
-        ) -> t.Infra.LintSnapshot[p.Infra.LintGateResult]:
-            del _view_root
-            return FlextInfraUtilitiesProtectedEditPreview.lint_snapshot(
-                candidates[path], workspace, gates=gates
-            )
-
-        after = source_preview.preview_sources(
-            workspace,
-            {path: updated_source},
-            validate,
-        ).unwrap()
-        return before, after
-
 
 __all__: list[str] = ["FlextInfraUtilitiesProtectedEditPreview"]

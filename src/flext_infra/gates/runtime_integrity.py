@@ -14,7 +14,6 @@ from typing import ClassVar, override
 
 from flext_infra import c, m, p, r, u
 from flext_infra.gates import FlextInfraGates
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
@@ -153,10 +152,7 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
         """
         started = time.monotonic()
         runtime_root = (
-            FlextInfraWorkspaceDetector
-            .runtime_election(project_dir)
-            .unwrap()
-            .runtime_root
+            u.Infra.runtime_election(project_dir).unwrap().runtime_root
             if ctx.runtime_root is None
             else ctx.runtime_root
         )

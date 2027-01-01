@@ -11,13 +11,12 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Annotated, Literal, Self
 
-from flext_cli import m, t
+from flext_cli import m
 
-from flext_infra import p
+from flext_infra import c, p, t
 from flext_infra._models import FlextInfraModelsBase
 from flext_infra._models._codegen import FlextInfraModelsCodegenLazyInit
 from flext_infra._models._git import FlextInfraModelsGitWorktreeState
-from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
 
 
 class FlextInfraModelsCodegenTransaction:
@@ -74,7 +73,8 @@ class FlextInfraModelsCodegenTransaction:
 
             Raises:
                 ValueError: If the plan escapes its project, publishes a
-                    first-party stub, or declares an inconsistent retirement.
+                    first-party stub or a governed file that does not name
+                    itself, or declares an inconsistent retirement.
 
             """
             if not self.project.is_absolute() or not self.path.is_relative_to(
@@ -85,6 +85,21 @@ class FlextInfraModelsCodegenTransaction:
             if self.path.suffix == ".pyi" and self.desired_content is not None:
                 msg = f"first-party .pyi publication is forbidden: {self.path}"
                 raise ValueError(msg)
+            if (
+                self.policy is not None
+                and self.tracking == "versioned"
+                and self.desired_content is not None
+            ):
+                header = c.Infra.GENERATED_HEADER_RE.match(self.desired_content)
+                if header is None:
+                    msg = f"governed file has no generated header: {self.path}"
+                    raise ValueError(msg)
+                # Markers without a policy only ever named whole files, and the
+                # one Python header serves every policy.
+                named = (header["policy"] or b"full").decode()
+                if named != self.policy and self.path.suffix != c.Infra.EXT_PYTHON:
+                    msg = f"header names {named}, not {self.policy}: {self.path}"
+                    raise ValueError(msg)
             move_source = self.move_source
             move_escapes = move_source is not None and (
                 not move_source.is_absolute()
@@ -143,9 +158,7 @@ class FlextInfraModelsCodegenTransaction:
                 ),
             )
         )
-        snapshot: (
-            t.Port[FlextInfraProtocolsWorkspaceSnapshot.WorkspaceSnapshot] | None
-        ) = m.Field(
+        snapshot: t.Port[p.Infra.WorkspaceSnapshot] | None = m.Field(
             default=None,
             description=(
                 "Run snapshot whose authenticated reads and import edges elect "

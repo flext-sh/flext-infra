@@ -9,10 +9,9 @@ from __future__ import annotations
 import shlex
 from pathlib import Path
 
-import flext_infra
-from tests import m, p, tm, u
+from tests import FlextInfraTestRunner, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitFetchWorktreeCheckpoint:
@@ -54,9 +53,7 @@ class TestsFlextInfraGitFetchWorktreeCheckpoint:
         )
         return checkpoint, publication
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "discard_objects", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("discard_objects", [False, True])
     def test_fetch_retains_the_original_oid_without_touching_dirty_layers(
         self, tmp_path: Path, *, discard_objects: bool
     ) -> None:
@@ -96,6 +93,41 @@ class TestsFlextInfraGitFetchWorktreeCheckpoint:
         tm.that((source / "README.md").read_bytes(), eq=b"working\x00\xff")
         tm.ok(
             u.Infra.git_verify_worktree_checkpoint_publication(recovered, publication)
+        )
+
+    def test_an_equivalent_remote_spelling_keeps_the_checkpoint(
+        self, tmp_path: Path
+    ) -> None:
+        """The endpoint identity, not its spelling, is the publication contract."""
+        checkpoint, publication = self._published_checkpoint(tmp_path)
+        recovered = tm.ok(
+            u.Infra.git_fetch_worktree_checkpoint(checkpoint.snapshot, publication)
+        )
+        aliased = m.Infra.GitWorktreeCheckpointPublication(
+            remote_name=publication.remote_name,
+            remote_url=f"file://{publication.remote_url}",
+            checkpoint_ref=publication.checkpoint_ref,
+            checkpoint_oid=publication.checkpoint_oid,
+        )
+        tm.ok(u.Infra.git_verify_worktree_checkpoint_publication(recovered, aliased))
+
+    def test_a_different_remote_still_refuses_the_checkpoint(
+        self, tmp_path: Path
+    ) -> None:
+        """An endpoint of another repository is a changed endpoint."""
+        checkpoint, publication = self._published_checkpoint(tmp_path)
+        recovered = tm.ok(
+            u.Infra.git_fetch_worktree_checkpoint(checkpoint.snapshot, publication)
+        )
+        other = m.Infra.GitWorktreeCheckpointPublication(
+            remote_name=publication.remote_name,
+            remote_url=f"{publication.remote_url}-other",
+            checkpoint_ref=publication.checkpoint_ref,
+            checkpoint_oid=publication.checkpoint_oid,
+        )
+        tm.fail(
+            u.Infra.git_verify_worktree_checkpoint_publication(recovered, other),
+            has="checkpoint remote endpoint changed",
         )
 
     def test_remote_movement_during_fetch_returns_a_typed_refusal(
@@ -147,7 +179,7 @@ class TestsFlextInfraGitFetchWorktreeCheckpoint:
         tm.that(index_path.read_bytes(), eq=index)
         tm.that((source / "README.md").read_bytes(), eq=b"working\x00\xff")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("conflict", "message"),
         [
             ("remote_head", "incompatible parent topology"),
@@ -212,7 +244,7 @@ class TestsFlextInfraGitFetchWorktreeCheckpoint:
         tm.that(index_path.read_bytes(), eq=index)
         tm.that((source / "README.md").read_bytes(), eq=working)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("conflict", "message"),
         [
             ("absent", "exactly one checkpoint"),

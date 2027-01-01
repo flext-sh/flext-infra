@@ -9,7 +9,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import c, config, m, p, r, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraWorkspaceLockCompleteness:
@@ -39,7 +38,7 @@ class FlextInfraWorkspaceLockCompleteness:
             Zero after native validation, or its original execution failure.
 
         """
-        context = FlextInfraWorkspaceDetector.resolution_context(repository_root)
+        context = u.Infra.resolution_context(repository_root)
         if context.failure:
             return r[int].from_failure(context)
         selected = context.value

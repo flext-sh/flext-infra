@@ -4,8 +4,10 @@ This is the only place that knows how ``.vscode/settings.json`` is produced.
 It parses that explicitly JSONC document through the canonical string-aware
 normalizer, validates the resulting mapping, merges the config-driven canonical
 keys from ``config.Infra.codegen.vscode`` plus the artifact-derived exclude maps,
-and serializes the result with ``u.Cli.json_dumps``. Environment tokens remain
-portable and resolve against the folder opened in the editor.
+and serializes the result with ``u.Cli.json_dumps``. Environment tokens bind the
+repository's own ``.venv``: the committed projection belongs to the repository
+cloned alone, and the shared workspace runtime is a local convenience that never
+rewrites a member's committed editor settings (operator decision 2026-12-21).
 Planning, atomic writes, and fixed-point verification stay owned
 by ``FlextInfraCodegenConform``.
 
@@ -19,7 +21,7 @@ from collections.abc import Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
-from flext_core.config_sources import FlextStrictYamlConfigSource
+from flext_core import FlextStrictYamlConfigSource
 
 from flext_infra import c, m, p, r, t, u
 
@@ -141,8 +143,19 @@ class FlextInfraCodegenVscode:
         merged = FlextStrictYamlConfigSource.merge_values(
             dict(baseline), dict(delta.values)
         )
+        # The merged mapping is a JSON document: the model's own JSON dump
+        # merged with JSON settings values. It enters through the JSON route,
+        # where a JSON array is the native form of a tuple field, instead of
+        # re-entering Python mode, which rejects that same array.
+        serialized = u.Cli.json_dumps(merged)
+        if serialized.failure:
+            return r[p.Infra.CodegenVscodeSpec].from_failure(serialized)
         return r[p.Infra.CodegenVscodeSpec].create_from_callable(
-            partial(m.Infra.CodegenVscodeSpec.model_validate, merged),
+            partial(
+                m.Infra.CodegenVscodeSpec.model_validate_json,
+                serialized.value,
+                strict=True,
+            ),
         )
 
     @classmethod
@@ -156,9 +169,9 @@ class FlextInfraCodegenVscode:
         """Return the canonical-merged ``settings.json`` document for one root.
 
         ``spec`` is an explicitly resolved project configuration. Live custom
-        keys remain intact outside its declared ownership. Rendering
-        elects the runtime through the existing topology owner when the
-        declaration selects an environment token.
+        keys remain intact outside its declared ownership. When the declaration
+        selects an environment token, it binds the repository's own ``.venv``,
+        the environment that exists when the repository is cloned alone.
 
         Returns:
             The canonical-merged ``settings.json`` document for one root.
@@ -192,7 +205,16 @@ class FlextInfraCodegenVscode:
         serialized = u.Cli.json_dumps(dict(settings), indent=2, sort_keys=True)
         if serialized.failure:
             return r[str].from_failure(serialized)
-        return r[str].ok(serialized.value + "\n")
+        # VS Code reads its settings as JSON with comments, and an unknown member
+        # would show as an invalid setting.
+        return r[str].ok(
+            u.Infra.stamp_governed(
+                codegen,
+                f"{c.Infra.VSCODE_DIRNAME}/{c.Infra.VSCODE_SETTINGS_FILENAME}",
+                serialized.value + "\n",
+                suffix=".jsonc",
+            )
+        )
 
     @classmethod
     def _read_existing_settings(cls, settings_path: Path) -> p.Result[t.JsonMapping]:
@@ -362,7 +384,7 @@ class FlextInfraCodegenVscode:
         spec = codegen.vscode if spec is None else spec
         changed = cls._apply_union_settings(settings, spec.map_union_settings)
         token = spec.runtime_environment_token
-        changed |= cls._apply_declared_settings(settings, spec, repository_root, token)
+        changed |= cls._apply_declared_settings(settings, spec, token)
         # The three exclude maps are complete projections of the artifact SSOT.
         # Replacing them removes retired artifacts instead of preserving stale
         # generated keys forever. Only explicitly declared non-artifact maps use
@@ -382,7 +404,6 @@ class FlextInfraCodegenVscode:
         cls,
         settings: t.MutableJsonMapping,
         spec: p.Infra.CodegenVscodeSpec,
-        repository_root: Path,
         token: str | None,
     ) -> bool:
         """Merge declared settings with environment binding into the mapping.
@@ -391,14 +412,11 @@ class FlextInfraCodegenVscode:
             Whether any declared setting changed.
 
         """
-        environment = (
-            u.Infra
-            .runtime_environment_dir(repository_root)
-            .relative_to(repository_root.resolve(), walk_up=True)
-            .as_posix()
-            if token is not None
-            else ""
-        )
+        # The committed projection serves the repository cloned alone: the
+        # interpreter is its own ``.venv``. An attached workspace shares one
+        # runtime locally, but that convenience never rewrites a member's
+        # committed editor settings (operator decision 2026-12-21).
+        environment = c.Infra.ENVIRONMENT_DIRECTORY if token is not None else ""
         changed = False
         for key, value in cls.vscode_settings(spec).items():
             normalized = u.normalize_to_json_value(value)

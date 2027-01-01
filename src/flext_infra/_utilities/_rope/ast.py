@@ -29,7 +29,7 @@ def _name_offset_index(source: str) -> Mapping[str, tuple[int, ...]]:
 
     """
     line_starts = [0]
-    for line in source.splitlines(keepends=True):
+    for line in io.StringIO(source):
         line_starts.append(line_starts[-1] + len(line))
     offsets: MutableMapping[str, list[int]] = {}
     for token in tokenize.generate_tokens(io.StringIO(source).readline):
@@ -87,6 +87,25 @@ class FlextInfraUtilitiesRopeAst:
             msg = f"Expected AST node, got {type(obj).__name__}"
             raise TypeError(msg)
         return obj
+
+    @staticmethod
+    def ast_type_alias_reads(tree: ast.Module) -> frozenset[str]:
+        """Name what the ``type`` statements of a module read when evaluated.
+
+        An alias value is lazy, not typing-only: it resolves its names in the
+        module when ``__value__`` is read, so they need a runtime import.
+
+        Returns:
+            The names the alias values resolve in their module.
+
+        """
+        return frozenset(
+            name.id
+            for statement in ast.walk(tree)
+            if isinstance(statement, ast.TypeAlias)
+            for name in ast.walk(statement.value)
+            if isinstance(name, ast.Name)
+        )
 
     @staticmethod
     def ast_parent_map(

@@ -11,12 +11,7 @@ from functools import partial
 from pathlib import Path
 from time import perf_counter
 
-from flext_infra import c, m, p, r, u
-
-type _DocsScopeArtifacts = tuple[
-    p.Infra.DocScope,
-    tuple[tuple[Path, Path, str | None], ...],
-]
+from flext_infra import c, m, p, r, t, u
 
 
 class FlextInfraDocsGeneratorBundle:
@@ -27,7 +22,7 @@ class FlextInfraDocsGeneratorBundle:
         tuple[p.Infra.CodegenFilePlan, ...],
     ]
     type _DocsRenderedInventory = tuple[
-        list[_DocsScopeArtifacts], tuple[p.Infra.CodegenFilePlan, ...]
+        list[t.Infra.DocsScopeArtifacts], tuple[p.Infra.CodegenFilePlan, ...]
     ]
 
     @staticmethod
@@ -79,12 +74,17 @@ class FlextInfraDocsGeneratorBundle:
             )
             if projected.failure:
                 return result_type.from_failure(projected)
+            desired = u.Infra.stamp_generated(
+                projected.value,
+                ownership.value.policy,
+                suffix=source.value.path.suffix,
+            )
             plans.append(
                 m.Infra.CodegenFilePlan(
                     project=root,
                     path=source.value.path,
                     before=source.value,
-                    desired_content=projected.value.encode(c.DEFAULT_ENCODING),
+                    desired_content=desired.encode(c.DEFAULT_ENCODING),
                     desired_mode=(
                         previous.desired_mode
                         if previous is not None
@@ -331,7 +331,7 @@ class FlextInfraDocsGeneratorBundle:
         ),
         *,
         source_project: p.Infra.RopeProject,
-    ) -> p.Result[list[_DocsScopeArtifacts]]:
+    ) -> p.Result[list[t.Infra.DocsScopeArtifacts]]:
         """Render one docs artifact set per selected scope.
 
         Returns:
@@ -367,7 +367,7 @@ class FlextInfraDocsGeneratorBundle:
         root_scope: p.Infra.DocScope | None = (
             selected[0] if selected and selected[0].name == c.Infra.RK_ROOT else None
         )
-        rendered: list[_DocsScopeArtifacts] = []
+        rendered: list[t.Infra.DocsScopeArtifacts] = []
         for scope in selected:
             scope_started_at = perf_counter()
             if cls._is_collocated_workspace_project(scope, root_scope=root_scope):
@@ -381,12 +381,12 @@ class FlextInfraDocsGeneratorBundle:
                     source_project=source_project,
                 )
             except SyntaxError as exc:
-                return r[list[_DocsScopeArtifacts]].fail(
+                return r[list[t.Infra.DocsScopeArtifacts]].fail(
                     f"cannot render documentation source for {scope.name}: {exc}",
                     exception=exc,
                 )
             if artifacts.failure:
-                return r[list[_DocsScopeArtifacts]].from_failure(artifacts)
+                return r[list[t.Infra.DocsScopeArtifacts]].from_failure(artifacts)
             rendered.append((scope, artifacts.value))
             u.Cli.emit_raw(
                 f"{c.Cli.OUTPUT_LOG_LEVEL_INFO}: docs: rendered "
@@ -394,12 +394,12 @@ class FlextInfraDocsGeneratorBundle:
                 f"elapsed={perf_counter() - scope_started_at:.2f}s\n",
                 error=True,
             )
-        return r[list[_DocsScopeArtifacts]].ok(rendered)
+        return r[list[t.Infra.DocsScopeArtifacts]].ok(rendered)
 
     @classmethod
     def _normalized_scope_artifacts(
         cls,
-        rendered: list[_DocsScopeArtifacts],
+        rendered: list[t.Infra.DocsScopeArtifacts],
     ) -> p.Result[list[p.Infra.DocsScopeArtifacts]]:
         """Normalize rendered artifacts and bind each to its owning scope.
 
@@ -459,7 +459,7 @@ class FlextInfraDocsGeneratorBundle:
     def _validated_bundle(
         cls,
         repository_root: Path,
-        rendered: list[_DocsScopeArtifacts],
+        rendered: list[t.Infra.DocsScopeArtifacts],
         *,
         metadata_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
     ) -> p.Result[p.Infra.DocsGenerationBundle]:
@@ -539,7 +539,8 @@ class FlextInfraDocsGeneratorBundle:
         """
         result_type = r[str]
         identity = u.Infra.git_identity(
-            m.Infra.GitRepoRequest(repo_root=repository_root)
+            m.Infra.GitRepoRequest(repo_root=repository_root),
+            include_status=False,
         )
         if identity.failure:
             return result_type.from_failure(identity)

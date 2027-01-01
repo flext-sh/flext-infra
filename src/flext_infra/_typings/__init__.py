@@ -13,31 +13,34 @@ from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
     from flext_infra._typings.adapters import FlextInfraTypesAdapters
+    from flext_infra._typings.api import FlextInfraTypesApi
     from flext_infra._typings.base import FlextInfraTypesBase
+    from flext_infra._typings.bundle import FlextInfraTypesBundle
+    from flext_infra._typings.check import FlextInfraTypesCheck
     from flext_infra._typings.collections import FlextInfraTypesCollections
-    from flext_infra._typings.cst_surface import FlextInfraTypesCst
-    from flext_infra._typings.pytest_surface import FlextInfraTypesPytest
     from flext_infra._typings.rope import FlextInfraTypesRope
-    from flext_infra._typings.rope_native import FlextInfraTypesRopeNative
+    from flext_infra._typings.semantic_lane import FlextInfraTypesSemanticLane
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraTypesAdapters": ".adapters",
+    "FlextInfraTypesApi": ".api",
     "FlextInfraTypesBase": ".base",
+    "FlextInfraTypesBundle": ".bundle",
+    "FlextInfraTypesCheck": ".check",
     "FlextInfraTypesCollections": ".collections",
-    "FlextInfraTypesCst": ".cst_surface",
-    "FlextInfraTypesPytest": ".pytest_surface",
     "FlextInfraTypesRope": ".rope",
-    "FlextInfraTypesRopeNative": ".rope_native",
+    "FlextInfraTypesSemanticLane": ".semantic_lane",
 }
 __all__ = (
     "FlextInfraTypesAdapters",
+    "FlextInfraTypesApi",
     "FlextInfraTypesBase",
+    "FlextInfraTypesBundle",
+    "FlextInfraTypesCheck",
     "FlextInfraTypesCollections",
-    "FlextInfraTypesCst",
-    "FlextInfraTypesPytest",
     "FlextInfraTypesRope",
-    "FlextInfraTypesRopeNative",
+    "FlextInfraTypesSemanticLane",
 )
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

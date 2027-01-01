@@ -165,7 +165,7 @@ class FlextInfraCodegenConsolidator(s[str]):
     @classmethod
     def _build_value_map_from_constants_file(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         constants_file: Path,
     ) -> p.Result[Mapping[str, str]]:
         """Map each ``Final`` value of a constants module to its ``c.*`` path.
@@ -198,9 +198,9 @@ class FlextInfraCodegenConsolidator(s[str]):
     def _process_nested_class_scopes(
         cls,
         value_map: t.MutableStrMapping,
-        pymodule: t.Infra.RopePyModule,
+        pymodule: p.Infra.RopePyModule,
         finals: frozenset[tuple[int, str]],
-        index: t.Infra.RopeBindingIndex,
+        index: p.Infra.RopeSourceBindingIndex,
     ) -> None:
         """Process nested class scopes for constant bindings."""
         pending: list[tuple[p.Infra.RopeScope, t.StrTuple]] = [
@@ -219,7 +219,7 @@ class FlextInfraCodegenConsolidator(s[str]):
     @staticmethod
     def _record_constants(
         value_map: t.MutableStrMapping,
-        pymodule: t.Infra.RopePyModule,
+        pymodule: p.Infra.RopePyModule,
         finals: frozenset[tuple[int, str]],
         layouts: Sequence[p.Infra.RopeSourceAssignmentLayout],
         path: t.StrTuple = (),
@@ -245,7 +245,7 @@ class FlextInfraCodegenConsolidator(s[str]):
 
     def _scan_file(
         self,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         python_file: Path,
         value_map: Mapping[str, str],
     ) -> p.Infra.ConsolidatorScannedFile | None:
@@ -310,7 +310,7 @@ class FlextInfraCodegenConsolidator(s[str]):
     @classmethod
     def _apply_and_validate(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         scanned: p.Infra.ConsolidatorScannedFile,
         py_file: Path,
         workspace: Path,

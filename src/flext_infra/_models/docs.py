@@ -14,11 +14,9 @@ from flext_cli import m
 
 from flext_infra import c, t
 from flext_infra._models import (
-    FlextInfraModelsBase,
     FlextInfraModelsDocsCollection,
     FlextInfraModelsDocsGeneration,
 )
-from flext_infra._models._config import FlextInfraModelsConfig
 
 
 # Docs transport
@@ -51,12 +49,6 @@ class FlextInfraModelsDocs(
             Sequence[FlextInfraModelsDocs.DocsTocToken],
             m.Field(description="Rendered table of contents tokens"),
         ]
-
-    class DocsExportBinding(m.ContractModel):
-        """One public export bound to its defining module."""
-
-        export_name: Annotated[str, m.Field(description="Public export name")]
-        module_name: Annotated[str, m.Field(description="Defining module name")]
 
     class DocsProjectIndexEntry(m.ContractModel):
         """One project row in the workspace module index."""
@@ -352,55 +344,6 @@ class FlextInfraModelsDocs(
         issue_type: Annotated[str, m.Field(description="Issue category")]
         severity: Annotated[str, m.Field(description="Audit issue severity")]
         message: Annotated[str, m.Field(description="Issue description")]
-
-    class DocsPublicContract(FlextInfraModelsBase.FrozenArbitrary):
-        """Exact project/config objects plus derived public API analysis."""
-
-        metadata: Annotated[
-            m.ProjectMetadata,
-            m.Field(description="Exact canonical project metadata model"),
-        ]
-        repository: Annotated[
-            FlextInfraModelsConfig.RepositoryRef | None,
-            m.Field(description="Exact repository catalog model"),
-        ] = None
-        package_name: Annotated[str, m.Field(description="Documented package name")]
-        doc_summary: Annotated[str, m.Field(description="Package docstring summary")]
-        site_title: Annotated[str, m.Field(description="Resolved site title")]
-        site_url: Annotated[str, m.Field(description="Resolved site URL")]
-        repo_url: Annotated[str, m.Field(description="Resolved repository URL")]
-        exports: Annotated[t.StrTuple, m.Field(default=(), description="Exports")] = ()
-        aliases: Annotated[
-            t.StrTuple,
-            m.Field(default=(), description="One-letter alias exports"),
-        ] = ()
-        facades: Annotated[
-            t.StrTuple,
-            m.Field(default=(), description="Public facade exports"),
-        ] = ()
-        module_exports: Annotated[
-            t.StrTuple,
-            m.Field(default=(), description="Exported module shortcuts"),
-        ] = ()
-        public_symbols: Annotated[
-            t.StrTuple,
-            m.Field(default=(), description="Rope-resolved public symbols"),
-        ] = ()
-        export_bindings: Annotated[
-            tuple[
-                FlextInfraModelsDocs.DocsExportBinding,
-                ...,
-            ],
-            m.Field(default=(), description="Export-to-module bindings"),
-        ] = ()
-        modules: Annotated[
-            t.StrTuple,
-            m.Field(default=(), description="Generated public module pages"),
-        ] = ()
-        source_paths: Annotated[
-            t.StrTuple,
-            m.Field(default=(), description="Mkdocstrings source roots"),
-        ] = ()
 
     class GeneratedFile(m.ContractModel):
         """Record of a generated file operation."""

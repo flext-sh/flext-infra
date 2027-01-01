@@ -12,45 +12,39 @@ from typing import TYPE_CHECKING
 from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
+    from flext_infra.codemod._semantic_roots import FlextInfraCodemodSemanticRoots
+    from flext_infra.codemod.ambiguous_literals import (
+        FlextInfraCodemodAmbiguousLiterals,
+    )
     from flext_infra.codemod.apply_renames import FlextInfraApplyRenames
-    from flext_infra.codemod.ast_scan import FlextInfraCodemodAstScan
     from flext_infra.codemod.batch_apply import FlextInfraCodemodBatchApply
-    from flext_infra.codemod.batch_gates import FlextInfraModGateEngine
-    from flext_infra.codemod.batch_replacements import FlextInfraModReplacements
+    from flext_infra.codemod.class_part_names import FlextInfraCodemodClassPartNames
     from flext_infra.codemod.duplicate_apply import FlextInfraCodemodDuplicateApply
-    from flext_infra.codemod.extract import FlextInfraCodemodExtract
     from flext_infra.codemod.rename import FlextInfraCodemodRename
     from flext_infra.codemod.semantic_apply import FlextInfraCodemodSemanticApply
-    from flext_infra.codemod.snapshot_reconciler import (
-        FlextInfraCodemodSnapshotReconciler,
-    )
     from flext_infra.codemod.text_gates import FlextInfraModTextGateEngine
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraApplyRenames": ".apply_renames",
-    "FlextInfraCodemodAstScan": ".ast_scan",
+    "FlextInfraCodemodAmbiguousLiterals": ".ambiguous_literals",
     "FlextInfraCodemodBatchApply": ".batch_apply",
+    "FlextInfraCodemodClassPartNames": ".class_part_names",
     "FlextInfraCodemodDuplicateApply": ".duplicate_apply",
-    "FlextInfraCodemodExtract": ".extract",
     "FlextInfraCodemodRename": ".rename",
     "FlextInfraCodemodSemanticApply": ".semantic_apply",
-    "FlextInfraCodemodSnapshotReconciler": ".snapshot_reconciler",
-    "FlextInfraModGateEngine": ".batch_gates",
-    "FlextInfraModReplacements": ".batch_replacements",
+    "FlextInfraCodemodSemanticRoots": "._semantic_roots",
     "FlextInfraModTextGateEngine": ".text_gates",
 }
 __all__ = (
     "FlextInfraApplyRenames",
-    "FlextInfraCodemodAstScan",
+    "FlextInfraCodemodAmbiguousLiterals",
     "FlextInfraCodemodBatchApply",
+    "FlextInfraCodemodClassPartNames",
     "FlextInfraCodemodDuplicateApply",
-    "FlextInfraCodemodExtract",
     "FlextInfraCodemodRename",
     "FlextInfraCodemodSemanticApply",
-    "FlextInfraCodemodSnapshotReconciler",
-    "FlextInfraModGateEngine",
-    "FlextInfraModReplacements",
+    "FlextInfraCodemodSemanticRoots",
     "FlextInfraModTextGateEngine",
 )
 

@@ -12,9 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,7 +22,7 @@ class TestsFlextInfraPydanticCensus:
     """Validate the Pydantic census rows through the public owners."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_census_classifies_models_enums_and_full_domain_literals(
         tmp_path: Path,
     ) -> None:
@@ -59,7 +57,32 @@ class TestsFlextInfraPydanticCensus:
         tm.that(census.parity, eq=())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_census_takes_only_the_model_base_as_preset(
+        tmp_path: Path,
+    ) -> None:
+        """A base of the model family is a preset; a domain model is not."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        path = package / "sample.py"
+        source = (
+            "from flext_infra import m\n"
+            "\n"
+            "class Preset(m.Infra.FrozenArbitrary):\n"
+            '    """Reads a preset."""\n'
+            "\n"
+            "class Domain(m.Infra.Issue):\n"
+            '    """Extends a domain model."""\n'
+        )
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            census = u.Infra.pydantic_census(workspace, sources={path: source})
+        tm.that(
+            tuple((row.name, row.preset) for row in census.models),
+            eq=(("Preset", "FrozenArbitrary"),),
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_census_reports_every_model_rebuild_call(
         tmp_path: Path,
     ) -> None:
@@ -86,7 +109,7 @@ class TestsFlextInfraPydanticCensus:
         tm.that(census.rebuilds[0].file_path, eq=path)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_census_classifies_described_and_bare_fields(
         tmp_path: Path,
     ) -> None:

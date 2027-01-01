@@ -8,14 +8,18 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import config
-from flext_infra._utilities import FlextInfraUtilitiesProjectDiscovery
+from flext_infra import config, r
+from flext_infra._utilities import (
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+)
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
-    from flext_infra import t
+    from flext_infra import p, t
 
 
 class FlextInfraUtilitiesNamespaceConfig:
@@ -126,17 +130,40 @@ class FlextInfraUtilitiesNamespaceConfig:
         )
 
     @staticmethod
-    def namespace_include_dynamic_dirs(project_root: Path) -> bool:
-        """Return whether namespace enforcement scans non-canonical dirs (off if unset).
+    def declared_namespace_roots(
+        project_root: Path,
+        names: Iterable[str],
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> p.Result[frozenset[str]]:
+        """Admit the top-level folders a project's declaration makes namespaces.
+
+        A nonempty ``namespace_scan_dirs`` limits package and first-party
+        namespaces to those roots, ``Infra.source_scan.roots`` and the declared
+        repository namespace packages; every other folder is repository data.
+        An absent or empty declaration admits every candidate.
 
         Returns:
-            Whether namespace enforcement scans non-canonical dirs (off when unset).
+            The admitted subset of ``names``, or the declaration's failure.
 
         """
-        return FlextInfraUtilitiesNamespaceConfig._namespace_flag(
-            project_root,
-            "include_dynamic_dirs",
-            absent=False,
+        artifacts = FlextInfraUtilitiesProjectManagedArtifacts
+        loaded = artifacts.load_repository_declaration_inputs(
+            project_root, source_project=source_project
+        )
+        if loaded.failure:
+            return r[frozenset[str]].from_failure(loaded)
+        project = loaded.value.spec.project
+        candidates = frozenset(names)
+        if project is None or not project.namespace_scan_dirs:
+            return r[frozenset[str]].ok(candidates)
+        return r[frozenset[str]].ok(
+            candidates
+            & frozenset((
+                *config.Infra.source_scan.roots,
+                *project.namespace_scan_dirs,
+                *project.repository_namespace_packages,
+            ))
         )
 
 

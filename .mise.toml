@@ -1,4 +1,4 @@
-# @flext-generated: continuous
+# @flext-generated: full
 # @flext-owner: flext-infra/config/codegen.yaml + flext-infra/src/flext_infra/templates/project/base/.mise.toml.j2
 # @flext-adjust: edit the owner configuration or template; never this projection
 # @flext-regenerate: make check
@@ -61,6 +61,5 @@ python = "3.13"
 "github:microsoft/waza" = { version = "latest", version_prefix = "v" }
 "aqua:j178/prek" = "latest"
 "gh" = "latest"
-"github:gastownhall/beads" = { version = "1.4.0-rc.4", bin = "bd" }
 "github:rtk-ai/rtk" = { version = "latest", version_prefix = "v" }
 # End SECTION: tools

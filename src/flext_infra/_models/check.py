@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, ClassVar
 
@@ -443,9 +444,18 @@ class FlextInfraModelsCheck:
                 The resulting ``bool``.
 
             """
-            return bool(self.gates) and all(
-                v.result.passed for v in self.gates.values()
-            )
+            return bool(self.gates) and not self.failed
+
+        @m.computed_field
+        @property
+        def failed(self) -> bool:
+            """Whether an executed gate did not pass; no gate, no failure.
+
+            Returns:
+                The resulting ``bool``.
+
+            """
+            return any(not v.result.passed for v in self.gates.values())
 
         @m.computed_field
         @property
@@ -641,6 +651,15 @@ class FlextInfraModelsCheck:
                 description="Resolved gate inventory requested before execution",
             ),
         ]
+        repair: Annotated[
+            bool,
+            m.Field(
+                description=(
+                    "Whether the gates repair; a project where none applies then "
+                    "has nothing to repair, while a verification stays incomplete"
+                ),
+            ),
+        ] = False
         pending_gates: Annotated[
             Sequence[str],
             m.Field(
@@ -693,13 +712,69 @@ class FlextInfraModelsCheck:
                 and len({target.path for target in self.targets}) == len(self.targets)
                 and all(
                     target.name == result.project
-                    and bool(target.applicable_gates)
+                    and (self.repair or bool(target.applicable_gates))
                     and set(target.applicable_gates).issubset(self.requested_gates)
                     and set(result.gates) == set(target.applicable_gates)
                     and all(execution.complete for execution in result.gates.values())
                     for target, result in zip(self.targets, self.results, strict=True)
                 )
             )
+
+    class QualityGateMetric(m.ContractModel):
+        """One gate's derived metric row in the quality ledger."""
+
+        gate: Annotated[t.NonEmptyStr, m.Field(description="Gate name")]
+        passed: Annotated[bool, m.Field(description="Whether every run passed")]
+        findings: Annotated[
+            t.NonNegativeInt, m.Field(description="Summed native findings")
+        ]
+        duration_ms: Annotated[
+            t.NonNegativeInt, m.Field(description="Summed execution milliseconds")
+        ]
+
+    class QualityLedgerEntry(m.ContractModel):
+        """One compact quality-metric row appended per checker invocation.
+
+        Every field is derived from the published ``CheckReportSummary``: the
+        ledger measures recorded outcomes, it never re-runs a gate or invents
+        a threshold.
+        """
+
+        recorded_at: Annotated[
+            datetime, m.Field(description="When the invocation finished")
+        ]
+        root: Annotated[t.NonEmptyStr, m.Field(description="Absolute project root")]
+        phase: Annotated[c.Infra.CheckPhase, m.Field(description="Checker phase")]
+        projects: Annotated[t.NonNegativeInt, m.Field(description="Projects reached")]
+        gates: Annotated[
+            tuple[FlextInfraModelsCheck.QualityGateMetric, ...],
+            m.Field(description="Per-gate aggregate, ordered by gate name"),
+        ]
+
+    class QualityGateTrend(m.ContractModel):
+        """Latest versus previous metric of one gate in the quality ledger."""
+
+        gate: Annotated[t.NonEmptyStr, m.Field(description="Gate name")]
+        latest: Annotated[
+            FlextInfraModelsCheck.QualityGateMetric,
+            m.Field(description="Most recent recorded metric"),
+        ]
+        previous: Annotated[
+            FlextInfraModelsCheck.QualityGateMetric | None,
+            m.Field(description="Metric recorded before the latest, if any"),
+        ] = None
+
+        @m.computed_field
+        @property
+        def finding_delta(self) -> int:
+            """Latest minus previous findings, the previous as zero when absent.
+
+            Returns:
+                The resulting ``int``.
+
+            """
+            previous = 0 if self.previous is None else self.previous.findings
+            return self.latest.findings - previous
 
     class SarifReport(m.ArbitraryTypesModel):
         """Complete SARIF 2.1.0 report; serializes and validates the same JSON."""

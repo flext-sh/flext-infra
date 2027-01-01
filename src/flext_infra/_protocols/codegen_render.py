@@ -146,8 +146,23 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def publish_on_tag_push(self) -> bool:
+            """Publish a qualified release on tag push."""
+            ...
+
+        @property
         def publish_index(self) -> bool:
             """Resolved release policy permits package index publication."""
+            ...
+
+        @property
+        def release_tag_prefix(self) -> t.NonEmptyStr:
+            """Prefix of the version tags that publish a release."""
+            ...
+
+        @property
+        def release_commit_subject_prefix(self) -> t.NonEmptyStr:
+            """Subject prefix that marks a release commit."""
             ...
 
         @property
@@ -176,15 +191,6 @@ class FlextInfraProtocolsCodegenRender:
 
             Make/codegen profile; ci-matrix projected only for workspace/standalone;
             standalone excluded and orphan copies pruned.
-            """
-            ...
-
-        @property
-        def gascity_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Gas City runtime-contract participation; gates the Dolt server mode the
-            generated Beads policy script asserts.
             """
             ...
 
@@ -336,6 +342,11 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def docs_only_globs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Git glob pathspecs naming documentation-only paths."""
+            ...
+
+        @property
         def docs_site_publish(self) -> bool:
             """Structural member projected from the owning model.
 
@@ -370,6 +381,11 @@ class FlextInfraProtocolsCodegenRender:
         @property
         def make(self) -> FlextInfraProtocolsConfigMake.MakeSpec:
             """Canonical workflow command contract."""
+            ...
+
+        @property
+        def docs_only_globs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Globs naming documentation-only paths."""
             ...
 
     @runtime_checkable
@@ -658,6 +674,11 @@ class FlextInfraProtocolsCodegenRender:
         @property
         def documentation_language(self) -> t.Infra.DocumentationLanguage:
             """Project-local generated documentation language."""
+            ...
+
+        @property
+        def markdown_list_indent(self) -> int:
+            """Nested-list indent declared by the Markdown MD007 rule."""
             ...
 
         @property

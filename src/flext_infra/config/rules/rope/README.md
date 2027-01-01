@@ -5,6 +5,19 @@ accessor-renames, dataclass-modelizer, pydantic-presets, compat-alias, private-i
 future-annotations, class-nesting, deferred-models, contract-drift). Layer order stays
 in `config/tooling.yaml` (`lazy-init.import-layer-order`).
 
+`contracts.yaml` declares `ban-manual-typing-alias-outside-typings` with phase
+`declaration-relocation` and operation `relocate-typing-declaration`. It detects
+module-level `type`, `TypeAlias`, `TypeVar`, `ParamSpec`, `TypeVarTuple` and `NewType`
+declarations outside the typings owners (`typings.py`, `_typings.py`, `typings/**`,
+`_typings/**`) through native Rope bindings. Each declaration moves into family `t` (the
+declaring domain module when it exists, otherwise the existing family `base.py`), keeps
+its required imports (`TYPE_CHECKING` for own-package reverse imports), and rewrites
+every consumer to `t.<Name>` with the native occurrence and type-region owners. When the
+workspace exposes the same public name through the `t` MRO, the most upstream owner is
+canonical: equal contracts are reused and descendant duplicates removed; a different
+contract aborts with a finding naming both files. `make mod
+RULES=ban-manual-typing-alias-outside-typings` selects this rule alone.
+
 `flatten-family-namespace-wrapper.yaml` declares the single-wrapper family rule. The
 existing class-nesting phase consumes its typed operation and collision policy; it does
 not create another mod loop or publication path. Planning uses a closed, read-only Rope
@@ -13,6 +26,15 @@ classes remain nested. A wrapper used as a value, an unresolved member, unresolv
 inheritance, or a second prefix collision fails the complete plan. Receipts report the
 exact wrapper and source-edit counts. Publication remains owned by the semantic
 transaction, and generated facades remain owned by `make check`.
+
+Class-nesting derives one owner per module and nests every other top-level class inside
+it, including `typing.Protocol`, `typing_extensions.Protocol` and Pydantic model
+declarations (`BaseModel`, `RootModel`, `BaseSettings`, FLEXT `m.*` presets) proven by
+native identity. A sole model in a `_models` domain, including a nested `_models/<domain>/`
+package, is wrapped by its same-named namespace without renaming the entity. In the test
+tier, non-collected helper modules derive their `Tests<Unit>` owner by the same policy.
+Classes bound to the owner by inheritance stay at module level because Python evaluates
+the owner's bases before its body exists.
 
 The same class-nesting phase promotes shared behavior from private test fixtures to the
 unique declared utilities facade of its tier. Rope resolves the original class and its
@@ -72,8 +94,11 @@ Singleton `Literal` field annotations can reuse an existing public `StrEnum`
 member with the same value. This rewrite preserves defaults, aliases,
 discriminator metadata and the field's accepted JSON values. Function
 annotations and multi-value `Literal` declarations are outside this operation.
-Singleton static builtin `frozenset` declarations can replace the right-hand
-collection of an `in` or `not in` predicate. Construction and return expressions
+Static builtin `frozenset` declarations over string sets or a single decimal
+integer can replace the complete right operand of `in` and `not in`. Rope must
+match the set display or the native frozen constructor with the same members
+in declaration order. Subsets and computed members stay untouched.
+Construction and return expressions
 retain their original object identity. Shadowed constructors, mutable values,
 reassigned declarations, conflicting constant owners and competing `c` bindings
 cannot authorize a rewrite. These operations do not create new constants or
@@ -103,6 +128,13 @@ data; projects do not carry copied detectors or symbol mapping tables.
 Native restructuring carries imports once: a sequence introduces declarations;
 a binding-keyed mapping also reuses existing compatible facade imports. The same
 operation contract serves configured rules, symbol migrations and path cutovers.
+
+Facade surface materialization reads the exact scoped module, requires its single
+declared facade class, and inserts every configured base expression whose native
+identity is absent from that class's MRO. The rule's `bindings` pair each base
+expression with the surface identity it must reach; a satisfied class is a fixed
+point, and an unbound expression fails before publication.
+
 Runtime equivalence, read-only planning and a second-pass no-op share one
 `u.Tests` proof consumed through the real Rope fixture; scenario data retains
 distinct validation, factory and binding failures.
@@ -194,3 +226,56 @@ rejected. Typing unification explicitly requires runtime availability, including
 imports do not prove it. A new import of the source file's owning package is also
 rejected without an existing runtime binding, preserving package initialization order.
 Consumers that explicitly require only type-checking bindings retain that behavior.
+
+## Compatibility-alias cutover
+
+`compat-alias.yaml` declares the protected facade letters and runtime names and the
+identifier shape admitted for an alias name. Detection resolves every governed source
+through Rope's own module model (`PyName`, `RopeScope`, and the AST already parsed by
+Rope in `module.get_ast()`); it does not call `ast.parse`, `libcst`, or `sed`.
+Rewriting uses Rope's native `InlineVariable` (`inline_variable_changes`) plus native
+import cleanup and `ChangeContents` over one captured source view, with all governed
+files as resources.
+
+The detector reads every governed tier, not only `src`: modules, classes and nested
+classes, plain and annotated assignments, dotted reference targets, and alias chains.
+Outside `src`, a binding is selected only when native occurrence search or reflection
+proves it observable, so ordinary local module values are not treated as compatibility
+aliases. It refuses reflection on the alias owner, ambiguous bindings, dynamic/unproven
+occurrences, and same-name bindings of different objects in an MRO. A name the module
+itself publishes in `__all__` is that module's declared facade alias and is never
+retired, as documented in `docs/guides/execution-context.md`. Canonical re-exports
+under the declaration's own name remain untouched. Pydantic model fields and Enum
+members are never aliases. PEP 695 `type` declarations are canonical type owners of
+the `t` family (`flext-law`), not compatibility aliases.
+
+## Patterns that never match
+
+Measured on 2026-12-25 over real members. The first two return zero without an error, so
+a wrong row looks like a clean tree. Until the catalog refuses them, prove each new
+pattern against a known site before you trust its zero.
+
+| Pattern or argument                               | Observed                                                     | Write instead                                                                 |
+| ------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `${a}.${b}`                                       | Zero matches, also when the argument lists the names         | `${a}.member`, or `${a}` alone with `name=` of the member                     |
+| `${library}.mark` with `name=pytest`              | Zero matches: a module has no name identity                  | `${marker}` with `name=pytest.mark`; it reads every expression, so it is slow |
+| `${fixture}.method(...)` with `instance=`         | Finds a parameter only when it is annotated                  | Keep Ruff `unannotated-parameter` active over the same files                  |
+| `assert` with captures of other names             | The plan stops: the lowering reads `predicate` and `message` | `assert ${predicate}` and `assert ${predicate}, ${message}`                   |
+| `assert` with a comment or statement on its line  | The plan stops, and the other modules are not repaired       | Nothing yet: [plan, task 3][test-law-plan]                                    |
+| An empty `goal` over the only statement of a body | The plan stops with a syntax error                           | Nothing yet: [plan, task 6][test-law-plan]                                    |
+
+## Rope operations that lose code here
+
+Measured on 2026-12-25 with the locked fork, over packages with lazy exports. Rope reads
+the static `TYPE_CHECKING` imports, but not the text of `_LAZY_IMPORTS`.
+
+| Operation                     | Observed                                                                    | Do instead                                                        |
+| ----------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `expand_star_imports`         | Deletes the star import of a lazy package; the names it gave are then lost  | Refuse the site, or build the names from the published map        |
+| `Rename`, `MoveModule`        | Rewire the consumers and leave the old text in `_LAZY_IMPORTS`              | Let `make check` regenerate the initializer in the same change    |
+
+Ask every question of a run to one open project: the first pass parses it and the next
+ones reuse it. The evidence and the cost are in the [import-law PRD][import-law-prd].
+
+[import-law-prd]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/prd/infra/import-law-codemod.md
+[test-law-plan]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/plans/2026-12-25-test-law-codemod.md

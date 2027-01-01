@@ -11,11 +11,37 @@ from importlib.util import cache_from_source
 from os import getpid
 from pathlib import Path
 
-import flext_infra
-from flext_infra.validate import FlextInfraValidateFreshImport
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, FlextInfraValidateFreshImport, c, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
+
+
+def _write_lazy_package(
+    package: Path,
+    bindings: Sequence[tuple[str, int]],
+) -> Path:
+    """Write a package whose initializer binds no export before first access.
+
+    Returns:
+        The written initializer path.
+
+    """
+    exports = tuple(name for name, _ in bindings)
+    (package / "values.py").write_text(
+        "".join(f"{name} = {value}\n" for name, value in bindings),
+        encoding=c.DEFAULT_ENCODING,
+    )
+    initializer = package / c.Infra.INIT_PY
+    initializer.write_text(
+        f"__all__ = {exports!r}\n"
+        "def __getattr__(name):\n"
+        "    if name in __all__:\n"
+        "        from . import values\n"
+        "        return getattr(values, name)\n"
+        "    raise AttributeError(name)\n",
+        encoding=c.DEFAULT_ENCODING,
+    )
+    return initializer
 
 
 def _probe_publication(
@@ -79,7 +105,7 @@ class TestsFlextInfraFreshImportPublication:
     """Prove fresh-import verification against the real publication contract."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration", ["nonpackage", "package", "undeclared", "invalid"]
     )
     def test_absent_layout_requires_explicit_valid_nonpackage_metadata(
@@ -106,7 +132,7 @@ class TestsFlextInfraFreshImportPublication:
             tm.fail(outcome)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("linked", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("linked", [False, True])
     def test_namespace_requires_a_physical_directory_chain(
         tmp_path: Path, suite_runtime_root: Path, *, linked: bool
     ) -> None:
@@ -140,7 +166,7 @@ class TestsFlextInfraFreshImportPublication:
             tm.that(report.violations[0], has="Traceback")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("content", "missing_export"),
         [
             ("", False),
@@ -199,10 +225,7 @@ class TestsFlextInfraFreshImportPublication:
         instead of rejecting it for the missing plan.
         """
         repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        (package / c.Infra.INIT_PY).write_text(
-            "value = 17\n__all__ = ('value',)\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
+        _write_lazy_package(package, (("value", 17),))
 
         report = tm.ok(
             FlextInfraValidateFreshImport(
@@ -217,7 +240,7 @@ class TestsFlextInfraFreshImportPublication:
         tm.that(report.passed, eq=True, msg=str(report.violations))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("eager", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("eager", [False, True])
     def test_eager_binding_fails_while_the_generated_lazy_initializer_passes(
         tmp_path: Path,
         suite_runtime_root: Path,
@@ -334,13 +357,11 @@ class TestsFlextInfraFreshImportPublication:
         tm.that(report.violations[0], has="Traceback")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "script_group", ["scripts", "gui-scripts"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "target_exists", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("target_exists", [False, True])
     def test_declared_script_failure_blocks_publication(
         tmp_path: Path,
         suite_runtime_root: Path,
@@ -429,9 +450,7 @@ class TestsFlextInfraFreshImportPublication:
         tm.that(report.violations[0], has="Traceback")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "dependency_present", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("dependency_present", [False, True])
     def test_declared_consumer_catches_exports_omitted_from_plan(
         tmp_path: Path,
         suite_runtime_root: Path,
@@ -478,11 +497,9 @@ class TestsFlextInfraFreshImportPublication:
         package = tmp_path / c.Infra.DEFAULT_SRC_DIR / "flext_import_probe"
         package.mkdir(parents=True)
         exports = tuple(f"export_{index:05d}_published_name" for index in range(6000))
-        initializer = package / c.Infra.INIT_PY
-        initializer.write_text(
-            "".join(f"{name} = {index}\n" for index, name in enumerate(exports))
-            + f"__all__ = {exports!r}\n",
-            encoding=c.DEFAULT_ENCODING,
+        initializer = _write_lazy_package(
+            package,
+            tuple((name, index) for index, name in enumerate(exports)),
         )
         (tmp_path / c.PYPROJECT_FILENAME).write_text(
             '[project]\nname = "flext-import-probe"\nversion = "1.0"\n',
@@ -610,14 +627,8 @@ class TestsFlextInfraFreshImportPublication:
         package = tmp_path / c.Infra.DEFAULT_SRC_DIR / "flext_import_probe"
         subpackage = package / "sub"
         subpackage.mkdir(parents=True)
-        (package / c.Infra.INIT_PY).write_text(
-            "value = 17\n__all__ = ('value',)\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        (subpackage / c.Infra.INIT_PY).write_text(
-            "leaf = 1\n__all__ = ('leaf',)\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
+        _write_lazy_package(package, (("value", 17),))
+        _write_lazy_package(subpackage, (("leaf", 1),))
         (tmp_path / c.PYPROJECT_FILENAME).write_text(
             '[project]\nname = "flext-import-probe"\nversion = "1.0"\n',
             encoding=c.DEFAULT_ENCODING,

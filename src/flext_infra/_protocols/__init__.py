@@ -69,11 +69,8 @@ if TYPE_CHECKING:
         FlextInfraProtocolsProtocolProjectionCache,
     )
     from flext_infra._protocols.refactor import FlextInfraProtocolsRefactor
-    from flext_infra._protocols.refactor_ast_grep import (
-        FlextInfraProtocolsRefactorAstGrep,
-    )
-    from flext_infra._protocols.refactor_namespace_enforcer import (
-        FlextInfraProtocolsRefactorNamespaceEnforcer,
+    from flext_infra._protocols.refactor_migration import (
+        FlextInfraProtocolsRefactorMigration,
     )
     from flext_infra._protocols.release import FlextInfraProtocolsRelease
     from flext_infra._protocols.release_forge import FlextInfraProtocolsReleaseForge
@@ -127,8 +124,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraProtocolsPromoted": ".promoted",
     "FlextInfraProtocolsProtocolProjectionCache": ".protocol_projection_cache",
     "FlextInfraProtocolsRefactor": ".refactor",
-    "FlextInfraProtocolsRefactorAstGrep": ".refactor_ast_grep",
-    "FlextInfraProtocolsRefactorNamespaceEnforcer": ".refactor_namespace_enforcer",
+    "FlextInfraProtocolsRefactorMigration": ".refactor_migration",
     "FlextInfraProtocolsRelease": ".release",
     "FlextInfraProtocolsReleaseForge": ".release_forge",
     "FlextInfraProtocolsRope": ".rope",
@@ -178,8 +174,7 @@ __all__ = (
     "FlextInfraProtocolsPromoted",
     "FlextInfraProtocolsProtocolProjectionCache",
     "FlextInfraProtocolsRefactor",
-    "FlextInfraProtocolsRefactorAstGrep",
-    "FlextInfraProtocolsRefactorNamespaceEnforcer",
+    "FlextInfraProtocolsRefactorMigration",
     "FlextInfraProtocolsRelease",
     "FlextInfraProtocolsReleaseForge",
     "FlextInfraProtocolsRope",

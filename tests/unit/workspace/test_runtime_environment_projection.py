@@ -9,12 +9,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-import flext_infra
-from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRuntimeEnvironmentProjection:
@@ -84,16 +81,21 @@ class TestsFlextInfraRuntimeEnvironmentProjection:
         return selected, workspace
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "mode", ["standalone", "workspace", "member", "nested-member", "worktree"]
     )
-    def test_editor_selects_the_owning_physical_environment(
+    def test_editor_names_the_repository_own_environment(
         cls,
         tmp_path: Path,
         mode: Literal["standalone", "workspace", "member", "nested-member", "worktree"],
     ) -> None:
-        """Opening a member alone still executes its workspace-owned interpreter."""
+        """The committed projection names the repository's own interpreter.
+
+        A shared workspace runtime is a local convenience: it never rewrites a
+        member's committed editor settings (operator decision 2026-12-21), so
+        every topology renders the repository's own ``.venv``.
+        """
         project, owner = cls._topology(tmp_path, mode)
         interpreter = u.Tests.provision_runtime_environment(owner)
         rendered = tm.ok(
@@ -101,23 +103,33 @@ class TestsFlextInfraRuntimeEnvironmentProjection:
                 project, codegen=config.Infra.codegen
             )
         )
-        document = u.Tests.json_payload(rendered)
+        document = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
         editor_interpreter = u.type_adapter(str).validate_python(
             document["python.defaultInterpreterPath"]
         )
-        selected = Path(editor_interpreter.replace("${workspaceFolder}", str(project)))
-        tm.that(selected.parent.resolve(), eq=interpreter.parent.resolve())
-        tm.that(selected.name, eq=interpreter.name)
-        executed = tm.ok(
-            u.Cli.run(
-                (str(selected), "-c", "import sys; print(sys.prefix)"),
-                m.Cli.RunRequest(cwd=project),
-            ).map(lambda output: output.stdout.strip())
-        ).strip()
         tm.that(
-            Path(executed).resolve(),
-            eq=(owner / c.Infra.ENVIRONMENT_DIRECTORY).resolve(),
+            editor_interpreter,
+            eq=f"${{workspaceFolder}}/{c.Infra.ENVIRONMENT_DIRECTORY}/bin/python",
         )
+        selected = Path(editor_interpreter.replace("${workspaceFolder}", str(project)))
+        tm.that(
+            selected.parent,
+            eq=project / c.Infra.ENVIRONMENT_DIRECTORY / "bin",
+        )
+        if project == owner:
+            tm.that(selected.name, eq=interpreter.name)
+            executed = tm.ok(
+                u.Cli.run(
+                    (str(selected), "-c", "import sys; print(sys.prefix)"),
+                    m.Cli.RunRequest(cwd=project),
+                ).map(lambda output: output.stdout.strip())
+            ).strip()
+            tm.that(
+                Path(executed).resolve(),
+                eq=(owner / c.Infra.ENVIRONMENT_DIRECTORY).resolve(),
+            )
         settings = project / c.Infra.VSCODE_DIRNAME / c.Infra.VSCODE_SETTINGS_FILENAME
         settings.parent.mkdir(exist_ok=True)
         settings.write_text(rendered, encoding=c.DEFAULT_ENCODING)

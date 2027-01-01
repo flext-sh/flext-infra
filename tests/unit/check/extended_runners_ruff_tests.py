@@ -7,14 +7,18 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
-from typing import TYPE_CHECKING
+from pathlib import Path
 
-import flext_infra
-from flext_infra.gates import FlextInfraGatesRuffFormat, FlextInfraGatesRuffLint
-from tests import c, m, p, tm, u
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from tests import (
+    FlextInfraGatesRuffFormat,
+    FlextInfraGatesRuffLint,
+    FlextInfraTestRunner,
+    c,
+    m,
+    p,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraRealGateRunners:
@@ -30,7 +34,7 @@ class TestsFlextInfraRealGateRunners:
         """
         return m.Infra.GateContext(repository_root=root, reports_dir=root)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ruff_lint_reports_real_issue(self, tmp_path: Path) -> None:
         """Test ruff lint reports real issue."""
         project_dir = u.Tests.mk_project(tmp_path, "lint-project", with_src=True)
@@ -44,8 +48,43 @@ class TestsFlextInfraRealGateRunners:
         tm.ok(not result.result.passed)
         tm.that(len(result.issues), gte=1)
 
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("name", "source"),
+        [
+            ("argparse", "import argparse\n"),
+            ("click", "from click import echo\n"),
+            ("rich", "from rich.console import Console\n"),
+            ("tabulate", "import tabulate\n"),
+            ("typer", "import typer\n"),
+            (
+                "sys.dont_write_bytecode",
+                "import sys\n\nsys.dont_write_bytecode = True\n",
+            ),
+        ],
+    )
+    def test_each_banned_name_blocks_the_generated_policy(
+        self, tmp_path: Path, name: str, source: str
+    ) -> None:
+        """The policy every project receives refuses each name the ledger assigns."""
+        policy = Path(__file__).resolve().parents[3] / c.PYPROJECT_FILENAME
+        project_dir = u.Tests.mk_project(
+            tmp_path,
+            "banned-name",
+            with_src=True,
+            pyproject=policy.read_text(encoding=c.DEFAULT_ENCODING),
+        )
+        (project_dir / "src" / "demo.py").write_text(source, encoding="utf-8")
+
+        result = FlextInfraGatesRuffLint(tmp_path).check(
+            project_dir, self.make_ctx(tmp_path)
+        )
+
+        tm.ok(not result.result.passed)
+        banned = [i.message for i in result.issues if i.code == "banned-api"]
+        tm.that(" ".join(banned), has=f"`{name}` is banned")
+
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ruff_lint_honors_public_ruff_args(tmp_path: Path) -> None:
         """Test ruff lint honors public ruff args."""
         project_dir = u.Tests.mk_project(tmp_path, "lint-args", with_src=True)
@@ -67,7 +106,7 @@ class TestsFlextInfraRealGateRunners:
         tm.that([issue.code for issue in result.issues], has=["line-too-long"])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ruff_selected_files_honor_project_exclude(tmp_path: Path) -> None:
         """A file-scoped run skips an excluded path and still lints a normal one."""
         project_dir = u.Tests.mk_project(
@@ -104,7 +143,7 @@ class TestsFlextInfraRealGateRunners:
         tm.that(run(excluded), eq=0)
         tm.that(run(normal), gte=1)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ruff_lint_fix_reports_stderr_diagnostics_instead_of_deleting_them(
         self,
         tmp_path: Path,
@@ -158,7 +197,7 @@ class TestsFlextInfraRealGateRunners:
         tm.ok(not after.result.passed)
         tm.that(emitted.stderr, has='{"failed": true}')
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ruff_lint_fix_hoists_inline_imports_and_wraps_long_literals(
         self,
         tmp_path: Path,
@@ -224,7 +263,7 @@ class TestsFlextInfraRealGateRunners:
         tm.that(repaired, lacks="    import json")
         tm.that(emitted.stdout, has=long_words)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ruff_lint_scopes_nested_project_to_owned_source_dirs(
         self,
         tmp_path: Path,
@@ -250,7 +289,7 @@ class TestsFlextInfraRealGateRunners:
         tm.ok(check_dirs.result.passed)
         tm.that(check_dirs.issues, empty=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ruff_format_reports_real_reformat(self, tmp_path: Path) -> None:
         """Test ruff format reports real reformat."""
         project_dir = u.Tests.mk_project(tmp_path, "format-project", with_src=True)
@@ -267,7 +306,7 @@ class TestsFlextInfraRealGateRunners:
         tm.ok(not result.result.passed)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ruff_format_fix_stays_within_owned_source_dirs(
         tmp_path: Path,
     ) -> None:

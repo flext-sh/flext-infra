@@ -258,6 +258,11 @@ class FlextInfraProtocolsGates:
             """Invocation-owned observer of reached native gate results."""
             ...
 
+        @property
+        def repairs(self) -> bool:
+            """Whether this run repairs; a check-only context never writes."""
+            ...
+
     @runtime_checkable
     class PyreflyDiagnostic(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
@@ -713,36 +718,27 @@ class FlextInfraProtocolsGates:
             ...
 
     @runtime_checkable
-    class GateTreeAttestationVerifyRequest(FlextCliProtocols.BaseModel, Protocol):
+    class GateReceiptDocument(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
         @property
-        def workspace(self) -> str:
-            """Git repository root."""
+        def gate(self) -> t.NonEmptyStr:
+            """Gate the receipt proves."""
             ...
 
         @property
-        def expected_gates(self) -> Sequence[str]:
-            """Gates whose proof the tree requires."""
+        def receipt_digest(self) -> t.NonEmptyStr:
+            """SHA-256 hex digest of the exact receipt bytes."""
             ...
 
         @property
-        def revision(self) -> t.NonEmptyStr:
-            """Revision whose tree must be attested."""
-            ...
-
-    @runtime_checkable
-    class GateTreeAttestationReport(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def tree_sha(self) -> t.NonEmptyStr:
-            """Attested Git tree."""
+        def receipt_base64(self) -> t.NonEmptyStr:
+            """Base64 of the exact receipt bytes that were signed."""
             ...
 
         @property
-        def tags(self) -> Sequence[str]:
-            """One proving tag per required gate."""
+        def signature(self) -> t.NonEmptyStr:
+            """Armored ssh-keygen -Y signature of the receipt."""
             ...
 
 

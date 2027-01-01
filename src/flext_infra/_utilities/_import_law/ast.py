@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 
 from flext_infra import c, p
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawPolicy
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSourceBindingCollector
 
 
 class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
@@ -20,21 +21,19 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
     @staticmethod
     def _import_law_iter_imports(
         tree: ast.Module,
-    ) -> Sequence[ast.Import | ast.ImportFrom]:
+    ) -> tuple[ast.Import | ast.ImportFrom, ...]:
         """Return every import statement anywhere in the module, in order.
 
         Returns:
-            The resulting ``Sequence[ast.Import | ast.ImportFrom]``.
+            The ordered imports of the current tree.
 
         """
-        return sorted(
-            (
-                node
-                for node in ast.walk(tree)
-                if isinstance(node, c.Infra.AST_IMPORT_TYPES)
-            ),
-            key=operator.attrgetter("lineno"),
+        imports = (
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, c.Infra.AST_IMPORT_TYPES)
         )
+        return tuple(sorted(imports, key=operator.attrgetter("lineno")))
 
     @classmethod
     def _import_law_enclosing_scope(
@@ -110,21 +109,6 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
             ancestor = parent
         return True
 
-    @staticmethod
-    def _import_law_is_type_checking_test(test: ast.expr) -> bool:
-        """Return whether one ``if`` test is the ``TYPE_CHECKING`` guard.
-
-        Returns:
-            Whether the test names ``TYPE_CHECKING``.
-
-        """
-        return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
-            isinstance(test, ast.Attribute)
-            and test.attr == "TYPE_CHECKING"
-            and isinstance(test.value, ast.Name)
-            and test.value.id == "typing"
-        )
-
     @classmethod
     def _import_law_inside_type_checking(
         cls,
@@ -145,7 +129,9 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
         while current is not None:
             if (
                 isinstance(current, ast.If)
-                and cls._import_law_is_type_checking_test(current.test)
+                and FlextInfraUtilitiesRopeSourceBindingCollector.type_checking_test(
+                    current.test
+                )
                 and any(statement is child for statement in current.body)
             ):
                 return True
@@ -154,7 +140,12 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
         return False
 
     @classmethod
-    def _import_law_annotation_ids(cls, state: p.Infra.ImportLawPass) -> frozenset[int]:
+    def _import_law_annotation_ids(
+        cls,
+        tree: ast.Module,
+        parents: Mapping[int, ast.AST],
+        deferred_class_lines: frozenset[int],
+    ) -> frozenset[int]:
         """Return the ids of every node inside a non-evaluated annotation.
 
         Function argument and return annotations and module-level variable
@@ -170,21 +161,23 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
 
         """
         ids: set[int] = set()
-        tree = state.tree
         for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef) and node.lineno in deferred_class_lines:
+                for statement in node.body:
+                    if isinstance(statement, ast.AnnAssign):
+                        ids.update(id(sub) for sub in ast.walk(statement.annotation))
             for annotation in cls._import_law_lazy_annotations(node):
                 ids.update(id(sub) for sub in ast.walk(annotation))
             if isinstance(node, ast.AnnAssign) and (
                 node in tree.body
                 or cls._import_law_is_classvar_annotation(node.annotation)
-                or cls._import_law_function_local(node, state.parents)
+                or cls._import_law_function_local(node, parents)
             ):
                 # Module-level annotations are deferred; ``ClassVar[...]``
                 # members are excluded from Pydantic/dataclass field
                 # processing; function-local annotations are never evaluated
                 # (PEP 526).
                 ids.update(id(sub) for sub in ast.walk(node.annotation))
-        cls._import_law_collect_plain_namespace_annotations(state, ids)
         return frozenset(ids)
 
     @staticmethod
@@ -244,22 +237,6 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
             scope = parents.get(id(scope))
         return isinstance(scope, c.Infra.AST_FUNCTION_TYPES)
 
-    @classmethod
-    def _import_law_collect_plain_namespace_annotations(
-        cls,
-        state: p.Infra.ImportLawPass,
-        ids: set[int],
-    ) -> None:
-        """Collect annotations only for positively proven namespace classes."""
-        for node in ast.walk(state.tree):
-            if (
-                isinstance(node, ast.ClassDef)
-                and node.lineno in state.deferred_class_lines
-            ):
-                for statement in node.body:
-                    if isinstance(statement, ast.AnnAssign):
-                        ids.update(id(sub) for sub in ast.walk(statement.annotation))
-
     @staticmethod
     def _import_law_is_classvar_annotation(annotation: ast.expr) -> bool:
         """Return whether an annotation is a ``ClassVar[...]`` subscription.
@@ -306,36 +283,36 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
             Whether the binding has at least one runtime read.
 
         """
-        return name in state.scope.own_exports or bool(
-            cls._import_law_runtime_reads(state, name)
-        )
+        return name in state.scope.own_exports or name in state.runtime_reads
 
     @classmethod
-    def _import_law_runtime_reads(
+    def _import_law_runtime_read_index(
         cls,
-        state: p.Infra.ImportLawPass,
-        name: str,
-    ) -> tuple[ast.Name, ...]:
-        """Locate runtime reads for both placement and causal diagnostics.
+        tree: ast.Module,
+        parents: Mapping[int, ast.AST],
+        deferred_class_lines: frozenset[int],
+    ) -> Mapping[str, tuple[ast.Name, ...]]:
+        """Index runtime reads for both placement and causal diagnostics.
 
         Returns:
-            Loads of the binding outside deferred annotations and typing guards.
+            Loads outside deferred annotations and typing guards by binding.
 
         """
         typing_only = (
-            cls._import_law_annotation_ids(state)
-            if cls._import_law_defers_annotations(state.tree)
+            cls._import_law_annotation_ids(tree, parents, deferred_class_lines)
+            if cls._import_law_defers_annotations(tree)
             else ()
         )
-        return tuple(
-            node
-            for node in ast.walk(state.tree)
-            if isinstance(node, ast.Name)
-            and node.id == name
-            and isinstance(node.ctx, ast.Load)
-            and id(node) not in typing_only
-            and not cls._import_law_inside_type_checking(node, state.parents)
-        )
+        reads: dict[str, list[ast.Name]] = {}
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Name)
+                and isinstance(node.ctx, ast.Load)
+                and id(node) not in typing_only
+                and not cls._import_law_inside_type_checking(node, parents)
+            ):
+                reads.setdefault(node.id, []).append(node)
+        return {name: tuple(nodes) for name, nodes in reads.items()}
 
     @staticmethod
     def _import_law_end_line(node: ast.stmt) -> int:

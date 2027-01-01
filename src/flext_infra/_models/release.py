@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from flext_core import m
 
@@ -51,9 +51,19 @@ class FlextInfraModelsRelease:
             ),
         ] = None
 
+    class GithubReleasePullRequest(m.StrictBoundaryModel):
+        """Open, reviewable release request from the current repository."""
+
+        title: t.NonEmptyStr
+        head: t.Infra.ReleaseCommitOid
+        state: Literal["open"]
+        draft: Literal[False]
+        external: Literal[False]
+
     class GithubReleaseAsset(m.StrictBoundaryModel):
         """Selected native GitHub asset metadata, before publication effects."""
 
+        id: Annotated[t.PositiveInt, m.Field(description="Native asset identifier")]
         name: Annotated[t.NonEmptyStr, m.Field(description="Native asset filename")]
         digest: str | None = m.Field(
             default=None,

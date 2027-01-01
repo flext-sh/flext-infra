@@ -9,19 +9,22 @@ from __future__ import annotations
 from collections.abc import Generator, Iterator, Mapping, MutableMapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
-from flext_infra import p, t
+from flext_infra import m, p
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeRuntimeBase,
 )
 
+if TYPE_CHECKING:
+    from flext_infra import t
+
 
 class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase):
     """Delegate semantic matching, capture, occurrence and word queries to Rope."""
 
-    class SemanticMatch:
+    class _SemanticMatch:
         """Native Rope match with its node kind at the typed boundary."""
 
         def __init__(self, match: p.Infra.RopeContractMatch) -> None:
@@ -61,7 +64,7 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
                 raise TypeError(message)
             return FlextInfraUtilitiesRopeAst.node_kind(node)
 
-    class SemanticFinder:
+    class _SemanticFinder:
         """Native Rope matcher yielding kind-aware contract matches."""
 
         def __init__(self, finder: p.Infra.RopeSimilarFinder) -> None:
@@ -82,7 +85,7 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
 
             """
             return (
-                FlextInfraUtilitiesRopeRuntimeMatching.SemanticMatch(match)
+                FlextInfraUtilitiesRopeRuntimeMatching._SemanticMatch(match)
                 for match in self.finder.get_matches(code, args, start=start, end=end)
             )
 
@@ -203,7 +206,7 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
         if not isinstance(finder, p.Infra.RopeSimilarFinder):
             message = "Rope SimilarFinder does not expose semantic match regions"
             raise TypeError(message)
-        view = cls.SemanticFinder(finder)
+        view = cls._SemanticFinder(finder)
         if cache is not None:
             cache[key] = view
         return view
@@ -246,14 +249,13 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
     @classmethod
     def create_occurrence_finder(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         name: str,
-        pyname: t.Infra.RopePyName,
+        pyname: p.Infra.RopePyName,
         *,
         imports: bool,
-        in_hierarchy: bool,
-        include_unsure: bool = False,
-    ) -> t.Infra.RopeOccurrenceFinder:
+        options: p.Infra.RopeOccurrenceOptions | None = None,
+    ) -> p.Infra.RopeOccurrenceFinder:
         """Delegate occurrence selection to the native SDK filters.
 
         Native keyword labels remain available to the occurrence consumer.
@@ -265,17 +267,19 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
             TypeError: If the SDK returns an invalid occurrence finder.
 
         """
+        policy = options or m.Infra.RopeOccurrenceOptions()
         create_finder = cls.runtime_callable(
             "rope.refactor.occurrences",
             "create_finder",
         )
+
         finder = create_finder(
             rope_project,
             name,
             pyname,
             imports=imports,
-            in_hierarchy=in_hierarchy,
-            unsure=(lambda _: True) if include_unsure else None,
+            in_hierarchy=policy.in_hierarchy,
+            unsure=cls._always_unsure if policy.unsure else None,
         )
         if not isinstance(finder, p.Infra.RopeOccurrenceFinder):
             msg = "rope occurrence finder does not satisfy p.Infra.RopeOccurrenceFinder"
@@ -309,6 +313,12 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
 
     @classmethod
     def word_primary_range(cls, source: str, offset: int) -> tuple[int, int]:
+        """Locate the dotted expression that holds a source offset.
+
+        Returns:
+            The start and end offsets of the expression.
+
+        """
         return cls.word_finder(source).get_primary_range(offset)
 
     @classmethod
@@ -319,9 +329,6 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
 
         Returns:
             Distinct called-word regions, with strings and comments ignored.
-
-        Raises:
-            TypeError: When Rope cannot provide its declared word facts.
 
         """
         finder = cls.word_finder(source)
@@ -341,13 +348,18 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
         Returns:
             Rope's syntactic call fact for the primary at ``offset``.
 
-        Raises:
-            TypeError: If rope Worder does not expose callable
-                is_a_function_being_called; or if rope Worder returned a non-boolean
-                function-call fact.
-
         """
         return cls.word_finder(source).is_a_function_being_called(offset)
+
+    @staticmethod
+    def _always_unsure(_name: p.Infra.RopePyName) -> bool:
+        """Accept every unsure occurrence Rope offers.
+
+        Returns:
+            True for every candidate.
+
+        """
+        return True
 
     @classmethod
     def word_finder(cls, source: str) -> p.Infra.RopeWorder:

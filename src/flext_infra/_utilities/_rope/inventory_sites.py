@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import c, m, p, t
+from flext_infra import c, m, p
 from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
@@ -18,7 +18,7 @@ class FlextInfraUtilitiesRopeInventorySites:
     """Reference-site, fingerprint, and facade-tier helpers of the inventory."""
 
     @staticmethod
-    def _location_line(location: t.Infra.RopeLocation) -> int:
+    def _location_line(location: p.Infra.RopeLocation) -> int:
         """Location line.
 
         Returns:
@@ -29,7 +29,7 @@ class FlextInfraUtilitiesRopeInventorySites:
         return line if isinstance(line, int) and line >= 0 else 0
 
     @staticmethod
-    def _reference_site(location: t.Infra.RopeLocation) -> p.Infra.ReferenceSite | None:
+    def _reference_site(location: p.Infra.RopeLocation) -> p.Infra.ReferenceSite | None:
         """Build a reference site from a rope location.
 
         Returns:
@@ -82,7 +82,7 @@ class FlextInfraUtilitiesRopeInventorySites:
 
     @staticmethod
     def _is_definition_occurrence(
-        location: t.Infra.RopeLocation,
+        location: p.Infra.RopeLocation,
         *,
         definition_path: Path | None,
         line: int,

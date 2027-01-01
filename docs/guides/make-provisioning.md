@@ -56,7 +56,7 @@ A hook generated dynamically outside that contract needs a separate test.
    with the existing space-separated Make interface. This reader is a native
    bootstrap subset, not a replacement for project-level validation.
 3. Setup queries actual checkout status and initializes only absent governed
-   members. Upgrade requires them to exist. Each stage re-reads membership
+   members. Upgrade runs the same alignment before it writes any lock. Each stage re-reads membership
    across mutation boundaries. The two Git queries are separate reads, not
    a transaction. Serialize writers when the manifest, locks or environment
    may change. Never reuse the result across worktrees or revisions.
@@ -100,10 +100,17 @@ conditionally serialize that Make process. A named prerequisite restriction
 would still permit sibling goals to overlap. Preserve explicit keep-going
 behavior. A single goal and unrelated multi-goal commands retain normal
 scheduling. This restriction is local to one Make process. The separate native
-provision lock serializes `setup` and `upg` across cooperating shells and
-worktrees using the same state directory. It does not serialize arbitrary tools
-outside that protocol. A nested invocation retains the held lock identity and
-must not wait on itself. Avoid mixing provisioning and checks in automated calls.
+provision lock serializes `setup` and `upg` for the same physical workspace.
+Independent workspaces share a lock only while writing the Mise installation
+or trust store. Nested Make inherits the workspace lock identity.
+Use `mise install --dry-run-code` to avoid installation when every tool is
+present. During installation, Mise rebuilds shims by reading tracked configs.
+Only the install writer uses the workspace's own Mise state directory beside
+its provision lock. This confines tracking to the workspace while explicit
+trust commands keep the caller's state and installed tools remain shared.
+Each distinct manifest resolves once with `mise lock --upgrade --bump`.
+After source changes run `make gen` to regenerate managed files and lazy
+exports, then `make lints` to validate the result.
 Updating dependencies remains a separate authorized operation.
 
 The bootstrap reader still asks Git for a superproject, reads paths with the
@@ -189,7 +196,7 @@ and a detached linked worktree. Keep the approval tests on real platforms.
   disposable lane. It can change locks and member manifests.
 
 For the provision lock, use an absolute state directory containing a space,
-apostrophe, double quote and literal dollar sign. Hold the exact native lock
+apostrophe, double quote and literal dollar sign. Hold the workspace lock
 before invoking each public provisioning verb. Require the process to wait
 without changing the fixture; stop the waiter before releasing the lock. Check
 an inherited lock separately through real recursive Make, and retain the
@@ -272,9 +279,10 @@ the job. The CI fixture exclusions in `tests/conftest.py` and
 `src/flext_infra/config/tooling.yaml` also apply to a manual CI run of
 `make tests-full`. Run the external installation case on a provisioned
 developer machine outside CI, in an isolated checkout with registry access.
+Local agents run these verbs through the command wrapper their environment declares.
 
 ```sh
-ai-hub run -- make tests TESTS='tests/unit/codegen/test_codegen_setup_submodules.py::TestsFlextInfraCodegenSetupSubmodules::test_setup_is_repeatable_without_gitmodules'
+make tests TESTS='tests/unit/codegen/test_codegen_setup_submodules.py::TestsFlextInfraCodegenSetupSubmodules::test_setup_is_repeatable_without_gitmodules'
 ```
 
 The `resolved_make_templates` fixture obtains its own dependency locks via
@@ -432,9 +440,9 @@ do not force copy mode merely to hide the warning, clone caches per invocation,
 or remove a shared cache to make a run appear cold. Measure a real installation,
 not only an already-synchronized environment.
 
-Adopt the reviewed producer through the consumer's local
-`make upg UPG_PACKAGES=flext-infra` path where available. Run `make setup`,
-`make check` and `make tests` and review the generated diff before merging.
+Adopt the reviewed producer through the consumer's own `make upg`. Run
+`make setup`, `make check` and `make tests` and review the generated diff
+before merging.
 Align any authored cache readers with the consumer's actual pin. The
 manifest and writer tests live in `test_ci_tool_cache_reuse.py`.
 
@@ -505,15 +513,17 @@ selectors whose definitions have no parametrization decorators. The 87-to-38
 comparison is historical; it does not report the new combined inventory.
 Use a native collection receipt for that count.
 
-The producer now admits proof reuse only when `inputs.ref` is empty.
-An explicit candidate skips `proof`. For an otherwise admitted run, `ci`
+Only non-draft pull requests without an explicit `inputs.ref` can reuse
+same-tree evidence. Release dispatch runs the gates and binds the final
+`proof` to the checked-out SHA requested by Release. An explicit reusable
+workflow candidate skips `candidate` and `proof`. For an otherwise admitted run, `ci`
 uses `!cancelled()` so a skipped dependency does not block its gates through
 an implicit `success()` check. The existing failure, draft and event guards
 still apply, and checkout uses `inputs.ref || github.sha`. GitHub's
 [reusable workflow context](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#github-context)
 belongs to the caller; its event SHA cannot attest a different explicit
 candidate. The [status-function contract](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions)
-supports this admission after a skipped proof job.
+supports this admission after a skipped candidate job.
 
 The cache correction limits failed-setup invalidation to returned IDs for
 an exact key and the run's ref. It does not attribute corruption to setup
@@ -532,7 +542,7 @@ consumer, a workspace and a linked member. Compare selected gates, exit codes,
 outputs and cold and warm time. Preserve the current CI checkout until member
 coverage and locked dependency equivalence have independent evidence.
 A change to checkout scope needs reconciliation with the
-[workspace ADR](https://github.com/flext-sh/flext/blob/3013c44a0f41823dbca717e589e79b89620c9987/docs/architecture/adr/038-reproducible-setup-runtime.md).
+[workspace ADR](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/038-reproducible-setup-runtime.md).
 
 Stop on drift, lost coverage, a changed lock during setup, an unexpected
 writer or a failed guard. Revert the consumer pin and projections together.

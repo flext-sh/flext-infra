@@ -6,12 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from flext_infra import c, m, p, u
 from flext_infra.codegen._fixer import FlextInfraCodegenFixerPasses
-from flext_infra.refactor import FlextInfraNamespaceEnforcer
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,10 +31,8 @@ class FlextInfraCodegenFixerWorkspace(FlextInfraCodegenFixerPasses):
     def _fix_project(
         self,
         project: p.Infra.ProjectInfo,
-        *,
-        enforce_namespace: Callable[[str], p.Infra.WorkspaceEnforcementReport],
     ) -> p.Infra.AutoFixResult:
-        """Auto-fix namespace violations in a single project.
+        """Auto-fix canonical facades of a single project.
 
         Returns:
             The resulting ``m.Infra.AutoFixResult``.
@@ -53,19 +50,11 @@ class FlextInfraCodegenFixerWorkspace(FlextInfraCodegenFixerPasses):
         if not pkg_dir.parent.is_dir():
             return self._empty_result(project_path.name)
         ctx = m.Infra.FixContext()
-        initial_violations = self._load_initial_violations(ctx, project_path)
         if self.dry_run or self.rules_only:
-            skipped_ctx = ctx.model_copy(
-                update={
-                    "violations_skipped": [*ctx.violations_skipped, *initial_violations]
-                }
-            )
-            return self._build_result(project_path.name, skipped_ctx)
+            return self._build_result(project_path.name, ctx)
         u.Infra.normalize_canonical_facades(pkg_dir=pkg_dir, ctx=ctx)
-        self._run_namespace_enforcement(ctx, project_path, enforce_namespace)
         self._run_lazy_init_preflight(ctx, project_path)
         # Each fixer owns Ruff-native output; no post-hoc mutation.
-        ctx = self._classify_remaining_violations(ctx, project_path, initial_violations)
         self._run_import_cycle_proof(ctx, project_path)
         return self._build_result(project_path.name, ctx)
 
@@ -94,19 +83,7 @@ class FlextInfraCodegenFixerWorkspace(FlextInfraCodegenFixerPasses):
                 if scope
                 else discovered
             )
-        enforcer = FlextInfraNamespaceEnforcer(repository_root=self.repository_root)
-
-        def enforce_namespace(project_name: str) -> p.Infra.WorkspaceEnforcementReport:
-            return enforcer.enforce(
-                apply=True,
-                project_names=(project_name,),
-                gates=(c.Infra.LINT,),
-            )
-
-        return [
-            self._fix_project(project, enforce_namespace=enforce_namespace)
-            for project in selected_projects
-        ]
+        return [self._fix_project(project) for project in selected_projects]
 
 
 __all__: list[str] = ["FlextInfraCodegenFixerWorkspace"]

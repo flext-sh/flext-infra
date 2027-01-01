@@ -63,15 +63,16 @@ class FlextInfraConstantsDocs:
         QUALITY_GATES = ("Quality Gates", "Verificações de qualidade")
         QUALITY_BODY = (
             (
-                "Consult `make help` for the current command surface. Local agents "
-                "use `ai-hub run -- COMMAND`, for example `ai-hub run -- make lints`. "
+                "Consult `make help` for the current command surface. "
                 "Keep bootstrap, internal recipes, hooks and CI direct. "
                 "`make setup` installs the committed "
                 "frozen locks; only `make upg` resolves updates and writes locks. "
-                "Ordinary validation uses `make check` (primary by default) and "
-                "incremental `make tests`. Request `make check-full` and "
-                "`make tests-full` on demand or when the active acceptance requires "
-                "complete evidence. Both check forms converge generation, repairs "
+                "After source changes, run `make gen` to regenerate managed files "
+                "and lazy exports, then `make lints` and incremental `make tests`. "
+                "Commit hooks and CI run one cycle, in this order: `make setup`, "
+                "`make check`, `make tests`. Run `make check-full` and "
+                "`make tests-full` only on explicit operator request. "
+                "Both check forms converge generation, repairs "
                 "and formatting locally before verifying their selected phase. "
                 "In CI and commit hooks, checking runs without repairs or "
                 "publication. Outside commit hooks, complete checking adds "
@@ -82,15 +83,16 @@ class FlextInfraConstantsDocs:
                 "precedes installation."
             ),
             (
-                "Consulte `make help` para conhecer os comandos atuais. Agentes "
-                "locais usam `ai-hub run -- COMANDO`, como `ai-hub run -- make lints`. "
+                "Consulte `make help` para conhecer os comandos atuais. "
                 "A instalação inicial, as receitas internas, os hooks e a CI "
                 "continuam diretos. `make setup` instala os locks "
                 "congelados e versionados; somente `make upg` resolve atualizações "
-                "e escreve locks. A validação ordinária usa `make check` (fase "
-                "primária por padrão) e `make tests` incremental. Solicite "
-                "`make check-full` e `make tests-full` sob demanda ou quando os "
-                "critérios de aceitação ativos exigirem evidências completas. Os "
+                "e escreve locks. Após alterar o código, execute `make gen` para "
+                "regenerar arquivos gerenciados e exportações lazy, seguido de "
+                "`make lints` e `make tests` incremental. Os hooks de commit e a "
+                "CI executam um só ciclo, nesta ordem: `make setup`, `make check`, "
+                "`make tests`. Execute `make check-full` e "
+                "`make tests-full` apenas por solicitação explícita do operador. Os "
                 "dois comandos de verificação fazem geração, reparos e "
                 "formatação convergirem localmente antes de verificar a fase "
                 "selecionada. As verificações em CI e hooks de commit ocorrem "
@@ -325,6 +327,13 @@ class FlextInfraConstantsDocs:
 
     DOCS_ENGINE_MODULE: ClassVar[str] = "properdocs"
     "Docs engine run as ``python -m``; its CLI installs the MkDocs plugin alias."
+    DOCS_GIT_MINIMUM_VERSION: ClassVar[str] = "2.51.0"
+    (
+        "Oldest Git whose negative-only ``--diff-filter`` selects commits "
+        "(Git 2.51.0 release notes, jk/all-negative-diff-filter-fix). The "
+        "revision-date plugin reads page history with ``--diff-filter=r``; an "
+        "older Git returns no history and the strict build aborts."
+    )
     DOCS_CURATED_PROJECT_CLASS: ClassVar[str] = "curated"
     DOCS_OUTPUT_LOCK_FILENAME: ClassVar[str] = "docs-output.lock"
     DEFAULT_DOCS_OUTPUT_DIR: ClassVar[str] = ".reports/docs"
@@ -461,8 +470,6 @@ class FlextInfraConstantsDocs:
     """File mode every rendered documentation artifact is published with."""
     DOCS_OWNED_HEADER_LINES: ClassVar[int] = 2
     """Lines an owned member guide carries before its body: marker + source."""
-    DOCS_BARE_NOTEST_TOKENS: ClassVar[int] = 2
-    """Token count of a bare ``<lang> notest`` fence info string."""
     DOCS_NOTEST_ATTR_INFO_FORMAT: ClassVar[str] = "{{.{} .notest}}"
     """``attr_list`` fence info that superfences renders and the code gates skip."""
     DOCS_INLINE_COMMAND_DIRECTIVE_RE: ClassVar[t.RegexPattern] = re.compile(
@@ -470,10 +477,6 @@ class FlextInfraConstantsDocs:
         re.IGNORECASE,
     )
     """Recognize an instruction preceding a shell command in inline code."""
-    STRING_LITERAL_RE: ClassVar[t.RegexPattern] = re.compile(
-        r"""["']([a-zA-Z0-9_\.]+)["']""",
-    )
-    """Match quoted string literals, capturing the content."""
 
     DOCS_MAKE_COMMAND_RE: ClassVar[t.RegexPattern] = re.compile(
         r"^\s*(?:\$\s*)?make\s+(?P<verb>[a-z][a-z0-9_-]*)(?P<args>.*)$",
@@ -511,8 +514,6 @@ class FlextInfraConstantsDocs:
         re.IGNORECASE,
     )
     """Match tool and script commands that bypass the root Make dispatcher."""
-    ISO_DATE_STRING_LENGTH: ClassVar[int] = 10
-    """Length of an ISO date string ``YYYY-MM-DD``."""
     DOCS_TEST_DOUBLE_CODE_RE: ClassVar[t.RegexPattern] = re.compile(
         r"(?:from\s+unittest(?:\.mock)?\s+import|import\s+unittest\.mock|"
         r"(?:^|\W)(?:MagicMock|Mock|patch)\s*\(|mock\.patch\s*\(|"

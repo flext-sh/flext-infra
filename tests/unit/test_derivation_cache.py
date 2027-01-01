@@ -12,14 +12,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
-import flext_infra
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
 # Real derivation-cache work dominates this module; measured 2.028 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDerivationCache:
@@ -81,30 +78,32 @@ class TestsFlextInfraDerivationCache:
             "",
             '{"url": "file:///demo", "dir_info": {"editable": true}}',
         )
-        with pytest.raises(ValueError, match="names no source directory"):
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match="names no source directory"
+        ):
             u.Infra.derivation_release_identity("demo-dist", path=[str(tmp_path)])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_key_authenticates_tool_and_configuration_bytes(tmp_path: Path) -> None:
         """Other tool bytes or configuration bytes are another key."""
         documents = tmp_path / "stage"
         tool = tmp_path / "scanner"
         tm.ok(u.Cli.ensure_dir(documents))
-        tm.ok(u.Cli.atomic_write_text_file(documents / "sgconfig.yml", "a: 1\n"))
+        tm.ok(u.Cli.atomic_write_text_file(documents / "config.yml", "a: 1\n"))
         tm.ok(u.Cli.atomic_write_text_file(tool, "release-a"))
         key = u.Infra.derivation_cache_key((tool,), documents)
         tm.that(u.Infra.derivation_cache_key((tool,), documents), eq=key)
         tm.ok(u.Cli.atomic_write_text_file(tool, "release-b"))
         retooled = u.Infra.derivation_cache_key((tool,), documents)
         tm.that(retooled, ne=key)
-        tm.ok(u.Cli.atomic_write_text_file(documents / "sgconfig.yml", "a: 2\n"))
+        tm.ok(u.Cli.atomic_write_text_file(documents / "config.yml", "a: 2\n"))
         tm.that(u.Infra.derivation_cache_key((tool,), documents), ne=retooled)
 
     @staticmethod
     def test_store_then_unreadable_entry_is_a_miss() -> None:
         """A stored entry is served; an undecodable one is a miss."""
-        cache = c.Infra.DerivationCache.NATIVE_SCAN
+        cache = c.Infra.DerivationCache.PROTOCOL_PROJECTION
         suffix = c.Infra.DERIVATION_CACHE_RECORDS_SUFFIX
         key = "derivation-cache-owner-probe"
         stored = tm.ok(u.Infra.derivation_cache_store(cache, key, suffix, "{}\n"))

@@ -66,25 +66,29 @@ class FlextInfraProtocolsConfigStatic:
             ...
 
         @property
-        def load_per_cpu_ceiling(self) -> t.PositiveFloat:
+        def cpu_pressure_ceiling(self) -> float:
             """Structural member projected from the owning model.
 
-            1-minute load average per host CPU above which the host is hot and no
-            heavy gate is admitted, even with no holder.
+            Percentage of the last 10 seconds some task waited for a CPU (kernel
+            some avg10) above which the host is hot.
             """
             ...
 
         @property
-        def admission_wait_seconds(self) -> t.PositiveInt:
-            """Wait of a queued gate before it fails typed."""
+        def io_pressure_ceiling(self) -> float:
+            """Structural member projected from the owning model.
+
+            Percentage of the last 10 seconds some task waited for disk (kernel some
+            avg10) above which the host is hot.
+            """
             ...
 
         @property
-        def load_source(self) -> t.NonEmptyStr:
+        def kernel_pressure_root(self) -> t.NonEmptyStr:
             """Structural member projected from the owning model.
 
-            Absolute path of the load-average file the admission reads (first field
-            is the 1-minute load).
+            Absolute directory of the kernel pressure files the admission reads (cpu
+            and io).
             """
             ...
 
@@ -132,12 +136,12 @@ class FlextInfraProtocolsConfigStatic:
 
         @property
         def mod_full(self) -> FlextInfraProtocolsConfigStatic.GateRepeatWindow:
-            """Window of make mod without LAWS or RULES."""
+            """Window of make mod without RULES."""
             ...
 
         @property
         def mod_selection(self) -> FlextInfraProtocolsConfigStatic.GateRepeatWindow:
-            """Window of make mod repeating one LAWS/RULES selection."""
+            """Window of make mod repeating one RULES selection."""
             ...
 
     @runtime_checkable
@@ -164,11 +168,6 @@ class FlextInfraProtocolsConfigStatic:
             """Concurrent commit-hook gates admitted on the host."""
             ...
 
-        @property
-        def admission_wait_seconds(self) -> t.PositiveInt:
-            """Wait of a queued commit-hook gate before it fails."""
-            ...
-
     @runtime_checkable
     class GateAdmissionSpec(FlextInfraProtocolsConfigContract.ConfigContract, Protocol):
         """Structural data contract projected from the owning model."""
@@ -193,6 +192,25 @@ class FlextInfraProtocolsConfigStatic:
         @property
         def poll_seconds(self) -> t.PositiveInt:
             """Interval between admission decisions of a waiter."""
+            ...
+
+        @property
+        def poll_seconds_max(self) -> t.PositiveInt:
+            """Ceiling of the backed-off interval between decisions."""
+            ...
+
+        @property
+        def overdue_seconds(self) -> t.PositiveInt:
+            """Structural member projected from the owning model.
+
+            Wait after which a batch gate takes the gap between two commits, unless
+            host pressure is critical.
+            """
+            ...
+
+        @property
+        def turn_seconds(self) -> t.PositiveInt:
+            """Longest time a reserved turn stays unused."""
             ...
 
         @property

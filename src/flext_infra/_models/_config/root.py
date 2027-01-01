@@ -93,11 +93,6 @@ class FlextInfraModelsConfigRoot:
                     for verb, limits in admission.verb_limits.items()
                 },
                 "pytest parallel-workers": pytest.parallel_workers,
-                **{
-                    f"pytest parallel-worker-overrides.{name}": override.workers
-                    for name, override in pytest.parallel_worker_overrides.items()
-                    if override.workers is not None
-                },
             }
             for key, workers in declared.items():
                 if workers > ceiling:

@@ -9,9 +9,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, config, m, p, t, tm
+from flext_infra import u
+from tests import FlextInfraCli, c, config, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
     TestsFlextInfraUtilitiesProjectFixture,
@@ -195,7 +194,7 @@ class TestsFlextInfraUtilitiesRelease:
         if initialize_project_git:
             for name in project_names:
                 TestsFlextInfraUtilitiesGit.initialize_git_repo(workspace / name)
-        context = FlextInfraWorkspaceDetector.resolution_context(workspace).unwrap()
+        context = u.Infra.resolution_context(workspace).unwrap()
         context.lock_path.parent.mkdir(parents=True, exist_ok=True)
         u.Cli.toml_write_mapping(
             context.lock_path,
