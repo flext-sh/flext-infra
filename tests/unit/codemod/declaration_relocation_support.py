@@ -85,7 +85,10 @@ class TestsFlextInfraDeclarationRelocationSupport:
                 "from typing import Annotated, Literal\n"
                 f"from {package.name}._utilities.payload "
                 f"import {source_owner} as Original\n"
-                "def build() -> 'Original.Payload':\n    return Original.Payload()\n"
+                "class Consumer:\n"
+                "    @staticmethod\n"
+                "    def build() -> 'Original.Payload':\n"
+                "        return Original.Payload()\n"
                 "text = 'Original.Payload'\n"
                 "literal: Literal['Original.Payload']\n"
                 "metadata: Annotated[str, 'Original.Payload']\n"
@@ -106,3 +109,6 @@ class TestsFlextInfraDeclarationRelocationSupport:
             facade_path.write_text(rendered, encoding="utf-8")
         tm.that(u.Tests.run_lazy_init(root), eq=0)
         return root, sources
+
+
+__all__: list[str] = ["TestsFlextInfraDeclarationRelocationSupport"]

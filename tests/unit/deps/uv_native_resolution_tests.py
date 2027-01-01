@@ -9,18 +9,16 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraUvNativeResolution:
     """Resolve real local Git packages without external-service prerequisites."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_override_layers_elect_local_source_without_losing_inherited_policy(
         tmp_path: Path,
     ) -> None:
@@ -55,11 +53,13 @@ class TestsFlextInfraUvNativeResolution:
                     },
                 )
             )
+        u.Tests.initialize_git_repo(tmp_path)
         toolchain = tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec.toolchain
         u.Tests.write_native_resolution_project(tmp_path, repository.distribution)
         source = (tmp_path / c.PYPROJECT_FILENAME).read_text(encoding="utf-8")
         resolution = m.Infra.UvResolutionSpec.model_validate({
             "link_mode": (toolchain.uv_link_mode),
+            "cooldown_days": toolchain.dependency_cooldown_days,
             "constraint_dependencies": (tuple(toolchain.uv_constraint_dependencies)),
             "override_dependencies": (tuple(toolchain.uv_override_dependencies)),
             "environments": (tuple(toolchain.uv_environments)),
@@ -170,7 +170,7 @@ class TestsFlextInfraUvNativeResolution:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_conformed_group_aliases_resolve_without_merging_dependency_tiers(
         tmp_path: Path,
     ) -> None:
@@ -281,10 +281,8 @@ class TestsFlextInfraUvNativeResolution:
         return u.Tests.toml_mapping(resolved["source"])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "source_kind", ["path", "git"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("source_kind", ["path", "git"])
     def test_package_owned_runtime_source_is_resolved_natively(
         tmp_path: Path,
         source_kind: str,
@@ -336,8 +334,8 @@ class TestsFlextInfraUvNativeResolution:
         tm.that((directory / c.PYPROJECT_FILENAME).read_bytes(), eq=declared)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("identity", "expected_error"),
         [
             (

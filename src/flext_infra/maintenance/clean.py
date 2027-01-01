@@ -80,7 +80,9 @@ class FlextInfraMaintenanceClean(s[int]):
             for file in files:
                 if self.apply_changes:
                     u.Cli.info(f"clean: remove {file.path.relative_to(root)}")
-                    u.Cli.atomic_delete_binary_file_guarded(file).unwrap()
+                    u.Cli.atomic_delete_binary_file_guarded(
+                        file, durable=False
+                    ).unwrap()
                 else:
                     u.Cli.info(f"clean: {file.path.relative_to(root)}")
         return len(directories) + len(files)

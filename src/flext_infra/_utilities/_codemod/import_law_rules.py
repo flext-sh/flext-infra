@@ -1,10 +1,9 @@
-"""Import-law rules over the whole project: layer direction and cycles.
+"""Whole-project import laws: runtime cycles and service isolation.
 
-A module's import-layer rank and the runtime import graph are verdicts over
-the whole project. This family renders the layer-direction law as native
-rule documents (one per importing layer, plus the layer-zero windows) and
-reports every module of a runtime import cycle, so mod and check block on the
-same facts.
+Both are verdicts over the whole project, so mod and check block on the same
+facts: every module of a runtime import cycle, and every service or test that
+imports outside the isolation its project declares. Mod also warns about every
+import outside the canonical lazy form.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -13,33 +12,44 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, Sequence
+import sys
+from collections.abc import Iterator
 from pathlib import Path
 
-from flext_cli import u
-
-from flext_infra import FlextInfraConfig, c, config, m, p, t
+from flext_infra import c, config, m, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesImportLaw,
     FlextInfraUtilitiesNamespaceConfig,
     FlextInfraUtilitiesProjectDiscovery,
-    FlextInfraUtilitiesWorkspaceSnapshot,
+    FlextInfraUtilitiesProjectManagedArtifacts,
 )
 from flext_infra._utilities._codemod import (
-    FlextInfraUtilitiesCodemodNativePackage,
+    FlextInfraUtilitiesCodemodImportFormRules,
     FlextInfraUtilitiesCodemodProject,
-    FlextInfraUtilitiesCodemodRules,
-)
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSourceBasesRuntime
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisSourceScan,
 )
 
 
-class FlextInfraUtilitiesCodemodImportLawRules:
-    """Render the import-layer direction law and report runtime import cycles."""
+class FlextInfraUtilitiesCodemodImportLawRules(
+    FlextInfraUtilitiesCodemodImportFormRules
+):
+    """Report import cycles, forbidden imports and coupled services."""
+
+    @classmethod
+    def codemod_import_law_issues(cls, root: Path) -> tuple[p.Infra.Issue, ...]:
+        """Report every import-law verdict that blocks.
+
+        The form of an import only warns until the codemod has converted every
+        project (operator, 2026-12-25), so ``mod`` prints it and this verdict
+        leaves it out.
+
+        Returns:
+            The import cycles followed by the service isolation findings.
+
+        """
+        return (
+            *cls.codemod_import_cycle_issues(root),
+            *cls.codemod_service_isolation_issues(root),
+        )
 
     @classmethod
     def codemod_import_cycle_issues(cls, root: Path) -> tuple[p.Infra.Issue, ...]:
@@ -82,465 +92,244 @@ class FlextInfraUtilitiesCodemodImportLawRules:
         return tuple(issues)
 
     @classmethod
-    def codemod_reverse_import_rules(
-        cls, snapshot: p.Infra.WorkspaceSnapshot, project: Path
-    ) -> Mapping[str, t.JsonMapping]:
-        """Render the import-layer direction law, one document per layer.
+    def codemod_service_isolation_issues(cls, root: Path) -> tuple[p.Infra.Issue, ...]:
+        """Report services and tests that import outside the isolation law.
 
-        Each module's layer is the import law's path role, with the native
-        service ancestry electing ``services`` for an ``other`` module. A
-        runtime import of a later layer's letter from the OWN package root,
-        or of a later own module, is banned; ``if TYPE_CHECKING:`` imports are
-        annotations. An upstream FLEXT package's letters are the hierarchical
-        composition the own facades build on, never a reverse import of the
-        own facade under assembly (operator rulings 2026-10-25, tracker keys
-        ``operator-ruling-2026-10-25-upstream-letter-canonical`` and
-        ``operator-ruling-2026-10-25-models-u-imports-pydantic-home``).
-        Layer-zero modules compare against ``u``, and their settings/config
-        modules never import the protocols facade at runtime.
+        A service imports settings, config, base, the facade families and
+        letters, public FLEXT roots and the standard library; a test adds the
+        project's api and cli. ``x.py`` and ``_x/`` are one service.
 
         Returns:
-            The rendered rule documents keyed by rule id.
+            One issue per forbidden import and per stale pending entry.
 
         """
-        root = project.absolute()
-        package = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
-        order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
-        layer_zero = frozenset(
-            FlextInfraUtilitiesCodemodNativePackage.codemod_layer_zero_files(
-                snapshot, root
+        resolved = root.resolve()
+        issues: list[p.Infra.Issue] = []
+        for project_root in FlextInfraUtilitiesProjectDiscovery.governed_project_roots(
+            resolved
+        ):
+            if not (project_root / c.Infra.PROJECT_TOOLING_PATH).is_file():
+                continue
+            law = (
+                FlextInfraUtilitiesProjectManagedArtifacts
+                .load_tooling_inputs(project_root)
+                .unwrap()
+                .document.import_law
             )
-        )
-        ranks = cls._project_layer_ranks(snapshot, root)
-        if not ranks and not layer_zero:
-            return {}
-        facts = (
-            cls._runtime_letter_ranks(order),
-            cls._reverse_import_targets(ranks),
-            FlextInfraUtilitiesCodegenNamespace.project_package_names(root),
-        )
-        guard = FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rule(
-            FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH,
-            c.Infra.CODEMOD_TYPE_CHECKING_GUARD_UTILITY,
-            snapshot=snapshot,
-        )
-        documents: dict[str, t.JsonMapping] = {}
-        for rank, layer in enumerate(order):
-            files = sorted(
-                relative
-                for relative, owner in ranks.values()
-                if owner == rank
-                and relative not in layer_zero
-                and Path(relative).name != c.Infra.INIT_PY
-            )
-            documents.update(
-                cls._layer_reverse_document(
-                    (package, layer, files),
-                    cls._reverse_import_document(facts, (rank, len(order)), guard),
-                )
-            )
-        documents.update(
-            cls._settings_reverse_documents(package, sorted(layer_zero), facts, guard)
-        )
-        return documents
-
-    @staticmethod
-    def _layer_reverse_document(
-        layer: tuple[str, str, Sequence[str]],
-        document: t.JsonMapping | None,
-    ) -> Mapping[str, t.JsonMapping]:
-        """Bind one importing layer's body to the layer's own files.
-
-        Returns:
-            The layer's rule document keyed by its id, or nothing when the
-            layer owns no file or bans no later target.
-
-        """
-        package, name, files = layer
-        if not files or document is None:
-            return {}
-        separator = c.Infra.CODEMOD_GENERATED_ID_SEPARATOR
-        rule_id = (
-            f"{c.Infra.CODEMOD_REVERSE_IMPORT_SHAPE}{separator}"
-            f"{package}{separator}{name}"
-        )
-        return {
-            rule_id: {
-                "id": rule_id,
-                "files": [f"**/{relative}" for relative in files],
-                **document,
-                "message": (
-                    "Reverse runtime import: lazy exports and compose modules "
-                    "do not change layer ownership. Move runtime behavior to "
-                    "its owning layer; TYPE_CHECKING is only valid when the "
-                    "dependency is exclusively an annotation."
-                ),
-            }
-        }
-
-    @staticmethod
-    def _reverse_import_targets(
-        ranks: Mapping[str, tuple[str, int]],
-    ) -> Mapping[str, int]:
-        """Rank every dotted own module a runtime import may target.
-
-        A package root is no layer of its own: its letters are judged by the
-        letter branch, so only dotted modules are layer targets. An upstream
-        package's modules are composition, not a reverse own import; a deep
-        path into them is the deep-import and private-import laws'.
-
-        Returns:
-            Each dotted own module mapped to its layer rank.
-
-        """
-        return {
-            module: rank for module, (_relative, rank) in ranks.items() if "." in module
-        }
-
-    @classmethod
-    def _settings_reverse_documents(
-        cls,
-        package: str,
-        zero: Sequence[str],
-        facts: tuple[Mapping[str, int], Mapping[str, int], Sequence[str]],
-        guard: t.JsonMapping,
-    ) -> Mapping[str, t.JsonMapping]:
-        """Render the layer-zero windows: up to ``u``, and protocols in settings.
-
-        Returns:
-            The bounded reverse-import documents keyed by rule id.
-
-        """
-        order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
-        separator = c.Infra.CODEMOD_GENERATED_ID_SEPARATOR
-        documents: dict[str, t.JsonMapping] = {}
-        bounded = (
-            (
-                c.Infra.CODEMOD_REVERSE_IMPORT_SETTINGS_SHAPE,
-                zero,
-                (order.index(c.Infra.FacadeFamily.U), len(order)),
-                (
-                    "Reverse runtime import in a settings layer: only the "
-                    "declaration facades up to `u` are runtime imports here."
-                ),
-            ),
-            (
-                c.Infra.CODEMOD_SETTINGS_PROTOCOLS_SHAPE,
-                [
-                    relative
-                    for relative in zero
-                    if Path(relative).stem.lstrip("_")
-                    in c.Infra.IMPORT_LAW_ROOT_SINGLETONS
-                ],
-                (
-                    order.index(c.Infra.FacadeFamily.T),
-                    order.index(c.Infra.FacadeFamily.P) + 1,
-                ),
-                "The protocols facade is TYPE_CHECKING-only in a settings layer.",
-            ),
-        )
-        for shape, files, window, message in bounded:
-            document = cls._reverse_import_document(facts, window, guard)
-            if files and document is not None:
-                rule_id = f"{shape}{separator}{package}"
-                documents[rule_id] = {
-                    "id": rule_id,
-                    "files": [f"**/{relative}" for relative in files],
-                    **document,
-                    "message": message,
-                }
-        return documents
-
-    @staticmethod
-    def _reverse_import_document(
-        facts: tuple[Mapping[str, int], Mapping[str, int], Sequence[str]],
-        window: tuple[int, int],
-        guard: t.JsonMapping,
-    ) -> t.JsonMapping | None:
-        """Build the native body banning runtime imports above ``window[0]``.
-
-        Targets rank strictly above the owner layer and below ``window[1]``.
-
-        Returns:
-            The rule body, or ``None`` when no letter or module is later.
-
-        """
-        letters, targets, facade_packages = facts
-        owner, ceiling = window
-        later_letters = sorted(
-            letter for letter, rank in letters.items() if owner < rank < ceiling
-        )
-        later_modules = sorted(
-            module for module, rank in targets.items() if owner < rank < ceiling
-        )
-        exact = FlextInfraUtilitiesCodemodNativePackage.codemod_exact_names_rule
-        branches: list[t.JsonValue] = []
-        if later_letters:
-            branches.append({
-                "kind": "dotted_name",
-                **exact(later_letters),
-                "not": {
-                    "inside": {"kind": "import_from_statement", "field": "module_name"}
-                },
-                "inside": {
-                    "kind": "import_from_statement",
-                    "stopBy": "end",
-                    "has": {
-                        "field": "module_name",
-                        "kind": "dotted_name",
-                        **exact(facade_packages),
-                    },
-                },
-            })
-        if later_modules:
-            module_rule: t.JsonDict = {"kind": "dotted_name", **exact(later_modules)}
-            branches.extend((
-                {
-                    **module_rule,
-                    "inside": {"kind": "import_from_statement", "field": "module_name"},
-                },
-                {
-                    **module_rule,
-                    "inside": {"kind": "import_statement", "stopBy": "end"},
-                },
-            ))
-        if not branches:
-            return None
-        guard_id = c.Infra.CODEMOD_TYPE_CHECKING_GUARD_UTILITY
-        return {
-            "language": c.Infra.CODEMOD_PYTHON_LANGUAGE,
-            "severity": "error",
-            "utils": {guard_id: dict(guard)},
-            "rule": {"not": {"matches": guard_id}, "any": branches},
-        }
-
-    @classmethod
-    def _project_layer_ranks(
-        cls,
-        snapshot: p.Infra.WorkspaceSnapshot,
-        root: Path,
-    ) -> Mapping[str, tuple[str, int]]:
-        """Rank every module of the project in the import-layer order.
-
-        A module whose path names no layer holds ``services`` when one of its
-        classes derives from the service root; that native ancestry is only
-        resolved for the modules a syntactic class-name pre-election admits.
-
-        Returns:
-            Each dotted module mapped to its relative path and layer rank.
-
-        """
-        snapshots = FlextInfraUtilitiesWorkspaceSnapshot
-        sources = {
-            path: snapshots.workspace_source(snapshot, path).text
-            for path in snapshots.workspace_python_files(snapshot, root)
-        }
-        trees = {
-            path: snapshots.workspace_module_tree(snapshot, path) for path in sources
-        }
-        order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
-        located = {
-            path: found
-            for path in sources
-            if (
-                found := FlextInfraUtilitiesImportLaw.snapshot_import_namespace(
-                    snapshot, root, path
-                )
-            )
-            is not None
-        }
-        ranks = {
-            path: FlextInfraUtilitiesImportLaw.module_import_layer(
-                FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
-                    path, project_root=root
-                )
-            )
-            for path in located
-        }
-        other = order.index(c.Infra.IMPORT_LAW_OTHER_LAYER)
-        candidates = cls._service_candidates(
-            {path: trees[path] for path, rank in ranks.items() if rank == other},
-            trees,
-        )
-        for path in cls._service_modules(snapshot, root, sources, candidates, trees):
-            ranks[path] = order.index("services")
-        return {
-            found[1]: (path.relative_to(root).as_posix(), ranks[path])
-            for path, found in located.items()
-        }
-
-    @staticmethod
-    def _service_candidates(
-        others: Mapping[Path, ast.Module], sources: Mapping[Path, ast.Module]
-    ) -> frozenset[Path]:
-        """Pre-elect the modules a class of which may derive from the service root.
-
-        Class names propagate from the service root ``s`` through every
-        project class whose syntactic bases name one of them; only a module
-        declaring such a class can hold the services role, which the native
-        ancestry then proves.
-
-        Returns:
-            The ``other`` modules whose classes may descend from ``s``.
-
-        """
-        declared: dict[Path, list[tuple[str, frozenset[str]]]] = {}
-        names = {"s"}
-        for path, tree in sources.items():
-            names.update(
-                node.value.id
-                for node in tree.body
-                if isinstance(node, ast.Assign)
-                and isinstance(node.value, ast.Name)
-                and any(
-                    isinstance(target, ast.Name) and target.id == "s"
-                    for target in node.targets
-                )
-            )
-            declared[path] = [
-                (name, frozenset(bases))
-                for name, bases, _line in (
-                    FlextInfraUtilitiesRopeAnalysisSourceScan.module_class_base_names(
-                        tree
+            if law is None:
+                continue
+            for pending, units in (
+                (law.pending_services, cls._service_units(project_root)),
+                (law.pending_tests, cls._test_units(project_root)),
+            ):
+                if pending is not None:
+                    issues.extend(
+                        cls._isolation_issues(
+                            (resolved, project_root), pending, tuple(units)
+                        )
                     )
+        return tuple(issues)
+
+    @classmethod
+    def _isolation_issues(
+        cls,
+        roots: tuple[Path, Path],
+        pending: tuple[str, ...],
+        units: tuple[tuple[str, Path], ...],
+    ) -> Iterator[p.Infra.Issue]:
+        """Judge one governed surface against its pending list.
+
+        Yields:
+            Each forbidden import of an unlisted unit and each stale entry.
+
+        """
+        resolved, project_root = roots
+        coupled: set[str] = set()
+        for unit, path in units:
+            for line, origin in cls._forbidden_imports(project_root, path):
+                coupled.add(unit)
+                if unit in pending:
+                    continue
+                yield m.Infra.Issue(
+                    file=path.relative_to(resolved).as_posix(),
+                    line=line,
+                    column=1,
+                    code=c.Infra.CODEMOD_SERVICE_ISOLATION_CODE,
+                    message=(
+                        f"`{unit}` imports `{origin}`: move the shared code to its "
+                        "facade family or receive it through a port wired in api."
+                    ),
                 )
-            ]
-        while True:
-            grown = names | {
-                name
-                for classes in declared.values()
-                for name, bases in classes
-                if bases & names
-            }
-            if grown == names:
+        for entry in pending:
+            if entry not in coupled:
+                yield m.Infra.Issue(
+                    file=(project_root / c.Infra.PROJECT_TOOLING_PATH)
+                    .relative_to(resolved)
+                    .as_posix(),
+                    line=1,
+                    column=1,
+                    code=c.Infra.CODEMOD_SERVICE_PENDING_CODE,
+                    message=f"`{entry}` obeys the isolation law: remove it.",
+                )
+
+    @staticmethod
+    def _service_units(project_root: Path) -> Iterator[tuple[str, Path]]:
+        """Name the service every module under ``services/`` belongs to.
+
+        Yields:
+            The service name and one of its modules.
+
+        """
+        for services in sorted(
+            (project_root / c.Infra.DEFAULT_SRC_DIR).glob("*/services")
+        ):
+            for path in sorted(services.rglob("*.py")):
+                part = path.relative_to(services).parts[0]
+                if part != c.Infra.INIT_PY:
+                    yield part.removesuffix(c.Infra.EXT_PYTHON).lstrip("_"), path
+
+    @staticmethod
+    def _test_units(project_root: Path) -> Iterator[tuple[str, Path]]:
+        """Name every test module by its project-relative path.
+
+        Yields:
+            The relative path and the module.
+
+        """
+        for path in sorted((project_root / c.Infra.DIR_TESTS).rglob("*.py")):
+            yield path.relative_to(project_root).as_posix(), path
+
+    @classmethod
+    def _forbidden_imports(
+        cls, project_root: Path, path: Path
+    ) -> Iterator[tuple[int, str]]:
+        """Read every import of one module, deferred and type-only included.
+
+        An initializer publishes its modules, and each of them is judged itself.
+
+        Yields:
+            The line and the origin of each import the law forbids.
+
+        """
+        if path.name == c.Infra.INIT_PY:
+            return
+        source = path.read_text(encoding=c.DEFAULT_ENCODING)
+        if source.startswith(c.Infra.AUTOGEN_HEADER):
+            return
+        module = FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+            path, project_root=project_root
+        )
+        package = module.split(".")[:-1]
+        owners = cls._layer_owners(project_root)
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Import):
+                imported = [(alias.name, None) for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                base = package[: len(package) - node.level + 1] if node.level else []
+                target = ".".join((*base, *filter(None, (node.module,))))
+                imported = [(target, alias.name) for alias in node.names]
+            else:
+                continue
+            for target, name in imported:
+                origin = cls._import_origin(project_root, target, name)
+                if origin not in owners and not cls._isolated_import(
+                    module, (target, name), origin
+                ):
+                    yield node.lineno, origin
+
+    @classmethod
+    def _layer_owners(cls, project_root: Path) -> frozenset[str]:
+        """Resolve the modules that declare the project's settings and config.
+
+        The package root names them, so a project keeps its own file names.
+
+        Returns:
+            The modules publishing the ``settings`` and ``config`` singletons.
+
+        """
+        return frozenset(
+            cls._import_origin(project_root, package.name, name)
+            for package in (project_root / c.Infra.DEFAULT_SRC_DIR).iterdir()
+            if (package / c.Infra.INIT_PY).is_file()
+            for name in c.Infra.IMPORT_LAW_ROOT_SINGLETONS
+        )
+
+    @staticmethod
+    def _import_origin(project_root: Path, module: str, name: str | None) -> str:
+        """Follow the lazy exports of owned packages to the defining module.
+
+        Returns:
+            The module that declares the name, or the imported module.
+
+        """
+        visited: set[str] = set()
+        while name is not None and module not in visited:
+            visited.add(module)
+            exports = FlextInfraUtilitiesCodemodProject.import_lazy_exports(
+                project_root, module
+            )
+            if exports is None:
                 break
-            names = grown
-        return frozenset(
-            path
-            for path in others
-            if any(name in names and name != "s" for name, _bases in declared[path])
-        )
+            if name not in exports:
+                return f"{module}.{name}"
+            module = exports[name]
+        return module
 
     @classmethod
-    def _service_modules(
-        cls,
-        snapshot: p.Infra.WorkspaceSnapshot,
-        root: Path,
-        sources: Mapping[Path, str],
-        candidates: frozenset[Path],
-        trees: Mapping[Path, ast.Module],
-    ) -> frozenset[Path]:
-        """Elect the candidate modules declaring a class of the service root.
-
-        The base-layer modules binding the service root ``s`` and each
-        candidate's own top-level classes come from the parsed sources; one
-        source C3 resolver then answers every ancestry, resolving each
-        ancestor once.
+    def _isolated_import(
+        cls, consumer: str, imported: tuple[str, str | None], origin: str
+    ) -> bool:
+        """Judge one import by the name it binds and the module that owns it.
 
         Returns:
-            The candidate modules that hold the services role.
+            Whether the isolation law admits the import.
 
         """
-        if not candidates:
-            return frozenset()
-        order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
-        base_layer = order.index(c.Infra.IMPORT_LAW_BASE_LAYER)
-        modules = {
-            FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
-                path, project_root=root
-            ): (path, text)
-            for path, text in sources.items()
-            if path.suffix == c.Infra.EXT_PYTHON
-        }
-        roots = tuple(
-            m.Infra.SourceClassReference(
-                target=name, attributes=("s",), qualified_base=f"{name}.s"
-            )
-            for name, (path, _text) in modules.items()
-            if FlextInfraUtilitiesImportLaw.module_import_layer(name) == base_layer
-            and "s" in cls._module_level_bindings(trees[path])
-        )
-        declared = tuple(
-            (
-                path,
-                m.Infra.SourceClassReference(
-                    target=name,
-                    attributes=(node.name,),
-                    qualified_base=f"{name}.{node.name}",
-                ),
-            )
-            for name, (path, _text) in modules.items()
-            if path in candidates
-            for node in trees[path].body
-            if isinstance(node, ast.ClassDef)
-        )
-        if not roots or not declared:
-            return frozenset()
-        with snapshot.engine.frozen_layout() as project:
-            reached = FlextInfraUtilitiesRopeSourceBasesRuntime.source_class_reaches(
-                project,
-                modules,
-                tuple(reference for _path, reference in declared),
-                roots,
-            )
-        return frozenset(
-            path
-            for (path, _reference), anchors in zip(declared, reached, strict=True)
-            if anchors
-        )
+        target, name = imported
+        root = origin.partition(".")[0]
+        declared = target.partition(".")[0]
+        public = "." not in target
+        if name in c.Infra.ALIAS_NAMES and (
+            origin != target or declared.startswith("flext_")
+        ):
+            return public and name in c.Infra.SERVICE_ISOLATION_ALIASES
+        if root in {
+            *sys.stdlib_module_names,
+            *config.Infra.tooling.lazy_init.stdlib_backports,
+        }:
+            return True
+        if root.startswith("flext_") and root != consumer.partition(".")[0]:
+            # An owned root republishes FLEXT names; elsewhere only the public
+            # root of the FLEXT package is an API.
+            return declared != root or (public and not (name or "").startswith("_"))
+        return cls._admitted_layer(consumer.split("."), origin.split("."))
 
     @staticmethod
-    def _module_level_bindings(tree: ast.Module) -> frozenset[str]:
-        """Name every module-level assignment, import or class binding.
+    def _admitted_layer(consumer: list[str], origin: list[str]) -> bool:
+        """Judge an import that no FLEXT root and no standard module owns.
 
         Returns:
-            The names the module body binds.
+            Whether the origin is the consumer's own unit or an admitted layer.
 
         """
-        return frozenset(
-            name
-            for node in tree.body
-            for name in (
-                *(
-                    target.id
-                    for target in (
-                        node.targets
-                        if isinstance(node, ast.Assign)
-                        else (node.target,)
-                        if isinstance(node, ast.AnnAssign)
-                        else ()
-                    )
-                    if isinstance(target, ast.Name)
-                ),
-                *(
-                    alias.asname or alias.name.split(".")[0]
-                    for alias in (
-                        node.names if isinstance(node, c.Infra.AST_IMPORT_TYPES) else ()
-                    )
-                ),
-                *((node.name,) if isinstance(node, ast.ClassDef) else ()),
+        testing = consumer[0] == c.Infra.DIR_TESTS
+        if len(origin) == 1 or not (testing or origin[0] == consumer[0]):
+            return False
+        if testing and origin[0] == consumer[0]:
+            return True
+        if not testing and origin[1] == consumer[1]:
+            return origin[2:3] != [] and (
+                origin[2].lstrip("_") == consumer[2].lstrip("_")
             )
-        )
-
-    @staticmethod
-    def _runtime_letter_ranks(order: Sequence[str]) -> Mapping[str, int]:
-        """Rank every runtime facade letter in the import-layer order.
-
-        A letter naming a layer is that layer; a declared layer alias ranks
-        with its layer; every other runtime alias stands for ``base``.
-
-        Returns:
-            Each runtime letter mapped to its layer rank.
-
-        """
-        aliases = config.Infra.tooling.lazy_init.layer_aliases
-        return {
-            letter: order.index(
-                letter
-                if letter in order
-                else aliases.get(letter, c.Infra.IMPORT_LAW_BASE_LAYER)
-            )
-            for letter in u.runtime_alias_names(c.Infra.PKG_CORE_UNDERSCORE)
+        return origin[1].lstrip("_") in {
+            *c.Infra.SERVICE_ISOLATION_MODULES,
+            *(c.Infra.SERVICE_ISOLATION_TEST_MODULES if testing else ()),
+            *(
+                family.module
+                for family in (
+                    FlextInfraUtilitiesCodegenNamespace.facade_families().values()
+                )
+            ),
         }
 
 

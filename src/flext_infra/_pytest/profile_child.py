@@ -14,7 +14,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import atexit
-import cProfile
 import os
 import runpy
 import sys
@@ -26,7 +25,10 @@ from operator import not_
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from types import ModuleType
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
+
+if TYPE_CHECKING:
+    import cProfile
 
 
 class FlextInfraPytestProfileChild:

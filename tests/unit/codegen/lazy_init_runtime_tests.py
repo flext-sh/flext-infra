@@ -12,13 +12,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
 
-import pytest
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
-import flext_infra
-from flext_infra import infra
-from tests import c, m, tm, u
-
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraLazyInitRuntime:
@@ -44,7 +40,9 @@ class TestsFlextInfraLazyInitRuntime:
         )
         layout = u.Infra.layout(repository)
         if layout is None:
-            pytest.fail("The fixture must declare its native project layout")
+            FlextInfraTestRunner.nodes.fail(
+                "The fixture must declare its native project layout"
+            )
         u.Tests.write_lazy_init_namespace_module(
             package / "constants.py",
             class_name=f"{layout.class_stem}Constants",
@@ -145,11 +143,11 @@ class TestsFlextInfraLazyInitRuntime:
                 tm.ok(bool(u.Infra.public_export_names_source(native)))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "immutable_name", ["MappingProxyType", "Immutable"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("declarations", "mapping_argument"),
         [
             (
@@ -257,8 +255,8 @@ class TestsFlextInfraLazyInitRuntime:
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "expected"),
         [
             ("class Root:\n    __all__ = ('Root',)\n", ("Root",)),
@@ -299,7 +297,7 @@ class TestsFlextInfraLazyInitRuntime:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_parent_drops_removed_child_from_its_lazy_map(tmp_path: Path) -> None:
         """A retired child initializer is deleted and leaves the parent exports."""
         repository, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -327,8 +325,8 @@ class TestsFlextInfraLazyInitRuntime:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "ownership",
         [
             "single",
@@ -460,7 +458,7 @@ class TestsFlextInfraLazyInitRuntime:
         tm.that(u.Tests.run_lazy_init(repository), eq=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_upstream_attribute_base_stays_inherited(tmp_path: Path) -> None:
         """A namespace base reached through an installed upstream class is kept.
 
@@ -490,8 +488,8 @@ class TestsFlextInfraLazyInitRuntime:
         tm.that(rendered, has="FlextTestsModels.Tests")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("family", ["c", "m"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("family", ["c", "m"])
     def test_competing_declared_publishers_keep_their_exact_diagnostic(
         tmp_path: Path, family: Literal["c", "m"]
     ) -> None:
@@ -520,7 +518,7 @@ class TestsFlextInfraLazyInitRuntime:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_explicit_hook_exports_follow_their_source_declaration(
         tmp_path: Path,
     ) -> None:

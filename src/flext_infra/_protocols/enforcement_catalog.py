@@ -38,8 +38,8 @@ class FlextInfraProtocolsEnforcementCatalog:
         def owner(self) -> t.NonEmptyStr:
             """Structural member projected from the owning model.
 
-            Claiming declaration inside the engine: ast-grep rule id, Ruff rule
-            name, gate id or codegen template destination.
+            Claiming declaration inside the engine: Ruff rule name, gate id or
+            codegen template destination.
             """
             ...
 

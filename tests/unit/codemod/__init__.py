@@ -12,85 +12,64 @@ from typing import TYPE_CHECKING
 from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
-    from tests.unit.codemod.test_assertion_cutover import (
-        TestsFlextInfraTestAssertionCutover,
+    from tests.unit.codemod.class_nesting_owner_support import (
+        TestsFlextInfraClassNestingSupport,
+    )
+    from tests.unit.codemod.declaration_relocation_support import (
+        TestsFlextInfraDeclarationRelocationSupport,
+    )
+    from tests.unit.codemod.domain_modules_support import (
+        TestsFlextInfraDomainModulesSupport,
     )
     from tests.unit.codemod.test_codemod_import_cycle_source_scan import (
         TestsFlextInfraCodemodImportCycleSourceScan,
     )
-    from tests.unit.codemod.test_codemod_own_package_roles import (
-        TestsFlextInfraCodemodOwnPackageRoles,
-    )
-    from tests.unit.codemod.test_codemod_own_package_scans import (
-        TestsFlextInfraCodemodOwnPackageScans,
-    )
     from tests.unit.codemod.test_compat_read_all_letters import (
         TestsFlextInfraCodemodCompatReadAllLetters,
     )
-    from tests.unit.codemod.test_concrete_mixin_shells import (
-        TestsFlextInfraConcreteMixinShells,
+    from tests.unit.codemod.test_domain_module_guards import (
+        TestsFlextInfraDomainModuleGuards,
     )
-    from tests.unit.codemod.test_deep_import_own_root import (
-        TestsFlextInfraCodemodDeepImportOwnRoot,
-    )
-    from tests.unit.codemod.test_generated_module_utility import (
-        TestsFlextInfraCodemodGeneratedModuleUtility,
-    )
+    from tests.unit.codemod.test_domain_modules import TestsFlextInfraDomainModules
+    from tests.unit.codemod.test_import_forms import TestsFlextInfraCodemodImportForms
     from tests.unit.codemod.test_mod_selection_preflight import (
         TestsFlextInfraModSelectionPreflight,
-    )
-    from tests.unit.codemod.test_module_member_import_header import (
-        TestsFlextInfraCodemodModuleMemberImportHeader,
-    )
-    from tests.unit.codemod.test_namespace_import_cutover import (
-        TestsFlextInfraTestNamespaceImportCutover,
     )
     from tests.unit.codemod.test_promoted_header_migration import (
         TestsFlextInfraPromotedHeaderMigration,
     )
-    from tests.unit.codemod.test_scan_cache_batch_progress import (
-        TestsFlextInfraCodemodScanCacheBatchProgress,
-    )
-    from tests.unit.codemod.test_scan_cache_content_key import (
-        TestsFlextInfraCodemodScanCacheContentKey,
+    from tests.unit.codemod.test_service_isolation import (
+        TestsFlextInfraCodemodServiceIsolation,
     )
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraClassNestingSupport": ".class_nesting_owner_support",
     "TestsFlextInfraCodemodCompatReadAllLetters": ".test_compat_read_all_letters",
-    "TestsFlextInfraCodemodDeepImportOwnRoot": ".test_deep_import_own_root",
-    "TestsFlextInfraCodemodGeneratedModuleUtility": ".test_generated_module_utility",
     "TestsFlextInfraCodemodImportCycleSourceScan": (
         ".test_codemod_import_cycle_source_scan"
     ),
-    "TestsFlextInfraCodemodModuleMemberImportHeader": (
-        ".test_module_member_import_header"
-    ),
-    "TestsFlextInfraCodemodOwnPackageRoles": ".test_codemod_own_package_roles",
-    "TestsFlextInfraCodemodOwnPackageScans": ".test_codemod_own_package_scans",
-    "TestsFlextInfraCodemodScanCacheBatchProgress": ".test_scan_cache_batch_progress",
-    "TestsFlextInfraCodemodScanCacheContentKey": ".test_scan_cache_content_key",
-    "TestsFlextInfraConcreteMixinShells": ".test_concrete_mixin_shells",
+    "TestsFlextInfraCodemodImportForms": ".test_import_forms",
+    "TestsFlextInfraCodemodServiceIsolation": ".test_service_isolation",
+    "TestsFlextInfraDeclarationRelocationSupport": ".declaration_relocation_support",
+    "TestsFlextInfraDomainModuleGuards": ".test_domain_module_guards",
+    "TestsFlextInfraDomainModules": ".test_domain_modules",
+    "TestsFlextInfraDomainModulesSupport": ".domain_modules_support",
     "TestsFlextInfraModSelectionPreflight": ".test_mod_selection_preflight",
     "TestsFlextInfraPromotedHeaderMigration": ".test_promoted_header_migration",
-    "TestsFlextInfraTestAssertionCutover": ".test_assertion_cutover",
-    "TestsFlextInfraTestNamespaceImportCutover": ".test_namespace_import_cutover",
 }
 __all__ = (
+    "TestsFlextInfraClassNestingSupport",
     "TestsFlextInfraCodemodCompatReadAllLetters",
-    "TestsFlextInfraCodemodDeepImportOwnRoot",
-    "TestsFlextInfraCodemodGeneratedModuleUtility",
     "TestsFlextInfraCodemodImportCycleSourceScan",
-    "TestsFlextInfraCodemodModuleMemberImportHeader",
-    "TestsFlextInfraCodemodOwnPackageRoles",
-    "TestsFlextInfraCodemodOwnPackageScans",
-    "TestsFlextInfraCodemodScanCacheBatchProgress",
-    "TestsFlextInfraCodemodScanCacheContentKey",
-    "TestsFlextInfraConcreteMixinShells",
+    "TestsFlextInfraCodemodImportForms",
+    "TestsFlextInfraCodemodServiceIsolation",
+    "TestsFlextInfraDeclarationRelocationSupport",
+    "TestsFlextInfraDomainModuleGuards",
+    "TestsFlextInfraDomainModules",
+    "TestsFlextInfraDomainModulesSupport",
     "TestsFlextInfraModSelectionPreflight",
     "TestsFlextInfraPromotedHeaderMigration",
-    "TestsFlextInfraTestAssertionCutover",
-    "TestsFlextInfraTestNamespaceImportCutover",
 )
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

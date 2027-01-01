@@ -21,7 +21,7 @@ from flext_infra.gates import FlextInfraGates
 class FlextInfraGatesDeps(FlextInfraGates):
     """Fail every import the project's declared dependencies never declare.
 
-    Why (aihub-l42it.11): undeclared runtime imports surface today only deep
+    Why: undeclared runtime imports surface today only deep
     inside the generation pipeline's rope pass, minutes into a failing run;
     this gate states the same fact in seconds at check time, so a racing
     consolidation can never land an orphan import unnoticed.
@@ -84,7 +84,9 @@ class FlextInfraGatesDeps(FlextInfraGates):
         if document is None:
             msg = f"invalid dependency declaration: {pyproject}"
             raise ValueError(msg)
-        changes = self._aligned_references(project_dir, document)
+        changes = self._aligned_references(
+            project_dir, document, candidates=self._local_candidates(project_dir)
+        )
         if not changes:
             return execution
         issues = tuple(
@@ -117,6 +119,8 @@ class FlextInfraGatesDeps(FlextInfraGates):
     def _aligned_references(
         project_dir: Path,
         document: t.Cli.TomlDocument,
+        *,
+        candidates: Sequence[p.Infra.DependencyCommitSourceSpec] = (),
     ) -> Sequence[str]:
         """Move internal requirement references onto the FLEXT line.
 
@@ -149,11 +153,53 @@ class FlextInfraGatesDeps(FlextInfraGates):
             change
             for migration in migrations
             for change in u.Infra.rewrite_git_source_references(
-                payload, migration
+                payload, migration, candidates=candidates
             ).unwrap()
         )
-        u.Cli.toml_sync_document_values(document, payload)
+        u.Cli.toml_sync_document_values(document, payload, prune=True)
         return changes
+
+    @staticmethod
+    def _local_candidates(
+        project_dir: Path,
+    ) -> tuple[p.Infra.DependencyCommitSourceSpec, ...]:
+        """Elect effective local candidates outside the CI context.
+
+        Returns:
+            The exact declarations shared by the local and effective policies.
+
+        """
+        ci = config.Infra.codegen.make.ci
+        env = u.Cli.process_env()
+        if (
+            env.get(ci.variable) == ci.value
+            or env.get(ci.remote_variable) == ci.remote_value
+        ):
+            return ()
+        local = config.config_layer_paths_for_repository(
+            project_dir.resolve(), filename=c.Infra.CODEGEN_CONFIG_FILENAME
+        )[-1]
+        if not local.is_file():
+            return ()
+        inputs = u.Infra.load_codegen_inputs(project_dir).unwrap()
+        snapshot = next(item for item in inputs.sources if item.path == local)
+        declaration = u.Infra.read_codegen_config_document(
+            snapshot.content or b""
+        ).unwrap()
+        repository = u.Cli.toml_mapping_path(
+            declaration, ("Infra", "codegen", "repository")
+        )
+        declared = (repository or {}).get("candidate_dependencies", ())
+        local_candidates = m.Infra.CandidateDependenciesSpec.model_validate({
+            "candidate_dependencies": tuple(declared)
+            if isinstance(declared, list)
+            else declared,
+        }).candidate_dependencies
+        return tuple(
+            item
+            for item in inputs.spec.repository.candidate_dependencies
+            if item in local_candidates
+        )
 
     @override
     def fix(
@@ -176,7 +222,7 @@ class FlextInfraGatesDeps(FlextInfraGates):
             ValueError: If the context does not request a mutating operation.
 
         """
-        if ctx.check_only or not ctx.apply_fixes:
+        if not ctx.repairs:
             msg = "repair requires apply_fixes=True and check_only=False"
             raise ValueError(msg)
         started = time.monotonic()
@@ -192,7 +238,9 @@ class FlextInfraGatesDeps(FlextInfraGates):
         if document is None:
             msg = f"invalid dependency declaration: {declaration.path}"
             raise ValueError(msg)
-        if self._aligned_references(project_dir, document):
+        if self._aligned_references(
+            project_dir, document, candidates=self._local_candidates(project_dir)
+        ):
             u.Cli.publish_file_changes(
                 (
                     m.Cli.FileChange(

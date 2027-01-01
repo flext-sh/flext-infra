@@ -12,12 +12,17 @@ import sys
 from pathlib import Path
 from typing import cast
 
-import flext_infra
-from flext_infra import infra
-from flext_infra.transformers import FlextInfraTransformersSemantic
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraTransformersSemantic,
+    c,
+    infra,
+    m,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSharedHelperPromotion:
@@ -74,24 +79,27 @@ class TestsFlextInfraSharedHelperPromotion:
         (suite / "quoted.py").write_text(
             "from typing import Annotated, Literal\n"
             f"from {module} import {helper} as Shared\n\n"
-            "ORDINARY = 'Shared'\n\n"
-            f"ORDINARY_IMPORT = '''\n"
+            f"class {stem}Quoted:\n"
+            "    ORDINARY = 'Shared'\n\n"
+            f"    ORDINARY_IMPORT = '''\n"
             f"from tests.unit._fixtures.behavior import {helper} as Shared\n"
             f"'''\n\n"
-            "def echo(value: 'Shared') -> 'Shared':\n"
-            "    return value\n\n"
-            "def annotated(value: \"Annotated[Shared, 'Shared']\")"
+            "    @staticmethod\n"
+            "    def echo(value: 'Shared') -> 'Shared':\n"
+            "        return value\n\n"
+            "    @staticmethod\n"
+            "    def annotated(value: \"Annotated[Shared, 'Shared']\")"
             " -> \"Literal['Shared']\":\n"
-            "    return 'Shared'\n",
+            "        return 'Shared'\n",
             encoding="utf-8",
         )
         (suite / "unrelated.py").write_text(
             f"class {helper}:\n"
             "    def value(self) -> str:\n"
             "        return 'homonym'\n\n"
-            f"VALUE = {helper}().value()\n\n"
-            f"def echo(value: '{helper}') -> '{helper}':\n"
-            "    return value\n",
+            "    @staticmethod\n"
+            f"    def echo(value: '{helper}') -> '{helper}':\n"
+            "        return value\n",
             encoding="utf-8",
         )
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
@@ -135,19 +143,15 @@ class TestsFlextInfraSharedHelperPromotion:
         tm.that(isinstance(primary, ast.Name), truth=True)
         name = cast("ast.Name", primary)
         quoted.write_text(
-            quoted.read_text(encoding="utf-8")
-            + f"\nclass Local:\n    {name.id} = str\n    value: 'Shared'\n",
+            quoted.read_text(encoding="utf-8") + "\n    class Local:\n"
+            f"        {name.id} = str\n        value: 'Shared'\n",
             encoding="utf-8",
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("reexport", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "quoted_only", [False, True]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "lexical_collision", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("reexport", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("quoted_only", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("lexical_collision", [False, True])
     def test_original_identity_moves_without_effects_until_publication(
         self,
         tmp_path: Path,
@@ -158,25 +162,28 @@ class TestsFlextInfraSharedHelperPromotion:
     ) -> None:
         """Test original identity moves without effects until publication."""
         root, source, helper = self._workspace(tmp_path, reexport=reexport)
+        quoted = f"{helper.removesuffix('Helper')}Quoted"
         if quoted_only:
             (root / c.Infra.DIR_TESTS / "unit" / "consumer.py").unlink()
         if lexical_collision:
             self._seed_quoted_collision(root, helper)
         probe = (
             "from typing import get_args, get_type_hints\n"
-            "from tests.unit.quoted import ORDINARY, ORDINARY_IMPORT, annotated, echo\n"
+            f"from tests.unit.quoted import {quoted} as Quoted\n"
             "from tests.unit import unrelated\n"
+            "echo, annotated = Quoted.echo, Quoted.annotated\n"
             "Helper = get_type_hints(echo)['value']\n"
             "assert get_type_hints(echo)['return'] is Helper\n"
             "assert echo(Helper()).value() == 'shared behavior'\n"
             "hints = get_type_hints(annotated, include_extras=True)\n"
             "assert get_args(hints['value']) == (Helper, 'Shared')\n"
             "assert get_args(hints['return']) == ('Shared',)\n"
-            "assert ORDINARY == 'Shared'\n"
-            f"assert ORDINARY_IMPORT == '\\n"
+            "assert Quoted.ORDINARY == 'Shared'\n"
+            f"assert Quoted.ORDINARY_IMPORT == '\\n"
             f"from tests.unit._fixtures.behavior import {helper} as Shared\\n'\n"
-            f"assert get_type_hints(unrelated.echo)['value'] is unrelated.{helper}\n"
-            "print(Helper().value(), unrelated.VALUE)\n"
+            f"Homonym = unrelated.{helper}\n"
+            "assert get_type_hints(Homonym.echo)['value'] is Homonym\n"
+            "print(Helper().value(), Homonym().value())\n"
             "print(repr(Helper().payload()), repr(Helper.__doc__))\n"
         )
         if not quoted_only:
@@ -188,10 +195,7 @@ class TestsFlextInfraSharedHelperPromotion:
                 "assert Consumer().echo(Helper()).value() == Consumer().read()\n"
             )
         if lexical_collision:
-            probe += (
-                "from tests.unit.quoted import Local\n"
-                "assert get_type_hints(Local)['value'] is Helper\n"
-            )
+            probe += "assert get_type_hints(Quoted.Local)['value'] is Helper\n"
         before = self._run(root, probe)
         sources = {
             path: path.read_text(encoding="utf-8") for path in root.rglob("*.py")
@@ -200,7 +204,7 @@ class TestsFlextInfraSharedHelperPromotion:
             if lexical_collision:
                 # A collision is a planning defect: it escapes loud, before any
                 # effect, instead of being folded into a failed result.
-                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                with FlextInfraTestRunner.nodes.raises(
                     ValueError,
                     match="shadowed quoted type destination",
                 ):
@@ -263,17 +267,17 @@ class TestsFlextInfraSharedHelperPromotion:
         identity = (
             "from typing import get_type_hints\n"
             "from tests import c, r, u\n"
-            "from tests.unit.quoted import echo\n"
+            f"from tests.unit.quoted import {quoted} as Quoted\n"
             "from tests.unit._fixtures import behavior\n"
-            f"assert get_type_hints(echo)['value'] is u.{helper}\n"
+            f"assert get_type_hints(Quoted.echo)['value'] is u.{helper}\n"
             f"assert not hasattr(behavior, '{helper}')\n"
             f"print(u.{helper}().value())\n"
         )
         tm.that(self._run(root, identity), eq="shared behavior")
         tm.ok(source.exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("test_case", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("test_case", [False, True])
     def test_unused_helpers_and_real_test_cases_keep_their_declared_owner(
         self,
         tmp_path: Path,
@@ -311,7 +315,7 @@ class TestsFlextInfraSharedHelperPromotion:
         for path, original in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=original)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_private_support_with_nested_behavior_moves_to_utilities(
         self,
         tmp_path: Path,
@@ -319,6 +323,7 @@ class TestsFlextInfraSharedHelperPromotion:
         """Test private support with nested behavior moves to utilities."""
         root, source, helper = self._workspace(tmp_path, reexport=False)
         destination = source.parent.parent / "_support.py"
+        owner = f"{helper.removesuffix('Helper')}Consumer"
         source.unlink()
         destination.write_text(
             f"class {helper}:\n"
@@ -331,7 +336,8 @@ class TestsFlextInfraSharedHelperPromotion:
         consumer = root / c.Infra.DIR_TESTS / "unit" / "consumer.py"
         consumer.write_text(
             f"from tests.unit._support import {helper}\n\n"
-            f"VALUE = {helper}.Nested.value()\n",
+            f"class {owner}:\n"
+            f"    VALUE = {helper}.Nested.value()\n",
             encoding="utf-8",
         )
         (root / c.Infra.DIR_TESTS / "unit" / "quoted.py").unlink()
@@ -375,14 +381,14 @@ class TestsFlextInfraSharedHelperPromotion:
             self._run(
                 root,
                 "from tests import c, r, u\n"
-                "from tests.unit.consumer import VALUE\n"
-                f"assert VALUE == u.{helper}.Nested.value()\n"
-                "print(VALUE)\n",
+                f"from tests.unit.consumer import {owner}\n"
+                f"assert {owner}.VALUE == u.{helper}.Nested.value()\n"
+                f"print({owner}.VALUE)\n",
             ),
             eq="shared behavior",
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_two_declared_utilities_owners_fail_without_changing_consumers(
         self,
         tmp_path: Path,
@@ -400,8 +406,8 @@ class TestsFlextInfraSharedHelperPromotion:
         }
         with (
             infra.rope_workspace(root) as rope,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match="requires one utilities facade"
+            FlextInfraTestRunner.nodes.raises(
+                ValueError, match="requires one u facade"
             ),
         ):
             u.Infra.plan_semantic_cutover(
@@ -412,7 +418,7 @@ class TestsFlextInfraSharedHelperPromotion:
         for path, original in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=original)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_destination_import_of_the_moving_helper_is_replaced(
         self,
         tmp_path: Path,
@@ -457,7 +463,7 @@ class TestsFlextInfraSharedHelperPromotion:
         for path, original in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=original)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_destination_homonym_still_rejects_the_move(
         self,
         tmp_path: Path,
@@ -476,9 +482,7 @@ class TestsFlextInfraSharedHelperPromotion:
         }
         with (
             infra.rope_workspace(root) as rope,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match="already binds"
-            ),
+            FlextInfraTestRunner.nodes.raises(ValueError, match="already binds"),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.CLASS_NESTING,

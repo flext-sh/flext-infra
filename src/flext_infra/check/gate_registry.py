@@ -156,14 +156,19 @@ class FlextInfraGateRegistry:
         self,
         gate_ids: Sequence[str],
         project_dirs: Sequence[Path],
+        *,
+        sequential: bool = False,
     ) -> int:
-        """Largest declared check budget of the selected gates over the projects.
+        """Declared check budget of the selected gates over the projects.
 
         Each registered gate owns its budget reader, so a project-dependent
-        budget is read from the same owner the run uses.
+        budget is read from the same owner the run uses. A concurrent route is
+        bounded by the largest single gate; a route executing every gate in
+        sequence (a complete check) is bounded by their sum.
 
         Returns:
-            The maximum gate runner budget, in seconds.
+            The maximum (or, when ``sequential``, the sum) of gate runner
+            budgets, in seconds.
 
         Raises:
             ValueError: If a selected gate is unregistered or no budget is selected.
@@ -180,7 +185,7 @@ class FlextInfraGateRegistry:
         if not budgets:
             msg = "check budget requires at least one gate and one project"
             raise ValueError(msg)
-        return max(budgets)
+        return sum(budgets) if sequential else max(budgets)
 
     def delegated_lint_rules(
         self,

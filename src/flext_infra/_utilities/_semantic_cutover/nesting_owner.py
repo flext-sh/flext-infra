@@ -7,18 +7,21 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-import os
+import shlex
 import typing
 from collections.abc import Mapping, MutableMapping, Sequence
 from fnmatch import fnmatch
+from itertools import starmap
 from pathlib import Path
 from typing import ClassVar
 
 from flext_cli import u
 from rope.base.fscommands import file_data_to_unicode
+from typing_extensions import TypeForm
 
-from flext_infra import FlextInfraTestRunner, c, e, p, r, t
+from flext_infra import c, e, p, r, t
 from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectDocument
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeTypes,
@@ -147,59 +150,34 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
     def _pytest_collection_patterns(
         root: Path,
     ) -> tuple[t.StrTuple, t.StrTuple, t.StrTuple]:
-        """Read native configuration and defaults without running consumer plugins.
+        """Read the project's declared collection patterns over pytest's defaults.
 
         Returns:
             A triple of ``(python_files, python_classes, python_functions)``
             collection pattern tuples.
 
         """
-        runner = FlextInfraTestRunner.nodes
-        manager = runner.PytestPluginManager()
-        for plugin in ("main", "helpconfig", "python"):
-            manager.import_plugin(plugin)
-        # Blocking precedes native consider_env, which otherwise imports these
-        # modules even when entry-point autoload and conftest loading are disabled.
-        for plugin in os.environ.get("PYTEST_PLUGINS", "").split(","):
-            if plugin and not manager.has_plugin(plugin):
-                manager.set_blocked(plugin)
-        arguments = [
-            str(root),
-            "--disable-plugin-autoload",
-            "--noconftest",
-            "-o",
-            "pythonpath=",
-            "-o",
-            "required_plugins=",
-            "-o",
-            "minversion=",
-        ]
-        configured = runner.Config(
-            manager,
-            invocation_params=runner.Config.InvocationParams(
-                args=arguments, plugins=None, dir=root
-            ),
+        table = (
+            u.Cli.toml_mapping_path(
+                FlextInfraUtilitiesPyprojectDocument.pyproject_payload(
+                    root / c.PYPROJECT_FILENAME
+                ),
+                (c.Infra.TOOL, c.Infra.PYTEST),
+            )
+            or {}
         )
-        # This is configuration discovery, not test startup: no consumer addopts,
-        # sys.path mutation, plugin prerequisites, or assertion-rewrite plugin.
-        configured.parse(arguments, addopts=False)
-
-        def patterns(key: str) -> t.StrTuple:
-            value: p.AttributeProbe = configured.getini(key)
-            if isinstance(value, p.Infra.RopeRuntimeSequence):
-                iterate = value.__iter__
-                if isinstance(value, list) and all(
-                    isinstance(item, str) for item in iterate()
-                ):
-                    return tuple(item for item in iterate() if isinstance(item, str))
-            msg = f"pytest collection setting {key} must contain strings"
-            raise TypeError(msg)
-
-        return (
-            patterns("python_files"),
-            patterns("python_classes"),
-            patterns("python_functions"),
+        # Pytest reads the settings from either table and refuses both together.
+        declared = u.Cli.toml_mapping_child(table, c.Infra.INI_OPTIONS) or table
+        patterns = u.type_adapter(TypeForm(t.StrTuple))
+        settings = starmap(declared.get, c.Infra.PYTEST_COLLECTION_DEFAULTS.items())
+        # Pytest splits a setting written as one string like a command line.
+        files, classes, functions = (
+            patterns.validate_python(
+                shlex.split(value) if isinstance(value, str) else value
+            )
+            for value in settings
         )
+        return files, classes, functions
 
     @staticmethod
     def _pytest_name_matches(name: str, patterns: Sequence[str]) -> bool:
@@ -263,41 +241,6 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             f"evidence: {provider.get_name()}.{name}"
         )
         raise ValueError(msg)
-
-    @staticmethod
-    def _pytest_mark_decorator(decorator: ast.expr, tree: ast.Module) -> bool:
-        """Prove a decorator comes from pytest.mark, including imported spellings.
-
-        Returns:
-            Whether the decorator resolves to ``pytest.mark``.
-
-        """
-        expression = decorator.func if isinstance(decorator, ast.Call) else decorator
-        if not isinstance(expression, ast.Attribute):
-            return False
-        mark = expression.value
-        for statement in tree.body:
-            if isinstance(statement, ast.Import) and any(
-                alias.name == "pytest"
-                and isinstance(mark, ast.Attribute)
-                and mark.attr == "mark"
-                and isinstance(mark.value, ast.Name)
-                and mark.value.id == (alias.asname or alias.name)
-                for alias in statement.names
-            ):
-                return True
-            if (
-                isinstance(statement, ast.ImportFrom)
-                and statement.module == "pytest"
-                and any(
-                    alias.name == "mark"
-                    and isinstance(mark, ast.Name)
-                    and mark.id == (alias.asname or alias.name)
-                    for alias in statement.names
-                )
-            ):
-                return True
-        return False
 
     @classmethod
     def _test_module_owner(
@@ -442,7 +385,10 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
 
     @classmethod
     def _family_relocated_names(
-        cls, tree: ast.Module, file_path: Path
+        cls,
+        project: p.Infra.RopeProject,
+        tree: ast.Module,
+        file_path: Path,
     ) -> frozenset[str]:
         """Return the module-level names the family relocation owns, not nesting.
 
@@ -458,9 +404,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
 
         """
         namespace = FlextInfraUtilitiesCodegenNamespace
-        family = namespace.facade_family_of_file(
-            file_path.name
-        ) or namespace.facade_family_of_directory(file_path.parent.name)
+        family = cls._module_family(project, file_path)
         if family is None:
             return frozenset()
         relocated: set[str] = set()
@@ -855,7 +799,11 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
         bases = tuple(payloads.direct_bases(owner))
         if len(bases) != 1:
             return ()
-        preset = payloads.qualified_name(project, "m.ArbitraryTypesModel").get_object()
+        preset = payloads.qualified_name(
+            project,
+            c.Infra.FLEXT_ARBITRARY_TYPES_MODEL,
+            module_name=c.Infra.FLEXT_MODELS_BASE_MODULE,
+        ).get_object()
         if bases != (preset,):
             return ()
         model = payloads.identity_name(
@@ -870,6 +818,31 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             )
             else ()
         )
+
+    @staticmethod
+    def _module_family(
+        project: p.Infra.RopeProject,
+        file_path: Path,
+    ) -> str | None:
+        """Return the facade family owning one project source path.
+
+        Returns:
+            The family letter from the file name or nearest project directory,
+            or ``None`` outside the facade families.
+
+        """
+        namespace = FlextInfraUtilitiesCodegenNamespace
+        file_family = namespace.facade_family_of_file(file_path.name)
+        if file_family is not None:
+            return file_family
+        root = Path(project.root.real_path).resolve()
+        resolved = file_path.resolve()
+        relative = (
+            resolved.relative_to(root)
+            if resolved.is_relative_to(root)
+            else Path(resolved.name)
+        )
+        return namespace.facade_family_of_source(relative)
 
     @classmethod
     def _singleton_model_namespace(
@@ -891,10 +864,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
         """
         if (
             len(classes) != 1
-            or FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                file_path.parent.name
-            )
-            != c.Infra.FacadeFamily.M
+            or cls._module_family(project, file_path) != c.Infra.FacadeFamily.M
         ):
             return {}
         name = next(iter(classes))
@@ -1041,17 +1011,17 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             candidates = sorted(name for name in classes if not name.startswith("_"))
         if len(candidates) == 1:
             return derived.ok(candidates[0])
-        if candidates:
-            return derived.fail(
-                "class-nesting requires exactly one declared module owner for "
-                f"{convention.module_name}; discovered: {', '.join(candidates)}",
-            )
         if not owner.isidentifier():
             return derived.fail(
                 "class-nesting cannot derive a valid owner for "
                 f"{convention.module_name}",
             )
-        return derived.ok(owner)
+        if not candidates or policy.project_prefix.startswith("Tests"):
+            return derived.ok(owner)
+        return derived.fail(
+            "class-nesting requires exactly one declared module owner for "
+            f"{convention.module_name}; discovered: {', '.join(candidates)}",
+        )
 
 
 __all__: list[str] = ["FlextInfraUtilitiesSemanticCutoverNestingOwner"]

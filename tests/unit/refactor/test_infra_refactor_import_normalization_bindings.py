@@ -9,14 +9,20 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseImportNormalization
-from tests import c, m, tm, u
-from tests.unit.refactor.import_normalization_support import (
-    TestsFlextInfraRefactorImportNormalizationSupport,
+from tests import (
+    FlextInfraCodemodLoopPhaseImportNormalization,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
 )
+from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,7 +34,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
     """Binding, hoisting, and provider rules observed through ``normalize_source``."""
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_config_models_are_family_sources_not_layer_zero(
         cls, tmp_path: Path
     ) -> None:
@@ -51,8 +57,137 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             eq=source,
         )
 
+    @classmethod
+    def _normalize_passed_on_name(
+        cls, tmp_path: Path, declaration: str
+    ) -> tuple[str, p.Result[str]]:
+        """Normalize a consumer of a name another module passes on.
+
+        Returns:
+            The consumer source and its normalization outcome.
+
+        """
+        project, package = cls._project(tmp_path)
+        services = package / "services"
+        (services / "runner.py").write_text(
+            "class DemoWorker:\n"
+            "    Factory = dict\n\n\n"
+            f"{declaration}\n\n"
+            "__all__: list[str] = ['DemoFactory', 'DemoWorker']\n",
+            encoding="utf-8",
+        )
+        (services / "surface.py").write_text(
+            "from demo_pkg.services.runner import DemoFactory, DemoWorker\n\n"
+            "__all__: list[str] = ['DemoFactory', 'DemoWorker']\n",
+            encoding="utf-8",
+        )
+        cls._lazy_init(services, {"DemoFactory": ".surface", "DemoWorker": ".surface"})
+        tools = package / "tools"
+        tools.mkdir()
+        (tools / "__init__.py").write_text(
+            "from . import child\n"
+            "from .makers import maker\n"
+            "from .makers import missing\n",
+            encoding="utf-8",
+        )
+        for name in ("child", "factory", "maker", "missing"):
+            (tools / f"{name}.py").write_text("LIMIT = 1\n", encoding="utf-8")
+        (tools / "makers.py").write_text("class maker:\n    pass\n", encoding="utf-8")
+        source = (
+            "from demo_pkg.services import DemoFactory, DemoWorker\n\n\n"
+            "class DemoConsumer:\n"
+            "    WORKER = DemoWorker\n"
+            "    FACTORY = DemoFactory\n\n\n"
+            "__all__: list[str] = ['DemoConsumer']\n"
+        )
+        return source, u.Infra.normalize_import_source(
+            project_root=project, file_path=package / "consumer.py", source=source
+        )
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "declaration",
+        [
+            "DemoFactory = DemoWorker.Factory",
+            "DemoFactory = int",
+            "DemoFactory: object = DemoWorker.Factory",
+            "type DemoFactory = DemoWorker",
+            "from demo_pkg.tools import factory as DemoFactory",
+            "from demo_pkg.tools import child as DemoFactory",
+            "from demo_pkg.tools import maker as DemoFactory",
+        ],
+    )
+    def test_passed_on_name_keeps_its_declaration(
+        cls, tmp_path: Path, declaration: str
+    ) -> None:
+        """An assignment or a submodule may declare a name another module passes on."""
+        source, normalized = cls._normalize_passed_on_name(tmp_path, declaration)
+
+        tm.ok(normalized, eq=source)
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "declaration",
+        [
+            "DemoFactory: object",
+            "DemoFactory = DemoMissing",
+            "DemoFactory: object = DemoMissing",
+            "DemoFactory = DemoMissing.Factory",
+            "DemoFactory = DemoMissing().Factory[0]",
+            (
+                "if TYPE_CHECKING:\n    from demo_pkg.other import DemoMissing\n\n"
+                "DemoFactory = DemoMissing.Factory"
+            ),
+            "from demo_pkg.tools import absent as DemoFactory",
+            "from demo_pkg.tools import missing as DemoFactory",
+        ],
+    )
+    def test_unbound_name_is_not_a_declaration(
+        cls, tmp_path: Path, declaration: str
+    ) -> None:
+        """A name the provider never binds at runtime is refused."""
+        with FlextInfraTestRunner.nodes.raises(
+            (TypeError, ValueError), match="Missing declared public import"
+        ):
+            cls._normalize_passed_on_name(tmp_path, declaration)
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "tree", config.Infra.codegen.generated_sources
+    )
+    def test_generated_source_is_refused_without_leaving_its_verdict_behind(
+        cls, tmp_path: Path, tree: str, capsys: t.Tests.CaptureFixture[str]
+    ) -> None:
+        """A generated source is reported once, never repaired by a consumer."""
+        project, package = cls._project(tmp_path)
+        services = package / "services"
+        (services / "runner.py").write_text(
+            "class DemoWorker:\n    pass\n\n\n__all__: list[str] = ['DemoWorker']\n",
+            encoding="utf-8",
+        )
+        cls._lazy_init(services, {"DemoWorker": ".runner"})
+        source = (
+            "from demo_pkg.services.runner import DemoWorker\n\n\n"
+            "class DemoWire:\n    WORKER = DemoWorker\n\n\n"
+            "__all__: list[str] = ['DemoWire']\n"
+        )
+        generated = package / tree / "wire.py"
+
+        tm.fail(
+            u.Infra.normalize_import_source(
+                project_root=project, file_path=generated, source=source
+            ),
+            has=f"{generated}:1: generated source",
+        )
+        capsys.readouterr()
+        tm.ok(u.Infra.import_violation_verdict())
+        tm.that(capsys.readouterr().out, lacks="generated source")
+
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_root_layer_zero_helper_keeps_its_root_layer_rank() -> None:
         """A ``<root>_<suffix>`` declaration helper ranks with its root layer."""
         layer = u.Infra.module_import_layer
@@ -63,9 +198,23 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             ne=layer("demo_pkg._utilities.helper"),
         )
 
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_public_non_layer_segment_ends_the_layer_search() -> None:
+        """A layer directory under a public non-layer package is no layer."""
+        layer = u.Infra.module_import_layer
+        tm.that(
+            layer("demo_pkg.suite._utilities.case"),
+            eq=layer("demo_pkg.suite.case"),
+        )
+        tm.that(
+            layer("demo_pkg.suite._utilities.case"),
+            ne=layer("demo_pkg._utilities.helper"),
+        )
+
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "letter", sorted(u.Infra.facade_families())
     )
     def test_missing_reverse_runtime_letter_is_not_synthesized(
@@ -84,7 +233,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             package, {name: f".{family.module}" for name, family in families.items()}
         )
         for name in higher:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match="forbidden reverse namespace import"
             ):
                 u.Infra.normalize_import_source(
@@ -111,12 +260,19 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_internal_tier_alias_binds_through_tier_root(cls, tmp_path: Path) -> None:
         """An internal tier imports root aliases from its own root."""
-        project, _ = cls._project(tmp_path)
+        project, _ = cls._inherited_project(tmp_path)
         tier = project / "tests"
         cls._lazy_init(tier, {"r": "flext_tests", "c": ".constants"})
+        (tier / "constants.py").write_text(
+            "from demo_pkg import c as demo_c\n\n\n"
+            "class TestsDemoConstants(demo_c):\n"
+            "    NAME = 'tier-value'\n\n\n"
+            "c = TestsDemoConstants\n__all__ = ['TestsDemoConstants', 'c']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
         normalized = cls._normalize(
             project,
             tier / "unit" / "test_demo.py",
@@ -127,14 +283,16 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             "\n"
             "\n"
             "def test_demo() -> None:\n"
-            "    assert r.ok(c)\n",
+            "    assert r.ok(c.render('value'))\n",
         )
 
-        tm.that(normalized, has="from tests import c, r\n")
-        tm.that(normalized, has="from tests import c, r, t\n")
+        tm.that(normalized, has="from tests import c\n")
+        tm.that(normalized, has="from tests import r\n")
+        tm.that(normalized, lacks="from demo_pkg import")
+        tm.that(normalized, lacks="from flext_tests import")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_relative_import_becomes_absolute(cls, tmp_path: Path) -> None:
         """A service consumes its helper through the absolute lazy package."""
         project, package = cls._project(tmp_path)
@@ -189,30 +347,41 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_import_guard_becomes_plain_import(cls, tmp_path: Path) -> None:
-        """A ``try/except ImportError`` guard becomes its plain imports."""
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "tail", ["", "finally:\n    completed = True\n", "else:\n    ready = True\n"]
+    )
+    def test_import_guard_becomes_plain_import(cls, tmp_path: Path, tail: str) -> None:
+        """Only a plain import guard can be removed without losing behavior."""
         project, package = cls._project(tmp_path)
-        normalized = cls._normalize(
-            project,
-            package / "services" / "worker.py",
+        source = (
             "from __future__ import annotations\n"
             "\n"
             "try:\n"
             "    import json\n"
             "except ImportError:\n"
             "    json = None\n"
+            f"{tail}"
             "\n"
             "\n"
             "def run() -> str:\n"
-            "    return json.dumps({})\n",
+            "    return json.dumps({})\n"
         )
-
+        normalized = tm.ok(
+            u.Infra.normalize_import_source(
+                project_root=project,
+                file_path=package / "services" / "worker.py",
+                source=source,
+            )
+        )
+        if tail:
+            tm.that(normalized, eq=source)
+            return
         tm.that(normalized, lacks="except ImportError")
         tm.that(normalized, has="\nimport json\n")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_normalization_is_idempotent(cls, tmp_path: Path) -> None:
         """A second pass over the normalized module changes nothing."""
         project, package = cls._project(tmp_path)
@@ -226,7 +395,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             "\n"
             "\n"
             "def run() -> object:\n"
-            "    from demo_pkg_models import DemoRecord\n"
+            "    from demo_pkg._models import DemoRecord\n"
             "\n"
             "    return r.ok(DemoRecord)\n",
         )
@@ -241,7 +410,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unbound_tier_letters_bind_through_tier_root(
         cls,
         tmp_path: Path,
@@ -263,7 +432,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             "    assert u.Demo.run(c.Demo.NAME, value)\n",
         )
 
-        tm.that(normalized, has="from tests import c, r, u\n")
+        tm.that(normalized, has="from tests import c, u\n")
         tm.ok(
             u.Infra.normalize_import_source(
                 project_root=project,
@@ -274,7 +443,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_locally_bound_letter_is_not_imported(cls, tmp_path: Path) -> None:
         """A letter the module binds itself is never imported from its root."""
         project, _ = cls._project(tmp_path)
@@ -296,7 +465,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         tm.ok(result, eq=source)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_tier_owner_drops_import_of_its_own_definition(
         cls,
         tmp_path: Path,
@@ -304,7 +473,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         """A tier facade module never imports the alias it defines from its root."""
         project, _ = cls._project(tmp_path)
         tier = project / "tests"
-        cls._lazy_init(tier, {"c": ".constants"})
+        cls._lazy_init(tier, {"r": "flext_tests", "c": ".constants"})
         target = tier / "constants.py"
         normalized = cls._normalize(
             project,
@@ -343,7 +512,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_distinct_inline_providers_fail_before_consumer_publication(
         cls,
         tmp_path: Path,
@@ -390,7 +559,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         )
         tm.that(u.Cli.process_succeeded(before.outcome), eq=True, msg=before.stderr)
         tm.that(before.stdout.strip(), eq="first provider second provider")
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             RuntimeError, match="conflicting inline import providers"
         ):
             FlextInfraCodemodLoopPhaseImportNormalization.apply_files(
@@ -406,8 +575,8 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         tm.that(after.stdout, eq=before.stdout)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "expected"),
         [
             (
@@ -479,8 +648,8 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "module_name",
         ["_config", "_settings", "_models/provider"],
     )
@@ -527,8 +696,8 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "consumer",
         [
             "def consume():\n    return s()\n",
@@ -541,7 +710,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             "def consume():\n    return [s for s in [s()]][0]\n",
         ],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "local_body",
         [
             (
@@ -601,7 +770,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_constant_display_unpacking_binds_no_class(cls, tmp_path: Path) -> None:
         """Unpacking a display of constants beside a class normalizes unchanged."""
         project, package = cls._project(tmp_path)
@@ -627,7 +796,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
     """Inherited facade routes preserve runtime behavior and graph ownership."""
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_planned_retirements_do_not_restore_a_discarded_import_cycle(
         cls, tmp_path: Path
     ) -> None:
@@ -648,7 +817,8 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
         )
         target = package / "consumer.py"
         target.write_text(
-            "from demo_pkg_utilities import DemoHelper\nvalue = DemoHelper.marker\n",
+            "from demo_pkg._utilities.helper import DemoHelper\n"
+            "value = DemoHelper.marker\n",
             encoding=c.DEFAULT_ENCODING,
         )
         with u.Infra.workspace_snapshot(project, (project,)) as snapshot:
@@ -684,9 +854,12 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
                     snapshot=snapshot,
                 )
             )
-            tm.that(planned, length=1)
-            tm.that(planned[0].before, eq=captured[target].state)
-            sources[target] = tm.not_none(planned[0].desired_content).decode(
+            # The cohort is the declared tombstones, then the one rewrite.
+            tm.that(planned[: len(tombstones)], eq=tombstones)
+            rewrites = planned[len(tombstones) :]
+            tm.that(rewrites, length=1)
+            tm.that(rewrites[0].before, eq=captured[target].state)
+            sources[target] = tm.not_none(rewrites[0].desired_content).decode(
                 c.DEFAULT_ENCODING
             )
             tm.that(
@@ -699,11 +872,11 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
                         snapshot=snapshot,
                     )
                 ),
-                eq=(),
+                eq=tombstones,
             )
             for path in retired:
                 tm.that(path.read_bytes(), eq=captured[path].state.content)
-        tm.ok(u.Infra.publish_codegen_plans(project, (*tombstones, *planned)))
+        tm.ok(u.Infra.publish_codegen_plans(project, planned))
         for path in retired:
             tm.that(path.exists(), eq=False)
         process = tm.ok(
@@ -722,7 +895,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
         tm.ok(u.Cli.process_succeeded(process.outcome))
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_inherited_facades_preserve_runtime_and_lexical_aliases(
         cls, tmp_path: Path
     ) -> None:
@@ -730,7 +903,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
         project, package = cls._inherited_project(tmp_path)
         target = package / "services" / "worker.py"
         source = (
-            "from upstream_pkg import c, m, p, u\n"
+            "from upstream_pkg import c, m, u\n"
             "\n"
             "def run(value: str) -> str:\n"
             "    return u.render(m.render(c.render(value)))\n"
@@ -740,7 +913,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
         )
         target.write_text(source, encoding=c.DEFAULT_ENCODING)
         normalized = cls._normalize(project, target, source)
-        tm.that(normalized, has="from demo_pkg import c, m, p, u")
+        tm.that(normalized, has="from demo_pkg import c, m, u")
         tm.that(normalized, has="return m")
         target.write_text(normalized, encoding=c.DEFAULT_ENCODING)
         process = tm.ok(
@@ -769,7 +942,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_inherited_facade_override_rejects_before_publication(
         cls, tmp_path: Path
     ) -> None:
@@ -783,7 +956,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
             "    return m.render(value)\n"
         )
         target.write_text(source, encoding=c.DEFAULT_ENCODING)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="local facade changes consumed member"
         ):
             u.Infra.normalize_import_source(
@@ -792,10 +965,8 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
         tm.that(target.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "typing_edge", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("typing_edge", [False, True])
     def test_lazy_publication_and_typing_edge_are_not_runtime_cycles(
         cls, tmp_path: Path, *, typing_edge: bool
     ) -> None:
@@ -872,7 +1043,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
         tm.ok(u.Cli.process_succeeded(process.outcome))
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_planned_foreign_homonyms_do_not_expand_member_ownership(
         cls, tmp_path: Path
     ) -> None:
@@ -916,7 +1087,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
         tm.that(foreign.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_cycle_rejects_the_batch_without_publishing(
         cls, tmp_path: Path
     ) -> None:
@@ -948,6 +1119,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
                 (sys.executable, "-c", "from demo_pkg.alpha import Alpha"),
                 m.Cli.RunRequest(
                     cwd=project,
+                    check=False,
                     env={"PYTHONPATH": str(package.parent)},
                 ),
             )

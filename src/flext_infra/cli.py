@@ -9,8 +9,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Sequence
 
-from flext_infra import c, settings, validate
-from flext_infra._pytest import FlextInfraPytestClock
+from flext_infra import c
 from flext_infra.services import FlextInfraCliDispatchService
 
 
@@ -30,27 +29,16 @@ class FlextInfraCli(FlextInfraCliDispatchService):
 
     @staticmethod
     def infra_main(args: Sequence[str] | None = None) -> int:
-        """Run the canonical flext-infra CLI (console script ``flext-infra``).
+        """Run the canonical flext-infra CLI without profiling admission.
+
+        The console script starts at ``FlextInfraMain``, which loads the
+        profiler instead when the run asks for a capture.
 
         Returns:
             The resulting ``int``.
 
-        Raises:
-            ValueError: If FLEXT_INFRA_PROFILE requires FLEXT_INFRA_PROFILE_OUTPUT.
-
         """
-        cli_args = list(args) if args is not None else sys.argv[1:]
-        if not settings.Infra.profile:
-            return FlextInfraCli().main(cli_args)
-        output = settings.Infra.profile_output
-        if output is None:
-            msg = "FLEXT_INFRA_PROFILE requires FLEXT_INFRA_PROFILE_OUTPUT"
-            raise ValueError(msg)
-        return FlextInfraPytestClock.profile_command(
-            lambda: FlextInfraCli().main(cli_args),
-            output,
-            prepare_profile=validate.FlextInfraCProfileReport.prepare_capture,
-        )
+        return FlextInfraCli().main(args)
 
 
 __all__: list[str] = ["FlextInfraCli"]

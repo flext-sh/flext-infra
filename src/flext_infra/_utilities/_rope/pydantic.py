@@ -109,7 +109,7 @@ class FlextInfraUtilitiesRopePydantic:
             yield c.Infra.PYDANTIC_MODEL_REBUILD_NAME, position[0]
 
     @staticmethod
-    def module_from_text(source: str, filename: str) -> t.Infra.RopeAstNode:
+    def module_from_text(source: str, filename: str) -> p.Infra.RopeAstNode:
         """Parse one in-memory module text inside the Rope family owner.
 
         Returns:
@@ -151,7 +151,7 @@ class FlextInfraUtilitiesRopePydantic:
                 )
 
     @staticmethod
-    def _declares_description(value: t.Infra.RopeAstNode | None) -> bool:
+    def _declares_description(value: p.Infra.RopeAstNode | None) -> bool:
         """Whether field metadata is an ``m.Field`` carrying a description.
 
         Returns:
@@ -173,7 +173,7 @@ class FlextInfraUtilitiesRopePydantic:
         )
 
     @staticmethod
-    def member_map(node: t.Infra.RopeAstNode) -> Mapping[str, str]:
+    def member_map(node: p.Infra.RopeAstNode) -> Mapping[str, str]:
         """Flatten one module's declared members to name -> annotation text.
 
         Returns:

@@ -11,18 +11,23 @@ from pathlib import Path
 
 from typing_extensions import TypeForm
 
-import flext_infra
-from flext_infra import config
-from flext_infra.deps import FlextInfraPyprojectModernizer
-from flext_infra.deps.phases import (
+from tests import (
     FlextInfraEnsureRuffConfigPhase,
+    FlextInfraPyprojectModernizer,
+    FlextInfraTestRunner,
     FlextInfraToolTablesPhase,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
 )
-from tests import c, m, p, t, tm, u
 
 # Real pyproject modernization dominates this module; measured up to 3.11 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDepsModernizerToolTables:
@@ -72,7 +77,7 @@ class TestsFlextInfraDepsModernizerToolTables:
             table = u.Tests.toml_mapping(table[segment])
         return table
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pytest_table_replaces_policy_and_merges_extensions(
         self,
         tmp_path: Path,
@@ -139,7 +144,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_projected_slow_timeout_key_is_registered_by_the_loaded_plugin(
         pytestconfig: t.Tests.Config,
     ) -> None:
@@ -153,7 +158,7 @@ class TestsFlextInfraDepsModernizerToolTables:
             truth=True,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_formatting_tables_mirror_policy(self, tmp_path: Path) -> None:
         """Render codespell, hatch, tomlsort, yamlfix, and vulture."""
         tooling = config.Infra.tooling
@@ -201,7 +206,7 @@ class TestsFlextInfraDepsModernizerToolTables:
             eq=u.Infra.native_tool_settings(tooling, "vulture")["min_confidence"],
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_coverage_report_measures_without_a_floor(self, tmp_path: Path) -> None:
         """Keep reporting policy and drop a floor left by an older projection."""
         coverage = u.Infra.native_tool_settings(config.Infra.tooling, "coverage.report")
@@ -225,7 +230,7 @@ class TestsFlextInfraDepsModernizerToolTables:
             ),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_coverage_source_round_trips_arbitrary_config(self, tmp_path: Path) -> None:
         """Project an arbitrary configured coverage source without hardcoding it."""
         tooling = config.Infra.tooling
@@ -247,7 +252,7 @@ class TestsFlextInfraDepsModernizerToolTables:
             eq=list(arbitrary_source),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_deptry_first_party_contains_only_the_target_package(
         self,
         tmp_path: Path,
@@ -267,7 +272,34 @@ class TestsFlextInfraDepsModernizerToolTables:
             eq={"flext_sample"},
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_deptry_extend_exclude_projects_analysis_exclusions(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Vendored analysis-excluded trees leave the deptry scan (aihub-kxj4a).
+
+        deptry compiles every ``extend_exclude`` entry as an anchored regex
+        over the file path; the phase translates the analyzer globs the
+        artifact SSOT owns instead of passing them verbatim (the pinned
+        deptry panics on glob-only patterns).
+        """
+        payload, _ = self._applied(tmp_path)
+        patterns = tuple(
+            u.Tests.toml_strings(self._table(payload, "deptry")["extend_exclude"]),
+        )
+        tm.that(
+            patterns,
+            eq=(
+                u.Infra.deptry_exclude_patterns(
+                    config.Infra.codegen.analyzer_exclude_globs,
+                )
+            ),
+        )
+        vendored = tuple(pattern for pattern in patterns if "_vendor" in pattern)
+        tm.that(vendored, empty=False)
+
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_deptry_includes_declared_repository_namespaces(
         self,
         tmp_path: Path,
@@ -305,7 +337,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_first_party_uses_live_package_when_distribution_name_differs(
         tmp_path: Path,
     ) -> None:
@@ -319,10 +351,55 @@ class TestsFlextInfraDepsModernizerToolTables:
             encoding="utf-8",
         )
         u.Tests.initialize_git_repo(project_dir)
-        namespaces = FlextInfraToolTablesPhase.first_party_namespaces(path=project_dir)
+        namespaces = u.Infra.first_party_namespaces(path=project_dir)
         tm.that(namespaces, has="demo_app", lacks="demo_distribution")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("roots", "expected"),
+        [((), {"audit", "tools"}), (("tools",), {"tools"})],
+    )
+    def test_first_party_follows_declared_namespace_roots(
+        tmp_path: Path,
+        roots: tuple[str, ...],
+        expected: set[str],
+    ) -> None:
+        """Declared namespace roots decide which top-level folders are first-party."""
+        project_dir = tmp_path / "project"
+        for folder in ("src/demo_app", "tools", "audit"):
+            (project_dir / folder).mkdir(parents=True)
+            (project_dir / folder / "owner.py").write_text(
+                '"""Owner."""\n', encoding="utf-8"
+            )
+        (project_dir / c.PYPROJECT_FILENAME).write_text(
+            '[project]\nname = "demo-app"\n',
+            encoding="utf-8",
+        )
+        declaration = u.Tests.project_spec("demo-app").model_copy(
+            update={"namespace_scan_dirs": roots}
+        )
+        tm.ok(
+            u.Cli.yaml_dump(
+                project_dir / "config" / "codegen.yaml",
+                {
+                    "Infra": {
+                        "codegen": {
+                            "repository": {
+                                "project": declaration.model_dump(mode="json"),
+                            }
+                        }
+                    }
+                },
+            )
+        )
+        u.Tests.initialize_git_repo(project_dir)
+
+        namespaces = u.Infra.first_party_namespaces(path=project_dir)
+
+        tm.that(set(namespaces), eq={"demo_app", *expected})
+
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_tables_are_idempotent(self, tmp_path: Path) -> None:
         """A second application over the converged payload changes nothing."""
         payload, first = self._applied(tmp_path)
@@ -336,7 +413,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         tm.that(second, empty=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_modernizer_roots_and_members_converge_without_coverage_floor(
         tmp_path: Path,
     ) -> None:
@@ -458,13 +535,13 @@ class TestsFlextInfraDepsModernizerToolTables:
         )
         return project_dir
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_vulture_paths_filter_excluded_roots(self, tmp_path: Path) -> None:
         """A workspace-excluded production root leaves the dead-code scope.
 
         The config list stays the SSOT; the projection filters on the
         workspace's declared analysis exclusions — order-independent across
-        the deps pass and the root-materializing gen pass (invest repro:
+        the deps pass and the root-materializing gen pass (consumer repro:
         scripts/ retired, dead-code scope kept scanning it — bead flext-x44z3).
         """
         project_dir = self._workspace_with_exclusion(tmp_path, "scripts")
@@ -481,7 +558,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         paths = u.Tests.toml_strings(self._table(payload, "vulture")["paths"])
         tm.that(paths, lacks="scripts", has="src")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ruff_root_lists_filter_excluded_roots(self, tmp_path: Path) -> None:
         """Ruff root projections drop workspace-excluded trees.
 

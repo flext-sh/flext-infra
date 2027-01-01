@@ -5,7 +5,7 @@ name (``Routing = AcmeModelsRouting.Routing``) so the public facade reaches it
 through that family. Its Protocol mirror aliases the owning Protocol holder.
 Once the alias is published, the facade route resolves to the alias itself;
 electing it as the declaring owner emitted ``type Routing = <own>.Routing``, a
-cyclic alias that type checkers reject (bead aihub-057kp).
+cyclic alias that type checkers reject.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -15,20 +15,22 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import p, tm, u
+from tests import FlextInfraTestRunner, c, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsProtocolCrossModuleAlias:
     """Project a re-exported model alias on a physical source tree, twice."""
 
     @staticmethod
-    def _workspace(tmp_path: Path, *, referenced: bool) -> tuple[Path, Path]:
+    def _workspace(
+        tmp_path: Path, *, referenced: bool, generated: bool
+    ) -> tuple[Path, Path]:
         """Build one family that re-exports a model another module declares.
 
-        ``referenced`` adds a field reading the owner through its own module.
+        ``referenced`` adds a field reading the owner through its own module;
+        ``generated`` marks the mirror as an earlier output, not an authored one.
 
         Returns:
             The repository root and the package directory.
@@ -71,7 +73,8 @@ class TestsProtocolCrossModuleAlias:
             ),
             "_protocols/__init__.py": "",
             "_protocols/proxy.py": (
-                "class AcmeProtocolsProxy: pass\n__all__ = ['AcmeProtocolsProxy']\n"
+                (f"{c.Infra.AUTOGEN_HEADER}\n" if generated else "")
+                + "class AcmeProtocolsProxy: pass\n__all__ = ['AcmeProtocolsProxy']\n"
             ),
         }
         for relative, source in sources.items():
@@ -100,9 +103,10 @@ class TestsProtocolCrossModuleAlias:
         return projected
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "referenced", [False, True]
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("referenced", "generated"),
+        [(False, False), (True, False), (False, True), (True, True)],
     )
     def test_alias_targets_owner_protocol_at_fixed_point(
         cls,
@@ -110,9 +114,12 @@ class TestsProtocolCrossModuleAlias:
         native_consumer: p.Tests.NativeConsumer,
         *,
         referenced: bool,
+        generated: bool,
     ) -> None:
         """The published alias resolves to the owner, and regeneration keeps it."""
-        root, package = cls._workspace(tmp_path, referenced=referenced)
+        root, package = cls._workspace(
+            tmp_path, referenced=referenced, generated=generated
+        )
         mirror = (package / "_protocols/proxy.py").relative_to(root)
         first = cls._project(root)
         second = cls._project(root)

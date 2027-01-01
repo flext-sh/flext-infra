@@ -86,7 +86,9 @@ class FlextInfraUtilitiesDocsGuides:
             raise ValueError(msg)
         for start, end, section in reversed(ordered):
             lines[start:end] = (section,)
-        return "".join(lines)
+        return FlextInfraUtilitiesCodegenFilePlan.stamp_generated(
+            "".join(lines), "merge", suffix=path.suffix
+        )
 
     @staticmethod
     def docs_make_contract_plans(

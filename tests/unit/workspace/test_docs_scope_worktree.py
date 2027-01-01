@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -19,7 +18,7 @@ class TestsFlextInfraDocsScopeWorktree:
     """Contract for docs scope classification inside a linked-worktree lane."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_scope_uses_declared_name_inside_worktree_lane(
         tmp_path: Path,
     ) -> None:

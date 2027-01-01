@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-import flext_infra
-from tests import c, t, tm, u
+from tests import FlextInfraTestRunner, c, t, tm, u
 
 
 class TestsFlextInfraCiPackageRegistryRead:
@@ -46,7 +45,7 @@ class TestsFlextInfraCiPackageRegistryRead:
             permissions[name] = adapter.validate_python(job)["permissions"]
         return permissions
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_consumer_ci_job_reads_packages(self) -> None:
         """Test declared consumer ci job reads packages."""
         permissions = self._job_permissions(packages_read=True)
@@ -56,19 +55,20 @@ class TestsFlextInfraCiPackageRegistryRead:
             eq={"actions": "write", "contents": "read", "packages": "read"},
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_consumer_stays_contents_only(self) -> None:
         """An undeclared consumer reads no packages.
 
-        Beyond contents, the proof job lists CI runs and the ci job manages
+        Beyond contents, the candidate job lists CI runs and the ci job manages
         its own Actions caches (operator order 2026-12-13).
         """
         permissions = self._job_permissions(packages_read=False)
 
-        tm.that(permissions["proof"], eq={"actions": "read", "contents": "read"})
+        tm.that(permissions["candidate"], eq={"actions": "read", "contents": "read"})
+        tm.that(permissions["proof"], eq={})
         tm.that(permissions["ci"], eq={"actions": "write", "contents": "read"})
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_consumer_docs_jobs_read_packages(self) -> None:
         """Docs generation resolves the same packages as the ci gates."""
         declared = self._job_permissions(packages_read=True, template="docs.yml.j2")
@@ -84,20 +84,18 @@ class TestsFlextInfraCiPackageRegistryRead:
             eq={"contents": "read"},
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "dist", ["flext-infra", "fixture-registry-consumer"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "packages_read", [False, True]
-    )
-    def test_release_ci_callers_grant_exact_reusable_permissions(
+    @FlextInfraTestRunner.nodes.mark.parametrize("packages_read", [False, True])
+    def test_release_ci_grants_exact_call_and_dispatch_permissions(
         self,
         dist: t.NonEmptyStr,
         *,
         packages_read: bool,
     ) -> None:
-        """Every caller grants exactly the scopes its rendered callee requires.
+        """Only the reusable caller needs the combined scopes of the CI jobs.
 
         Raises:
             ValueError: If a rendered job declares an unknown permission level.
@@ -120,8 +118,8 @@ class TestsFlextInfraCiPackageRegistryRead:
                 elif level not in {"none", "read"}:
                     msg = f"Unsupported GitHub permission level: {level}"
                     raise ValueError(msg)
-        for name in ("candidate-ci", "version-ci"):
-            tm.that(release[name], eq=required)
+        tm.that(release["candidate-ci"], eq=required)
+        tm.that(release["version-ci"], eq={"actions": "write", "contents": "read"})
         expected_ci_permissions: t.MutableJsonMapping = {
             "actions": "write",
             "contents": "read",

@@ -8,13 +8,36 @@ from __future__ import annotations
 
 import ast
 import sys
-import textwrap
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import (
+    Callable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+    MutableSequence,
+    Sequence,
+)
+from functools import cache, partial
+from pathlib import Path
+from types import MappingProxyType
+from weakref import WeakKeyDictionary
 
 from flext_infra import c, p, r
-from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
-from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesProjectDiscovery,
+)
+from flext_infra._utilities._import_law import (
+    FlextInfraUtilitiesImportLawAst,
+    FlextInfraUtilitiesImportLawGraph,
+)
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeSourceBindingCollector,
+)
+from flext_infra._utilities._rope._analysis import (
+    FlextInfraUtilitiesRopeAnalysisImportState,
+)
 
 
 class FlextInfraUtilitiesImportLawPlacement(
@@ -29,6 +52,10 @@ class FlextInfraUtilitiesImportLawPlacement(
     finding stays visible for the manual repair the law requires. A
     ``try/except ImportError`` guard around imports becomes the plain imports:
     a missing dependency fails loud at import time.
+
+    One import keeps its place in a function: a generated subfacade reading its own
+    subfolder through the lazy ``__init__`` (``_utilities/xlsx.py`` importing
+    from ``_utilities._xlsx``), so opening the facade never loads the subfolder.
     """
 
     _IMPORT_SECTION_FUTURE = 0
@@ -36,63 +63,10 @@ class FlextInfraUtilitiesImportLawPlacement(
     _IMPORT_SECTION_THIRD_PARTY = 2
     _IMPORT_SECTION_OWN = 3
     _MIN_REORDERABLE_IMPORTS = 2
-
-    # -- import guards ---------------------------------------------------------------
-
-    @classmethod
-    def _import_law_guard_edits(
-        cls,
-        tree: ast.Module,
-        lines: Sequence[str],
-    ) -> Sequence[tuple[int, int, Sequence[str]]]:
-        """Replace every module-level import guard with its plain imports.
-
-        Returns:
-            The resulting ``Sequence[tuple[int, int, Sequence[str]]]``.
-
-        """
-        return tuple(
-            (
-                node.lineno,
-                cls._import_law_end_line(node),
-                tuple(
-                    textwrap.dedent(
-                        "\n".join(
-                            lines[
-                                statement.lineno - 1 : cls._import_law_end_line(
-                                    statement
-                                )
-                            ],
-                        ),
-                    )
-                    for statement in node.body
-                ),
-            )
-            for node in tree.body
-            if isinstance(node, ast.Try) and cls._import_law_is_import_guard(node)
-        )
-
-    @staticmethod
-    def _import_law_is_import_guard(node: ast.Try) -> bool:
-        """Return whether one ``try`` only imports and only catches import errors.
-
-        Returns:
-            Whether the statement is an import guard.
-
-        """
-        return (
-            bool(node.handlers)
-            and all(
-                isinstance(handler.type, ast.Name)
-                and handler.type.id in c.Infra.IMPORT_LAW_GUARD_ERRORS
-                for handler in node.handlers
-            )
-            and bool(node.body)
-            and all(
-                isinstance(statement, c.Infra.AST_IMPORT_TYPES)
-                for statement in node.body
-            )
-        )
+    # Who imports which name from which module, per project root: a binding
+    # another module reads through this one keeps its runtime import.
+    _READ_AS_VALUE = "="
+    _READ_AS_BASE = "<"
 
     # -- layer ordering ---------------------------------------------------------------
 
@@ -109,12 +83,13 @@ class FlextInfraUtilitiesImportLawPlacement(
         statements. The stable sort is the formatter's own import order,
         whose ``I001`` repair is the last stage of every mod and generation
         normalization: sections ``__future__``, standard library, third
-        party, first party (the module's namespace and the project's ``src``
-        packages), and inside each section every ``import x`` before every
-        ``from x import y``, each by module path without case. A module the
-        formatter already sorted is therefore never rewritten: an order the
-        formatter would undo is churn that published untouched authored
-        modules, never a law.
+        party, first party (the set ``first_party_namespaces`` projects into
+        the formatter's ``known-first-party``, with the module's own root
+        package), and inside each section every ``import x`` before every
+        ``from x import y``, each by module path in natural order without case.
+        A module the formatter already sorted is therefore never rewritten: an
+        order the formatter would undo is churn that published untouched
+        authored modules, never a law.
 
         Returns:
             The resulting ``Sequence[tuple[int, int, Sequence[str]]]``.
@@ -136,12 +111,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         )
         if any(not isinstance(node, c.Infra.AST_IMPORT_TYPES) for node in region):
             return ()
-        first_party = frozenset({
-            state.scope.namespace.partition(".")[0],
-            *FlextInfraUtilitiesRopeSource.discover_first_party_namespaces(
-                state.scope.project_root, source_project=state.source_project
-            ),
-        })
+        first_party = state.first_party
         ordered = sorted(
             statements,
             key=lambda node: cls._import_law_import_sort_key(node, first_party),
@@ -158,17 +128,29 @@ class FlextInfraUtilitiesImportLawPlacement(
             previous_section = section
         return [(start, end, tuple(replacement))]
 
+    @staticmethod
+    def _import_law_root_package(node: ast.Import | ast.ImportFrom) -> str:
+        """Return the top-level package one import statement names.
+
+        Returns:
+            The package name, or an empty string for a relative import.
+
+        """
+        if isinstance(node, ast.Import):
+            return node.names[0].name.partition(".")[0]
+        return "" if node.level else (node.module or "").partition(".")[0]
+
     @classmethod
     def _import_law_import_sort_key(
         cls,
         node: ast.Import | ast.ImportFrom,
         first_party: frozenset[str],
-    ) -> tuple[int, int, str, int]:
+    ) -> tuple[int, int, tuple[str, str], int]:
         """Return the formatter's sort key of one module-level import statement.
 
         Returns:
             The ``(section, statement form, module path, source line)`` tuple:
-            ``import`` ranks before ``from`` and the path compares without case.
+            ``import`` ranks before ``from`` and the path compares naturally.
 
         """
         module = (
@@ -179,7 +161,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         return (
             cls._import_law_import_section(node, first_party),
             int(isinstance(node, ast.ImportFrom)),
-            module.lower(),
+            FlextInfraUtilitiesCodegenNamespace.isort_name_key(module),
             node.lineno,
         )
 
@@ -196,17 +178,10 @@ class FlextInfraUtilitiesImportLawPlacement(
             for third parties and ``3`` for first-party packages.
 
         """
-        root = (
-            (node.module or "")
-            if isinstance(node, ast.ImportFrom) and not node.level
-            else node.names[0].name
-            if isinstance(node, ast.Import) and node.names
-            else ""
-        )
-        package = root.partition(".")[0]
-        if not root or package in first_party:
+        package = cls._import_law_root_package(node)
+        if not package or package in first_party:
             return cls._IMPORT_SECTION_OWN
-        if root == c.Infra.FUTURE_MODULE:
+        if package == c.Infra.FUTURE_MODULE:
             return cls._IMPORT_SECTION_FUTURE
         return (
             cls._IMPORT_SECTION_STDLIB
@@ -221,6 +196,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         cls,
         state: p.Infra.ImportLawPass,
         lines: Sequence[str],
+        index: p.Infra.RopeSourceBindingIndex,
     ) -> p.Result[Sequence[tuple[int, int, Sequence[str]]]]:
         """Hoist inline imports and move typing-only reverse imports.
 
@@ -241,7 +217,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         }
         edits: MutableSequence[tuple[int, int, Sequence[str]]] = []
         pending: MutableMapping[str, ast.Import | ast.ImportFrom] = {}
-        for node in cls._import_law_iter_imports(state.tree):
+        for node in state.imports:
             inline = cls._import_law_enclosing_scope(node, state.parents) is not None
             if (
                 inline
@@ -250,7 +226,7 @@ class FlextInfraUtilitiesImportLawPlacement(
             ):
                 for alias in node.names:
                     placement = cls._import_law_alias_placement(
-                        state, node, alias, inline=True
+                        state, node, alias, index, inline=True
                     )
                     if placement not in {
                         c.Infra.ImportPlacement.RUNTIME,
@@ -282,7 +258,7 @@ class FlextInfraUtilitiesImportLawPlacement(
                             f"(line {existing.lineno}) and {ast.unparse(node)} "
                             f"(line {node.lineno}); semantic receiver repair required",
                         )
-            edit = cls._import_law_statement_edit(state, node, lines, placed)
+            edit = cls._import_law_statement_edit(state, node, lines, placed, index)
             if edit is not None:
                 edits.append(edit)
         if not edits:
@@ -310,13 +286,25 @@ class FlextInfraUtilitiesImportLawPlacement(
         """
         edits: list[tuple[int, int, Sequence[str]]] = []
         promoted: list[str] = []
+        inline = frozenset(
+            (id(scope), node.module, alias.asname or alias.name)
+            for node in (state.imports if state.scope.generated else ())
+            if isinstance(node, ast.ImportFrom)
+            and isinstance(
+                scope := cls._import_law_enclosing_scope(node, state.parents),
+                c.Infra.AST_FUNCTION_TYPES,
+            )
+            for alias in node.names
+        )
         for guard in state.tree.body:
             if not (
                 isinstance(guard, ast.If)
-                and cls._import_law_is_type_checking_test(guard.test)
+                and FlextInfraUtilitiesRopeSourceBindingCollector.type_checking_test(
+                    guard.test
+                )
             ):
                 continue
-            guard_plan = cls._import_law_promote_guard_body(state, lines, guard)
+            guard_plan = cls._import_law_promote_guard_body(state, lines, guard, inline)
             if guard_plan.failure:
                 return r[tuple[tuple[int, int, Sequence[str]], ...]].from_failure(
                     guard_plan
@@ -339,6 +327,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         state: p.Infra.ImportLawPass,
         lines: Sequence[str],
         guard: ast.If,
+        inline: frozenset[tuple[int, str | None, str]],
     ) -> p.Result[
         tuple[
             list[tuple[int, int, Sequence[str]]],
@@ -359,7 +348,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         for node in guard.body:
             if not isinstance(node, c.Infra.AST_IMPORT_TYPES):
                 continue
-            selected = cls._import_law_runtime_selected_aliases(state, node)
+            selected = cls._import_law_runtime_selected_aliases(state, node, inline)
             if selected.failure:
                 return r[
                     tuple[list[tuple[int, int, Sequence[str]]], set[int], list[str]]
@@ -392,6 +381,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         cls,
         state: p.Infra.ImportLawPass,
         node: ast.Import | ast.ImportFrom,
+        inline: frozenset[tuple[int, str | None, str]],
     ) -> p.Result[list[ast.alias]]:
         """Select the aliases a runtime read requires, rejecting reverse edges.
 
@@ -405,8 +395,18 @@ class FlextInfraUtilitiesImportLawPlacement(
             bound = alias.asname or alias.name.partition(".")[0]
             if not cls._import_law_runtime_uses(state, bound):
                 continue
+            reads = state.runtime_reads.get(bound, ())
+            if (
+                bound not in state.scope.own_exports
+                and isinstance(node, ast.ImportFrom)
+                and cls._import_law_reads_own_subfolder(state, node)
+                and all(
+                    cls._import_law_read_binds_inline(state, read, node.module, inline)
+                    for read in reads
+                )
+            ):
+                continue
             if cls._import_law_is_reverse(state, node, alias):
-                reads = cls._import_law_runtime_reads(state, bound)
                 positions = ", ".join(
                     f"{read.lineno}:{read.col_offset + 1}" for read in reads
                 )
@@ -424,6 +424,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         node: ast.Import | ast.ImportFrom,
         lines: Sequence[str],
         placed: MutableMapping[c.Infra.ImportPlacement, list[str]],
+        index: p.Infra.RopeSourceBindingIndex,
     ) -> tuple[int, int, Sequence[str]] | None:
         """Plan one import statement's move, recording where its aliases go.
 
@@ -440,7 +441,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         kept: list[ast.alias] = []
         for alias in node.names:
             placement = cls._import_law_alias_placement(
-                state, node, alias, inline=inline
+                state, node, alias, index, inline=inline
             )
             if placement is c.Infra.ImportPlacement.STAY:
                 kept.append(alias)
@@ -458,6 +459,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         state: p.Infra.ImportLawPass,
         node: ast.Import | ast.ImportFrom,
         alias: ast.alias,
+        index: p.Infra.RopeSourceBindingIndex,
         *,
         inline: bool,
     ) -> c.Infra.ImportPlacement:
@@ -469,10 +471,22 @@ class FlextInfraUtilitiesImportLawPlacement(
         """
         bound = alias.asname or alias.name.partition(".")[0]
         reverse = cls._import_law_is_reverse(state, node, alias)
-        if reverse and cls._import_law_runtime_uses(state, bound):
+        # A ``type`` alias resolves its value when ``__value__`` is read: hiding
+        # its import under ``TYPE_CHECKING`` would break that read.
+        if reverse and (
+            cls._import_law_runtime_uses(state, bound)
+            or any(
+                ref.context.role == c.Infra.ROPE_ALIAS_VALUE
+                for ref in index.name_references(bound)
+            )
+        ):
             return c.Infra.ImportPlacement.STAY
         if not reverse and not inline:
-            return c.Infra.ImportPlacement.STAY
+            return (
+                c.Infra.ImportPlacement.TYPING
+                if cls._import_law_defers_heavy(state, node, alias, index)
+                else c.Infra.ImportPlacement.STAY
+            )
         existing = state.bindings.get(bound)
         if existing is not None and existing is not node:
             return (
@@ -480,11 +494,355 @@ class FlextInfraUtilitiesImportLawPlacement(
                 if cls._import_law_binds_same(existing, node, alias)
                 else c.Infra.ImportPlacement.STAY
             )
+        if reverse:
+            return c.Infra.ImportPlacement.TYPING
         return (
-            c.Infra.ImportPlacement.TYPING
-            if reverse
+            c.Infra.ImportPlacement.STAY
+            if cls._import_law_reads_own_subfolder(state, node)
+            and isinstance(
+                cls._import_law_enclosing_scope(node, state.parents),
+                c.Infra.AST_FUNCTION_TYPES,
+            )
             else c.Infra.ImportPlacement.RUNTIME
         )
+
+    @classmethod
+    def _import_law_defers_heavy(
+        cls,
+        state: p.Infra.ImportLawPass,
+        node: ast.Import | ast.ImportFrom,
+        alias: ast.alias,
+        index: p.Infra.RopeSourceBindingIndex,
+    ) -> bool:
+        """Return whether a forward binding belongs under ``TYPE_CHECKING``.
+
+        ADR-028 Decision 10: an annotation-only binding moves when its module
+        postpones annotations, no construction or reader evaluates them, no
+        other module reads the name through it, and its target reaches a
+        library the importing surface's fresh-import contract forbids.
+
+        Returns:
+            Whether the binding is deferred.
+
+        """
+        project = state.view.project
+        if (
+            (isinstance(node, ast.ImportFrom) and node.level)
+            or not state.scope.file_path.is_relative_to(
+                state.scope.project_root / c.Infra.DEFAULT_SRC_DIR
+            )
+            or cls._import_law_binding_read(
+                state, alias.asname or alias.name.partition(".")[0], index
+            )
+        ):
+            return False
+        target = (
+            f"{node.module}.{alias.name}"
+            if isinstance(node, ast.ImportFrom)
+            else alias.name
+        )
+        return FlextInfraUtilitiesImportLawGraph.import_law_reaches(
+            project, target, cls._import_law_surface_forbidden(state.scope)
+        )
+
+    @classmethod
+    def _import_law_binding_read(
+        cls,
+        state: p.Infra.ImportLawPass,
+        bound: str,
+        index: p.Infra.RopeSourceBindingIndex,
+    ) -> bool:
+        """Return whether anything reads ``bound`` when the module runs.
+
+        Returns:
+            Whether the binding must stay a runtime import.
+
+        """
+        tree = state.tree
+        if (
+            not cls._import_law_defers_annotations(tree)
+            or cls._import_law_runtime_uses(state, bound)
+            or not index.accessed_names().isdisjoint(
+                c.Infra.IMPORT_LAW_ANNOTATION_READERS
+            )
+        ):
+            return True
+        reads = state.view.binding_reads(state.scope.module, tree)
+        if bound in reads or "*" in reads:
+            return True
+        return any(
+            cls._import_law_annotation_evaluated(index, ref.context, reads)
+            for ref in index.name_references(bound)
+        )
+
+    @classmethod
+    def _import_law_annotation_evaluated(
+        cls,
+        index: p.Infra.RopeSourceBindingIndex,
+        context: p.Infra.RopeSourceBindingContext,
+        reads: frozenset[str],
+    ) -> bool:
+        """Resolve annotation readers through the binding's own lexical scope.
+
+        Returns:
+            Whether runtime evaluation needs this particular imported name.
+
+        """
+        if context.role == c.Infra.ROPE_ALIAS_VALUE:
+            return True
+        if context.role not in c.Infra.ROPE_ANNOTATION_ROLES:
+            return False
+        scope = context.structural_scope
+        if context.role == c.Infra.ROPE_TYPE_PARAMETER:
+            return scope.get_kind() == c.Infra.RopeScopeKind.CLASS
+        field = context.role == c.Infra.ROPE_FIELD_ANNOTATION
+        if not field and cls._import_law_owner_evaluated(scope, index, reads):
+            return True
+        owner = scope if field else scope.parent
+        while owner is not None and owner.get_kind() == c.Infra.RopeScopeKind.CLASS:
+            if cls._import_law_owner_evaluated(owner, index, reads) or (
+                field and f"{cls._READ_AS_BASE}{owner.pyobject.get_name()}" in reads
+            ):
+                return True
+            if not field:
+                break
+            owner = owner.parent
+        return False
+
+    @classmethod
+    def _import_law_owner_evaluated(
+        cls,
+        scope: p.Infra.RopeScope,
+        index: p.Infra.RopeSourceBindingIndex,
+        reads: frozenset[str],
+    ) -> bool:
+        """Check the runtime use of an annotation owner.
+
+        Returns:
+            Whether the owner is decorated or passed as a value.
+
+        """
+        return f"{cls._READ_AS_VALUE}{scope.pyobject.get_name()}" in reads or bool(
+            index.decorator_bindings(scope)
+        )
+
+    @classmethod
+    def _import_law_marked_reads(cls, tree: ast.Module) -> frozenset[str]:
+        """Name what one module reads as a value or as a class base.
+
+        A call target is neither: calling a function evaluates none of its
+        annotations. A base is marked apart from a value, because subclassing
+        evaluates none of the base's method annotations.
+
+        Returns:
+            The names and attribute names read, each after the mark of its use.
+
+        """
+        nodes = tuple(ast.walk(tree))
+        called = {id(node.func) for node in nodes if isinstance(node, ast.Call)}
+        bases = {
+            id(base)
+            for node in nodes
+            if isinstance(node, ast.ClassDef)
+            for base in node.bases
+        }
+        return frozenset(
+            f"{cls._READ_AS_BASE if id(node) in bases else cls._READ_AS_VALUE}"
+            f"{node.id if isinstance(node, ast.Name) else node.attr}"
+            for node in nodes
+            if isinstance(node, ast.Name | ast.Attribute)
+            and isinstance(node.ctx, ast.Load)
+            and id(node) not in called
+        )
+
+    @classmethod
+    def _import_law_binding_reads(
+        cls, root: Path, sources: Mapping[Path, str], project: p.Infra.RopeProject
+    ) -> Callable[[str, ast.Module], frozenset[str]]:
+        """Bind the lazy project scan to one view and each rewrite to its tree.
+
+        Returns:
+            External names and tagged annotation reads for one eligible binding.
+
+        """
+        local: WeakKeyDictionary[ast.Module, frozenset[str]] = WeakKeyDictionary()
+        combined: WeakKeyDictionary[ast.Module, frozenset[str]] = WeakKeyDictionary()
+        scan = cache(
+            partial(cls._import_law_read_through, root, sources, project, local)
+        )
+
+        def reads(module: str, tree: ast.Module) -> frozenset[str]:
+            if tree not in combined:
+                external = scan().get(module, frozenset[str]())
+                marked = local.pop(tree, None)
+                if marked is None:
+                    marked = cls._import_law_marked_reads(tree)
+                combined[tree] = external | marked
+            return combined[tree]
+
+        return reads
+
+    @classmethod
+    def _import_law_read_through(
+        cls,
+        root: Path,
+        sources: Mapping[Path, str],
+        project: p.Infra.RopeProject,
+        local: MutableMapping[ast.Module, frozenset[str]],
+    ) -> Mapping[str, frozenset[str]]:
+        """Index what each project module has read from it by another module.
+
+        ``*`` marks a module read whole: a star import, a module bound as a
+        name (``from pkg import mod``, ``import pkg.mod as m``), or any import
+        whose names cannot be listed. The index follows the source view the
+        pass reads, planned sources included, so it never outlives a change.
+
+        Returns:
+            For each module, the names other modules read from it.
+
+        """
+        modules = {
+            path: FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+                path, project_root=root, source_project=project
+            )
+            for path in sources
+        }
+        routes = {
+            module: cls.lazy_export_routes(module, path, sources[path])
+            for path, module in modules.items()
+            if path.name == c.Infra.INIT_PY
+        }
+        index: MutableMapping[str, set[str]] = {}
+        for path in sources:
+            module = modules[path]
+            package = (
+                module if path.name == c.Infra.INIT_PY else module.rpartition(".")[0]
+            )
+            native = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+                project,
+                FlextInfraUtilitiesRopeRuntime.file_resource_at(project, path),
+            )
+            for owner, name in cls._import_law_source_reads(
+                native, package, routes, local
+            ):
+                index.setdefault(owner, set()).add(name)
+        return MappingProxyType({
+            module: frozenset(names) for module, names in index.items()
+        })
+
+    @classmethod
+    def _import_law_source_reads(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        package: str,
+        routes: Mapping[str, Mapping[str, str]],
+        local: MutableMapping[ast.Module, frozenset[str]],
+    ) -> Iterator[tuple[str, str]]:
+        """List what the imports of one source read, module by module.
+
+        Yields:
+            The module read and the name read from it, or ``*`` for all of it.
+
+        """
+        layouts = module.get_source_binding_index().import_layouts()
+        if not layouts:
+            return
+        tree = module.get_ast()
+        reads = cls._import_law_marked_reads(tree)
+        local[tree] = reads
+        for entry in layouts:
+            if entry.module_name is None and not entry.level:
+                yield from ((name, "*") for name, _, _ in entry.aliases)
+                continue
+            base = FlextInfraUtilitiesRopeAnalysisImportState.resolve_import_module(
+                current_package=package,
+                module_name=entry.module_name or "",
+                level=entry.level,
+            )
+            for name, alias, _ in entry.aliases:
+                owner = routes.get(base, {}).get(name, base)
+                yield owner, name
+                yield from (
+                    (owner, f"{mark}{name}")
+                    for mark in (cls._READ_AS_VALUE, cls._READ_AS_BASE)
+                    if f"{mark}{alias or name}" in reads
+                )
+                yield f"{base}.{name}", "*"
+
+    @staticmethod
+    def _import_law_surface_forbidden(scope: p.Infra.ImportLawScope) -> frozenset[str]:
+        """Return the libraries the module's surface must not load when opened.
+
+        Returns:
+            The surface's fresh-import contract, pending refusals included.
+
+        """
+        nothing: frozenset[str] = frozenset()
+        runner = (
+            nothing
+            if scope.namespace == c.Infra.FRESH_IMPORT_PYTEST_PACKAGE
+            else c.Infra.FRESH_IMPORT_PYTEST
+        )
+        letter = scope.family_letter
+        if letter is None:
+            return runner
+        return (
+            runner
+            | c.Infra.FRESH_IMPORT_LETTER_FORBIDDEN.get(letter, nothing)
+            | c.Infra.FRESH_IMPORT_PENDING_LIBRARIES.get(letter, nothing)
+        )
+
+    @classmethod
+    def _import_law_reads_own_subfolder(
+        cls,
+        state: p.Infra.ImportLawPass,
+        node: ast.Import | ast.ImportFrom,
+    ) -> bool:
+        """Return whether a generated subfacade imports the subfolder it owns.
+
+        Returns:
+            Whether the import names the lazy package of the module's subfolder.
+
+        """
+        subfolder = cls.subfacade_subfolder(state.scope.module)
+        if (
+            subfolder is None
+            or not state.scope.generated
+            or not isinstance(node, ast.ImportFrom)
+            or node.level
+            or node.module != subfolder
+        ):
+            return False
+        directory = cls.import_package_dir(
+            state.scope.project_root,
+            subfolder,
+            sources=state.view.sources,
+            source_project=state.view.project,
+        )
+        return directory is not None and directory.is_relative_to(
+            state.scope.project_root / c.Infra.DEFAULT_SRC_DIR
+        )
+
+    @classmethod
+    def _import_law_read_binds_inline(
+        cls,
+        state: p.Infra.ImportLawPass,
+        read: ast.Name,
+        module: str | None,
+        inline: frozenset[tuple[int, str | None, str]],
+    ) -> bool:
+        """Return whether a function around one read imports that name itself.
+
+        Returns:
+            Whether the read never reaches the module-level binding.
+
+        """
+        scope = cls._import_law_enclosing_scope(read, state.parents)
+        while scope is not None:
+            if (id(scope), module, read.id) in inline:
+                return True
+            scope = cls._import_law_enclosing_scope(scope, state.parents)
+        return False
 
     @classmethod
     def _import_law_is_reverse(
@@ -515,11 +873,13 @@ class FlextInfraUtilitiesImportLawPlacement(
             exports = cls.import_lazy_exports(
                 scope.project_root,
                 target,
-                sources=state.sources,
-                source_project=state.source_project,
+                sources=state.view.sources,
+                source_project=state.view.project,
             )
             if exports is not None:
                 target = exports.get(alias.name, target)
+        if target in scope.cycle:
+            return True
         if target != scope.namespace and not target.startswith(f"{scope.namespace}."):
             return False
         return cls.module_import_layer(target, namespace=scope.namespace) > scope.layer
@@ -631,7 +991,9 @@ class FlextInfraUtilitiesImportLawPlacement(
                 node
                 for node in state.tree.body
                 if isinstance(node, ast.If)
-                and cls._import_law_is_type_checking_test(node.test)
+                and FlextInfraUtilitiesRopeSourceBindingCollector.type_checking_test(
+                    node.test
+                )
             ),
             None,
         )
@@ -674,7 +1036,9 @@ class FlextInfraUtilitiesImportLawPlacement(
             if docstring or isinstance(node, c.Infra.AST_IMPORT_TYPES):
                 end = cls._import_law_end_line(node)
                 continue
-            if isinstance(node, ast.If) and cls._import_law_is_type_checking_test(
+            if isinstance(
+                node, ast.If
+            ) and FlextInfraUtilitiesRopeSourceBindingCollector.type_checking_test(
                 node.test
             ):
                 continue

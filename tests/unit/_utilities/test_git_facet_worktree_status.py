@@ -9,16 +9,14 @@ from __future__ import annotations
 from importlib.util import cache_from_source
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraGitService
-from tests import c, m, t, tm, u
+from tests import FlextInfraGitService, FlextInfraTestRunner, c, m, p, t, tm, u
 
 # Real Git subprocesses dominate every case: the removal receipt measured
 # 0.64 s at load5 14 (junit), the slowest cases 1.4-1.6 s, and two setups
 # alone reached 2.17-2.34 s, over the 2 s ordinary limit (flext-0eqr6). The
 # whole module is slow-marked because the overrun follows load variance, not
 # one case.
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitInventory:
@@ -161,6 +159,27 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.that(set(changed), eq={readme.resolve(), created.resolve()})
 
     @staticmethod
+    def test_a_commit_range_names_both_sides_of_a_move(real_git_repo: Path) -> None:
+        """A moved file is one removal and one addition, never the new name alone."""
+        for arguments in (
+            ("mv", "README.md", "MOVED.md"),
+            ("commit", "-q", "-m", "move one file"),
+        ):
+            tm.ok(
+                u.Cli.run(
+                    [c.Infra.GIT, *arguments], m.Cli.RunRequest(cwd=real_git_repo)
+                )
+            )
+
+        changed = tm.ok(
+            u.Infra.git_range_changed_paths(
+                m.Infra.GitRepoRequest(repo_root=real_git_repo), "HEAD~1", "HEAD"
+            )
+        )
+
+        tm.that(set(changed), eq={"README.md", "MOVED.md"})
+
+    @staticmethod
     def test_status_classifies_registered_nested_worktrees_as_administrative(
         tmp_path: Path,
     ) -> None:
@@ -226,6 +245,10 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         )
         tm.that(stale.dirty, eq=True)
 
+
+class TestsFlextInfraGitFacetWorktreeStatusFailures:
+    """Prove the worktree facet fails closed and retires only clean lanes."""
+
     @staticmethod
     def test_missing_git_binary_fails_closed(tmp_path: Path) -> None:
         """A Git binary that leaves PATH after first use must Result.fail.
@@ -248,10 +271,12 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.ok(refreshed)
         tm.ok(refreshed.value)
 
+
+class TestsFlextInfraGitWorktreeRemoval:
+    """Exercise lane removal, retention, ancestry and staging on real repositories."""
+
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "private_commit", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("private_commit", [False, True])
     def test_remove_clean_worktree_retires_a_clean_superproject_lane(
         git_submodule_lane: tuple[Path, Path],
         *,
@@ -316,8 +341,8 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("ignored", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("preflight", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("ignored", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("preflight", [False, True])
     def test_remove_clean_worktree_refuses_dirty_nested_submodule(
         git_nested_submodule_lane: tuple[Path, Path],
         *,
@@ -385,7 +410,38 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    def test_native_ref_update_binds_symbolic_head(tmp_path: Path) -> None:
+        """Qualify the installed Git ref transaction on a disposable repository."""
+        repo = u.Tests.git_repository(tmp_path)
+        reference = u.Tests.git_capture(repo, "symbolic-ref", "HEAD")
+        old = u.Tests.git_capture(repo, "rev-parse", "HEAD")
+        u.Tests.git_run(repo, "switch", "-c", "candidate")
+        u.Tests.git_run(repo, "commit", "--allow-empty", "-m", "Candidate")
+        candidate = u.Tests.git_capture(repo, "rev-parse", "HEAD")
+        u.Tests.git_run(repo, "switch", "-")
+        commands = f"start\0update HEAD\0{candidate}\0{old}\0prepare\0commit\0"
+        tm.ok(
+            u.Cli.run(
+                (c.Infra.GIT, "update-ref", "--stdin", "-z"),
+                m.Cli.RunRequest(
+                    cwd=repo, input_data=commands.encode(c.DEFAULT_ENCODING)
+                ),
+            )
+        )
+        tm.that(u.Tests.git_capture(repo, "rev-parse", "HEAD"), eq=candidate)
+        tm.that(u.Tests.git_capture(repo, "symbolic-ref", "HEAD"), eq=reference)
+        verification = f"start\0verify HEAD\0{candidate}\0prepare\0commit\0"
+        tm.ok(
+            u.Cli.run(
+                (c.Infra.GIT, "update-ref", "--stdin", "-z"),
+                m.Cli.RunRequest(
+                    cwd=repo, input_data=verification.encode(c.DEFAULT_ENCODING)
+                ),
+            )
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "bytecode",
         ["mod.cpython-313.pyc", "mod.cpython-313-pytest-9.2.0.pyc"],
     )
@@ -409,7 +465,7 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.that(lane.exists(), truth=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "layer", ["untracked", "staged", "ignored"]
     )
     def test_remove_clean_worktree_refuses_dirty_worktree(
@@ -504,6 +560,37 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.ok(defaulted.value)
 
     @staticmethod
+    def test_merge_incoming_paths_name_both_sides_of_a_rename(
+        tmp_path: Path,
+    ) -> None:
+        """A file the merged-in side moved is listed where it was and where it is."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / "before.txt").write_text("same content\n", encoding="utf-8")
+        (repository / "shared.txt").write_text("base\n", encoding="utf-8")
+        _ = u.Tests.git_run(repository, "add", "before.txt", "shared.txt")
+        _ = u.Tests.git_run(repository, "commit", "-m", "base")
+        _ = u.Tests.git_run(repository, "switch", "-c", "incoming")
+        _ = u.Tests.git_run(repository, "mv", "before.txt", "after.txt")
+        (repository / "shared.txt").write_text("incoming\n", encoding="utf-8")
+        _ = u.Tests.git_run(repository, "commit", "-am", "incoming")
+        _ = u.Tests.git_run(repository, "switch", "-")
+        (repository / "shared.txt").write_text("local\n", encoding="utf-8")
+        _ = u.Tests.git_run(repository, "commit", "-am", "local")
+        tm.fail(
+            u.Infra.git_merge_no_edit(
+                m.Infra.GitCommitishRequest(repo_root=repository, commitish="incoming"),
+            ),
+        )
+
+        incoming = tm.ok(
+            u.Infra.git_merge_incoming_paths(
+                m.Infra.GitRepoRequest(repo_root=repository),
+            ),
+        )
+
+        tm.that(set(incoming), eq={"before.txt", "after.txt", "shared.txt"})
+
+    @staticmethod
     def test_merge_conflict_is_listed_aborted_or_concluded_as_a_merge(
         tmp_path: Path,
     ) -> None:
@@ -549,12 +636,407 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.that(len(parents), eq=3)
         tm.that(parents[1], eq=local)
 
+    @staticmethod
+    def test_prepared_merge_hook_proves_the_isolated_tree(tmp_path: Path) -> None:
+        """Prove the two-parent candidate without reading the source's staged bytes."""
+        source = u.Tests.git_repository(tmp_path)
+        incoming = source / "incoming.txt"
+        u.Tests.git_run(source, "switch", "-c", "incoming")
+        incoming.write_text("peer\n", encoding=c.DEFAULT_ENCODING)
+        u.Tests.git_run(source, "add", "incoming.txt")
+        u.Tests.git_run(source, "commit", "-m", "Incoming change")
+        peer = u.Tests.git_capture(source, "rev-parse", "HEAD")
+        u.Tests.git_run(source, "switch", "-")
+        u.Tests.git_run(source, "commit", "--allow-empty", "-m", "Local change")
+        first = u.Tests.git_capture(source, "rev-parse", "HEAD")
+        u.Tests.git_run(source, "merge", "--no-ff", "--no-commit", "incoming")
+        incoming.write_text("foreign staged\n", encoding=c.DEFAULT_ENCODING)
+        u.Tests.git_run(source, "add", "incoming.txt")
+        incoming.write_text("foreign unstaged\n", encoding=c.DEFAULT_ENCODING)
+        index = (
+            Path(u.Tests.git_capture(source, "rev-parse", "--absolute-git-dir"))
+            / "index"
+        )
+        preserved = index.read_bytes()
+        lane = tmp_path / "merge-candidate"
+        u.Tests.git_run(source, "worktree", "add", "--detach", str(lane), first)
+        receipt = TestsFlextInfraGitWorktreeRemoval._pre_commit_tree_receipt(lane)
+
+        tm.ok(
+            u.Infra.git_merge_no_edit(
+                m.Infra.GitCommitishRequest(repo_root=lane, commitish=peer),
+                prepare_only=True,
+            ),
+        )
+        tm.that(u.Tests.git_capture(lane, "rev-parse", "HEAD"), eq=first)
+        tm.that(
+            (receipt.parent / "MERGE_MODE")
+            .read_text(encoding=c.DEFAULT_ENCODING)
+            .strip(),
+            eq="no-ff",
+        )
+        tm.that(receipt.exists(), eq=False)
+        merged = tm.ok(
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(
+                    repo_root=lane, message="Qualified merge candidate"
+                ),
+            ),
+        )
+
+        tm.that(
+            u.Tests.git_capture(lane, "show", "-s", "--format=%P", merged.oid).split(),
+            eq=[first, peer],
+        )
+        tm.that(
+            receipt.read_text(encoding=c.DEFAULT_ENCODING).strip(),
+            eq=u.Tests.git_capture(lane, "rev-parse", f"{merged.oid}^{{tree}}"),
+        )
+        tm.that(
+            u.Tests.git_capture(lane, "show", f"{merged.oid}:incoming.txt"), eq="peer"
+        )
+        tm.that(
+            u.Tests.git_capture(source, "rev-parse", "HEAD", "MERGE_HEAD").split(),
+            eq=[first, peer],
+        )
+        tm.that(index.read_bytes(), eq=preserved)
+        tm.that(
+            u.Tests.git_capture(source, "show", ":incoming.txt"), eq="foreign staged"
+        )
+        tm.that(
+            incoming.read_text(encoding=c.DEFAULT_ENCODING),
+            eq="foreign unstaged\n",
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "drift",
+        (
+            "none",
+            "index",
+            "reference",
+            "stage-zero",
+            "staged",
+            "mode",
+            "cleanup",
+            "post-ref",
+            "retarget",
+            "retarget-marker",
+            "divergent-parent",
+        ),
+    )
+    def test_adopt_qualified_merge_preserves_staged_work(
+        tmp_path: Path, drift: str
+    ) -> None:
+        """Adopt only the qualified tree, or refuse a changed index preimage."""
+        adoption = TestsFlextInfraGitWorktreeRemoval._qualified_deletion(
+            tmp_path,
+            staged=drift == "staged",
+            descendant=drift in {"retarget", "retarget-marker"},
+            divergent=drift == "divergent-parent",
+        )
+        source = adoption.repo_root
+        metadata = Path(u.Tests.git_capture(source, "rev-parse", "--absolute-git-dir"))
+        index, marker = metadata / "index", metadata / "MERGE_HEAD"
+        adoption = TestsFlextInfraGitWorktreeRemoval._prepare_adoption_case(
+            adoption, index, drift
+        )
+        before_index, before_mode = index.read_bytes(), index.stat().st_mode
+        before_merge = marker.read_bytes()
+        adopted = u.Infra.git_adopt_merge_candidate(adoption)
+        refusal = {
+            "index": "index changed",
+            "reference": "reference changed",
+            "stage-zero": "stage-zero index entry",
+            "retarget-marker": "source MERGE_HEAD changed",
+            "divergent-parent": "candidate merge head does not descend",
+        }.get(drift)
+        if refusal is not None:
+            tm.that(tm.fail(adopted), has=refusal)
+            tm.that(index.read_bytes(), eq=before_index)
+            tm.that(marker.read_bytes(), eq=before_merge)
+        else:
+            if drift == "cleanup":
+                tm.that(tm.fail(adopted), has="close native merge")
+                adopted = u.Infra.git_adopt_merge_candidate(adoption)
+            if drift == "post-ref":
+                tm.that(tm.fail(adopted), has="symbolic source reference changed")
+                tm.that(index.read_bytes(), eq=before_index)
+                tm.that(marker.read_bytes(), eq=before_merge)
+                tm.that(
+                    u.Tests.git_capture(source, "symbolic-ref", "HEAD"),
+                    eq="refs/heads/shadow",
+                )
+                u.Tests.git_run(
+                    source, "symbolic-ref", "HEAD", adoption.expected_reference
+                )
+                adopted = u.Infra.git_adopt_merge_candidate(adoption)
+            tm.that(tm.ok(adopted).oid, eq=adoption.candidate_oid)
+            if drift == "none":
+                tm.that((metadata / "concurrent-writes-blocked").exists(), eq=True)
+                tm.that((metadata / "verified-writes-blocked").exists(), eq=True)
+                receipt_path = metadata / (
+                    f"{c.Infra.GIT_MERGE_ADOPTION_RECEIPT_PREFIX}"
+                    f"{adoption.candidate_oid}.json"
+                )
+                receipt = m.Infra.GitMergeAdoptionReceipt.model_validate_json(
+                    receipt_path.read_bytes()
+                )
+                receipt_path.write_text(
+                    receipt.model_dump_json(
+                        exclude={"request": {"candidate_merge_head"}}
+                    ),
+                    encoding=c.DEFAULT_ENCODING,
+                )
+                published = index.read_bytes()
+                # Recreate the after-ref, before-index state in the disposable source.
+                index.write_bytes(before_index)
+                marker.write_bytes(before_merge)
+                tm.ok(u.Infra.git_adopt_merge_candidate(adoption))
+                tm.that(index.read_bytes(), eq=published)
+            tm.that(marker.exists(), eq=False)
+            tm.that((metadata / "AUTO_MERGE").exists(), eq=False)
+            tm.that(
+                u.Tests.git_capture(source, "diff", "--name-only", "--cached"),
+                eq="incoming.txt",
+            )
+            tm.that(
+                u.Tests.git_capture(source, "show", "HEAD:incoming.txt"),
+                eq="new integration tip" if drift == "retarget" else "peer",
+            )
+            if drift == "retarget":
+                tm.that(
+                    u.Tests.git_capture(source, "rev-parse", "HEAD^2"),
+                    eq=adoption.candidate_merge_head,
+                )
+                tm.ok(u.Infra.git_adopt_merge_candidate(adoption))
+                tampered = adoption.model_copy(
+                    update={"expected_merge_head": adoption.candidate_merge_head}
+                )
+                tm.that(
+                    tm.fail(u.Infra.git_adopt_merge_candidate(tampered)),
+                    has="merge adoption receipt belongs to different source state",
+                )
+        tm.that(index.stat().st_mode, eq=before_mode)
+        tm.that(
+            u.Tests.git_capture(source, "rev-parse", "HEAD"),
+            eq=adoption.expected_head if refusal else adoption.candidate_oid,
+        )
+        tm.that(
+            u.Tests.git_capture(source, "show", ":incoming.txt"), eq="foreign staged"
+        )
+        tm.that(
+            (source / "incoming.txt").read_text(encoding=c.DEFAULT_ENCODING),
+            eq="foreign unstaged\n",
+        )
+
+    @staticmethod
+    def _prepare_adoption_case(
+        request: m.Infra.GitMergeAdoptionRequest, index: Path, drift: str
+    ) -> m.Infra.GitMergeAdoptionRequest:
+        """Arrange competing writes or a different source before adoption.
+
+        Returns:
+            The request, extended only for the stage-zero refusal.
+
+        """
+        source = request.repo_root
+        if drift == "index":
+            (source / "raced.txt").write_text(
+                "later staged\n", encoding=c.DEFAULT_ENCODING
+            )
+            u.Tests.git_run(source, "add", "raced.txt")
+        if drift == "reference":
+            u.Tests.git_run(source, "branch", "shadow", request.expected_head)
+            u.Tests.git_run(source, "symbolic-ref", "HEAD", "refs/heads/shadow")
+        if drift == "mode":
+            index.chmod(0o600)
+        if drift == "none":
+            TestsFlextInfraGitWorktreeRemoval._arm_adoption_race(request)
+        if drift == "cleanup":
+            TestsFlextInfraGitWorktreeRemoval._arm_cleanup_rejection(source)
+        if drift == "post-ref":
+            TestsFlextInfraGitWorktreeRemoval._arm_post_ref_switch(request)
+        if drift == "retarget-marker":
+            (index.parent / "MERGE_HEAD").write_text(
+                f"{request.candidate_merge_head}\n", encoding=c.DEFAULT_ENCODING
+            )
+        if drift == "stage-zero":
+            return request.model_copy(
+                update={"paths": (*request.paths, "incoming.txt")},
+            )
+        return request
+
+    @staticmethod
+    def _qualified_deletion(
+        tmp_path: Path,
+        *,
+        staged: bool,
+        descendant: bool = False,
+        divergent: bool = False,
+    ) -> m.Infra.GitMergeAdoptionRequest:
+        """Prepare a hook-qualified deletion and its independent staged source.
+
+        Returns:
+            The exact observed inputs for adoption in the source repository.
+
+        """
+        source = u.Tests.git_repository(tmp_path)
+        source_branch = u.Tests.git_capture(source, "symbolic-ref", "--short", "HEAD")
+        resolution = "resolution.txt"
+        (source / resolution).write_text("base\n", encoding=c.DEFAULT_ENCODING)
+        u.Tests.git_run(source, "add", resolution)
+        u.Tests.git_run(source, "commit", "-m", "Resolution baseline")
+        u.Tests.git_run(source, "switch", "-c", "incoming")
+        u.Tests.git_run(source, "rm", resolution)
+        (source / "incoming.txt").write_text("peer\n", encoding=c.DEFAULT_ENCODING)
+        u.Tests.git_run(source, "add", "incoming.txt")
+        u.Tests.git_run(source, "commit", "-m", "Incoming tree")
+        peer = u.Tests.git_capture(source, "rev-parse", "HEAD")
+        if descendant:
+            (source / "incoming.txt").write_text(
+                "new integration tip\n", encoding=c.DEFAULT_ENCODING
+            )
+            u.Tests.git_run(source, "commit", "-am", "Advance the integration tip")
+        if divergent:
+            u.Tests.git_run(source, "switch", "-c", "divergent", f"{peer}^")
+            u.Tests.git_run(source, "cherry-pick", "--no-commit", peer)
+            u.Tests.git_run(source, "commit", "-m", "Unrelated second parent")
+        candidate_peer = u.Tests.git_capture(source, "rev-parse", "HEAD")
+        u.Tests.git_run(source, "switch", source_branch)
+        (source / resolution).write_text("local\n", encoding=c.DEFAULT_ENCODING)
+        u.Tests.git_run(source, "commit", "-am", "Local tree")
+        first = u.Tests.git_capture(source, "rev-parse", "HEAD")
+        lane = tmp_path / "merge-candidate"
+        u.Tests.git_run(source, "worktree", "add", "--detach", str(lane), first)
+        for checkout, merge_head in ((source, peer), (lane, candidate_peer)):
+            tm.fail(
+                u.Infra.git_merge_no_edit(
+                    m.Infra.GitCommitishRequest(
+                        repo_root=checkout, commitish=merge_head
+                    ),
+                    prepare_only=True,
+                )
+            )
+            (checkout / resolution).unlink()
+        receipt = TestsFlextInfraGitWorktreeRemoval._pre_commit_tree_receipt(lane)
+        u.Tests.git_run(lane, "add", "--", resolution)
+        candidate = tm.ok(
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(repo_root=lane, message="Qualified deletion")
+            )
+        ).oid
+        tree = receipt.read_text(encoding=c.DEFAULT_ENCODING).strip()
+        tm.that(
+            tree, eq=u.Tests.git_capture(lane, "rev-parse", f"{candidate}^{{tree}}")
+        )
+        incoming = source / "incoming.txt"
+        incoming.write_text("foreign staged\n", encoding=c.DEFAULT_ENCODING)
+        u.Tests.git_run(source, "add", "incoming.txt")
+        incoming.write_text("foreign unstaged\n", encoding=c.DEFAULT_ENCODING)
+        if staged:
+            u.Tests.git_run(source, "add", "--", resolution)
+        metadata = Path(u.Tests.git_capture(source, "rev-parse", "--absolute-git-dir"))
+        return m.Infra.GitMergeAdoptionRequest(
+            repo_root=source,
+            candidate_oid=candidate,
+            expected_reference=u.Tests.git_capture(source, "symbolic-ref", "HEAD"),
+            expected_head=first,
+            expected_merge_head=peer,
+            expected_tree=tree,
+            expected_index_sha256=u.Cli.sha256_file(metadata / "index"),
+            paths=(resolution,),
+            candidate_merge_head=candidate_peer if candidate_peer != peer else None,
+        )
+
+    @staticmethod
+    def _arm_adoption_race(request: p.Infra.GitMergeAdoptionRequest) -> None:
+        """Try normal competing Git writes while the ref transaction is prepared."""
+        source = request.repo_root
+        u.Tests.git_run(source, "branch", "shadow", request.expected_head)
+        (source / "race.txt").touch()
+        hooks = Path(u.Tests.git_capture(source, "config", "core.hooksPath"))
+        hook = hooks / "reference-transaction"
+        hook.write_text(
+            "#!/bin/sh\nset -eu\n"
+            '[ "$1" = prepared ] && [ "${FLEXT_ADOPTION_PROBE:-}" = "" ] || exit 0\n'
+            "export FLEXT_ADOPTION_PROBE=1\n"
+            "while read -r old new ref; do\n"
+            f'  if [ "$old" = "{request.candidate_oid}" ]; then\n'
+            "    proof=verified-writes-blocked\n"
+            f'  elif [ "$new" = "{request.candidate_oid}" ]; then\n'
+            "    proof=concurrent-writes-blocked\n"
+            "  else\n    continue\n  fi\n"
+            "  if git symbolic-ref HEAD refs/heads/shadow; then exit 1; fi\n"
+            "  if git add -- race.txt; then exit 1; fi\n"
+            '  touch "$(git rev-parse --absolute-git-dir)/$proof"\n'
+            "  break\ndone\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        hook.chmod(0o755)
+
+    @staticmethod
+    def _arm_cleanup_rejection(source: Path) -> None:
+        """Veto cleanup once, after the approved ref and index were published."""
+        hooks = Path(u.Tests.git_capture(source, "config", "core.hooksPath"))
+        hook = hooks / "reference-transaction"
+        hook.write_text(
+            "#!/bin/sh\nset -eu\n"
+            '[ "$1" = prepared ] || exit 0\n'
+            'marker="$(git rev-parse --absolute-git-dir)/cleanup-rejected"\n'
+            "while read -r old new ref; do\n"
+            '  [ "$ref" = AUTO_MERGE ] && [ ! -e "$marker" ] || continue\n'
+            '  touch "$marker"\n  exit 1\ndone\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        hook.chmod(0o755)
+
+    @staticmethod
+    def _arm_post_ref_switch(request: p.Infra.GitMergeAdoptionRequest) -> None:
+        """Change symbolic HEAD on the gap following the initial ref commit."""
+        source = request.repo_root
+        u.Tests.git_run(source, "branch", "shadow", request.candidate_oid)
+        hooks = Path(u.Tests.git_capture(source, "config", "core.hooksPath"))
+        hook = hooks / "reference-transaction"
+        hook.write_text(
+            "#!/bin/sh\nset -eu\n"
+            '[ "$1" = committed ] || exit 0\n'
+            "while read -r old new ref; do\n"
+            f'  [ "$old" = "{request.expected_head}" ] || continue\n'
+            f'  [ "$new" = "{request.candidate_oid}" ] || continue\n'
+            "  git symbolic-ref HEAD refs/heads/shadow\n"
+            "  break\ndone\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        hook.chmod(0o755)
+
+    @staticmethod
+    def _pre_commit_tree_receipt(lane: Path) -> Path:
+        """Install a native hook that writes the candidate index tree.
+
+        Returns:
+            The receipt path the hook will write.
+
+        """
+        hooks = lane.parent / "candidate-hooks"
+        hooks.mkdir()
+        hook = hooks / "pre-commit"
+        hook.write_text(
+            "#!/bin/sh\nset -eu\ngit write-tree > "
+            '"$(git rev-parse --absolute-git-dir)/hook-tree"\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        hook.chmod(0o755)
+        u.Tests.git_run(lane, "config", "core.hooksPath", str(hooks))
+        metadata = Path(u.Tests.git_capture(lane, "rev-parse", "--absolute-git-dir"))
+        return metadata / "hook-tree"
+
 
 class TestsFlextInfraGitWorktreePreservation:
     """Exercise the last surviving copy of a file or commit at retirement."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "position", ["head", "reflog", "old-side"]
     )
     def test_detached_commit_survives_until_referenced(
@@ -579,7 +1061,7 @@ class TestsFlextInfraGitWorktreePreservation:
         tm.that(lane.exists(), truth=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "resource", ["receipt", "orphan-bytecode"]
     )
     def test_cache_tag_protects_evidence_and_orphan_code(
@@ -611,7 +1093,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
     """Worktree retirement accounts for every ignored path it removes."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("blocking", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("blocking", [False, True])
     def test_remove_clean_worktree_receipt_balances_every_ignored_path(
         tmp_path: Path,
         *,
@@ -684,6 +1166,69 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
             [path.read_text(encoding="utf-8") for path in paths],
             eq=["operator data\n"] * len(paths),
         )
+
+    @staticmethod
+    def test_retirement_rechecks_private_copies_before_removal(tmp_path: Path) -> None:
+        """Only a surviving byte-identical peer can protect an ignored file."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            "session.dat\n", encoding="utf-8"
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "session-lane")
+        original = lane / "session.dat"
+        original.write_bytes(b"private")
+        primary = repository / original.name
+        primary.write_bytes(b"primary")
+        archive = tmp_path / "archive"
+        archive.mkdir()
+        copy = archive / original.name
+        roots = (repository, lane, archive)
+        for invalid in (Path(archive.name), archive / "missing"):
+            tm.fail(
+                u.Infra.git_remove_clean_worktree(
+                    repository, lane, accept_retained_ignored=(archive, invalid)
+                ),
+                has=f"existing absolute directories: {invalid}",
+            )
+        tm.fail(
+            u.Infra.git_preflight_worktree_removal(
+                repository, lane, accept_retained_ignored=roots
+            ),
+            has=original.name,
+        )
+        primary.write_bytes(original.read_bytes())
+        tm.fail(
+            u.Infra.git_preflight_worktree_removal(
+                repository, lane, accept_retained_ignored=(archive,)
+            ),
+            has=original.name,
+        )
+        primary.write_bytes(b"primary")
+        copy.write_bytes(original.read_bytes())
+        (receipt,) = tm.ok(
+            u.Infra.git_preflight_worktree_removal(
+                repository, lane, accept_retained_ignored=roots
+            )
+        )
+        tm.that(receipt.retained_elsewhere, eq=1)
+        copy.write_bytes(b"changed")
+        tm.fail(
+            u.Infra.git_remove_clean_worktree(
+                repository, lane, accept_retained_ignored=roots
+            ),
+            has=original.name,
+        )
+        tm.that(original.read_bytes(), eq=b"private")
+        copy.write_bytes(original.read_bytes())
+        (removed,) = tm.ok(
+            u.Infra.git_remove_clean_worktree(
+                repository, lane, accept_retained_ignored=roots
+            )
+        )
+        tm.that(removed.retained_elsewhere, eq=1)
+        tm.that(primary.read_bytes(), eq=b"primary")
+        tm.that(copy.read_bytes(), eq=b"private")
+        tm.that(lane.exists(), eq=False)
 
     @staticmethod
     def test_retirement_classifies_the_intact_checkout_before_any_removal(
@@ -862,7 +1407,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
     @staticmethod
     def test_retirement_receipt_refuses_an_unbalanced_account(tmp_path: Path) -> None:
         """A receipt whose classes do not sum to the ignored total cannot exist."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="unbalanced retirement receipt"
         ):
             m.Infra.GitIgnoredRetirementReceipt(
@@ -876,7 +1421,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
     @staticmethod
     def test_retirement_receipt_refuses_a_repeated_blocker(tmp_path: Path) -> None:
         """A repeated blocker cannot stand in for an ignored path left unclassified."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="duplicate preserved path"
         ):
             m.Infra.GitIgnoredRetirementReceipt(
@@ -888,7 +1433,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "inside_git", [True, False], ids=["git", "plain"]
     )
     def test_files_matching_selects_visible_files_by_pattern(

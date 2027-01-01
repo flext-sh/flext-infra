@@ -13,19 +13,18 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from contextlib import ExitStack
 from difflib import SequenceMatcher
 from fnmatch import fnmatch
+from io import StringIO
 from pathlib import Path
-from typing import override
 
-import libcst as cst
 from flext_cli import u
-from libcst.metadata import CodeRange, MetadataWrapper, PositionProvider
 from rope.base.fscommands import file_data_to_unicode
 
-from flext_infra import FlextInfraSyntaxTree, c, m, p, r, t
+from flext_infra import c, e, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesPrivateImportFacades,
 )
+from flext_infra._utilities._promoted import FlextInfraUtilitiesPromotedWorkspace
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -40,8 +39,8 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
     FlextInfraUtilitiesSemanticCutoverClassScope,
     FlextInfraUtilitiesSemanticCutoverEdits,
-    FlextInfraUtilitiesSemanticCutoverNestingCst,
     FlextInfraUtilitiesSemanticCutoverNestingOwner,
+    FlextInfraUtilitiesSemanticCutoverNestingRegions,
     FlextInfraUtilitiesSemanticFamilyFlatten,
     FlextInfraUtilitiesSemanticTestHelpers,
 )
@@ -50,7 +49,7 @@ from flext_infra._utilities._semantic_cutover import (
 class FlextInfraUtilitiesSemanticCutoverNesting(
     FlextInfraUtilitiesSemanticTestHelpers,
     FlextInfraUtilitiesSemanticFamilyFlatten,
-    FlextInfraUtilitiesSemanticCutoverNestingCst,
+    FlextInfraUtilitiesSemanticCutoverNestingRegions,
     FlextInfraUtilitiesSemanticCutoverNestingOwner,
     FlextInfraUtilitiesSemanticCutoverEdits,
     FlextInfraUtilitiesSemanticCutoverClassScope,
@@ -271,7 +270,120 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 continue
             msg = f"invalid native canonical singleton: {module.get_name()}.{target.id}"
             raise ValueError(msg)
-        return frozenset(aliases)
+        return frozenset(aliases) | cls._lazy_singleton_names(
+            tree, policy, singleton if singleton in exports else None
+        )
+
+    @classmethod
+    def _lazy_singleton_names(
+        cls,
+        tree: ast.Module,
+        policy: p.Infra.NamespaceModulePolicy,
+        singleton: str | None,
+    ) -> frozenset[str]:
+        """Recognize the runtime singleton its module hook resolves on use.
+
+        The module annotates the singleton with its own class, and the PEP 562
+        ``__getattr__``, which Python only calls at module level, does nothing
+        but return ``fetch_global()`` of that class for that one name.
+
+        Returns:
+            The singleton and its hook, or nothing when either is missing.
+
+        """
+        hook = "__getattr__"
+        classes = {node.name for node in tree.body if isinstance(node, ast.ClassDef)}
+        annotated = [
+            (node.target.id, node.annotation.id)
+            for node in tree.body
+            if isinstance(node, ast.AnnAssign)
+            and node.value is None
+            and isinstance(node.target, ast.Name)
+            and node.target.id == singleton
+            and isinstance(node.annotation, ast.Name)
+            and node.annotation.id in classes
+            and cls._canonical_family_matches(policy, node.annotation.id)
+        ]
+        resolved = [
+            cls._hook_resolution(node)
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == hook
+        ]
+        if len(annotated) != 1 or resolved != annotated:
+            return frozenset()
+        return frozenset({annotated[0][0], hook})
+
+    @staticmethod
+    def _hook_resolution(hook: ast.FunctionDef) -> tuple[str, str] | None:
+        """Read the one name a module hook resolves and the class it fetches.
+
+        Returns:
+            The (singleton, class) pair, or ``None`` when the hook does more.
+
+        """
+        body = hook.body[1:] if ast.get_docstring(hook) is not None else hook.body
+        match hook.args, body:
+            case (
+                ast.arguments(
+                    posonlyargs=[],
+                    args=[ast.arg(arg=parameter)],
+                    vararg=None,
+                    kwonlyargs=[],
+                    kwarg=None,
+                    defaults=[],
+                ),
+                [
+                    ast.If(
+                        test=ast.Compare(
+                            left=ast.Name(id=compared),
+                            ops=[ast.Eq()],
+                            comparators=[ast.Constant(value=str(singleton))],
+                        ),
+                        body=[
+                            ast.Return(
+                                value=ast.Call(
+                                    func=ast.Attribute(
+                                        value=ast.Name(id=owner), attr="fetch_global"
+                                    ),
+                                    args=[],
+                                    keywords=[],
+                                )
+                            )
+                        ],
+                        orelse=[],
+                    ),
+                    ast.Raise(
+                        exc=ast.Call(
+                            func=ast.Name(id="AttributeError"),
+                            args=[ast.Name(id=missing)],
+                            keywords=[],
+                        )
+                    ),
+                ],
+            ) if compared == missing == parameter and not hook.decorator_list:
+                return singleton, owner
+            case _:
+                return None
+
+    @staticmethod
+    def _module_singleton(
+        convention: p.Infra.RopeModuleConvention, codegen: p.Infra.CodegenConfigSpec
+    ) -> str | None:
+        """Name the process-wide singleton the module publishes.
+
+        Returns:
+            The package alias for the root ``api`` module, the declared role for
+            a runtime module, or ``None`` for any other module.
+
+        """
+        layout = convention.project_layout
+        if layout and convention.file_path == layout.package_dir / c.Infra.API_PY:
+            return layout.package_alias
+        return FlextInfraUtilitiesCodegenNamespace.runtime_singleton_export(
+            convention.file_path.name,
+            project_name=layout.project_name if layout else "",
+            codegen=codegen,
+        )
 
     @staticmethod
     def _canonical_family_matches(
@@ -286,15 +398,22 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         tree: ast.Module,
         patterns: tuple[t.StrTuple, t.StrTuple, t.StrTuple],
     ) -> bool:
-        """Use native collection configuration or real pytest decorator identity.
+        """Use native collection, hook names or real pytest decorator identity.
 
         Returns:
-            Whether the module is a natively collected pytest module.
+            Whether pytest reads the module's own bindings.
 
         """
         if file_path.name == "conftest.py" or any(
             fnmatch(file_path.name, pattern) for pattern in patterns[0]
         ):
+            return True
+        if any(
+            isinstance(node, c.Infra.AST_FUNCTION_TYPES)
+            and node.name.startswith("pytest_")
+            for node in tree.body
+        ):
+            # Pytest finds an undecorated plugin hook by its module-level name.
             return True
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
@@ -407,18 +526,124 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             ):
                 return False
             call = call.args[0]
+        elif cls._facade_exit(project, module.get_scope(), call):
+            call = call.args[0]
         if not isinstance(call, ast.Call):
             return False
-        target = runtime.expression_name(module.get_scope(), ast.unparse(call.func))
+        return cls._guard_target(project, module, ast.unparse(call.func))
+
+    @classmethod
+    def _guard_target(
+        cls,
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopeParsedModule,
+        expression: str,
+    ) -> bool:
+        """Admit a guard that runs a local function or the promoted entrypoint.
+
+        Returns:
+            Whether the called expression is one of the two.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        entrypoint = FlextInfraUtilitiesPromotedWorkspace.promoted_main
+        root, _, member = expression.partition(".")
+        match runtime.expression_name(module.get_scope(), root):
+            case p.Infra.RopeImportedName(imported_name="u") as letter if (
+                letter.imported_module.module_name
+                == entrypoint.__module__.partition(".")[0]
+            ):
+                # The engine's own facade letter names its members by itself.
+                return member == f"Infra.{entrypoint.__name__}"
+            case _:
+                pass
+        target = runtime.expression_name(module.get_scope(), expression)
         if target is None:
             return False
-        holder, _line = target.get_definition_location()
-        return holder is module and FlextInfraUtilitiesRopeRuntimeTypes.py_function(
-            target.get_object()
+        holder, line = target.get_definition_location()
+        return (
+            FlextInfraUtilitiesRopeRuntimeTypes.py_function(target.get_object())
+            if holder is module
+            else cls._promoted_entrypoint(project, holder, line)
         )
 
     @staticmethod
+    def _facade_exit(
+        project: p.Infra.RopeProject, scope: p.Infra.RopeScope, call: ast.Call
+    ) -> bool:
+        """Recognize ``cli.exit(<status>)``, the CLI facade's exit wrapper.
+
+        Returns:
+            Whether the call hands one status to the imported CLI singleton.
+
+        """
+        match call:
+            case ast.Call(
+                func=ast.Attribute(value=ast.Name(id=root), attr="exit"),
+                args=[_],
+                keywords=[],
+            ) if project.find_module("flext_cli") is not None:
+                runtime = FlextInfraUtilitiesRopeRuntimeModules
+                facade = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+                    project.get_module("flext_cli")
+                ).get_attribute("cli")
+                return runtime.same_name(facade, runtime.expression_name(scope, root))
+            case _:
+                return False
+
+    @staticmethod
+    def _promoted_entrypoint(
+        project: p.Infra.RopeProject,
+        holder: p.Infra.RopeParsedModule | None,
+        line: int | None,
+    ) -> bool:
+        """Admit the guard that runs the promoted command entrypoint.
+
+        Returns:
+            Whether the guard target is defined where the canonical promoted
+            entrypoint is defined.
+
+        """
+        entrypoint = FlextInfraUtilitiesPromotedWorkspace.promoted_main
+        owner = project.find_module(entrypoint.__module__)
+        if owner is None:
+            return False
+        owner_class, member = entrypoint.__qualname__.split(".")
+        canonical = (
+            project
+            .get_pymodule(owner)
+            .get_attribute(owner_class)
+            .get_object()
+            .get_attribute(member)
+        )
+        resource = None if holder is None else holder.get_resource()
+        return resource is not None and (owner.real_path, line) == (
+            resource.real_path,
+            canonical.get_definition_location()[1],
+        )
+
+    @classmethod
+    def _protocol_declaration(
+        cls,
+        project: p.Infra.RopeProject,
+        target: p.Infra.RopePyObject,
+    ) -> bool:
+        """Return whether a native class declares Protocol among its direct bases.
+
+        Returns:
+            Whether any direct base is the native typing Protocol identity.
+
+        """
+        payloads = FlextInfraUtilitiesDeclarationPayload
+        protocols = {
+            payloads.identity_name(project, "typing.Protocol").get_object(),
+            payloads.identity_name(project, "typing_extensions.Protocol").get_object(),
+        }
+        return any(base in protocols for base in payloads.direct_bases(target))
+
+    @classmethod
     def _module_declaration_entities(
+        cls,
         project: p.Infra.RopeProject,
         file_path: Path,
         classes: Mapping[str, ast.ClassDef],
@@ -437,25 +662,20 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             ),
         )
         entities: set[str] = set()
+        model = payloads.identity_name(project, c.Infra.PYDANTIC_MODEL_IDENTITY)
         for name in classes:
             target = module.get_attribute(name).get_object()
             ancestry = payloads.class_ancestry(target)
-            if any(
-                (base_module := base.get_module()) is not None
-                and base_module.get_name().partition(".")[0] == "pydantic"
-                for base in ancestry
-            ):
-                model = payloads.identity_name(project, c.Infra.PYDANTIC_MODEL_IDENTITY)
-                if model.get_object() in ancestry:
-                    entities.add(name)
             if (
-                payloads.protocol_declaration(
-                    project,
-                    file_path,
-                    f"{module.get_name()}.{name}",
+                any(
+                    (base_module := base.get_module()) is not None
+                    and base_module.get_name().partition(".")[0] == "pydantic"
+                    for base in ancestry
                 )
-                is not None
+                and model.get_object() in ancestry
             ):
+                entities.add(name)
+            if cls._protocol_declaration(project, target):
                 entities.add(name)
         return frozenset(entities)
 
@@ -560,10 +780,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         if len(classes) <= 1 and not loose and not composition:
             if (
                 len(classes) == 1
-                and FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                    file_path.parent.name
-                )
-                == c.Infra.FacadeFamily.M
+                and cls._module_family(project, file_path) == c.Infra.FacadeFamily.M
                 and file_data_to_unicode(project.source_text(file_path))[0]
                 != file_data_to_unicode(source)[0]
             ):
@@ -575,11 +792,6 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             return planned.ok(
                 cls._singleton_model_namespace(project, file_path, classes)
             )
-        declaration_error = cls._nesting_declaration_error(
-            project, file_path, classes, (tree, loose), convention
-        )
-        if declaration_error is not None:
-            return planned.fail(declaration_error)
         owned = (
             cls._test_module_owner(
                 convention,
@@ -595,6 +807,11 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         )
         if owned.failure:
             return planned.from_failure(owned)
+        declaration_error = cls._nesting_declaration_error(
+            project, file_path, (tree, loose), convention, owned.value
+        )
+        if declaration_error is not None:
+            return planned.fail(declaration_error)
         return cls._nesting_owned_definitions(
             convention,
             (tree, classes, loose),
@@ -638,18 +855,10 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             file_path,
             tree,
             convention.module_policy,
-            singleton=FlextInfraUtilitiesCodegenNamespace.runtime_singleton_export(
-                file_path.name,
-                project_name=(
-                    convention.project_layout.project_name
-                    if convention.project_layout is not None
-                    else ""
-                ),
-                codegen=codegen,
-            ),
+            singleton=cls._module_singleton(convention, codegen),
         )
         # Collect syntax before admitting canonical native bindings.
-        relocated = cls._family_relocated_names(tree, file_path)
+        relocated = cls._family_relocated_names(project, tree, file_path)
         loose = tuple(
             name
             for name in cls._loose_members(tree, values=True, strict=True)
@@ -701,24 +910,26 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         cls,
         project: p.Infra.RopeProject,
         file_path: Path,
-        classes: Mapping[str, ast.ClassDef],
         members: tuple[ast.Module, t.StrTuple],
         convention: p.Infra.RopeModuleConvention,
+        owner: str,
     ) -> str | None:
         tree, loose = members
+        classes = {
+            node.name: node for node in tree.body if isinstance(node, ast.ClassDef)
+        }
         entities = cls._module_declaration_entities(project, file_path, classes)
-        if entities:
+        if entities and owner in entities:
+            sites = ", ".join(
+                f"{name}@{classes[name].lineno}" for name in sorted(entities)
+            )
             return (
                 "class-nesting requires canonical declaration relocation "
-                f"before electing a namespace in {convention.module_name}: "
-                f"{', '.join(sorted(entities))}; data/protocol entities "
+                f"before electing a namespace in {convention.module_name} "
+                f"({file_path}): {sites}; data/protocol entities "
                 "cannot own utility behavior"
             )
-        family = FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
-            file_path.name,
-        ) or FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-            file_path.parent.name,
-        )
+        family = cls._module_family(project, file_path)
         utility_family = FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
             c.Infra.UTILITIES_PY
         )
@@ -841,12 +1052,19 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             frozenset(definitions),
             owner,
         )
-        blocked = bound | pinned | (frozenset(loose) - frozenset(movable.value))
+        # Inheritance edges keep their classes at module level for definition
+        # order (a class cannot be based on a class nested in its own body).
+        # They are left untouched instead of pinning unrelated loose members.
+        blocked = (
+            pinned
+            | (frozenset(loose) - frozenset(movable.value))
+            | (bound if definitions else frozenset())
+        )
         if blocked:
             return planned.fail(
-                f"class-nesting cannot safely nest {convention.module_name} under "
-                f"{owner}: definition-time dependencies pin "
-                f"{', '.join(sorted(blocked))}",
+                f"class-nesting cannot safely nest {convention.module_name} "
+                f"({convention.file_path}) under {owner}: definition-time "
+                f"dependencies pin {', '.join(sorted(blocked))}",
             )
         owner_node = classes.get(owner)
         occupied: frozenset[str] = (
@@ -860,7 +1078,8 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         if collisions:
             return planned.fail(
                 f"class-nesting owner {owner} already defines "
-                f"{', '.join(sorted(collisions))} in {convention.module_name}",
+                f"{', '.join(sorted(collisions))} in {convention.module_name} "
+                f"({convention.file_path})",
             )
         return planned.ok({
             name: owner for name, owner in definitions.items() if name not in pinned
@@ -972,7 +1191,18 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                     # The prefix would make pytest collect a helper: the helper
                     # first owns the non-suite contract pytest honors, then the
                     # next iteration renames it like any other test class.
-                    working[path] = cls._declare_non_suite(previous_source, declaration)
+                    working[path] = cls._declare_non_suite(
+                        (
+                            workspace.rope_project,
+                            workspace.rope_project.get_resource(
+                                path.relative_to(
+                                    Path(workspace.rope_project.root.real_path)
+                                ).as_posix()
+                            ),
+                        ),
+                        previous_source,
+                        declaration.lineno,
+                    )
                     if working[path] == previous_source:
                         msg = (
                             f"test class prefix rename would newly collect "
@@ -1041,8 +1271,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             raise ValueError(msg)
         return expected
 
-    @staticmethod
+    @classmethod
     def _test_content_rewrites(
+        cls,
         changes: p.Infra.RopeChangeSet,
         working: Mapping[Path, str],
     ) -> MutableMapping[Path, list[p.Infra.SourceRewrite]]:
@@ -1059,12 +1290,66 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 m.Infra.SourceRewrite(
                     start=begin, end=end, text=change.new_contents[first:last]
                 )
-                for kind, begin, end, first, last in SequenceMatcher(
-                    a=working[consumer], b=change.new_contents, autojunk=False
-                ).get_opcodes()
+                for kind, begin, end, first, last in (
+                    cls._refined_opcodes(working[consumer], change.new_contents)
+                )
                 if kind != "equal"
             ]
         return rewrites
+
+    @staticmethod
+    def _refined_opcodes(
+        original: str, updated: str
+    ) -> list[tuple[str, int, int, int, int]]:
+        """Return exact character opcodes refined inside the changed line blocks.
+
+        A character-level diff of whole modules is quadratic on long equal
+        runs. Equal lines are identical text, so the line-level opcodes bound
+        the only regions that can differ; the exact character opcodes are
+        computed inside each changed block and offset back to the module.
+
+        Returns:
+            The ordered ``(kind, begin, end, first, last)`` character opcodes.
+
+        """
+        original_lines = original.splitlines(keepends=True)
+        updated_lines = updated.splitlines(keepends=True)
+        original_offsets = [0]
+        for line in original_lines:
+            original_offsets.append(original_offsets[-1] + len(line))
+        updated_offsets = [0]
+        for line in updated_lines:
+            updated_offsets.append(updated_offsets[-1] + len(line))
+        opcodes: list[tuple[str, int, int, int, int]] = []
+        for kind, begin, end, first, last in SequenceMatcher(
+            a=original_lines, b=updated_lines, autojunk=False
+        ).get_opcodes():
+            if kind == "equal":
+                opcodes.append((
+                    kind,
+                    original_offsets[begin],
+                    original_offsets[end],
+                    updated_offsets[first],
+                    updated_offsets[last],
+                ))
+                continue
+            block_original = original[original_offsets[begin] : original_offsets[end]]
+            block_updated = updated[updated_offsets[first] : updated_offsets[last]]
+            opcodes.extend(
+                (
+                    inner_kind,
+                    original_offsets[begin] + inner_begin,
+                    original_offsets[begin] + inner_end,
+                    updated_offsets[first] + inner_first,
+                    updated_offsets[first] + inner_last,
+                )
+                for inner_kind, inner_begin, inner_end, inner_first, inner_last in (
+                    SequenceMatcher(
+                        a=block_original, b=block_updated, autojunk=False
+                    ).get_opcodes()
+                )
+            )
+        return opcodes
 
     @classmethod
     def _rename_test_class(
@@ -1074,57 +1359,79 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         path: Path,
         rename: tuple[ast.ClassDef, str],
     ) -> None:
-        # A test class is visible only inside its own internal tier: the
-        # public package never imports tests, so the overlay, the rename and
-        # its quoted spellings are resolved over that tier, not the repository.
-        live_root = Path(workspace.rope_project.root.real_path)
-        tier = live_root / path.relative_to(live_root).parts[0]
+        # The overlay, the rename and its quoted spellings are resolved only
+        # over producer files that spell the class name: a file without that
+        # text can hold no reference the rename would rewrite, and a private
+        # test class is never imported from another repository.
+        name = rename[0].name
+        producer_root = Path(workspace.repository_root).resolve()
         scope = {
-            item: text for item, text in working.items() if item.is_relative_to(tier)
+            item: text
+            for item, text in working.items()
+            if item.resolve().is_relative_to(producer_root)
+            and (item == path or name in text)
         }
         project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
             workspace.rope_project, scope
         )
         try:
-            root = Path(project.root.real_path)
-            resource = project.get_resource(path.relative_to(root).as_posix())
-            module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
-            declaration, replacement = rename
-            expected = cls._test_class_binding(module, path, declaration, replacement)
-            offset = FlextInfraUtilitiesRopeCore.find_identifier_offset_in_lines(
-                working[path].splitlines(keepends=True),
-                line=declaration.lineno,
-                symbol=declaration.name,
-                pyname=expected,
-            )
-            if offset is None:
-                msg = f"test class has no native identifier: {path}:{declaration.name}"
-                raise ValueError(msg)
-            changes = FlextInfraUtilitiesRopeRuntimeRefactors.rename_changes(
-                project,
-                resource,
-                offset,
-                replacement,
-                options=m.Infra.RopeRenameOptions(
-                    resources=tuple(
-                        project.get_resource(item.relative_to(root).as_posix())
-                        for item in scope
-                    ),
-                    in_hierarchy=True,
-                ),
-            )
-            rewrites = cls._test_content_rewrites(changes, working)
-            cls._test_prefix_quote_edits(
-                project, scope, (declaration.name, expected, replacement), rewrites
-            )
-            exports = cls._test_export_rename_edits(
-                project, resource, offset, replacement, working
-            )
-            for consumer, edits in exports.items():
-                rewrites.setdefault(consumer, []).extend(edits)
-            cls._apply_test_prefix_rewrites(project, working, rewrites)
+            working.update(cls.class_rename_sources(project, path, rename, scope))
         finally:
             project.close()
+
+    @classmethod
+    def class_rename_sources(
+        cls,
+        project: p.Infra.RopeProject,
+        path: Path,
+        rename: tuple[ast.ClassDef, str],
+        scope: Mapping[Path, str],
+    ) -> Mapping[Path, str]:
+        """Rename one class with its references, quoted types and export literals.
+
+        ``scope`` is the exact inventory the rename may edit.
+
+        Returns:
+            The complete inventory after the rename.
+
+        Raises:
+            ValueError: If the class has no native identity in ``path``.
+
+        """
+        root = Path(project.root.real_path)
+        resource = project.get_resource(path.relative_to(root).as_posix())
+        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        declaration, replacement = rename
+        expected = cls._test_class_binding(module, path, declaration, replacement)
+        offset = FlextInfraUtilitiesRopeCore.find_identifier_offset_in_lines(
+            [*StringIO(scope[path], newline="")],
+            line=declaration.lineno,
+            symbol=declaration.name,
+            pyname=expected,
+        )
+        if offset is None:
+            msg = f"test class has no native identifier: {path}:{declaration.name}"
+            raise ValueError(msg)
+        changes = FlextInfraUtilitiesRopeRuntimeRefactors.rename_changes(
+            project,
+            resource,
+            offset,
+            replacement,
+            options=m.Infra.RopeRenameOptions(
+                resources=tuple(
+                    project.get_resource(item.relative_to(root).as_posix())
+                    for item in scope
+                ),
+                in_hierarchy=True,
+            ),
+        )
+        rewrites = cls._test_content_rewrites(changes, scope)
+        cls._test_prefix_quote_edits(
+            project, scope, (declaration.name, expected, replacement), rewrites
+        )
+        renamed = dict(scope)
+        cls._apply_test_prefix_rewrites(project, renamed, rewrites)
+        return renamed
 
     @classmethod
     def _test_prefix_quote_edits(
@@ -1154,12 +1461,43 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
 
         root = Path(project.root.real_path)
         for consumer, text in working.items():
+            if original not in text or not cls._has_text_constant(text, original):
+                # A quoted reference spells the name in a string constant.
+                continue
             candidate = project.get_resource(consumer.relative_to(root).as_posix())
             quotes = cls.quoted_type_edits(
                 (project, candidate), text, quoted_replacement
             )
             if quotes:
-                rewrites.setdefault(consumer, []).extend(quotes)
+                # Rope renames the identifiers of a quoted type as well; the
+                # complete literal already carries that rename.
+                rewrites[consumer] = [
+                    *(
+                        native
+                        for native in rewrites.get(consumer, ())
+                        if not any(
+                            quote.start <= native.start and native.end <= quote.end
+                            for quote in quotes
+                        )
+                    ),
+                    *quotes,
+                ]
+
+    @staticmethod
+    def _has_text_constant(source: str, name: str) -> bool:
+        """Return whether a source string constant contains ``name``.
+
+        Returns:
+            Whether any string constant, including implicitly concatenated
+            literals, contains the class name.
+
+        """
+        return any(
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and name in node.value
+            for node in ast.walk(ast.parse(source))
+        )
 
     @staticmethod
     def _apply_test_prefix_rewrites(
@@ -1174,57 +1512,53 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 candidate, working[consumer], edits
             ).new_contents
 
-    class _NonSuiteContract(cst.CSTTransformer):
-        """Declare ``__test__ = False`` first in one positioned class body."""
-
-        def __init__(
-            self,
-            target: tuple[str, int],
-            positions: Mapping[t.Infra.SyntaxTree.CSTNode, CodeRange],
-        ) -> None:
-            super().__init__()
-            self.name, self.line = target
-            self.positions = positions
-
-        @override
-        def leave_ClassDef(
-            self,
-            original_node: t.Infra.SyntaxTree.ClassDef,
-            updated_node: t.Infra.SyntaxTree.ClassDef,
-        ) -> t.Infra.SyntaxTree.ClassDef:
-            body = updated_node.body
-            if (
-                original_node.name.value != self.name
-                or self.positions[original_node].start.line != self.line
-                or not isinstance(body, FlextInfraSyntaxTree.nodes.IndentedBlock)
-            ):
-                return updated_node
-            # The contract follows the class docstring, which stays first.
-            index = int(updated_node.get_docstring(clean=False) is not None)
-            statements = list(body.body)
-            statements.insert(index, cst.parse_statement("__test__ = False\n"))
-            return updated_node.with_changes(
-                body=body.with_changes(body=tuple(statements))
-            )
-
     @classmethod
-    def _declare_non_suite(cls, source: str, declaration: ast.ClassDef) -> str:
+    def _declare_non_suite(
+        cls,
+        native: tuple[p.Infra.RopeProject, p.Infra.RopeResource],
+        source: str,
+        line: int,
+    ) -> str:
         """Give a helper class the class-owned non-suite contract pytest honors.
 
         A class whose ``__test__`` is ``False`` is never collected, so a test
-        tier prefix can rename it without inventing a suite.
+        tier prefix can rename it without inventing a suite. The contract
+        follows the class docstring, which stays first, and enters through
+        Rope's change machinery; a single-line class body is left unchanged.
+        Rope's class documentation decides the docstring: only a plain text
+        literal is one, never a bytes or formatted string.
 
         Returns:
             The source with ``__test__ = False`` in the declaration's body.
 
         """
-        wrapper = MetadataWrapper(cst.parse_module(source))
-        return wrapper.visit(
-            cls._NonSuiteContract(
-                (declaration.name, declaration.lineno),
-                wrapper.resolve(PositionProvider),
-            )
-        ).code
+        project, resource = native
+        facts = FlextInfraUtilitiesRopeStructure.logical_statements(source)
+        header = next(item for item in facts if item.line == line)
+        first = next((item for item in facts if item.line > header.end_line), None)
+        if first is None or first.indent <= header.indent:
+            return source
+        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            project, source, resource=resource
+        )
+        declaration = module.get_scope().get_inner_scope_for_line(line).pyobject
+        documented = (
+            isinstance(declaration, p.Infra.RopeNamedObject)
+            and declaration.get_doc() is not None
+        )
+        anchor = first.end_line + 1 if documented else first.line
+        lines = source.splitlines(keepends=True)
+        offset = sum(len(text) for text in lines[: anchor - 1])
+        if anchor > len(lines):
+            offset = len(source)
+        contract = f"{' ' * first.indent}__test__ = False\n"
+        if offset == len(source) and not source.endswith("\n"):
+            contract = f"\n{contract}"
+        return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+            resource,
+            source,
+            (m.Infra.SourceRewrite(start=offset, end=offset, text=contract),),
+        ).new_contents
 
     @classmethod
     def _new_suite_collection_risk(
@@ -1268,86 +1602,6 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             )
             for member in declaration.body
         )
-
-    @classmethod
-    def _test_export_rename_edits(
-        cls,
-        project: p.Infra.RopeProject,
-        resource: p.Infra.RopeResource,
-        offset: int,
-        replacement: str,
-        sources: Mapping[Path, str],
-    ) -> Mapping[Path, tuple[p.Infra.SourceRewrite, ...]]:
-        """Retain native string renames only inside declared export literals.
-
-        Returns:
-            Source rewrites keyed by path for the declared export literals.
-
-        Raises:
-            TypeError: When a declared export literal has an unsupported shape.
-            ValueError: When a rename cannot be proven natively.
-
-        """
-        root = Path(project.root.real_path)
-        changes = FlextInfraUtilitiesRopeRuntimeRefactors.rename_changes(
-            project,
-            resource,
-            offset,
-            replacement,
-            options=m.Infra.RopeRenameOptions(
-                resources=tuple(
-                    project.get_resource(path.relative_to(root).as_posix())
-                    for path in sources
-                ),
-                in_hierarchy=True,
-                docs=True,
-            ),
-        )
-        planned: MutableMapping[Path, tuple[p.Infra.SourceRewrite, ...]] = {}
-        for change in changes.changes:
-            if not isinstance(change, p.Infra.RopeChangeContents):
-                msg = "native export rename produced a non-content effect"
-                raise TypeError(msg)
-            path = Path(change.resource.real_path).resolve()
-            if path not in sources:
-                msg = f"native export rename escaped source inventory: {path}"
-                raise ValueError(msg)
-            source = sources[path]
-            exports = tuple(
-                item
-                for item in FlextInfraUtilitiesRopeStructure.logical_statements(source)
-                if cls._native_member_name(item) == "__all__"
-            )
-            regions = tuple(
-                (begin, end)
-                for begin, end, _kind in (
-                    FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(source)
-                )
-                if any(
-                    item.start_offset <= begin < end <= item.end_offset + 1
-                    for item in exports
-                )
-                and not source[begin:end].startswith("#")
-                and FlextInfraUtilitiesRopeRuntimeRefactors.literal_string(
-                    source[begin:end]
-                )
-                is not None
-            )
-            edits = tuple(
-                m.Infra.SourceRewrite(
-                    start=begin, end=end, text=change.new_contents[first:last]
-                )
-                for kind, begin, end, first, last in SequenceMatcher(
-                    a=source,
-                    b=change.new_contents,
-                    autojunk=False,
-                ).get_opcodes()
-                if kind != "equal"
-                and any(start <= begin <= end <= stop for start, stop in regions)
-            )
-            if edits:
-                planned[path] = edits
-        return planned
 
     @staticmethod
     def _report_nesting_step(step: str, edits: int, started: float) -> float:
@@ -1499,15 +1753,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                     path,
                     final_tree,
                     convention.module_policy,
-                    singleton=FlextInfraUtilitiesCodegenNamespace.runtime_singleton_export(
-                        path.name,
-                        project_name=(
-                            convention.project_layout.project_name
-                            if convention.project_layout is not None
-                            else ""
-                        ),
-                        codegen=codegen,
-                    ),
+                    singleton=cls._module_singleton(convention, codegen),
                 )
                 outside = tuple(
                     type(node).__name__
@@ -1724,7 +1970,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         cutover: p.Infra.FacadeNamespaceCutover,
         site: p.Infra.FacadeNamespaceSite,
         child: ast.ClassDef,
-        destination: t.Infra.RopePyObject,
+        destination: p.Infra.RopePyObject,
     ) -> Path:
         """Resolve one child's inherited declaration-owner destination.
 
@@ -1786,12 +2032,11 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         if child.end_lineno is None:
             msg = "namespace child declaration has no complete source span"
             raise TypeError(msg)
-        segment = "".join(
-            site.source.splitlines(keepends=True)[child.lineno - 1 : child.end_lineno],
-        )
+        lines = [*StringIO(site.source, newline="")]
         indent = " " * child.col_offset
         return "".join(
-            line.removeprefix(indent) for line in segment.splitlines(keepends=True)
+            line.removeprefix(indent)
+            for line in lines[child.lineno - 1 : child.end_lineno]
         )
 
     @staticmethod
@@ -1841,7 +2086,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         if child.end_lineno is None:
             msg = "namespace declaration has no complete source range"
             raise ValueError(msg)
-        lines = source.splitlines(keepends=True)
+        lines = [*StringIO(source, newline="")]
         start = sum(map(len, lines[: child.lineno - 1]))
         end = sum(map(len, lines[: child.end_lineno]))
         return m.Infra.SourceRewrite(start=start, end=end, text="")
@@ -1850,7 +2095,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
     def _collect_namespace_occurrence_rewrites(
         cls,
         cutover: p.Infra.FacadeNamespaceCutover,
-        binding: t.Infra.RopePyName,
+        binding: p.Infra.RopePyName,
         child_name: str,
         namespace_name: str,
     ) -> tuple[tuple[Path, p.Infra.SourceRewrite], ...]:
@@ -1868,7 +2113,6 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             child_name,
             binding,
             imports=True,
-            in_hierarchy=False,
         )
         collected: list[tuple[Path, p.Infra.SourceRewrite]] = []
         for consumer, _consumer_source in cls._editable_sources(cutover.sources):
@@ -1953,10 +2197,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         """
         if (
             not path.is_relative_to(model_root)
-            or FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                path.parent.name
-            )
-            != c.Infra.FacadeFamily.M
+            or cls._module_family(project, path) != c.Infra.FacadeFamily.M
         ):
             return {}
         module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
@@ -2021,11 +2262,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
 
         """
         for path, _source in cls._editable_sources(sources):
-            if not path.is_relative_to(model_root) or (
-                FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                    path.parent.name
-                )
-                != c.Infra.FacadeFamily.M
+            if (
+                not path.is_relative_to(model_root)
+                or cls._module_family(project, path) != c.Infra.FacadeFamily.M
             ):
                 continue
             module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
@@ -2222,8 +2461,8 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
     @classmethod
     def _orphan_nesting_destinations(
         cls,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
         project: p.Infra.RopeProject,
-        modules: Mapping[Path, p.Infra.RopeModuleIndexEntry],
         owned: Sequence[tuple[Path, str]],
         planned: p.Result[Sequence[Mapping[str, str]]],
     ) -> tuple[Mapping[Path, Mapping[str, str]], Mapping[Path, str]]:
@@ -2233,6 +2472,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             Destinations per file and the native module name per owned path.
 
         """
+        modules = {
+            entry.file_path.resolve(): entry for entry in rope_workspace.modules()
+        }
         definitions_by_file = {
             path: cls._nesting_declaration_destinations(
                 FlextInfraUtilitiesRopeCore.resolve_pymodule(
@@ -2250,10 +2492,14 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             if definitions
         }
         module_names = {
-            path: modules[path].module_name
+            path: (modules[path].module_name if path in modules else "")
             or FlextInfraUtilitiesRopeCore.resolve_pymodule(
                 project,
-                project.get_resource(modules[path].resource_path),
+                project.get_resource(
+                    modules[path].resource_path
+                    if path in modules
+                    else path.relative_to(Path(project.root.real_path)).as_posix()
+                ),
             ).get_name()
             for path, _source in owned
         }
@@ -2285,6 +2531,239 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         return result.ok(bindings_by_module)
 
     @classmethod
+    def _plan_owned_nesting_definitions(
+        cls,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        owned: Sequence[tuple[Path, str]],
+        native: tuple[
+            p.Infra.RopeProject,
+            Path | None,
+            tuple[t.StrTuple, t.StrTuple, t.StrTuple],
+            p.Infra.CodegenConfigSpec,
+        ],
+        *,
+        declarations_only: bool = False,
+    ) -> tuple[Mapping[str, str], ...]:
+        """Plan nesting definitions for every owned module.
+
+        Returns:
+            One definitions mapping per owned module in source order.
+
+        Raises:
+            e.ValidationError: When any owned module cannot be nested safely;
+                its context names every refused module.
+
+        """
+        project, singleton_models, pytest_patterns, codegen = native
+        definitions_list: list[Mapping[str, str]] = []
+        refused: dict[str, t.JsonValue] = {}
+        for item in owned:
+            if declarations_only and not cls._module_has_declaration_entity(
+                project, item[0], item[1]
+            ):
+                definitions_list.append({})
+                continue
+            result = cls._orphan_nesting_definitions(
+                rope_workspace,
+                item,
+                (project, singleton_models),
+                (pytest_patterns, codegen),
+            )
+            if result.failure:
+                if declarations_only:
+                    u.Cli.warning(f"class-nesting skipped {item[0]}: {result.error}")
+                    definitions_list.append({})
+                    continue
+                refused[str(item[0])] = str(result.error)
+                continue
+            definitions = result.value
+            if declarations_only:
+                conflict = cls._early_assignment_conflict(definitions, item[1])
+                if conflict is not None:
+                    u.Cli.warning(f"class-nesting skipped {item[0]}: {conflict}")
+                    definitions_list.append({})
+                    continue
+                assignments = cls._loose_assignment_names(item[1])
+                definitions = {
+                    name: owner
+                    for name, owner in definitions.items()
+                    if name not in assignments
+                }
+                if not definitions:
+                    u.Cli.warning(
+                        f"class-nesting left loose declaration(s) in {item[0]}"
+                    )
+            definitions_list.append(definitions)
+        if refused:
+            raise e.ValidationError(
+                "; ".join(str(cause) for cause in refused.values()),
+                context={c.Infra.MOD_FAILURE_CAUSES_KEY: refused},
+            )
+        return tuple(definitions_list)
+
+    @staticmethod
+    def _early_assignment_conflict(
+        definitions: Mapping[str, str],
+        source: str,
+    ) -> str | None:
+        """Return an eager module assignment blocking the owner placement.
+
+        Returns:
+            A diagnostic naming the assignment and moved class, or ``None``.
+
+        """
+        if not definitions:
+            return None
+        tree = ast.parse(source)
+        moved = frozenset(definitions)
+        owners = frozenset(definitions.values())
+        owner_lines = [
+            node.lineno
+            for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.name in owners
+        ]
+        earliest = min(
+            owner_lines
+            or (
+                node.lineno
+                for node in tree.body
+                if isinstance(node, ast.ClassDef) and node.name in moved
+            ),
+            default=None,
+        )
+        if earliest is None:
+            return None
+        for node in tree.body:
+            if node.lineno >= earliest:
+                break
+            if not isinstance(node, ast.Assign | ast.AnnAssign) or node.value is None:
+                continue
+            for name in ast.walk(node.value):
+                if isinstance(name, ast.Name) and name.id in moved:
+                    return (
+                        f"class-nesting cannot place owner after eager module "
+                        f"assignment at line {node.lineno} referencing {name.id}"
+                    )
+        return None
+
+    @classmethod
+    def _loose_assignment_names(cls, source: str) -> frozenset[str]:
+        """Return module-level assignment names that stay outside the owner.
+
+        Returns:
+            The assignment target names the focused declaration phase leaves at
+            module level so their eager model construction runs after the
+            owner class is bound.
+
+        """
+        return frozenset(
+            name
+            for node in ast.parse(source).body
+            if (name := cls._loose_value_name(node, strict=True)) is not None
+        )
+
+    @classmethod
+    def _module_has_declaration_entity(
+        cls,
+        project: p.Infra.RopeProject,
+        path: Path,
+        source: str,
+    ) -> bool:
+        """Return whether the module declares a loose Protocol or model here.
+
+        Returns:
+            Whether the module declares a top-level Protocol, a model in a
+            declaration family, a test helper entity, or an entity beside a
+            different module owner.
+
+        """
+        tree = ast.parse(source, filename=str(path))
+        classes = {
+            node.name: node for node in tree.body if isinstance(node, ast.ClassDef)
+        }
+        entities = cls._module_declaration_entities(project, path, classes)
+        if not entities:
+            return False
+        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+            project,
+            project.get_resource(
+                path.relative_to(Path(project.root.real_path)).as_posix()
+            ),
+        )
+        if any(
+            cls._protocol_declaration(project, module.get_attribute(name).get_object())
+            for name in entities
+        ):
+            return True
+        family = cls._module_family(project, path)
+        if family in {c.Infra.FacadeFamily.M, c.Infra.FacadeFamily.P}:
+            return True
+        root = Path(project.root.real_path).resolve()
+        resolved = path.resolve()
+        relative = (
+            resolved.relative_to(root)
+            if resolved.is_relative_to(root)
+            else Path(resolved.name)
+        )
+        if c.Infra.DIR_TESTS in relative.parts:
+            return len(classes) > 1
+        return cls._ordinary_module_has_entity(project, path, module, classes, entities)
+
+    @classmethod
+    def _ordinary_module_has_entity(
+        cls,
+        project: p.Infra.RopeProject,
+        path: Path,
+        module: p.Infra.RopeSemanticModule,
+        classes: Mapping[str, ast.ClassDef],
+        entities: frozenset[str],
+    ) -> bool:
+        """Return whether a non-family module declares a loose payload or settings.
+
+        Returns:
+            Whether a non-owner entity is a settings subclass or admitted
+            payload declaration.
+
+        """
+        if not any(name not in entities for name in classes):
+            return False
+        payloads = FlextInfraUtilitiesDeclarationPayload
+        settings = payloads.identity_name(
+            project, c.Infra.PYDANTIC_SETTINGS_IDENTITY
+        ).get_object()
+        for name in entities:
+            target = module.get_attribute(name).get_object()
+            if settings in payloads.class_ancestry(target):
+                return True
+            if (
+                payloads.payload_declaration(
+                    project,
+                    path,
+                    f"{module.get_name()}.{name}",
+                )
+                is not None
+            ):
+                return True
+        return False
+
+    @classmethod
+    def _plan_loose_declarations(
+        cls,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+        codegen: p.Infra.CodegenConfigSpec,
+    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        """Plan only loose Protocol and model declaration nesting.
+
+        Returns:
+            The edits for modules declaring loose entities.
+
+        """
+        return cls._plan_orphan_nesting(
+            rope_workspace, sources, codegen, declarations_only=True
+        )
+
+    @classmethod
     def _plan_orphan_nesting(
         cls,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
@@ -2292,6 +2771,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         codegen: p.Infra.CodegenConfigSpec,
         *,
         singleton_models: Path | None = None,
+        declarations_only: bool = False,
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Plan all structural nesting and consumer rewrites without effects.
 
@@ -2300,15 +2780,11 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
 
         """
         planned_edits = r[tuple[p.Infra.SemanticMigrationEdit, ...]]
-        modules = {
-            entry.file_path.resolve(): entry for entry in rope_workspace.modules()
-        }
         editable = cls._editable_sources(sources)
         owned = tuple(
             item
             for item in editable
-            if item[0] in modules
-            and item[0].is_relative_to(Path(rope_workspace.repository_root).resolve())
+            if item[0].is_relative_to(Path(rope_workspace.repository_root).resolve())
         )
         project, pytest_patterns, lifetime = cls._orphan_nesting_context(
             rope_workspace, sources, singleton_models
@@ -2319,46 +2795,39 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 sources,
                 singleton_models or rope_workspace.repository_root,
             )
+            if namespaces:
+                lifetime.close()
+                return planned_edits.ok(namespaces)
+            planned = r[Sequence[Mapping[str, str]]].ok(
+                cls._plan_owned_nesting_definitions(
+                    rope_workspace,
+                    owned,
+                    (project, singleton_models, pytest_patterns, codegen),
+                    declarations_only=declarations_only,
+                )
+            )
         except Exception:
             lifetime.close()
             raise
-        if namespaces:
-            lifetime.close()
-            return planned_edits.ok(namespaces)
-
-        def orphan_definitions(
-            item: tuple[Path, str],
-        ) -> p.Result[Mapping[str, str]]:
-            return cls._orphan_nesting_definitions(
-                rope_workspace,
-                item,
-                (project, singleton_models),
-                (pytest_patterns, codegen),
-            )
-
-        planned = r[Mapping[str, str]].traverse(
-            owned,
-            orphan_definitions,
-            fail_fast=False,
-        )
         cls._singleton_model_detection_summary()
-        if planned.failure:
-            lifetime.close()
-            return planned_edits.from_failure(planned)
         definitions_by_file, module_names = cls._orphan_nesting_destinations(
-            project, modules, owned, planned
+            rope_workspace, project, owned, planned
         )
         bindings = cls._orphan_nesting_bindings(definitions_by_file, module_names)
         if bindings.failure:
             lifetime.close()
             return planned_edits.from_failure(bindings)
         bindings_by_module = bindings.value
-        nested_names = frozenset(
-            name
-            for module_bindings in bindings_by_module.values()
-            for name in module_bindings
+        spellings = cls._moved_spellings(
+            project,
+            frozenset(
+                name
+                for module_bindings in bindings_by_module.values()
+                for name in module_bindings
+            ),
+            sources,
         )
-        if not nested_names:
+        if not spellings:
             lifetime.close()
             return planned_edits.ok(())
         providers_by_module = {
@@ -2379,7 +2848,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                             path.relative_to(Path(project.root.real_path)).as_posix(),
                         ),
                     ),
-                    bindings=(bindings_by_module, providers_by_module),
+                    bindings=(bindings_by_module, providers_by_module, spellings),
                     sources=sources,
                     selection=(
                         definitions,

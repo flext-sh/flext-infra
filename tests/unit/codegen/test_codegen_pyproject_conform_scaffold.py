@@ -9,14 +9,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, m, t, tm, u
-from tests.unit.codegen.pyproject_conform_support import (
-    TestsFlextInfraPyprojectConformSupport,
-)
+from tests import FlextInfraTestRunner, c, config, m, t, tm, u
+from tests.unit.codegen import TestsFlextInfraPyprojectConformSupport
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenPyprojectConformScaffold(
@@ -24,8 +20,8 @@ class TestsFlextInfraCodegenPyprojectConformScaffold(
 ):
     """Pyproject conformance: provenance, idempotence and scaffold policy."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "constraint", ["", ">=1", "[feature]>=1; python_version >= '3.13'"]
     )
     def test_standalone_preserves_authored_registry_requirement(
@@ -64,7 +60,7 @@ class TestsFlextInfraCodegenPyprojectConformScaffold(
             eq=rendered,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_standalone_canonicalizes_the_declared_git_source(self) -> None:
         """The declared requirement line is the only URL and branch authority."""
         workspace = self._workspace(role=c.Infra.MakeProfile.STANDALONE)
@@ -84,7 +80,7 @@ class TestsFlextInfraCodegenPyprojectConformScaffold(
             eq=(declared,),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_conformance_deletes_empty_uv_constraint_key(self) -> None:
         """An empty declared constraint set removes the retained key entirely."""
         toolchain = config.Infra.codegen.toolchain.model_copy(
@@ -110,7 +106,7 @@ constraint-dependencies = ["uv>=0"]
         tm.that(uv_config["link-mode"], eq=toolchain.uv_link_mode)
         tm.ok("constraint-dependencies" not in uv_config)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_standalone_rejects_non_https_manifest_provenance(self) -> None:
         """Test standalone rejects non https manifest provenance."""
         workspace = self._workspace(role=c.Infra.MakeProfile.STANDALONE)
@@ -135,7 +131,7 @@ constraint-dependencies = ["uv>=0"]
         )
         tm.fail(result, has="internal dependency manifest provenance must be HTTPS")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_full_conformance_is_idempotent_without_uv_version_pin(self) -> None:
         """Test full conformance is idempotent without uv version pin."""
         workspace = self._workspace(role=c.Infra.MakeProfile.STANDALONE)
@@ -227,7 +223,7 @@ python = ".venv/bin/python"
             ),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_conformance_never_writes_the_project_version(self) -> None:
         """The release protocol is the only version writer; conform reads only."""
         workspace = self._workspace().model_copy(
@@ -244,8 +240,8 @@ python = ".venv/bin/python"
         )
         tm.that(u.Tests.toml_table_at(conformed, "project")["version"], eq="0.0.1")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("floor", [">=1", ">=3"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("floor", [">=1", ">=3"])
     def test_required_dev_floor_replaces_only_the_owned_variant(
         self, floor: str
     ) -> None:
@@ -282,7 +278,7 @@ dev = [
             }),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_conform_retires_dependency_edge_suppression(self) -> None:
         """Conformance preserves real declared edges and removes retired suppression."""
         workspace = self._workspace(role=c.Infra.MakeProfile.STANDALONE)
@@ -310,7 +306,7 @@ exclude-dependencies = [{exclusion}]
         tm.ok(dependency in u.Tests.toml_strings(project["dependencies"]))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_root_keeps_dependency_resolution_unsuppressed(
         tmp_path: Path,
     ) -> None:
@@ -324,7 +320,7 @@ exclude-dependencies = [{exclusion}]
         tm.ok("exclude-dependencies" not in uv)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_scaffold_omits_diagnostic_suppression_catalogs(tmp_path: Path) -> None:
         """The scaffold publishes only the exact SSOT-authorized exceptions."""
         rendered = u.Tests.scaffold_text(
@@ -358,10 +354,8 @@ exclude-dependencies = [{exclusion}]
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "members", [(), ("fixture-member",)]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("members", [(), ("fixture-member",)])
     def test_scaffold_pyrefly_policy_matches_ssot_and_converges(
         tmp_path: Path,
         members: Sequence[str],
@@ -390,7 +384,7 @@ exclude-dependencies = [{exclusion}]
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pyrefly_diagnostic_pairs_elect_the_last_declared_value() -> None:
         """A later layer replaces a diagnostic through the common registry."""
         registry = dict(config.Infra.tooling.settings)
@@ -410,8 +404,8 @@ exclude-dependencies = [{exclusion}]
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "selection", ["reordered", "subset", "empty"]
     )
     def test_pyrefly_policy_preserves_valid_diagnostic_selections(
@@ -455,7 +449,7 @@ exclude-dependencies = [{exclusion}]
         live_bandit = u.Cli.toml_mapping_child(live_tool, "bandit")
         tm.that(bandit["skips"], eq=(live_bandit or {}).get("skips"))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_overlay_preserves_custom_scripts_and_unmanaged_tools(self) -> None:
         """Authored requirements survive alongside the generated profile floors."""
         rendered = """[project]

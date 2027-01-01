@@ -211,7 +211,7 @@ class FlextInfraUtilitiesIterationWorkspace:
                 lambda before: u.Cli.atomic_write_binary_file_guarded(
                     before,
                     content,
-                    permission_mode=c.Infra.MOD_SCAN_REPORT_MODE,
+                    permission_mode=c.Infra.MOD_EVIDENCE_FILE_MODE,
                 )
             )
             .flat_map(
@@ -224,7 +224,7 @@ class FlextInfraUtilitiesIterationWorkspace:
                     r[Path].ok(report_path)
                     if (
                         observed.content == content
-                        and observed.mode == c.Infra.MOD_SCAN_REPORT_MODE
+                        and observed.mode == c.Infra.MOD_EVIDENCE_FILE_MODE
                     )
                     else r[Path].fail(
                         "published setup receipt differs from planned bytes: "

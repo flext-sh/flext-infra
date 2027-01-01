@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 from flext_cli import u
@@ -97,6 +98,61 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
                 f"{grep.stderr.strip() or grep.stdout.strip()}"
             )
         return r[frozenset[str]].ok(frozenset(grep.stdout.split("\0")) - {""})
+
+    @classmethod
+    def git_verify_replay(
+        cls,
+        root: Path,
+        path: str,
+        render: Callable[[bytes], p.Result[bytes]],
+    ) -> p.Result[bool]:
+        """Verify a deterministic lane edit before accepting the incoming file.
+
+        Returns:
+            Whether the lane is exactly reproducible and the base is renderable.
+
+        """
+        try:
+            entries = cls._repo(root).index.entries
+            stages: list[bytes] = []
+            for stage in (1, 2, 3):
+                item = entries.get((path, stage))
+                if item is None or item.mode != c.Infra.GIT_MODE_FILE:
+                    return r[bool].ok(value=False)
+                stages.append(cls._state_blob_payload(root, item.hexsha))
+        except (GitCommandError, OSError, TypeError, ValueError, AssertionError) as exc:
+            return r[bool].fail_op("read conflicted index stages", exc)
+        ancestor, lane, base = stages
+        expected = render(ancestor)
+        if expected.failure:
+            return r[bool].from_failure(expected)
+        if expected.value != lane:
+            return r[bool].ok(value=False)
+        return render(base).map(lambda _: True)
+
+    @classmethod
+    def git_base_declares_projection(cls, root: Path, path: str) -> p.Result[bool]:
+        """Read whether the incoming side of a conflict declares itself whole.
+
+        The header of the file is the ownership record every governed
+        repository carries, so the decision needs no path list beside it.
+
+        Returns:
+            Whether the base's version is a regular file that generation
+            reproduces whole.
+
+        """
+        regular = {c.Infra.GIT_MODE_FILE, c.Infra.GIT_MODE_EXECUTABLE}
+        try:
+            item = cls._repo(root).index.entries.get((path, 3))
+            if item is None or item.mode not in regular:
+                return r[bool].ok(value=False)
+            declared = c.Infra.GENERATED_FULL_RE.match(
+                cls._state_blob_payload(root, item.hexsha)
+            )
+        except (GitCommandError, OSError, TypeError, ValueError, AssertionError) as exc:
+            return r[bool].fail_op("read the incoming side of a conflict", exc)
+        return r[bool].ok(value=declared is not None)
 
     @classmethod
     def git_capture_index_file(
@@ -292,29 +348,6 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
 
     @classmethod
-    def git_checkout_restore(
-        cls,
-        request: p.Infra.GitRepoRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
-        """Restore tracked paths via ``git checkout -- .``.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.GitBoolReport]``.
-
-        """
-        try:
-            repo = cls._repo(request.repo_root)
-            repo.git.checkout("--", ".")
-        except GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
-        except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
-                f"git checkout restore failed: {exc}",
-                exception=exc,
-            )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
-
-    @classmethod
     def git_mv_path(
         cls,
         request: p.Infra.GitPathPairRequest,
@@ -332,49 +365,6 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(f"git mv failed: {exc}", exception=exc)
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
-
-    @classmethod
-    def git_rm_cached(
-        cls,
-        request: p.Infra.GitRelativePathRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
-        """Untrack a path with ``git rm --cached``.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.GitBoolReport]``.
-
-        """
-        try:
-            repo = cls._repo(request.repo_root)
-            repo.index.remove([request.relative_path], cached=True, r=True, f=True)
-        except GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
-        except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
-                f"git rm --cached failed: {exc}",
-                exception=exc,
-            )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
-
-    @classmethod
-    def git_rm_path(
-        cls,
-        request: p.Infra.GitRelativePathRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
-        """Remove a tracked path with ``git rm``.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.GitBoolReport]``.
-
-        """
-        try:
-            repo = cls._repo(request.repo_root)
-            repo.index.remove([request.relative_path], cached=False, r=True, f=True)
-        except GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
-        except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(f"git rm failed: {exc}", exception=exc)
         return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
 
     @classmethod
@@ -497,7 +487,11 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         cls,
         request: p.Infra.GitCheckoutPathsRequest,
     ) -> p.Result[p.Infra.GitBoolReport]:
-        """Restore tracked paths via ``git checkout --``.
+        """Restore tracked paths from the index, or reset them to HEAD.
+
+        ``staged`` selects the discard generation: the index and the worktree
+        both return to HEAD, so a change already staged cannot survive as
+        residue. Without it only the worktree is restored from the index.
 
         Returns:
             The resulting ``p.Result[p.Infra.GitBoolReport]``.
@@ -505,10 +499,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         """
         try:
             repo = cls._repo(request.repo_root)
-            if request.paths:
-                repo.index.checkout(paths=list(request.paths), force=True)
-            else:
-                repo.git.checkout("--", ".")
+            cls._restore_paths(repo, request)
         except GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
@@ -517,6 +508,31 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
                 exception=exc,
             )
         return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+
+    @staticmethod
+    def _restore_paths(
+        repo: Repo,
+        request: p.Infra.GitCheckoutPathsRequest,
+    ) -> None:
+        """Apply the requested restore generation to one repository.
+
+        Args:
+            repo: The opened repository.
+            request: The paths and the requested generation.
+
+        """
+        if request.staged:
+            repo.git.restore(
+                "--source=HEAD",
+                "--staged",
+                "--worktree",
+                "--",
+                *(request.paths or (".",)),
+            )
+        elif request.paths:
+            repo.index.checkout(paths=list(request.paths), force=True)
+        else:
+            repo.git.checkout("--", ".")
 
     @classmethod
     def git_commit(

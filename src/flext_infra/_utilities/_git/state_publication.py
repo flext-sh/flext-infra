@@ -14,6 +14,7 @@ from flext_infra import c, m, p, r
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitRemote,
     FlextInfraUtilitiesGitStateCheckpoint,
+    FlextInfraUtilitiesGitWorktreeDiscovery,
 )
 
 
@@ -56,10 +57,9 @@ class FlextInfraUtilitiesGitStatePublication(
         root: Path,
         publication: p.Infra.GitWorktreeCheckpointPublication,
     ) -> None:
-        if (
-            cls._state_remote_url(root, publication.remote_name)
-            != publication.remote_url
-        ):
+        configured = cls._state_remote_url(root, publication.remote_name)
+        identity = FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity
+        if identity(configured) != identity(publication.remote_url):
             msg = "checkpoint remote endpoint changed since publication"
             raise ValueError(msg)
         if cls._state_advertised(

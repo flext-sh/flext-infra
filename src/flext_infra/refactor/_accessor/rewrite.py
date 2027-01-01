@@ -7,9 +7,18 @@ SPDX-License-Identifier: MIT.
 from __future__ import annotations
 
 import io
-from collections.abc import MutableMapping, MutableSequence, Sequence
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from operator import itemgetter
-from tokenize import NAME, generate_tokens
+from tokenize import (
+    COMMENT,
+    DEDENT,
+    INDENT,
+    NAME,
+    NEWLINE,
+    NL,
+    TokenInfo,
+    generate_tokens,
+)
 from typing import TYPE_CHECKING, ClassVar
 
 from flext_infra import m, p, u
@@ -21,8 +30,6 @@ from flext_infra.refactor._accessor import (
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from flext_infra import t
 
 
 class FlextInfraRefactorAccessorRewrite(
@@ -36,47 +43,49 @@ class FlextInfraRefactorAccessorRewrite(
         "definitions are renamed automatically"
     )
 
-    def _apply_automated_rewrites(
+    def _plan_accessor_rewrites(
         self,
-        rope_project: t.Infra.RopeProject,
-        py_file: Path,
-        source: str,
+        rope_project: p.Infra.RopeProject,
+        sources: Mapping[Path, str],
         *,
         resolver: FlextInfraRefactorAccessorOrigin,
-    ) -> tuple[str, Sequence[p.Infra.AccessorMigrationChange]]:
-        """Apply the declared semantic migrations.
+    ) -> Mapping[Path, tuple[str, Sequence[p.Infra.AccessorMigrationChange]]]:
+        """Resolve all renames in the original view before binding any edits.
 
         Returns:
-            The proposed source and its migration receipts.
+            Proposed sources and migration receipts by source path.
 
         """
-        resource = u.Infra.resolve_resource_from_path(rope_project, py_file)
-        if resource is None:
-            return source, ()
         declared = self.migration_rules()
-        updated_source, renamed = self._rename_symbol_tokens(
-            source,
-            rules=tuple(rule for rule in declared if rule.operation == "rename"),
-            file_path=py_file,
-            resolver=resolver,
-        )
-        changes = list(renamed)
+        renames = tuple(rule for rule in declared if rule.operation == "rename")
+        planned = {
+            path: self._rename_symbol_tokens(
+                source, rules=renames, file_path=path, resolver=resolver
+            )
+            if u.Infra.resolve_resource_from_path(rope_project, path) is not None
+            else (source, ())
+            for path, source in sources.items()
+        }
         expression_rules = tuple(
             rule for rule in declared if rule.operation == "normalize-field"
         )
-        if expression_rules:
-            snapshot = u.Infra.snapshot_project(
+        if not expression_rules:
+            return planned
+        for path, (source, changes) in planned.items():
+            if u.Infra.resolve_resource_from_path(rope_project, path) is None:
+                continue
+            with u.Infra.workspace_planned_source_view(
                 rope_project,
-                {py_file: updated_source},
-            )
-            updated_source, expression_changes = self._normalize_field_accessors(
-                snapshot,
-                py_file,
-                updated_source,
-                expression_rules,
-            )
-            changes.extend(expression_changes)
-        return updated_source, tuple(changes)
+                {path: source},
+            ) as candidate:
+                updated_source, expression_changes = self._normalize_field_accessors(
+                    candidate,
+                    path,
+                    source,
+                    expression_rules,
+                )
+            planned[path] = (updated_source, (*changes, *expression_changes))
+        return planned
 
     @classmethod
     def _rename_symbol_tokens(
@@ -97,7 +106,12 @@ class FlextInfraRefactorAccessorRewrite(
         rewrite_ranges: MutableSequence[tuple[int, int, str]] = []
         rules_by_name = {rule.source_name: rule for rule in rules}
         skipped_by_definition: MutableMapping[tuple[str, str], int] = {}
-        for token in generate_tokens(io.StringIO(source).readline):
+        tokens = tuple(
+            token
+            for token in generate_tokens(io.StringIO(source).readline)
+            if token.type not in {COMMENT, NL}
+        )
+        for index, token in enumerate(tokens):
             if token.type != NAME or token.string not in rules_by_name:
                 continue
             rule = rules_by_name[token.string]
@@ -116,16 +130,19 @@ class FlextInfraRefactorAccessorRewrite(
                 )
                 continue
             rewrite_ranges.append((start, end, rule.replacement_name))
-            token_changes.append(
-                m.Infra.AccessorMigrationChange(
-                    file=str(file_path),
-                    line=line,
-                    original_name=rule.source_name,
-                    replacement_name=rule.replacement_name,
-                    automated=True,
-                    reason=rule.reason,
-                ),
+            change = m.Infra.AccessorMigrationChange(
+                file=str(file_path),
+                line=line,
+                original_name=rule.source_name,
+                replacement_name=rule.replacement_name,
+                automated=True,
+                reason=rule.reason,
             )
+            if cls._binds_or_reads_scope(tokens, index):
+                resolver.reserve_name(
+                    change, start, declares=tokens[index - 1].string == "def"
+                )
+            token_changes.append(change)
         for (source_name, definition), first_line in sorted(
             skipped_by_definition.items(),
             key=itemgetter(1),
@@ -154,6 +171,26 @@ class FlextInfraRefactorAccessorRewrite(
         ):
             updated_source = updated_source[:start] + replacement + updated_source[end:]
         return updated_source, tuple(token_changes)
+
+    @staticmethod
+    def _binds_or_reads_scope(tokens: Sequence[TokenInfo], index: int) -> bool:
+        """Tell whether a name belongs to a scope.
+
+        An attribute belongs to its receiver, and ``import old as new`` binds
+        only the alias.
+
+        Returns:
+            Whether renaming the token changes a name of the scopes around it.
+
+        """
+        if tokens[index - 1].string == ".":
+            return False
+        if tokens[index + 1].string != "as":
+            return True
+        first = index
+        while first and tokens[first - 1].type not in {NEWLINE, INDENT, DEDENT}:
+            first -= 1
+        return tokens[first].string not in {"from", "import"}
 
     @staticmethod
     def _offset_from_position(source: str, line: int, column: int) -> int:

@@ -8,17 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenLockOwnership:
     """Prove the generated surface exposes no lock-resolution alias."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_legacy_lock_target_cannot_dispatch(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:

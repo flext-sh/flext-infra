@@ -1,3 +1,4 @@
+# @flext-generated: merge
 Infra:
   release:
     publishable_prefixes:
@@ -20,40 +21,3 @@ Infra:
           - "config/**/*.yml"
           - "src/**/*.j2"
         exclude_globs: []
-    owners:
-      - id: semantic:cutover
-        kind: semantic
-      - id: semantic:external-model-owner
-        kind: semantic
-        phase: external-model-owner
-      - id: semantic:test-namespace-import
-        kind: semantic
-        phase: test-namespace-import
-      - id: semantic:test-assert-to-matcher
-        kind: semantic
-        phase: test-assert-to-matcher
-      - id: semantic:compat-alias
-        kind: semantic
-        phase: compat-alias
-      - id: semantic:contract-normalization
-        kind: semantic
-        phase: contract-normalization
-      - id: callback:production-usage
-        kind: callback
-        callback: production-usage
-        max_passes: 64
-      - id: callback:import-normalization
-        kind: callback
-        callback: import-normalization
-      - id: callback:facade-components
-        kind: callback
-        callback: facade-components
-      - id: callback:namespace-relocations
-        kind: callback
-        callback: namespace-relocations
-      - id: callback:duplicate-apply
-        kind: callback
-        callback: duplicate-apply
-      - id: callback:accessor-rename
-        kind: callback
-        callback: accessor-rename

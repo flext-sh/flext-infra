@@ -10,15 +10,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, tf, tm, u
+from flext_infra import __version__
+from tests import FlextInfraTestRunner, c, config, tf, tm, u
 
 
 class TestsFlextInfraInfraVersioning:
     """Behavior contract for test_infra_versioning."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("version", "expected"),
         [
             ("1.2.3", (1, 2, 3)),
@@ -34,7 +34,7 @@ class TestsFlextInfraInfraVersioning:
         tm.ok(u.Infra.parse_semver(version), eq=expected)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "version",
         ["1.2", "a.b.c", "1.2.3-beta", "1.2.3-dev", "1.2.3.rc0"],
         ids=[
@@ -55,7 +55,7 @@ class TestsFlextInfraInfraVersioning:
         tm.ok(u.Infra.parse_semver("1.2.3"), is_=tuple)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("version", "bump_type", "expected"),
         [
             ("1.2.3", "major", "2.0.0"),
@@ -74,7 +74,7 @@ class TestsFlextInfraInfraVersioning:
         tm.ok(u.Infra.bump_version(version, bump_type), eq=expected)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("version", "bump_type", "error"),
         [
             ("1.2.3", "invalid", "invalid bump type"),
@@ -96,7 +96,7 @@ class TestsFlextInfraInfraVersioning:
         tm.ok(u.Infra.bump_version("1.2.3", "major"), is_=str)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("content", "expected", "error"),
         [
             ('[project]\nversion = "1.2.3"\n', "1.2.3", ""),
@@ -132,8 +132,8 @@ class TestsFlextInfraInfraVersioning:
         tm.fail(result)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("content", "expected", "error"),
         [
             ('[project]\nversion = "1.0.0"\n', "2.0.0", ""),
@@ -174,14 +174,28 @@ class TestsFlextInfraInfraVersioning:
         )
 
     @staticmethod
+    def test_release_provenance_follows_only_the_generator_version() -> None:
+        """Only the generator's own release changes its render stamp."""
+        generator = config.Infra.name
+        current = __version__
+        version = tm.ok(u.Infra.bump_version(current, "patch"))
+        header = f"{u.Infra.pyproject_banner()}{c.Infra.RENDERED_BY_MARKER}"
+        for name in (generator, "demo"):
+            body = f'[project]\nname = "{name}"\nversion = "{current}"\n'
+            source = f"{header}{current}\n{body}"
+            rendered = tm.ok(u.Infra.render_project_version(source, version))
+            stamp = version if name == generator else current
+            expected = f'[project]\nname = "{name}"\nversion = "{version}"\n'
+            tm.that(rendered, eq=f"{header}{stamp}\n{expected}")
+            tm.ok(u.Infra.render_project_version(rendered, version), eq=rendered)
+
+    @staticmethod
     def test_render_project_version_rejects_invalid_document() -> None:
         """An unparseable pyproject fails before any rendering."""
         tm.fail(u.Infra.render_project_version("[project\n", "1.0.1"), has="invalid")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "kind", ["editable", "virtual"]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("kind", ["editable", "virtual"])
     def test_expected_release_lock_preserves_the_resolution(
         tmp_path: Path, kind: str
     ) -> None:
@@ -211,7 +225,7 @@ class TestsFlextInfraInfraVersioning:
         tmp_path: Path,
     ) -> None:
         """The version plan is effect-free until the shared publisher writes it."""
-        root = u.Tests.git_repository(tmp_path)
+        root = tmp_path / "repository"
         pyproject = u.Tests.WorktreeFixture.write_python_project(root, root.name)
         current = tm.ok(u.Infra.current_workspace_version(root))
         version = tm.ok(u.Infra.bump_version(current, "patch"))

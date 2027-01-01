@@ -10,7 +10,6 @@ import ast
 import re
 from collections.abc import Mapping, Sequence
 from enum import StrEnum, unique
-from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, ClassVar
 
@@ -166,7 +165,7 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
                 "internal://flext-infra/enforcement-catalog",
                 False,
                 False,
-                FlextInfraConstantsConfig.GateStage.PUSH,
+                FlextInfraConstantsConfig.GateStage.COMMIT,
             ),
             PYDANTIC_CENSUS: (
                 "Flext Pydantic Domain Census",
@@ -180,7 +179,7 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
                 "internal://flext-infra/fresh-import",
                 False,
                 False,
-                FlextInfraConstantsConfig.GateStage.PUSH,
+                FlextInfraConstantsConfig.GateStage.COMMIT,
             ),
             DEPS: (
                 "Flext Dependency Declaration Gate",
@@ -208,14 +207,14 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
                 "internal://flext-infra/codemod",
                 False,
                 True,
-                FlextInfraConstantsConfig.GateStage.PUSH,
+                FlextInfraConstantsConfig.GateStage.COMMIT,
             ),
             "layout": (
                 "Flext Project Layout Gate",
                 "internal://flext-infra/layout",
                 False,
                 False,
-                FlextInfraConstantsConfig.GateStage.PUSH,
+                FlextInfraConstantsConfig.GateStage.COMMIT,
             ),
             "direnv": (
                 "Flext Direnv Environment Contract Gate",
@@ -242,10 +241,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     The enforcement catalog derives from these claims beside the other owners'
     declarations; a claim by an unregistered gate is inactive.
     """
-    # Ratchet that only goes down: claim a fix's law or retire an unsound fix,
-    # then reconcile the exact catalog count in the same change.
-    ENFORCEMENT_UNCLAIMED_FIX_RULES: ClassVar[int] = 25
-    """Active packaged native contract rules that rewrite and claim no law."""
     GATE_KINDS: ClassVar[Mapping[str, FlextInfraConstantsConfig.GateKind]] = (
         MappingProxyType({
             gate: kind for kind, tools in GATE_TOOLS_BY_KIND.items() for gate in tools
@@ -297,8 +292,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     """Stop mutating service workflows at the first failed project or rule."""
     NATIVE_CODE_WITNESS_MARSHAL_VERSION: ClassVar[int] = 2
     """Complete CPython code encoding without reference or interning flags."""
-    NATIVE_TUPLE_REPEAT_LIMIT: ClassVar[int] = 255
-    """Largest literal repeat count read as closed tuple constructor data."""
 
     PYTEST_SELECTED_COLLECTION_OPTION: ClassVar[str] = "--flext-selected-collection"
     PYTEST_SUITE_STOP_OPTION: ClassVar[str] = "--flext-suite-stop-monotonic"
@@ -306,15 +299,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     """Native pytest-timeout sentinel disabling per-item deadlines."""
     PYTEST_WORKER_RESTARTS_DISABLED: ClassVar[int] = 0
     """Native xdist sentinel prohibiting replacement of crashed workers."""
-    PYTEST_TESTMON_ACTIVATION_DESTS: ClassVar[tuple[str, ...]] = (
-        "testmon",
-        "testmon_noselect",
-        "testmon_nocollect",
-        "testmon_forceselect",
-    )
-    """pytest-testmon option destinations that open its SQLite datafile."""
-    PYTEST_TESTMON_DISABLE_DEST: ClassVar[str] = "no-testmon"
-    """pytest-testmon option destination that overrides every activation."""
     PYTEST_COLLECTION_MANIFEST_OPTION: ClassVar[str] = "--flext-collection-manifest"
     PYTEST_CONFIG_RECEIPTS_OPTION: ClassVar[str] = "--flext-config-receipts"
     """Directory of typed config receipts that Testmon records per test."""
@@ -324,6 +308,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     """Suffix of one config leaf receipt (Testmon fingerprints it as one block)."""
     PYTEST_CONFIG_RECEIPT_DEPTH: ClassVar[int] = 3
     """Attribute depth of a typed config leaf (root.namespace.file.section)."""
+    PYTEST_CONFIG_RELOAD: ClassVar[str] = "reset_for_testing"
+    """Config class method that reloads the singleton between tests."""
     PYTEST_CONFIG_WHOLE_READS: ClassVar[frozenset[str]] = frozenset({
         "__dict__",
         "__getstate__",
@@ -341,8 +327,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         "subprocess.Popen",
     })
     """Audit events that start a child process able to read config itself."""
-    PYTEST_TESTMON_COLLECT_PLUGIN: ClassVar[str] = "TestmonCollect"
-    """Name under which pytest-testmon registers its recording plugin."""
     PYTEST_WORKER_COLLECTION_KEY: ClassVar[str] = "flext_collection_manifest"
     """Native xdist worker-output key carrying the observed manifest as JSON."""
     PYTEST_PROFILE_PROCESS_DIRECTORY_ENV: ClassVar[str] = (
@@ -425,8 +409,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         GATE = "gate"
         CODEGEN = "codegen"
 
-    ACCESSOR_PREFIX_UTIL_ID: ClassVar[str] = "accessor-forbidden-prefix"
-    "Generated ast-grep util projecting tooling accessor-policy prefixes."
     RUFF_SELECT_ALL: ClassVar[str] = "ALL"
 
     @unique
@@ -475,10 +457,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     "SARIF 2.1.0 check report: the machine-readable findings owner of ``check run``."
     CHECK_PROFILE_FILENAME: ClassVar[str] = "check.pstats"
     "Optional native profile of the captured checker in its invocation directory."
-    CHECK_REPORT_RELATIVE_PATH: ClassVar[Path] = Path(CHECK_REPORT_SARIF_FILENAME)
-    "Repository-relative path to the latest check receipt."
-    TEST_REPORT_RELATIVE_PATH: ClassVar[Path] = Path("test-report.json")
-    "Repository-relative path to the latest test receipt."
     RUFF_FORMAT_FILE_RE: ClassVar[t.RegexPattern] = re.compile(
         r"^\s*-->\s*(.+?):\d+:\d+\s*$",
     )
@@ -491,52 +469,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     "Lint-neutral line replacing each inner line of a foreign projected block."
     MARKDOWN_STDIN_BATCH_SEPARATOR: ClassVar[str] = "\0"
     "rumdl ``--stdin-batch`` delimiter after each path and after each content."
-    MARKDOWN_MKDOCS_NESTED_ITEM_RULE: ClassVar[str] = "MD007"
-    "rumdl rule reporting a bullet nested below its ordered parent's MkDocs column."
-    MARKDOWN_MKDOCS_ITEM_CONTENT_RULE: ClassVar[str] = "MD077"
-    "rumdl rule reporting loose item content below its owner's MkDocs column."
-    MARKDOWN_MKDOCS_LIST_RULES: ClassVar[tuple[str, ...]] = (
-        MARKDOWN_MKDOCS_NESTED_ITEM_RULE,
-        MARKDOWN_MKDOCS_ITEM_CONTENT_RULE,
-    )
-    (
-        "Phase order of the ``make check`` re-indent: a nested item moves before "
-        "the content whose column its new position sets."
-    )
-    MARKDOWN_MKDOCS_LIST_INDENT: ClassVar[int] = 4
-    "Python-Markdown ``tab_length``: an item's blocks sit four columns per level."
-    MARKDOWN_LIST_MAX_MARKER_GAP: ClassVar[int] = 4
-    (
-        "CommonMark: past four spaces after a marker the text is indented code, "
-        "so the item's content starts one column after the marker."
-    )
-    MARKDOWN_PER_FILE_FLAVOR_TABLE: ClassVar[str] = "per-file-flavor"
-    "rumdl native table mapping path globs to their Markdown flavor."
-    MARKDOWN_MKDOCS_FLAVOR: ClassVar[str] = "mkdocs"
-    "rumdl flavor of documents rendered by MkDocs (Python-Markdown)."
-    MARKDOWN_LIST_MARKER_RE: ClassVar[t.RegexPattern] = re.compile(
-        r"(?P<indent> *)(?P<marker>\d{1,9}[.)]|[-+*])(?P<gap> *)(?P<text>.*)",
-        re.ASCII,
-    )
-    "CommonMark list item opening a line: indentation, marker, gap, text."
-    MARKDOWN_PARAGRAPH_INTERRUPTIONS: ClassVar[tuple[t.RegexPattern, ...]] = (
-        re.compile(r" *(?:>|#{1,6}(?: |$)|`{3}|~{3})"),
-        re.compile(r" *[-=]+ *$"),
-        re.compile(r" *(?:[*_] *){3,}$"),
-    )
-    "CommonMark block starts (quote, heading, fence; setext underline; thematic"
     " break) that end a paragraph instead of continuing it lazily."
     MARKDOWN_FORMAT_DIFF_HEADERS: ClassVar[tuple[str, str]] = ("--- ", "+++ ")
-    MARKDOWN_FORMAT_RE: ClassVar[t.RegexPattern] = re.compile(
-        # Prettier applies terminal SGR styling to the warning label in CI.
-        r"^\[(?:\x1b\[[0-9;]*m)*warn(?:\x1b\[[0-9;]*m)*\]"
-        r"\s+(?P<file>\S+\.md)\s*$",
-        re.MULTILINE,
-    )
-    (
-        "``rumdl fmt --check`` unified-diff header pair naming one file the "
-        "formatter would rewrite; consecutive lines carry the same path."
-    )
     RUFF_COMPLETED_EXIT_CODES: ClassVar[frozenset[int]] = frozenset({0, 1})
     "Ruff exit statuses of a completed run (clean, or diagnostics reported)."
     MARKDOWN_CODE_LANGUAGE: ClassVar[str] = "python"
@@ -574,12 +508,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         r"(?P<file>[^\s/:]+_b\d+\.py)(?::(?P<line>\d+))?",
     )
     "Extracted-source name (``MARKDOWN_CODE_SOURCE_FORMAT``) inside any ruff line."
-    VALID_GATE_SEVERITIES: ClassVar[frozenset[str]] = frozenset(GateSeverity)
-    "Severity levels accepted by gate output parsers — derived from GateSeverity."
-    BANDIT_RESULTS_KEY: ClassVar[str] = "results"
-    PYREFLY_ERRORS_KEY: ClassVar[str] = "errors"
-    PYREFLY_ZERO_ERRORS_RECEIPT: ClassVar[str] = "INFO 0 errors"
-    "Exact successful stderr receipt emitted by Pyrefly's per-file check."
 
     SCC_BINARY: ClassVar[str] = "scc"
     CLI_DIRENV: ClassVar[str] = "direnv"
@@ -681,15 +609,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     # resolver_owned emission type, and the declared exclusion registry
     # (parameterized case fixtures, part containers, helper modules).
     # No hand-maintained pattern list remains.
-
-    # --- Extended duplication gate (R2 consumer+family scope) ---
-    JSCPD_CONSUMER_FAMILY_SCOPE: ClassVar[bool] = True
-    "When true, extend scan scope to consumer+family via [tool.flext.project] keys."
-    JSCPD_STRUCTURAL_BAN_FORMS: ClassVar[bool] = True
-    (
-        "When true, ban structural forms only for mechanisms "
-        "with published canonical owner."
-    )
 
     # --- Manual-command blocker (AGENTS.md `Build & Test`) SSOT ---
     MANUAL_CMD_BLOCKED_TOOLS: ClassVar[frozenset[str]] = frozenset({

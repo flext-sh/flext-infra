@@ -7,14 +7,15 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, MutableSequence
+from datetime import date
 from functools import cached_property
 from keyword import iskeyword
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal, Self
 
-from flext_cli import m, t
+from flext_cli import m
 
-from flext_infra import c, p
+from flext_infra import c, p, t
 from flext_infra._models import (
     FlextInfraModelsDepsToolConfig,
     FlextInfraModelsLayout,
@@ -33,8 +34,6 @@ from flext_infra._models._config import (
     FlextInfraModelsConfigTemplates,
     FlextInfraModelsConfigWorkspace,
 )
-from flext_infra._protocols._codegen import FlextInfraProtocolsCodegenPipeline
-from flext_infra._typings import FlextInfraTypesAdapters, FlextInfraTypesBase
 
 
 class FlextInfraModelsConfigArtifact(
@@ -279,101 +278,6 @@ class FlextInfraModelsConfigArtifact(
             m.Field(ge=1, description="Per-module code-LOC ceiling"),
         ]
 
-    class CodegenAstGrepRendererSpec(FlextInfraModelsConfigContract.ConfigContract):
-        """One u.Infra renderer of generated native rule documents."""
-
-        name: Annotated[
-            t.NonEmptyStr,
-            m.Field(
-                description=(
-                    "u.Infra renderer mapping a project root to native rule "
-                    "documents keyed by '<shape>' or '<shape>--<qualifier>'"
-                ),
-            ),
-        ]
-        shapes: Annotated[
-            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
-            m.Field(description="Rule shapes the renderer is registered to emit"),
-        ] = ()
-        shapes_from: Annotated[
-            t.NonEmptyStr | None,
-            m.Field(
-                description=(
-                    "u.Infra producer deriving the renderer's shapes from their "
-                    "source of truth, instead of a declared list"
-                ),
-            ),
-        ] = None
-        facts: Annotated[
-            t.NonEmptyStr | None,
-            m.Field(
-                description=(
-                    "u.Infra facts producer whose typed model the stage passes "
-                    "to the renderer, computed once per generation"
-                ),
-            ),
-        ] = None
-        enforce: Annotated[
-            t.DocumentInput[FlextInfraTypesBase.EnforcementIds],
-            m.Field(description="Laws every rendered document enforces (stamped)"),
-        ] = ()
-
-        @m.model_validator(mode="after")
-        def _validate_one_shape_source(self) -> Self:
-            """Require exactly one shape source: a declared list or its producer.
-
-            Returns:
-                The validated renderer declaration.
-
-            Raises:
-                ValueError: If both or neither shape sources are declared.
-
-            """
-            if bool(self.shapes) == (self.shapes_from is not None):
-                msg = (
-                    f"ast-grep renderer {self.name} declares exactly one of "
-                    "shapes or shapes_from"
-                )
-                raise ValueError(msg)
-            return self
-
-    class CodegenAstGrepSpec(FlextInfraModelsConfigContract.ConfigContract):
-        """Native ast-grep utilities and rules rendered in memory from SSOT facts."""
-
-        producers: Annotated[
-            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
-            m.Field(
-                description=(
-                    "u.Infra producer names; each maps a project root to its "
-                    "native utility rules keyed by utility id"
-                ),
-            ),
-        ]
-        renderers: Annotated[
-            t.DocumentInput[
-                tuple[
-                    (FlextInfraModelsConfigArtifact.CodegenAstGrepRendererSpec),
-                    ...,
-                ]
-            ],
-            m.Field(
-                description=(
-                    "Renderers emitting generated native rule documents, run "
-                    "after the utility producers"
-                ),
-            ),
-        ]
-        scopes: Annotated[
-            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
-            m.Field(
-                description=(
-                    "u.Infra file-scope producer names; each maps a project root "
-                    "to project-relative file sets keyed by the selector a "
-                    "catalog rule names under metadata.scope"
-                ),
-            ),
-        ]
-
     class RetiredProjectionSpec(FlextInfraModelsConfigContract.ConfigContract):
         """One retired projection and the generated evidence that owns it."""
 
@@ -391,6 +295,73 @@ class FlextInfraModelsConfigArtifact(
                 ),
             ),
         ]
+
+    class FreshImportBudgetExceptionSpec(FlextInfraModelsConfigContract.ConfigContract):
+        """One import surface the operator allowed above the shared budget."""
+
+        surface: Annotated[
+            t.NonEmptyStr,
+            m.Field(
+                description=(
+                    "Import surface as the gate names it: package, "
+                    "package:letter or entry module"
+                ),
+            ),
+        ]
+        library: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="FLEXT library whose modules exceed the budget"),
+        ]
+        max_modules: Annotated[
+            int,
+            m.Field(
+                gt=c.Infra.FRESH_IMPORT_CEILING_MODULES,
+                description="Budget of that library on that surface alone",
+            ),
+        ]
+        authorization: Annotated[
+            str,
+            m.Field(
+                pattern=r'^\d{4}-\d{2}-\d{2}: "[^"]*\w[^"]*"$',
+                description=(
+                    "Operator decision that allows it: ISO date and quoted words, "
+                    'as 2026-12-24: "words"'
+                ),
+            ),
+        ]
+
+        @m.field_validator("authorization")
+        @classmethod
+        def validate_authorization_date(cls, value: str) -> str:
+            """Refuse a date that no calendar has.
+
+            Returns:
+                The validated authorization.
+
+            """
+            _ = date.fromisoformat(value.partition(":")[0])
+            return value
+
+        @m.field_validator("library")
+        @classmethod
+        def validate_library(cls, value: str, info: p.ValidationInfo) -> str:
+            """Refuse a library that the gate never counts on that surface.
+
+            Returns:
+                The validated library.
+
+            Raises:
+                ValueError: If it is neither a FLEXT library nor the package itself.
+
+            """
+            package = str(info.data.get("surface", "")).partition(":")[0]
+            if (
+                not value.startswith(c.Infra.PKG_PREFIX_UNDERSCORE)
+                and value != package.partition(".")[0]
+            ):
+                msg = f"the gate counts only FLEXT libraries, not {value}"
+                raise ValueError(msg)
+            return value
 
     class CodegenModesSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Filesystem modes the codegen pipeline emits (the mode SSOT)."""
@@ -562,9 +533,7 @@ class FlextInfraModelsConfigArtifact(
             """
             for project, roles in value.items():
                 if project != (
-                    FlextInfraTypesAdapters.DISTRIBUTION_NAME_ADAPTER.validate_python(
-                        project
-                    )
+                    t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python(project)
                 ):
                     msg = f"runtime module project identity is not canonical: {project}"
                     raise ValueError(msg)
@@ -622,11 +591,47 @@ class FlextInfraModelsConfigArtifact(
             int,
             m.Field(
                 ge=1,
+                le=c.Infra.FRESH_IMPORT_CEILING_MODULES,
                 description=(
-                    "Module budget of one package import in the fresh-import probe"
+                    "Modules one package import, facade letter or entry point may "
+                    "load from each FLEXT library"
                 ),
             ),
         ]
+        fresh_import_budget_exceptions: Annotated[
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigArtifact.FreshImportBudgetExceptionSpec, ...
+                ]
+            ],
+            m.Field(
+                description="Import surfaces the operator allowed above the budget",
+            ),
+        ]
+
+        @m.field_validator("fresh_import_budget_exceptions")
+        @classmethod
+        def validate_fresh_import_budget_exceptions(
+            cls,
+            value: tuple[
+                FlextInfraModelsConfigArtifact.FreshImportBudgetExceptionSpec, ...
+            ],
+        ) -> tuple[FlextInfraModelsConfigArtifact.FreshImportBudgetExceptionSpec, ...]:
+            """Refuse two budgets for one library on one surface.
+
+            Returns:
+                The validated exceptions.
+
+            Raises:
+                ValueError: If a surface and library pair repeats.
+
+            """
+            pairs = [(item.surface, item.library) for item in value]
+            if len(set(pairs)) != len(pairs):
+                msg = "fresh_import_budget_exceptions repeat a surface and library"
+                raise ValueError(msg)
+            return value
+
         lint_snapshot_workers: Annotated[
             int,
             m.Field(
@@ -638,10 +643,6 @@ class FlextInfraModelsConfigArtifact(
         loc_cap: Annotated[
             FlextInfraModelsConfigArtifact.CodegenLocCapSpec,
             m.Field(description="Per-module code-LOC ceiling policy"),
-        ]
-        ast_grep: Annotated[
-            FlextInfraModelsConfigArtifact.CodegenAstGrepSpec,
-            m.Field(description="Generated native ast-grep utility rules"),
         ]
         modes: Annotated[
             FlextInfraModelsConfigArtifact.CodegenModesSpec,
@@ -731,6 +732,10 @@ class FlextInfraModelsConfigArtifact(
         ci_infra_maintenance: Annotated[
             t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Distributions with explicit native CI maintenance"),
+        ]
+        docs_only_globs: Annotated[
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
+            m.Field(description="Git glob pathspecs naming documentation-only paths"),
         ]
         docs_site_unpublished: Annotated[
             t.DocumentInput[tuple[t.NonEmptyStr, ...]],
@@ -1129,8 +1134,8 @@ class FlextInfraModelsConfigArtifact(
                 FlextInfraModelsConfigScaffold.ScaffoldGitignoreSectionSpec
             ] = []
             # Declared sections are emitted verbatim. Cross-section dedup is
-            # unsound for ignore files: repeating `.beads/*` after an
-            # intervening `!.beads/` is what keeps the directory scanned, so
+            # unsound for ignore files: repeating `dir/*` after an
+            # intervening `!dir/` is what keeps the directory scanned, so
             # dropping the repeat silently un-ignores its contents.
             sections.extend(
                 FlextInfraModelsConfigScaffold.ScaffoldGitignoreSectionSpec.model_validate(
@@ -1246,15 +1251,6 @@ class FlextInfraModelsConfigArtifact(
             FlextInfraModelsConfigWorkspace.RepositoryDeltaSpec,
             m.Field(description="Validated repository declaration subsection"),
         ]
-        kind: Annotated[
-            c.Infra.ProjectKind,
-            m.Field(
-                description=(
-                    "Governance kind the repository declares, validated once "
-                    "when the declaration is loaded"
-                ),
-            ),
-        ]
         sources: Annotated[
             tuple[t.Port[p.Cli.AtomicFileState], ...],
             m.Field(
@@ -1268,15 +1264,6 @@ class FlextInfraModelsConfigArtifact(
         spec: Annotated[
             FlextInfraModelsConfigArtifact.CodegenConfigSpec,
             m.Field(description="Validated effective repository codegen declaration"),
-        ]
-        kind: Annotated[
-            c.Infra.ProjectKind,
-            m.Field(
-                description=(
-                    "Governance kind the repository declares, validated once "
-                    "when the declaration is loaded"
-                ),
-            ),
         ]
         sources: Annotated[
             tuple[t.Port[p.Cli.AtomicFileState], ...],
@@ -1454,7 +1441,7 @@ class FlextInfraModelsConfigArtifact(
         """One repository's read-only planning inputs sent to a fleet worker."""
 
         ports: Annotated[
-            t.Port[FlextInfraProtocolsCodegenPipeline.CodegenConformPorts] | None,
+            t.Port[p.Infra.CodegenConformPorts] | None,
             m.Field(
                 description="Caller-bound capabilities shared by repository phases",
             ),
@@ -1539,12 +1526,6 @@ class FlextInfraModelsConfigArtifact(
             m.Field(
                 pattern=r"^[a-f0-9]{40}$",
                 description="Selected repository HEAD; absent without a Git candidate",
-            ),
-        ]
-        candidate_dirty: Annotated[
-            bool | None,
-            m.Field(
-                description=("Candidate worktree state; absent without Git ownership")
             ),
         ]
         files: Annotated[

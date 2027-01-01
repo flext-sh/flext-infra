@@ -2016,118 +2016,6 @@ class FlextInfraWorkspaceNativeReference:
         )
 
     @classmethod
-    def _language_singleton(cls, value: p.AttributeProbe | None) -> str | None:
-        """Recognize language singletons independently of mutable builtin aliases.
-
-        Returns:
-            The authenticated builtin singleton name, or no matching singleton.
-
-        Raises:
-            ValueError: The singleton's native owner or elected export differs.
-
-        """
-        if value is ...:
-            export, identity = "Ellipsis", ...
-        else:
-            integer = int
-            comparison = cls._class_namespace(integer)["__eq__"]
-            if (
-                not cls._is_native(comparison, WrapperDescriptorType)
-                or comparison.__objclass__ is not integer
-            ):
-                msg = "language comparison has no native integer owner"
-                raise ValueError(msg)
-            identity = comparison.__get__(0, integer)("")
-            if value is not identity:
-                return None
-            export = "NotImplemented"
-        builtins = sys.modules.get("builtins")
-        elected = FlextInfraWorkspaceEnvironmentProvenance.module_source(
-            "builtins"
-        ).unwrap()
-        if (
-            sys.implementation.name != "cpython"
-            or elected != Path(sys.executable).resolve()
-            or type(builtins) is not ModuleType
-            or vars(builtins).get(export) is not identity
-        ):
-            msg = "language singleton differs from its elected builtin export"
-            raise ValueError(msg)
-        return export
-
-    @classmethod
-    def _typing_singleton(cls, value: p.AttributeProbe) -> str | None:
-        """Prove CPython's object-header-only NoDefault intrinsic without calls.
-
-        Returns:
-            The authenticated intrinsic identity, or no matching singleton.
-
-        Raises:
-            ValueError: The native intrinsic's exports, type or storage differs.
-
-        """
-        owner = sys.modules.get("_typing")
-        public = sys.modules.get("typing")
-        if type(owner) is not ModuleType or vars(owner).get("NoDefault") is not value:
-            return None
-        elected = FlextInfraWorkspaceEnvironmentProvenance.module_source(
-            "_typing"
-        ).unwrap()
-        native = type(value)
-        if (
-            sys.implementation.name != "cpython"
-            or elected != Path(sys.executable).resolve()
-            or type(public) is not ModuleType
-            or vars(public).get("NoDefault") is not value
-            or type(native) is not type
-        ):
-            msg = "typing singleton lacks its elected interpreter exports"
-            raise ValueError(msg)
-        namespace = cls._class_namespace(native)
-        constructor = namespace.get("__new__")
-        reduction = namespace.get("__reduce__")
-        if (
-            not cls._native_text(
-                vars(type)["__name__"].__get__(native, type(native)), "NoDefaultType"
-            )
-            or not cls._native_text(
-                vars(type)["__module__"].__get__(native, type(native)), "builtins"
-            )
-            or vars(type)["__base__"].__get__(native, type(native)) is not object
-            or not cls._is_native(constructor, BuiltinFunctionType)
-            or constructor.__self__ is not native
-        ):
-            msg = "typing singleton differs from its static native type contract"
-            raise ValueError(msg)
-        if (
-            not cls._native_text(constructor.__name__, "__new__")
-            or not cls._is_native(reduction, MethodDescriptorType)
-            or reduction.__objclass__ is not native
-            or not cls._native_text(reduction.__name__, "__reduce__")
-        ):
-            msg = "typing singleton differs from its static native type contract"
-            raise ValueError(msg)
-        for attribute in (
-            "__basicsize__",
-            "__itemsize__",
-            "__dictoffset__",
-            "__weakrefoffset__",
-        ):
-            descriptor = vars(type)[attribute]
-            if descriptor.__get__(native, type(native)) != descriptor.__get__(
-                object, type
-            ):
-                msg = "typing singleton has an unproved native payload"
-                raise ValueError(msg)
-        if any(
-            cls._native_type(descriptor, MemberDescriptorType, GetSetDescriptorType)
-            for descriptor in namespace.values()
-        ):
-            msg = "typing singleton has unproved native instance slots"
-            raise ValueError(msg)
-        return "_typing.NoDefault"
-
-    @classmethod
     def _slice_state(
         cls, value: p.AttributeProbe | None
     ) -> (
@@ -3310,20 +3198,58 @@ class FlextInfraWorkspaceNativeReference:
         )
 
     @classmethod
+    def _metadata_type_resolver(
+        cls,
+        function: FunctionType,
+        rows: Sequence[tuple[str, t.Infra.NativeOperand]],
+    ) -> tuple[
+        tuple[t.Infra.NativeOperand, ...],
+        Sequence[tuple[str, t.Infra.NativeOperand]],
+        tuple[t.Infra.NativeOperand, ...],
+    ]:
+        """Separate a leading native type-resolver call from the field loop header.
+
+        Returns:
+            The functions deciding the stored type, the loop header, and the local
+            name of the resolved type mapping when the writer uses one.
+
+        """
+        match rows[2:6]:
+            case [
+                ("LOAD_GLOBAL", name),
+                ("LOAD_FAST", _),
+                ("CALL", 1),
+                ("STORE_FAST", resolved),
+            ] if (
+                cls._is_native(name, str)
+                and cls._is_native(
+                    resolver := function.__globals__.get(name), FunctionType
+                )
+                and rows[7:8] == rows[3:4]
+            ):
+                return (function, resolver), [*rows[:2], *rows[6:12]], (resolved,)
+            case _:
+                return (function,), rows[:8], ()
+
+    @classmethod
     def _metadata_type_projections(
         cls,
         function: t.Infra.NativeOperand,
         instructions: t.Infra.NativeInstructionFacts,
-    ) -> tuple[tuple[str, str], ...]:
-        """Prove direct field-type writes into original metadata aliases.
+    ) -> tuple[tuple[str, str, tuple[t.Infra.NativeOperand, ...]], ...]:
+        """Prove field-type writes into original metadata aliases.
+
+        A writer stores the field's own type, or that field's entry in the type
+        mapping one native resolver returned for the same model.
 
         Returns:
-            Metadata keys and attributes written from the same native field.
+            Metadata keys and attributes written from the same native field, with
+            the writer and the resolver whose code decides the stored type.
 
         """
         if not cls._is_native(function, FunctionType) or not {
             "metadata",
-            "type",
+            "name",
         }.issubset(function.__code__.co_names):
             return ()
         rows: list[tuple[str, t.Infra.NativeOperand]] = []
@@ -3336,7 +3262,8 @@ class FlextInfraWorkspaceNativeReference:
                 rows.extend(("LOAD_FAST", name) for name in instruction.argval)
             elif instruction.opname != "RESUME":
                 rows.append((instruction.opname, instruction.argval))
-        match rows[:8]:
+        suppliers, header, resolved = cls._metadata_type_resolver(function, rows)
+        match header:
             case [
                 ("BUILD_MAP", 0),
                 ("STORE_FAST", result),
@@ -3355,19 +3282,27 @@ class FlextInfraWorkspaceNativeReference:
                 pass
             case _:
                 return ()
-        projected: list[tuple[str, str]] = []
+        entry = [
+            ("LOAD_FAST", item),
+            ("LOAD_ATTR", "name"),
+            ("BINARY_SUBSCR", None),
+        ]
+        projection = [
+            *(
+                (("LOAD_FAST", resolved[0]), *entry)
+                if resolved
+                else (("LOAD_FAST", item), ("LOAD_ATTR", "type"))
+            ),
+            ("LOAD_FAST", result),
+            *entry,
+        ]
+        projected: list[tuple[str, str, tuple[t.Infra.NativeOperand, ...]]] = []
         for index, row in enumerate(rows):
             attribute = row[1]
             if row[0] != "STORE_ATTR" or not cls._is_native(attribute, str):
                 continue
-            if rows[index - 6 : index] != [
-                ("LOAD_FAST", item),
-                ("LOAD_ATTR", "type"),
-                ("LOAD_FAST", result),
-                ("LOAD_FAST", item),
-                ("LOAD_ATTR", "name"),
-                ("BINARY_SUBSCR", None),
-            ]:
+            start = index - len(projection)
+            if start < 0 or rows[start:index] != projection:
                 continue
             gates = tuple(
                 position
@@ -3395,7 +3330,7 @@ class FlextInfraWorkspaceNativeReference:
                         ("LOAD_ATTR", "metadata"),
                         ("CONTAINS_OP", 0),
                     ],
-                    (("STORE_FAST", result), ("STORE_FAST", item)),
+                    tuple(("STORE_FAST", name) for name in (result, *resolved, item)),
                 )
                 or not cls._is_native(target := rows[gates[0]][1], int)
                 or positions.get(target) != gates[1] - 4
@@ -3403,8 +3338,8 @@ class FlextInfraWorkspaceNativeReference:
                 continue
             aliases = (
                 alias[2][1]
-                for start in (gates[1] + 1,)
-                if (alias := rows[start : start + 8])[:2]
+                for branch in (gates[1] + 1,)
+                if (alias := rows[branch : branch + 8])[:2]
                 == [("LOAD_FAST", item), ("LOAD_ATTR", "metadata")]
                 and alias[2][0] == "LOAD_GLOBAL"
                 and cls._is_native(alias[2][1], str)
@@ -3417,12 +3352,12 @@ class FlextInfraWorkspaceNativeReference:
                     ("STORE_SUBSCR", None),
                 ]
                 and alias[2] == rows[gates[1] - 4]
-                and (jump := rows[start + 8])[0] == "JUMP_FORWARD"
+                and (jump := rows[branch + 8])[0] == "JUMP_FORWARD"
                 and cls._is_native(jump[1], int)
-                and positions.get(jump[1]) == index - 6
+                and positions.get(jump[1]) == start
             )
             projected.extend(
-                (key, attribute)
+                (key, attribute, suppliers)
                 for name in aliases
                 if cls._is_native(key := function.__globals__.get(name), str)
             )
@@ -3433,11 +3368,11 @@ class FlextInfraWorkspaceNativeReference:
         cls,
         namespace: Mapping[str, t.Infra.NativeOperand],
         instructions: t.Infra.NativeInstructionFacts,
-    ) -> tuple[tuple[str, str, t.Infra.NativeOperand], ...]:
+    ) -> tuple[tuple[str, str, tuple[t.Infra.NativeOperand, ...]], ...]:
         """Elect original projection functions through supplier bindings.
 
         Returns:
-            Proved metadata projections with their exact native writer identities.
+            Proved metadata projections with their exact native supplier identities.
 
         """
         functions = cls._namespace_functions(namespace)
@@ -3451,9 +3386,9 @@ class FlextInfraWorkspaceNativeReference:
             ),
         ]
         return tuple(
-            (key, attribute, function)
+            projection
             for function in candidates
-            for key, attribute in cls._metadata_type_projections(function, instructions)
+            for projection in cls._metadata_type_projections(function, instructions)
         )
 
     @classmethod
@@ -3462,7 +3397,7 @@ class FlextInfraWorkspaceNativeReference:
         value: t.Infra.NativeOperand,
         field_type: t.Infra.NativeOperand,
         attribute: str,
-        writer: t.Infra.NativeOperand,
+        suppliers: tuple[t.Infra.NativeOperand, ...],
         observe: Callable[[t.Infra.NativeOperand], str],
     ) -> str:
         """Preserve storage while projecting only a proved annotation cache.
@@ -3507,7 +3442,7 @@ class FlextInfraWorkspaceNativeReference:
                 payload = tuple(
                     (
                         name,
-                        ("field_type_projection", field_type, writer)
+                        ("field_type_projection", field_type, suppliers)
                         if cls._is_native(name, str)
                         and name == attribute
                         and (item is None or item is field_type)
@@ -3521,7 +3456,7 @@ class FlextInfraWorkspaceNativeReference:
                     label,
                     present,
                     observe(
-                        ("field_type_projection", field_type, writer)
+                        ("field_type_projection", field_type, suppliers)
                         if label.endswith(f"::{attribute}")
                         and (stored is None or stored is field_type)
                         else stored,
@@ -3580,8 +3515,8 @@ class FlextInfraWorkspaceNativeReference:
                     for key, value in backing[0].items():
                         writer = next(
                             (
-                                (attribute, function)
-                                for selected, attribute, function in projections
+                                (attribute, suppliers)
+                                for selected, attribute, suppliers in projections
                                 if cls._is_native(key, str) and selected == key
                             ),
                             None,
@@ -3589,10 +3524,16 @@ class FlextInfraWorkspaceNativeReference:
                         if writer is None:
                             metadata.append((key, observe(value)))
                         else:
-                            context.references.append((
-                                "dataclass_metadata_writer",
-                                writer[1],
-                            ))
+                            context.references.extend(
+                                zip(
+                                    (
+                                        "dataclass_metadata_writer",
+                                        "dataclass_metadata_resolver",
+                                    ),
+                                    writer[1],
+                                    strict=False,
+                                )
+                            )
                             context.references.append((
                                 "dataclass_metadata_type",
                                 type(value),
@@ -4016,6 +3957,31 @@ class FlextInfraWorkspaceNativeReference:
         return r.ok(value=True)
 
     @classmethod
+    def _admit_nested_wrappers(
+        cls, binding: str, operands: Sequence[t.Infra.NativeOperand]
+    ) -> p.Result[bool]:
+        """Admit every native wrapper retained by another wrapper's own slots.
+
+        Returns:
+            Success, or the first nested wrapper's topology failure.
+
+        """
+        pending: list[t.Infra.NativeOperand] = list(operands)
+        seen: set[int] = set()
+        while pending:
+            for edge, item, _ in cls._executable_operands(binding, pending.pop()):
+                kind = cls._native_wrapper_kind(item)
+                if kind is None or id(item) in seen:
+                    continue
+                seen.add(id(item))
+                parts = cls._native_wrapper_parts(item, kind, edge)
+                if parts.failure:
+                    return r[bool].from_failure(parts)
+                function, _, arguments = parts.value
+                pending.extend((function, *(stored for _, stored in arguments)))
+        return r.ok(value=True)
+
+    @classmethod
     def _capture_wrapper(
         cls,
         context: p.Infra.NativeObservationContext,
@@ -4036,6 +4002,11 @@ class FlextInfraWorkspaceNativeReference:
         if parts.failure:
             return r[bool].from_failure(parts)
         function, attributes, arguments = parts.value
+        admitted = cls._admit_nested_wrappers(
+            context.binding, (function, *(stored for _, stored in arguments))
+        )
+        if admitted.failure:
+            return admitted
         operands = [
             ("function", observe_value(function, construction=True)),
             ("attributes", observe_value(attributes, construction=True)),

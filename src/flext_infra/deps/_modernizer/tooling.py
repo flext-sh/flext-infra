@@ -11,10 +11,7 @@ from typing import TYPE_CHECKING
 
 from flext_infra import c, m, p, r, t, u
 from flext_infra.deps._modernizer import FlextInfraPyprojectModernizerDocument
-from flext_infra.deps.phases import (
-    FlextInfraConsolidateGroupsPhase,
-    FlextInfraToolTablesPhase,
-)
+from flext_infra.deps.phases import FlextInfraConsolidateGroupsPhase
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -123,7 +120,7 @@ class FlextInfraPyprojectModernizerTooling(FlextInfraPyprojectModernizerDocument
         project_dir = request.path.parent
         deptry = u.Cli.toml_mapping_ensure_path(payload, (c.Infra.TOOL, "deptry"))
         deptry["known_first_party"] = list(
-            FlextInfraToolTablesPhase.deptry_first_party_namespaces(
+            u.Infra.deptry_first_party_namespaces(
                 path=project_dir,
                 planned_sources=tuple(request.planned_sources),
                 repository_namespace_packages=request.topology.repository_namespace_packages,

@@ -15,8 +15,6 @@ from flext_infra import c, p, u
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from flext_infra import t
-
 
 class FlextInfraRefactorWrapperRewrite:
     """Detect ``Core.Tests`` chain rewrites + import candidates per file.
@@ -122,7 +120,7 @@ class FlextInfraRefactorWrapperRewrite:
 
     @staticmethod
     def _collect_core_test_rewrites(
-        module_ast: t.Infra.RopeAstNode,
+        module_ast: p.Infra.RopeAstNode,
         *,
         line_offsets: list[int],
         runtime_aliases: frozenset[str],
@@ -167,7 +165,7 @@ class FlextInfraRefactorWrapperRewrite:
 
     def _has_wrapper_import_candidate(
         self,
-        module_ast: t.Infra.RopeAstNode,
+        module_ast: p.Infra.RopeAstNode,
         *,
         project_root: Path,
         wrapper_submodules: frozenset[str],

@@ -12,6 +12,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import ClassVar, override
 
+from rope.base import exceptions as rope_exceptions
+
 from flext_infra import c, m, p, r
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
@@ -158,13 +160,48 @@ class FlextInfraUtilitiesSemanticModelFieldContracts(
         pkg = FlextInfraUtilitiesRopeAnalysis.package_name_for_module(
             module.get_name(), resource
         )
-        return cls._apply_patch_imports(module, source, pkg, rewriter)
+        providers = (
+            {
+                letter: cls._facade_provider(workspace.rope_project, pkg, letter)
+                for letter in ("p", "t")
+            }
+            if pkg
+            else None
+        )
+        return cls._apply_patch_imports(module, source, providers, rewriter)
+
+    @staticmethod
+    def _facade_provider(
+        project: p.Infra.RopeProject, package: str, letter: str
+    ) -> str:
+        """Elect the package of the module's ancestry that publishes a facade letter.
+
+        A nested package (``services._checks``) publishes only its own
+        declarations; importing the letter from it would bind a name that
+        package never provides and compete with the root facade binding.
+
+        Returns:
+            The nearest ancestor package publishing ``letter``, or the
+            distribution root, which owns the facade letters.
+
+        """
+        parts = package.split(".")
+        for depth in range(len(parts), 1, -1):
+            candidate = ".".join(parts[:depth])
+            try:
+                FlextInfraUtilitiesRopeRuntimeModules.qualified_name(
+                    project, f"{candidate}.{letter}"
+                )
+            except rope_exceptions.AttributeNotFoundError:
+                continue
+            return candidate
+        return parts[0]
 
     @staticmethod
     def _apply_patch_imports(
         module: p.Infra.RopeSourceModule,
         source: str,
-        pkg: str | None,
+        providers: Mapping[str, str] | None,
         rewriter: _ModelFieldProtocolRewriter,
     ) -> str:
         """Apply from-import additions to one module candidate.
@@ -181,9 +218,14 @@ class FlextInfraUtilitiesSemanticModelFieldContracts(
             for name, needed in (("p", rewriter.needs_p), ("t", rewriter.needs_t))
             if needed
         )
-        if facades and pkg is None:
-            msg = f"projected protocol contract has no owning package: {rewriter.path}"
-            raise ValueError(msg)
+        if providers is None:
+            if facades:
+                msg = (
+                    f"projected protocol contract has no owning package: "
+                    f"{rewriter.path}"
+                )
+                raise ValueError(msg)
+            providers = {}
         updated = source
         with FlextInfraUtilitiesRopeModulePatch.candidate_module(
             module, updated
@@ -192,11 +234,9 @@ class FlextInfraUtilitiesSemanticModelFieldContracts(
                 updated = FlextInfraUtilitiesRopeModulePatch.ensure_from_import(
                     candidate, module="typing", name="Annotated"
                 )
-            for owner, name in (
-                tuple((pkg, name) for name in facades) if pkg is not None else ()
-            ):
+            for name in facades:
                 updated = FlextInfraUtilitiesRopeModulePatch.ensure_from_import(
-                    candidate, module=owner, name=name
+                    candidate, module=providers[name], name=name
                 )
         return updated
 

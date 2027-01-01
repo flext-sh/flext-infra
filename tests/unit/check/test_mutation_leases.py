@@ -8,21 +8,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.gates import FlextInfraGatesRuffFormat
-from tests import c, m, tm, u
+from tests import FlextInfraGatesRuffFormat, FlextInfraTestRunner, c, m, tm, u
 
 # Real gate work under file locks dominates this module; measured up to 3.67 s
 # at load5 38 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraMutationLeases:
     """Public formatter behavior respects exact shared writer ownership."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("git_owned", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("git_owned", [False, True])
     def test_mutation_lock_lives_outside_the_worktree(
         tmp_path: Path,
         *,
@@ -45,8 +43,8 @@ class TestsFlextInfraMutationLeases:
             tm.that(lock.parent.is_dir(), eq=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("git_owned", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("git_owned", [False, True])
     def test_format_waits_for_scope_writer_and_does_not_apply_lint(
         tmp_path: Path,
         *,
@@ -71,7 +69,7 @@ class TestsFlextInfraMutationLeases:
         with u.Infra.bounded_pool(1) as pool:
             with u.Cli.file_changes_lock(u.Infra.mutation_lock_path(root).unwrap()):
                 applied = pool.submit(gate.fix, root, context)
-                with flext_infra.FlextInfraTestRunner.nodes.raises(TimeoutError):
+                with FlextInfraTestRunner.nodes.raises(TimeoutError):
                     applied.result(timeout=0.2)
                 tm.that(target.read_text(encoding="utf-8"), eq=before)
             tm.ok(applied.result().result.passed)
@@ -80,7 +78,7 @@ class TestsFlextInfraMutationLeases:
         tm.ok(gate.check_files(context.selected_files, root, context).result.passed)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_malformed_git_marker_is_not_a_file_scope(tmp_path: Path) -> None:
         """Test malformed git marker is not a file scope."""
         marker = tmp_path / c.Infra.GIT_DIR
@@ -91,7 +89,7 @@ class TestsFlextInfraMutationLeases:
         tm.fail((tmp_path / c.Infra.TRANSACTION_STATE_DIRNAME).exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_git_scope_uses_original_worktree_git_dir(
         tmp_path: Path,
     ) -> None:

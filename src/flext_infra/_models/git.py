@@ -15,14 +15,12 @@ from flext_cli import m
 from flext_infra import t
 from flext_infra._models._git import (
     FlextInfraModelsGitIdentity,
-    FlextInfraModelsGitWorktreeFacts,
     FlextInfraModelsGitWorktreeState,
 )
 
 
 class FlextInfraModelsGit(
     FlextInfraModelsGitIdentity,
-    FlextInfraModelsGitWorktreeFacts,
     FlextInfraModelsGitWorktreeState,
 ):
     """Declaration-only models for Git facade and FlextInfraGitService.
@@ -127,11 +125,6 @@ class FlextInfraModelsGit(
         """Captured Git stdout text for one semantic operation."""
 
         text: Annotated[str, m.Field(description="Captured stdout text")]
-
-    class GitBytesReport(m.ContractModel):
-        """Captured Git stdout bytes for one semantic operation."""
-
-        payload: Annotated[bytes, m.Field(description="Captured stdout bytes")]
 
     class GitBoolReport(m.ContractModel):
         """Boolean outcome for one semantic Git predicate."""
@@ -416,19 +409,6 @@ class FlextInfraModelsGit(
                 f"{declared}{retained}{len(self.preserved)} preserved"
             )
 
-    class GitFingerprintInputsReport(m.ContractModel):
-        """Byte-exact inputs for workspace fingerprinting."""
-
-        paths_z: Annotated[
-            bytes,
-            m.Field(description="NUL-delimited ls-files path list"),
-        ]
-        index_z: Annotated[
-            bytes,
-            m.Field(description="NUL-delimited ls-files --stage list"),
-        ]
-        head: Annotated[bytes, m.Field(description="HEAD oid bytes or UNBORN")]
-
     class GitUpdateIndexGitlinkRequest(GitRepoRequest):
         """Stage one gitlink (mode 160000) into the index."""
 
@@ -445,6 +425,35 @@ class FlextInfraModelsGit(
             Sequence[t.NonEmptyStr],
             m.Field(description="Relative paths to operate on"),
         ]
+
+    class GitMergeAdoptionRequest(GitPathsRequest):
+        """Adopt an already qualified merge, resolving only explicit index paths."""
+
+        candidate_oid: t.NonEmptyStr
+        expected_reference: t.NonEmptyStr
+        expected_head: t.NonEmptyStr
+        expected_merge_head: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Exact MERGE_HEAD of the open source merge."),
+        ]
+        expected_tree: t.NonEmptyStr
+        expected_index_sha256: t.NonEmptyStr
+        candidate_merge_head: Annotated[
+            t.NonEmptyStr | None,
+            m.Field(
+                description=(
+                    "Qualified second parent, which must descend from the source "
+                    "MERGE_HEAD. Defaults to that same MERGE_HEAD."
+                )
+            ),
+        ] = None
+
+    class GitMergeAdoptionReceipt(m.ContractModel):
+        """Bind the before and after index generations to one reference move."""
+
+        request: FlextInfraModelsGit.GitMergeAdoptionRequest
+        replacement_index_sha256: t.NonEmptyStr
+        index_mode: t.NonNegativeInt
 
     class GitCommitRequest(GitRepoRequest):
         """Repository plus commit message for staging a commit."""
@@ -493,6 +502,15 @@ class FlextInfraModelsGit(
             Sequence[t.NonEmptyStr],
             m.Field(description="Relative paths to restore; empty restores all"),
         ] = ()
+        staged: Annotated[
+            bool,
+            m.Field(
+                description=(
+                    "Reset the index and the worktree to HEAD instead of "
+                    "restoring the worktree from the index"
+                )
+            ),
+        ] = False
 
 
 __all__: list[str] = ["FlextInfraModelsGit"]
