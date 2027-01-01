@@ -372,6 +372,30 @@ class TestsFlextInfraMiseCredentialTools:
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_upgrade_archives_a_prior_backup_before_setup(cls, tmp_path: Path) -> None:
+        """A strict install keeps a new pin and retires the recovery marker."""
+        lock = cls._locked_project(tmp_path, "committed\n")
+        lock.write_text("local pin\n", encoding=c.DEFAULT_ENCODING)
+        backup = cls._killed_setup_leftovers(lock, cls._head_lock(lock))
+        lock.write_text("upgraded\n", encoding=c.DEFAULT_ENCODING)
+        upgrade = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "setup"],
+                cwd=tmp_path,
+                env={"mise_lock_strict": "1"},
+            ),
+        )
+        tm.that(u.Cli.process_succeeded(upgrade.outcome), eq=True, msg=upgrade.stderr)
+        tm.that(upgrade.stdout.splitlines(), has="locked=1")
+        tm.fail(backup.exists())
+        tm.fail(lock.with_name(f"{lock.name}.committed.head.tmp").exists())
+        cls._setup(tmp_path)
+        tm.that(lock.read_text(encoding=c.DEFAULT_ENCODING), eq="upgraded\n")
+        stale = lock.with_name(f"{lock.name}.stale.tmp")
+        tm.that(stale.read_text(encoding=c.DEFAULT_ENCODING), eq="local pin\n")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_drops_a_backup_older_than_the_committed_lock(
         cls, tmp_path: Path
     ) -> None:

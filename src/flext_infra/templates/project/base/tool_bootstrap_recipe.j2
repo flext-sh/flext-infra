@@ -120,7 +120,7 @@ $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PRO
 	mise_lock_head="{{ project_root }}/mise.lock.committed.head.tmp"; \
 	mise_head_lock="$$(git -C "{{ project_root }}" rev-parse -q --verify HEAD:./mise.lock 2>/dev/null || printf 'none')"; \
 	if [ -f "$${mise_lock_backup}" ]; then \
-		if [ "$$(cat "$${mise_lock_head}" 2>/dev/null)" = "$${mise_head_lock}" ]; then \
+		if [ -z "$${mise_lock_strict:-}" ] && [ "$$(cat "$${mise_lock_head}" 2>/dev/null)" = "$${mise_head_lock}" ]; then \
 			if [ -e "{{ project_root }}/mise.lock" ] && ! cmp -s "{{ project_root }}/mise.lock" "$${mise_lock_backup}"; then \
 				printf 'toolchain: reconcile %s and %s before retrying setup\n' "{{ project_root }}/mise.lock" "$${mise_lock_backup}" >&2; exit 2; \
 			fi; \
@@ -129,7 +129,7 @@ $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PRO
 			if [ -e "{{ project_root }}/mise.lock.stale.tmp" ]; then \
 				printf 'toolchain: reconcile %s and %s before retrying setup\n' "{{ project_root }}/mise.lock.stale.tmp" "$${mise_lock_backup}" >&2; exit 2; \
 			fi; \
-			printf 'toolchain: the committed mise.lock changed since %s was taken; keeping the current lock and setting the backup aside as mise.lock.stale.tmp\n' "$${mise_lock_backup}" >&2; \
+			printf 'toolchain: a new lock supersedes %s; keeping the current lock and setting the backup aside as mise.lock.stale.tmp\n' "$${mise_lock_backup}" >&2; \
 			mv -f "$${mise_lock_backup}" "{{ project_root }}/mise.lock.stale.tmp"; \
 		fi; \
 	fi; \
@@ -139,8 +139,8 @@ $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PRO
 	export MISE_LOCKED=1; \
 	bootstrap_stage=tool-install; \
 	mise_lock_committed=; mise_install_status=0; \
+	{{ mise_recover_lock(project_root) }} \
 	if [ -z "$${mise_lock_strict:-}" ]; then \
-		{{ mise_recover_lock(project_root) | indent("\t") }} \
 		if [ -f "{{ project_root }}/mise.lock" ] && ! mise_probe="$$($(MISE_ENSURE) {{ mise }} -C "{{ project_root }}" install --dry-run --yes 2>&1)"; then \
 			case "$${mise_probe}" in \
 				*"is not in the lockfile"*) \

@@ -586,25 +586,25 @@ override define MISE_INSTALL
 export MISE_LOCKED=1; \
 	bootstrap_stage=tool-install; \
 	mise_lock_committed=; mise_install_status=0; \
-	if [ -z "$${mise_lock_strict:-}" ]; then \
-		mise_lock_backup="$(PROJECT_ROOT)/mise.lock.committed.tmp"; \
-		mise_lock_head="$(PROJECT_ROOT)/mise.lock.committed.head.tmp"; \
-		mise_head_lock="$$(git -C "$(PROJECT_ROOT)" rev-parse -q --verify HEAD:./mise.lock 2>/dev/null || printf 'none')"; \
-		if [ -f "$${mise_lock_backup}" ]; then \
-			if [ "$$(cat "$${mise_lock_head}" 2>/dev/null)" = "$${mise_head_lock}" ]; then \
-				if [ -e "$(PROJECT_ROOT)/mise.lock" ] && ! cmp -s "$(PROJECT_ROOT)/mise.lock" "$${mise_lock_backup}"; then \
-					printf 'toolchain: reconcile %s and %s before retrying setup\n' "$(PROJECT_ROOT)/mise.lock" "$${mise_lock_backup}" >&2; exit 2; \
-				fi; \
-				mv -f "$${mise_lock_backup}" "$(PROJECT_ROOT)/mise.lock"; \
-			else \
-				if [ -e "$(PROJECT_ROOT)/mise.lock.stale.tmp" ]; then \
-					printf 'toolchain: reconcile %s and %s before retrying setup\n' "$(PROJECT_ROOT)/mise.lock.stale.tmp" "$${mise_lock_backup}" >&2; exit 2; \
-				fi; \
-				printf 'toolchain: the committed mise.lock changed since %s was taken; keeping the current lock and setting the backup aside as mise.lock.stale.tmp\n' "$${mise_lock_backup}" >&2; \
-				mv -f "$${mise_lock_backup}" "$(PROJECT_ROOT)/mise.lock.stale.tmp"; \
+	mise_lock_backup="$(PROJECT_ROOT)/mise.lock.committed.tmp"; \
+	mise_lock_head="$(PROJECT_ROOT)/mise.lock.committed.head.tmp"; \
+	mise_head_lock="$$(git -C "$(PROJECT_ROOT)" rev-parse -q --verify HEAD:./mise.lock 2>/dev/null || printf 'none')"; \
+	if [ -f "$${mise_lock_backup}" ]; then \
+		if [ -z "$${mise_lock_strict:-}" ] && [ "$$(cat "$${mise_lock_head}" 2>/dev/null)" = "$${mise_head_lock}" ]; then \
+			if [ -e "$(PROJECT_ROOT)/mise.lock" ] && ! cmp -s "$(PROJECT_ROOT)/mise.lock" "$${mise_lock_backup}"; then \
+				printf 'toolchain: reconcile %s and %s before retrying setup\n' "$(PROJECT_ROOT)/mise.lock" "$${mise_lock_backup}" >&2; exit 2; \
 			fi; \
+			mv -f "$${mise_lock_backup}" "$(PROJECT_ROOT)/mise.lock"; \
+		else \
+			if [ -e "$(PROJECT_ROOT)/mise.lock.stale.tmp" ]; then \
+				printf 'toolchain: reconcile %s and %s before retrying setup\n' "$(PROJECT_ROOT)/mise.lock.stale.tmp" "$${mise_lock_backup}" >&2; exit 2; \
+			fi; \
+			printf 'toolchain: a new lock supersedes %s; keeping the current lock and setting the backup aside as mise.lock.stale.tmp\n' "$${mise_lock_backup}" >&2; \
+			mv -f "$${mise_lock_backup}" "$(PROJECT_ROOT)/mise.lock.stale.tmp"; \
 		fi; \
-		rm -f "$${mise_lock_head}"; \
+	fi; \
+	rm -f "$${mise_lock_head}"; \
+	if [ -z "$${mise_lock_strict:-}" ]; then \
 		if [ -f "$(PROJECT_ROOT)/mise.lock" ] && ! mise_probe="$$($(MISE_ENSURE) "$$mise_reader" -C "$(PROJECT_ROOT)" install --dry-run --yes 2>&1)"; then \
 			case "$${mise_probe}" in \
 				*"is not in the lockfile"*) \
