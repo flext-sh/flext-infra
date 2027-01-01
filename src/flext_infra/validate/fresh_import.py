@@ -534,6 +534,8 @@ class FlextInfraValidateFreshImport(s[bool]):
         if policy.failure:
             return r[p.Infra.ValidationReport].from_failure(policy)
         deadline = policy.value.spec.fresh_import_timeout_seconds
+        environment = self._probe_environment()
+        source_roots = tuple(layout.src_dir for layout in layouts)
         u.Cli.info(f"fresh-import: running {len(probes)} probes with {workers} workers")
 
         # Each source travels on stdin because the workspace export probe may
@@ -543,10 +545,11 @@ class FlextInfraValidateFreshImport(s[bool]):
         ) -> p.Result[p.Cli.CommandOutput]:
             index, probe = indexed
             u.Cli.info(f"fresh-import: probe {index} start {probe.subject}")
-            result = self.execute_probe(
+            result = self._run_probe(
                 probe,
+                environment=environment,
                 deadline=deadline,
-                source_roots=tuple(layout.src_dir for layout in layouts),
+                source_roots=source_roots,
                 profile_slot=index,
             )
             if result.failure:
@@ -923,18 +926,46 @@ class FlextInfraValidateFreshImport(s[bool]):
             missing.
 
         """
-        interpreter = u.Infra.runtime_python(
+        return self._run_probe(
+            probe,
+            environment=self._probe_environment(),
+            deadline=deadline,
+            source_roots=source_roots,
+            profile_slot=profile_slot,
+        )
+
+    def _probe_environment(self) -> Path:
+        """Resolve runtime ownership once per set of probes.
+
+        Returns:
+            The declared or discovered environment directory.
+
+        """
+        return u.Infra.runtime_environment_dir(
             self.repository_root,
             runtime_root=self.runtime_root,
         )
-        environment = u.Infra.runtime_environment_dir(
-            self.repository_root,
-            runtime_root=self.runtime_root,
-        )
+
+    def _run_probe(
+        self,
+        probe: p.Infra.FreshImportProbe,
+        *,
+        environment: Path,
+        deadline: int,
+        source_roots: Sequence[Path],
+        profile_slot: int,
+    ) -> p.Result[p.Cli.CommandOutput]:
+        """Check the physical runtime immediately before each launch.
+
+        Returns:
+            The command output or the original probe failure.
+
+        """
         if environment.is_symlink() or not environment.is_dir():
             return r[p.Cli.CommandOutput].fail(
                 f"fresh-import runtime must be physical: {environment}",
             )
+        interpreter = u.Infra.environment_python(environment)
         if not interpreter.is_file():
             return r[p.Cli.CommandOutput].fail(
                 f"fresh-import target interpreter is missing: {interpreter}; "
