@@ -1,6 +1,7 @@
 """Release notes per pull request: the gate and what the release reads.
 
-Every case runs the real towncrier over a real Git repository.
+The gate and the note-taking cases run the real towncrier over a real Git
+repository.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -104,6 +105,38 @@ class TestsFlextInfraReleaseNotes:
         tm.that(readme.exists(), eq=True)
         u.Tests.commit_git_changes(root, "chore(release): 1.0.1")
         tm.that(tm.ok(u.Infra.release_take_notes(root, "HEAD~1", "1.0.1")), eq=first)
+
+    @classmethod
+    def test_a_linked_note_is_refused(cls, tmp_path: Path) -> None:
+        """A link would publish whatever it points at on the release host."""
+        root = cls._project(tmp_path)
+        note = root / c.Infra.RELEASE_NOTES_DIRECTORY / "+d.fix.md"
+        note.parent.mkdir()
+        note.symlink_to(root / "module.py")
+        u.Tests.commit_git_changes(root, "docs: link a note")
+
+        taken = u.Infra.release_take_notes(root, "HEAD", "1.0.1")
+
+        tm.fail(taken)
+        tm.that(taken.error or "", has="+d.fix.md")
+
+    @classmethod
+    def test_a_failed_render_keeps_the_note_for_a_retry(cls, tmp_path: Path) -> None:
+        """A towncrier failure reaches the caller and deletes nothing written."""
+        root = cls._project(tmp_path)
+        config = root / c.Infra.RELEASE_NOTES_CONFIG
+        config.write_text(
+            config.read_text(encoding="utf-8").replace(
+                "wrap = true", 'wrap = true\ntemplate = "missing.md"'
+            ),
+            encoding="utf-8",
+        )
+        note = cls._note(root, "+e.fix.md", "The value is set.")
+        u.Tests.commit_git_changes(root, "docs: break the template")
+
+        tm.fail(u.Infra.release_take_notes(root, "HEAD", "1.0.1"))
+
+        tm.that(note.exists(), eq=True)
 
     @classmethod
     def test_a_range_covered_by_notes_lists_no_title(cls, tmp_path: Path) -> None:

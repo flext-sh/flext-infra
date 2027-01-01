@@ -488,10 +488,14 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
     ) -> p.Result[str]:
         """Titles of the merged pull requests that brought no note of their own.
 
+        A project that keeps no notes lists every title.
+
         Returns:
             One title per line.
 
         """
+        if not (root / c.Infra.RELEASE_NOTES_CONFIG).is_file():
+            return r[str].ok("\n".join(plan.merges))
         return cls._subjects(
             root,
             plan.previous_tag or "",

@@ -84,16 +84,17 @@ class FlextInfraConstantsRelease:
     RELEASE_NOTES_DIRECTORY: ClassVar[str] = "changelog.d"
     "One note per pull request, ``+<name>.<type>.md``."
     RELEASE_NOTES_FRAGMENT_RE: ClassVar[t.RegexPattern] = re.compile(
-        r"\.(?P<type>breaking|feat|fix|internal)(\.\d+)?(\.md)?$",
+        r"\.(?P<type>breaking|feat|fix|internal)(\.\w+)*$",
     )
     """A note file, as towncrier names it; any other file there is left alone.
 
     An ``internal`` note declares there is nothing to tell a user.
     """
     RELEASE_NOTES_HINT: ClassVar[str] = (
-        "Write one: towncrier create +<name>.<breaking|feat|fix|internal>.md "
-        "-c '<what a user reads, and what a consumer must change>' "
-        "(internal declares there is no note)"
+        "Write one and stage it: towncrier create +my-change.fix.md "
+        "-c 'What a user reads, and what a consumer must change.' && "
+        "git add changelog.d (types: breaking, feat, fix; internal declares "
+        "there is no note)"
     )
     RELEASE_NOTES_LINE_LENGTH: ClassVar[int] = 88
     "Markdown line ceiling the notes satisfy (MD013 line_length)."

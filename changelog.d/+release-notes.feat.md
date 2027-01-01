@@ -1,1 +1,4 @@
-Each pull request now writes its release note in `changelog.d/`, and the release prints the notes and deletes the files. A repository that has `towncrier.toml` refuses a branch without a note; `towncrier create +<name>.<breaking|feat|fix|internal>.md` writes one, and `internal` declares there is none.
+Each pull request now writes its release note in `changelog.d/`, and the release
+prints the notes and deletes the files. Where a repository has `towncrier.toml`,
+`make check` refuses a branch without a note; `towncrier create` writes one, and an
+`internal` note declares there is none.

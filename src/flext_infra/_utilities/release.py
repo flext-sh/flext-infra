@@ -310,39 +310,46 @@ class FlextInfraUtilitiesRelease:
                 if (fragment := c.Infra.RELEASE_NOTES_FRAGMENT_RE.search(name))
             }
         )
-        if tracked.failure:
-            return r[str].from_failure(tracked)
-        if not tracked.value:
-            return r[str].ok("")
+        if tracked.failure or not tracked.value:
+            return tracked.map(lambda _: "")
         restored = u.Cli.run(
             [c.Infra.GIT, "restore", f"--source={base}", "--worktree", "--", directory],
             request,
         )
         if restored.failure:
             return r[str].from_failure(restored)
-        written = []
-        for name, kind in tracked.value.items():
-            if kind == "internal":
-                (root / name).unlink()
-            else:
-                written.append(root / name)
-        if not written:
-            return r[str].ok("")
-        rendered = u.Cli.run(
-            [
-                sys.executable,
-                "-m",
-                "towncrier",
-                "build",
-                "--draft",
-                "--version",
-                version,
-            ],
-            request,
-        ).map(lambda output: output.stdout.strip())
-        if rendered.success:
-            for note in written:
-                note.unlink()
+        linked = [name for name in tracked.value if (root / name).is_symlink()]
+        if linked:
+            # Towncrier would publish whatever the link points at on this host.
+            return r[str].fail(f"a release note is a symbolic link: {linked}")
+        written = [
+            root / name for name, kind in tracked.value.items() if kind != "internal"
+        ]
+        try:
+            for name, kind in tracked.value.items():
+                if kind == "internal":
+                    (root / name).unlink()
+            rendered = (
+                u.Cli.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "towncrier",
+                        "build",
+                        "--draft",
+                        "--version",
+                        version,
+                    ],
+                    request,
+                ).map(lambda output: output.stdout.strip())
+                if written
+                else r[str].ok("")
+            )
+            if rendered.success:
+                for note in written:
+                    note.unlink()
+        except OSError as exc:
+            return r[str].fail_op("release note removal", exc)
         return rendered
 
     @staticmethod
