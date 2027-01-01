@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import dataclasses
-import os
 import runpy
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -913,22 +912,24 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             database: str,
             issue_prefix: str,
         ) -> Path:
-            """Create the checked-in member route to the workspace-owned ledger.
+            """Write the member's legacy ledger-identity fixture input.
+
+            FLEXT does not read or create ``.beads``: the directory is AI Hub
+            runtime state only. The fixture keeps only the planner-inert identity
+            input used by historical workspace tests.
 
             Returns:
-                The resulting ``Path``.
+                The resulting ``config/beads.yaml`` path.
 
             """
+            del workspace
             member.mkdir(parents=True, exist_ok=True)
-            route = member / ".beads"
-            route.symlink_to(os.path.relpath(workspace / ".beads", member))
-            cls.write_beads_project(
+            return cls.write_beads_project(
                 member,
                 workspace=workspace_name,
                 database=database,
                 issue_prefix=issue_prefix,
             )
-            return route
 
         @staticmethod
         def write_beads_project(

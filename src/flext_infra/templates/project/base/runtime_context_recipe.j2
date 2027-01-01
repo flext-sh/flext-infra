@@ -122,12 +122,12 @@ export MISE_CONFIG_DIR MISE_SYSTEM_CONFIG_DIR MISE_GLOBAL_CONFIG_FILE MISE_CEILI
 export MISE_TRUSTED_CONFIG_PATHS="$(MISE_TRUSTED_CONFIG_PATHS)"; \
 {% endif -%}
 reader_mise={{ reader_mise }}; \
-reader_mise="{{ d }}(MISE_LOCKED=1 "{{ d }}{reader_mise}" -C "{{ d }}{reader_root}" which mise)"; \
+reader_mise="{{ d }}(MISE_LOCKED=0 "{{ d }}{reader_mise}" -C "{{ d }}{reader_root}" which mise)"; \
 if [ "{{ d }}{OS:-}" = Windows_NT ]; then reader_mise="{{ d }}(cygpath --unix "{{ d }}{reader_mise}")"; fi; \
 if [ "{{ d }}{reader_root}" != "{{ d }}{project_root}" ]; then \
 	owner="{{ d }}{reader_root}"; \
 else \
-	uv_binary="{{ d }}(MISE_LOCKED=1 "{{ d }}{reader_mise}" -C "{{ d }}{reader_root}" which "{{ uv_tool.version_probe.binary }}")"; \
+	uv_binary="{{ d }}(MISE_LOCKED=0 "{{ d }}{reader_mise}" -C "{{ d }}{reader_root}" which "{{ uv_tool.version_probe.binary }}")"; \
 	if [ "{{ d }}{OS:-}" = Windows_NT ]; then uv_binary="{{ d}}(cygpath --unix "{{ d}}{uv_binary}")"; fi; \
 	if [ ! -x "{{ d}}{uv_binary}" ]; then printf 'ERROR: native workspace reader is not provisioned; run make setup\n' >&2; exit 2; fi; \
 	owner="{{ d }}("{{ d }}{uv_binary}" workspace dir --project "{{ d }}{project_root}")"; \

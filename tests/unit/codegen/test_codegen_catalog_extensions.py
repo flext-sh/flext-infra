@@ -586,7 +586,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
                     f"MISE_LOCKED=1 $(MISE_ENSURE) {bootstrap} "
                     f'install --yes "{toolchain.mise_selector}"'
                 ),
-                f'MISE_LOCKED=1 {bootstrap} tool "{toolchain.mise_selector}" --active',
+                f'MISE_LOCKED=0 {bootstrap} tool "{toolchain.mise_selector}" --active',
                 (
                     f"MISE_LOCKED=1 $(MISE_INSTALL_WRITE) {bootstrap} "
                     f'install --force --yes "{toolchain.mise_selector}"'

@@ -22,7 +22,7 @@ class FlextInfraCodemodLoopPhaseCliRuntimeMigration:
     declared, so the phase never applies the whole migration as one batch.
     """
 
-    name: str = "cli-runtime-migration"
+    name: str = c.Infra.ModCallback.CLI_RUNTIME_MIGRATION
 
     def apply(
         self,

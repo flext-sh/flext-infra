@@ -141,6 +141,45 @@ class TestsFlextInfraModTextGateEngine:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_unphysical_declared_input_is_red_and_preserves_original_sources(
+        mod_workspace: Path,
+    ) -> None:
+        """A declared input the engine refuses cannot pass as a zero-match run."""
+        selected = mod_workspace / "selected.py"
+        original = mod_workspace / "original.toml"
+        declared = mod_workspace / "declared.toml"
+        tm.ok(u.Cli.atomic_write_text_file(selected, 'value = "before"\n'))
+        tm.ok(u.Cli.atomic_write_text_file(original, 'value = "before"\n'))
+        declared.symlink_to(original)
+        before = original.read_bytes()
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                mod_workspace / c.Infra.CODEMOD_TEXT_RULES_RELPATH,
+                "rules:\n"
+                "  - id: unhandled-declaration\n"
+                "    include: ['declared.toml']\n"
+                "    find: 'before'\n"
+                "    replace: 'after'\n"
+                "  - id: supported-sibling\n"
+                "    include: ['selected.py']\n"
+                "    find: 'before'\n"
+                "    replace: 'after'\n",
+            ),
+        )
+        result = infra.mod_text(
+            m.Infra.ModTextCommand(repository_root=mod_workspace, apply=True),
+        )
+        tm.fail(result)
+        tm.that("text source must be physical" in str(result.error), truth=True)
+        tm.that(
+            selected.read_text(encoding=c.DEFAULT_ENCODING) == 'value = "before"\n',
+            truth=True,
+        )
+        tm.that(original.read_bytes() == before, truth=True)
+        tm.fail(FlextInfraModTextGateEngine.source_paths(mod_workspace))
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_yaml_method_replacement_preserves_public_class_behavior(
         mod_workspace: Path,
     ) -> None:
