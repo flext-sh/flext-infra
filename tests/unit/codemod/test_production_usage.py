@@ -303,6 +303,157 @@ print(Report().run())
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_private_name_of_the_hierarchy_keeps_the_method_public(
+        tmp_path: Path,
+    ) -> None:
+        """Refuse a rename that a base, a subclass or a sibling would answer."""
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nname="sample"\nversion="1.0"\n', encoding="utf-8"
+        )
+        package = tmp_path / "src" / "sample"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text(
+            'from .service import Service\n__all__ = ["Service"]\n', encoding="utf-8"
+        )
+        service = package / "service.py"
+        service.write_text(
+            """class Base:
+    def _inherited(self):
+        return "base"
+
+    def describe(self):
+        return self._inherited()
+
+
+class Service(Base):
+    def inherited(self):
+        return "service"
+
+    def overridden(self):
+        return "service"
+
+    def assigned(self):
+        return "service"
+
+    def composed(self):
+        return "service"
+
+    def outside(self):
+        return "service"
+
+    def foreign(self):
+        return "service"
+
+    def unrelated(self):
+        return "service"
+
+    def run(self):
+        return (
+            self.inherited(),
+            self.overridden(),
+            self.assigned(),
+            self.composed(),
+            self.outside(),
+            self.foreign(),
+            self.unrelated(),
+        )
+
+
+class Child(Service):
+    def __init__(self):
+        self._assigned = "child"
+
+    def _overridden(self):
+        return "child"
+
+    def ask(self):
+        return self._overridden()
+
+
+class Mixin:
+    def _composed(self):
+        return "mixin"
+
+    def mix(self):
+        return self._composed()
+
+
+class Facade:
+    class Nested(Mixin, Service):
+        pass
+
+
+class Stranger:
+    def _unrelated(self):
+        return "stranger"
+
+    def ask(self):
+        return self._unrelated()
+
+
+print(Service().describe(), Child().run(), Child().ask())
+print(Facade.Nested().mix(), Stranger().ask())
+""",
+            encoding="utf-8",
+        )
+        legacy = package / "legado" / "report.py"
+        legacy.parent.mkdir()
+        legacy.write_text(
+            """from ..service import Service
+
+
+class Report(Service):
+    def _outside(self):
+        return "report"
+
+
+print(Report().run())
+""",
+            encoding="utf-8",
+        )
+        guest = tmp_path.parent / f"{tmp_path.name}-guest"
+        consumer = guest / "src" / "guest"
+        consumer.mkdir(parents=True)
+        (guest / "pyproject.toml").write_text(
+            '[project]\nname="guest"\nversion="1.0"\n', encoding="utf-8"
+        )
+        (consumer / "__init__.py").write_text("", encoding="utf-8")
+        (consumer / "first.py").write_text(
+            "from sample import Service\n\n\nclass First(Service):\n    pass\n",
+            encoding="utf-8",
+        )
+        (consumer / "second.py").write_text(
+            """from guest.first import First
+
+
+class Second(First):
+    def _foreign(self):
+        return "guest"
+
+
+print(Second().run())
+""",
+            encoding="utf-8",
+        )
+        u.Tests.initialize_git_repo(guest)
+        u.Tests.initialize_git_repo(tmp_path)
+        request = m.Infra.ModCommand(
+            repository_root=tmp_path,
+            consumer_roots=(guest,),
+            rule_id="callback:production-usage",
+            check=False,
+        )
+        names = ("inherited", "overridden", "assigned", "composed", "outside")
+        for command in (request, request.model_copy(update={"check": True})):
+            tm.ok(infra.mod(command, FlextInfraCliModProgress()))
+            result = service.read_text(encoding="utf-8")
+            for name in (*names, "foreign"):
+                tm.that(result, has=f"    def {name}(self):")
+                tm.that(result, has=f"self.{name}(),")
+            tm.that(result, has="self._unrelated(),")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_keeps_cross_project_dispatch(tmp_path: Path) -> None:
         """Privatize the helper but preserve the service consumed by a sibling."""
         workspace = tmp_path / "workspace"

@@ -137,7 +137,7 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
             part for oid in snapshot.retained_commits for part in ("-p", oid)
         )
         with FlextInfraUtilitiesGitWorktreeIO.git_stdin(
-            snapshot.model_dump_json().encode(c.DEFAULT_ENCODING),
+            cls._state_checkpoint_message(snapshot).encode(c.DEFAULT_ENCODING),
         ) as stream:
             worktree_commit = repo.git.commit_tree(
                 worktree_tree,

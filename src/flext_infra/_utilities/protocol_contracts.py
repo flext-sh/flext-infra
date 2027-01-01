@@ -686,12 +686,9 @@ class FlextInfraUtilitiesModelsProtocolContracts:
         path = Path(resource.real_path).resolve()
         source = module.source_code
         layout = module.get_source_binding_index().class_layout(namespace.get_scope())
-        if any(
-            binding is not None
-            and runtime.same_name(
-                binding,
-                runtime.qualified_name(project, name, module_name=provider),
-            )
+        declared = runtime.qualified_name(project, name, module_name=provider)
+        if declared.get_object() in namespace.get_mro() or any(
+            binding is not None and runtime.same_name(binding, declared)
             for _region, binding in layout.base_bindings
         ):
             return path, source
@@ -1168,7 +1165,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
         if route is None:
             return planned
         return cls._compose_public_route(
-            workspace, planned, destination, (route, provider)
+            workspace, planned, (provider, aggregate_parent), (route, provider)
         )
 
     @classmethod

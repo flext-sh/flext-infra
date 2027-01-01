@@ -8,7 +8,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, c, e, tm, u
+from tests import (
+    FlextInfraCodegenLazyInit,
+    FlextInfraRopeWorkspace,
+    FlextInfraTestRunner,
+    c,
+    e,
+    tm,
+    u,
+)
 from tests.unit.codemod import TestsFlextInfraDomainModulesSupport
 
 
@@ -16,6 +24,85 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
     """Prove that a plan is refused at its site, or follows every reader."""
 
     READER = TestsFlextInfraDomainModulesSupport.READER
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_part_keeps_its_identity_through_two_candidate_moves(
+        self, tmp_path: Path
+    ) -> None:
+        """A reader follows a native part already relocated in the candidate."""
+        root, package = self._project(tmp_path)
+        family = package / "_utilities"
+        intermediate = family / "docx_reader.py"
+        original = intermediate.rename(family / "original_reader.py")
+        facade = package / "utilities.py"
+        facade.write_text(
+            facade.read_text(encoding=c.DEFAULT_ENCODING).replace(
+                "flext_sample._utilities.docx_reader import",
+                "flext_sample._utilities.original_reader import",
+            ),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        self._consumer(
+            package,
+            "from flext_sample._utilities.original_reader import "
+            "FlextSampleUtilitiesDocxReader\n"
+            "class Heir(FlextSampleUtilitiesDocxReader):\n    pass",
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            project = workspace.rope_project
+            first_move = tm.ok(
+                u.Infra.plan_module_move(
+                    project,
+                    original,
+                    destination_file=intermediate,
+                    inputs=u.Tests.module_move_inputs(project),
+                )
+            )
+            result = workspace.domain_module_projection(
+                declared_files=first_move,
+                initializer=FlextInfraCodegenLazyInit.plan_candidate,
+            )
+        tm.that(
+            [plan.path for plan in result.files if plan.move_source == original],
+            eq=[family / "_docx" / "reader.py"],
+        )
+        tm.that(original.is_file(), eq=True)
+        tm.that(intermediate.exists(), eq=False)
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_new_virtual_part_keeps_its_identity_when_moved(
+        self, tmp_path: Path
+    ) -> None:
+        """A generated part follows a native move before its first publication."""
+        root, package = self._project(tmp_path)
+        family = package / "_utilities"
+        source = family / "docx_reader.py"
+        text = source.read_text(encoding=c.DEFAULT_ENCODING)
+        homonym = source.rename(package / "homonym.py")
+        self._consumer(
+            package,
+            "from flext_sample._utilities.docx_reader import "
+            "FlextSampleUtilitiesDocxReader\n"
+            "class Heir(FlextSampleUtilitiesDocxReader):\n    pass",
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            project = workspace.rope_project
+            declared = u.Infra.workspace_declared_sources(
+                root, (), {source: text}, source_project=project
+            )
+            result = workspace.domain_module_projection(
+                declared_files=tuple(plan for plan in declared if plan.path == source),
+                initializer=FlextInfraCodegenLazyInit.plan_candidate,
+            )
+        destination = family / "_docx" / "reader.py"
+        moved = next(plan for plan in result.files if plan.path == destination)
+        tm.that(
+            tm.not_none(moved.desired_content).decode(c.DEFAULT_ENCODING),
+            has="class FlextSampleUtilitiesDocxReader",
+        )
+        tm.that(moved.move_source, none=True)
+        tm.that(source.exists(), eq=False)
+        tm.that(homonym.read_text(encoding=c.DEFAULT_ENCODING), eq=text)
 
     @classmethod
     def _stopped(cls, root: Path, reason: str) -> str:
@@ -36,6 +123,43 @@ class TestsFlextInfraDomainModuleGuards(TestsFlextInfraDomainModulesSupport):
             cls._planned(root)
         tm.that({path: path.read_bytes() for path in before}, eq=before)
         return str(refused.value)
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("read", "reasons"),
+        [
+            (
+                True,
+                (
+                    "_job/start.py:7 job_start: inherited from outside the domain",
+                    "_job/state.py:7 job_state: inherited from outside the domain",
+                ),
+            ),
+            (False, ("proc.py:7 def proc() -> str:: authored beside generated calls",)),
+        ],
+    )
+    def test_a_utility_facade_that_reads_a_domain_is_refused_whole(
+        self, tmp_path: Path, *, read: bool, reasons: tuple[str, ...]
+    ) -> None:
+        """A refused utility domain stops the run before any facade is written.
+
+        The facade of a utility domain calls its own parts, so what a part inherits
+        from another domain, or what an author wrote beside the calls, would be
+        lost: each is refused at its line.
+        """
+        root, family = self._family(
+            tmp_path,
+            ("job_start", "JobStart", ""),
+            ("job_state", "JobState", ""),
+            ("proc", "Proc", "ProcGroup" if read else ""),
+            ("proc_group", "ProcGroup", "JobStart"),
+        )
+        self._also_inherits(family / "proc_group.py", "JobStart", "JobState")
+        tm.that(u.Tests.run_lazy_init(root), eq=0)
+
+        refusal = self._stopped(root, "without one canonical layout")
+
+        tm.that(refusal, has=list(reasons))
 
     @classmethod
     def _consumer(cls, package: Path, body: str) -> None:

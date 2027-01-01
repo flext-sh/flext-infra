@@ -75,8 +75,8 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.family_type_references import (
         FlextInfraUtilitiesSemanticFamilyTypeReferences,
     )
-    from flext_infra._utilities._semantic_cutover.forbidden_imports import (
-        FlextInfraUtilitiesSemanticCutoverForbiddenImports,
+    from flext_infra._utilities._semantic_cutover.family_typings import (
+        FlextInfraUtilitiesSemanticFamilyTypings,
     )
     from flext_infra._utilities._semantic_cutover.helper_references import (
         FlextInfraUtilitiesSemanticHelperReferences,
@@ -144,7 +144,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension": ".facade_base_extension",
     "FlextInfraUtilitiesSemanticCutoverFacadeBases": ".facade_bases",
     "FlextInfraUtilitiesSemanticCutoverFacadeOwners": ".facade_owners",
-    "FlextInfraUtilitiesSemanticCutoverForbiddenImports": ".forbidden_imports",
     "FlextInfraUtilitiesSemanticCutoverModelFields": ".model_fields",
     "FlextInfraUtilitiesSemanticCutoverModelFieldsBindings": ".model_fields_bindings",
     "FlextInfraUtilitiesSemanticCutoverNesting": ".nesting",
@@ -160,6 +159,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticFamilyFlatten": ".family_flatten",
     "FlextInfraUtilitiesSemanticFamilyReferences": ".family_references",
     "FlextInfraUtilitiesSemanticFamilyTypeReferences": ".family_type_references",
+    "FlextInfraUtilitiesSemanticFamilyTypings": ".family_typings",
     "FlextInfraUtilitiesSemanticHelperReferences": ".helper_references",
     "FlextInfraUtilitiesSemanticLiteralElection": ".literal_election",
     "FlextInfraUtilitiesSemanticModelAliases": ".model_aliases",
@@ -184,7 +184,6 @@ __all__ = (
     "FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension",
     "FlextInfraUtilitiesSemanticCutoverFacadeBases",
     "FlextInfraUtilitiesSemanticCutoverFacadeOwners",
-    "FlextInfraUtilitiesSemanticCutoverForbiddenImports",
     "FlextInfraUtilitiesSemanticCutoverModelFields",
     "FlextInfraUtilitiesSemanticCutoverModelFieldsBindings",
     "FlextInfraUtilitiesSemanticCutoverNesting",
@@ -200,6 +199,7 @@ __all__ = (
     "FlextInfraUtilitiesSemanticFamilyFlatten",
     "FlextInfraUtilitiesSemanticFamilyReferences",
     "FlextInfraUtilitiesSemanticFamilyTypeReferences",
+    "FlextInfraUtilitiesSemanticFamilyTypings",
     "FlextInfraUtilitiesSemanticHelperReferences",
     "FlextInfraUtilitiesSemanticLiteralElection",
     "FlextInfraUtilitiesSemanticModelAliases",

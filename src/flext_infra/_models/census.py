@@ -353,7 +353,7 @@ class FlextInfraModelsCensus:
             str, m.Field(description="Why the row is review-only, when it is")
         ] = ""
         cure: Annotated[str, m.Field(description="Canonical cure owner or command")] = (
-            "ban-compat-alias"
+            "semantic:compat-alias"
         )
 
     class DuplicateCensus(FlextInfraModelsBase.FrozenArbitrary):

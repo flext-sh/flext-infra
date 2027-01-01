@@ -370,6 +370,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
             repo = cls._repo(request.repo_root)
             text = repo.git.push(
                 "-u",
+                "--no-follow-tags",
                 request.remote,
                 f"{request.source}:{c.Infra.GIT_REFS_HEADS}{request.branch}",
                 no_verify=request.no_verify,
@@ -462,7 +463,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         lease = (f"--force-with-lease={ref}:{request.expected_oid}",)
         try:
             repo = cls._repo(request.repo_root)
-            repo.git.push(*lease, request.remote, f":{ref}")
+            repo.git.push("--no-follow-tags", *lease, request.remote, f":{ref}")
         except GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:

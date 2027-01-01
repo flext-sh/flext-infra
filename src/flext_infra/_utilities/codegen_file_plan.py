@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r
+from flext_infra import c, config, m, p, r
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -183,10 +183,26 @@ class FlextInfraUtilitiesCodegenFilePlan:
         if not path.is_relative_to(root):
             message = f"semantic source edit escapes its repository: {path}"
             raise ValueError(message)
-        if edit.original_source is None:
-            message = f"semantic source edit has no original candidate witness: {path}"
-            raise ValueError(message)
         previous = declared_files.get(path)
+        if edit.original_source is None:
+            if previous is not None and previous.desired_content != b"":
+                message = f"semantic creation conflicts with declared file: {path}"
+                raise ValueError(message)
+            before = (
+                previous.before
+                if previous is not None
+                else source_project.source_state(path, required=False)
+            )
+            if before.content is not None:
+                message = f"semantic creation destination exists: {path}"
+                raise ValueError(message)
+            return m.Infra.CodegenFilePlan(
+                project=root,
+                path=path,
+                before=before,
+                desired_content=edit.updated_source.encode(c.DEFAULT_ENCODING),
+                desired_mode=config.Infra.codegen.modes.file_default,
+            )
         original = edit.original_source.encode(c.DEFAULT_ENCODING)
         if source_project.source_text(path) != edit.original_source or (
             previous is not None and previous.desired_content != original

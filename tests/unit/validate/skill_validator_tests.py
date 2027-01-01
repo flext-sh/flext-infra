@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 class TestsFlextInfraSkillValidator:
-    """Skill validator, YAML/list helpers, custom rules, and baseline templating."""
+    """Skill validator, YAML/list helpers, and custom rules."""
 
     @staticmethod
     def test_valid_yaml(tmp_path: Path) -> None:
@@ -88,12 +88,12 @@ class TestsFlextInfraSkillValidator:
         tm.that(report.summary, contains="no rules.yml")
 
     @staticmethod
-    def test_validate_invalid_scan_targets(tmp_path: Path) -> None:
-        """Non-dict scan_targets returns failure."""
+    def test_validate_unused_scan_targets(tmp_path: Path) -> None:
+        """A selector with no consumer must fail visibly."""
         validator = FlextInfraSkillValidator(skill="test-skill")
         skill = tmp_path / c.Infra.SKILLS_DIR / "test-skill"
         skill.mkdir(parents=True)
-        (skill / "rules.yml").write_text("scan_targets: [item1, item2]")
+        (skill / "rules.yml").write_text("scan_targets: {include: ['never.py']}")
         tm.fail(validator.build_report(tmp_path, "test-skill"), has="scan_targets")
 
     @staticmethod
@@ -109,16 +109,22 @@ class TestsFlextInfraSkillValidator:
         )
 
     @staticmethod
-    def test_validate_non_dict_rule_skipped(tmp_path: Path) -> None:
-        """Non-dict rule objects are skipped."""
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("rule", "error"),
+        [
+            ("not_a_dict", "skill rule 1 must be a non-empty mapping"),
+            ("{id: check-imports, type: typo}", "unsupported skill rule type"),
+        ],
+    )
+    def test_validate_malformed_rule_fails(
+        tmp_path: Path, rule: str, error: str
+    ) -> None:
+        """A malformed rule cannot produce a passing report."""
         validator = FlextInfraSkillValidator(skill="test-skill")
         skill = tmp_path / c.Infra.SKILLS_DIR / "test-skill"
         skill.mkdir(parents=True)
-        (skill / "rules.yml").write_text("rules:\n  - not_a_dict\n  - another_string")
-        report: p.Infra.ValidationReport = tm.ok(
-            validator.build_report(tmp_path, "test-skill"),
-        )
-        tm.ok(report.passed)
+        (skill / "rules.yml").write_text(f"rules:\n  - {rule}\n")
+        tm.fail(validator.build_report(tmp_path, "test-skill"), has=error)
 
     @staticmethod
     def test_validate_scalar_rules_yml_fails(
@@ -143,12 +149,6 @@ class TestsFlextInfraSkillValidator:
             encoding="utf-8",
         )
         (skill / "rules.yml").write_text(rules_yml, encoding="utf-8")
-
-    @staticmethod
-    def _write_target(root: Path, source: str) -> None:
-        package_root = root / "demo" / "src" / "demo"
-        package_root.mkdir(parents=True)
-        (package_root / "m.py").write_text(source, encoding="utf-8")
 
     def test_missing_custom_script_fails_closed(self, tmp_path: Path) -> None:
         """A custom rule pointing at a missing script is invalid configuration."""
@@ -180,10 +180,8 @@ class TestsFlextInfraSkillValidator:
             f"print('{{\"violation_count\": {found}}}')\n", encoding="utf-8"
         )
 
-        report = tm.ok(
-            FlextInfraSkillValidator(skill="test-skill").build_report(
-                tmp_path, "test-skill"
-            )
-        )
-
+        runner = u.Cli()
+        validator = FlextInfraSkillValidator(skill="test-skill", runner=runner)
+        tm.ok(validator.runner is runner)
+        report = tm.ok(validator.build_report(tmp_path, "test-skill"))
         tm.that(report.passed, eq=not found, msg=report.summary)

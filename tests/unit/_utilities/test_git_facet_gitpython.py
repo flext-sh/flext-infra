@@ -283,6 +283,11 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
             if path.is_file()
         )
 
+    @staticmethod
+    def _enable_tag_following(repository: Path) -> None:
+        u.Tests.git_run(repository, "config", "push.followTags", "true")
+        u.Tests.git_run(repository, "tag", "-a", "local-only", "-m", "private", "HEAD")
+
     def test_push_upstream_publishes_and_never_forces(
         self,
         git_lane_repository: tuple[Path, Path, str],
@@ -294,6 +299,7 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         """
         repository, remote, _ = git_lane_repository
         u.Tests.git_run(repository, "update-ref", "refs/stash", "HEAD")
+        self._enable_tag_following(repository)
         reference = f"{c.Infra.GIT_REFS_HEADS}publication-candidate"
         request = m.Infra.GitPushRequest(
             repo_root=repository,
@@ -302,11 +308,13 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
 
         tm.ok(u.Infra.git_push_upstream(request))
 
+        tm.that(u.Tests.git_capture(remote, "tag", "--list").strip(), eq="")
         tm.that(self._tip(remote, reference), eq=self._tip(repository, "HEAD"))
         moved = self._sibling_commit(repository)
         u.Tests.git_run(
             repository,
             "push",
+            "--no-follow-tags",
             c.Infra.GIT_DEFAULT_REMOTE,
             f"{moved}:{reference}",
         )
@@ -314,6 +322,7 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         tm.fail(u.Infra.git_push_upstream(request))
 
         tm.that(self._tip(remote, reference), eq=moved)
+        tm.that(u.Tests.git_capture(remote, "tag", "--list").strip(), eq="")
 
     def test_create_branch_creates_at_start_and_refuses_duplicates(
         self,
@@ -427,7 +436,7 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         git_lane_repository: tuple[Path, Path, str],
     ) -> None:
         """No observed identity or a moved remote tip keeps the remote branch."""
-        repository, _, _ = git_lane_repository
+        repository, remote, _ = git_lane_repository
         head = self._tip(repository, "HEAD")
         tm.ok(
             u.Infra.git_push_upstream(
@@ -437,6 +446,7 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
                 ),
             ),
         )
+        self._enable_tag_following(repository)
         unleased = m.Infra.GitRemoteBranchRequest(
             repo_root=repository,
             branch="publication-candidate",
@@ -467,6 +477,7 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
             ),
         )
         tm.that(tm.ok(u.Infra.git_remote_branch_oid(unleased)).text, eq="")
+        tm.that(u.Tests.git_capture(remote, "tag", "--list").strip(), eq="")
 
     @FlextInfraTestRunner.nodes.mark.parametrize("origin", ["new", "local", "remote"])
     def test_add_lane_worktree_checks_out_the_lane_branch(

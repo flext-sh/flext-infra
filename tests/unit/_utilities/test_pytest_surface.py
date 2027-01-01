@@ -1,0 +1,54 @@
+"""The runner uses pytest's native fixture and plugin registration contracts.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from importlib.metadata import entry_points
+
+from tests import FlextInfraTestRunner, c, tm
+
+
+class TestsFlextInfraUtilitiesPytestSurface:
+    """Both pytest fixture call forms keep pytest's runtime and static contract."""
+
+    @FlextInfraTestRunner.nodes.fixture
+    @staticmethod
+    def bare_form_value() -> int:
+        """Provide a value through the bare decorator form.
+
+        Returns:
+            The resulting ``int``.
+
+        """
+        return 1
+
+    @FlextInfraTestRunner.nodes.fixture(scope="class", name="factory_form_value")
+    @staticmethod
+    def factory_form() -> int:
+        """Provide a renamed class-scoped value through the factory form.
+
+        Returns:
+            The resulting ``int``.
+
+        """
+        return 2
+
+    @staticmethod
+    def test_native_plugin_registration_resolves_by_its_owned_module() -> None:
+        """The registered plugin owns the collection options hook."""
+        (plugin,) = entry_points(
+            group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP,
+            name=c.Infra.PYTEST_COLLECTION_PLUGIN,
+        )
+        tm.that(plugin.load().pytest_addoption.__module__, eq=plugin.module)
+
+    @staticmethod
+    def test_both_call_forms_register_pytest_fixtures(
+        bare_form_value: int,
+        factory_form_value: int,
+    ) -> None:
+        """Pytest resolves the bare and the renamed factory-form fixtures."""
+        tm.that((bare_form_value, factory_form_value), eq=(1, 2))

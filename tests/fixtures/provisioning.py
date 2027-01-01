@@ -773,7 +773,11 @@ def release_lane_template(
     parent.mkdir(parents=True, exist_ok=True)
     receipt = parent / _RELEASE_LANE_SETUP_RECEIPT
     profile = c.Infra.MakeProfile.STANDALONE
-    with u.Cli.file_changes_lock(receipt.with_name(f"{receipt.name}.lock")):
+    with (
+        u.Cli.file_changes_lock(receipt.with_name(f"{receipt.name}.lock")),
+        # Its own gate-admission queue, as in ``_provision_consumer_template``.
+        u.Tests.env_vars_context({"XDG_STATE_HOME": parent / "state"}),
+    ):
         if not receipt.is_file():
             root, _ = u.Tests.render_make_environment(
                 parent,

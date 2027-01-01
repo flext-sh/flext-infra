@@ -77,7 +77,8 @@ class TestsFlextInfraCensusExtermination:
         path = tmp_path / "module.py"
         source = (
             "from pkg import Canonical as ImportedAlias\n"
-            "Canonical = object\n"
+            "class Canonical:\n"
+            "    pass\n"
             "Legacy = Canonical\n"
             '__all__ = ["Canonical"]\n'
         )
@@ -104,7 +105,10 @@ class TestsFlextInfraCensusExtermination:
         """Public aliases and duplicate ``__all__`` entries never auto-cure."""
         path = tmp_path / "public.py"
         source = (
-            'Canonical = object\nLegacy = Canonical\n__all__ = ["Legacy", "Legacy"]\n'
+            "class Canonical:\n"
+            "    pass\n"
+            "Legacy = Canonical\n"
+            '__all__ = ["Legacy", "Legacy"]\n'
         )
         with TestsFlextInfraCensusExtermination._rows(
             tmp_path,

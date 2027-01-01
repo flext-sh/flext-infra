@@ -23,6 +23,7 @@ from typing import ClassVar, Literal
 from flext_infra import c, m, p, r
 from flext_infra._utilities import (
     FlextInfraUtilitiesFacadeComponents,
+    FlextInfraUtilitiesLintRecipes,
     FlextInfraUtilitiesProtectedEditLinting,
     FlextInfraUtilitiesPythonModel,
     FlextInfraUtilitiesWorkspaceSnapshot,
@@ -258,7 +259,12 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         if changes:
             if project.source_query(engine, "isfile"):
                 return result.fail(f"{engine}: engine boundary already exists")
-            changes[engine] = cls._engine_source(bindings)
+            changes[engine] = cls._engine_source(
+                bindings,
+                FlextInfraUtilitiesLintRecipes.copyright_notice(
+                    directory, module=engine, source_project=project
+                ),
+            )
         if missing:
             extra = cls._engine_types(typing, owners[0], missing)
             if extra.failure:
@@ -368,11 +374,11 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         )
 
     @staticmethod
-    def _engine_source(bindings: Mapping[str, str]) -> str:
+    def _engine_source(bindings: Mapping[str, str], notice: str) -> str:
         """Return a private module using Core's typed lazy export mechanism."""
         return (
             f"{c.Infra.AUTOGEN_HEADER}\n"
-            '"""Engine values resolved on first operation."""\n\n'
+            f'"""Engine values resolved on first operation.\n\n{notice}\n"""\n\n'
             "from __future__ import annotations\n\n"
             "from typing import TYPE_CHECKING\n"
             "from flext_core.lazy import install_lazy_exports\n\n"
