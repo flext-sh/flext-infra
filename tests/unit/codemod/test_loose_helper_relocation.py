@@ -25,12 +25,12 @@ class TestsFlextInfraLooseHelperRelocation:
         source = (
             '"""Behavior with a loose helper."""\n'
             "from __future__ import annotations\n\n\n"
-            "def clean(value: str) -> str:\n"
+            "def _clean(value: str) -> str:\n"
             "    return value.strip()\n\n\n"
             "class Behavior:\n"
             "    @staticmethod\n"
             "    def run(value: str) -> str:\n"
-            "        return clean(value)\n"
+            "        return _clean(value)\n"
         )
         tm.ok(u.Cli.atomic_write_text_file(behavior, source))
         with infra.rope_workspace(root) as rope:
@@ -46,8 +46,9 @@ class TestsFlextInfraLooseHelperRelocation:
             proposed.update({edit.file_path: edit.updated_source for edit in planned})
             target = package / "_utilities" / "behavior.py"
             tm.that(target in proposed, eq=True)
-            tm.that(proposed[target], has="def clean(")
-            tm.that(proposed[behavior], lacks="def clean(")
+            tm.that(proposed[target], has="    @staticmethod\n    def clean(")
+            tm.that(proposed[target], lacks="def _clean(")
+            tm.that(proposed[behavior], lacks="def _clean(")
             repeated = tm.ok(
                 u.Infra.plan_semantic_cutover(
                     c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
@@ -105,12 +106,47 @@ class TestsFlextInfraLooseHelperRelocation:
         model_utils = package / "_utilities" / "entry.py"
         test_utils = tests / "_utilities" / "entry.py"
         tm.that(model_utils in proposed, eq=True)
-        tm.that(proposed[model_utils], has="def describe(")
+        tm.that(proposed[model_utils], has="    @staticmethod\n    def describe(")
         tm.that(proposed[model], lacks="def describe(")
         tm.that(test_utils in proposed, eq=True)
-        tm.that(proposed[test_utils], has="def widget_value(")
+        tm.that(proposed[test_utils], has="    @staticmethod\n    def widget_value(")
         tm.that(proposed[test_file], lacks="def widget_value(")
         tm.that(proposed[test_file], has="class TestsEntry:")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_helper_that_would_create_runtime_cycle_is_refused(
+        tmp_path: Path,
+    ) -> None:
+        """A cyclic helper keeps its source instead of aborting the phase."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        behavior = package / "behavior.py"
+        source = (
+            '"""Behavior that depends on its own module class."""\n'
+            "from __future__ import annotations\n\n\n"
+            "class Payload:\n"
+            "    @staticmethod\n"
+            "    def label() -> str:\n"
+            "        return describe(Payload())\n\n\n"
+            "def describe(value: object) -> str:\n"
+            '    return "Payload" if isinstance(value, Payload) '
+            "else type(value).__name__\n"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(behavior, source))
+        with infra.rope_workspace(root) as rope:
+            planned = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                    rope_workspace=rope,
+                    sources={behavior: source},
+                ),
+            )
+            tm.that(planned, eq=())
+            tm.that(
+                (package / "_utilities" / "behavior.py").exists(),
+                eq=False,
+            )
+        tm.that(behavior.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

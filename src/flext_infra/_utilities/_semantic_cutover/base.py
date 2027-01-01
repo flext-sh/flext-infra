@@ -186,6 +186,23 @@ class FlextInfraUtilitiesSemanticCutoverBase(
         helpers = cls._loose_helper_edits(rope_workspace, working)
         for edit in helpers:
             working[edit.file_path] = edit.updated_source
+        nested_helpers = cls.plan_loose_utility_nesting(rope_workspace, working)
+        if nested_helpers.failure:
+            return nested_helpers
+        for edit in nested_helpers.value:
+            working[edit.file_path] = edit.updated_source
+        privacy = cls.plan_utility_member_privacy(rope_workspace, working)
+        if privacy.failure:
+            return privacy
+        for edit in privacy.value:
+            working[edit.file_path] = edit.updated_source
+        restored_imports = cls.plan_utility_import_restoration(
+            rope_workspace, working
+        )
+        if restored_imports.failure:
+            return restored_imports
+        for edit in restored_imports.value:
+            working[edit.file_path] = edit.updated_source
         declarations = cls._plan_declaration_relocation(rope_workspace, working)
         if declarations.failure:
             return declarations

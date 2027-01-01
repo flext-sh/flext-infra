@@ -1415,7 +1415,7 @@ class FlextInfraUtilitiesLintRecipes(
             ``None`` when the line holds anything else.
 
         """
-        match = re.fullmatch(r"([ \t]*)(\w+): ([\w.\[\], |]+?)(,?)(\r?\n?)", line)
+        match = re.fullmatch(r"([ \t]*)([\w.]+): ([\w.\[\], |]+?)(,?)(\r?\n?)", line)
         if match is None:
             return None
         indent, name, annotation, comma, ending = match.groups()

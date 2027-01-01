@@ -1516,7 +1516,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             changed[start:stop].split(".")[0]
             for start, stop in types.reference_regions(changed)
         }
-        original = cls._payload_loaded_names(project, module, node, source)
+        original = cls.payload_loaded_names(project, module, node, source)
         replaced = {
             source[begin + first : begin + last].split(".", maxsplit=1)[0]
             for first, last in dependencies
@@ -1784,7 +1784,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         return owners[0] if owners else None
 
     @classmethod
-    def _payload_loaded_names(
+    def payload_loaded_names(
         cls,
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,

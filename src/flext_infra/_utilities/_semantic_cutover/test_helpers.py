@@ -9,6 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
+from flext_cli import u
+
 from flext_infra import c, m, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
@@ -20,10 +22,14 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCorePyModule,
     FlextInfraUtilitiesRopeModulePatch,
     FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticHelperReferences,
+)
+from flext_infra._utilities._semantic_cutover.declaration_relocation import (
+    FlextInfraUtilitiesSemanticDeclarationRelocation,
 )
 
 
@@ -54,9 +60,11 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         repository_root = Path(workspace.repository_root).resolve()
         working = dict(sources)
         changes: MutableMapping[Path, list[str]] = {}
+        refused: set[tuple[Path, str]] = set()
+        state = (working, editable, changes, refused)
         for path in sorted(editable):
             if path.is_relative_to(repository_root):
-                cls._relocate_path_helpers(workspace, path, working, editable, changes)
+                cls._relocate_path_helpers(workspace, path, state)
         return tuple(
             m.Infra.SemanticMigrationEdit(
                 file_path=path,
@@ -73,15 +81,17 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         cls,
         workspace: p.Infra.RopeWorkspaceDsl,
         path: Path,
-        working: MutableMapping[Path, str],
-        editable: MutableMapping[Path, str],
-        changes: MutableMapping[Path, list[str]],
+        state: tuple[
+            MutableMapping[Path, str],
+            MutableMapping[Path, str],
+            MutableMapping[Path, list[str]],
+            set[tuple[Path, str]],
+        ],
     ) -> None:
         """Relocate every non-exempt top-level helper of one module."""
+        working = state[0]
         while cls._has_loose_function(working[path]):
-            if not cls._relocate_one_helper(
-                workspace, path, working, editable, changes
-            ):
+            if not cls._relocate_one_helper(workspace, path, state):
                 break
 
     @classmethod
@@ -89,22 +99,28 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         cls,
         workspace: p.Infra.RopeWorkspaceDsl,
         path: Path,
-        working: MutableMapping[Path, str],
-        editable: MutableMapping[Path, str],
-        changes: MutableMapping[Path, list[str]],
+        state: tuple[
+            MutableMapping[Path, str],
+            MutableMapping[Path, str],
+            MutableMapping[Path, list[str]],
+            set[tuple[Path, str]],
+        ],
     ) -> bool:
         """Relocate the first non-exempt helper of one module.
 
         Returns:
-            Whether one helper was relocated.
-
-        Raises:
-            ValueError: If the planned move does not remove the source declaration.
+            Whether another declaration was inspected or relocated.
 
         """
+        working, editable, changes, refused = state
         destination = cls._loose_helper_destination(workspace, path)
         if destination is None:
             return False
+        initializer = destination.parent / c.Infra.INIT_PY
+        created_initializer = initializer not in working
+        if created_initializer:
+            working[initializer] = cls._utility_initializer_seed()
+            editable[initializer] = working[initializer]
         if destination not in working:
             working[destination] = cls._utility_module_seed()
             editable[destination] = working[destination]
@@ -112,48 +128,257 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             workspace.rope_project,
             working,
         ) as project:
-            declaration = cls._next_loose_helper(project, path)
+            declaration = cls._next_loose_helper(project, path, refused)
             if declaration is None:
                 return False
             name, line = declaration
-            requested = m.Infra.ClassMoveRequest(
-                rope_project=project,
-                source_file=path,
-                target_file=destination,
-                class_name=name,
-                line=line,
-                apply=False,
-            )
-            # Only files that mention the helper can carry a reference.
-            # Rope's occurrence rewrite still resolves every match by
-            # native identity; this just avoids quoted-type scans of
-            # unrelated modules during bulk relocation.
-            participants = {
-                item: working[item]
-                for item in sorted(editable)
-                if item in {path, destination} or name in working[item]
-            }
-            quoted = any(
-                f"'{name}" in source or f'"{name}' in source
-                for source in participants.values()
-            )
-            planned = cls._helper_move_plan(
-                requested,
-                sources=participants,
-                quoted=quoted,
-            )
+            try:
+                module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+                    project,
+                    FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+                        project, path
+                    ),
+                )
+                scope = next(
+                    child
+                    for child in module.get_scope().get_scopes()
+                    if child.get_kind() == "Function"
+                    and child.pyobject.get_name() == name
+                    and child.get_start() == line
+                )
+                required_imports = cls._used_import_statements(
+                    project, module, scope, working[path]
+                )
+                quoted = any(
+                    f"'{name}" in source or f'"{name}' in source
+                    for item, source in working.items()
+                    if item in {path, destination} or name in source
+                )
+                planned = cls._helper_move_plan(
+                    m.Infra.ClassMoveRequest(
+                        rope_project=project,
+                        source_file=path,
+                        target_file=destination,
+                        class_name=name,
+                        line=line,
+                        apply=False,
+                    ),
+                    sources={
+                        item: working[item]
+                        for item in sorted(editable)
+                        if item in {path, destination} or name in working[item]
+                    },
+                    quoted=quoted,
+                )
+                cls._commit_helper_edits(
+                    workspace,
+                    (path, destination, name, planned, required_imports),
+                    state,
+                )
+                if created_initializer:
+                    changes.setdefault(initializer, []).append(
+                        "created utility package initializer"
+                    )
+            except ValueError as error:
+                refused.add((path, name))
+                u.Cli.warning(
+                    f"mod: loose helper relocation refused {path}:{name}: {error}"
+                )
+        return True
+
+    @classmethod
+    def _commit_helper_edits(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        move: tuple[
+            Path,
+            Path,
+            str,
+            tuple[p.Infra.SemanticMigrationEdit, ...],
+            tuple[p.Infra.RopeImportInfo, ...],
+        ],
+        state: tuple[
+            MutableMapping[Path, str],
+            MutableMapping[Path, str],
+            MutableMapping[Path, list[str]],
+            set[tuple[Path, str]],
+        ],
+    ) -> None:
+        """Publish one helper move only after its import graph is proven safe.
+
+        Raises:
+            ValueError: If the move does not remove its declaration or introduces
+                a runtime import cycle.
+
+        """
+        working, editable, changes, _refused = state
+        path, destination, name, planned, required_imports = move
         if not any(edit.file_path == path for edit in planned):
             msg = f"loose helper move did not remove its declaration: {path}:{name}"
             raise ValueError(msg)
+        candidate = dict(working)
         for edit in planned:
-            working[edit.file_path] = edit.updated_source
-            editable[edit.file_path] = edit.updated_source
-            changes.setdefault(edit.file_path, []).append(
-                f"relocated loose helper {name} from {path.name}"
+            candidate[edit.file_path] = edit.updated_source
+        candidate[destination] = cls._with_helper_imports(
+            workspace, destination, required_imports, candidate
+        )
+        if cls._may_export_alias(candidate[path], name):
+            cls._remove_moved_helper_export(workspace, path, name, candidate)
+        public_name = cls._public_helper_name(name)
+        if public_name != name:
+            cls._rename_helper_in_candidate(
+                workspace, destination, name, public_name, candidate
             )
-        if cls._may_export_alias(working[path], name):
-            cls._remove_moved_helper_export(workspace, path, name, working, editable)
-        return True
+        FlextInfraUtilitiesSemanticDeclarationRelocation.preflight_semantic_import_graph(
+            workspace, working, candidate
+        )
+        touched = {
+            item
+            for item, source in candidate.items()
+            if working.get(item) != source
+        }
+        for changed_path in sorted(touched):
+            working[changed_path] = candidate[changed_path]
+            editable[changed_path] = candidate[changed_path]
+            changes.setdefault(changed_path, []).append(
+                f"relocated loose helper {public_name} from {path.name}"
+            )
+
+    @staticmethod
+    def _public_helper_name(name: str) -> str:
+        """Return the public family name of a relocated helper.
+
+        Returns:
+            The name without a leading privacy underscore.
+
+        """
+        if name.startswith("_") and not name.startswith("__"):
+            return name.lstrip("_") or name
+        return name
+
+    @staticmethod
+    def _used_import_statements(
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopePyModule,
+        scope: p.Infra.RopeScope,
+        source: str,
+    ) -> tuple[p.Infra.RopeImportInfo, ...]:
+        """Return the origin imports a relocated helper still reads.
+
+        Returns:
+            The import records needed by the moved function.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        used = FlextInfraUtilitiesSemanticDeclarationRelocation.payload_loaded_names(
+            project, module, scope, source
+        )
+        selected: list[p.Infra.RopeImportInfo] = []
+        for information in (
+            FlextInfraUtilitiesSemanticDeclarationRelocation.native_import_infos(
+                project, module
+            )
+        ):
+            aliases = tuple(
+                (imported, alias)
+                for imported, alias in information.names_and_aliases
+                if (alias or imported.split(".")[0]) in used
+            )
+            if not aliases:
+                continue
+            selected.append(
+                runtime.from_import(information.module_name, information.level, aliases)
+                if isinstance(information, p.Infra.RopeFromImport)
+                else runtime.normal_import(aliases)
+            )
+        return tuple(selected)
+
+    @staticmethod
+    def _with_helper_imports(
+        workspace: p.Infra.RopeWorkspaceDsl,
+        destination: Path,
+        required: tuple[p.Infra.RopeImportInfo, ...],
+        candidate: Mapping[Path, str],
+    ) -> str:
+        """Add the helper's required origin imports to its destination module.
+
+        Returns:
+            The destination source with its imports organized.
+
+        """
+        if not required:
+            return candidate[destination]
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            workspace.rope_project, candidate
+        ) as project:
+            module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+                project,
+                runtime.file_resource_at(project, destination),
+            )
+            organized = runtime.module_imports_for_pymodule(project, module)
+            for information in required:
+                organized.add_import(information)
+            return organized.get_changed_source()
+
+    @classmethod
+    def _rename_helper_in_candidate(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        destination: Path,
+        name: str,
+        public_name: str,
+        candidate: MutableMapping[Path, str],
+    ) -> None:
+        """Rename one relocated helper in the candidate and every consumer."""
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            workspace.rope_project, candidate
+        ) as project:
+            resource = runtime.file_resource_at(project, destination)
+            module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+                project, resource
+            )
+            scope = next(
+                (
+                    child
+                    for child in module.get_scope().get_scopes()
+                    if child.get_kind() == "Function"
+                    and child.pyobject.get_name() == name
+                ),
+                None,
+            )
+            if scope is None:
+                msg = f"relocated helper is absent before rename: {destination}:{name}"
+                raise ValueError(msg)
+            offset = FlextInfraUtilitiesRopeCorePyModule.find_identifier_offset_in_lines(
+                candidate[destination].splitlines(keepends=True),
+                line=scope.get_start(),
+                symbol=name,
+            )
+            if offset is None:
+                msg = f"relocated helper has no native identifier: {destination}:{name}"
+                raise ValueError(msg)
+            resources = tuple(
+                runtime.file_resource_at(project, item)
+                for item in sorted(candidate)
+                if item.suffix == c.Infra.EXT_PYTHON
+                and (item == destination or name in candidate[item])
+            )
+            renamed = FlextInfraUtilitiesRopeRuntimeRefactors.rename_changes(
+                project,
+                resource,
+                offset,
+                public_name,
+                options=m.Infra.RopeRenameOptions(resources=resources),
+            )
+        for change in renamed.changes:
+            if not isinstance(change, p.Infra.RopeChangeContents):
+                msg = "relocated helper rename produced a non-content effect"
+                raise TypeError(msg)
+            changed_path = Path(change.resource.real_path).resolve()
+            if changed_path in candidate:
+                candidate[changed_path] = change.new_contents
 
     @classmethod
     def _remove_moved_helper_export(
@@ -161,13 +386,12 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         workspace: p.Infra.RopeWorkspaceDsl,
         path: Path,
         name: str,
-        working: MutableMapping[Path, str],
-        editable: MutableMapping[Path, str],
+        candidate: MutableMapping[Path, str],
     ) -> None:
         """Drop a relocated helper from the original module's literal ``__all__``."""
         snapshot = FlextInfraUtilitiesWorkspaceSnapshot
         with snapshot.workspace_planned_source_view(
-            workspace.rope_project, working
+            workspace.rope_project, candidate
         ) as native:
             module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                 native,
@@ -176,12 +400,11 @@ class FlextInfraUtilitiesSemanticTestHelpers(
                     path,
                 ),
             )
-            working[path] = (
+            candidate[path] = (
                 FlextInfraUtilitiesRopeModulePatch.remove_runtime_alias_export(
                     module, alias=name
                 )
             )
-            editable[path] = working[path]
 
     @staticmethod
     def _has_loose_function(source: str) -> bool:
@@ -242,6 +465,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         cls,
         project: p.Infra.RopeProject,
         path: Path,
+        refused: set[tuple[Path, str]],
     ) -> tuple[str, int] | None:
         """Return the first non-exempt loose function declaration of a module.
 
@@ -262,10 +486,14 @@ class FlextInfraUtilitiesSemanticTestHelpers(
                 if child.get_kind() == "Function"
             ),
             key=lambda item: item.get_start(),
+            reverse=True,
         ):
-            if cls._helper_is_exempt(project, module, path, scope):
+            name = scope.pyobject.get_name()
+            if (path, name) in refused or cls._helper_is_exempt(
+                project, module, path, scope
+            ):
                 continue
-            return scope.pyobject.get_name(), scope.get_start()
+            return name, scope.get_start()
         return None
 
     @classmethod
@@ -295,6 +523,22 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             "fixtures" in path.parts
             or name.startswith(("test_", "pytest_", "setup_", "teardown_"))
             or cls._pytest_function_decorated(project, module, scope)
+        )
+
+    @staticmethod
+    def _utility_initializer_seed() -> str:
+        """Return the generated initializer marker for a new utilities package.
+
+        Returns:
+            The initializer source text.
+
+        """
+        return (
+            f"{c.Infra.AUTOGEN_HEADER}\n"
+            '"""Utilities package for relocated helpers.\n\n'
+            "Copyright (c) 2026 FLEXT Team. All rights reserved.\n"
+            'SPDX-License-Identifier: MIT\n"""\n\n'
+            "from __future__ import annotations\n"
         )
 
     @staticmethod
@@ -499,11 +743,12 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         path: Path,
         declaration: p.Infra.RopeScope,
         letter: str,
-    ) -> p.Infra.ClassMoveRequest:
+    ) -> p.Infra.ClassMoveRequest | None:
         """Bind one shared declaration's move into the tests utilities owner.
 
         Returns:
-            The class-move request into the elected owner surface.
+            The class-move request into the elected owner surface, or ``None`` when
+            a tier has no writable authored owner.
 
         Raises:
             ValueError: If the destination already binds the name without moving.
@@ -514,6 +759,8 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         name = declaration.pyobject.get_name()
         resource = project.get_resource(path.relative_to(root).as_posix())
         target = cls._test_utilities_owner(workspace, path, sources, letter=letter)
+        if target is None:
+            return None
         target_resource = project.get_resource(target.relative_to(root).as_posix())
         target_module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
             project, target_resource
@@ -669,14 +916,14 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         sources: Mapping[Path, str],
         *,
         letter: str = "u",
-    ) -> Path:
+    ) -> Path | None:
         """Elect the unique declared behavior or payload facade in this tier.
 
         Returns:
-            The resulting ``Path``.
+            The resulting ``Path``, or ``None`` when the tier has no authored facade.
 
         Raises:
-            ValueError: If shared test helper requires one utilities facade.
+            ValueError: If shared test helper has competing utilities facades.
 
         """
         prefix = workspace.convention(path).module_policy.project_prefix
@@ -690,6 +937,8 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             and policy.project_prefix == prefix
             and policy.is_internal_namespace
         )
+        if not owners:
+            return None
         if len(owners) != 1:
             msg = (
                 f"shared test helper requires one {letter} facade: {path}; "

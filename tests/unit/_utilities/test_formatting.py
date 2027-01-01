@@ -217,6 +217,23 @@ class TestsFlextInfraUtilitiesformatting:
         )
 
     @staticmethod
+    def test_long_dotted_mapping_value_moves_to_its_own_line() -> None:
+        """A long dotted mapping entry wraps its value like a named annotation."""
+        width = u.Infra.native_tool_setting(
+            config.Infra.tooling, "ruff", "line-length", int
+        )
+        owner = "Owner." + "x" * (width - 20)
+        text = f"payload = {{\n    pkg.Command: {owner}\n}}\n"
+        rows = [
+            number
+            for number, line in enumerate(text.splitlines(), 1)
+            if width < len(line)
+        ]
+        repaired = u.Infra.wrap_long_lines(text, rows, limit=width)
+        tm.that(repaired, has=f"    pkg.Command: (\n        {owner}\n    )\n")
+        tm.that(ast.dump(ast.parse(repaired)), eq=ast.dump(ast.parse(text)))
+
+    @staticmethod
     @FlextInfraTestRunner.nodes.mark.parametrize(
         "source",
         [

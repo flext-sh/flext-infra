@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+import re
 import time
 import traceback
 from collections.abc import Mapping, MutableMapping, Sequence
@@ -23,10 +24,13 @@ from flext_infra import c, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesPrivateImportFacades,
+    FlextInfraUtilitiesProtectedEditLinting,
+    FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._promoted import FlextInfraUtilitiesPromotedWorkspace
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeCorePyModule,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
@@ -38,6 +42,7 @@ from flext_infra._utilities._rope._analysis import (
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
     FlextInfraUtilitiesSemanticCutoverClassScope,
+    FlextInfraUtilitiesSemanticDeclarationRelocation,
     FlextInfraUtilitiesSemanticCutoverEdits,
     FlextInfraUtilitiesSemanticCutoverNestingOwner,
     FlextInfraUtilitiesSemanticCutoverNestingRegions,
@@ -2493,6 +2498,523 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                         f"{bindings[name]}, {owner}",
                     )
         return result.ok(bindings_by_module)
+
+    @classmethod
+    def plan_loose_utility_nesting(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        """Nest loose functions of every utilities module into its family class.
+
+        Returns:
+            Complete edits for utility declarations and their consumers.
+
+        """
+        result_type = r[tuple[p.Infra.SemanticMigrationEdit, ...]]
+        editable = cls._editable_sources(sources)
+        root = Path(workspace.repository_root).resolve()
+        project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+            workspace.rope_project, sources
+        )
+        try:
+            definitions_by_file: dict[Path, dict[str, str]] = {}
+            for path, _source in editable:
+                if not path.is_relative_to(root) or path.name == c.Infra.INIT_PY:
+                    continue
+                if (
+                    FlextInfraUtilitiesCodegenNamespace.facade_family_of_source(path)
+                    != c.Infra.FacadeFamily.U
+                ):
+                    continue
+                definitions = cls._loose_utility_definitions(workspace, project, path)
+                if definitions:
+                    definitions_by_file[path] = definitions
+            if not definitions_by_file:
+                return result_type.ok(())
+            module_names = {
+                path: FlextInfraUtilitiesRopeCore.resolve_pymodule(
+                    project,
+                    FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+                        project.get_file(
+                            path.relative_to(Path(project.root.real_path)).as_posix()
+                        ),
+                        path,
+                    ),
+                ).get_name()
+                for path in definitions_by_file
+            }
+            bindings = cls._orphan_nesting_bindings(definitions_by_file, module_names)
+            if bindings.failure:
+                return result_type.from_failure(bindings)
+            names = frozenset(
+                name
+                for definitions in definitions_by_file.values()
+                for name in definitions
+            )
+            spellings = cls._moved_spellings(project, names, sources)
+            providers = {
+                module_names[path]: project.get_resource(
+                    path.relative_to(Path(project.root.real_path)).as_posix()
+                )
+                for path in definitions_by_file
+            }
+            edits: list[p.Infra.SemanticMigrationEdit] = []
+            for path, source in editable:
+                definitions = definitions_by_file.get(path, {})
+                updated = cls._rewrite_class_nesting_source(
+                    source,
+                    native=(
+                        project,
+                        project.get_file(
+                            path.relative_to(Path(project.root.real_path)).as_posix()
+                        ),
+                    ),
+                    bindings=(bindings.value, providers, spellings),
+                    sources=sources,
+                    selection=(definitions, False),
+                )
+                if updated != source:
+                    normalized = (
+                        FlextInfraUtilitiesProtectedEditLinting.normalize_source(
+                            root,
+                            path,
+                            updated,
+                            before_source=source,
+                        )
+                    )
+                    if normalized.failure:
+                        return result_type.from_failure(normalized)
+                    edits.append(
+                        m.Infra.SemanticMigrationEdit(
+                            file_path=path,
+                            original_source=source,
+                            updated_source=normalized.value,
+                            changes=("nested loose utility functions",),
+                        )
+                    )
+            return result_type.ok(tuple(edits))
+        finally:
+            project.close()
+
+    @classmethod
+    def plan_utility_member_privacy(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        """Make private utility methods public across every utility family module.
+
+        Returns:
+            The complete source edits for renamed utility members and consumers.
+
+        """
+        result_type = r[tuple[p.Infra.SemanticMigrationEdit, ...]]
+        editable = cls._editable_sources(sources)
+        root = Path(workspace.repository_root).resolve()
+        working = dict(sources)
+        for path, _source in editable:
+            if (
+                not path.is_relative_to(root)
+                or path.name == c.Infra.INIT_PY
+                or FlextInfraUtilitiesCodegenNamespace.facade_family_of_source(path)
+                != c.Infra.FacadeFamily.U
+            ):
+                continue
+            refused: set[str] = set()
+            while True:
+                with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+                    workspace.rope_project, working
+                ) as project:
+                    member = cls._next_private_utility_member(
+                        project, path, refused
+                    )
+                    if member is None:
+                        break
+                    name, public_name = member
+                    try:
+                        cls._rename_utility_member(
+                            project, path, name, public_name, working
+                        )
+                    except ValueError as error:
+                        refused.add(name)
+                        u.Cli.warning(
+                            f"mod: utility member rename refused "
+                            f"{path}:{name}: {error}"
+                        )
+        changed = tuple(
+            path for path in sorted(working) if working[path] != sources.get(path)
+        )
+        for path in changed:
+            normalized = FlextInfraUtilitiesProtectedEditLinting.normalize_source(
+                root,
+                path,
+                working[path],
+                before_source=sources[path],
+            )
+            if normalized.failure:
+                return result_type.from_failure(normalized)
+            working[path] = normalized.value
+        return result_type.ok(
+            tuple(
+                m.Infra.SemanticMigrationEdit(
+                    file_path=path,
+                    original_source=sources[path],
+                    updated_source=working[path],
+                    changes=("made utility family members public",),
+                )
+                for path in changed
+                if sources[path] != working[path]
+            )
+        )
+
+    @classmethod
+    def _next_private_utility_member(
+        cls,
+        project: p.Infra.RopeProject,
+        path: Path,
+        refused: set[str],
+    ) -> tuple[str, str] | None:
+        """Return one private method of a utility class and its public name.
+
+        Returns:
+            The private and public member names, or ``None``.
+
+        """
+        module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+            project,
+            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path),
+        )
+        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
+            return None
+        for owner in module.get_scope().get_scopes():
+            if owner.get_kind() != "Class":
+                continue
+            for member in owner.get_scopes():
+                if member.get_kind() != "Function":
+                    continue
+                name = member.pyobject.get_name()
+                if (
+                    not name.startswith("_")
+                    or name.startswith("__")
+                    or name in refused
+                ):
+                    continue
+                public_name = name.lstrip("_") or name
+                if public_name in owner.get_defined_names():
+                    refused.add(name)
+                    u.Cli.warning(
+                        f"mod: utility member rename refused {path}:{name}: "
+                        f"private utility member collides with {public_name}"
+                    )
+                    continue
+                return name, public_name
+        return None
+
+    @classmethod
+    def _rename_utility_member(
+        cls,
+        project: p.Infra.RopeProject,
+        path: Path,
+        name: str,
+        public_name: str,
+        working: MutableMapping[Path, str],
+    ) -> None:
+        """Rename one utility class method across the candidate inventory.
+
+        Raises:
+            ValueError: If the member is absent or the rename does not touch it.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        resource = runtime.file_resource_at(project, path)
+        module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+            project, resource
+        )
+        scope = next(
+            (
+                member
+                for owner in module.get_scope().get_scopes()
+                if owner.get_kind() == "Class"
+                for member in owner.get_scopes()
+                if member.get_kind() == "Function"
+                and member.pyobject.get_name() == name
+            ),
+            None,
+        )
+        if scope is None:
+            msg = f"utility member is absent before rename: {path}:{name}"
+            raise ValueError(msg)
+        offset = FlextInfraUtilitiesRopeCorePyModule.find_identifier_offset_in_lines(
+            working[path].splitlines(keepends=True),
+            line=scope.get_start(),
+            symbol=name,
+        )
+        if offset is None:
+            msg = f"utility member has no native identifier: {path}:{name}"
+            raise ValueError(msg)
+        resources = tuple(
+            runtime.file_resource_at(project, item)
+            for item in sorted(working)
+            if item.suffix == c.Infra.EXT_PYTHON and name in working[item]
+        )
+        renamed = FlextInfraUtilitiesRopeRuntimeRefactors.rename_changes(
+            project,
+            resource,
+            offset,
+            public_name,
+            options=m.Infra.RopeRenameOptions(resources=resources),
+        )
+        changed = False
+        for change in renamed.changes:
+            if not isinstance(change, p.Infra.RopeChangeContents):
+                msg = "utility member rename produced a non-content effect"
+                raise TypeError(msg)
+            changed_path = Path(change.resource.real_path).resolve()
+            if changed_path in working:
+                working[changed_path] = change.new_contents
+                changed = changed or changed_path == path
+        if not changed:
+            msg = f"utility member rename made no change: {path}:{name}"
+            raise ValueError(msg)
+
+    @classmethod
+    def plan_utility_import_restoration(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        """Restore annotation-only imports lost when a helper moved to utilities.
+
+        Returns:
+            Complete source edits for repaired utility modules.
+
+        """
+        result_type = r[tuple[p.Infra.SemanticMigrationEdit, ...]]
+        editable = cls._editable_sources(sources)
+        root = Path(workspace.repository_root).resolve()
+        working = dict(sources)
+        for path, source in editable:
+            if (
+                not path.is_relative_to(root)
+                or path.name == c.Infra.INIT_PY
+                or FlextInfraUtilitiesCodegenNamespace.facade_family_of_source(path)
+                != c.Infra.FacadeFamily.U
+            ):
+                continue
+            origins = cls._utility_origin_paths(root, path, working)
+            if len(origins) != 1:
+                continue
+            updated = cls._restored_utility_imports(
+                workspace, path, origins[0], working
+            )
+            if updated == source:
+                continue
+            normalized = FlextInfraUtilitiesProtectedEditLinting.normalize_source(
+                root,
+                path,
+                updated,
+                before_source=source,
+            )
+            if normalized.failure:
+                return result_type.from_failure(normalized)
+            working[path] = normalized.value
+        return result_type.ok(
+            tuple(
+                m.Infra.SemanticMigrationEdit(
+                    file_path=path,
+                    original_source=source,
+                    updated_source=working[path],
+                    changes=("restored moved helper annotation imports",),
+                )
+                for path, source in editable
+                if working[path] != source
+            )
+        )
+
+    @staticmethod
+    def _utility_origin_paths(
+        root: Path,
+        path: Path,
+        sources: Mapping[Path, str],
+    ) -> tuple[Path, ...]:
+        """Return the candidate authored module(s) that declared a moved helper.
+
+        Returns:
+            Exactly one candidate origin, or an empty tuple when ambiguous.
+
+        """
+        utility_dir = FlextInfraUtilitiesCodegenNamespace.facade_families()[
+            c.Infra.FacadeFamily.U
+        ].directory
+        relative = path.relative_to(root)
+        if len(relative.parts) < 3:
+            return ()
+        tier = relative.parts[0]
+        stem = path.stem
+        if tier == "examples" and relative.parts[1] == utility_dir:
+            candidate = root / "examples" / f"{stem}.py"
+            return (candidate,) if candidate in sources else ()
+        if tier == c.Infra.DIR_TESTS and relative.parts[1] == utility_dir:
+            tests_root = root / c.Infra.DIR_TESTS
+            candidates = tuple(
+                item
+                for item in sorted(sources)
+                if item.is_relative_to(tests_root)
+                and utility_dir not in item.relative_to(tests_root).parts
+                and item.stem in {stem, f"test_{stem}"}
+            )
+            return candidates if len(candidates) == 1 else ()
+        if tier == c.Infra.DEFAULT_SRC_DIR and len(relative.parts) >= 4:
+            package = root / c.Infra.DEFAULT_SRC_DIR / relative.parts[1]
+            candidates = tuple(
+                item
+                for item in sorted(sources)
+                if item.is_relative_to(package)
+                and item.parent.name != utility_dir
+                and item.stem == stem
+                and item.parent.name.startswith("_")
+            )
+            return candidates if len(candidates) == 1 else ()
+        return ()
+
+    @classmethod
+    def _restored_utility_imports(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        path: Path,
+        origin: Path,
+        working: Mapping[Path, str],
+    ) -> str:
+        """Return the target source with required origin imports restored.
+
+        Returns:
+            The target source text.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            workspace.rope_project, working
+        ) as project:
+            target_module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+                project,
+                runtime.file_resource_at(project, path),
+            )
+            origin_module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+                project,
+                runtime.file_resource_at(project, origin),
+            )
+            target_source = working[path]
+            bound = set(target_module.get_scope().get_names()) | set(
+                target_module.get_scope().get_defined_names()
+            )
+            selected: list[p.Infra.RopeImportInfo] = []
+            for information in (
+                FlextInfraUtilitiesSemanticDeclarationRelocation.native_import_infos(
+                    project, origin_module
+                )
+            ):
+                if (
+                    isinstance(information, p.Infra.RopeFromImport)
+                    and information.module_name == "__future__"
+                ):
+                    continue
+                aliases = tuple(
+                    (imported, alias)
+                    for imported, alias in information.names_and_aliases
+                    if (local := alias or imported.split(".")[0]) not in bound
+                    and re.search(
+                        rf"(?<![A-Za-z0-9_]){re.escape(local)}(?![A-Za-z0-9_])",
+                        target_source,
+                    )
+                    is not None
+                )
+                if not aliases:
+                    continue
+                selected.append(
+                    runtime.from_import(
+                        information.module_name, information.level, aliases
+                    )
+                    if isinstance(information, p.Infra.RopeFromImport)
+                    else runtime.normal_import(aliases)
+                )
+            if not selected:
+                return target_source
+            organized = runtime.module_imports_for_pymodule(
+                project, target_module
+            )
+            for information in selected:
+                organized.add_import(information)
+            return organized.get_changed_source()
+
+    @classmethod
+    def _loose_utility_definitions(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        project: p.Infra.RopeProject,
+        path: Path,
+    ) -> dict[str, str]:
+        """Return the loose utility functions and their elected class owner.
+
+        Returns:
+            The function name to owner class mapping.
+
+        """
+        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            project,
+            project.source_text(path),
+            resource=FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+                project, path
+            ),
+        )
+        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
+            return {}
+        owner = cls._loose_utility_owner(workspace, project, path)
+        return {
+            scope.pyobject.get_name(): owner
+            for scope in module.get_scope().get_scopes()
+            if scope.get_kind() == "Function"
+            and not cls._helper_is_exempt(project, module, path, scope)
+        }
+
+    @classmethod
+    def _loose_utility_owner(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        project: p.Infra.RopeProject,
+        path: Path,
+    ) -> str:
+        """Derive the single utilities owner class of one target module.
+
+        Returns:
+            The existing matching owner, or the canonical derived name.
+
+        """
+        policy = workspace.convention(path).module_policy
+        family = FlextInfraUtilitiesCodegenNamespace.facade_families()[
+            c.Infra.FacadeFamily.U
+        ]
+        stem = path.stem.strip("_").removeprefix("test_")
+        derived = f"{policy.project_prefix}{family.suffix}{u.derive_class_stem(stem)}"
+        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            project,
+            project.source_text(path),
+            resource=FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+                project, path
+            ),
+        )
+        classes = {
+            scope.pyobject.get_name()
+            for scope in module.get_scope().get_scopes()
+            if scope.get_kind() == "Class"
+        }
+        if policy.expected_family in classes:
+            return policy.expected_family
+        if derived in classes:
+            return derived
+        if len(classes) == 1:
+            return next(iter(classes))
+        return derived
 
     @classmethod
     def _plan_orphan_nesting(
