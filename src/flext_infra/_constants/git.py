@@ -186,6 +186,19 @@ class FlextInfraConstantsGit:
     })
     "Remote query keys whose values are redacted from identity output."
 
+    GIT_CHECKPOINT_PUBLIC_FORMAT: ClassVar[str] = "FLEXT checkpoint v1 sha256:"
+    "Versioned prefix of the public checkpoint digest."
+
+    GIT_CHECKPOINT_LEGACY_PATTERNS: ClassVar[tuple[str, ...]] = (
+        r"^[[:space:]]*[{]",
+        r'"repo_root"[[:space:]]*:[[:space:]]*"([[:alpha:]]:)?(/|\\/|\\\\)',
+        r'"common_dir"[[:space:]]*:[[:space:]]*"([[:alpha:]]:)?(/|\\/|\\\\)',
+        r'"head_entries"[[:space:]]*:[[:space:]]*\[',
+        r'"index_entries"[[:space:]]*:[[:space:]]*\[',
+        r'"files"[[:space:]]*:[[:space:]]*\[',
+    )
+    "Git extended expressions that must all match one historical snapshot."
+
     # --- Ref prefixes ---
 
     GIT_REFS_HEADS: ClassVar[str] = "refs/heads/"

@@ -31,12 +31,26 @@ repository at the same HEAD; identity mismatches and read failures return failur
 
 `git_checkpoint_worktree_state` retains separate index and working trees in a dedicated
 Git reference. The working commit has the original HEAD and the index checkpoint as
-parents and records the typed snapshot. Requested retained commits also become parents:
+parents. Its message contains only `FLEXT checkpoint v1 sha256:<digest>`, computed
+over the typed snapshot's UTF-8 JSON. Keep that snapshot in the local receipt for
+recovery. Its checkout and shared storage paths remain bound to the digest.
+Requested retained commits also become parents:
 callers use the child repository's checkpoint to retain original parent gitlink HEAD,
 index and working OIDs in that child's object database. Parent tree pointers alone do
 not retain child objects. Repeating a request verifies the existing checkpoint; a
 divergent reference is never overwritten. Temporary indexes live alongside the
 repository's shared Git storage, never in a borrowed environment or the source index.
+
+Both publishers verify the reference, parents, trees and digest against the
+receipt before publication. Historical messages containing the complete snapshot
+remain readable for recovery. Both publishers require a complete (non-shallow)
+repository. They check the reachable commit history, including the index, HEAD
+and retained parents, for the legacy snapshot signature. It requires a JSON
+object with absolute checkout and shared storage paths plus the head, index
+and working file arrays. An isolated path example in documentation is allowed.
+Existing objects and receipts keep their IDs. Checkpoint publication, alias
+publication and alias deletion affect only the requested ref even when
+`push.followTags` is enabled.
 
 `git_apply_worktree_checkpoint` copies only those durable bytes into a sibling worktree.
 Preflight permits the original baseline or the already-applied captured state for each
