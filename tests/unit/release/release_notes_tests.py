@@ -141,8 +141,13 @@ class TestsFlextInfraReleaseNotes:
     @classmethod
     def test_a_range_covered_by_notes_lists_no_title(cls, tmp_path: Path) -> None:
         """Internal notes alone neither list a title nor claim a first release."""
+        root = cls._project(tmp_path)
+        internal = cls._note(root, "+f.internal.md", "Nothing to tell.")
+        u.Tests.commit_git_changes(root, "docs: declare there is no note")
         notes = tmp_path / "notes.md"
 
+        tm.that(tm.ok(u.Infra.release_take_notes(root, "HEAD", "1.0.1")), eq="")
+        tm.that(internal.exists(), eq=False)
         tm.ok(u.Infra.generate_notes("v1.0.1", [], None, notes))
 
         text = notes.read_text(encoding="utf-8")
