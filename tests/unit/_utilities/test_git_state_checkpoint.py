@@ -229,13 +229,21 @@ class TestsFlextInfraGitStateCheckpoint:
         )
 
     def _historical_checkpoint(
-        self, tmp_path: Path
+        self, tmp_path: Path, *, version: str = "complete"
     ) -> p.Infra.GitWorktreeStateCheckpoint:
         checkpoint = self._capture(tmp_path)
         snapshot = checkpoint.snapshot
         source = snapshot.repo_root
         message = tmp_path / "receipt.json"
-        message.write_text(snapshot.model_dump_json(), encoding="utf-8")
+        excluded = {"base", "branch"} if version == "pre-branch" else {"base"}
+        payload = snapshot.model_dump_json(
+            exclude=None if version == "complete" else excluded
+        )
+        if version == "escaped":
+            payload = " \n" + payload.replace('"repo_root":', '"repo\\u005froot":\n')
+        message.write_text(payload, encoding="utf-8")
+        inline = version in {"pre-branch", "pre-base-m"}
+        args = ("-m", payload) if inline else ("-F", str(message))
         reference = "refs/captures/test/historical"
         oid = u.Tests.git_capture(
             source,
@@ -245,13 +253,15 @@ class TestsFlextInfraGitStateCheckpoint:
             snapshot.head,
             "-p",
             checkpoint.index_commit,
-            "-F",
-            str(message),
+            *args,
         ).strip()
         u.Tests.git_run(source, "update-ref", reference, oid)
-        legacy = tm.ok(u.Infra.git_checkpoint_worktree_state(snapshot, reference))
-        tm.that(legacy.worktree_commit, eq=oid)
-        return legacy
+        return m.Infra.GitWorktreeStateCheckpoint(
+            snapshot=m.Infra.GitWorktreeStateSnapshot.model_validate(snapshot),
+            checkpoint_ref=reference,
+            index_commit=checkpoint.index_commit,
+            worktree_commit=oid,
+        )
 
     @staticmethod
     def _verify_private_recovery(
@@ -290,16 +300,71 @@ class TestsFlextInfraGitStateCheckpoint:
             u.Tests.git_capture(remote, "for-each-ref", "refs/heads").strip(), eq=""
         )
 
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "version", ["complete", "pre-base", "pre-base-m", "escaped"]
+    )
     def test_legacy_checkpoint_remains_recoverable_but_cannot_be_exported(
-        self, tmp_path: Path
+        self, tmp_path: Path, version: str
     ) -> None:
-        self._verify_private_recovery(tmp_path, self._historical_checkpoint(tmp_path))
+        legacy = self._historical_checkpoint(tmp_path, version=version)
+        recovered = u.Infra.git_checkpoint_worktree_state(
+            legacy.snapshot, legacy.checkpoint_ref
+        )
+        tm.that(tm.ok(recovered), eq=legacy)
+        self._verify_private_recovery(tmp_path, legacy)
+
+    def test_legacy_snapshot_requires_an_explicit_branch(self, tmp_path: Path) -> None:
+        legacy = self._historical_checkpoint(tmp_path, version="pre-branch")
+        for result in (
+            u.Infra.git_checkpoint_worktree_state(
+                legacy.snapshot, legacy.checkpoint_ref
+            ),
+            u.Infra.git_publish_worktree_checkpoint(legacy, "archive"),
+        ):
+            tm.fail(result, has="metadata does not match")
+            tm.that(result.error or "", lacks=str(legacy.snapshot.repo_root))
+
+    @staticmethod
+    def test_history_requires_full_sha256_commit_ids(tmp_path: Path) -> None:
+        root = tmp_path / "sha256"
+        u.Tests.git_run(tmp_path, "init", "--object-format=sha256", str(root))
+        u.Tests.git_run(
+            root,
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.org",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "initial",
+        )
+        oid = u.Tests.git_capture(root, "rev-parse", "HEAD").strip()
+        tm.that(len(oid), eq=64)
+        tm.ok(u.Infra.git_verify_checkpoint_history(root, oid))
+        tm.fail(u.Infra.git_verify_checkpoint_history(root, oid[:40]))
+
+    def test_public_history_checks_borrowed_objects(self, tmp_path: Path) -> None:
+        legacy = self._historical_checkpoint(tmp_path, version="escaped")
+        source = legacy.snapshot.repo_root
+        remote = tmp_path / "publisher"
+        u.Tests.git_run(source, "init", str(remote))
+        objects = legacy.snapshot.common_dir / "objects"
+        verify = u.Infra.git_verify_checkpoint_history
+        tm.fail(verify(remote, "HEAD", borrowed=objects))
+        tm.fail(verify(remote, legacy.snapshot.head))
+        tm.ok(verify(remote, legacy.snapshot.head, borrowed=objects))
+        tm.fail(
+            verify(remote, legacy.worktree_commit, borrowed=objects),
+            has="legacy checkpoint",
+        )
 
     @FlextInfraTestRunner.nodes.mark.parametrize(
         "via", ["retained", "indirect", "head", "index"]
     )
     def test_publish_refuses_private_ancestry(self, tmp_path: Path, via: str) -> None:
-        legacy = self._historical_checkpoint(tmp_path)
+        version = "escaped" if via == "indirect" else "complete"
+        legacy = self._historical_checkpoint(tmp_path, version=version)
         source = legacy.snapshot.repo_root
         parent = legacy.worktree_commit
         if via == "indirect":

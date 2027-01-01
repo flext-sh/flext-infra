@@ -1556,6 +1556,26 @@ class _FlextInfraUtilitiesGitStatePublication:
         )
 
     @staticmethod
+    def git_verify_checkpoint_history(
+        repo_root: Path,
+        revision: str,
+        *,
+        borrowed: Path | None = None,
+    ) -> p.Result[bool]:
+        """Check all visible ancestors of an exact commit for private snapshots.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._git import FlextInfraUtilitiesGitStatePublication
+
+        part = FlextInfraUtilitiesGitStatePublication
+        return part.git_verify_checkpoint_history(
+            repo_root, revision, borrowed=borrowed
+        )
+
+    @staticmethod
     def git_verify_worktree_checkpoint_publication(
         checkpoint: p.Infra.GitWorktreeStateCheckpoint,
         publication: p.Infra.GitWorktreeCheckpointPublication,
