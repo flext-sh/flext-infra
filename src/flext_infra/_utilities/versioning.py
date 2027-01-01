@@ -55,10 +55,10 @@ class FlextInfraUtilitiesVersioning:
     ) -> p.Result[str]:
         """Return the next release version for one bump kind.
 
-        A pre-release (``0.12.0``) is finalized to its base release by any
-        real bump: the base was already reserved when the pre-release was cut,
-        so the first releasable change ships it. ``none`` returns the version
-        unchanged for both shapes.
+        No bump finalizes a pre-release: the final version is the operator's
+        request, made by declaring it. A release candidate advances to the
+        next candidate, a development version stays, and ``none`` returns any
+        version unchanged.
 
         Returns:
             The next release version for one bump kind.
@@ -71,11 +71,13 @@ class FlextInfraUtilitiesVersioning:
         result = FlextInfraUtilitiesVersioning.parse_semver(version)
         if result.failure:
             return r[str].from_failure(result)
-        if normalized_bump == c.Infra.VersionBump.NONE:
+        parsed = Version(version)
+        if normalized_bump == c.Infra.VersionBump.NONE or parsed.is_devrelease:
             return r[str].ok(version)
         major, minor, patch = result.value
-        if Version(version).is_prerelease:
-            return r[str].ok(f"{major}.{minor}.{patch}")
+        if parsed.pre is not None:
+            kind, number = parsed.pre
+            return r[str].ok(f"{major}.{minor}.{patch}{kind}{number + 1}")
         if normalized_bump == c.Infra.VersionBump.MAJOR:
             major += 1
             minor = 0
@@ -88,15 +90,27 @@ class FlextInfraUtilitiesVersioning:
         return r[str].ok(f"{major}.{minor}.{patch}")
 
     @staticmethod
-    def finalize_version(version: str) -> p.Result[str]:
-        """Return the base release of ``version`` (a final version is itself).
+    def is_development_version(version: str) -> p.Result[bool]:
+        """Whether ``version`` is still in work, which no release publishes.
 
         Returns:
-            The base release of ``version`` (a final version is itself).
+            True for a ``.dev0`` version; the failure of an invalid one.
 
         """
         return FlextInfraUtilitiesVersioning.parse_semver(version).map(
-            lambda parts: ".".join(str(segment) for segment in parts),
+            lambda _: Version(version).is_devrelease,
+        )
+
+    @staticmethod
+    def is_prerelease_version(version: str) -> p.Result[bool]:
+        """Whether ``version`` is not a final one: a candidate or a dev version.
+
+        Returns:
+            True for any pre-release; the failure of an invalid version.
+
+        """
+        return FlextInfraUtilitiesVersioning.parse_semver(version).map(
+            lambda _: Version(version).is_prerelease,
         )
 
     @staticmethod

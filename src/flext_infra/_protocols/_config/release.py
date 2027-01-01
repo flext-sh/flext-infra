@@ -48,7 +48,7 @@ class FlextInfraProtocolsConfigRelease:
         def finalize_maintenance(self) -> bool:
             """Structural member projected from the owning model.
 
-            Finalize the declared maintenance line with a patch release instead of
+            Finalize the declared maintenance line with a patch bump instead of
             deriving a new major/minor line from commit titles.
             """
             ...

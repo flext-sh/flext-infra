@@ -152,13 +152,13 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
             u.Infra.release_subject(subject, current) for subject in history
         ):
             return cls._untagged_release_plan(root, latest, current)
-        final = u.Infra.finalize_version(current)
-        if final.failure:
-            return r[p.Infra.ReleasePlan].from_failure(final)
+        development = u.Infra.is_development_version(current)
+        if development.failure:
+            return r[p.Infra.ReleasePlan].from_failure(development)
         # A pre-release segment is kept: ``0.12.0`` is ahead of ``v0.12.0rc2``.
         ahead = (
             u.Infra.version_is_newer(
-                final.value,
+                current,
                 latest.removeprefix(c.Infra.TAG_PREFIX),
             )
             if latest
@@ -166,17 +166,18 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         )
         if ahead.failure:
             return r[p.Infra.ReleasePlan].from_failure(ahead)
-        if ahead.value or final.value != current:
-            # A first release, a declared pre-release or a declared version
-            # beyond the last tag was decided when the version was written:
-            # the titles merged since the tag are not consulted.
+        if development.value or ahead.value:
+            # A first release or a version declared beyond the last tag was
+            # decided when it was written: the titles merged since the tag are
+            # not consulted. It ships as declared, and a development version
+            # does not ship.
             return r[p.Infra.ReleasePlan].ok(
                 m.Infra.ReleasePlan(
                     current=current,
-                    next=final.value,
+                    next=current,
                     bump=c.Infra.VersionBump.NONE,
                     previous_tag=latest or None,
-                    declared=True,
+                    declared=not development.value,
                 ),
             )
         return cls._bump_plan(root, current, latest)

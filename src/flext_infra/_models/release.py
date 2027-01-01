@@ -265,9 +265,9 @@ class FlextInfraModelsRelease:
         declared: bool = m.Field(
             default=False,
             description=(
-                "``next`` is the declared version itself (first release, finalized "
-                "pre-release, or a version written beyond the last tag): decided when "
-                "it was written, still untagged"
+                "``next`` is the declared version itself (first release, or a version "
+                "written beyond the last tag): decided when it was written, still "
+                "untagged"
             ),
         )
 

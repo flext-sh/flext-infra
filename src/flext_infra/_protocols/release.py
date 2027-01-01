@@ -288,9 +288,9 @@ class FlextInfraProtocolsRelease:
         def declared(self) -> bool:
             """Structural member projected from the owning model.
 
-            ``next`` is the declared version itself (first release, finalized pre-
-            release, or a version written beyond the last tag): decided when it was
-            written, still untagged.
+            ``next`` is the declared version itself (first release, or a version
+            written beyond the last tag): decided when it was written, still
+            untagged.
             """
             ...
 
