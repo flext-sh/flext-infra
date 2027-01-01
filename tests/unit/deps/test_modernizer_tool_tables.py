@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -296,8 +297,21 @@ class TestsFlextInfraDepsModernizerToolTables:
                 )
             ),
         )
-        vendored = tuple(pattern for pattern in patterns if "_vendor" in pattern)
-        tm.that(vendored, empty=False)
+        rules = tuple(re.compile(pattern) for pattern in patterns)
+        excluded = {
+            "_vendor/lib.py",
+            "build/file.py",
+            ".ruff_cache/file.py",
+            "file.bak",
+        }
+        retained = {"not_vendor/lib.py", "rebuild/file.py", "file.bak.py"}
+        for prefix in ("", "src/package/"):
+            matched = {
+                path
+                for path in excluded | retained
+                if any(rule.fullmatch(prefix + path) for rule in rules)
+            }
+            tm.that(matched, eq=excluded)
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_deptry_includes_declared_repository_namespaces(
