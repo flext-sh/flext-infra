@@ -15,7 +15,7 @@ from flext_infra.refactor._accessor import (
     FlextInfraRefactorAccessorOrigin,
     FlextInfraRefactorAccessorRewrite,
 )
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 
 
 class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
@@ -65,7 +65,7 @@ class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
 
     def _plan_files(
         self,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         py_files: Sequence[Path],
         *,
         params: p.Infra.AccessorMigrationInput,
@@ -147,7 +147,7 @@ class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
 
     def _process_files(
         self,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         py_files: Sequence[Path],
         *,
         params: p.Infra.AccessorMigrationInput,
@@ -186,10 +186,8 @@ class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
         if checked.failure:
             return result_type.from_failure(checked)
         if params.apply:
-            published = (
-                FlextInfraTransformersSemanticPublication.publish_semantic_file_plans(
-                    plans, repository_root=params.repository_root
-                )
+            published = FlextInfraTransformersSemantic.publish_semantic_file_plans(
+                plans, repository_root=params.repository_root
             )
             if published.failure:
                 return result_type.from_failure(published)

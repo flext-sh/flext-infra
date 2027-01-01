@@ -31,11 +31,6 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesWorkspaceInventory,
     FlextInfraUtilitiesWorkspaceManifest,
 )
-from flext_infra._utilities._git import FlextInfraUtilitiesGitignore
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisWorkspace,
-)
 
 
 class FlextInfraUtilitiesCodegen(
@@ -53,9 +48,6 @@ class FlextInfraUtilitiesCodegen(
     FlextInfraUtilitiesManagedConflicts,
     FlextInfraUtilitiesRefactor,
     FlextInfraUtilitiesRepository,
-    FlextInfraUtilitiesGitignore,
-    FlextInfraUtilitiesRopeAnalysisWorkspace,
-    FlextInfraUtilitiesRopeModulePatch,
     FlextInfraUtilitiesVersioning,
     FlextInfraUtilitiesWorkspaceInventory,
     FlextInfraUtilitiesWorkspaceManifest,

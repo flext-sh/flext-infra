@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 from tests import FlextInfraCli, FlextInfraTestRunner, c, config, m, t, tm, u
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 FIXTURE_DISTRIBUTION = "flext-packaging-fixture"
 FIXTURE_DISTRIBUTION_DATA_DIR = "config"

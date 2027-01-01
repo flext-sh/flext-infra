@@ -10,29 +10,12 @@ import ast
 import builtins
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraSyntaxTree, t
-
 if TYPE_CHECKING:
     from collections.abc import Container
 
 
 class FlextInfraUtilitiesQualifiedNames:
-    """Resolve lazy LibCST qualified-name metadata through its public visitor API."""
-
-    @staticmethod
-    def dotted_name(node: t.Infra.SyntaxTree.BaseExpression | None) -> str | None:
-        """Return a static dotted name, or ``None`` for a dynamic expression.
-
-        Returns:
-            A static dotted name, or ``None`` for a dynamic expression.
-
-        """
-        if isinstance(node, FlextInfraSyntaxTree.nodes.Name):
-            return node.value
-        if isinstance(node, FlextInfraSyntaxTree.nodes.Attribute):
-            parent = FlextInfraUtilitiesQualifiedNames.dotted_name(node.value)
-            return f"{parent}.{node.attr.value}" if parent else None
-        return None
+    """Prove qualified import identities of compatibility-alias residue."""
 
     @classmethod
     def qualified_name_residue(
@@ -63,8 +46,8 @@ class FlextInfraUtilitiesQualifiedNames:
     class NativeQualifiedNames:
         """Every possible qualified identity of a node, from scopes alone.
 
-        Equivalent to libcst's ``QualifiedNameProvider`` for the identities this
-        package consumes: ``IMPORT`` names are the imported dotted path,
+        For the identities this package consumes, ``IMPORT`` names are the
+        imported dotted path,
         ``LOCAL`` names are the scope path plus the bound name, and unresolved
         names fall back to ``builtins``.
         """

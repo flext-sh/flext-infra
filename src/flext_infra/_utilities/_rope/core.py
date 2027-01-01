@@ -10,7 +10,7 @@ from collections.abc import Generator, Sequence
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-from flext_infra import c, config, m, p, r, t
+from flext_infra import c, config, m, p, r
 from flext_infra._utilities import (
     FlextInfraUtilitiesGit,
     FlextInfraUtilitiesProjectDiscovery,
@@ -32,11 +32,11 @@ class FlextInfraUtilitiesRopeCore(
     """Core Rope lifecycle helpers."""
 
     @staticmethod
-    def init_rope_project(repository_root: Path) -> t.Infra.RopeProject:
+    def init_rope_project(repository_root: Path) -> p.Infra.RopeProject:
         """Create a project-scoped Rope session with no disk artifacts.
 
         Returns:
-            The resulting ``t.Infra.RopeProject``.
+            The resulting ``p.Infra.RopeProject``.
 
         """
         resolved_root = repository_root.resolve()
@@ -52,11 +52,11 @@ class FlextInfraUtilitiesRopeCore(
         project_roots: Sequence[Path],
         consumer_root: Path | None = None,
         fscommands: p.Infra.RopeProjectFiles | None = None,
-    ) -> t.Infra.RopeProject:
+    ) -> p.Infra.RopeProject:
         """Create one Rope project from validated source roots.
 
         Returns:
-            The resulting ``t.Infra.RopeProject``.
+            The resulting ``p.Infra.RopeProject``.
 
         """
         source_folders = sorted(
@@ -267,7 +267,7 @@ class FlextInfraUtilitiesRopeCore(
 
     @staticmethod
     @contextmanager
-    def open_import_project(source_root: Path) -> Generator[t.Infra.RopeProject]:
+    def open_import_project(source_root: Path) -> Generator[p.Infra.RopeProject]:
         """Open the native project of the repository that owns ``source_root``.
 
         One native project per repository (ADR-028 Decision 17): the project is
@@ -311,11 +311,11 @@ class FlextInfraUtilitiesRopeCore(
         project_roots: Sequence[Path] | None = None,
         consumer_root: Path | None = None,
         fscommands: p.Infra.RopeProjectFiles | None = None,
-    ) -> Generator[t.Infra.RopeProject]:
+    ) -> Generator[p.Infra.RopeProject]:
         """Open one Rope project and always close it through the core boundary.
 
         Yields:
-            Each ``t.Infra.RopeProject``.
+            Each ``p.Infra.RopeProject``.
 
         Raises:
             ValueError: If Rope project roots must be nonempty and remain inside the

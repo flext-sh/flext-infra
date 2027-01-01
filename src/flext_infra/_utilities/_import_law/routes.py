@@ -543,7 +543,9 @@ class FlextInfraUtilitiesImportLawRoutes(
             Consumed member paths, or no identity-preserving class-value route.
 
         """
-        bindings, globals_ = cls._import_law_root_alias_lexical_bindings(state)
+        bindings, globals_ = cls._import_law_root_alias_lexical_bindings(
+            state, frozenset((bound,))
+        )
         paths: set[t.StrTuple] = set()
         for node in ast.walk(state.tree):
             if not (
@@ -715,23 +717,30 @@ class FlextInfraUtilitiesImportLawRoutes(
 
         """
         scope = state.scope
-        bindings = cls._import_law_root_alias_lexical_bindings(state)
-        loaded = {
-            node.id
-            for node in ast.walk(state.tree)
-            if isinstance(node, ast.Name)
-            and isinstance(node.ctx, ast.Load)
-            and cls._import_law_root_alias_read_is_unbound(node, state, bindings)
-        }
-        aliases = c.Infra.ALIAS_NAMES | c.Infra.IMPORT_LAW_ROOT_SINGLETONS
-        missing = frozenset(
+        aliases = frozenset(
             name
-            for name in loaded
-            if name in aliases
-            and name in state.root_exports
+            for name in c.Infra.ALIAS_NAMES | c.Infra.IMPORT_LAW_ROOT_SINGLETONS
+            if name in state.root_exports
             and name not in scope.own_exports
             and name != scope.family_letter
             and name not in scope.facade_dependencies
+        )
+        reads = tuple(
+            node
+            for node in ast.walk(state.tree)
+            if isinstance(node, ast.Name)
+            and isinstance(node.ctx, ast.Load)
+            and node.id in aliases
+        )
+        if not reads:
+            return frozenset()
+        bindings = cls._import_law_root_alias_lexical_bindings(
+            state, frozenset(node.id for node in reads)
+        )
+        missing = frozenset(
+            node.id
+            for node in reads
+            if cls._import_law_root_alias_read_is_unbound(node, state, bindings)
         )
         for name in missing:
             provider = state.root_exports[name]
@@ -755,23 +764,30 @@ class FlextInfraUtilitiesImportLawRoutes(
     def _import_law_root_alias_lexical_bindings(
         cls,
         state: p.Infra.ImportLawPass,
+        names: frozenset[str],
     ) -> tuple[Mapping[int, set[str]], Mapping[int, set[str]]]:
-        """Record native lexical bindings and explicit globals for each scope.
+        """Record where each scope binds or declares global one of ``names``.
+
+        Finding the scope of a node climbs its parents, so only a node that
+        binds a requested name pays for it.
 
         Returns:
-            The same per-scope bound and global name sets used by read resolution.
+            The per-scope bound and global name sets used by read resolution.
 
         """
         bound: dict[int, set[str]] = {}
         globals_: dict[int, set[str]] = {}
         for node in ast.walk(state.tree):
+            if isinstance(node, ast.Nonlocal):
+                continue
+            found = names.intersection(
+                FlextInfraUtilitiesSemanticCutoverBindings.bound_identifiers(node)
+            )
+            if not found:
+                continue
             owner = cls._import_law_enclosing_scope(node, state.parents) or state.tree
-            if isinstance(node, ast.Global):
-                globals_.setdefault(id(owner), set()).update(node.names)
-            elif not isinstance(node, ast.Nonlocal):
-                bound.setdefault(id(owner), set()).update(
-                    FlextInfraUtilitiesSemanticCutoverBindings.bound_identifiers(node)
-                )
+            scopes = globals_ if isinstance(node, ast.Global) else bound
+            scopes.setdefault(id(owner), set()).update(found)
         return bound, globals_
 
     @classmethod

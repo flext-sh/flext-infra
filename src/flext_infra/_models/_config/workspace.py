@@ -14,7 +14,6 @@ from typing import Annotated, ClassVar, Literal, Self
 from flext_cli import m
 
 from flext_infra import c, p, t
-from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._models._config import (
     FlextInfraModelsConfigContexts,
     FlextInfraModelsConfigContract,
@@ -55,7 +54,7 @@ class FlextInfraModelsConfigWorkspace:
             ),
         ]
         layer: Annotated[
-            FlextInfraConstantsConfig.MemberArchitectureLayer | None,
+            c.Infra.MemberArchitectureLayer | None,
             m.Field(
                 description=(
                     "Declared architecture layer (domain or platform); "
@@ -216,13 +215,13 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Repository enables automatic CI matrix execution"),
         ] = False
         codegen: Annotated[
-            t.DocumentInput[FlextInfraConstantsConfig.CodegenKind],
+            t.DocumentInput[c.Infra.CodegenKind],
             m.Field(description="Own canonical generation policy"),
-        ] = FlextInfraConstantsConfig.CodegenKind.CONFORM
+        ] = c.Infra.CodegenKind.CONFORM
         state: Annotated[
-            t.DocumentInput[FlextInfraConstantsConfig.RepositoryState],
+            t.DocumentInput[c.Infra.RepositoryState],
             m.Field(description="Own lifecycle participation policy"),
-        ] = FlextInfraConstantsConfig.RepositoryState.ACTIVE
+        ] = c.Infra.RepositoryState.ACTIVE
         read_only: Annotated[
             bool,
             m.Field(description="Repository rejects generated mutations"),
@@ -333,7 +332,7 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Relative candidate worktree path"),
         ]
         what: Annotated[
-            t.DocumentInput[FlextInfraConstantsConfig.CodegenConformSurface],
+            t.DocumentInput[c.Infra.CodegenConformSurface],
             m.Field(description="Canonical generator surface for this target"),
         ]
 
@@ -756,7 +755,7 @@ class FlextInfraModelsConfigWorkspace:
             t.NonEmptyStr, m.Field(description="Project's governing checkout identity")
         ]
         project_profile: Annotated[
-            FlextInfraConstantsConfig.ProjectKind | Literal["unclassified"],
+            c.Infra.ProjectKind | Literal["unclassified"],
             m.Field(description="Host's declared governance and architecture profile"),
         ]
         upstream_project_id: Annotated[
@@ -804,14 +803,6 @@ class FlextInfraModelsConfigWorkspace:
                 ),
             ),
         ] = None
-        fix_namespace: Annotated[
-            bool,
-            m.Field(description="Run the consumer's make fix-namespace verb"),
-        ] = True
-        fix_accessors: Annotated[
-            bool,
-            m.Field(description="Run the consumer's make fix-accessors verb"),
-        ] = True
 
     class WorkspaceSpec(CandidateDependenciesSpec):
         """Local identity plus topology read from this repository's Git inputs."""

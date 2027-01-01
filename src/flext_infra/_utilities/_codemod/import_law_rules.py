@@ -2,7 +2,8 @@
 
 Both are verdicts over the whole project, so mod and check block on the same
 facts: every module of a runtime import cycle, and every service or test that
-imports outside the isolation its project declares.
+imports outside the isolation its project declares. Mod also warns about every
+import outside the canonical lazy form.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -22,15 +23,24 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesProjectManagedArtifacts,
 )
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodProject
+from flext_infra._utilities._codemod import (
+    FlextInfraUtilitiesCodemodImportFormRules,
+    FlextInfraUtilitiesCodemodProject,
+)
 
 
-class FlextInfraUtilitiesCodemodImportLawRules:
-    """Report runtime import cycles and coupled services."""
+class FlextInfraUtilitiesCodemodImportLawRules(
+    FlextInfraUtilitiesCodemodImportFormRules
+):
+    """Report import cycles, forbidden imports and coupled services."""
 
     @classmethod
     def codemod_import_law_issues(cls, root: Path) -> tuple[p.Infra.Issue, ...]:
-        """Report every whole-project import-law verdict.
+        """Report every import-law verdict that blocks.
+
+        The form of an import only warns until the codemod has converted every
+        project (operator, 2026-12-25), so ``mod`` prints it and this verdict
+        leaves it out.
 
         Returns:
             The import cycles followed by the service isolation findings.

@@ -322,16 +322,20 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             )
             for item in objects
         }
-        observed = tuple(
-            cls._protocol_row(
-                workspace,
-                contract,
-                cls._protocol_origin(
-                    workspace, contract, origins, model_origins, references
-                ),
+        routes: dict[Path, Mapping[int, tuple[str, ...]]] = {}
+        observed: list[tuple[p.Infra.ProtocolContractPlacement, int]] = []
+        for contract in cls._declared_protocols(workspace, sources):
+            family = cls._protocol_family(contract)
+            if family not in routes:
+                routes[family] = cls._protocol_public_routes(
+                    workspace.rope_project, family
+                )
+            origin = cls._protocol_origin(
+                workspace, contract, origins, model_origins, references
             )
-            for contract in cls._declared_protocols(workspace, sources)
-        )
+            observed.append(
+                cls._protocol_row(workspace, contract, origin, routes[family])
+            )
         return cls._protocol_dependencies(
             workspace.repository_root, observed, references
         )
@@ -398,20 +402,38 @@ class FlextInfraUtilitiesModelsProtocolContracts:
                 )
         return c.Infra.ProtocolOrigin.UNRESOLVED, ()
 
-    @classmethod
-    def _protocol_public_routes(
-        cls, project: p.Infra.RopeProject, contract: p.Infra.RopeSourceClass
-    ) -> tuple[str, ...]:
-        runtime = FlextInfraUtilitiesRopeRuntime
+    @staticmethod
+    def _protocol_family(contract: p.Infra.RopeSourceClass) -> Path:
+        """Find the protocol family directory that declares a contract.
+
+        Returns:
+            The ``_protocols`` directory of its package.
+
+        Raises:
+            ValueError: If the contract has no source file.
+
+        """
         resource = contract.get_module().get_resource()
         if resource is None:
             message = "native protocol has no source resource"
             raise ValueError(message)
-        family = next(
+        return next(
             parent
             for parent in Path(resource.real_path).parents
             if parent.name == "_protocols"
         )
+
+    @classmethod
+    def _protocol_public_routes(
+        cls, project: p.Infra.RopeProject, family: Path
+    ) -> Mapping[int, tuple[str, ...]]:
+        """Walk the protocol facade of one family once, for all its contracts.
+
+        Returns:
+            Every public route of each class, by the identity of its object.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntime
         module = runtime.require_source_module(
             project.get_pymodule(
                 runtime.file_resource_at(project, family.parent / "protocols.py")
@@ -419,26 +441,23 @@ class FlextInfraUtilitiesModelsProtocolContracts:
         )
         binding = module.get_attributes().get("p")
         if binding is None or not runtime.py_class(facade := binding.get_object()):
-            return ()
+            return {}
         pending = deque([
             (facade, "p", frozenset({cls._contract_identity(facade, project=project)}))
         ])
-        public: list[str] = []
+        public: dict[int, tuple[str, ...]] = {}
         while pending:
             owner, prefix, ancestry = pending.popleft()
             for name, member in owner.get_attributes().items():
                 value = member.get_object()
-                if value is contract:
-                    public.append(f"{prefix}.{name}")
-                elif runtime.py_class(value):
-                    identity = cls._contract_identity(value, project=project)
-                    if identity not in ancestry:
-                        pending.append((
-                            value,
-                            f"{prefix}.{name}",
-                            ancestry | {identity},
-                        ))
-        return tuple(dict.fromkeys(public))
+                if not runtime.py_class(value):
+                    continue
+                identity = cls._contract_identity(value, project=project)
+                if identity not in ancestry:
+                    route = f"{prefix}.{name}"
+                    public[id(value)] = (*public.get(id(value), ()), route)
+                    pending.append((value, route, ancestry | {identity}))
+        return public
 
     @classmethod
     def _protocol_destination(
@@ -509,6 +528,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
         workspace: p.Infra.RopeWorkspaceDsl,
         contract: p.Infra.RopeSourceClass,
         origin: tuple[c.Infra.ProtocolOrigin, tuple[str, ...]],
+        routes: Mapping[int, tuple[str, ...]],
     ) -> tuple[p.Infra.ProtocolContractPlacement, int]:
         project = workspace.rope_project
         resource = contract.get_module().get_resource()
@@ -537,7 +557,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
                 destination_module=destination[0],
                 destination_class=destination[1],
                 destination_path=destination[2],
-                public_routes=cls._protocol_public_routes(project, contract),
+                public_routes=routes.get(id(contract), ()),
                 evidence=origin[1],
             ),
             native.end_lineno or contract.get_scope().get_end(),

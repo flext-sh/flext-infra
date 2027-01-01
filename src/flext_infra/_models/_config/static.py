@@ -55,7 +55,8 @@ class FlextInfraModelsConfigStatic:
             m.Field(
                 description=(
                     "1-minute load average per host CPU above which the host is hot "
-                    "and no heavy gate is admitted, even with no holder"
+                    "and batch work needs current normal pressure, or an overdue "
+                    "wait, to start"
                 ),
             ),
         ]
@@ -182,6 +183,19 @@ class FlextInfraModelsConfigStatic:
         poll_seconds_max: Annotated[
             t.PositiveInt,
             m.Field(description="Ceiling of the backed-off interval between decisions"),
+        ]
+        overdue_seconds: Annotated[
+            t.PositiveInt,
+            m.Field(
+                description=(
+                    "Wait after which a batch gate takes the gap between two commits, "
+                    "unless host pressure is critical"
+                ),
+            ),
+        ]
+        turn_seconds: Annotated[
+            t.PositiveInt,
+            m.Field(description="Longest time a reserved turn stays unused"),
         ]
         generation: Annotated[
             FlextInfraModelsConfigStatic.RouteBudgetSpec,

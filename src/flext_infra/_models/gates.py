@@ -20,7 +20,6 @@ from flext_infra._models import (
     FlextInfraModelsDeps,
     FlextInfraModelsDuplication,
 )
-from flext_infra._protocols import FlextInfraProtocolsCheck, FlextInfraProtocolsDeps
 
 
 class FlextInfraModelsGates(FlextInfraModelsDuplication):
@@ -192,10 +191,10 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             ),
         ] = None
         runtime_dependency_collector: Annotated[
-            t.Port[FlextInfraProtocolsDeps.RuntimeDependencyCollector] | None,
+            t.Port[p.Infra.RuntimeDependencyCollector] | None,
             m.Field(description="Explicit composition-owned target supplier collector"),
         ] = None
-        scope_facts: t.Port[FlextInfraProtocolsCheck.GitScopeFacts] | None = m.Field(
+        scope_facts: t.Port[p.Infra.GitScopeFacts] | None = m.Field(
             default=None,
             description=(
                 "Invocation-owned Git scope facts shared by applicability and every "
@@ -225,9 +224,7 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             tuple[Path, ...] | None,
             m.Field(description="Complete sealed source-plan inventory for admission"),
         ] = None
-        check_progress: (
-            Callable[[Path, FlextInfraProtocolsCheck.ProjectResult], None] | None
-        ) = m.Field(
+        check_progress: Callable[[Path, p.Infra.ProjectResult], None] | None = m.Field(
             default=None,
             description="Invocation-owned observer of reached native gate results",
             exclude=True,

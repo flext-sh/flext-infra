@@ -14,8 +14,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-import pytest
-
 from tests import FlextInfraTestRunner, c, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
@@ -63,7 +61,7 @@ class TestsProtocolProjectionCache:
 
     @staticmethod
     def _project(
-        root: Path, capfd: pytest.CaptureFixture[str]
+        root: Path, capfd: FlextInfraTestRunner.nodes.CaptureFixture[str]
     ) -> tuple[Mapping[Path, str], frozenset[Path], str]:
         """Project once through a fresh native source project.
 
@@ -81,7 +79,7 @@ class TestsProtocolProjectionCache:
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_unchanged_inputs_are_served_identically(
-        self, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+        self, tmp_path: Path, capfd: FlextInfraTestRunner.nodes.CaptureFixture[str]
     ) -> None:
         """A second projection over unchanged inputs is a hit with equal output."""
         root, _package = self._workspace(tmp_path)
@@ -94,7 +92,7 @@ class TestsProtocolProjectionCache:
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_changed_source_recomputes(
-        self, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+        self, tmp_path: Path, capfd: FlextInfraTestRunner.nodes.CaptureFixture[str]
     ) -> None:
         """An edited model is a miss whose projection carries the edit."""
         root, package = self._workspace(tmp_path)
@@ -116,7 +114,7 @@ class TestsProtocolProjectionCache:
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_changed_tool_configuration_recomputes(
-        self, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+        self, tmp_path: Path, capfd: FlextInfraTestRunner.nodes.CaptureFixture[str]
     ) -> None:
         """A Ruff configuration-only change is a new key, never a stale hit."""
         root, _package = self._workspace(tmp_path)
@@ -131,7 +129,7 @@ class TestsProtocolProjectionCache:
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_corrupt_entry_recomputes_and_is_replaced(
-        self, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+        self, tmp_path: Path, capfd: FlextInfraTestRunner.nodes.CaptureFixture[str]
     ) -> None:
         """An invalid stored entry is a miss; the replacement then serves."""
         root, _package = self._workspace(tmp_path)
@@ -152,7 +150,7 @@ class TestsProtocolProjectionCache:
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_hit_replays_recorded_warnings(
-        self, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+        self, tmp_path: Path, capfd: FlextInfraTestRunner.nodes.CaptureFixture[str]
     ) -> None:
         """A warning emitted while projecting is emitted again on the hit."""
         root, package = self._workspace(tmp_path)

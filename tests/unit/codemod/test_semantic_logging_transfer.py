@@ -9,8 +9,6 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING
 
-import pytest
-
 from tests import (
     FlextInfraCodemodSemanticApply,
     FlextInfraTestRunner,
@@ -143,7 +141,9 @@ class TestsFlextInfraSemanticLoggingTransfer:
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         layout = u.Infra.layout(root)
         if layout is None:
-            pytest.fail("logging fixture must have a declared package layout")
+            FlextInfraTestRunner.nodes.fail(
+                "logging fixture must have a declared package layout"
+            )
         namespace, owner = layout.package_name, layout.class_stem
         domain = u.derive_class_stem(u.Infra.package_alias(package_name=namespace))
         TestsFlextInfraSemanticLoggingTransfer._write_logging_sources(
@@ -171,7 +171,7 @@ class TestsFlextInfraSemanticLoggingTransfer:
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         projection = u.Infra.render_utility_facade(package)
         if projection is None:
-            pytest.fail(
+            FlextInfraTestRunner.nodes.fail(
                 "the logging utility owner must have a native facade projection"
             )
         rendered = tm.ok(projection)

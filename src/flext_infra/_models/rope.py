@@ -341,7 +341,7 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
         """One captured module's request for a lexical-binding inventory."""
 
         project: Annotated[
-            t.Port[t.Infra.RopeProject],
+            t.Port[p.Infra.RopeProject],
             m.Field(description="Open Rope project scoped to the analysis roots"),
         ]
         module: Annotated[
@@ -416,7 +416,7 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
         """Rope identity of one namespace wrapper flattened into its family owner."""
 
         project: Annotated[
-            t.Port[t.Infra.RopeProject],
+            t.Port[p.Infra.RopeProject],
             m.Field(description="Rope snapshot project resolving every consumer"),
         ]
         owner_name: Annotated[
@@ -428,7 +428,7 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             m.Field(description="Declared name of the flattened namespace wrapper"),
         ]
         wrapper: Annotated[
-            t.Port[t.Infra.RopePyName],
+            t.Port[p.Infra.RopePyName],
             m.Field(description="Rope identity of the flattened namespace wrapper"),
         ]
         names: Annotated[
@@ -449,7 +449,7 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
         """One scanned module whose assignments match canonical constants."""
 
         resource: Annotated[
-            t.Port[t.Infra.RopeResource],
+            t.Port[p.Infra.RopeResource],
             m.Field(description="Rope resource of the scanned module"),
         ]
         source: Annotated[
@@ -522,11 +522,11 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
         """Validated payload for building one rope inventory census object."""
 
         rope_project: Annotated[
-            t.Port[t.Infra.RopeProject],
+            t.Port[p.Infra.RopeProject],
             m.Field(description="Rope project used for reference discovery"),
         ]
         resource: Annotated[
-            t.Port[t.Infra.RopeResource],
+            t.Port[p.Infra.RopeResource],
             m.Field(description="Rope resource containing the symbol definition"),
         ]
         source: Annotated[
@@ -545,7 +545,7 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
         ] = frozenset()
         name: Annotated[str, m.Field(description="Resolved symbol name being recorded")]
         pyname: Annotated[
-            t.Port[t.Infra.RopePyName],
+            t.Port[p.Infra.RopePyName],
             m.Field(description="Rope pyname node for the symbol"),
         ]
         module_name: Annotated[

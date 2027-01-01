@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from tests import FlextInfraTestRunner, c, config, infra, m, tm, u
-from tests.unit.codegen import conform_support
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -154,7 +154,7 @@ class TestsFlextInfraRootArtifactOwnership:
             for item in config.Infra.codegen.managed_file_specs
             if item.path.as_posix() in destinations
         }
-        before = conform_support.TestsFlextInfraConformSupport.project_tree(root)
+        before = TestsFlextInfraConformSupport.project_tree(root)
 
         plan = tm.ok(u.Tests.conform_plan_result(root, request))
         governed = tuple(file for file in plan.files if file.policy is not None)
@@ -164,7 +164,7 @@ class TestsFlextInfraRootArtifactOwnership:
         )
         result = tm.ok(infra.codegen_conform(request))
         tm.that(result.written_files, eq=())
-        after = conform_support.TestsFlextInfraConformSupport.project_tree(root)
+        after = TestsFlextInfraConformSupport.project_tree(root)
         tm.that(after, eq=before)
         for relative, expected in manual.items():
             tm.that((root / relative).read_bytes(), eq=expected)

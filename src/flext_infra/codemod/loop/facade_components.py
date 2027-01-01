@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flext_infra import c, m, p, r, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 
 
 class FlextInfraCodemodLoopPhaseFacadeComponents:
@@ -40,13 +40,18 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Plan domain owners, model nesting, then the consumers they compose.
 
+        A utility domain that no call can publish never stops the others: their
+        plans come first, and the plan fails once nothing else is pending.
+
         Returns:
-            The planned file plans, or the first planning failure.
+            The planned file plans, the first planning failure, or every
+            operation that still has no call form.
 
         """
         result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
         project = rope_workspace.rope_project
         files: list[p.Infra.CodegenFilePlan] = []
+        refused: list[str] = []
         objects = tuple(
             item
             for path in sorted(sources)
@@ -81,14 +86,14 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
             if not u.Infra.namespace_enabled(project_root):
                 continue
             codegen = u.Infra.load_codegen_inputs(project_root).unwrap().spec
-            files.extend(
-                rope_workspace.domain_owner_projection(
-                    declared_files=u.Infra.codegen_compose_file_plans(
-                        (*declared_files, *files), ordered=True
-                    ),
-                    initializer=FlextInfraCodegenLazyInit.plan_candidate,
-                ).files
+            owned = rope_workspace.domain_owner_projection(
+                declared_files=u.Infra.codegen_compose_file_plans(
+                    (*declared_files, *files), ordered=True
+                ),
+                initializer=FlextInfraCodegenLazyInit.plan_candidate,
             )
+            files.extend(owned.files)
+            refused.extend(owned.refusals)
             nested = u.Infra.plan_singleton_model_nesting(
                 rope_workspace, sources, codegen
             )
@@ -111,15 +116,14 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
                     declared_files=tuple(files),
                 )
             )
-        return result_type.ok(
-            tuple(
-                plan
-                for plan in u.Infra.codegen_compose_file_plans(
-                    tuple(files), ordered=True
-                )
-                if u.Infra.codegen_file_requires_effect(plan)
-            )
+        pending = tuple(
+            plan
+            for plan in u.Infra.codegen_compose_file_plans(tuple(files), ordered=True)
+            if u.Infra.codegen_file_requires_effect(plan)
         )
+        if refused and not pending:
+            return result_type.fail("\n".join(refused))
+        return result_type.ok(pending)
 
     @classmethod
     def apply(
@@ -144,13 +148,11 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
             return r[bool].from_failure(planned)
         if not planned.value:
             return r[bool].ok(value=False)
-        return (
-            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
-                planned.value,
-                repository_root=root,
-                options=m.Infra.SemanticPublicationOptions(projection_roots=(root,)),
-            ).map(bool)
-        )
+        return FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            planned.value,
+            repository_root=root,
+            options=m.Infra.SemanticPublicationOptions(projection_roots=(root,)),
+        ).map(bool)
 
 
 __all__: list[str] = ["FlextInfraCodemodLoopPhaseFacadeComponents"]

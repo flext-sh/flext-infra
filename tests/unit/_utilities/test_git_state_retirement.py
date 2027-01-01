@@ -264,7 +264,7 @@ class TestsFlextInfraGitStateRetirement:
         return path == "derived.bin"
 
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        "preservation", ["declared", "retained"]
+        "preservation", ["declared", "retained", "archived"]
     )
     def test_cleanup_consumes_the_same_policy_as_final_removal(
         self, tmp_path: Path, preservation: str
@@ -272,11 +272,16 @@ class TestsFlextInfraGitStateRetirement:
         checkpoint, destination, saved, publication = self._capture(tmp_path)
         source = checkpoint.snapshot.repo_root
         (source / "derived.bin").write_bytes(b"derived fixture\n")
-        if preservation == "retained":
-            (destination / "derived.bin").write_bytes(b"derived fixture\n")
+        archive = tmp_path / "archive"
+        archive.mkdir()
+        if preservation != "declared":
+            peer = destination if preservation == "retained" else archive
+            (peer / "derived.bin").write_bytes(b"derived fixture\n")
         retirement = m.Infra.GitWorktreeRetirementRequest(
             source_root=destination,
-            accept_retained_ignored=preservation == "retained",
+            accept_retained_ignored=(archive,)
+            if preservation == "archived"
+            else preservation == "retained",
             declared_ignored=self._derived_path if preservation == "declared" else None,
         )
 

@@ -226,7 +226,9 @@ class FlextInfraReleaseOrchestrator(
                 )
             )
             .flat_map(lambda _: self._relock_release(root, lock.value, base))
-            .flat_map(lambda _: self._make_release(root, "gen", "WHAT=pyproject"))
+            .flat_map(
+                lambda _: self._make_release(root, c.Infra.VERB_GEN, "WHAT=pyproject")
+            )
             .flat_map(lambda _: u.Infra.verify_release_locks(root, lock.value, base))
         )
 

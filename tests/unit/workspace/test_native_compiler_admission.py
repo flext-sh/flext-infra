@@ -58,7 +58,9 @@ class TestsNativeCompilerAdmission:
             "observed = "
             "native.capture((m.Infra.SourceClassReference(target=module.__name__),))\n"
             "assert observed.failure, observed\n"
-            "assert observed.error == original.error, (observed, original)\n"
+            "located = f'{original.error}; binding={module.__name__}::Payload; '\n"
+            "assert observed.error == f'{located}supplier={module.__name__}', "
+            "(observed, original)\n"
             "assert observed.error_code == original.error_code\n"
             "assert observed.exception is original.exception\n"
         )

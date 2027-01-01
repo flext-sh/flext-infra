@@ -26,7 +26,6 @@ These pages are generated from public modules and their docstrings.
 - [flext_infra.protocols_bootstrap_entry](protocols_bootstrap_entry.md)
 - [flext_infra.pytest](pytest.md)
 - [flext_infra.pytest_profile](pytest_profile.md)
-- [flext_infra.syntax_tree](syntax_tree.md)
 - [flext_infra.test_runner](test_runner.md)
 - [flext_infra.typings](typings.md)
 - [flext_infra.utilities](utilities.md)

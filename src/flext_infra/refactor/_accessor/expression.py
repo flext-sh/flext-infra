@@ -16,8 +16,6 @@ from flext_infra.refactor._accessor import FlextInfraRefactorAccessorOrigin
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from flext_infra import t
-
 
 class FlextInfraRefactorAccessorExpression:
     """Plan field normalization from the typed semantic migration catalog."""
@@ -25,7 +23,7 @@ class FlextInfraRefactorAccessorExpression:
     @classmethod
     def _normalize_field_accessors(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         py_file: Path,
         source: str,
         rules: Sequence[p.Infra.AccessorMigrationRule],
@@ -83,7 +81,7 @@ class FlextInfraRefactorAccessorExpression:
 
     @staticmethod
     def _matches_expression_rule(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         py_file: Path,
         source: str,
         node: ast.Attribute,
@@ -184,7 +182,7 @@ class FlextInfraRefactorAccessorExpression:
 
     @staticmethod
     def _import_normalizers(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         py_file: Path,
         updated_source: str,
         imports: Mapping[str, str],

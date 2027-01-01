@@ -8,14 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
-from tests import c, u
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests import FlextInfraTestRunner, c, u
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 
-@pytest.fixture(scope="session")
-def _plain_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+@FlextInfraTestRunner.nodes.fixture(scope="session")
+def _plain_template(
+    tmp_path_factory: FlextInfraTestRunner.nodes.TempPathFactory,
+) -> Path:
     """Render the standard standalone activation artifacts once.
 
     Returns:
@@ -28,18 +28,7 @@ def _plain_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return root
 
 
-@pytest.fixture
+@FlextInfraTestRunner.nodes.fixture
 def plain_checkout(tmp_path: Path, _plain_template: Path) -> Path:
     """Return an independent checkout declaring only the standard verbs."""
     return TestsFlextInfraConformSupport.activation_checkout(tmp_path, _plain_template)
-
-
-@pytest.fixture
-def isolated_gate_admission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point the per-host admission queue at the test's own state root.
-
-    Generation routes queue through ``$XDG_STATE_HOME/flext/gate-admission``.
-    A test that runs a real generation route requests this fixture so it never
-    waits on other sessions' holders of the host queue.
-    """
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "gate-state"))

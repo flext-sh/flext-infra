@@ -9,8 +9,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Never
 
-import pytest
-
 from tests import (
     FlextInfraCli,
     FlextInfraDocGenerator,
@@ -238,7 +236,9 @@ class TestsFlextInfraPresentationWorkflow:
         captured = capsys.readouterr()
         payload = tm.ok(u.Cli.json_loads(captured.out))
         if not isinstance(payload, list):
-            pytest.fail("docs generate must emit a JSON report collection")
+            FlextInfraTestRunner.nodes.fail(
+                "docs generate must emit a JSON report collection"
+            )
         reports = tuple(
             m.Infra.DocsPhaseReport.model_validate(item) for item in payload
         )
@@ -299,7 +299,9 @@ class TestsFlextInfraPresentationWorkflow:
         data = tm.not_none(result.error_data)
         committed = data["committed_reports"]
         if not isinstance(committed, list):
-            pytest.fail("failed generation must carry structured committed reports")
+            FlextInfraTestRunner.nodes.fail(
+                "failed generation must carry structured committed reports"
+            )
         tm.that(len(committed), eq=0 if failed_project == "flext-a" else 1)
         for payload in committed:
             report = m.Infra.DocsPhaseReport.model_validate(payload)
