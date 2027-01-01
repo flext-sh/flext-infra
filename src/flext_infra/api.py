@@ -6,16 +6,16 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from functools import partial
 from pathlib import Path
-from time import monotonic
 from typing import TYPE_CHECKING, ClassVar, override
 
-from flext_infra import FlextInfraTestRunner, c, m, p, r, s, t, u
+from flext_infra import c, m, p, r, s, t, u
 from flext_infra._conform import FlextInfraConformWiring
 from flext_infra._preview import FlextInfraPreviewWiring
+from flext_infra.adapters import FlextInfraModelEnvelopeAdapter
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.codegen import FlextInfraCodegenConform, FlextInfraCodegenFixer
 from flext_infra.codemod import (
@@ -30,7 +30,7 @@ from flext_infra.services import (
     FlextInfraModHandlers,
 )
 from flext_infra.validate import FlextInfraPytestRunner
-from flext_infra.workspace import FlextInfraRopeWorkspace, FlextInfraWorkspaceDetector
+from flext_infra.workspace import FlextInfraRopeWorkspace
 
 if TYPE_CHECKING:
     from flext_infra.docs import FlextInfraDocFormatter
@@ -43,6 +43,7 @@ class FlextInfra(
     FlextInfraCodegenHandlers,
     FlextInfraModHandlers,
     s[t.JsonDict],
+    FlextInfraModelEnvelopeAdapter,
 ):
     """Thin public FLEXT facade over infra services."""
 
@@ -67,7 +68,7 @@ class FlextInfra(
         inputs = u.Infra.load_codegen_inputs(source_root)
         if inputs.failure:
             return r[bool].from_failure(inputs)
-        observed = FlextInfraWorkspaceDetector.load_workspace_spec(
+        observed = u.Infra.load_workspace_spec(
             source_root,
             inputs=inputs.value,
         )
@@ -108,7 +109,7 @@ class FlextInfra(
         )
         session.semantic_rename_planner = FlextInfraCodemodRename
         session.model_envelope_checker = partial(
-            FlextInfraModHandlers.model_envelope_diagnostics, session.repository_root
+            self.model_envelope_diagnostics, session.repository_root
         )
         return session
 
@@ -311,9 +312,7 @@ class FlextInfra(
         inputs = u.Infra.load_codegen_inputs(root)
         if inputs.failure:
             return result_type.from_failure(inputs)
-        observed = FlextInfraWorkspaceDetector.load_workspace_spec(
-            root, inputs=inputs.value
-        )
+        observed = u.Infra.load_workspace_spec(root, inputs=inputs.value)
         if observed.failure:
             return result_type.from_failure(observed)
         return u.Infra.workspace_dependency_roots(
@@ -503,7 +502,7 @@ class FlextInfra(
 
         """
         source_root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
-        observed = FlextInfraWorkspaceDetector.load_workspace_spec(source_root)
+        observed = u.Infra.load_workspace_spec(source_root)
         if observed.failure:
             return r[t.Cli.ResultValue].from_failure(observed)
         targets = observed.value.candidate_bootstrap_targets
@@ -543,7 +542,7 @@ class FlextInfra(
             return r[
                 tuple[p.Infra.CodegenInputs, p.Infra.WorkspaceRuntimeContext]
             ].from_failure(captured)
-        runtime = FlextInfraWorkspaceDetector.resolution_context(resolved)
+        runtime = u.Infra.resolution_context(resolved)
         if runtime.failure:
             return r[
                 tuple[p.Infra.CodegenInputs, p.Infra.WorkspaceRuntimeContext]
@@ -567,7 +566,7 @@ class FlextInfra(
             The workspace spec with its conform target, or the first failure.
 
         """
-        observed = FlextInfraWorkspaceDetector.load_workspace_spec(
+        observed = u.Infra.load_workspace_spec(
             root,
             inputs=captured,
         )
@@ -575,7 +574,7 @@ class FlextInfra(
             return r[
                 tuple[p.Infra.WorkspaceSpec, p.Infra.RepositoryConformTarget]
             ].from_failure(observed)
-        target = FlextInfraWorkspaceDetector.conform_target(
+        target = u.Infra.conform_target(
             root,
             observed.value,
             inputs=captured,
@@ -596,6 +595,7 @@ class FlextInfra(
             c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
         ),
         fixture: p.Infra.PytestFixture | None = None,
+        admit: t.Infra.WorkspaceTestAdmission | None = None,
     ) -> p.Result[int]:
         """Execute native tests in the selected project contexts.
 
@@ -616,7 +616,6 @@ class FlextInfra(
             The first failing native test status, or zero after every success.
 
         """
-        started_at_monotonic = monotonic()
         if (
             request.marker is not None
             and execution_mode != c.Infra.PytestExecutionMode.HARNESS
@@ -629,8 +628,16 @@ class FlextInfra(
             return r[int].from_failure(resolved_context)
         context = resolved_context.value
         if request.scope == c.Infra.CodegenConformScope.SELF or fixture is not None:
-            return FlextInfra._workspace_tests_project(
-                request, context, execution_mode, started_at_monotonic, fixture
+            return FlextInfra._run_workspace_test_suites(
+                (context.cwd,),
+                partial(
+                    FlextInfra._workspace_tests_project,
+                    request,
+                    context,
+                    execution_mode,
+                    fixture,
+                ),
+                admit,
             )
         members = FlextInfra._workspace_test_members(context)
         if members.failure:
@@ -646,11 +653,47 @@ class FlextInfra(
         )
         if selections.failure:
             return r[int].from_failure(selections)
-        return FlextInfra._workspace_tests_members(
-            request,
-            members.value,
-            selections.value,
-            execution_mode,
+        selected = (
+            tuple(member for member in members.value if member[0] in selections.value)
+            if request.tests
+            else members.value
+        )
+        return FlextInfra._run_workspace_test_suites(
+            tuple(project.cwd for _distribution, _root, project in selected),
+            partial(
+                FlextInfra._workspace_tests_members,
+                request,
+                selected,
+                selections.value,
+                execution_mode,
+            ),
+            admit,
+        )
+
+    @staticmethod
+    def _run_workspace_test_suites(
+        projects: tuple[Path, ...],
+        execute: Callable[[Mapping[Path, p.Infra.ToolConfigDocument]], p.Result[int]],
+        admit: t.Infra.WorkspaceTestAdmission | None,
+    ) -> p.Result[int]:
+        """Submit the same elected tooling to admission and suite execution.
+
+        Returns:
+            The native suite status or the first tooling failure.
+
+        """
+        if admit is None:
+            return execute({})
+        elected = r.traverse(projects, u.Infra.load_tooling_inputs, exceptions=())
+        if elected.failure:
+            return r[int].from_failure(elected)
+        tooling = {
+            root: inputs.document
+            for root, inputs in zip(projects, elected.value, strict=True)
+        }
+        return admit(
+            tuple(document.tools.pytest for document in tooling.values()),
+            partial(execute, tooling),
         )
 
     @staticmethod
@@ -659,6 +702,7 @@ class FlextInfra(
         members: Sequence[tuple[str, Path, p.Infra.WorkspaceProjectContext]],
         selections: Mapping[str, tuple[str, ...]],
         execution_mode: c.Infra.PytestExecutionMode,
+        tooling: Mapping[Path, p.Infra.ToolConfigDocument],
     ) -> p.Result[int]:
         """Run the selected members and retain the first ordinary failure.
 
@@ -675,12 +719,9 @@ class FlextInfra(
         status, executed = 0, not harness
         for distribution, selected, project in members:
             entries = selections.get(distribution, ())
-            if request.tests and not entries:
-                continue
             u.Cli.info(f"tests: repository {distribution} root={selected}")
             outcome = FlextInfraPytestRunner.execute_project_context(
                 project,
-                started_at_monotonic=monotonic(),
                 execution_mode=(
                     c.Infra.PytestExecutionMode.FULL
                     if request.tests
@@ -688,13 +729,14 @@ class FlextInfra(
                 ),
                 target_selection=entries,
                 harness_marker=request.marker,
+                tooling=tooling.get(project.cwd),
             )
             u.Cli.info(f"tests: repository {distribution} exit={outcome}")
             if harness and outcome == c.Infra.PytestExitCode.NO_TESTS_COLLECTED:
                 continue
             executed = True
             if outcome:
-                if outcome != FlextInfraTestRunner.nodes.ExitCode.TESTS_FAILED:
+                if outcome != c.Infra.PytestExitCode.TESTS_FAILED:
                     return r[int].ok(outcome)
                 if not status:
                     status = outcome
@@ -749,8 +791,8 @@ class FlextInfra(
         request: p.Infra.WorkspaceTestsRequest,
         context: p.Infra.WorkspaceProjectContext,
         execution_mode: c.Infra.PytestExecutionMode,
-        started_at_monotonic: float,
         fixture: p.Infra.PytestFixture | None,
+        tooling: Mapping[Path, p.Infra.ToolConfigDocument],
     ) -> p.Result[int]:
         """Bind a caller-qualified fixture to one explicitly selected project.
 
@@ -766,7 +808,6 @@ class FlextInfra(
         return r[int].ok(
             FlextInfraPytestRunner.execute_project_context(
                 context,
-                started_at_monotonic=started_at_monotonic,
                 execution_mode=(
                     c.Infra.PytestExecutionMode.FULL
                     if request.tests
@@ -774,6 +815,7 @@ class FlextInfra(
                 ),
                 target_selection=request.tests,
                 harness_marker=request.marker,
+                tooling=tooling.get(context.cwd),
             )
         )
 
@@ -790,7 +832,7 @@ class FlextInfra(
         """
         root = context.identity.repo_root
         workspace_root = context.runtime.runtime_root
-        spec = FlextInfraWorkspaceDetector.load_workspace_spec(
+        spec = u.Infra.load_workspace_spec(
             workspace_root,
         )
         if spec.failure:

@@ -153,7 +153,8 @@ class TestsFlextInfraDomainModulesSupport:
                 else ""
             )
             (family / f"{module}.py").write_text(
-                f'"""Own {module}."""\n\n{header}'
+                f'"""Own {module}."""\n\n'
+                f"from __future__ import annotations\n\n{header}"
                 f"class {cls.PREFIX}{suffix}"
                 f"{f'({cls.PREFIX}{base})' if base else ''}:\n"
                 "    @staticmethod\n"
@@ -178,6 +179,38 @@ class TestsFlextInfraDomainModulesSupport:
         )
         tm.that(u.Tests.run_lazy_init(root), eq=0)
         return root, family
+
+    @classmethod
+    def _also_inherits(cls, module: Path, base: str, added: str) -> None:
+        """Give one module of the family a second base, in alphabetical order."""
+        bases = ", ".join(f"{cls.PREFIX}{name}" for name in sorted((base, added)))
+        module.write_text(
+            module
+            .read_text(encoding=c.DEFAULT_ENCODING)
+            .replace(
+                f"import {cls.PREFIX}{base}\n",
+                f"import {cls.PREFIX}{base}\n"
+                f"from flext_sample._utilities import {cls.PREFIX}{added}\n",
+            )
+            .replace(f"({cls.PREFIX}{base})", f"({bases})"),
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+    @staticmethod
+    def _operations(family: Path, *names: str) -> tuple[str, ...]:
+        """Call the public operations in a fresh interpreter.
+
+        Returns:
+            What each operation answers.
+
+        """
+        return tuple(
+            u.Tests.run_lazy_init_probe(
+                "from flext_sample import u\n"
+                + "".join(f"print(u.{name}())\n" for name in names),
+                python_paths=(str(family.parent.parent),),
+            )
+        )
 
 
 __all__: list[str] = ["TestsFlextInfraDomainModulesSupport"]

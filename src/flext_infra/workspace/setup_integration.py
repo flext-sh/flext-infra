@@ -13,7 +13,6 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from flext_infra import c, config, m, p, r, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraWorkspaceSetupIntegration:
@@ -43,7 +42,7 @@ class FlextInfraWorkspaceSetupIntegration:
         checkouts = u.Infra.governed_checkout_roots(root)
         if checkouts.failure:
             return r[int].from_failure(checkouts)
-        context = FlextInfraWorkspaceDetector.resolution_context(root)
+        context = u.Infra.resolution_context(root)
         if context.failure:
             return r[int].from_failure(context)
         return cls.authorize_envrc(
@@ -163,7 +162,7 @@ class FlextInfraWorkspaceSetupIntegration:
             return r[int].from_failure(loaded)
         if cls._ci_context(loaded.value.spec.make):
             return r[int].ok(0)
-        context = FlextInfraWorkspaceDetector.resolution_context(root)
+        context = u.Infra.resolution_context(root)
         if context.failure:
             return r[int].from_failure(context)
         runtime = context.value.runtime_root
@@ -293,7 +292,7 @@ class FlextInfraWorkspaceSetupIntegration:
             The pinned Mise reader, or the first provisioning failure.
 
         """
-        context = FlextInfraWorkspaceDetector.resolution_context(root)
+        context = u.Infra.resolution_context(root)
         if context.failure:
             return r[Path].from_failure(context)
         runtime = context.value.runtime_root

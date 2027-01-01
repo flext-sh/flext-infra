@@ -226,6 +226,10 @@ class FlextInfraModelsConfigWorkspace:
             bool,
             m.Field(description="Repository rejects generated mutations"),
         ] = False
+        publish_on_tag_push: Annotated[
+            bool,
+            m.Field(description="Publish a qualified release on tag push"),
+        ] = True
         publishes_release: Annotated[
             bool,
             m.Field(description="Repository declares the generated release protocol"),
@@ -518,32 +522,6 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Member distribution it requires"),
         ]
 
-    class WorkspaceBeadsServerSpec(FlextInfraModelsConfigContract.ConfigContract):
-        """Optional Dolt connection declared by a versioned workspace manifest."""
-
-        backend: Annotated[
-            Literal["dolt"],
-            m.Field(description="Workspace ledger storage engine"),
-        ]
-        mode: Annotated[
-            Literal["server"],
-            m.Field(description="Workspace ledger connection mode"),
-        ]
-        shared_server: Annotated[
-            Literal[False],
-            m.Field(description="Workspace ledger uses an external Dolt endpoint"),
-        ] = False
-        host: Annotated[t.NonEmptyStr, m.Field(description="Dolt server host")]
-        port: Annotated[
-            int,
-            m.Field(ge=1, le=65535, description="Dolt server TCP port"),
-        ]
-        user: Annotated[t.NonEmptyStr, m.Field(description="Dolt server user")]
-        auto_commit: Annotated[
-            Literal["off", "on", "batch"],
-            m.Field(description="Dolt auto-commit policy"),
-        ]
-
     class RepositoryPolicyOverlaySpec(FlextInfraModelsConfigContract.ConfigContract):
         """Bounded per-project policy declared by a workspace manifest."""
 
@@ -603,10 +581,6 @@ class FlextInfraModelsConfigWorkspace:
         ledger_prefix: Annotated[
             t.NonEmptyStr | None,
             m.Field(description="Optional workspace issue-prefix identity"),
-        ] = None
-        beads_server: Annotated[
-            FlextInfraModelsConfigWorkspace.WorkspaceBeadsServerSpec | None,
-            m.Field(description="Optional workspace-local Dolt connection"),
         ] = None
         repository: Annotated[
             FlextInfraModelsConfigContexts.RepositoryRef,
@@ -803,14 +777,6 @@ class FlextInfraModelsConfigWorkspace:
                 ),
             ),
         ] = None
-        fix_namespace: Annotated[
-            bool,
-            m.Field(description="Run the consumer's make fix-namespace verb"),
-        ] = True
-        fix_accessors: Annotated[
-            bool,
-            m.Field(description="Run the consumer's make fix-accessors verb"),
-        ] = True
 
     class WorkspaceSpec(CandidateDependenciesSpec):
         """Local identity plus topology read from this repository's Git inputs."""

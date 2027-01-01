@@ -382,6 +382,10 @@ class TestsFlextInfraCodegenHookConformance:
         )
         for step in steps:
             hook = hooks[f"flext-pre-commit-{step.identity}"]
+            # prek hides a removed path from a filtered row unless it opts in.
+            selective = bool(step.pre_commit_files) or step.skip_docs_only
+            tm.that("include_deleted" in hook, eq=selective)
+            tm.that(hook.get("include_deleted", False), eq=selective)
             if step.pre_commit_files:
                 tm.that(hook["files"], eq="|".join(step.pre_commit_files))
                 tm.that("always_run" in hook, eq=False)
@@ -488,8 +492,7 @@ class TestsFlextInfraCodegenHookConformance:
             ),
         )
 
-        tm.that(rendered, lacks="stages: [pre-commit]")
-        tm.that(rendered, lacks="stages: [pre-push]")
+        tm.that(rendered, lacks="stages:")
         tm.that(rendered, lacks="flext-pre-commit-")
         tm.that(rendered, lacks="flext-pre-push-")
         # The header describes only the stages that render rows.
@@ -583,8 +586,42 @@ class TestsFlextInfraCodegenHookConformance:
                 ),
             ),
         )
-        tm.that(commit_only, has="stages: [pre-commit]")
-        tm.that(commit_only, lacks="stages: [pre-push]")
+        tm.that(commit_only, has="stages: [ pre-commit ]")
+        tm.that(commit_only, lacks="stages: [ pre-push ]")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("enabled", [True, False])
+    def test_hook_config_layout_is_stable_under_the_editor_formatter(
+        *, enabled: bool
+    ) -> None:
+        """The projection already has the layout the editor's YAML formatter writes.
+
+        A different layout makes every editor format rewrite a generated file.
+        """
+        rendered = tm.ok(
+            u.Cli.template_render(
+                _HOOK_TEMPLATE,
+                m.Infra.MakeWorkflowRenderSpec(
+                    dist="flext-demo",
+                    make=config.Infra.codegen.make.model_copy(
+                        update={"pre_commit": enabled, "pre_push": enabled},
+                    ),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
+                ),
+            ),
+        )
+        tm.that(rendered, has="\nrepos:\n- repo: local\n  hooks:")
+        tm.that(rendered.endswith("\n"), eq=True)
+        lines = rendered.splitlines()
+        # The only blank lines are the leading one and one before each hook.
+        blank = [number for number, line in enumerate(lines) if not line.strip()]
+        hooks = [
+            number for number, line in enumerate(lines) if line.startswith("  - id: ")
+        ]
+        tm.that(blank, eq=[0, *(number - 1 for number in hooks)])
+        for glob in config.Infra.codegen.docs_only_globs:
+            tm.that(f"\n      - '{glob}'\n" in rendered, eq=enabled)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

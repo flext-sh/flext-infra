@@ -20,16 +20,15 @@ from flext_infra import c, config, m, p, r, t, u
 from flext_infra._utilities._rope import FlextInfraRopeProject
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.codegen import FlextInfraStagedPackage
-from flext_infra.codemod import FlextInfraCodemodRename
+from flext_infra.codemod import FlextInfraCodemodRename, FlextInfraCodemodSemanticRoots
 from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
-from flext_infra.codemod._semantic_apply import FlextInfraCodemodSemanticApplyRoots
 from flext_infra.transformers import FlextInfraTransformersSemantic
 from flext_infra.workspace import FlextInfraRopeWorkspace
 
 
 class FlextInfraCodemodSemanticApply(
     FlextInfraCodemodRename,
-    FlextInfraCodemodSemanticApplyRoots,
+    FlextInfraCodemodSemanticRoots,
 ):
     """Plan semantic cutovers, preflight the batch, then publish guarded files."""
 
@@ -556,7 +555,8 @@ class FlextInfraCodemodSemanticApply(
                 scope = set(current_sources) if selected is None else set(selected)
                 plans = tuple(
                     m.Infra.CodegenFilePlan(
-                        project=view_root,
+                        project=u.Infra.nearest_project_root(view_root, path)
+                        or view_root,
                         path=path,
                         before=originals[path],
                         desired_content=None
@@ -654,14 +654,14 @@ class FlextInfraCodemodSemanticApply(
             project,
             origin,
             destination_file=target,
-            inputs=u.Infra.NativeSourceView(
+            inputs=(
                 {
                     path: source
                     for path, source in sources.items()
                     if source is not None
                 },
                 tuple(originals.values()),
-                declared_files=declared,
+                declared,
             ),
         ).unwrap()
 
@@ -1825,9 +1825,6 @@ class FlextInfraCodemodSemanticApply(
         Returns:
             One plan per planned addition, rewrite, or retirement.
 
-        Raises:
-            ValueError: A planned source has no authenticated physical witness.
-
         """
         states = {state.path: state for state in candidate.inputs}
         selected = {**candidate.updates, **sources}
@@ -1835,8 +1832,9 @@ class FlextInfraCodemodSemanticApply(
         for path, source in selected.items():
             before = states.get(path)
             if before is None:
-                message = f"candidate source has no authenticated input witness: {path}"
-                raise ValueError(message)
+                before = u.Cli.atomic_read_binary_file_state(
+                    path, required=False
+                ).unwrap()
             desired = None if source is None else source.encode(c.DEFAULT_ENCODING)
             mode = (
                 None
@@ -2167,7 +2165,9 @@ class FlextInfraCodemodSemanticApply(
                 desired_mode=(
                     None
                     if source is None
-                    else artifact.candidate.modes.get(path, originals[path].mode)
+                    else artifact.candidate.modes.get(path)
+                    or originals[path].mode
+                    or config.Infra.codegen.modes.file_default
                 ),
             )
             for path, source in updates.items()
@@ -2196,6 +2196,7 @@ class FlextInfraCodemodSemanticApply(
         *,
         apply: bool,
         workspace_factory: Callable[[Path, Path | None], p.Infra.RopeWorkspaceDsl],
+        include_declaration_relocation: bool = True,
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Compose declaration and constant consumers before census acceptance.
 
@@ -2204,13 +2205,20 @@ class FlextInfraCodemodSemanticApply(
             rope_workspace: The native workspace DSL used for planning.
             apply: Whether the composed candidate is also published.
             workspace_factory: Validator workspace factory for staged candidates.
+            include_declaration_relocation: Whether payload relocation composes
+                with the constants phase.
 
         Returns:
             The resulting ``p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]``.
 
         """
         original = cls.source_inventory(root)
-        planned = cls.plan_census_constants(root, rope_workspace, sources=original)
+        planned = cls.plan_census_constants(
+            root,
+            rope_workspace,
+            sources=original,
+            include_declaration_relocation=include_declaration_relocation,
+        )
         if planned.failure:
             return planned
         working = dict(original)
@@ -2239,6 +2247,7 @@ class FlextInfraCodemodSemanticApply(
                     candidate_root,
                     candidate_workspace,
                     sources=cls.source_inventory(candidate_root),
+                    include_declaration_relocation=include_declaration_relocation,
                 )
             if fixed_point.failure:
                 return r[bool].from_failure(fixed_point)
@@ -2274,6 +2283,7 @@ class FlextInfraCodemodSemanticApply(
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         sources: Mapping[Path, str],
+        include_declaration_relocation: bool = True,
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Plan both census owners against one original-to-final source candidate.
 
@@ -2282,8 +2292,12 @@ class FlextInfraCodemodSemanticApply(
 
         """
         phases = (
-            c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
-            c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
+            (
+                c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
+            )
+            if include_declaration_relocation
+            else (c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,)
         )
         working = dict(sources)
         changed: set[Path] = set()
@@ -2302,6 +2316,7 @@ class FlextInfraCodemodSemanticApply(
             if planned.failure:
                 return result_type.from_failure(planned)
             cls.apply_plan(working, planned.value, changed)
+        cls._compose_constant_facades(rope_workspace, sources, working, changed)
         if changed:
             verified = cls._verify_phase_sequences(working, rope_workspace, phases)
             if verified.failure:
@@ -2311,14 +2326,57 @@ class FlextInfraCodemodSemanticApply(
             lambda _: tuple(
                 m.Infra.SemanticMigrationEdit(
                     file_path=path,
-                    original_source=sources[path],
+                    original_source=sources.get(path),
                     updated_source=working[path],
                     changes=("composed constants census",),
                 )
                 for path in sorted(changed)
-                if sources[path] != working[path]
+                if path not in sources or sources[path] != working[path]
             )
         )
+
+    @classmethod
+    def _compose_constant_facades(
+        cls,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+        working: MutableMapping[Path, str],
+        changed: set[Path],
+    ) -> None:
+        """Compose every created constants module into its facade candidate.
+
+        A relocated constant is read through ``c`` as soon as it publishes, so
+        the facade joins the same candidate through its native projection owner.
+
+        Raises:
+            ValueError: If composing a facade requires a source retirement.
+
+        """
+        family = u.Infra.facade_families()["c"]
+        facades = sorted({
+            path.parent.parent / c.Infra.CONSTANTS_PY
+            for path in changed
+            if path not in sources and path.parent.name == family.directory
+        })
+        for facade in facades:
+            project = rope_workspace.rope_project
+            projected = rope_workspace.facade_projection(
+                declared_files=u.Infra.workspace_declared_sources(
+                    Path(project.root.real_path),
+                    (),
+                    working,
+                    source_project=project,
+                ),
+                selection=(facade, c.Infra.FacadeFamily.C),
+            )
+            for plan in projected.files:
+                if plan.desired_content is None:
+                    msg = f"constants composition requires a retirement: {plan.path}"
+                    raise ValueError(msg)
+                content = plan.desired_content.decode(c.DEFAULT_ENCODING)
+                if working.get(plan.path) != content:
+                    working[plan.path] = content
+                    changed.add(plan.path)
 
     @classmethod
     def _verify_phase_sequences(
@@ -2544,7 +2602,7 @@ class FlextInfraCodemodSemanticApply(
             lambda _: tuple(
                 m.Infra.SemanticMigrationEdit(
                     file_path=path,
-                    original_source=original[path],
+                    original_source=original.get(path),
                     updated_source=working[path],
                     retire_file=path in retired,
                     changes=("composed semantic cutover",),
@@ -2724,7 +2782,9 @@ class FlextInfraCodemodSemanticApply(
         """
         broken: list[str] = []
         for path in sorted(changed):
-            before = frozenset(u.Infra.definition_time_name_errors(original[path]))
+            before = frozenset(
+                u.Infra.definition_time_name_errors(original.get(path, ""))
+            )
             broken.extend(
                 f"{path}: {error}"
                 for error in u.Infra.definition_time_name_errors(working[path])
@@ -2892,14 +2952,18 @@ class FlextInfraCodemodSemanticApply(
             original: The original sources the plan was derived from; ``None``
                 declares a creation whose destination must be absent.
             updated: The desired bytes per path, or ``None`` to retire a file.
-            validator: Optional acceptance gate over the published tree.
+            validator: Optional acceptance gate over the published tree. With no
+                update the current tree is the candidate, so the gate reads it.
 
         Returns:
             Whether the batch was published, or the first failure.
 
         """
         if not updated:
-            return r[bool].ok(value=False)
+            accepted = r[bool].ok(value=True) if validator is None else validator(root)
+            return FlextInfraTransformersSemantic.require_acceptance(accepted).map(
+                lambda _: False
+            )
         plans: list[p.Infra.CodegenFilePlan] = []
         for path in sorted(updated, key=cls._path_key):
             project_root = u.Infra.project_root(path)

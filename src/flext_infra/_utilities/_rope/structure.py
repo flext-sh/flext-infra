@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+import re
 from collections.abc import Mapping, MutableSequence, Sequence
 from pathlib import Path
 
@@ -91,21 +92,29 @@ class FlextInfraUtilitiesRopeStructure:
             # All detectors consume this single guard fact.
             if (
                 category == c.Infra.StatementCategory.IF_GUARD
-                and FlextInfraUtilitiesRopeStructure._is_type_checking_guard(text)
+                and FlextInfraUtilitiesRopeStructure.opens_type_checking(text)
             ):
                 type_checking_guards.append(indent)
         return tuple(statements)
 
     @staticmethod
-    def _is_type_checking_guard(text: str) -> bool:
+    def opens_type_checking(text: str) -> bool:
         """Return whether one logical-line region opens a TYPE_CHECKING branch.
+
+        The name may stand in parentheses, or be read from its module.
 
         Returns:
             Whether one logical-line region opens a TYPE_CHECKING branch.
 
         """
-        normalized = " ".join(text.partition("#")[0].split())
-        return normalized in {"if TYPE_CHECKING:", "if TYPE_CHECKING is True:"}
+        return (
+            re.match(
+                r"\s*if\s*(\((?:\s|#[^\n]*\n)*)?(?:\w+\s*\.\s*)?TYPE_CHECKING(?:\s+is\s+True)?"
+                r"(?(1)\s*\))\s*:",
+                text,
+            )
+            is not None
+        )
 
     @staticmethod
     def _pop_exited_enclosers(

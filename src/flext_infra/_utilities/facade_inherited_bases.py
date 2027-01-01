@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Mapping
 from pathlib import Path
+from typing import ClassVar
 
 from flext_infra import p
 from flext_infra._utilities._rope import (
@@ -23,6 +24,22 @@ from flext_infra._utilities._rope import (
 
 class FlextInfraUtilitiesFacadeInheritedBases:
     """Retire the bases that a composed facade now provides by MRO."""
+
+    # What a body reads when it uses its receiver without naming a member.
+    _WHOLE_RECEIVER: ClassVar[str] = "the class itself"
+    _MEMBER_ACCESS: ClassVar[re.Pattern[str]] = re.compile(r"\s*\.\s*(\w+)")
+    _NAMED_ACCESS: ClassVar[re.Pattern[str]] = re.compile(
+        r"\b(?:has|get)attr\(\s*\w+\s*,\s*([\"'])(\w+)\1\s*[,)]"
+    )
+    _OF_CLASS: ClassVar[re.Pattern[str]] = re.compile(r"^(?:mro|__\w+__)$")
+    _DISCARDED: ClassVar[re.Pattern[str]] = re.compile(
+        r"[ \t]*(?:_ =|del) \w+[ \t]*(?:#.*)?"
+    )
+    # The first argument of a call, with the calls and strings it may hold.
+    FIRST_ARGUMENT: ClassVar[str] = (
+        r"""(?:[^()"',]|"[^"\n]*"|'[^'\n]*'"""
+        r"""|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+"""
+    )
 
     @classmethod
     def facade_inherited_base_sources(
@@ -51,20 +68,37 @@ class FlextInfraUtilitiesFacadeInheritedBases:
                     )
                 )
             )
-            spans = tuple(
-                span
-                for owner in cls._class_scopes(module.get_scope())
-                for span in cls._inherited_spans(module, owner, facade)
-            )
-            if not spans:
-                continue
-            updated = source
-            for span in sorted(spans, reverse=True):
-                updated = cls._facade_without_base(updated, span)
-            sources[path] = cls._facade_prune_dropped_imports(
-                updated, frozenset(source[start:end] for start, end in spans), ""
-            )
+            updated = cls._without_inherited_bases(module, facade)
+            if updated is not None:
+                sources[path] = updated
         return sources
+
+    @classmethod
+    def _without_inherited_bases(
+        cls, module: p.Infra.RopeSourceModule, facade: Path
+    ) -> str | None:
+        """Drop from every class of one module the facade bases it inherits.
+
+        Returns:
+            The source without those bases and their unused imports, or ``None``
+            when no class lists one.
+
+        """
+        source = updated = module.source_code
+        spans = tuple(
+            span
+            for owner in cls._class_scopes(module.get_scope())
+            for span in cls._inherited_spans(module, owner, facade)
+        )
+        if not spans:
+            return None
+        for span in sorted(spans, reverse=True):
+            updated = cls._facade_without_base(updated, span)
+        return cls._facade_prune_dropped_imports(
+            updated,
+            frozenset(source[start:end].partition(".")[0] for start, end in spans),
+            "",
+        )
 
     @classmethod
     def _class_scopes(cls, scope: p.Infra.RopeScope) -> Iterator[p.Infra.RopeScope]:
@@ -90,7 +124,8 @@ class FlextInfraUtilitiesFacadeInheritedBases:
 
         Only the facade and the parts of its private domain leave the list: a
         marker such as ``Protocol`` is inherited too, and Python still requires
-        it. A facade listed twice keeps its first place.
+        it. A facade listed twice keeps its first place. A parameterized base
+        covers what its origin inherits, and never leaves the list itself.
 
         Returns:
             Source spans of the redundant base expressions.
@@ -99,17 +134,21 @@ class FlextInfraUtilitiesFacadeInheritedBases:
         types = FlextInfraUtilitiesRopeRuntimeTypes
         domain = facade.parent / f"_{facade.stem}"
         bases = tuple(
-            (span, base)
+            (span, base, origin)
             for span, binding in module
             .get_source_binding_index()
             .class_layout(scope)
             .base_bindings
-            if binding is not None and types.py_class(base := binding.get_object())
+            if binding is not None
+            and types.py_class(
+                origin := cls._facade_base_origin(base := binding.get_object())
+            )
         )
         return tuple(
             span
-            for span, base in bases
-            if (resource := base.get_module().get_resource()) is not None
+            for span, base, _origin in bases
+            if types.py_class(base)
+            and (resource := base.get_module().get_resource()) is not None
             and (
                 (path := Path(resource.real_path)) == facade
                 or path.is_relative_to(domain)
@@ -118,9 +157,124 @@ class FlextInfraUtilitiesFacadeInheritedBases:
                 other_span < span
                 if other is base
                 else base in cls._native_ancestors(other)
-                for other_span, other in bases
+                for other_span, _base, other in bases
             )
         )
+
+    @staticmethod
+    def _facade_base_origin(base: p.Infra.RopePyObject) -> p.Infra.RopePyObject:
+        """Return the class a base declares.
+
+        Returns:
+            The origin class of a parameterized base (``Part[T]``), otherwise
+            the base itself.
+
+        """
+        if not isinstance(
+            base,
+            FlextInfraUtilitiesRopeRuntimeTypes.runtime_type(
+                "rope.base.builtins", "GenericAlias"
+            ),
+        ):
+            return base
+        return base.get_attributes()["__origin__"].get_object()
+
+    @staticmethod
+    def _functions(
+        owner: p.Infra.RopeSourceClass,
+    ) -> tuple[p.Infra.RopeSourceFunction, ...]:
+        """List the functions a class declares itself.
+
+        Returns:
+            Every declared function, each overload included.
+
+        """
+        return tuple(
+            scope.pyobject
+            for scope in owner.get_scope().get_scopes()
+            if FlextInfraUtilitiesRopeRuntimeTypes.py_function(scope.pyobject)
+        )
+
+    @classmethod
+    def _receiver_reads(
+        cls, owner: p.Infra.RopeSourceClass | p.Infra.RopeSourceFunction
+    ) -> frozenset[str]:
+        """Name what a class or one function reads through its own receiver.
+
+        Returns:
+            The members read from the receiver, whatever its parameter is called,
+            and ``_WHOLE_RECEIVER`` when the body uses the receiver itself. A
+            receiver that the body only discards reads nothing.
+
+        """
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        functions: tuple[p.Infra.RopeSourceFunction, ...] = ()
+        if types.py_class(owner):
+            functions = cls._functions(owner)
+        elif types.py_function(owner):
+            functions = (owner,)
+        module = types.require_source_module(owner.get_module())
+        index = module.get_source_binding_index()
+
+        def discarded(name: str, scope: p.Infra.RopeScope) -> bool:
+            return all(
+                cls._DISCARDED.fullmatch(
+                    module.lines.get_line(module.lines.get_line_number(place.start))
+                )
+                for place in index.name_references(name, scope)
+            )
+
+        return frozenset(
+            cls._member_read(module, reference)
+            for function in functions
+            if function.get_kind() in {"classmethod", "method"}
+            for _role, receiver in function.get_parameter_layout()[:1]
+            for reference in index.name_references(receiver, function.get_scope())
+            if not (
+                cls._DISCARDED.fullmatch(
+                    module.lines.get_line(module.lines.get_line_number(reference.start))
+                )
+                and discarded("_", function.get_scope())
+            )
+        )
+
+    @classmethod
+    def _member_read(
+        cls, module: p.Infra.RopeSourceModule, receiver: p.Infra.RopeSourceFragment
+    ) -> str:
+        """Read the member that follows a receiver, on its line or on a later one.
+
+        ``hasattr`` and ``getattr`` with a literal name read that member alone. What
+        Python keeps for each class, such as ``__name__``, tells the class itself.
+
+        Returns:
+            The member name, or ``_WHOLE_RECEIVER`` when no member follows.
+
+        """
+        source = module.source_code
+        read = cls._MEMBER_ACCESS.match(source, receiver.end)
+        if read is None:
+            opened = len(source[: receiver.start].rstrip()) - len("getattr(")
+            read = cls._NAMED_ACCESS.match(source, max(opened, 0))
+        name = read[read.re.groups] if read else ""
+        return cls._OF_CLASS.sub("", name) or cls._WHOLE_RECEIVER
+
+    @staticmethod
+    def _declaring_scope(function: p.Infra.RopeSourceFunction) -> p.Infra.RopeScope:
+        """Open the scope of the class that declares one operation.
+
+        Returns:
+            The scope around the function; a module function has its module.
+
+        Raises:
+            ValueError: If Rope gives the function no enclosing scope.
+
+        """
+        scope = function.get_scope().parent
+        if scope is None:
+            msg = f"function has no declaring scope: {function.get_name()}"
+            raise ValueError(msg)
+        return scope
 
     @staticmethod
     def _native_ancestors(

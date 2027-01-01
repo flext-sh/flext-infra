@@ -6,10 +6,18 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra._utilities._rope._analysis import FlextInfraUtilitiesRopeAnalysisBase
+from flext_infra._utilities._rope._analysis import (
+    FlextInfraUtilitiesRopeAnalysisBase,
+    FlextInfraUtilitiesRopeAnalysisIntrospection,
+    FlextInfraUtilitiesRopeAnalysisWorkspace,
+)
 
 
-class FlextInfraUtilitiesRopeAnalysis(FlextInfraUtilitiesRopeAnalysisBase):
+class FlextInfraUtilitiesRopeAnalysis(
+    FlextInfraUtilitiesRopeAnalysisBase,
+    FlextInfraUtilitiesRopeAnalysisIntrospection,
+    FlextInfraUtilitiesRopeAnalysisWorkspace,
+):
     """Rope-backed semantic analysis helpers."""
 
 

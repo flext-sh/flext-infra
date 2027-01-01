@@ -11,10 +11,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_tests import t as flext_tests_t
 
 from flext_infra import t as flext_infra_t
+
+if TYPE_CHECKING:
+    from tests import p
 
 
 class TestsFlextInfraTypes(flext_infra_t):
@@ -30,6 +34,7 @@ class TestsFlextInfraTypes(flext_infra_t):
             ],
             Mapping[Path, str],
         ]
+        type RopeWorkspace = tuple[p.Infra.RopeProject, Path]
 
 
 t = TestsFlextInfraTypes

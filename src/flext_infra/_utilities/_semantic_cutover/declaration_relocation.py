@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import builtins
 import keyword
 from collections.abc import Mapping, MutableMapping, Sequence
@@ -18,6 +19,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesImportLaw,
     FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodProject
 from flext_infra._utilities._rope import (
@@ -32,6 +34,7 @@ from flext_infra._utilities._rope import (
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
     FlextInfraUtilitiesSemanticCutoverEdits,
+    FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension,
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
 
@@ -133,7 +136,10 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                     workspace.rope_project,
                     working,
                 )
+            producer_root = Path(workspace.repository_root).resolve()
             for path in sorted(sources):
+                if not path.resolve().is_relative_to(producer_root):
+                    continue
                 if sources[path].startswith(c.Infra.AUTOGEN_MARKER):
                     continue
                 policy = workspace.convention(path).module_policy
@@ -890,6 +896,9 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         Returns:
             The proposed text with newly orphaned imports removed.
 
+        Raises:
+            ValueError: If a parsed import has no complete source span.
+
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         before = runtime.build_string_module(project, original, resource=resource)
@@ -900,37 +909,44 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         )
         if not orphaned:
             return proposed
+        spans = after.get_source_binding_index().lines
+        dropped: set[tuple[int, int]] = set()
         rewrites: list[p.Infra.SourceRewrite] = []
-        lines = cls._source_lines(proposed)
-        for statement in runtime.module_imports_for_pymodule(project, after).imports:
-            information = statement.import_info
+        for node in ast.walk(after.get_ast()):
+            if not isinstance(node, (ast.Import, ast.ImportFrom)):
+                continue
+            names = tuple((item.name, item.asname) for item in node.names)
             retained = tuple(
                 (name, alias)
-                for name, alias in information.names_and_aliases
+                for name, alias in names
                 if (alias or name.partition(".")[0]) not in orphaned
             )
-            if retained == tuple(information.names_and_aliases):
+            if retained == names:
+                continue
+            start, end = spans[node]
+            if start is None or end is None:
+                msg = "declaration-relocation: import without a source span"
+                raise ValueError(msg)
+            if not retained:
+                dropped.add((start, end))
                 continue
             replacement = (
-                runtime.from_import(
-                    information.module_name,
-                    information.level,
-                    retained,
-                )
-                if isinstance(information, p.Infra.RopeFromImport)
+                runtime.from_import(node.module or "", node.level, retained)
+                if isinstance(node, ast.ImportFrom)
                 else runtime.normal_import(retained)
             )
             rewrites.append(
                 m.Infra.SourceRewrite(
-                    start=lines.get_line_start(statement.start_line),
-                    end=min(lines.get_line_start(statement.end_line), len(proposed)),
-                    text=replacement.get_import_statement() + "\n" if retained else "",
-                ),
+                    start=start, end=end, text=replacement.get_import_statement()
+                )
             )
+        if dropped:
+            extension = FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension
+            rewrites.extend(extension.dropped_statements(after, dropped))
         return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource,
             proposed,
-            tuple(rewrites),
+            tuple(sorted(rewrites, key=lambda item: item.start)),
         ).new_contents
 
     @classmethod
@@ -1877,49 +1893,44 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             ValueError: If declaration-relocation.
 
         """
-        before = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
-            workspace.rope_project,
-            original,
-        )
-        after = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
-            workspace.rope_project,
-            proposed,
-        )
-        try:
+        project = workspace.rope_project
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            project, original
+        ) as before:
             old, named = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(before)
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            project, proposed
+        ) as after:
             new, placed = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(after)
-            cycles = FlextInfraUtilitiesCodemodProject.project_import_cycles(new)
-            renamed = {
-                named[source]: placed[target]
-                for source, target in (moves or {}).items()
-                if source in named and target in placed
+        cycles = FlextInfraUtilitiesCodemodProject.project_import_cycles(new)
+        renamed = {
+            named[source]: placed[target]
+            for source, target in (moves or {}).items()
+            if source in named and target in placed
+        }
+        baseline = {
+            renamed.get(name, name): frozenset(
+                renamed.get(member, member) for member in members
+            )
+            for name, members in (
+                FlextInfraUtilitiesCodemodProject.project_import_cycles(old).items()
+            )
+        }
+        introduced = {
+            name: members
+            for name, members in cycles.items()
+            if baseline.get(name) != members
+        }
+        if introduced:
+            edges = {
+                name: sorted(new[name] & members)
+                for name, members in introduced.items()
             }
-            baseline = {
-                renamed.get(name, name): frozenset(
-                    renamed.get(member, member) for member in members
-                )
-                for name, members in (
-                    FlextInfraUtilitiesCodemodProject.project_import_cycles(old).items()
-                )
-            }
-            introduced = {
-                name: members
-                for name, members in cycles.items()
-                if baseline.get(name) != members
-            }
-            if introduced:
-                edges = {
-                    name: sorted(new[name] & members)
-                    for name, members in introduced.items()
-                }
-                msg = (
-                    "declaration-relocation: proposed runtime import cycle; "
-                    f"nothing published: {edges}"
-                )
-                raise ValueError(msg)
-        finally:
-            before.close()
-            after.close()
+            msg = (
+                "declaration-relocation: proposed runtime import cycle; "
+                f"nothing published: {edges}"
+            )
+            raise ValueError(msg)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesSemanticDeclarationRelocation"]

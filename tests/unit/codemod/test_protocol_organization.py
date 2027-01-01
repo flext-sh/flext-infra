@@ -18,6 +18,7 @@ class TestsFlextInfraProtocolOrganization:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
     def test_public_make_selects_facade_components(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,

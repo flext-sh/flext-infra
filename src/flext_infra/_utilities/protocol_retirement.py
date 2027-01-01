@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Mapping, Sequence, Set as AbstractSet
+from collections.abc import Callable, Mapping, Sequence, Set as AbstractSet
+from functools import cache
 from pathlib import Path
 
 from flext_infra import c, m, p, t
@@ -36,8 +37,34 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
     """Plan the retirement of authored Protocols displaced by their projection."""
 
     @staticmethod
+    def _locators(
+        project: p.Infra.RopeProject,
+    ) -> Callable[[Path], Callable[[p.AttributeProbe], tuple[int, int] | None]]:
+        """Read the lines of each module once per plan.
+
+        Returns:
+            The node locator of one module path.
+
+        """
+
+        @cache
+        def locator(path: Path) -> Callable[[p.AttributeProbe], tuple[int, int] | None]:
+            """Read the lines of one module.
+
+            Returns:
+                The node locator of the module.
+
+            """
+            return FlextInfraUtilitiesRopeAnalysisAstHelpers.source_spans(
+                project.source_text(path)
+            )
+
+        return locator
+
+    @staticmethod
     def _identifier_offset(
         source: str,
+        locate: Callable[[p.AttributeProbe], tuple[int, int] | None],
         node: ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef | ast.AnnAssign,
     ) -> int:
         """Locate the declared identifier of one native declaration.
@@ -50,9 +77,7 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
 
         """
         target = node.target if isinstance(node, ast.AnnAssign) else node
-        span = FlextInfraUtilitiesRopeAnalysisAstHelpers.node_span_offsets(
-            source, target
-        )
+        span = locate(target)
         if span is None:
             message = "retired declaration has no native source extent"
             raise ValueError(message)
@@ -107,13 +132,16 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
 
         """
         reported: list[str] = []
+        locators = cls._locators(project)
         for node, path in members.values():
             if not isinstance(
                 node, ast.FunctionDef | ast.AsyncFunctionDef | ast.AnnAssign
             ):
                 message = "authored member is not a native declaration"
                 raise TypeError(message)
-            offset = cls._identifier_offset(project.source_text(path), node)
+            offset = cls._identifier_offset(
+                project.source_text(path), locators(path), node
+            )
             reported.extend(
                 f"{site}:{line}"
                 for site, position, line in cls._sites(project, path, offset)
@@ -145,13 +173,16 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
             for path, source in candidate.items()
             if retired.isdisjoint(cls._spelled_names(source))
         }
+        locators = cls._locators(project)
         reported = {
             (site, line)
             for path, names in holders.items()
             for node in ast.parse(project.source_text(path)).body
             if isinstance(node, ast.ClassDef) and node.name in names
             for site, _position, line in cls._sites(
-                project, path, cls._identifier_offset(project.source_text(path), node)
+                project,
+                path,
+                cls._identifier_offset(project.source_text(path), locators(path), node),
             )
             if site not in leaving | rewired
         }
@@ -255,6 +286,7 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
         """
         spans: list[tuple[Path, int, int]] = []
         declarations: list[tuple[Path, int, p.Infra.RopeSourceClass, str]] = []
+        locators = cls._locators(project)
         for protocol, route in zip(protocols, routes, strict=True):
             module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
                 protocol.get_module()
@@ -268,16 +300,14 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
                 raise ValueError(message)
             path = Path(resource.real_path).resolve()
             source = project.source_text(path)
-            span = FlextInfraUtilitiesRopeAnalysisAstHelpers.node_span_offsets(
-                source, node
-            )
+            span = locators(path)(node)
             if span is None:
                 message = f"retired Protocol has no source extent: {node.name}"
                 raise ValueError(message)
             spans.append((path, *span))
             declarations.append((
                 path,
-                cls._identifier_offset(source, node),
+                cls._identifier_offset(source, locators(path), node),
                 protocol,
                 route,
             ))

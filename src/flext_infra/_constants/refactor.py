@@ -56,10 +56,33 @@ class FlextInfraConstantsRefactor:
         / "ambiguous-literals.json"
     )
     "Literals the latest mod run kept because no rule proves their constant."
+    LAZY_ENGINE_DOMAINS: ClassVar[Mapping[str, tuple[str, str]]] = MappingProxyType({
+        "flext_cli._utilities._xlsx": ("openpyxl", "Cli"),
+    })
+    "Private utility package to engine distribution import and type namespace."
+    OPERATION_IMPORTS: ClassVar[frozenset[str]] = frozenset({
+        "jsonschema",
+        "markdown_it",
+    })
+    "Libraries reached through a lazy package only when the operation runs."
     IMPORT_NORMALIZATION_MAX_PASSES: ClassVar[int] = 24
     "Fixed-point pass ceiling for import normalization."
     IMPORT_LAW_OTHER_LAYER: ClassVar[str] = "other"
     "Import-layer slot of a module whose path names no declared layer."
+    ROPE_ALIAS_VALUE: ClassVar[str] = "type-alias-value"
+    ROPE_FIELD_ANNOTATION: ClassVar[str] = "variable-annotation"
+    ROPE_TYPE_PARAMETER: ClassVar[str] = "type-parameter-expression"
+    ROPE_ANNOTATION_ROLES: ClassVar[frozenset[str]] = frozenset({
+        "parameter-annotation",
+        "return-annotation",
+        ROPE_FIELD_ANNOTATION,
+        ROPE_TYPE_PARAMETER,
+    })
+    IMPORT_LAW_ANNOTATION_READERS: ClassVar[frozenset[str]] = frozenset({
+        "get_type_hints",
+        "get_annotations",
+    })
+    "Readers that evaluate a module's postponed annotations at runtime."
     IMPORT_LAW_FAMILY_BASE_FILE: ClassVar[str] = "base.py"
     "File name of a private family's leaf base module."
     IMPORT_LAW_ROOT_SINGLETONS: ClassVar[frozenset[str]] = frozenset({
@@ -67,12 +90,10 @@ class FlextInfraConstantsRefactor:
         "settings",
     })
     "Root singletons and import layers of the config/settings law (ADR-005)."
-    IMPORT_LAW_PYTEST_PLUGIN_GROUP: ClassVar[str] = "pytest11"
-    "Entry-point group naming the plugin modules pytest loads by itself."
-    IMPORT_LAW_GUARD_ERRORS: ClassVar[frozenset[str]] = frozenset({
-        "ImportError",
-        "ModuleNotFoundError",
-    })
+    IMPORT_LAW_GUARD_ERRORS: ClassVar[tuple[type[ImportError], ...]] = (
+        ImportError,
+        ModuleNotFoundError,
+    )
     "Exceptions whose handlers make a ``try`` around imports an import guard."
 
     @unique
@@ -163,6 +184,7 @@ class FlextInfraConstantsRefactor:
         NORMALIZE_EXHAUSTIVE_ENUM = "normalize-exhaustive-enum"
         NORMALIZE_MODEL_ENVELOPES = "normalize-model-envelopes"
         NORMALIZE_OPAQUE_MUTABLE_PORTS = "normalize-opaque-mutable-ports"
+        RELOCATE_TYPING_DECLARATION = "relocate-typing-declaration"
 
     @unique
     class SemanticCutoverPhase(StrEnum):
@@ -170,12 +192,26 @@ class FlextInfraConstantsRefactor:
 
         DECLARATION_RELOCATION = "declaration-relocation"
         CLASS_NESTING = "class-nesting"
+        LOOSE_DECLARATIONS = "loose-declarations"
         EXTERNAL_MODEL_OWNER = "external-model-owner"
         CONSTANT_CONSUMERS = FlextInfraConstantsCensus.CensusRule.CONSTANT_CONSUMERS
         CONTRACT_NORMALIZATION = "contract-normalization"
         COMPAT_ALIAS = "compat-alias"
         FACADE_BASE = "facade-base"
         MODEL_FIELDS = "model-fields"
+
+    @unique
+    class ModCallback(StrEnum):
+        """Callbacks that ``make mod`` runs by their public selector."""
+
+        PRODUCTION_USAGE = "production-usage"
+        IMPORT_NORMALIZATION = "import-normalization"
+        DOMAIN_MODULES = "domain-modules"
+        FACADE_COMPONENTS = "facade-components"
+        DUPLICATE_APPLY = "duplicate-apply"
+        CENSUS_INLINE = "census-inline"
+        ACCESSOR_RENAME = "accessor-rename"
+        CLI_RUNTIME_MIGRATION = "cli-runtime-migration"
 
     # Native native engine language of every generated utility rule.
     CODEMOD_PYTHON_LANGUAGE: ClassVar[str] = "Python"
@@ -230,11 +266,6 @@ class FlextInfraConstantsRefactor:
         "api",
         "cli",
     })
-    # A module-level ``NAME = NEW`` binding between these identifier shapes
-    # is a compatibility alias unless the module's own ``__all__`` publishes
-    # NAME; dunder and private names never match.
-    COMPAT_ALIAS_NAME_PATTERN: ClassVar[str] = r"^[A-Za-z][A-Za-z0-9_]+$"
-    COMPAT_ALIAS_TARGET_PATTERN: ClassVar[str] = r"^[A-Za-z]\w*$"
     # FLEXT family facades (Pattern-B peers) whose letter rebind the
     # facade-base phase rewires; a Pattern-A consumer keeps its letter base.
     FACADE_FAMILY_CLASS_PATTERN: ClassVar[str] = r"^(?:Tests)?Flext[A-Z]"
@@ -255,6 +286,10 @@ class FlextInfraConstantsRefactor:
     # same-path overlay a governed repository declares for its own symbols.
     CODEMOD_ROPE_CONTRACTS_RELPATH: ClassVar[Path] = (
         CODEMOD_ROPE_RULES_RELPATH / "contracts.yaml"
+    )
+    # Declarative policy of the native compatibility-alias cutover.
+    CODEMOD_ROPE_COMPAT_ALIAS_RELPATH: ClassVar[Path] = (
+        CODEMOD_ROPE_RULES_RELPATH / "compat-alias.yaml"
     )
     # Accessor renames and field normalizations the accessor migration proves.
     CODEMOD_ROPE_ACCESSOR_MIGRATIONS_RELPATH: ClassVar[Path] = (
@@ -338,6 +373,14 @@ class FlextInfraConstantsRefactor:
     "Regex: Python identifier word boundary match."
     MEMBER_DOT_PATTERN: ClassVar[t.RegexPattern] = re.compile(r"\s*\.\s*")
     "Regex: the dot of a member read, which brackets may put on another line."
+    CONSTRUCTOR_MEMBERS: ClassVar[tuple[str, ...]] = ("__new__", "__init__")
+    "Members a call of a class runs, also when no source class declares them."
+    PUBLICATION_FORMS: ClassVar[tuple[str, ...]] = (
+        "an operation of the root facade, composed by its MRO",
+        "a class declared in a root module",
+        "a port of the root protocols",
+    )
+    "The forms, in election order, by which a package root publishes a capability."
 
 
 __all__: list[str] = ["FlextInfraConstantsRefactor"]

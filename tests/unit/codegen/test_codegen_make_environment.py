@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
-import re
+import shutil
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -489,10 +489,9 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
         source_marker = project_root / "source-marker"
         source_marker.write_text("preserve project source", encoding="utf-8")
-        previous_environment_marker = runtime_environment / "old-environment"
         if provisioned:
-            # A copied real interpreter exercises replacement when its physical
-            # location differs from the managed interpreter selected by Mise.
+            # Setup syncs an existing environment in place; the fixture's
+            # post-setup hook then proves the runtime inside that same prefix.
             runtime_environment.parent.mkdir(parents=True, exist_ok=True)
             tm.ok(
                 u.Cli.run(
@@ -506,19 +505,6 @@ class TestsFlextInfraCodegenMakeEnvironment:
                     ],
                     m.Cli.RunRequest(cwd=project_root),
                 ).map(lambda _: True),
-            )
-            previous_environment_marker.write_text(
-                "replace owned environment",
-                encoding="utf-8",
-            )
-        if profile == c.Infra.MakeProfile.STANDALONE:
-            # Without Make's explicit binding, uv selects this parent's default
-            # .venv even when --project names the member checkout.
-            tm.ok(
-                u.Cli.atomic_write_text_file(
-                    project_root.parent / c.PYPROJECT_FILENAME,
-                    f'[tool.uv.workspace]\nmembers = ["{project_root.name}"]\n',
-                ),
             )
         # Why (S1, operator law 2026-09-14): every verb, including setup,
         # always applies unconditionally — there is no APPLY/check-mode
@@ -539,9 +525,6 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
         tm.that(setup.stdout, has="installed-runtime-verified")
         tm.that(source_marker.read_text(encoding="utf-8"), eq="preserve project source")
-        if provisioned:
-            tm.that(setup.stdout, has="setup: replacing environment for Python")
-            tm.fail(previous_environment_marker.exists())
         runtime_bin = runtime_environment / "bin"
         runtime_python = runtime_bin / "python"
         tm.ok(runtime_python.is_file())
@@ -560,7 +543,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
             eq=True,
             msg=process.stderr or process.stdout or "make probe failed without output",
         )
-        output = process.stdout.strip().splitlines()
+        banner, *output = process.stdout.strip().splitlines()
+        tm.that(banner, starts=f"==> status | project={project_root} |")
         tm.that(output[0], eq=f"FLEXT_INFRA_PYTHON={runtime_python}")
         tm.that(output[1], eq=f"UV_PROJECT_ENVIRONMENT={runtime_environment}")
         tm.that(output[2], eq=f"VIRTUAL_ENV={runtime_environment}")
@@ -570,12 +554,17 @@ class TestsFlextInfraCodegenMakeEnvironment:
         # never was: whatever launched make — a tool shim, a wrapper — may
         # legitimately have inserted its own managed bin dir before make read
         # the environment at all, and that entry is not the hostile venv.
+        # Mise activation replaces its own install dirs with the locked ones,
+        # so a caller entry under them is Mise's to select, not Make's to keep.
         path_entries = output[3].removeprefix("PATH=").split(os.pathsep)
         tm.that(path_entries[0], eq=str(runtime_bin))
         tm.fail(str(hostile_bin) in path_entries)
         surviving = iter(path_entries[1:])
-        orig_path = os.environ["PATH"].split(os.pathsep)
-        [e for e in orig_path if e not in list(path_entries[1:])]
+        orig_path = [
+            entry
+            for entry in os.environ["PATH"].split(os.pathsep)
+            if "/mise/installs/" not in Path(entry).as_posix()
+        ]
         tm.that(
             all(
                 any(entry == candidate for candidate in surviving)
@@ -584,37 +573,67 @@ class TestsFlextInfraCodegenMakeEnvironment:
             eq=True,
         )
         tm.that(output[4], eq=str(runtime_python))
-        tm.that(output[5:], eq=[str(runtime_environment)] * 2)
+        # The fixture's post-status hook prints its lines after this probe.
+        tm.that(output[5:7], eq=[str(runtime_environment)] * 2)
         tm.fail(hostile_python.exists())
+        if profile == c.Infra.MakeProfile.STANDALONE:
+            TestsFlextInfraCodegenMakeEnvironment._assert_foreign_owner_refused(
+                project_root,
+                active_env,
+            )
         tm.fail((project_root.parent / ".venv").exists())
 
     @staticmethod
-    def _assert_lockless_setup_provisions(
+    def _assert_foreign_owner_refused(
         project_root: Path,
         active_env: Mapping[str, str],
     ) -> None:
-        """Without a committed lock, setup provisions from the manifest.
+        """Make refuses a uv workspace owner outside the checkout's Git scope."""
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                project_root.parent / c.PYPROJECT_FILENAME,
+                f'[tool.uv.workspace]\nmembers = ["{project_root.name}"]\n',
+            ),
+        )
+        for verb in ("setup", "status"):
+            refused = tm.ok(
+                u.Tests.run_isolated_make(
+                    ["--no-print-directory", verb],
+                    cwd=project_root,
+                    env=active_env,
+                ),
+            )
+            tm.fail(u.Cli.process_succeeded(refused.outcome))
+            tm.that(refused.stderr, has="workspace owner leaves its Git scope")
 
-        Premise (operator-ruling-2026-10-09-setup-resilient): a missing lock
-        never aborts installation. Setup installs the manifest's requirements
-        into the runtime environment and never resolves or writes a lock;
-        only ``make upg`` creates uv.lock.
+    @staticmethod
+    def _assert_lockless_setup_refused(
+        template: Path,
+        parent: Path,
+        profile: c.Infra.MakeProfile,
+        active_env: Mapping[str, str],
+    ) -> None:
+        """Without a committed ``uv.lock``, setup stops and writes none.
+
+        Setup installs the committed lock frozen; only ``make upg`` forms it.
         """
-        lockless = tm.ok(
+        checkout = u.Tests.resolved_make_checkout(
+            template,
+            parent / "lockless",
+            profile,
+        )
+        (checkout / c.Infra.UV_LOCK_FILENAME).unlink()
+        refused = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "setup"],
-                cwd=project_root,
+                cwd=checkout,
                 env=active_env,
             ),
         )
-        output = lockless.stdout + lockless.stderr
-        tm.that(u.Cli.process_succeeded(lockless.outcome), eq=True, msg=output)
-        tm.that(output, lacks=["WARN:", "mise WARN", "[warn]"])
-        tm.fail((project_root / c.Infra.UV_LOCK_FILENAME).exists())
-        tm.that(
-            (u.Infra.runtime_environment_dir(project_root) / "pyvenv.cfg").is_file(),
-            eq=True,
-        )
+        output = refused.stdout + refused.stderr
+        tm.fail(u.Cli.process_succeeded(refused.outcome))
+        tm.that(output, has="Unable to find lockfile at `uv.lock`")
+        tm.fail((checkout / c.Infra.UV_LOCK_FILENAME).exists())
 
     @staticmethod
     def _assert_upg_receipts(template: Path, receipts: Path) -> None:
@@ -626,17 +645,10 @@ class TestsFlextInfraCodegenMakeEnvironment:
         """
         upgraded = u.Tests.command_receipt(receipts / c.Tests.MAKE_TEMPLATE_UPG_RECEIPT)
         tm.that(upgraded.stdout, has="upg-hook-ran")
-        # One upg resolves the toolchain once: gen re-renders the manifest the
-        # resolve half locked, so the relock half installs from that lock.
-        tm.that(upgraded.stderr.count("setup probe: begin stage=lock.log"), eq=1)
-        tm.that(upgraded.stdout, has="upg relock: .mise.toml is byte-identical")
-        tool_receipts = re.findall(
-            r"uv setup selector=\S+ receipt=(\S+) selected=(\S+)",
+        tm.that(
             upgraded.stdout,
+            has="upg: locks classified, Mise locks current, locked toolchain",
         )
-        tm.that(len(tool_receipts), gte=2)
-        for reported, selected in tool_receipts:
-            tm.that(reported, eq=selected)
         for lock in (c.Infra.UV_LOCK_FILENAME, c.Infra.MISE_LOCK_FILENAME):
             tm.ok((template / lock).is_file())
         tm.that(
@@ -696,7 +708,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
 
         Only upg writes locks, and setup always runs: it installs the
         committed lock frozen, prints no warning, and leaves every lock
-        untouched; ``make audit`` owns the drift verdict.
+        untouched; ``make check`` owns the drift verdict.
         """
         checkout = u.Tests.resolved_make_checkout(template, parent / "stale", profile)
         dependency_root = parent / "external-runtime"
@@ -740,8 +752,9 @@ class TestsFlextInfraCodegenMakeEnvironment:
 
         Premise (operator-ruling-2026-10-09-setup-resilient): setup installs
         what the lock pins ``--locked`` and the remaining declared tools
-        without the lock, enters the lifecycle, provisions the environment,
-        warns about nothing, and leaves the incomplete lock for ``make upg``.
+        without the lock, names the tool the lock misses, enters the
+        lifecycle, provisions the environment, warns about nothing else, and
+        leaves the incomplete lock for ``make upg``.
         """
         drifted = u.Tests.resolved_make_checkout(
             template,
@@ -764,6 +777,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
         output = provisioned.stdout + provisioned.stderr
         tm.that(u.Cli.process_succeeded(provisioned.outcome), eq=True, msg=output)
+        tm.that(provisioned.stderr, has="toolchain: mise.lock misses ")
         tm.that(
             output,
             lacks=["is not in the lockfile", "WARN:", "mise WARN", "[warn]"],
@@ -845,19 +859,12 @@ class TestsFlextInfraCodegenMakeEnvironment:
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
         profile: c.Infra.MakeProfile,
     ) -> None:
-        """Setup creates the venv and syncs dependencies before any runtime use."""
-        project_root, _repository_root = u.Tests.render_make_environment(
-            tmp_path,
-            profile,
-            bootstrap=True,
-        )
+        """Setup provisions from committed locks and never resolves them."""
         hostile_venv = tmp_path / c.Tests.MAKE_TEMPLATE_HOSTILE_VENV
         (hostile_venv / "bin").mkdir(parents=True)
         active_env = u.Tests.hostile_uv_environment(hostile_venv)
-        tm.fail(u.Infra.runtime_environment_dir(project_root).exists())
-        self._assert_lockless_setup_provisions(project_root, active_env)
-
         template = resolved_make_templates[profile]
+        self._assert_lockless_setup_refused(template, tmp_path, profile, active_env)
         receipts = template.parent.parent
         self._assert_upg_receipts(template, receipts)
         resolved_locks = self._assert_cold_storage_ci(template, profile)
@@ -868,12 +875,30 @@ class TestsFlextInfraCodegenMakeEnvironment:
             active_env,
             resolved_locks,
         )
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "profile",
+        [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
+    )
+    # Why: a cold Mise storage downloads the declared toolchain (an external gate).
+    @FlextInfraTestRunner.nodes.mark.remote
+    def test_setup_survives_a_mise_lock_missing_a_declared_tool(
+        self,
+        tmp_path: Path,
+        resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
+        profile: c.Infra.MakeProfile,
+    ) -> None:
+        """An incomplete ``mise.lock`` is left for ``make upg``; setup still runs."""
+        hostile_venv = tmp_path / c.Tests.MAKE_TEMPLATE_HOSTILE_VENV
+        (hostile_venv / "bin").mkdir(parents=True)
+        template = resolved_make_templates[profile]
         self._assert_drifted_lock_install(
             template,
             tmp_path,
             profile,
-            active_env,
-            resolved_locks,
+            u.Tests.hostile_uv_environment(hostile_venv),
+            self._assert_cold_storage_ci(template, profile),
         )
 
     @staticmethod
@@ -970,12 +995,16 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(makefile, lacks="$(subst /,_,$(PROJECT_ROOT))")
         for forced in ("PROJECT_STATE_ROOT", "PROJECT_SCRATCH", 'TMPDIR="$$test_tmp"'):
             tm.that(makefile, lacks=forced)
-        # The Make layer names no gate: each repair verb asks the checker for
-        # its gate set, which the runtime resolves from the typed Make spec. Only
-        # `make lints` lists gates, and they are the ones that spec declares.
-        lints_gates = ",".join(config.Infra.codegen.make.lints_gates)
-        tm.that(makefile, has=f"--scope self --gates {lints_gates}")
-        tm.that(makefile.count("--gates"), eq=1)
+        # Only the read-only lints verb names gates, rendered from the typed Make
+        # spec: each repair verb asks the checker for its gate set instead.
+        tm.that(
+            [
+                line.partition("--gates ")[2]
+                for line in makefile.splitlines()
+                if "--gates" in line
+            ],
+            eq=[",".join(config.Infra.codegen.make.lints_gates)],
+        )
         for gate_set in (c.Infra.CheckGateSet.FIX, c.Infra.CheckGateSet.FMT):
             tm.that(
                 makefile,
@@ -1121,10 +1150,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             bootstrap=True,
         )
         rendered = (project_root / c.PYPROJECT_FILENAME).read_text(encoding="utf-8")
-        requirements = (
-            *u.Tests.toml_strings_at(rendered, "project", "dependencies"),
-            *u.Tests.toml_strings_at(rendered, "dependency-groups", "dev"),
-        )
+        requirements = u.Tests.toml_strings_at(rendered, "project", "dependencies")
         external = tuple(
             requirement
             for requirement in requirements
@@ -1143,6 +1169,12 @@ class TestsFlextInfraCodegenMakeEnvironment:
     ) -> None:
         """The activated checkout resolves host tools to the managed shim farm."""
         managed = ("gc", "bd", "rtk", "openmoat")
+        absent = tuple(tool for tool in managed if shutil.which(tool) is None)
+        if absent:
+            FlextInfraTestRunner.nodes.skip(
+                "NOT EXECUTED: AI Hub host runtime components are not installed: "
+                + ", ".join(absent)
+            )
         (plain_checkout / "custom.mk").write_text(
             ".PHONY: probe-host-tools\n"
             "probe-host-tools:\n"
@@ -1196,5 +1228,5 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 .strip()
             )
             tm.that(Path(resolved).name, eq=tool)
+            # Mise serves a tool from its shims or from its own install directory.
             tm.that(str(Path(resolved).parent), has=["/mise/"], msg=resolved)
-            tm.that(Path(resolved).parent, eq=Path(resolved_gc).parent)

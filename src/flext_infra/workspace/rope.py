@@ -15,12 +15,14 @@ from collections.abc import (
     Set as AbstractSet,
 )
 from contextlib import ExitStack
+from functools import partial
 from keyword import iskeyword
 from pathlib import Path
 from types import TracebackType
 from typing import Annotated, Self, override
 
 from flext_infra import c, m, p, r, t, u
+from flext_infra._utilities import FlextInfraUtilitiesFacadeOperations
 from flext_infra.workspace._rope import FlextInfraWorkspaceRopeQuery
 
 
@@ -36,6 +38,26 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         """Plan dependency-closed facade cohorts through this native session.
 
         The first cohort failure stops the projection with its original cause.
+        A domain that no call can publish stops it only when nothing else is
+        pending, so the other domains are repaired first.
+
+        Returns:
+            The complete source effects of every planned cohort.
+
+        """
+        self._refusals.clear()
+        self._projection_moves.clear()
+        planned = self._projection_facades(declared_files, selection)
+        self._projection_calls_proved(planned, declared_files, selection)
+        self._projection_settled()
+        return planned
+
+    def _projection_facades(
+        self,
+        declared_files: tuple[p.Infra.CodegenFilePlan, ...],
+        selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
+    ) -> p.Infra.CodegenRepositoryPlanOutcome:
+        """Render every facade cohort over the declared sources.
 
         Returns:
             The complete source effects of every planned cohort.
@@ -49,7 +71,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         project.validate(project.root)
         self.bind_candidate(declared_files=declared_files)
         original = {plan.path: plan for plan in declared_files}
-        self._projection_edited(declared_files)
+        self._projection_edited(declared_files, selection=selection)
         packages = sorted({
             path.parent
             for path in (
@@ -72,30 +94,49 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         )
 
     def _projection_edited(
-        self, declared_files: tuple[p.Infra.CodegenFilePlan, ...]
+        self,
+        declared_files: tuple[p.Infra.CodegenFilePlan, ...],
+        *,
+        selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
     ) -> None:
-        """Write again each generated domain facade the candidate itself edits.
+        """Write again each domain facade whose parts can have changed.
 
         A rename reaches a facade as references to its parts: the facade still
-        names its owner, and only the generator settles its final form. The
-        deepest domain is rendered first, so an outer one reads it settled.
+        names its owner, and only the generator settles its final form. A utility
+        facade repeats the signature of each operation of its parts, so settle
+        the selected package or family and the domain that owns it. A complete
+        run settles every domain, deepest first.
         """
         project = self.rope_project
+        scope = self.repository_root
+        settled = True
+        if selection is not None:
+            destination, selected_family = selection
+            scope = destination.parent
+            if selected_family is not None:
+                scope /= u.Infra.facade_families()[selected_family].directory
         families = {
             family.directory: c.Infra.FacadeFamily(letter)
             for letter, family in u.Infra.facade_families().items()
         }
         marker = c.Infra.AUTOGEN_MARKER.encode(c.DEFAULT_ENCODING)
-        for path in sorted(
-            (
-                plan.path
-                for plan in declared_files
-                if plan.desired_content is not None
-                and plan.desired_content.startswith(marker)
-            ),
-            key=lambda path: (-len(path.parts), path),
-        ):
+        edited = {
+            plan.path
+            for plan in declared_files
+            if plan.desired_content is not None
+            and plan.desired_content.startswith(marker)
+        }
+        for resource in project.get_python_files():
+            path = Path(resource.real_path)
+            if (
+                path.is_relative_to(self.repository_root)
+                and families.get(path.parent.name) is c.Infra.FacadeFamily.U
+            ):
+                edited.add(path)
+        for path in sorted(edited, key=lambda path: (-len(path.parts), path)):
             domain = path.with_name(f"_{path.stem}")
+            if not (path.is_relative_to(scope) or scope.is_relative_to(domain)):
+                continue
             family = next(
                 (families[part] for part in path.parts if part in families), None
             )
@@ -106,12 +147,9 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 domain,
                 u.Infra.facade_component_declarations(project, path.parent),
             ):
-                rendered = u.Infra.facade_component_source(
-                    project, target, domain, family=family, owner_name=name
-                )
-                if rendered.failure:
-                    u.Infra.codegen_raise_failure(domain, rendered)
-                self._projection_sources({target: rendered.value})
+                settled &= self._projection_domain(domain, (target, name), family)
+        if not settled:
+            self._projection_adoptions_refused()
 
     def domain_module_projection(
         self,
@@ -131,6 +169,8 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         """
         root, project = self.repository_root, self.rope_project
         project.validate(project.root)
+        self._refusals.clear()
+        self._projection_moves.clear()
         self.bind_candidate(declared_files=declared_files)
         original = {plan.path: plan for plan in declared_files}
         moves = u.Infra.domain_module_moves(
@@ -147,23 +187,18 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         self._projection_sources(u.Infra.domain_module_mentions(project, root, moves))
         if moves:
             self._projection_exports(root, initializer=initializer, selection=None)
-        self.domain_owner_projection(
-            declared_files=self._candidate_files, initializer=initializer
-        )
+        self._projection_owners(self._candidate_files, initializer, None)
         if self._projection_readers():
             # Once a part inherits another facade, its own facade no longer
             # lists what that one already composes.
-            self.domain_owner_projection(
-                declared_files=self._candidate_files, initializer=initializer
-            )
-        composed = self.facade_projection(
-            declared_files=self._candidate_files, selection=None
-        )
+            self._projection_owners(self._candidate_files, initializer, None)
+        composed = self._projection_facades(self._candidate_files, None)
         self._projection_exports(root, initializer=initializer, selection=None)
         named, unnamed = u.Infra.domain_export_mentions(project, root, published)
         self._projection_refused_sites(unnamed)
         self._projection_sources(named)
         self._projection_proved(declared_files)
+        self._projection_settled()
         return m.Infra.CodegenRepositoryPlanOutcome(
             repository=composed.repository,
             files=tuple(
@@ -181,6 +216,53 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 self.repository_root,
                 r[bool].fail(f"domain modules without one canonical layout: {reasons}"),
             )
+
+    def _projection_settled(self) -> None:
+        """Fail at the domains without a call form once nothing else is pending."""
+        if not any(map(u.Infra.codegen_file_requires_effect, self._candidate_files)):
+            self._projection_refused(self._projection_refusals())
+
+    def _projection_refusals(self) -> tuple[str, ...]:
+        """List each operation without a call form that this run met.
+
+        Returns:
+            Its place and reason, by domain.
+
+        """
+        return tuple(
+            f"{reason}; its domain still publishes no generated call"
+            for domain in sorted(self._refusals)
+            for reason in self._refusals[domain].splitlines()
+        )
+
+    def _projection_adoptions_refused(self) -> None:
+        """Stop before a refused adoption publishes, naming every refused site.
+
+        Domains that need each other are the cause their owner must settle, so
+        they are named beside the operations that have no call form.
+        """
+        root, project = self.repository_root, self.rope_project
+        cycles = u.Infra.domain_reader_projection(
+            project,
+            root,
+            u.Infra.domain_module_sources(root, source_project=project).paths,
+        )[3]
+        self._projection_refused((
+            *self._projection_cycles(cycles),
+            *self._projection_refusals(),
+        ))
+
+    def _projection_cycles(self, cycles: Mapping[Path, str]) -> tuple[str, ...]:
+        """List each reader whose domain needs the one it reads.
+
+        Returns:
+            Its place and reason, in path order.
+
+        """
+        return tuple(
+            f"{path.relative_to(self.repository_root)}: {reason}"
+            for path, reason in sorted(cycles.items())
+        )
 
     def _projection_refused_sites(self, sites: Iterable[tuple[Path, int, str]]) -> None:
         """Stop the projection at the exact lines its owners must correct."""
@@ -210,22 +292,81 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 )
             }
 
-        settled, after = sources(), u.Infra.domain_lineages(project)
+        moves = self._projection_lineages(declared_files)
+        settled = sources()
         with project.source_view(
             declared_files=declared_files,
             additional_source_folders=None,
             analysis_files=None,
         ):
-            authored, before = sources(), u.Infra.domain_lineages(project)
+            authored = sources()
+        u.Infra.preflight_semantic_import_graph(self, authored, settled, moves=moves)
+
+    def _projection_calls_proved(
+        self,
+        planned: p.Infra.CodegenRepositoryPlanOutcome,
+        declared_files: tuple[p.Infra.CodegenFilePlan, ...],
+        selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
+    ) -> None:
+        """Prove the answers of the utility subfacades.
+
+        Only that form replaces inheritance by calls; any other facade keeps
+        the order its class declares. An heir written after the calls changes
+        no plan, so its overrides are read even when nothing is written.
+        """
+        utilities = u.Infra.facade_families()[c.Infra.FacadeFamily.U].directory
+        if any(plan.path.parent.name == utilities for plan in planned.files):
+            self._projection_lineages(declared_files)
+        elif selection is None or selection[1] in {None, c.Infra.FacadeFamily.U}:
+            self._projection_refused_sites(
+                u.Infra.ignored_overrides(u.Infra.domain_lineages(self.rope_project))
+            )
+
+    def _projection_lineages(
+        self, declared_files: tuple[p.Infra.CodegenFilePlan, ...]
+    ) -> Mapping[Path, Path]:
+        """Refuse a candidate whose classes would answer a member otherwise.
+
+        Returns:
+            The final path of each moved source, by its former path.
+
+        """
+        project = self.rope_project
+        after = u.Infra.domain_lineages(project)
         moves = {
             plan.move_source: plan.path
             for plan in self._candidate_files
             if plan.move_source is not None
         }
-        self._projection_refused_sites(
-            u.Infra.domain_lineage_changes(before, after, moves)
-        )
-        u.Infra.preflight_semantic_import_graph(self, authored, settled, moves=moves)
+        # A native move of a candidate-only resource has no physical
+        # retirement, but its known destination still owns the declaration.
+        for source, target in reversed(self._projection_moves):
+            moves[source] = moves.get(target, target)
+        # A projection may declare a destination even when its bytes already
+        # match. Compare distinct views only, but always check existing heirs.
+        if any(
+            plan.move_source is not None or u.Infra.codegen_file_requires_effect(plan)
+            for plans in (declared_files, self._candidate_files)
+            for plan in plans
+        ):
+            with project.source_view(
+                declared_files=declared_files,
+                additional_source_folders=None,
+                analysis_files=None,
+            ):
+                before = u.Infra.domain_lineages(project)
+            # The earlier view may already show the resource at a virtual
+            # destination. Both plans retain the same physical move witness.
+            moves |= {
+                plan.path: moves[origin]
+                for plan in declared_files
+                if (origin := plan.move_source) is not None and origin in moves
+            }
+            self._projection_refused_sites(
+                u.Infra.domain_lineage_changes(before, after, moves)
+            )
+        self._projection_refused_sites(u.Infra.ignored_overrides(after))
+        return moves
 
     def _projection_readers(self) -> bool:
         """Move every reader outside a domain from its parts to its facade.
@@ -245,10 +386,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             root,
             u.Infra.domain_module_sources(root, source_project=project).paths,
         )
-        self._projection_refused(
-            f"{path.relative_to(root)}: {reason}"
-            for path, reason in sorted(cycles.items())
-        )
+        self._projection_refused(self._projection_cycles(cycles))
         self._projection_sources(sources)
         for facade, name in facades.items():
             self._projection_sources(
@@ -333,15 +471,16 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             project,
             source,
             destination_file=target,
-            inputs=u.Infra.NativeSourceView(
+            inputs=(
                 captured,
                 tuple(project.source_state(path, required=False) for path in captured),
-                declared_files=self._candidate_files,
+                self._candidate_files,
             ),
         )
         if moved.failure:
             return r[bool].from_failure(moved)
         self._projection_stage(moved.value)
+        self._projection_moves.append((source, target))
         return r[bool].ok(value=True)
 
     def domain_owner_projection(
@@ -358,6 +497,24 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         its parts by native MRO. Moving an authored owner there transforms
         sources, which ``make mod`` owns; generation only renders the family
         facades.
+
+        Returns:
+            The source effects of every seeded and rendered selected domain owner.
+
+        """
+        self._refusals.clear()
+        self._projection_moves.clear()
+        planned = self._projection_owners(declared_files, initializer, selection)
+        self._projection_calls_proved(planned, declared_files, selection)
+        return planned
+
+    def _projection_owners(
+        self,
+        declared_files: tuple[p.Infra.CodegenFilePlan, ...],
+        initializer: p.Infra.SourceInitializerPlanner,
+        selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
+    ) -> p.Infra.CodegenRepositoryPlanOutcome:
+        """Settle every selected domain owner over the declared sources.
 
         Returns:
             The source effects of every seeded and rendered selected domain owner.
@@ -412,7 +569,8 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             })
         )
         for package in packages:
-            for letter, family in families.items():
+            layers = []
+            for family in families.values():
                 directory = package / family.directory
                 if not project.source_query(directory, "isdir"):
                     continue
@@ -432,13 +590,10 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                     declared_files=(), additional_source_folders=None
                 ):
                     observed = self._projection_observed(directory, domains)
-                self._projection_domains(
-                    (directory, family, c.Infra.FacadeFamily(letter)),
-                    domains,
-                    observed,
-                    initializer=initializer,
-                    selection=selection,
-                )
+                layers.append((directory, family, domains, observed))
+            self._projection_domains(
+                layers, initializer=initializer, selection=selection
+            )
         return m.Infra.CodegenRepositoryPlanOutcome(
             repository=layout.project_name if layout is not None else root.as_posix(),
             files=tuple(
@@ -446,6 +601,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 for plan in self._candidate_files
                 if original.get(plan.path) != plan
             ),
+            refusals=self._projection_refusals(),
         )
 
     def _projection_observed(
@@ -456,7 +612,9 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         A nested domain is owned beside it, so the declarations of its own
         parent are read before the ones of the family directory. The facade of
         that parent composes the nested parts too, and never owns them; nor
-        does the facade of a nested domain own the outer one.
+        does the facade of a nested domain own the outer one. A utility part
+        that writes operations stays a part beside a nested domain that it does
+        not compose: an authored operation never stands beside generated calls.
 
         Returns:
             The observed owners of the present domains.
@@ -464,6 +622,23 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         """
         project = self.rope_project
         family = u.Infra.facade_component_declarations(project, directory)
+        utilities = u.Infra.facade_families()[c.Infra.FacadeFamily.U].directory
+
+        def stays_a_part(domain: Path, target: Path, name: str) -> bool:
+            nested = [
+                part
+                for item in domains
+                if item.parent == domain
+                for _path, part in u.Infra.facade_component_declarations(project, item)
+            ]
+            return domain.parent.name == utilities and any(
+                path == target
+                and part.get_name() == name
+                and part.get_scope().get_defined_names()
+                and any(item not in part.get_mro() for item in nested)
+                for path, part in u.Infra.facade_component_declarations(project, domain)
+            )
+
         return {
             domain: [
                 (path, name)
@@ -484,7 +659,10 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                     ),
                 )
                 if path.parent != domain
-                or not project.source_query(domain / f"_{path.stem}", "isdir")
+                or not (
+                    project.source_query(domain / f"_{path.stem}", "isdir")
+                    or stays_a_part(domain, path, name)
+                )
             ]
             for domain in sorted(domains)
             if project.source_query(domain, "isdir")
@@ -531,37 +709,47 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
 
     def _projection_domains(
         self,
-        item: tuple[Path, p.Infra.FacadeFamily, c.Infra.FacadeFamily],
-        domains: AbstractSet[Path],
-        observed: Mapping[Path, Sequence[tuple[Path, str]]],
+        layers: Sequence[
+            tuple[
+                Path,
+                p.Infra.FacadeFamily,
+                AbstractSet[Path],
+                Mapping[Path, Sequence[tuple[Path, str]]],
+            ]
+        ],
         *,
         initializer: p.Infra.SourceInitializerPlanner,
         selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
     ) -> None:
-        """Seed and render domain cohorts from the deepest level upward.
+        """Seed and render one package's domains from the deepest level upward.
 
-        ``observed`` holds the owners the original source declares. A domain
-        the candidate creates has none to preserve, so its owner is observed
-        when its level comes, beside the facades its nested domains gained.
+        A layer is one family directory, its domains and the owners the original
+        source declares for them. A domain the candidate creates has none to
+        preserve, so its owner is observed when its level comes, beside the
+        facades its nested domains gained. The families share each level: one
+        export pass serves all of them.
         """
-        directory, family, selected = item
-        for depth in sorted({len(domain.parts) for domain in domains}, reverse=True):
-            level = {domain for domain in domains if len(domain.parts) == depth}
-            owners = {
-                **self._projection_observed(directory, level - observed.keys()),
-                **{domain: observed[domain] for domain in level & observed.keys()},
-            }
-            cohort = tuple(
-                (domain, directory, family, owners[domain])
-                for domain in sorted(owners)
-                if u.Infra.facade_component_declarations(self.rope_project, domain)
-            )
+        depths = {
+            len(domain.parts) for _, _, domains, _ in layers for domain in domains
+        }
+        for depth in sorted(depths, reverse=True):
+            cohort: list[
+                tuple[Path, Path, p.Infra.FacadeFamily, Sequence[tuple[Path, str]]]
+            ] = []
+            for directory, family, domains, observed in layers:
+                level = {domain for domain in domains if len(domain.parts) == depth}
+                owners = {
+                    **self._projection_observed(directory, level - observed.keys()),
+                    **{domain: observed[domain] for domain in level & observed.keys()},
+                }
+                cohort.extend(
+                    (domain, directory, family, owners[domain])
+                    for domain in sorted(owners)
+                    if u.Infra.facade_component_declarations(self.rope_project, domain)
+                )
             if cohort:
                 self._projection_depth(
-                    cohort,
-                    selected,
-                    initializer=initializer,
-                    selection=selection,
+                    tuple(cohort), initializer=initializer, selection=selection
                 )
 
     def _projection_depth(
@@ -569,46 +757,107 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         cohort: tuple[
             tuple[Path, Path, p.Infra.FacadeFamily, Sequence[tuple[Path, str]]], ...
         ],
-        selected: c.Infra.FacadeFamily,
         *,
         initializer: p.Infra.SourceInitializerPlanner,
         selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
     ) -> None:
-        """Seed one same-depth cohort, refresh exports, then render its domains.
-
-        Forwarders retire once the exports resolve every imported part.
-        """
-        directory = cohort[0][1]
-        seeded = r.traverse(cohort, self._projection_seed)
-        if seeded.failure:
-            u.Infra.codegen_raise_failure(directory, seeded)
+        """Seed one same-depth cohort, refresh exports, then render its domains."""
+        seeds: list[tuple[Path, Path, str]] = []
+        for item in cohort:
+            seeded = self._projection_seed(item)
+            if seeded.failure:
+                u.Infra.codegen_raise_failure(item[1], seeded)
+            seeds.append(seeded.value)
         self._projection_exports(
-            directory, initializer=initializer, selection=selection
+            cohort[0][1].parent, initializer=initializer, selection=selection
         )
-        for domain, target, name in seeded.value:
-            while True:
-                forwarded = u.Infra.facade_forwarder_sources(
-                    self.rope_project, target, domain, name
-                )
-                if forwarded.failure:
-                    u.Infra.codegen_raise_failure(domain, forwarded)
-                if not forwarded.value:
-                    break
-                self._projection_sources(forwarded.value)
-        for domain, target, name in seeded.value:
-            rendered = u.Infra.facade_component_source(
-                self.rope_project,
-                target,
-                domain,
-                family=selected,
-                owner_name=name,
+        settled = True
+        for (_, _, family, _), (domain, target, name) in zip(
+            cohort, seeds, strict=True
+        ):
+            settled &= self._projection_domain(
+                domain, (target, name), c.Infra.FacadeFamily(family.letter)
             )
-            if rendered.failure:
-                u.Infra.codegen_raise_failure(domain, rendered)
-            self._projection_sources({target: rendered.value})
             self._projection_sources(
                 u.Infra.facade_inherited_base_sources(self.rope_project, target, name)
             )
+        if not settled:
+            self._projection_adoptions_refused()
+
+    def _projection_domain(
+        self, domain: Path, owner: tuple[Path, str], family: c.Infra.FacadeFamily
+    ) -> bool:
+        """Render one domain owner in the form its family needs.
+
+        A utility part is reached by a call, so the subfacade beside the family
+        opens it only then. A domain inside a private folder is already behind
+        that call, and the other families declare: those owners inherit.
+        An existing domain with no publishable call keeps its source and reports
+        the refusal. A new or changed public surface must have a valid projection
+        before its coupled source effects can be published: the caller stops the
+        run once it met every domain of the cohort.
+        The renderer is imported by its class: it must run while the utility
+        facade it writes does not compose it yet.
+
+        Returns:
+            Whether the domain has no refused adoption.
+
+        """
+        target, name = owner
+        project = self.rope_project
+        composed = partial(
+            u.Infra.facade_component_source,
+            project,
+            target,
+            domain,
+            family=family,
+            owner_name=name,
+        )
+        if (
+            family is not c.Infra.FacadeFamily.U
+            or target.parent.name != u.Infra.facade_families()[family].directory
+        ):
+            rendered = composed()
+        else:
+            renderer = FlextInfraUtilitiesFacadeOperations
+            pilot = renderer.engine_domain(project, domain)
+            if pilot:
+                engines = renderer.engine_sources(project, domain)
+                if engines.failure:
+                    u.Infra.codegen_raise_failure(domain, engines)
+                if engines.value:
+                    self._projection_sources(engines.value)
+            adopts = {
+                domain if plan.path == target else plan.path
+                for plan in self._candidate_files
+                if (plan.path == target and plan.before.content is None)
+                or (
+                    plan.move_source is not None
+                    and plan.path.is_relative_to(domain)
+                    and not plan.move_source.is_relative_to(domain)
+                )
+            }
+            rendered = renderer.facade_operation_source(
+                project,
+                target,
+                domain,
+                name,
+                adopts=adopts,
+            )
+            if pilot and rendered.failure:
+                u.Infra.codegen_raise_failure(domain, rendered)
+            form = (
+                renderer.subfacade_form(project, target, domain, name)
+                if rendered.failure
+                else "calls"
+            )
+            if form != "calls":
+                self._refusals[domain] = str(rendered.error)
+                return not adopts
+        if rendered.failure:
+            u.Infra.codegen_raise_failure(domain, rendered)
+        self._projection_sources({target: rendered.value})
+        return True
 
     def _projection_finish(
         self,
@@ -807,6 +1056,8 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         m.Field(description="Optional Rope project root; defaults to repository_root"),
     ] = None
 
+    _projection_moves: list[tuple[Path, Path]] = m.PrivateAttr(default_factory=list)
+    _refusals: MutableMapping[Path, str] = m.PrivateAttr(default_factory=dict)
     _codegen_projects: tuple[p.Infra.ProjectInfo, ...] | None = m.PrivateAttr(
         default_factory=lambda: None,
     )

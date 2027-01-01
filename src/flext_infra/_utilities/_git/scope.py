@@ -88,7 +88,17 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
 
         return result.ok(sorted(path for path in candidates if selected(path)))
 
-    class ScopeFacts:
+    @classmethod
+    def git_scope_facts(cls) -> p.Infra.GitScopeFacts:
+        """Open the Git scope facts one read-only invocation shares.
+
+        Returns:
+            Facts that read each repository once, on first request.
+
+        """
+        return cls._ScopeFacts()
+
+    class _ScopeFacts:
         """One invocation's Git scope facts, read from Git once and shared.
 
         The composition root of a read-only invocation builds one instance and
@@ -236,7 +246,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
         return tuple(sorted(scope_paths))
 
     @classmethod
-    def _git_tracked_scope_relative_paths(cls, scope_root: str) -> Sequence[str] | None:
+    def git_tracked_scope_relative_paths(cls, scope_root: str) -> Sequence[str] | None:
         """Return tracked paths relative to ``scope_root``; ``None`` outside Git.
 
         The index and status union is the sole tracked authority: a git-ignored
@@ -316,7 +326,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
 
         """
         resolved_root = scope_root.resolve()
-        relative_paths = cls._git_tracked_scope_relative_paths(str(resolved_root))
+        relative_paths = cls.git_tracked_scope_relative_paths(str(resolved_root))
         if relative_paths is None:
             return None
         return [
@@ -337,7 +347,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
 
         """
         resolved_root = scope_root.resolve()
-        relative_paths = cls._git_tracked_scope_relative_paths(str(resolved_root))
+        relative_paths = cls.git_tracked_scope_relative_paths(str(resolved_root))
         if relative_paths is None:
             return None
         return frozenset(

@@ -60,7 +60,7 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
             The Make profile derived from the repository itself.
 
         """
-        mode = tm.ok(FlextInfraWorkspaceDetector().detect(root))
+        mode = tm.ok(FlextInfraWorkspaceDetector(repository_root=root).execute())
         by_mode: MutableMapping[c.Infra.MakeProfile, c.Infra.MakeProfile] = {
             c.Infra.MakeProfile.WORKSPACE: c.Infra.MakeProfile.WORKSPACE,
             c.Infra.MakeProfile.STANDALONE: c.Infra.MakeProfile.STANDALONE,
@@ -121,11 +121,13 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
                     ["git", "init", "-q", str(probe_root)], m.Cli.RunRequest()
                 ).map(lambda _: True)
             )
-            (probe_root / c.Infra.GITIGNORE).write_text(rendered, encoding="utf-8")
             for relative_path in relative_paths:
                 target = probe_root / relative_path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text("", encoding="utf-8")
+            # Written last: a probed path naming the ignore file itself must
+            # not empty the policy that judges every other path.
+            (probe_root / c.Infra.GITIGNORE).write_text(rendered, encoding="utf-8")
             # `git check-ignore` prints the ignored paths and exits 1 when
             # none of them is ignored.
             probe: p.Cli.CommandOutput = tm.ok(

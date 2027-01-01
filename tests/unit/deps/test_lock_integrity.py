@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, override
 from tests import (
     FlextInfraLockIntegrityVerifier,
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     c,
     m,
     p,
@@ -293,7 +292,7 @@ class TestsFlextInfraDepsLockIntegrity:
 
     @staticmethod
     def _write_uv_lock(root: Path, content: str) -> None:
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(root))
+        context = tm.ok(u.Infra.resolution_context(root))
         tm.ok(u.Cli.ensure_dir(context.lock_path.parent))
         tm.ok(u.Cli.atomic_write_text_file(context.lock_path, content))
 
@@ -377,7 +376,7 @@ class TestsFlextInfraDepsLockIntegrity:
             "version = 1\n",
             encoding="utf-8",
         )
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(selected))
+        context = tm.ok(u.Infra.resolution_context(selected))
         tm.that(context.runtime_root, eq=selected.resolve())
         tm.that(context.lock_path, eq=selected / c.Infra.UV_LOCK_FILENAME)
         tm.that(context.lock_path.is_file(), eq=False)

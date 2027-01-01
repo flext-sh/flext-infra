@@ -75,6 +75,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.family_type_references import (
         FlextInfraUtilitiesSemanticFamilyTypeReferences,
     )
+    from flext_infra._utilities._semantic_cutover.family_typings import (
+        FlextInfraUtilitiesSemanticFamilyTypings,
+    )
     from flext_infra._utilities._semantic_cutover.helper_references import (
         FlextInfraUtilitiesSemanticHelperReferences,
     )
@@ -120,6 +123,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.test_helpers import (
         FlextInfraUtilitiesSemanticTestHelpers,
     )
+    from flext_infra._utilities._semantic_cutover.test_namespace_imports import (
+        FlextInfraUtilitiesSemanticCutoverTestNamespaceImports,
+    )
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
@@ -146,12 +152,14 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticCutoverNestingReferences": ".nesting_references",
     "FlextInfraUtilitiesSemanticCutoverNestingRegions": ".nesting_regions",
     "FlextInfraUtilitiesSemanticCutoverOwnMro": ".own_mro",
+    "FlextInfraUtilitiesSemanticCutoverTestNamespaceImports": ".test_namespace_imports",
     "FlextInfraUtilitiesSemanticDeclarationRelocation": ".declaration_relocation",
     "FlextInfraUtilitiesSemanticDeclarationRetirement": ".declaration_retirement",
     "FlextInfraUtilitiesSemanticDelegations": ".delegations",
     "FlextInfraUtilitiesSemanticFamilyFlatten": ".family_flatten",
     "FlextInfraUtilitiesSemanticFamilyReferences": ".family_references",
     "FlextInfraUtilitiesSemanticFamilyTypeReferences": ".family_type_references",
+    "FlextInfraUtilitiesSemanticFamilyTypings": ".family_typings",
     "FlextInfraUtilitiesSemanticHelperReferences": ".helper_references",
     "FlextInfraUtilitiesSemanticLiteralElection": ".literal_election",
     "FlextInfraUtilitiesSemanticModelAliases": ".model_aliases",
@@ -184,12 +192,14 @@ __all__ = (
     "FlextInfraUtilitiesSemanticCutoverNestingReferences",
     "FlextInfraUtilitiesSemanticCutoverNestingRegions",
     "FlextInfraUtilitiesSemanticCutoverOwnMro",
+    "FlextInfraUtilitiesSemanticCutoverTestNamespaceImports",
     "FlextInfraUtilitiesSemanticDeclarationRelocation",
     "FlextInfraUtilitiesSemanticDeclarationRetirement",
     "FlextInfraUtilitiesSemanticDelegations",
     "FlextInfraUtilitiesSemanticFamilyFlatten",
     "FlextInfraUtilitiesSemanticFamilyReferences",
     "FlextInfraUtilitiesSemanticFamilyTypeReferences",
+    "FlextInfraUtilitiesSemanticFamilyTypings",
     "FlextInfraUtilitiesSemanticHelperReferences",
     "FlextInfraUtilitiesSemanticLiteralElection",
     "FlextInfraUtilitiesSemanticModelAliases",

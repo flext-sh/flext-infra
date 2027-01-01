@@ -48,6 +48,71 @@ Infra:
     - path: .github/scripts/install-git-hooks.sh
       evidence: ["Install the Beads git hooks at the composition root"]
     - .github/scripts/flext-law-loop.sh
+    # Agent hook wiring does not belong inside a project (operator order
+    # 2026-12-31): generation removes the copies ai-hub and Beads wrote into
+    # consumers. The Beads form matches only as a whole file, so a file with an
+    # authored entry beside it is kept.
+    - path: .codex/hooks.json
+      evidence:
+        - "/.codex/aihub-hooks/"
+        - |
+          {
+            "hooks": {
+              "PostCompact": [
+                {
+                  "hooks": [
+                    {
+                      "command": "bd codex-hook PostCompact",
+                      "statusMessage": "Scheduling Beads context refresh",
+                      "type": "command"
+                    }
+                  ],
+                  "matcher": "manual|auto"
+                }
+              ],
+              "PreCompact": [
+                {
+                  "hooks": [
+                    {
+                      "command": "bd codex-hook PreCompact",
+                      "statusMessage": "Checking Beads context",
+                      "type": "command"
+                    }
+                  ],
+                  "matcher": "manual|auto"
+                }
+              ],
+              "SessionStart": [
+                {
+                  "hooks": [
+                    {
+                      "command": "bd codex-hook SessionStart",
+                      "statusMessage": "Loading Beads context",
+                      "type": "command"
+                    }
+                  ],
+                  "matcher": "startup|resume|clear"
+                }
+              ],
+              "UserPromptSubmit": [
+                {
+                  "hooks": [
+                    {
+                      "command": "bd codex-hook UserPromptSubmit",
+                      "statusMessage": "Refreshing Beads context",
+                      "type": "command"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+    - path: .codex/.hooks.json.agents-governance.json
+      evidence: ['"owner": "agents-governance"']
+    - path: .opencode/plugins/aihub-governance.ts
+      evidence: ["AIHUB-GOVERNANCE-CAPSULE"]
+    - path: .opencode/plugins/.aihub-governance.ts.agents-governance.json
+      evidence: ['"owner": "agents-governance"']
     # Renovate (hosted app, .github/renovate.json) replaced Dependabot.
     - .github/dependabot.yml
     # Root ast-grep configs stopped being projected when provider catalogs moved
@@ -350,7 +415,7 @@ Infra:
         version_probe:
           binary: prek
           arguments: [ --version ]
-          pattern: "^prek {version}$"
+          pattern: "^prek {version}( |$)"
       - name: gh
         version: latest
         version_probe:
@@ -751,8 +816,9 @@ Infra:
         # tooling.tools.pytest.ci-excluded-markers defines the slow-test
         # exclusion for CI, not local/pre-push runs.
         # Tests discover the complete global population and execute Testmon's
-        # incremental selection. Pre-commit never runs tests. An opt-in pre-push
-        # hook reuses the primary check; the local workflow owns its test steps.
+        # incremental selection. The commit hook and CI run one cycle, in this
+        # order: setup, check, tests (make.workflow; operator 2026-12-25). An
+        # opt-in pre-push hook reuses the primary check and the tests.
       pre_commit: true
       pre_push: false
       # Public refactor violations-sweep default; custom sequences use verbs below.
@@ -810,11 +876,12 @@ Infra:
         - { step: check-primary, contexts: [ local ] }
         - { step: check-complete, contexts: [ local ] }
       # Acceptance composes operations explicitly; each operation retains its domain.
+      # Its ci rows are the same cycle that the commit hook and CI run.
       lifecycle_steps:
       - { verb: help, contexts: [ local ] }
       - { verb: setup, contexts: [ local, ci ] }
       - { verb: check, phase: primary, contexts: [ local, ci ] }
-      - { verb: tests, contexts: [ local ] }
+      - { verb: tests, contexts: [ local, ci ] }
       - { verb: build, contexts: [ local ] }
       bootstrap_bin_dir: .bin
       # Artifacts `make clean` removes, declared once for every project:
@@ -826,7 +893,6 @@ Infra:
         - __pycache__
         - .pytest_cache
         - .ruff_cache
-        - .mypy_cache
         - .benchmarks
         - .hypothesis
         # Incremental analysis state CI carries between runs: restored by
@@ -930,9 +996,13 @@ Infra:
     # Governance content (.agents/.claude/.codex) and direnv runtime state stay
     # visible to the editor and watcher; source_scan keeps its dotdir skip.
     - { name: .agents, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
-    # Read-side skip only: the environment that enables Beads owns the .beads
-    # ignore lines and writes them to .git/info/exclude.
-    - { name: .beads, gitignore: false, source_scan_ignore: true }
+    # Beads, Dolt and Gas City state is host runtime, enabled per environment
+    # and never tracked (operator order 2026-12-25): every project ignores it.
+    - { name: .beads, source_scan_ignore: true }
+    - { name: .beads-credential-key, is_dir: false }
+    - { name: .beads.gate.lock, is_dir: false }
+    - { name: .dolt, source_scan_ignore: true, analysis_exclude: true }
+    - { name: .gc, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
     - { name: .benchmarks, analysis_exclude: true }
     # Historical evidence trees (AGENTS.md law: archives are evidence only,
     # never live authority) are not production input to any analyzer.
@@ -986,6 +1056,10 @@ Infra:
     - { name: build, source_scan_ignore: true, analysis_exclude: true }
     - { name: dist, source_scan_ignore: true, analysis_exclude: true }
     - { name: node_modules, source_scan_ignore: true, analysis_exclude: true }
+    # Byte-a-byte vendored third-party trees (e.g. the ai-hub src/ai_hub/_vendor
+    # Hookify engine) are not governed code: lints and source scans skip them,
+    # and the wheel packages them unchanged.
+    - { name: _vendor, source_scan_ignore: true, analysis_exclude: true }
     # Retired first-party typing distributions remain owned path-policy inputs,
     # never an analyzer search root or a source-scan exemption for .pyi files.
     - { name: typings, source_scan_ignore: true, retired_typing_root: true }
@@ -1470,7 +1544,7 @@ Infra:
         - types-pyyaml>=6.0.12.20260815
         - types-requests>=2.33.0.20260712
         - types-openpyxl>=3.1.5.20260827
-        - ruff>=0.16.5
+        - ruff>=0.17.7
         - rumdl>=0.2.62
         - vulture>=2.16
         - yamlfix>=1.19.1
@@ -1542,21 +1616,8 @@ Infra:
         - "!.vscode/"
         - "!.claude/"
         - "!.claude-plugin/"
-        # Provider surfaces are generated governance artifacts owned by the
-        # workspace root, so each provider directory is trackable exactly
-        # like .claude/ and .agents/ above.
-        - "!.codex/"
-        - "!.codex/**"
-        - "!.cursor/"
-        - "!.cursor/**"
-        - "!.gemini/"
-        - "!.gemini/**"
-        - "!.opencode/"
-        - "!.opencode/**"
         - "!/config/"
-        - "!.claude/CLAUDE.md"
         - "!.agents/"
-        - "!.agents/**"
         - ".agents/skills/*/report.json"
       - name: "Dispatcher-based command surface (Make SSOT)"
         profiles: [ workspace ]
@@ -1648,7 +1709,6 @@ Infra:
         - "!tests/**"
         - "!libs/**"
         - "!.vscode/**"
-        - "!.claude/**"
         - "!.claude-plugin/**"
       # NOTE: member contents are emitted by the same derived section as the
       # member directories themselves (see the note above), so both come from
@@ -1671,50 +1731,62 @@ Infra:
         - ".harnesskit/"
         - ".trigger-tree/"
         # Project-level state the session plugins write beside the sources.
+        - ".code-review-graph/"
         - ".crewmarshal/"
         - ".cto-toolkit/"
         - ".forge/"
         - ".githubclip/"
         - ".hordev/"
         - ".solofounder/"
-      # Provider surfaces are REAL files, so the ArgoCD symlink hazard that
-      # once justified blocking `.agents/` in non-root checkouts no longer
-      # applies: the catalog owner materializes them via
-      # generate-workspace-config and never as mode-120000 symlinks. Blocking
-      # them made governed projections
-      # untrackable in exactly the repositories that must carry their own
-      # authorization surface.
-      - name: "WHITELIST: Governed agent projections (every repository role)"
-        profiles: [ standalone ]
-        patterns:
-        - "!.agents/"
-        - "!.agents/**"
-      - name: "WHITELIST: Agent skills owned by the workspace root"
-        profiles: [ workspace ]
-        patterns:
-        - "!.agents/skills/"
-        - "!.agents/skills/**"
       - name: "Skill scan reports (transient, regenerated by skill_validate.py)"
         patterns:
         - ".agents/skills/*/report.json"
-      # Why: the Gas City pack runtime writes skill symlinks (`<pack>.<skill>`,
-      # absolute links into its cache) and an ownership manifest into a
-      # registered rig's provider trees whenever it runs. They are runtime
-      # state, never source: tracked, they break every consumer that refuses
-      # symlinks (the release snapshot validator rejected flext-infra's own
-      # build on `.agents/skills/core.gc-agents`). Only Gas City packs project
-      # dotted skill names; governed skills are kebab-case directories.
-      # Why: a provider tree carries two different kinds of thing and only
-      # one of them belongs to the consuming repository.
-      # Rules, skills, commands and agent definitions are catalog projections
-      # -- the generated bytes are authoritative, customized only through a
-      # config override at their owner, and tracked so a clone reproduces them
-      # exactly. Per-machine configuration is not: hook wiring, governance
-      # manifests and local agent settings reference machine-absolute paths of
-      # whoever last ran the catalog generator, so they reach a checkout
-      # as runtime state and are never recorded in any workspace. Every
-      # machine-written settings/hooks surface and its digest sidecar is
-      # blocked by name. No profiles key: this holds for every role.
+      # Why: the Gas City pack runtime links its skills (`<pack>.<skill>`, absolute
+      # links into its cache) and writes an ownership manifest into the provider
+      # trees whenever it runs (operator order 2026-12-25: written in the
+      # project, never in Git, ignored here). Tracked, they break every consumer
+      # that refuses symlinks, such as the release snapshot. The rule names the
+      # packs, not every dotted name: a project may own a skill such as
+      # `<project>.lane-ops`. It follows the whitelists: the last match wins.
+      - name: "Gas City skill links (runtime state, never source)"
+        patterns:
+        - ".*/skills/core.gc-*"
+        - ".*/skills/gascity.*"
+        - ".*/skills/gc.*"
+        - ".*/skills/.gc-skill-ownership.json"
+      # Why (operator 2026-12-31): rules, skills, commands and agent
+      # definitions copied from the catalog are materialized by their owner and
+      # never enter a project's Git history. Only hand-written settings.json and
+      # the projection authorization stay trackable. These rules follow the
+      # whitelists: the last match wins.
+      - name: "Agent provider copies (never source)"
+        patterns:
+        - ".claude/*"
+        - "!.claude/settings.json"
+        - ".codex/"
+        - ".cursor/"
+        - ".gemini/"
+        - ".opencode/"
+        - ".github/agents/"
+        - ".github/instructions/"
+        - ".github/prompts/"
+        - ".github/skills/"
+        - ".mcp.json"
+        - ".dmypy.json"
+        - ".user.yml"
+        - ".env"
+        # AGENTS.md is the only agent instruction document (operator 2026-12-31).
+        - "CLAUDE.md"
+        - "GEMINI.md"
+      # The workspace root authors its own skills and commands under .agents/,
+      # so only member projects ignore that tree.
+      - name: "Agent copies in member projects (never source)"
+        profiles: [ standalone ]
+        patterns:
+        - ".agents/*"
+        - "!.agents/projection.json"
+      # Why: per-machine wiring references the absolute paths of whoever last ran
+      # the catalog generator, so it is never recorded in any repository.
       - name: "Agent hooks and machine-local config (runtime state, never source)"
         # Portable settings.json projections stay trackable, except Gemini's
         # settings.json, which is per-machine agent wiring; settings.local.json
@@ -1733,6 +1805,11 @@ Infra:
         - ".gemini/hooks/"
         - ".claude/settings.local.json"
         - ".claude/scheduled_tasks.lock"
+        - ".codex/hooks.json"
+        - ".codex/.hooks.json.agents-governance.json"
+        - ".codex/aihub-hooks/"
+        - ".opencode/plugins/aihub-governance.ts"
+        - ".opencode/plugins/.aihub-governance.ts.agents-governance.json"
       # The repository loader merges config/<file>.local.yaml after the
       # tracked config/<file>.yaml; that layer carries operator-private data.
       - name: "Private local config layers"
@@ -1744,9 +1821,7 @@ Infra:
         patterns:
         - "/.moat/policy.yaml"
       # Lane checkouts nested under `<repository>/worktrees/<lane>` are
-      # per-machine runtime state carrying machine-absolute paths. Gas City
-      # ignore lines belong to the environment that enables it
-      # (.git/info/exclude).
+      # per-machine runtime state carrying machine-absolute paths.
       - name: "Nested lane worktrees (runtime state, never source)"
         patterns:
         - "/worktrees/"
@@ -1829,7 +1904,6 @@ Infra:
         - "**/.eggs/"
       - name: "Skill validation temporary reports"
         patterns:
-        - "baseline.json"
         - "report.json"
         - "fix-report.json"
         - "*.rej"
@@ -1983,9 +2057,8 @@ Infra:
       - name: "--- codegen conform: tracked owner inputs ---"
         patterns:
         - "!base.mk"
-      # Beads and Gas City ignore lines belong to the environment that enables
-      # them, which writes them to .git/info/exclude (operator order
-      # 2026-12-17); flext-infra renders none.
+      # Beads, Dolt and Gas City directories are ignored in every project by the
+      # catalog entries above; Beads is optional and FLEXT never writes it.
       - name: "Local databases, hidden worktrees and legacy trees"
         patterns:
         - "*.db"
@@ -2014,7 +2087,6 @@ Infra:
       - name: "Workspace root documentation"
         profiles: [ workspace ]
         patterns:
-        - "!/CLAUDE.md"
         - "!/mkdocs.yml"
         - "/scripts/maintenance/*"
         - "!/scripts/maintenance/README.md"
@@ -2361,6 +2433,8 @@ Infra:
           requires_package: true
           profiles: [ workspace, standalone ]
           ownership: null
+          # The seeded facade composes the ping part, so both arrive together.
+          requires_artifacts: [ "src/{package_name}/_models/ping.py" ]
         "src/{package_name}/typings.py":
           source: base/src/typings.py.j2
           requires_package: true
@@ -2371,6 +2445,8 @@ Infra:
           requires_package: true
           profiles: [ workspace, standalone ]
           ownership: null
+          # The seeded facade composes the ping part, so both arrive together.
+          requires_artifacts: [ "src/{package_name}/_protocols/ping.py" ]
         "src/{package_name}/constants.py":
           source: base/src/constants.py.j2
           requires_package: true

@@ -14,9 +14,12 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Literal
 
-from flext_infra import c, config, p
+from flext_cli import u
+
+from flext_infra import c, config, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesNativeTooling,
     FlextInfraUtilitiesProjectDiscovery,
 )
 from flext_infra._utilities._rope import (
@@ -186,6 +189,38 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         )
 
     @classmethod
+    def ruff_per_file_ignores(
+        cls,
+        project_root: Path,
+        document: p.Infra.ToolConfigDocument,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> t.JsonDict:
+        """Compose the declared rows with one exact row per generated subfacade.
+
+        Returns:
+            The complete table for the published or the candidate sources.
+
+        """
+        rows = u.Cli.toml_mapping_ensure_path(
+            FlextInfraUtilitiesNativeTooling.native_tool_configuration(
+                document, c.Infra.RUFF
+            ),
+            (c.Infra.LINT_SECTION, c.Infra.PER_FILE_IGNORES),
+        )
+        rules = document.tools.ruff.lint.subfacade_rules
+        return {
+            **rows,
+            **{
+                module.as_posix(): list[t.JsonValue](rules)
+                for module in cls.subfacade_modules(
+                    project_root, source_project=source_project
+                )
+                if rules
+            },
+        }
+
+    @classmethod
     def subfacade_modules(
         cls,
         project_root: Path,
@@ -232,7 +267,17 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                     else source_project.source_text(module)
                 ).startswith(c.Infra.AUTOGEN_MARKER)
                 and cls._imports_only_inline_from(
-                    ast.parse(source, filename=str(module)), subfolder
+                    FlextInfraUtilitiesRopeRuntime.build_string_module(
+                        source_project, source
+                    ).get_ast()
+                    if source_project is None
+                    else FlextInfraUtilitiesRopeCore.resolve_pymodule(
+                        source_project,
+                        FlextInfraUtilitiesRopeRuntime.file_resource_at(
+                            source_project, module
+                        ),
+                    ).get_ast(),
+                    subfolder,
                 )
             )
         )
@@ -354,8 +399,11 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
 
         A public package is open to its whole project. A facade family is read
         by its own modules, by its facade and by layer zero, which loads before
-        the facades exist (ADR-005). Any other private package is read by the
-        package that contains it.
+        the facades exist (ADR-005). A private folder of the family holds what
+        its subfacade loads on the first call, so besides layer zero only that
+        subfacade and the modules of the folder read it: ``_utilities/_rope``
+        opens to ``_utilities/rope.py`` and never to a sibling part. Any other
+        private package is read by the package that contains it.
 
         Returns:
             Whether the package is open to the module.
@@ -372,8 +420,9 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         }:
             return reader[: private.index(True)] == owner[: private.index(True)]
         layers = tuple(config.Infra.tooling.lazy_init.import_layer_order)
+        depth = 3 if private[2:3] == (True,) else 2
         return (
-            reader[:2] == owner[:2]
+            reader[:depth] == owner[:depth]
             or layers[cls.module_import_layer(module)]
             in c.Infra.IMPORT_LAW_ROOT_SINGLETONS
         )
@@ -389,7 +438,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         """
         return frozenset(
             entry.module
-            for entry in entry_points(group=c.Infra.IMPORT_LAW_PYTEST_PLUGIN_GROUP)
+            for entry in entry_points(group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP)
         )
 
     @classmethod
@@ -463,7 +512,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         if directory is None:
             return None
         init = directory / c.Infra.INIT_PY
-        return cls._lazy_export_routes(
+        return cls.lazy_export_routes(
             package,
             init,
             source_project.source_text(init)
@@ -474,7 +523,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         )
 
     @staticmethod
-    def _lazy_export_routes(package: str, init: Path, source: str) -> Mapping[str, str]:
+    def lazy_export_routes(package: str, init: Path, source: str) -> Mapping[str, str]:
         """Map each name one package initializer publishes to its module.
 
         Returns:
@@ -679,7 +728,12 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                 # identity tracking is impossible, so resolve the alias
                 # natively at this boundary instead of following further.
                 alias_name, _boundary_declaration = cls._declared_binding(
-                    cls._module_bindings(ast.parse(source)), alias_name
+                    cls._module_bindings(
+                        FlextInfraUtilitiesRopeRuntime.require_parsed_module(
+                            provider
+                        ).get_ast()
+                    ),
+                    alias_name,
                 )
                 return provider.get_attributes().get(alias_name)
             routes = FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(

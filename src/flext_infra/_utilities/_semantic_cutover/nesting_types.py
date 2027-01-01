@@ -38,6 +38,15 @@ class FlextInfraUtilitiesTypesSemanticNesting(
         protected: tuple[int, int] | None = None,
         module: p.Infra.RopePyModule | None = None,
     ) -> tuple[p.Infra.SourceRewrite, ...]:
+        """Plan the edits that replace types named inside string annotations.
+
+        Returns:
+            One rewrite per string literal that names a replaced type.
+
+        Raises:
+            ValueError: If an annotation maps to no single string literal.
+
+        """
         project, resource = native
         tree = ast.parse(source)
         constants = cls._quoted_constants(source, tree)
@@ -138,6 +147,12 @@ class FlextInfraUtilitiesTypesSemanticNesting(
         protected: tuple[int, int] | None = None,
         module: p.Infra.RopePyModule | None = None,
     ) -> str:
+        """Replace the types named inside string annotations.
+
+        Returns:
+            The rewritten source.
+
+        """
         edits = cls.quoted_type_edits(
             native,
             source,
@@ -201,7 +216,64 @@ class FlextInfraUtilitiesTypesSemanticNesting(
             raise ValueError(msg)
 
     @staticmethod
+    def _pytest_function_decorated(
+        project: p.Infra.RopeProject,
+        module: p.Infra.RopePyModule,
+        scope: p.Infra.RopeScope,
+    ) -> bool:
+        """Return whether a loose function carries a pytest fixture or hook decorator.
+
+        Returns:
+            Whether the native decorator resolves to pytest.fixture or pytest.hookimpl.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        for node in module.get_ast().body:
+            if (
+                not isinstance(node, c.Infra.AST_FUNCTION_TYPES)
+                or node.lineno != scope.get_start()
+                or node.name != scope.pyobject.get_name()
+            ):
+                continue
+            for decorator in node.decorator_list:
+                expression = (
+                    decorator.func if isinstance(decorator, ast.Call) else decorator
+                )
+                lexical = runtime.scope_at(
+                    module,
+                    runtime.source_offset(module.source_code, decorator),
+                )
+                actual = runtime.expression_name(lexical, ast.unparse(expression))
+                owner = actual.get_object().get_module() if actual is not None else None
+                if owner is None or owner.get_name().partition(".")[0] not in {
+                    "pytest",
+                    "_pytest",
+                }:
+                    continue
+                pytest_module = (
+                    FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+                        project.get_module("pytest"),
+                    )
+                )
+                if any(
+                    runtime.same_name(pytest_module.get_attribute(name), actual)
+                    for name in ("fixture", "hookimpl")
+                ):
+                    return True
+        return False
+
+    @staticmethod
     def checked_type_reference(scope: p.Infra.RopeScope, expression: str) -> str:
+        """Require a dotted name that still resolves to the module binding.
+
+        Returns:
+            The same expression.
+
+        Raises:
+            TypeError: If the expression is not a chain of identifiers.
+            ValueError: If a local binding shadows it, or its scope has no module.
+
+        """
         if not all(part.isidentifier() for part in expression.split(".")):
             msg = f"quoted type destination is not an identifier chain: {expression}"
             raise TypeError(msg)

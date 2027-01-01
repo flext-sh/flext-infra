@@ -127,6 +127,38 @@ class TestsFlextInfraConfigLocalOverrides:
         tm.that(set(overrides), eq={*baseline, "example-project"})
 
     @staticmethod
+    def test_a_layer_change_reaches_the_next_load_of_the_same_repository(
+        tmp_path: Path,
+    ) -> None:
+        """Equal layer bytes share one policy; new, broken or removed ones do not."""
+        u.Tests.initialize_git_repo(tmp_path)
+        packaged = tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec
+        tm.that(tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec is packaged, eq=True)
+        _, _, local = FlextInfraConfig.config_layer_paths_for_repository(
+            tmp_path,
+            filename=c.Infra.CODEGEN_CONFIG_FILENAME,
+        )
+        local.parent.mkdir()
+        limit = packaged.loc_cap.max_lines + 1
+        local.write_text(
+            f"Infra:\n  codegen:\n    loc_cap:\n      max_lines: {limit}\n",
+            encoding="utf-8",
+        )
+        changed = tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec
+        tm.that(changed.loc_cap.max_lines, eq=limit)
+        local.write_text(
+            "Infra:\n  codegen:\n    loc_cap:\n      max_lines: many\n",
+            encoding="utf-8",
+        )
+        for _attempt in range(2):
+            tm.fail(u.Infra.load_codegen_inputs(tmp_path), has="max_lines")
+        local.unlink()
+        tm.that(
+            tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec.loc_cap.max_lines,
+            eq=packaged.loc_cap.max_lines,
+        )
+
+    @staticmethod
     def test_target_and_local_layers_use_explicit_repository_root(
         tmp_path: Path,
     ) -> None:

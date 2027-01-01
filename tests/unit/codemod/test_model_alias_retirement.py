@@ -192,28 +192,37 @@ class TestsFlextInfraModelAliasRetirement:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_real_utility_behavior_is_not_an_alias_namespace(tmp_path: Path) -> None:
-        """A method makes a utility owner legitimate, even beside model aliases."""
+    def test_real_utility_behavior_is_preserved_beside_alias_retirement(
+        tmp_path: Path,
+    ) -> None:
+        """A method survives while the model aliases of its class retire."""
         root, original = TestsFlextInfraModelAliasRetirement._workspace(
             tmp_path,
             "def execute() -> int:\n    return RedundantRelay().execute()\n",
         )
-        sources = dict(original)
+        # Only a family facade class retires single aliases beside its behavior.
+        sources = {
+            path: source.replace("RedundantRelay", "FlextTestProjectUtilitiesRelay")
+            for path, source in original.items()
+        }
         path = next(path for path in sources if path.name == "relay.py")
         sources[path] = sources[path].replace(
             "    First =",
             "    def execute(self):\n        return 1\n\n    First =",
         )
-        path.write_text(sources[path], encoding="utf-8")
+        for item, source in sources.items():
+            item.write_text(source, encoding="utf-8")
         with u.Tests.authenticated_rope_workspace(root) as workspace:
-            tm.that(
-                tm.ok(
-                    u.Infra.plan_semantic_cutover(
-                        c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
-                        import_normalizer=u.Infra.normalize_import_source,
-                        rope_workspace=workspace,
-                        sources=sources,
-                    )
-                ),
-                eq=(),
+            planned = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                    import_normalizer=u.Infra.normalize_import_source,
+                    rope_workspace=workspace,
+                    sources=sources,
+                )
             )
+        tm.that(len(planned), eq=1)
+        relay = planned[0].updated_source
+        tm.that(relay, has="    def execute(self):\n        return 1")
+        tm.that(relay, lacks="First = CanonicalPayloads.First")
+        tm.that(relay, lacks="Second = CanonicalPayloads.Second")

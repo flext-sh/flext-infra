@@ -18,7 +18,6 @@ from tests import (
     FlextInfraCodegenRoutes,
     FlextInfraConfig,
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     c,
     config,
     infra,
@@ -181,7 +180,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
         before = tm.ok(u.Cli.atomic_read_binary_file_state(own, required=False))
         tm.ok(FlextInfraCodegenMakeBootstrap(repository_root=root).execute())
 
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         tm.that(workspace.repository.kind, eq=u.Infra.detected_project_kind(root))
         tm.that(
             tm.ok(u.Cli.atomic_read_binary_file_state(own, required=False)), eq=before
