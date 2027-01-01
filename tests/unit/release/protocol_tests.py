@@ -869,8 +869,14 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.bump, eq=c.Infra.VersionBump.NONE)
         tm.fail(plan.releasable)
 
-    def _untagged_release_workspace(self, tmp_path: Path) -> Path:
+    def _untagged_release_workspace(
+        self, tmp_path: Path, meanwhile: str = "", adopted: str = ""
+    ) -> Path:
         """Return a workspace whose HEAD is the untagged ``v0.12.2`` release commit.
+
+        ``meanwhile`` and ``adopted`` title pull requests landed while the
+        release lane was open; HEAD is then the merge that landed that lane. The
+        lane ran again over ``adopted``, which its notes therefore list.
 
         Returns:
             A workspace released at ``v0.12.1`` carrying ``chore(release): v0.12.2``.
@@ -881,6 +887,9 @@ class TestsFlextInfraReleaseProtocol:
         u.Tests.merge_pull_request(workspace, "fix(core): already released")
         self._tag(workspace, "v0.12.1")
         u.Tests.merge_pull_request(workspace, "fix(core): awaiting release")
+        line = u.Tests.git_capture(workspace, "branch", "--show-current").strip()
+        if meanwhile or adopted:
+            u.Tests.git_capture(workspace, "switch", "--create", "release/next")
         tm.ok(u.Infra.replace_project_version(workspace, "0.12.2"))
         subject = c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.12.2")
         tm.ok(
@@ -889,6 +898,19 @@ class TestsFlextInfraReleaseProtocol:
                 m.Cli.RunRequest(cwd=workspace),
             ).map(lambda _: True),
         )
+        if adopted:
+            u.Tests.git_capture(workspace, "switch", line)
+            u.Tests.merge_pull_request(workspace, adopted)
+            u.Tests.git_capture(workspace, "switch", "release/next")
+            u.Tests.git_capture(workspace, "merge", "--no-ff", "--no-edit", line)
+            self._commit_merge_subject(workspace, subject)
+        if meanwhile or adopted:
+            u.Tests.git_capture(workspace, "switch", line)
+            if meanwhile:
+                u.Tests.merge_pull_request(workspace, meanwhile)
+            u.Tests.git_capture(
+                workspace, "merge", "--no-ff", "-m", f"{subject} (#9)", "release/next"
+            )
         return workspace
 
     @FlextInfraTestRunner.nodes.mark.slow
@@ -908,23 +930,32 @@ class TestsFlextInfraReleaseProtocol:
 
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        ("merge_title", "expected"),
+        ("lane", "merge_title", "expected"),
         [
-            ("", ("fix(core): awaiting release",)),
+            (("", ""), "", ()),
+            (("", ""), "feat(cli): later work", ("feat(cli): later work",)),
             (
+                ("fix(core): while the lane was open", ""),
                 "feat(cli): later work",
-                ("feat(cli): later work", "fix(core): awaiting release"),
+                ("feat(cli): later work", "fix(core): while the lane was open"),
+            ),
+            (
+                ("", "fix(core): adopted by a lane rerun"),
+                "feat(cli): later work",
+                ("feat(cli): later work",),
             ),
         ],
     )
     def test_untagged_release_commit_with_later_work_is_superseded(
         self,
         tmp_path: Path,
+        lane: tuple[str, str],
         merge_title: str,
         expected: tuple[str, ...],
     ) -> None:
-        """Keep only merges since the last tag, on both sides of the checkpoint."""
-        workspace = self._untagged_release_workspace(tmp_path)
+        """Report only the merges the untagged release does not already list."""
+        meanwhile, adopted = lane
+        workspace = self._untagged_release_workspace(tmp_path, meanwhile, adopted)
         if merge_title:
             u.Tests.merge_pull_request(workspace, merge_title)
             u.Tests.merge_pull_request(workspace, "Merge abc123 into def456")
@@ -939,6 +970,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.previous_tag, eq="v0.12.1")
         tm.that(plan.merges, eq=expected)
         tm.ok(plan.releasable)
+        tm.that(u.Tests.git_capture(workspace, "tag", "--list").split(), eq=["v0.12.1"])
 
     class TestsReleaseLane:
         """Release-lane phases: open the pull request and resume it idempotently."""
@@ -971,6 +1003,7 @@ class TestsFlextInfraReleaseProtocol:
 
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
         def test_apply_opens_the_release_pull_request(
             tmp_path: Path,
             hermetic_git_environment: Mapping[str, str],
@@ -1107,6 +1140,7 @@ class TestsFlextInfraReleaseProtocol:
 
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
         def test_rerun_continues_the_lane_without_a_second_commit(
             tmp_path: Path,
             hermetic_git_environment: Mapping[str, str],
@@ -1262,6 +1296,7 @@ class TestsFlextInfraReleaseProtocol:
 
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
         def test_merged_release_commit_is_tagged_and_pushed(
             tmp_path: Path,
             hermetic_git_environment: Mapping[str, str],
