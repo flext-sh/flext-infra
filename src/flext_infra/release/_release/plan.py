@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from itertools import batched
 from pathlib import Path
@@ -498,9 +499,9 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
             head=base,
             adding=c.Infra.RELEASE_NOTES_DIRECTORY,
         ).map(
-            lambda noted: "\n".join(
-                title for title in plan.merges if title not in noted
-            )
+            # Counted, not matched: two pull requests may share one title and
+            # only one of them bring a note.
+            lambda noted: "\n".join((Counter(plan.merges) - Counter(noted)).elements())
         )
 
     @classmethod

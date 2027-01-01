@@ -184,14 +184,21 @@ def opened_release_lane(
         tmp_path, hermetic_git_environment, prepared=release_lane_copy
     ) as (workspace, _):
         integration = u.Tests.integration_branch(workspace)
-        note = workspace / c.Infra.RELEASE_NOTES_DIRECTORY / "+value.fix.md"
-        note.parent.mkdir()
-        note.write_text("The value is set.\n", encoding="utf-8")
         config = Path(__file__).parents[3] / c.Infra.RELEASE_NOTES_CONFIG
         (workspace / config.name).write_text(
             config.read_text(encoding="utf-8"), encoding="utf-8"
         )
-        u.Tests.commit_git_changes(workspace, "docs: write a release note")
+        u.Tests.commit_git_changes(workspace, "chore: keep release notes")
+        u.Tests.git_run(workspace, "switch", "--create", "noted")
+        note = workspace / c.Infra.RELEASE_NOTES_DIRECTORY / "+value.fix.md"
+        note.parent.mkdir()
+        note.write_text("The value is set.\n", encoding="utf-8")
+        u.Tests.commit_git_changes(workspace, "work: set the value")
+        u.Tests.git_run(workspace, "switch", integration)
+        u.Tests.git_run(
+            workspace, "merge", "--no-ff", "-m", "fix: set the value", "noted"
+        )
+        u.Tests.merge_pull_request(workspace, "fix: untold change")
         u.Tests.git_run(workspace, "push", c.Infra.GIT_ORIGIN, integration)
         _apply_release_version(workspace, integration)
         yield workspace
@@ -1254,15 +1261,15 @@ class TestsFlextInfraReleaseProtocol:
                     )
                 ],
             )
-            tm.that(
-                u.Tests.git_capture(
-                    opened_release_lane,
-                    "show",
-                    f"{c.Infra.RELEASE_BRANCH}:docs/releases/"
-                    f"v{c.Tests.RELEASE_VERSION_NEXT_CANDIDATE}.md",
-                ),
-                has="The value is set.",
+            notes = u.Tests.git_capture(
+                opened_release_lane,
+                "show",
+                f"{c.Infra.RELEASE_BRANCH}:docs/releases/"
+                f"v{c.Tests.RELEASE_VERSION_NEXT_CANDIDATE}.md",
             )
+            tm.that(notes, has="- The value is set.")
+            tm.that(notes, lacks="set the value")
+            tm.that(notes, has="untold change")
             tm.that(
                 u.Tests.git_capture(
                     opened_release_lane,

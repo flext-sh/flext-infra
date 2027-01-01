@@ -93,29 +93,25 @@ class TestsFlextInfraReleaseNotes:
         root = cls._project(tmp_path)
         fix = cls._note(root, "+b.fix.md", "The value is set.")
         internal = cls._note(root, "+c.internal.md", "Nothing to tell.")
+        readme = cls._note(root, "README.md", "How to write a note.")
         u.Tests.commit_git_changes(root, "docs: write the notes")
 
         first = tm.ok(u.Infra.release_take_notes(root, "HEAD", "1.0.1"))
 
-        tm.that(first, has="The value is set.")
+        tm.that(first, has="## Changes\n\n### Fixes\n\n- The value is set.")
         tm.that(first, lacks="Nothing to tell.")
         tm.that(fix.exists() or internal.exists(), eq=False)
+        tm.that(readme.exists(), eq=True)
         u.Tests.commit_git_changes(root, "chore(release): 1.0.1")
         tm.that(tm.ok(u.Infra.release_take_notes(root, "HEAD~1", "1.0.1")), eq=first)
 
     @classmethod
-    def test_written_notes_replace_the_titles_they_cover(cls, tmp_path: Path) -> None:
-        """A range fully covered by notes lists no pull request title."""
+    def test_a_range_covered_by_notes_lists_no_title(cls, tmp_path: Path) -> None:
+        """Internal notes alone neither list a title nor claim a first release."""
         notes = tmp_path / "notes.md"
 
-        tm.ok(
-            u.Infra.generate_notes(
-                "v1.0.1", [], "", notes, written="### Fixes\n\n- The value is set."
-            )
-        )
+        tm.ok(u.Infra.generate_notes("v1.0.1", [], None, notes))
 
         text = notes.read_text(encoding="utf-8")
-        tm.that(text, has="## Changes")
-        tm.that(text, has="- The value is set.")
         tm.that(text, lacks="## Pull requests since last release")
         tm.that(text, lacks="Initial tagged release")

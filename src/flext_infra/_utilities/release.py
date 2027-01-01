@@ -304,9 +304,11 @@ class FlextInfraUtilitiesRelease:
             [c.Infra.GIT, "ls-tree", "-r", "--name-only", base, "--", directory],
             request,
         ).map(
-            lambda output: [
-                name for name in output.stdout.splitlines() if name.endswith(".md")
-            ]
+            lambda output: {
+                name: fragment["type"]
+                for name in output.stdout.splitlines()
+                if (fragment := c.Infra.RELEASE_NOTES_FRAGMENT_RE.search(name))
+            }
         )
         if tracked.failure:
             return r[str].from_failure(tracked)
@@ -319,8 +321,8 @@ class FlextInfraUtilitiesRelease:
         if restored.failure:
             return r[str].from_failure(restored)
         written = []
-        for name in tracked.value:
-            if c.Infra.RELEASE_NOTES_INTERNAL_RE.search(name):
+        for name, kind in tracked.value.items():
+            if kind == "internal":
                 (root / name).unlink()
             else:
                 written.append(root / name)
@@ -347,7 +349,7 @@ class FlextInfraUtilitiesRelease:
     def generate_notes(
         tag: str,
         project_list: Sequence[p.Infra.ProjectInfo],
-        changes: str,
+        changes: str | None,
         output_path: Path,
         *,
         written: str = "",
@@ -358,7 +360,8 @@ class FlextInfraUtilitiesRelease:
         sends verbatim as the GitHub release body, so notes GitHub would
         refuse fail here, before the release pull request and the tag exist.
         ``changes`` carries the titles of the pull requests that brought no
-        note of their own.
+        note of their own; ``None`` says every merged one brought its note,
+        so there is no title list.
 
         Returns:
             The resulting ``p.Result[bool]``.
@@ -373,14 +376,14 @@ class FlextInfraUtilitiesRelease:
         # listing it would publish the lane's branch name.
         listed = "\n".join(
             raw
-            for raw in changes.splitlines()
+            for raw in (changes or "").splitlines()
             if c.Infra.CONVENTIONAL_SUBJECT_RE.match(
                 " ".join(raw.split()).removeprefix("- "),
             )
         )
         if written:
-            lines[-2:-2] = ["## Changes", "", written, ""]
-        if written and not changes:
+            lines[-2:-2] = [written, ""]
+        if changes is None:
             del lines[-2:]
         else:
             lines.append(

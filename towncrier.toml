@@ -3,7 +3,7 @@
 [tool.towncrier]
 directory = "changelog.d"
 filename = "docs/CHANGELOG.md"
-title_format = false
+title_format = "## Changes"
 wrap = true
 
 [[tool.towncrier.type]]

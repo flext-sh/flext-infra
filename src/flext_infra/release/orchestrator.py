@@ -286,7 +286,11 @@ class FlextInfraReleaseOrchestrator(
         generated = self._titles_without_notes(root, plan, base).flat_map(
             lambda titles: u.Infra.release_take_notes(root, base, plan.next).flat_map(
                 lambda written: u.Infra.generate_notes(
-                    plan.tag, projects.value, titles, notes, written=written
+                    plan.tag,
+                    projects.value,
+                    None if plan.merges and not titles else titles,
+                    notes,
+                    written=written,
                 )
             )
         )

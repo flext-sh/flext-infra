@@ -83,10 +83,13 @@ class FlextInfraConstantsRelease:
     "Its presence turns on the release-notes gate and the notes the release reads."
     RELEASE_NOTES_DIRECTORY: ClassVar[str] = "changelog.d"
     "One note per pull request, ``+<name>.<type>.md``."
-    RELEASE_NOTES_INTERNAL_RE: ClassVar[t.RegexPattern] = re.compile(
-        r"\.internal(\.\d+)?\.md$",
+    RELEASE_NOTES_FRAGMENT_RE: ClassVar[t.RegexPattern] = re.compile(
+        r"\.(?P<type>breaking|feat|fix|internal)(\.\d+)?(\.md)?$",
     )
-    "A note declaring there is nothing to tell a user."
+    """A note file, as towncrier names it; any other file there is left alone.
+
+    An ``internal`` note declares there is nothing to tell a user.
+    """
     RELEASE_NOTES_HINT: ClassVar[str] = (
         "Write one: towncrier create +<name>.<breaking|feat|fix|internal>.md "
         "-c '<what a user reads, and what a consumer must change>' "
