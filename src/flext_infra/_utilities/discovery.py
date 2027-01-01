@@ -422,7 +422,8 @@ class FlextInfraUtilitiesDiscovery(
         patterns = []
         for glob in globs:
             segments: list[str] = []
-            for segment in glob.split("/"):
+            # The optional path prefix already covers zero or more directories.
+            for segment in glob.removeprefix("**/").split("/"):
                 if segment == "**":
                     segments.append(".*")
                     continue
