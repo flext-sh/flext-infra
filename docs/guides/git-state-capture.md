@@ -128,8 +128,9 @@ Branch, worktree, reference and remote-branch operations run the native Git
 operation and fail as Git fails. None inspects stash state, lane ownership or the
 integration tip. Each keeps the rule its own operation needs:
 
-- `git_push_upstream` is a plain, never-forced push: a diverged remote branch
-  rejects it.
+- `git_push_upstream` updates only the requested branch and rejects divergence.
+  Both this push and the leased `git_delete_remote_branch` leave annotated
+  tags local even when `push.followTags` is enabled.
 - `git_commit` uses native Git with the elected index and the worktree's
   effective hooks. It returns the object ID reported by that invocation
   after verifying the elected HEAD and parent (`flext-drts0.6`).
