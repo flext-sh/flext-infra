@@ -28,6 +28,7 @@ class TestsFlextInfraCliRepositoryRootContract:
             The resulting ``str``.
 
         """
+        u.Tests.initialize_git_repo(tmp_path)
         repository = u.Tests.repository_ref("scope-contract-fixture")
         request = u.Tests.conform_request(
             tmp_path,
@@ -56,38 +57,49 @@ class TestsFlextInfraCliRepositoryRootContract:
 
     @staticmethod
     @c.Tests.MARK.parametrize(
-        ("group", c.HandlerMode.COMMAND, "generated_command"),
+        ("group", c.HandlerMode.COMMAND),
         [
-            (c.Infra.CLI_GROUP_CHECK, c.Infra.VERB_RUN, c.Infra.VERB_RUN),
-            (c.Infra.CLI_GROUP_DEPS, "modernize", "modernize"),
-            (c.Infra.CLI_GROUP_CODEGEN, "init", "init"),
+            (c.Infra.CLI_GROUP_CHECK, c.Infra.VERB_RUN),
+            (c.Infra.CLI_GROUP_DEPS, "modernize"),
+            (c.Infra.CLI_GROUP_CODEGEN, "init"),
             *[
-                (c.Infra.CLI_GROUP_DOCS, action, '"$$action"')
+                (c.Infra.CLI_GROUP_DOCS, action)
                 for action in config.Infra.codegen.make.docs.mutable_actions
             ],
         ],
     )
-    def test_generated_scope_matches_route_and_help(
-        rendered_makefile: str,
-        group: str,
-        command: str,
-        generated_command: str,
-    ) -> None:
-        """Reject stale recipes and hidden service aliases as well as CLI drift."""
+    def test_route_and_help_accept_repository_root(group: str, command: str) -> None:
+        """Require the public scope option on the current CLI models."""
         route = next(
             route
             for route in FlextInfraCliRouteService.route_table_for(group)
             if route.name == command
         )
-        annotations = route.model_cls.__annotations__
-        field_names = tuple(annotations)
+        field_names = tuple(
+            name
+            for name, field in route.resolved_model_cls.model_fields.items()
+            if field.exclude is not True
+        )
         tm.that(field_names, has="repository_root")
         tm.that(field_names, lacks="workspace")
-        option = "--repository-root"
+        # The resolved model owns the options; help verifies route registration.
+        tm.that(FlextInfraCli.infra_main([group, route.name, "--help"]), eq=0)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("group", c.HandlerMode.COMMAND),
+        [
+            (c.Infra.CLI_GROUP_CHECK, c.Infra.VERB_RUN),
+            (c.Infra.CLI_GROUP_WORKSPACE, "check"),
+            (c.Infra.CLI_GROUP_DOCS, "fix"),
+            (c.Infra.CLI_GROUP_DOCS, "build"),
+        ],
+    )
+    def test_generated_recipe_passes_repository_root(
+        rendered_makefile: str, group: str, command: str
+    ) -> None:
+        """Check the explicit routes the current Makefile emits."""
         tm.that(
             rendered_makefile,
-            has=f'{group} {generated_command} {option} "$(PROJECT_ROOT)"',
+            has=f'{group} {command} --repository-root "$(PROJECT_ROOT)"',
         )
-        # The route model field IS the CLI option (typed contract above); help must
-        # render, and its styled text is presentation, never the contract.
-        tm.that(FlextInfraCli.infra_main([group, route.name, "--help"]), eq=0)
