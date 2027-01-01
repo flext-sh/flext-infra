@@ -184,11 +184,16 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
             msg = "checkpoint parents do not preserve both recorded layers"
             raise ValueError(msg)
         recorded = commit.message
-        if recorded != cls._state_checkpoint_message(snapshot) and (
-            recorded != snapshot.model_dump_json()
-        ):
+        if recorded != cls._state_checkpoint_message(snapshot):
             msg = "checkpoint metadata does not match its snapshot"
-            raise ValueError(msg)
+            try:
+                legacy = m.Infra.GitWorktreeStateSnapshot.model_validate_json(
+                    recorded, strict=True
+                )
+            except ValueError as exc:
+                raise ValueError(msg) from exc
+            if legacy != snapshot:
+                raise ValueError(msg)
         for oid, expected in (
             (checkpoint.index_commit, snapshot.index_entries),
             (checkpoint.worktree_commit, cls._state_working_entries(snapshot)),

@@ -6,8 +6,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from pathlib import Path
+import os
+from pathlib import Path, PureWindowsPath
 
+from flext_cli import u
 from git import GitCommandError
 
 from flext_infra import c, m, p, r
@@ -136,28 +138,97 @@ class FlextInfraUtilitiesGitStatePublication(
             raise ValueError(msg)
         cls._state_verify_remote(checkpoint.snapshot.repo_root, publication)
 
+    @staticmethod
+    def _state_private_message(message: str) -> bool:
+        parsed = u.Cli.json_loads(message)
+        if parsed.failure or not isinstance(parsed.value, dict):
+            return False
+        fields = parsed.value
+        for name in ("repo_root", "common_dir"):
+            path = fields.get(name)
+            if not isinstance(path, str) or not (
+                path.startswith("/") or PureWindowsPath(path).is_absolute()
+            ):
+                return False
+        return all(
+            isinstance(fields.get(key), list)
+            for key in ("head_entries", "index_entries", "files")
+        )
+
+    @staticmethod
+    def git_alternate_object_directory(directory: Path) -> str:
+        """Encode one Git alternate without splitting a path at list separators.
+
+        Returns:
+            A C-quoted entry for GIT_ALTERNATE_OBJECT_DIRECTORIES.
+
+        """
+        escaped = str(directory).replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
+
+    @classmethod
+    def git_verify_checkpoint_history(
+        cls,
+        repo_root: Path,
+        revision: str,
+        *,
+        borrowed: Path | None = None,
+    ) -> p.Result[bool]:
+        """Check all visible ancestors of an exact commit for private snapshots.
+
+        Returns:
+            Success only for a readable commit with no legacy checkpoint.
+
+        """
+        if not c.Infra.GIT_COMMIT_OID_RE.fullmatch(revision):
+            return r[bool].fail("checkpoint history requires a full commit OID")
+        try:
+            repo = cls._repo(repo_root)
+            with repo.git.custom_environment(
+                GIT_NO_REPLACE_OBJECTS="1",
+                GIT_GRAFT_FILE=os.devnull,
+                GIT_ALTERNATE_OBJECT_DIRECTORIES=(
+                    cls.git_alternate_object_directory(borrowed) if borrowed else None
+                ),
+            ):
+                resolved = repo.git.rev_parse(
+                    "--verify", "--end-of-options", f"{revision}^{{commit}}"
+                )
+                if resolved != revision:
+                    return r[bool].fail("checkpoint history requires a full commit OID")
+                messages = repo.git.log(
+                    "--no-patch",
+                    "--no-notes",
+                    "--no-show-signature",
+                    "--format=%B%x00",
+                    "--extended-regexp",
+                    f"--grep={c.Infra.GIT_CHECKPOINT_CANDIDATE}",
+                    "--end-of-options",
+                    revision,
+                    "--",
+                )
+        except (GitCommandError, OSError, ValueError) as exc:
+            return r[bool].fail("cannot verify checkpoint history", exception=exc)
+        if any(cls._state_private_message(item) for item in messages.split("\0")):
+            return r[bool].fail("legacy checkpoint contains local metadata")
+        return r[bool].ok(value=True)
+
     @classmethod
     def _state_require_public_history(
         cls, checkpoint: p.Infra.GitWorktreeStateCheckpoint
     ) -> None:
-        # Scan the actual object graph. Tracking refs may describe an old endpoint.
-        repo = cls._repo(checkpoint.snapshot.repo_root)
-        patterns = c.Infra.GIT_CHECKPOINT_LEGACY_PATTERNS
-        with repo.git.custom_environment(GIT_NO_REPLACE_OBJECTS="1"):
-            if repo.git.rev_parse("--is-shallow-repository") != "false":
-                msg = "checkpoint export requires complete history"
-                raise ValueError(msg)
-            if repo.git.rev_list(
-                "--max-count=1",
-                "--extended-regexp",
-                "--all-match",
-                *(f"--grep={pattern}" for pattern in patterns),
-                "--end-of-options",
-                checkpoint.worktree_commit,
-                "--",
-            ):
-                msg = "legacy checkpoint contains local metadata and cannot be exported"
-                raise ValueError(msg)
+        root = checkpoint.snapshot.repo_root
+        repo = cls._repo(root)
+        if repo.git.rev_parse("--is-shallow-repository") != "false":
+            msg = "checkpoint export requires complete history"
+            raise ValueError(msg)
+        expected = cls._state_checkpoint_message(checkpoint.snapshot)
+        if repo.commit(checkpoint.worktree_commit).message != expected:
+            msg = "legacy checkpoint contains local metadata and cannot be exported"
+            raise ValueError(msg)
+        verified = cls.git_verify_checkpoint_history(root, checkpoint.worktree_commit)
+        if verified.failure:
+            raise ValueError(verified.error)
 
     @classmethod
     def _state_publish(

@@ -42,8 +42,10 @@ divergent reference is never overwritten. Temporary indexes live alongside the
 repository's shared Git storage, never in a borrowed environment or the source index.
 
 Both publishers verify the reference, parents, trees and digest against the
-receipt before publication. Historical messages containing the complete snapshot
-remain readable for recovery. Both publishers require a complete (non-shallow)
+receipt before publication. Recovery compares historical JSON as a typed
+snapshot. A missing optional `base` means no declared base. A trailing newline
+is valid. The `branch` field remains required, even when its value is null for
+a detached HEAD. Both publishers require a complete (non-shallow)
 repository. They check the reachable commit history, including the index, HEAD
 and retained parents, for the legacy snapshot signature. It requires a JSON
 object with absolute checkout and shared storage paths plus the head, index
@@ -51,6 +53,16 @@ and working file arrays. An isolated path example in documentation is allowed.
 Existing objects and receipts keep their IDs. Checkpoint publication, alias
 publication and alias deletion affect only the requested ref even when
 `push.followTags` is enabled.
+
+`git_verify_checkpoint_history` checks a full commit OID and all visible
+ancestors, including merge parents. It accepts an optional borrowed object
+directory. Call `git_alternate_object_directory(directory)` to encode one
+entry for `GIT_ALTERNATE_OBJECT_DIRECTORIES` when invoking Git directly.
+This keeps separators, quotes and backslashes inside the path.
+Git selects candidate messages before their JSON fields are
+checked. A shallow repository proves only its visible history. Exporting a
+checkpoint additionally requires a complete repository and the exact public
+digest message at the tip.
 
 `git_apply_worktree_checkpoint` copies only those durable bytes into a sibling worktree.
 Preflight permits the original baseline or the already-applied captured state for each
