@@ -169,33 +169,44 @@ def _apply_release_version(workspace: Path, integration: str) -> None:
 
 
 @FlextInfraTestRunner.nodes.fixture
-def merged_release_lane(
+def opened_release_lane(
     tmp_path: Path,
     hermetic_git_environment: Mapping[str, str],
     release_lane_copy: Path,
 ) -> Generator[Path]:
-    """Merge a release pull request outside the item deadline, which times the tag.
+    """Open the release lane once, outside the item deadline.
 
     Yields:
-        The integration checkout whose release commit awaits its tag.
+        The integration checkout after the version phase published the lane.
 
     """
     with _lane_with_shim(
         tmp_path, hermetic_git_environment, prepared=release_lane_copy
     ) as (workspace, _):
         _apply_release_version(workspace, u.Tests.integration_branch(workspace))
-        subject = c.Infra.RELEASE_COMMIT_SUBJECT.format(
-            version=c.Tests.RELEASE_VERSION_NEXT_CANDIDATE
-        )
-        u.Tests.git_run(
-            workspace,
-            "merge",
-            "--no-ff",
-            "-m",
-            f"{subject} (#1)",
-            c.Infra.RELEASE_BRANCH,
-        )
         yield workspace
+
+
+@FlextInfraTestRunner.nodes.fixture
+def merged_release_lane(opened_release_lane: Path) -> Path:
+    """Merge the release pull request outside the item deadline.
+
+    Returns:
+        The integration checkout whose release commit awaits its tag.
+
+    """
+    subject = c.Infra.RELEASE_COMMIT_SUBJECT.format(
+        version=c.Tests.RELEASE_VERSION_NEXT_CANDIDATE
+    )
+    u.Tests.git_run(
+        opened_release_lane,
+        "merge",
+        "--no-ff",
+        "-m",
+        f"{subject} (#1)",
+        c.Infra.RELEASE_BRANCH,
+    )
+    return opened_release_lane
 
 
 # These scenarios drive real release phases over Git repositories; their
@@ -1212,50 +1223,27 @@ class TestsFlextInfraReleaseProtocol:
         @FlextInfraTestRunner.nodes.mark.slow
         @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
         def test_rerun_continues_the_lane_without_a_second_commit(
-            tmp_path: Path,
-            hermetic_git_environment: Mapping[str, str],
-            release_lane_copy: Path,
+            opened_release_lane: Path,
         ) -> None:
             """A retry from the integration branch is idempotent on the open lane."""
-            with _lane_with_shim(
-                tmp_path,
-                hermetic_git_environment,
-                prepared=release_lane_copy,
-            ) as (workspace, _):
-                integration = u.Tests.integration_branch(workspace)
+            integration = u.Tests.integration_branch(opened_release_lane)
 
-                result = u.Tests.run_release_main(
-                    workspace,
-                    "--phase",
-                    "version",
-                    "--apply",
-                )
+            _apply_release_version(opened_release_lane, integration)
 
-                tm.that(result, eq=0)
-                lane_commits = tm.ok(
-                    u.Cli.run(
-                        [
-                            c.Infra.GIT,
-                            "rev-list",
-                            "--count",
-                            f"{integration}..{c.Infra.RELEASE_BRANCH}",
-                        ],
-                        m.Cli.RunRequest(cwd=workspace),
-                    ).map(lambda output: output.stdout.strip()),
-                ).strip()
-                tm.that(lane_commits, eq=c.ParserBooleanToken.ONE)
-                head = tm.ok(
-                    u.Cli.run(
-                        [c.Infra.GIT, "log", "-1", "--format=%s"],
-                        m.Cli.RunRequest(cwd=workspace),
-                    ).map(lambda output: output.stdout.strip()),
-                ).strip()
-                tm.that(
-                    head,
-                    eq=c.Infra.RELEASE_COMMIT_SUBJECT.format(
+            lane_subjects = u.Tests.git_capture(
+                opened_release_lane,
+                "log",
+                "--format=%s",
+                f"{integration}..{c.Infra.RELEASE_BRANCH}",
+            ).splitlines()
+            tm.that(
+                lane_subjects,
+                eq=[
+                    c.Infra.RELEASE_COMMIT_SUBJECT.format(
                         version=c.Tests.RELEASE_VERSION_NEXT_CANDIDATE
-                    ),
-                )
+                    )
+                ],
+            )
 
     class TestsAdmission:
         """Version and tag admission against real Git state."""
