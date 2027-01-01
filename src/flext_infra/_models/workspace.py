@@ -997,10 +997,6 @@ class FlextInfraModelsWorkspace:
                 ),
             ),
         ]
-        beads_config_present: Annotated[
-            bool,
-            m.Field(description="Whether the Beads runtime identity exists"),
-        ]
 
     class FleetGapsReport(m.ContractModel):
         """Typed receipt of one workspace fleet-gaps run.

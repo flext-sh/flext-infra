@@ -1740,6 +1740,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         resource = module.get_resource()
         if resource is None:
             return (), False, frozenset()
+        source = module.source_code
         finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
             project,
             local_name,
@@ -1747,7 +1748,8 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             imports=False,
             options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False),
         )
-        blocked = (*protected, *cls._ignored_constant_regions(module.source_code))
+        words = FlextInfraUtilitiesRopeRuntimeRefactors.word_finder(source)
+        blocked = (*protected, *cls._ignored_constant_regions(source))
         edits: list[p.Infra.SourceRewrite] = []
         other_use = False
         used: set[str] = set()
@@ -1756,19 +1758,44 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 start <= occurrence.offset < end for start, end in blocked
             ):
                 continue
-            start, end = occurrence.get_primary_range()
-            segments = tuple(
-                part.strip() for part in module.source_code[start:end].split(".")
+            resolved = cls._alias_attribute_target(
+                source, words, occurrence.get_word_range()
             )
-            if not segments[:-1] or segments[-1] not in replacements:
+            if resolved is None or resolved[1] not in replacements:
                 other_use = True
                 continue
-            replacement, direct = replacements[segments[-1]]
+            replacement, direct = replacements[resolved[1]]
             if not direct:
-                cls._guard_unshadowed_facade(module, resource, start, facade)
-            edits.append(m.Infra.SourceRewrite(start=start, end=end, text=replacement))
-            used.add(segments[-1])
+                cls._guard_unshadowed_facade(module, resource, resolved[0], facade)
+            edits.append(
+                m.Infra.SourceRewrite(
+                    start=resolved[0], end=resolved[2], text=replacement
+                )
+            )
+            used.add(resolved[1])
         return tuple(edits), other_use, frozenset(used)
+
+    @classmethod
+    def _alias_attribute_target(
+        cls,
+        source: str,
+        words: p.Infra.RopeWorder,
+        word_range: tuple[int, int],
+    ) -> tuple[int, str, int] | None:
+        """Read ``.ATTR`` immediately following an alias occurrence.
+
+        Returns:
+            ``(start, attr_name, attr_end)``, or ``None`` when not an attribute read.
+
+        """
+        dot = cls._skip_chain_trivia(source, word_range[1])
+        if dot >= len(source) or source[dot] != ".":
+            return None
+        attr_start = cls._skip_chain_trivia(source, dot + 1)
+        attr_first, attr_last = words.get_word_range(attr_start)
+        if attr_first != attr_start or attr_last <= attr_first:
+            return None
+        return word_range[0], source[attr_first:attr_last], attr_last
 
     @classmethod
     def _rewrite_imported_module(

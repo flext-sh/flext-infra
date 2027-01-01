@@ -237,21 +237,14 @@ class TestsFlextInfraDirenvGate:
 
         @FlextInfraTestRunner.nodes.mark.slow
         def test_violations_flag_activation_residue(self) -> None:
-            """Markers and Beads variables are typed per line with their token."""
+            """Markers are typed per line; the tracker's variables are not read."""
             violations = (
                 FlextInfraWorkspaceEnvironmentContracts.envrc_local_contract_violations(
-                    self.stale_section + "export BEADS_DOLT_AUTO_START=0\n",
+                    self.stale_section
+                    + "export BEADS_DOLT_AUTO_START=0\nexport BEADS_DIR=/tmp/x\n",
                 )
             )
-            tm.that(len(violations), eq=5)
-            tm.that(tuple(v.line for v in violations), eq=(1, 2, 3, 4, 5))
-            tm.that(violations[4].token, eq="BEADS_DOLT_")
-            tm.that(
-                TestsFlextInfraDirenvGate.messages(violations)[4].endswith(
-                    "Beads activation variable in local overrides: BEADS_DOLT_",
-                ),
-                eq=True,
-            )
+            tm.that(tuple(v.line for v in violations), eq=(1, 2, 3, 4))
 
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow

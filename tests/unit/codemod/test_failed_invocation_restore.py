@@ -125,22 +125,20 @@ class TestsFlextInfraFailedInvocationProgress:
         tm.ok(u.Cli.atomic_write_text_file(accepted, source))
         tm.ok(u.Cli.atomic_write_text_file(unrelated, newer))
 
-        # The publisher plans the lazy-init projection over the candidates
-        # first, so the native parser refuses a broken one as a failed Result
-        # before any byte is published.
-        outcome = FlextInfraCodemodSemanticApply.publish_planned_edits(
-            mod_workspace,
-            (
-                m.Infra.SemanticMigrationEdit(
-                    file_path=accepted,
-                    original_source=source,
-                    updated_source="value = (\n",
-                    changes=("real parser rejection",),
+        # No package projection reads a file outside a package, so the source
+        # preflight meets the broken candidate: a caller defect it raises.
+        with FlextInfraTestRunner.nodes.raises(SyntaxError):
+            FlextInfraCodemodSemanticApply.publish_planned_edits(
+                mod_workspace,
+                (
+                    m.Infra.SemanticMigrationEdit(
+                        file_path=accepted,
+                        original_source=source,
+                        updated_source="value = (\n",
+                        changes=("real parser rejection",),
+                    ),
                 ),
-            ),
-        )
-
-        tm.fail(outcome, has="rejected by the parser")
+            )
 
         tm.that(accepted.read_text(encoding="utf-8"), eq=source)
         tm.that(unrelated.read_text(encoding="utf-8"), eq=newer)

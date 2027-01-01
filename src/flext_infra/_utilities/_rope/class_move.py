@@ -2399,9 +2399,12 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         resources = [
             cls._resource(request.rope_project, root, path) for path in sorted(sources)
         ]
+        endings: MutableMapping[Path, str] = {}
         for resource in resources:
             path = Path(resource.real_path).resolve()
-            if resource.read() != sources[path]:
+            # Rope reads and plans line feeds; the edit keeps the file's own ending.
+            endings[path] = "\r\n" if "\r\n" in sources[path] else "\n"
+            if resource.read().replace("\n", endings[path]) != sources[path]:
                 msg = f"class move source differs from its planning snapshot: {path}"
                 raise ValueError(msg)
         changes = mover.get_changes(
@@ -2417,12 +2420,13 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             if path not in sources:
                 msg = f"class move escaped its governed source inventory: {path}"
                 raise ValueError(msg)
-            if change.new_contents != sources[path]:
+            updated = change.new_contents.replace("\n", endings[path])
+            if updated != sources[path]:
                 edits.append(
                     m.Infra.SemanticMigrationEdit(
                         file_path=path,
                         original_source=sources[path],
-                        updated_source=change.new_contents,
+                        updated_source=updated,
                         changes=(f"Rope moved {request.class_name} to {target_file}",),
                     ),
                 )
@@ -2461,12 +2465,48 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         if offset is None:
             msg = f"class {request.class_name} was not found at line {request.line}"
             raise ValueError(msg)
+        cls._validate_movable_declaration(source, source_file, request.class_name)
         mover = FlextInfraUtilitiesRopeRuntime.create_move(
             request.rope_project,
             source_resource,
             offset,
         )
         return target_file, mover
+
+    @staticmethod
+    def _validate_movable_declaration(source: str, path: Path, name: str) -> None:
+        """Refuse a declaration that Rope cannot move without changing behavior.
+
+        Raises:
+            ValueError: If the declaration binds a module global, which would
+                become a global of the destination module; or if a decorator
+                expression starts below its ``@``, where Rope would cut the
+                moved text.
+
+        """
+        lines = source.split("\n")
+        declarations = (
+            node
+            for node in ast.parse(source).body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and node.name == name
+        )
+        for node in declarations:
+            if any(isinstance(child, ast.Global) for child in ast.walk(node)):
+                msg = (
+                    "class move refuses a declaration with a global statement: "
+                    f"{path}:{name}"
+                )
+                raise ValueError(msg)
+            if any(
+                not lines[item.lineno - 1].lstrip().startswith("@")
+                for item in node.decorator_list
+            ):
+                msg = (
+                    "class move refuses a decorator that starts below its @: "
+                    f"{path}:{name}"
+                )
+                raise ValueError(msg)
 
     @staticmethod
     def family_declaration_target_file(

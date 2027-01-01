@@ -152,11 +152,12 @@ class TestsFlextInfraSemanticPhaseContract:
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         path = package / "consumer.py"
         unaffected = (
-            'def existing():\n    return u.Cli.env_read("FIELD", {"FIELD": "value"})\n'
+            "class Existing:\n    @staticmethod\n    def read():\n"
+            '        return u.Cli.env_read("FIELD", {"FIELD": "value"})\n'
         )
         source = (
             "from flext_cli import u\n"
-            "def migrated():\n"
+            "def main():\n"
             "    from flext_core import t, u\n"
             '    return t.scalar_mapping_adapter().validate_python({"name": "value"})\n'
             + unaffected
@@ -531,7 +532,7 @@ class TestsFlextInfraSemanticPhaseContract:
             + "value = t.strict_str_sequence_adapter().validate_python(['scope'])\n"
             + "other = t.scalar_mapping_adapter().validate_python({'name': 'value'})\n"
             + "untouched = 't.scalar_mapping_adapter()'\n"
-            + "def local(t):\n    return t.scalar_mapping_adapter()\n"
+            + "def main(t):\n    return t.scalar_mapping_adapter()\n"
         )
         sources = {
             **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
@@ -553,7 +554,7 @@ class TestsFlextInfraSemanticPhaseContract:
             tm.that(updated, has="u.strict_str_sequence_adapter()")
             tm.that(updated, has="u.scalar_mapping_adapter()")
             tm.that(updated, has="from flext_core import u")
-            tm.that(updated, has="def local(t):\n    return t.scalar_mapping_adapter()")
+            tm.that(updated, has="def main(t):\n    return t.scalar_mapping_adapter()")
             tm.that(updated, has="'t.scalar_mapping_adapter()'")
             remaining = tm.ok(
                 u.Infra.plan_semantic_cutover(
@@ -598,16 +599,17 @@ class TestsFlextInfraSemanticPhaseContract:
         core = package.parent / "flext_core"
         path = package.parent / consumer
         body = (
-            "type Row[T] = dict[str, T]\n"
-            "type Adapter = {receiver}.scalar_mapping_adapter\n"
+            "class Rows:\n"
+            "    type Row[T] = dict[str, T]\n"
+            "    type Adapter = {receiver}.scalar_mapping_adapter\n"
             "class Reader[T]:\n"
             "    adapter = {receiver}.scalar_mapping_adapter()\n"
-            "    def read(self, value: Row[T]) -> Row[T]:\n"
+            "    def read(self, value: Rows.Row[T]) -> Rows.Row[T]:\n"
             "        return {receiver}.json_dict_adapter()\n"
             f"class Shadow[{imported}]:\n"
             "    def read(self):\n"
             f"        return {imported}.scalar_mapping_adapter()\n"
-            f"def local[{imported}](value: {imported}):\n"
+            f"def main[{imported}](value: {imported}):\n"
             f"    return {imported}.scalar_mapping_adapter()\n"
         )
         kept = "m, " if rebound == "m" else ""
@@ -677,105 +679,107 @@ class TestsFlextInfraSemanticPhaseContract:
             ),
             FlextInfraTestRunner.nodes.param(
                 "flext_test_project/consumer.py",
-                "def load():\n    global t\n    from flext_core import t\n\n\n"
-                "def read():\n    return t.scalar_mapping_adapter()\n\n\n"
-                "load()\nvalue = read()\n",
+                "class Loader:\n    @staticmethod\n    def load():\n"
+                "        global t\n        from flext_core import t\n\n\n"
+                "def main():\n    return t.scalar_mapping_adapter()\n\n\n"
+                "Loader.load()\nvalue = main()\n",
                 "from flext_core import u\n"
-                "def load():\n    global t\n\n\n"
-                "def read():\n    return u.scalar_mapping_adapter()\n\n\n"
-                "load()\nvalue = read()\n",
+                "class Loader:\n    @staticmethod\n    def load():\n"
+                "        global t\n\n\n"
+                "def main():\n    return u.scalar_mapping_adapter()\n\n\n"
+                "Loader.load()\nvalue = main()\n",
                 id="global-import-read-elsewhere",
             ),
             FlextInfraTestRunner.nodes.param(
                 "flext_test_project/consumer.py",
-                "def load():\n    global t\n    from flext_core import t\n"
+                "def main():\n    global t\n    from flext_core import t\n"
                 "    return t.scalar_mapping_adapter()\n\n\n"
-                "value = load()\nowner = t.__name__\n",
+                "value = main()\nowner = t.__name__\n",
                 "from flext_core import u\n"
-                "def load():\n    global t\n    from flext_core import t\n"
+                "def main():\n    global t\n    from flext_core import t\n"
                 "    return u.scalar_mapping_adapter()\n\n\n"
-                "value = load()\nowner = t.__name__\n",
+                "value = main()\nowner = t.__name__\n",
                 id="global-import-kept-for-its-other-reader",
             ),
             FlextInfraTestRunner.nodes.param(
                 "flext_test_project/consumer.py",
                 '"""Doc."""\n\nfrom __future__ import annotations\n\n'
                 "# keep: standard library\nimport sys\n\n\n"
-                "def read():\n    from flext_core import t\n\n"
-                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "def main():\n    from flext_core import t\n\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = main()\n",
                 '"""Doc."""\n\nfrom __future__ import annotations\n\n'
                 "# keep: standard library\nimport sys\nimport flext_core\n\n\n"
-                "def read():\n\n"
+                "def main():\n\n"
                 "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
-                "value = read()\n",
+                "value = main()\n",
                 id="import-comment-and-future-spacing",
             ),
             FlextInfraTestRunner.nodes.param(
                 "flext_test_project/consumer.py",
                 "from __future__ import annotations\n\n"
                 "# Read on demand.\n"
-                "def read():\n\tfrom flext_core import t\n"
-                "\treturn t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "def main():\n\tfrom flext_core import t\n"
+                "\treturn t.scalar_mapping_adapter()\n\n\nvalue = main()\n",
                 "from __future__ import annotations\n\nimport flext_core\n\n"
                 "# Read on demand.\n"
-                "def read():\n"
+                "def main():\n"
                 "\treturn flext_core.u.scalar_mapping_adapter()\n\n\n"
-                "value = read()\n",
+                "value = main()\n",
                 id="tabs-and-future-only",
             ),
             FlextInfraTestRunner.nodes.param(
                 "flext_test_project/consumer.py",
                 "@(\n    staticmethod\n)\n@staticmethod\n"
-                "def read():\n    from flext_core import t\n"
-                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "def main():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = main()\n",
                 "import flext_core\n@(\n    staticmethod\n)\n@staticmethod\n"
-                "def read():\n"
+                "def main():\n"
                 "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
-                "value = read()\n",
+                "value = main()\n",
                 id="decorated-first-statement",
             ),
             FlextInfraTestRunner.nodes.param(
                 "flext_test_project/consumer.py",
                 "\f@staticmethod\n"
-                "def read():\n    from flext_core import t\n"
-                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "def main():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = main()\n",
                 "import flext_core\n\f@staticmethod\n"
-                "def read():\n"
+                "def main():\n"
                 "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
-                "value = read()\n",
+                "value = main()\n",
                 id="form-feed-before-the-first-decorator",
             ),
             FlextInfraTestRunner.nodes.param(
                 "flext_test_project/consumer.py",
                 '"""Doc."""  # Kept in C:\\\n'
-                "def read():\n    from flext_core import t\n"
-                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "def main():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = main()\n",
                 '"""Doc."""  # Kept in C:\\\n\nimport flext_core\n'
-                "def read():\n"
+                "def main():\n"
                 "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
-                "value = read()\n",
+                "value = main()\n",
                 id="docstring-comment-ends-with-a-backslash",
             ),
             FlextInfraTestRunner.nodes.param(
                 "flext_test_project/consumer.py",
                 "import os; path = (\n    os.sep)\n\n\n"
-                "def read():\n    from flext_core import t\n"
-                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "def main():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = main()\n",
                 "import flext_core\nimport os; path = (\n    os.sep)\n\n\n"
-                "def read():\n"
+                "def main():\n"
                 "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
-                "value = read()\n",
+                "value = main()\n",
                 id="import-shares-its-line-with-a-bracket",
             ),
             FlextInfraTestRunner.nodes.param(
                 "flext_test_project/consumer.py",
                 "import os; \\\npath = os.sep\n\n\n"
-                "def read():\n    from flext_core import t\n"
-                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "def main():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = main()\n",
                 "import flext_core\nimport os; \\\npath = os.sep\n\n\n"
-                "def read():\n"
+                "def main():\n"
                 "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
-                "value = read()\n",
+                "value = main()\n",
                 id="import-continues-past-its-line",
             ),
             FlextInfraTestRunner.nodes.param(
@@ -872,12 +876,12 @@ class TestsFlextInfraSemanticPhaseContract:
             FlextInfraTestRunner.nodes.param(
                 "flext_test_project/consumer.py",
                 '"""Doc."""\r\nfrom __future__ import annotations\r\n\r\n'
-                "def read():\r\n    from flext_core import t\r\n"
-                "    return t.scalar_mapping_adapter()\r\n\r\nvalue = read()\r\n",
+                "def main():\r\n    from flext_core import t\r\n"
+                "    return t.scalar_mapping_adapter()\r\n\r\nvalue = main()\r\n",
                 '"""Doc."""\r\nfrom __future__ import annotations\r\n\r\n'
-                "import flext_core\r\n\r\ndef read():\r\n"
+                "import flext_core\r\n\r\ndef main():\r\n"
                 "    return flext_core.u.scalar_mapping_adapter()\r\n\r\n"
-                "value = read()\r\n",
+                "value = main()\r\n",
                 id="carriage-return-lines",
             ),
             FlextInfraTestRunner.nodes.param(

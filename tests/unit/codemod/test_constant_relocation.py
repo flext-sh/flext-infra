@@ -588,3 +588,75 @@ class TestsFlextInfraConstantRelocation:
             by_path[destination].count("from typing import ClassVar"),
             eq=1,
         )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_cross_module_class_and_module_aliases_are_rewritten(
+        tmp_path: Path,
+    ) -> None:
+        """Imported class and module alias reads rewrite to c and drop dead imports."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        constants = package / c.Infra.CONSTANTS_PY
+        source_path = package / "_utilities" / "sample.py"
+        source_path.parent.mkdir(parents=True, exist_ok=True)
+        (source_path.parent / c.Infra.INIT_PY).write_text(
+            '"""Sample utilities."""\n', encoding="utf-8"
+        )
+        class_consumer = package / "class_consumer.py"
+        module_consumer = package / "module_consumer.py"
+        constants.write_text(
+            "from __future__ import annotations\n"
+            "class FlextTestProjectConstants:\n"
+            "    pass\n"
+            "c = FlextTestProjectConstants\n"
+            '__all__ = ["FlextTestProjectConstants", "c"]\n',
+            encoding="utf-8",
+        )
+        (package / c.Infra.INIT_PY).write_text(
+            'from .constants import c\n__all__ = ["c"]\n', encoding="utf-8"
+        )
+        source_text = (
+            "from __future__ import annotations\n"
+            "from typing import ClassVar\n\n\n"
+            "class Owner:\n"
+            '    TOKEN: ClassVar[str] = "class-token"\n\n'
+            'MOD_TOKEN = "mod-token"\n'
+        )
+        source_path.write_text(source_text, encoding="utf-8")
+        class_consumer.write_text(
+            "from __future__ import annotations\n"
+            "from flext_test_project._utilities.sample import Owner\n\n\n"
+            "def read() -> str:\n"
+            "    return Owner.TOKEN\n",
+            encoding="utf-8",
+        )
+        module_consumer.write_text(
+            "from __future__ import annotations\n"
+            "import flext_test_project._utilities.sample as sample_mod\n\n\n"
+            "def read() -> str:\n"
+            "    return sample_mod.MOD_TOKEN\n",
+            encoding="utf-8",
+        )
+        sources = {
+            constants: constants.read_text(encoding="utf-8"),
+            package / c.Infra.INIT_PY: (package / c.Infra.INIT_PY).read_text(
+                encoding="utf-8"
+            ),
+            source_path: source_text,
+            class_consumer: class_consumer.read_text(encoding="utf-8"),
+            module_consumer: module_consumer.read_text(encoding="utf-8"),
+        }
+        phase = c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS
+        with infra.rope_workspace(root) as rope:
+            by_path = {
+                edit.file_path: edit.updated_source
+                for edit in tm.ok(
+                    u.Infra.plan_semantic_cutover(
+                        phase, rope_workspace=rope, sources=sources
+                    )
+                )
+            }
+        tm.that(by_path[class_consumer], has="return c.TOKEN")
+        tm.that(by_path[class_consumer], lacks="import Owner")
+        tm.that(by_path[module_consumer], has="return c.MOD_TOKEN")
+        tm.that(by_path[module_consumer], lacks="import flext_test_project")

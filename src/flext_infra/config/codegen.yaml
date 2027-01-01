@@ -350,7 +350,7 @@ Infra:
         version_probe:
           binary: prek
           arguments: [ --version ]
-          pattern: "^prek {version}$"
+          pattern: "^prek {version}( |$)"
       - name: gh
         version: latest
         version_probe:
@@ -933,8 +933,11 @@ Infra:
     - { name: .agents, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
     # Beads, Dolt and Gas City state is host runtime, enabled per environment
     # and never tracked (operator order 2026-12-25): every project ignores it.
+    # Optional runtime owned by ai-hub: FLEXT only ignores it and never writes,
+    # reads or enforces .beads; ai-hub activates it from existing repo config.
     - { name: .beads, source_scan_ignore: true }
     - { name: .beads-credential-key, is_dir: false }
+    - { name: .beads.gate.lock, is_dir: false }
     - { name: .dolt, source_scan_ignore: true, analysis_exclude: true }
     - { name: .gc, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
     - { name: .benchmarks, analysis_exclude: true }
@@ -1986,9 +1989,8 @@ Infra:
       - name: "--- codegen conform: tracked owner inputs ---"
         patterns:
         - "!base.mk"
-      # Beads and Gas City ignore lines belong to the environment that enables
-      # them, which writes them to .git/info/exclude (operator order
-      # 2026-12-17); flext-infra renders none.
+      # Beads, Dolt and Gas City directories are ignored in every project by the
+      # catalog entries above; Beads is optional and FLEXT never writes it.
       - name: "Local databases, hidden worktrees and legacy trees"
         patterns:
         - "*.db"
