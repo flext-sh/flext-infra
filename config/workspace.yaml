@@ -1,0 +1,15 @@
+version: 3
+name: flext-infra
+repository:
+  name: flext-infra
+  distribution: flext-infra
+  provider: flext-sh
+  url: https://github.com/flext-sh/flext-infra.git
+  path: .
+  role: standalone
+  state: active
+  kind: internal_flext
+  codegen: conform
+  package: true
+  editable: false
+  read_only: false

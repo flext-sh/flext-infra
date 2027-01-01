@@ -1,0 +1,5 @@
+version: 1
+workspace: "flext-infra"
+database: "flext-infra"
+issue_prefix: "flext-infra"
+
