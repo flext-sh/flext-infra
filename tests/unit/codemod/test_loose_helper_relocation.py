@@ -59,6 +59,38 @@ class TestsFlextInfraLooseHelperRelocation:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_module_keeps_its_line_ending_after_its_helper_leaves(
+        tmp_path: Path,
+    ) -> None:
+        """A carriage-return module relocates its helper and stays one."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        behavior = package / "behavior.py"
+        source = (
+            '"""Behavior with a loose helper."""\r\n'
+            "from __future__ import annotations\r\n\r\n\r\n"
+            "def clean(value: str) -> str:\r\n"
+            "    return value.strip()\r\n\r\n\r\n"
+            "class Behavior:\r\n"
+            "    @staticmethod\r\n"
+            "    def run(value: str) -> str:\r\n"
+            "        return clean(value)\r\n"
+        )
+        behavior.write_bytes(source.encode(c.DEFAULT_ENCODING))
+        with infra.rope_workspace(root) as rope:
+            planned = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                    rope_workspace=rope,
+                    sources={behavior: source},
+                ),
+            )
+        proposed = {edit.file_path: edit.updated_source for edit in planned}
+        tm.that(proposed[behavior], lacks="def clean(")
+        tm.that(proposed[package / "_utilities" / "behavior.py"], has="def clean(")
+        tm.that(proposed[behavior].replace("\r\n", ""), lacks="\n")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_model_and_test_helpers_route_to_their_tier_utilities(
         tmp_path: Path,
     ) -> None:
@@ -163,3 +195,76 @@ class TestsFlextInfraLooseHelperRelocation:
                 ),
             )
         tm.that(planned, empty=True)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("source", "refusal"),
+        [
+            FlextInfraTestRunner.nodes.param(
+                "def load():\n    global t\n    from flext_core import t\n\n\n"
+                "def read():\n    return t.scalar_mapping_adapter()\n\n\n"
+                "load()\nvalue = read()\n",
+                "global statement",
+                id="global-import-read-elsewhere",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "def load():\n    global t\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\n"
+                "value = load()\nowner = t.__name__\n",
+                "global statement",
+                id="global-import-kept-for-its-other-reader",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "@(\n    staticmethod\n)\n@staticmethod\n"
+                "def read():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "decorator that starts below its @",
+                id="decorated-first-statement",
+            ),
+        ],
+    )
+    def test_a_helper_that_cannot_move_intact_is_refused(
+        tmp_path: Path, source: str, refusal: str
+    ) -> None:
+        """A move that would change behavior or cut the source is refused."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        behavior = package / "behavior.py"
+        tm.ok(u.Cli.atomic_write_text_file(behavior, source))
+        with (
+            infra.rope_workspace(root) as rope,
+            FlextInfraTestRunner.nodes.raises(ValueError, match=refusal),
+        ):
+            u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                rope_workspace=rope,
+                sources={behavior: source},
+            )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_form_feed_before_a_decorator_keeps_the_helper_movable(
+        tmp_path: Path,
+    ) -> None:
+        """A form feed is not a line break when the helper's line is located."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        behavior = package / "behavior.py"
+        source = (
+            "\f@staticmethod\n"
+            "def read():\n    from decimal import Decimal\n"
+            "    return Decimal(1)\n\n\nvalue = read()\n"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(behavior, source))
+        with infra.rope_workspace(root) as rope:
+            planned = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                    rope_workspace=rope,
+                    sources={behavior: source},
+                ),
+            )
+        proposed = {edit.file_path: edit.updated_source for edit in planned}
+        for path, content in proposed.items():
+            compile(content, str(path), "exec")
+        tm.that(proposed[behavior], lacks="def read(")
+        tm.that(proposed[package / "_utilities" / "behavior.py"], has="def read(")
