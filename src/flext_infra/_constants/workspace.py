@@ -144,11 +144,16 @@ class FlextInfraConstantsWorkspace:
     "Tool-relative pyproject table holding the Hatch build hooks and targets."
     UV_CACHE_KEYS_TABLE: ClassVar[str] = "uv.cache-keys"
     "Tool-relative pyproject table holding uv's editable-build cache keys."
-    BINDING_PACKAGE_SCRIPT: ClassVar[str] = """import importlib, json, sys, sysconfig
+    BINDING_IMPORT_PATHS_ONLY_ARG: ClassVar[str] = "--import-paths-only"
+    BINDING_PACKAGE_SCRIPT: ClassVar[str] = (
+        """import importlib, json, sys, sysconfig
 from importlib.metadata import packages_distributions
 from pathlib import Path
-packages = {}
-for name in sys.argv[1:]:
+arguments = sys.argv[1:]
+"""
+        f"paths_only = arguments == [{BINDING_IMPORT_PATHS_ONLY_ARG!r}]\n"
+        """packages = {}
+for name in () if paths_only else arguments:
     module = importlib.import_module(name)
     packages[name] = (
         [str(Path(module.__file__).resolve(strict=True).parent)]
@@ -163,9 +168,10 @@ print(json.dumps({
     )),
     "import_paths": sys.path,
     "package_directories": packages,
-    "package_distributions": packages_distributions(),
+    "package_distributions": {} if paths_only else packages_distributions(),
 }))
 """
+    )
 
     BINDING_MARKER_SCRIPT: ClassVar[str] = """import json, os, platform, sys
 version = sys.implementation.version

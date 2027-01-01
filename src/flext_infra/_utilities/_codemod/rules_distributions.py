@@ -110,6 +110,8 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
     def codemod_target_environment(
         cls,
         root: Path,
+        *,
+        include_package_distributions: bool = True,
     ) -> p.Result[p.Infra.PythonEnvironmentObservation]:
         """Observe the TARGET repository's own provisioned Python environment.
 
@@ -119,7 +121,8 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
         consumer's environment. The target interpreter reports its own
         ``sys.path`` (editable ``.pth`` entries included) and import-package
         owners, once per environment: attached members share the workspace
-        environment, so the interpreter is probed once for all of them.
+        environment, so the interpreter is probed once for all of them. A
+        path-only caller can omit the installed package ownership inventory.
 
         Returns:
             The target observation, or the first failure: an unprovisioned
@@ -130,13 +133,16 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
         return cls._observed_environment(
             FlextInfraUtilitiesProjectDiscovery.runtime_environment_dir(
                 root, runtime_root=settings.fetch_global().Infra.runtime_root
-            ).resolve()
+            ).resolve(),
+            include_package_distributions=include_package_distributions,
         )
 
     @staticmethod
     @lru_cache(maxsize=8)
     def _observed_environment(
         environment: Path,
+        *,
+        include_package_distributions: bool,
     ) -> p.Result[p.Infra.PythonEnvironmentObservation]:
         """Probe one provisioned environment's interpreter once per run.
 
@@ -151,8 +157,13 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
                 f"target repository environment is not provisioned: "
                 f"{environment}; run make setup in {environment.parent}",
             )
+        arguments = (
+            ()
+            if include_package_distributions
+            else (c.Infra.BINDING_IMPORT_PATHS_ONLY_ARG,)
+        )
         probe = u.Cli.run(
-            (str(python), "-I", "-c", c.Infra.BINDING_PACKAGE_SCRIPT),
+            (str(python), "-I", "-c", c.Infra.BINDING_PACKAGE_SCRIPT, *arguments),
             cwd=environment.parent,
         )
         if probe.failure:
@@ -168,7 +179,9 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
         return outcome.ok(facts)
 
     @classmethod
-    def codemod_target_import_paths(cls, root: Path) -> p.Result[tuple[str, ...]]:
+    def codemod_target_import_paths(
+        cls, root: Path, *, include_package_distributions: bool = True
+    ) -> p.Result[tuple[str, ...]]:
         """Return the target environment's physical import search path.
 
         Import search paths may repeat the same physical directory. Query each
@@ -178,7 +191,9 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
             The de-duplicated resolved target ``sys.path`` entries, in order.
 
         """
-        return cls.codemod_target_environment(root).map(
+        return cls.codemod_target_environment(
+            root, include_package_distributions=include_package_distributions
+        ).map(
             lambda facts: tuple(
                 dict.fromkeys(str(path.resolve()) for path in facts.import_paths)
             ),

@@ -895,7 +895,9 @@ class FlextInfraUtilitiesCodemodRules(
         if project.failure:
             return r[p.Infra.CodemodRulePlan].from_failure(project)
         root_name, direct_runtime = project.value
-        target_paths = cls.codemod_target_import_paths(root)
+        target_paths = cls.codemod_target_import_paths(
+            root, include_package_distributions=bool(direct_runtime)
+        )
         if target_paths.failure:
             return r[p.Infra.CodemodRulePlan].from_failure(target_paths)
         paths = target_paths.value
