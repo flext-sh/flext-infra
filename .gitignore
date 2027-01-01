@@ -208,8 +208,6 @@ fix-report.json
 # Backup files inside allowed directories
 **/*.bak
 **/*.bak.*
-**/*.bkp
-**/*.bkp?
 **/*.backup
 **/*.orig
 **/*.md.backup
@@ -306,7 +304,6 @@ base.mk
 __pyrefly_virtual__/
 .benchmarks/
 .archive/
-.bkp/
 .cache/
 .dolt_dropped_databases/
 .doltcfg/
