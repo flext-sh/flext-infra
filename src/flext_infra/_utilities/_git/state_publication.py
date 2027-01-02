@@ -180,6 +180,23 @@ class FlextInfraUtilitiesGitStatePublication(
             Success only for a readable commit with no legacy checkpoint.
 
         """
+        return cls._state_verify_history(repo_root, revision, borrowed=borrowed)
+
+    @classmethod
+    def _state_verify_history(
+        cls,
+        repo_root: Path,
+        revision: str,
+        *,
+        borrowed: Path | None = None,
+        integrated: tuple[str, ...] = (),
+    ) -> p.Result[bool]:
+        """Check the ancestors of a commit that no ``integrated`` commit reaches.
+
+        Returns:
+            Success only for a readable commit with no legacy checkpoint left.
+
+        """
         if not c.Infra.GIT_COMMIT_OID_RE.fullmatch(revision):
             return r[bool].fail("checkpoint history requires a full commit OID")
         try:
@@ -205,6 +222,7 @@ class FlextInfraUtilitiesGitStatePublication(
                     f"--grep={c.Infra.GIT_CHECKPOINT_CANDIDATE}",
                     "--end-of-options",
                     revision,
+                    *(f"^{oid}" for oid in integrated),
                     "--",
                 )
         except (GitCommandError, OSError, ValueError) as exc:
@@ -214,8 +232,51 @@ class FlextInfraUtilitiesGitStatePublication(
         return r[bool].ok(value=True)
 
     @classmethod
+    def _state_integrated_tip(cls, root: Path, remote: str) -> tuple[str, ...]:
+        """Read and fetch the commit the remote's default branch holds now.
+
+        The endpoint check comes first: what is read is where the push goes, and
+        no credential reaches a Git error. Fetching the object moves no ref.
+
+        Returns:
+            The tip's object ID, or nothing when the remote has no default branch.
+
+        """
+        cls._state_remote_url(root, remote)
+        repo = cls._repo(root)
+        advertised = repo.git.execute(
+            [c.Infra.GIT, "ls-remote", "--symref", remote, c.Infra.GIT_HEAD],
+            with_extended_output=False,
+            as_process=False,
+            stdout_as_string=True,
+        )
+        heads = tuple(
+            value
+            for value, _, name in (
+                line.partition("\t") for line in advertised.splitlines()
+            )
+            if name == c.Infra.GIT_HEAD
+        )
+        # A detached HEAD advertises no symbolic line and names no branch.
+        branch = f"ref: {c.Infra.GIT_REFS_HEADS}"
+        if not any(value.startswith(branch) for value in heads):
+            return ()
+        tips = tuple(value for value in heads if not value.startswith("ref: "))
+        for oid in tips:
+            repo.git.fetch(
+                "--no-tags",
+                "--no-prune",
+                "--recurse-submodules=no",
+                "--no-write-fetch-head",
+                "--refmap=",
+                remote,
+                oid,
+            )
+        return tips
+
+    @classmethod
     def _state_require_public_history(
-        cls, checkpoint: p.Infra.GitWorktreeStateCheckpoint
+        cls, checkpoint: p.Infra.GitWorktreeStateCheckpoint, remote: str
     ) -> None:
         root = checkpoint.snapshot.repo_root
         repo = cls._repo(root)
@@ -228,6 +289,13 @@ class FlextInfraUtilitiesGitStatePublication(
             raise ValueError(msg)
         verified = cls.git_verify_checkpoint_history(root, checkpoint.worktree_commit)
         if verified.failure:
+            # Ancestry the destination already integrated exposes nothing new.
+            verified = cls._state_verify_history(
+                root,
+                checkpoint.worktree_commit,
+                integrated=cls._state_integrated_tip(root, remote),
+            )
+        if verified.failure:
             raise ValueError(verified.error)
 
     @classmethod
@@ -237,7 +305,7 @@ class FlextInfraUtilitiesGitStatePublication(
         remote: str,
     ) -> p.Infra.GitWorktreeCheckpointPublication:
         cls._state_validate_checkpoint(checkpoint)
-        cls._state_require_public_history(checkpoint)
+        cls._state_require_public_history(checkpoint, remote)
         root = checkpoint.snapshot.repo_root
         publication = m.Infra.GitWorktreeCheckpointPublication(
             remote_name=remote,
@@ -427,7 +495,7 @@ class FlextInfraUtilitiesGitStatePublication(
     ) -> None:
         root = checkpoint.snapshot.repo_root
         reference = cls._state_checkpoint_branch_ref(checkpoint, publication, branch)
-        cls._state_require_public_history(checkpoint)
+        cls._state_require_public_history(checkpoint, publication.remote_name)
         repo = cls._repo(root)
         if repo.commit(reference).hexsha != checkpoint.worktree_commit:
             msg = "recovery branch no longer names the retained checkpoint"

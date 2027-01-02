@@ -50,6 +50,11 @@ repository. They check the reachable commit history, including the index, HEAD
 and retained parents, for the legacy snapshot signature. It requires a JSON
 object with absolute checkout and shared storage paths plus the head, index
 and working file arrays. An isolated path example in documentation is allowed.
+A legacy snapshot already reachable from the destination's default branch does not
+block: that remote holds it, so the push exposes nothing new. The publisher reads that
+branch from the destination at that moment, never from a local tracking ref. A legacy
+snapshot on any other branch, a remote without a default branch, or one that cannot be
+read still refuses.
 Existing objects and receipts keep their IDs. Checkpoint publication, alias
 publication and alias deletion affect only the requested ref even when
 `push.followTags` is enabled.
