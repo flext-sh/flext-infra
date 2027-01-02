@@ -9,9 +9,11 @@ waiter expires and sweeps. Admission is FIFO within a workspace within each admi
 class: ``batch`` (every route but the commit hook's) and ``interactive`` (the
 commit hook's commit-stage check and its tests), each with its own declared
 capacity, so batch convergence never occupies a commit-hook slot and a batch
-route never takes one (ADR-032 amendment 2026-12-11). Above the CPU or disk
-pressure ceiling, the first eligible batch waiter may start only when no batch run is
-admitted and the host-budget owner reports current normal pressure.
+route never takes one (ADR-032 amendment 2026-12-11). A second commit borrows the
+batch slot while no batch gate runs or waits and the host reports current normal
+pressure, so the host total never grows (operator decision 2027-01-02). Above the
+CPU or disk pressure ceiling, the first eligible batch waiter may start only when no
+batch run is admitted and the host-budget owner reports current normal pressure.
 High or critical pressure holds all batch work, except that a batch gate past its
 overdue wait starts between two commits unless pressure is critical. One commit
 takes one turn: its passed check keeps the interactive slot for its tests.
@@ -97,21 +99,44 @@ class FlextInfraUtilitiesGateAdmission:
         recorded in ``root``), never with an exception traceback. A CI runner
         has no host-budget owner: without an explicit snapshot override the
         snapshot is not consulted there, so its absence logs nothing (ADR-032
-        amendment 2026-12-12); the CPU and disk ceilings still apply.
+        amendment 2026-12-12); the CPU and disk ceilings still apply. An invalid
+        source or snapshot fails loud (see ``_host_snapshot``).
 
         Returns:
             The reason the host is hot, or ``None``.
 
-        Raises:
-            ValueError: If the declared source is not an absolute path, or if
-                the snapshot exists but is corrupt or half-written: that fails
-                loud, naming the snapshot path, instead of admitting blindly.
-
         """
         hot_resource = FlextInfraUtilitiesBase.host_hot_resource()
+        snapshot = cls._host_snapshot(root)
+        if snapshot is None:
+            return hot_resource
+        current = datetime.now(UTC) >= snapshot.observed_at
+        if (
+            overdue
+            and current
+            and snapshot.level is not c.Infra.HostPressureLevel.CRITICAL
+        ):
+            return None
+        if snapshot.level is c.Infra.HostPressureLevel.NORMAL:
+            return None if idle and current else hot_resource
+        return f"host pressure {snapshot.level}"
+
+    @classmethod
+    def _host_snapshot(cls, root: Path) -> m.Infra.HostPressureSnapshot | None:
+        """Read the published host pressure while it is valid.
+
+        Returns:
+            The snapshot, or ``None`` when it is missing or expired (warned once)
+            and on a CI runner without an explicit snapshot override.
+
+        Raises:
+            ValueError: If the declared source is not an absolute path, or if
+                the snapshot exists but is corrupt or half-written.
+
+        """
         override = u.Cli.process_env().get(c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV)
         if override is None and cls._ci_runner():
-            return hot_resource
+            return None
         if override is None:
             path = (
                 settings.platform_state_root()
@@ -134,7 +159,7 @@ class FlextInfraUtilitiesGateAdmission:
             cls._warn_once(
                 root, f"{path} {stamp}", f"host pressure snapshot {path} is missing"
             )
-            return hot_resource
+            return None
         try:
             snapshot = m.Infra.HostPressureSnapshot.model_validate_json(raw)
         except m.ValidationError as error:
@@ -148,16 +173,8 @@ class FlextInfraUtilitiesGateAdmission:
                 f"host pressure snapshot {path} is {age:.0f}s old, "
                 f"valid for {snapshot.valid_seconds}s",
             )
-            return hot_resource
-        if (
-            overdue
-            and age >= 0
-            and snapshot.level is not c.Infra.HostPressureLevel.CRITICAL
-        ):
             return None
-        if snapshot.level is c.Infra.HostPressureLevel.NORMAL:
-            return None if idle and age >= 0 else hot_resource
-        return f"host pressure {snapshot.level}"
+        return snapshot
 
     @staticmethod
     def _warn_once(root: Path, key: str, message: str) -> None:
@@ -710,15 +727,17 @@ class FlextInfraUtilitiesGateAdmission:
         """Drop spent turns and let the live ones hold slots in ``live``.
 
         Another commit's turn is a holder for every waiter, as its tests are
-        about to run. Another batch gate's reservation holds only the
-        interactive slot, and never against a commit that owns its turn. Must
-        run under the queue lock.
+        about to run, except that a commit ignores the turns kept after its own:
+        two commits never wait for each other. Another batch gate's reservation
+        holds only the interactive slot, and never against a commit that owns
+        its turn. Must run under the queue lock.
 
         Returns:
             The turns this process may use.
 
         """
         own: list[Path] = []
+        commits: dict[Path, m.Infra.GateTicket] = {}
         reservations: dict[Path, m.Infra.GateTicket] = {}
         for path in sorted(root.glob(f"*{c.Infra.GATE_ADMISSION_TURN_SUFFIX}")):
             turn = cls._read(path)
@@ -731,13 +750,20 @@ class FlextInfraUtilitiesGateAdmission:
             elif cls._covers(turn.pid):
                 own.append(path)
             elif turn.gate == c.Infra.GATE_ADMISSION_TESTS_COMMIT:
-                live[path] = turn
+                commits[path] = turn
             else:
                 reservations[path] = turn.model_copy(
                     update={"gate": c.Infra.GATE_ADMISSION_CHECK_COMMIT}
                 )
-        if kind is c.Infra.GateAdmissionClass.INTERACTIVE and not own:
-            live.update(reservations)
+        if kind is c.Infra.GateAdmissionClass.INTERACTIVE:
+            if own:
+                # Turn names sort by sequence, so the oldest turn runs first.
+                commits = {
+                    path: turn for path, turn in commits.items() if path < own[0]
+                }
+            else:
+                live.update(reservations)
+        live.update(commits)
         return tuple(own)
 
     @classmethod
@@ -890,9 +916,13 @@ class FlextInfraUtilitiesGateAdmission:
                     None,
                 )
                 # A commit that owns its turn enters ahead of its class's FIFO.
-                first = len(holders) < cls._class_capacity(kind) and (
-                    (bool(turns) and kind is c.Infra.GateAdmissionClass.INTERACTIVE)
-                    or cls._may_pass_blocked_waiters(mine, waiting, admitted)
+                turn_owner = (
+                    bool(turns) and kind is c.Infra.GateAdmissionClass.INTERACTIVE
+                )
+                first = (
+                    turn_owner or cls._may_pass_blocked_waiters(mine, waiting, admitted)
+                ) and cls._slot_free(
+                    root, tuple(live.values()), kind, turn_owner=turn_owner
                 )
                 # Sample pressure only when this ticket could take a slot.
                 hot = (
@@ -929,7 +959,11 @@ class FlextInfraUtilitiesGateAdmission:
                 f"{[record.sequence for record in waiting].index(mine.sequence) + 1} "
                 f"in the {kind} class, capacity {cls._class_capacity(kind)}, "
                 "holders: "
-                + ", ".join(cls._holder_label(record) for record in holders)
+                # A batch gate may wait only for commits that borrowed its slot.
+                + ", ".join(
+                    cls._holder_label(record)
+                    for record in holders or (() if first else admitted)
+                )
                 + ("" if hot is None else f"; {hot}")
                 + (
                     ""
@@ -1093,6 +1127,50 @@ class FlextInfraUtilitiesGateAdmission:
         if kind is c.Infra.GateAdmissionClass.INTERACTIVE:
             return spec.interactive.capacity
         return spec.capacity
+
+    @classmethod
+    def _slot_free(
+        cls,
+        root: Path,
+        live: Sequence[m.Infra.GateTicket],
+        kind: c.Infra.GateAdmissionClass,
+        *,
+        turn_owner: bool,
+    ) -> bool:
+        """Report whether one more run of a class fits the host.
+
+        A commit beyond its own class capacity borrows an idle batch slot: no
+        batch gate runs or waits, the CPU and disk are below their ceilings and a
+        current host reading is normal. Without that reading it borrows nothing.
+        The tests of a commit that kept its turn need only the normal reading. The
+        runs of both classes never exceed the sum of their capacities, so a batch
+        gate waits while its slot is borrowed. Must run under the queue lock.
+
+        Returns:
+            ``True`` while a slot of the class, or a borrowed one, is free.
+
+        """
+        interactive = c.Infra.GateAdmissionClass.INTERACTIVE
+        batch = c.Infra.GateAdmissionClass.BATCH
+        holders, _ = cls._class_queue(live, kind)
+        host_free = len(cls._admitted_records(live)) < cls._class_capacity(
+            batch
+        ) + cls._class_capacity(interactive)
+        if len(holders) < cls._class_capacity(kind):
+            return host_free or kind is interactive
+        if kind is batch or not host_free:
+            return False
+        if not turn_owner and (
+            any(cls._class_queue(live, batch))
+            or FlextInfraUtilitiesBase.host_hot_resource() is not None
+        ):
+            return False
+        snapshot = cls._host_snapshot(root)
+        return (
+            snapshot is not None
+            and snapshot.level is c.Infra.HostPressureLevel.NORMAL
+            and datetime.now(UTC) >= snapshot.observed_at
+        )
 
     @classmethod
     def _may_pass_blocked_waiters(
