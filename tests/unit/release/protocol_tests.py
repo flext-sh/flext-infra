@@ -1487,6 +1487,16 @@ class TestsFlextInfraReleaseProtocol:
                 development_release_lane, "push", c.Infra.GIT_ORIGIN, integration
             )
 
+            planned = u.Tests.run_release_main(
+                development_release_lane, "--phase", "plan"
+            )
+
+            tm.that(planned, eq=0)
+            tm.that(
+                TestsFlextInfraReleaseProtocol._plan(development_release_lane).next,
+                eq="0.2.0.dev1",
+            )
+
             _apply_release_version(development_release_lane, integration)
 
             manifest = u.Tests.git_capture(

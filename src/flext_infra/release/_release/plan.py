@@ -23,13 +23,9 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
     "NUL-delimited parents, subject and body keep commit text out of the framing."
 
     def phase_plan(
-        self,
-        ctx: p.Infra.ReleasePhaseDispatchConfig,
-        held: str = "",
+        self, ctx: p.Infra.ReleasePhaseDispatchConfig
     ) -> p.Result[p.Infra.ReleasePlan]:
         """Derive the next version and record it as the plan receipt.
-
-        ``held`` is the version the open release lane was asked for.
 
         Returns:
             The resulting ``p.Result[p.Infra.ReleasePlan]``.
@@ -44,11 +40,12 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         guard = self._guard_version_change(root, ctx.version)
         if guard.failure:
             return r[p.Infra.ReleasePlan].from_failure(guard)
-        target = held or ctx.target_version
-        plan = (
-            self._requested_plan(root, ctx.version, target)
-            if target
-            else self._derive_plan(root, ctx.version)
+        plan = self._requested_target(ctx).flat_map(
+            lambda target: (
+                self._requested_plan(root, ctx.version, target)
+                if target
+                else self._derive_plan(root, ctx.version)
+            )
         )
         if plan.failure:
             return plan
@@ -70,6 +67,43 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
             releasable=plan.value.releasable,
         )
         return plan
+
+    def _requested_target(
+        self, ctx: p.Infra.ReleasePhaseDispatchConfig
+    ) -> p.Result[str]:
+        """Name the version asked for now, else the one the open lane holds.
+
+        A run that asks for a version replaces the held one; a landed one is no
+        longer newer than the declared version.
+
+        Returns:
+            The version, or ``""`` when the plan is derived.
+
+        """
+        if ctx.target_version:
+            return r[str].ok(ctx.target_version)
+        root = ctx.repository_root
+        lane = m.Infra.GitRemoteBranchRequest(
+            repo_root=root, branch=c.Infra.RELEASE_BRANCH
+        )
+        return (
+            self
+            ._integration_branch(root)
+            .flat_map(
+                lambda base: u.Infra.git_lane_trailer(
+                    lane, base, c.Infra.RELEASE_REQUEST_TRAILER
+                )
+            )
+            .flat_map(
+                lambda held: (
+                    u.Infra.version_is_newer(held, ctx.version).map(
+                        lambda newer: held if newer else ""
+                    )
+                    if held
+                    else r[str].ok("")
+                )
+            )
+        )
 
     @classmethod
     def _guard_maintenance_line(
