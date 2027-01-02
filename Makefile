@@ -942,10 +942,10 @@ VERB_DESCRIPTION_clean := Remove only declared disposable resources owned by the
 VERB_ARGUMENTS_clean := CHECK
 
 VERB_DESCRIPTION_release-plan := Execute the declared release plan phase.
-VERB_ARGUMENTS_release-plan := PR_TITLE
+VERB_ARGUMENTS_release-plan := PR_TITLE TARGET_VERSION
 
 VERB_DESCRIPTION_release-version := Execute the declared release version phase.
-VERB_ARGUMENTS_release-version :=
+VERB_ARGUMENTS_release-version := TARGET_VERSION
 
 VERB_DESCRIPTION_release-tag := Execute the declared release tag phase.
 VERB_ARGUMENTS_release-tag :=
@@ -1581,7 +1581,12 @@ _builtin-mod: _builtin_mod_apply
 # Operator values cross the shell boundary as environment data.
 
 
+
 export FLEXT_RELEASE_PR_TITLE := $(value PR_TITLE)
+
+
+export FLEXT_RELEASE_TARGET_VERSION := $(value TARGET_VERSION)
+
 
 
 
@@ -1595,13 +1600,16 @@ export FLEXT_RELEASE_INDEX := $(value INDEX)
 
 
 
+
 _builtin-release-plan: _builtin_require_environment
 	@set -eu; set --; \
 	if [ -n "$$FLEXT_RELEASE_PR_TITLE" ]; then set -- --pr-title "$$FLEXT_RELEASE_PR_TITLE"; fi; \
+	if [ -n "$$FLEXT_RELEASE_TARGET_VERSION" ]; then set -- "$$@" --target-version "$$FLEXT_RELEASE_TARGET_VERSION"; fi; \
 	$(PROJECT_FLEXT_INFRA) release run --repository-root "$(PROJECT_ROOT)" --phase plan "$$@"
 
 _builtin-release-version: _builtin_require_environment
 	@set -eu; set --; \
+	if [ -n "$$FLEXT_RELEASE_TARGET_VERSION" ]; then set -- "$$@" --target-version "$$FLEXT_RELEASE_TARGET_VERSION"; fi; \
 	$(PROJECT_FLEXT_INFRA) release run --repository-root "$(PROJECT_ROOT)" --phase version --apply "$$@"
 
 _builtin-release-tag: _builtin_require_environment

@@ -676,6 +676,11 @@ class FlextInfraProtocolsGit(
             """Pull-request body file."""
             ...
 
+        @property
+        def trailer(self) -> str:
+            """Trailer line the lane records in its history."""
+            ...
+
     @runtime_checkable
     class GitIndexScope(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""

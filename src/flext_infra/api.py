@@ -189,6 +189,7 @@ class FlextInfra(
             phase=request.phase,
             index=request.index,
             pr_title=request.pr_title,
+            target_version=request.target_version,
             conform_collaborators=self.codegen_conform_collaborators(),
             release_forge=u.Infra,
         ).execute()

@@ -61,6 +61,8 @@ class FlextInfraConstantsRelease:
     TAG_FORMAT: ClassVar[str] = f"{TAG_PREFIX}{{version}}"
     RELEASE_BRANCH: ClassVar[str] = "release/next"
     "One bot-owned lane per repository; the open release pull request lives here."
+    RELEASE_REQUEST_TRAILER: ClassVar[str] = "Release-Requested"
+    "Lane commit trailer naming the version the operator asked for."
     RELEASE_COMMIT_SUBJECT_PREFIX: ClassVar[str] = f"chore(release): {TAG_PREFIX}"
     "Literal prefix of every release commit subject; the version follows it."
     RELEASE_COMMIT_SUBJECT: ClassVar[str] = (

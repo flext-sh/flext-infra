@@ -25,8 +25,11 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
     def phase_plan(
         self,
         ctx: p.Infra.ReleasePhaseDispatchConfig,
+        held: str = "",
     ) -> p.Result[p.Infra.ReleasePlan]:
         """Derive the next version and record it as the plan receipt.
+
+        ``held`` is the version the open release lane was asked for.
 
         Returns:
             The resulting ``p.Result[p.Infra.ReleasePlan]``.
@@ -41,7 +44,12 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         guard = self._guard_version_change(root, ctx.version)
         if guard.failure:
             return r[p.Infra.ReleasePlan].from_failure(guard)
-        plan = self._derive_plan(root, ctx.version)
+        target = held or ctx.target_version
+        plan = (
+            self._requested_plan(root, ctx.version, target)
+            if target
+            else self._derive_plan(root, ctx.version)
+        )
         if plan.failure:
             return plan
         admitted = self._guard_maintenance_line(root, plan.value)
@@ -184,6 +192,47 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         return cls._bump_plan(root, current, latest)
 
     @classmethod
+    def _requested_plan(
+        cls,
+        root: Path,
+        current: str,
+        target: str,
+    ) -> p.Result[p.Infra.ReleasePlan]:
+        """Plan the version the operator asks for, which only moves forward.
+
+        Returns:
+            The plan for the requested ``-dev``, ``-rc`` or final version.
+
+        """
+        tagged = cls._tag_and_history(root, current)
+        if tagged.failure:
+            return r[p.Infra.ReleasePlan].from_failure(tagged)
+        latest = tagged.value[0]
+        newer = (
+            u.Infra
+            .parse_semver(current)
+            .flat_map(lambda _: u.Infra.parse_semver(target))
+            .flat_map(lambda _: u.Infra.version_is_newer(target, current))
+        )
+        if newer.failure:
+            return r[p.Infra.ReleasePlan].from_failure(newer)
+        if not newer.value:
+            return r[p.Infra.ReleasePlan].fail(
+                f"requested version {target} does not follow the declared "
+                f"{current} in {root}",
+            )
+        return cls._subjects(root, latest, merges_only=True).map(
+            lambda merges: m.Infra.ReleasePlan(
+                current=current,
+                next=target,
+                bump=c.Infra.VersionBump.NONE,
+                previous_tag=latest or None,
+                merges=merges,
+                declared=True,
+            ),
+        )
+
+    @classmethod
     def _untagged_release_plan(
         cls,
         root: Path,
@@ -249,7 +298,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 "--topo-order",
                 "--no-merges",
                 "--format=%H %s",
-                f"{latest}..{c.Infra.GIT_HEAD}",
+                f"{latest}..{c.Infra.GIT_HEAD}" if latest else c.Infra.GIT_HEAD,
             ],
             m.Cli.RunRequest(cwd=root),
         )
@@ -431,7 +480,8 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         return r[bool].fail(
             f"{c.PYPROJECT_FILENAME} version changed outside the release "
             f"protocol: {base_version} -> {version} (HEAD {head_oid[:12]} "
-            f"carries no {subject!r}); run `make release WHAT=version` instead",
+            f"carries no {subject!r}); run `make release-version "
+            f"TARGET_VERSION={version}` instead",
         )
 
     @classmethod

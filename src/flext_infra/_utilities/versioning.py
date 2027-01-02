@@ -94,7 +94,7 @@ class FlextInfraUtilitiesVersioning:
         """Whether ``version`` is still in work, which no release publishes.
 
         Returns:
-            True for a ``.dev0`` version; the failure of an invalid one.
+            True for a ``.devN`` version; the failure of an invalid one.
 
         """
         return FlextInfraUtilitiesVersioning.parse_semver(version).map(
@@ -170,7 +170,6 @@ class FlextInfraUtilitiesVersioning:
             or parsed.local is not None
             or (parsed.pre is not None and parsed.pre[0] != "rc")
             or (parsed.pre is not None and parsed.dev is not None)
-            or (parsed.dev is not None and parsed.dev != 0)
         )
         if unsupported:
             return r[tuple[int, int, int]].fail(f"invalid semver: {version}")
