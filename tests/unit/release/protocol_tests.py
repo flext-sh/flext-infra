@@ -1502,7 +1502,7 @@ class TestsFlextInfraReleaseProtocol:
         def test_a_pull_request_checkout_plans_the_held_request(
             development_release_lane: Path,
         ) -> None:
-            """A detached checkout with no local branch reads the lane on origin."""
+            """A checkout without branches or credentials still plans the held one."""
             integration = u.Tests.integration_branch(development_release_lane)
             u.Tests.merge_pull_request(development_release_lane, "fix: repair")
             u.Tests.git_run(
@@ -1535,11 +1535,26 @@ class TestsFlextInfraReleaseProtocol:
                 c.Infra.GIT_ORIGIN,
                 str(development_release_lane / "absent.git"),
             )
-            unreachable = u.Tests.run_release_main(
+            offline = u.Tests.run_release_main(
                 development_release_lane, "--phase", "plan"
             )
 
-            tm.that(unreachable, ne=0)
+            tm.that(offline, eq=0)
+            tm.that(
+                TestsFlextInfraReleaseProtocol._plan(development_release_lane).next,
+                eq="0.2.0.dev1",
+            )
+            # The path that writes asks the remote, which cannot answer here.
+            tm.fail(
+                u.Infra.git_lane_trailer(
+                    m.Infra.GitRemoteBranchRequest(
+                        repo_root=development_release_lane,
+                        branch=c.Infra.RELEASE_BRANCH,
+                    ),
+                    f"{c.Infra.GIT_ORIGIN}/{integration}",
+                    c.Infra.RELEASE_REQUEST_TRAILER,
+                )
+            )
 
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow

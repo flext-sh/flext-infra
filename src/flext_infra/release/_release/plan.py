@@ -91,6 +91,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 lane,
                 f"{c.Infra.GIT_ORIGIN}/{base}",
                 c.Infra.RELEASE_REQUEST_TRAILER,
+                refresh=ctx.phase != c.Infra.ReleasePhase.PLAN,
             )
         )
         if held.failure or not held.value:
