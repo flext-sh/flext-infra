@@ -127,6 +127,10 @@ class FlextInfraConstantsGit:
     "Entries that together mark the root of a bare repository."
     GIT_STATUS_SUBMODULE_PREFIX: ClassVar[str] = "S"
     "Porcelain v2 submodule field prefix of a gitlink entry."
+    GIT_STATUS_STAGED_GITLINK: ClassVar[str] = "M. S... "
+    "Porcelain v2 XY and sub fields for an index-only gitlink update."
+    GIT_STATUS_ORDINARY_FIELDS: ClassVar[int] = 8
+    "Fields after the ordinary record kind, including its unsplit path."
 
     # --- Index entry modes (git mode field, not POSIX st_mode) ---
 

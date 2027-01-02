@@ -1434,6 +1434,44 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationLane):
         )
 
     @classmethod
+    def test_staged_submodule_requires_exact_clean_checkout(
+        cls,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """A staged gitlink binds the member commit but not local edits."""
+        signed_repository_factory(tmp_path)
+        cls._commit_submodule(tmp_path)
+        member = tmp_path / "vendor"
+        tracked = member / "lib.txt"
+        tracked.write_text("next\n", encoding="utf-8")
+        u.Tests.configure_git_identity(member)
+        u.Tests.git_bootstrap(
+            member,
+            ("-c", "commit.gpgsign=false", "commit", "-am", "advance member"),
+        )
+        tm.that(cls._begin_capture(tmp_path).dirty, eq=True)
+        u.Tests.git_bootstrap(tmp_path, ("add", "vendor"))
+        staged = cls._begin_capture(tmp_path)
+        tm.that(staged.dirty, eq=False)
+        tm.that(staged.tree_sha != cls._rev_parse(tmp_path, "HEAD^{tree}"), truth=True)
+        tracked.write_text("edited\n", encoding="utf-8")
+        tm.that(cls._begin_capture(tmp_path).dirty, eq=True)
+        tracked.write_text("next\n", encoding="utf-8")
+        extra = member / "extra.txt"
+        extra.write_text("untracked\n", encoding="utf-8")
+        tm.that(cls._begin_capture(tmp_path).dirty, eq=True)
+        extra.unlink()
+        u.Tests.git_bootstrap(tmp_path, ("submodule", "deinit", "-f", "vendor"))
+        tm.that(cls._begin_capture(tmp_path).dirty, eq=True)
+        tm.ok(
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(repo_root=tmp_path, message="test: pin member")
+            )
+        )
+        tm.that(staged.tree_sha, eq=cls._rev_parse(tmp_path, "HEAD^{tree}"))
+
+    @classmethod
     def test_submodule_edit_marks_the_capture_dirty(
         cls,
         tmp_path: Path,
