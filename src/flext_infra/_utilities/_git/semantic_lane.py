@@ -132,41 +132,59 @@ class FlextInfraUtilitiesGitSemanticLane:
         return r[bool].ok(value=False)
 
     @staticmethod
-    def _lane_ref(root: Path, branch: str) -> p.Result[str]:
+    def _git_has_ref(root: Path, ref: str) -> bool:
+        """Whether the checkout already holds ``ref``.
+
+        Returns:
+            Whether ``ref`` resolves.
+
+        """
+        return u.Cli.run(
+            [c.Infra.GIT, "rev-parse", "--verify", "--quiet", ref],
+            m.Cli.RunRequest(cwd=root),
+        ).success
+
+    @classmethod
+    def _lane_ref(cls, root: Path, branch: str, *, refresh: bool) -> p.Result[str]:
         """Name what continues the lane: the local branch, the remote one, or none.
+
+        ``refresh`` asks the remote and fetches; without it the checkout's
+        remote-tracking ref answers, so no credential is needed.
 
         Returns:
             The commit-ish the lane continues from, ``""`` for a new lane; a
             remote that cannot answer is a failure, never an absent lane.
 
         """
+        tracking = f"refs/remotes/{c.Infra.GIT_ORIGIN}/{branch}"
         request = m.Infra.GitRemoteBranchRequest(repo_root=root, branch=branch)
-        published = FlextInfraUtilitiesGitSemanticRefs.git_remote_branch_oid(
-            request
-        ).flat_map(
-            lambda tip: (
-                FlextInfraUtilitiesGitSemanticPublish.git_fetch_remote_branch(
-                    request
-                ).map(lambda _: True)
-                if tip.text
-                else r[bool].ok(value=False)
+        published = (
+            FlextInfraUtilitiesGitSemanticRefs.git_remote_branch_oid(request).flat_map(
+                lambda tip: (
+                    FlextInfraUtilitiesGitSemanticPublish.git_fetch_remote_branch(
+                        request
+                    ).map(lambda _: True)
+                    if tip.text
+                    else r[bool].ok(value=False)
+                )
             )
+            if refresh
+            else r[bool].ok(value=cls._git_has_ref(root, tracking))
         )
         if published.failure:
             return r[str].from_failure(published)
-        local = u.Cli.run(
-            [c.Infra.GIT, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
-            m.Cli.RunRequest(cwd=root),
-        )
-        if local.success:
+        if cls._git_has_ref(root, f"refs/heads/{branch}"):
             return r[str].ok(branch)
-        return r[str].ok(
-            f"refs/remotes/{c.Infra.GIT_ORIGIN}/{branch}" if published.value else ""
-        )
+        return r[str].ok(tracking if published.value else "")
 
     @classmethod
     def git_lane_trailer(
-        cls, request: p.Infra.GitRemoteBranchRequest, base: str, key: str
+        cls,
+        request: p.Infra.GitRemoteBranchRequest,
+        base: str,
+        key: str,
+        *,
+        refresh: bool = True,
     ) -> p.Result[str]:
         """Read the newest ``key`` trailer among what the lane adds to ``base``.
 
@@ -174,7 +192,7 @@ class FlextInfraUtilitiesGitSemanticLane:
             The value, or ``""`` for no lane and no trailer.
 
         """
-        resolved = cls._lane_ref(request.repo_root, request.branch)
+        resolved = cls._lane_ref(request.repo_root, request.branch, refresh=refresh)
         if resolved.failure or not resolved.value:
             return resolved
         return u.Cli.run(
@@ -224,7 +242,7 @@ class FlextInfraUtilitiesGitSemanticLane:
 
         """
         root, branch = request.repo_root, request.branch
-        resolved = cls._lane_ref(root, branch)
+        resolved = cls._lane_ref(root, branch, refresh=True)
         if resolved.failure:
             return r[bool].from_failure(resolved)
         ref = resolved.value
