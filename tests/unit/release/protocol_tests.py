@@ -1487,6 +1487,37 @@ class TestsFlextInfraReleaseProtocol:
                 development_release_lane, "push", c.Infra.GIT_ORIGIN, integration
             )
 
+            _apply_release_version(development_release_lane, integration)
+
+            manifest = u.Tests.git_capture(
+                development_release_lane,
+                "show",
+                f"{c.Infra.RELEASE_BRANCH}:{c.PYPROJECT_FILENAME}",
+            )
+            tm.that(manifest, has='version = "0.2.0.dev1"')
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
+        def test_a_pull_request_checkout_plans_the_held_request(
+            development_release_lane: Path,
+        ) -> None:
+            """A detached checkout with no local branch reads the lane on origin."""
+            integration = u.Tests.integration_branch(development_release_lane)
+            u.Tests.merge_pull_request(development_release_lane, "fix: repair")
+            u.Tests.git_run(
+                development_release_lane, "push", c.Infra.GIT_ORIGIN, integration
+            )
+            u.Tests.git_run(development_release_lane, "switch", "--detach")
+            u.Tests.git_run(
+                development_release_lane,
+                "branch",
+                "--delete",
+                "--force",
+                integration,
+                c.Infra.RELEASE_BRANCH,
+            )
+
             planned = u.Tests.run_release_main(
                 development_release_lane, "--phase", "plan"
             )
@@ -1497,14 +1528,18 @@ class TestsFlextInfraReleaseProtocol:
                 eq="0.2.0.dev1",
             )
 
-            _apply_release_version(development_release_lane, integration)
-
-            manifest = u.Tests.git_capture(
+            u.Tests.git_run(
                 development_release_lane,
-                "show",
-                f"{c.Infra.RELEASE_BRANCH}:{c.PYPROJECT_FILENAME}",
+                "remote",
+                "set-url",
+                c.Infra.GIT_ORIGIN,
+                str(development_release_lane / "absent.git"),
             )
-            tm.that(manifest, has='version = "0.2.0.dev1"')
+            unreachable = u.Tests.run_release_main(
+                development_release_lane, "--phase", "plan"
+            )
+
+            tm.that(unreachable, ne=0)
 
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow

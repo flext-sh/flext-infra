@@ -88,7 +88,9 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         )
         held = self._integration_branch(root).flat_map(
             lambda base: u.Infra.git_lane_trailer(
-                lane, base, c.Infra.RELEASE_REQUEST_TRAILER
+                lane,
+                f"{c.Infra.GIT_ORIGIN}/{base}",
+                c.Infra.RELEASE_REQUEST_TRAILER,
             )
         )
         if held.failure or not held.value:
