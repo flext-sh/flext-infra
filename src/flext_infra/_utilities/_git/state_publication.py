@@ -17,6 +17,7 @@ from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitRemote,
     FlextInfraUtilitiesGitStateCheckpoint,
     FlextInfraUtilitiesGitWorktreeDiscovery,
+    FlextInfraUtilitiesGitWorktreeIO,
 )
 
 
@@ -230,6 +231,57 @@ class FlextInfraUtilitiesGitStatePublication(
         if any(cls._state_private_message(item) for item in messages.split("\0")):
             return r[bool].fail("legacy checkpoint contains local metadata")
         return r[bool].ok(value=True)
+
+    @classmethod
+    def _state_reissue(
+        cls, checkpoint: p.Infra.GitWorktreeStateCheckpoint
+    ) -> p.Infra.GitWorktreeStateCheckpoint:
+        cls._state_validate_checkpoint(checkpoint)
+        snapshot = checkpoint.snapshot
+        repo = cls._repo(snapshot.repo_root)
+        commit = repo.commit(checkpoint.worktree_commit)
+        message = cls._state_checkpoint_message(snapshot)
+        if commit.message == message:
+            return checkpoint
+        reference = f"{checkpoint.checkpoint_ref}{c.Infra.GIT_CHECKPOINT_PUBLIC_SUFFIX}"
+        cls._state_checkpoint_reference(snapshot.repo_root, reference)
+        listed = repo.git.for_each_ref("--format=%(refname)", reference).splitlines()
+        if reference not in listed:
+            parents = tuple(
+                part for parent in commit.parents for part in ("-p", parent.hexsha)
+            )
+            with FlextInfraUtilitiesGitWorktreeIO.git_stdin(
+                message.encode(c.DEFAULT_ENCODING)
+            ) as stream:
+                oid = repo.git.commit_tree(
+                    commit.tree.hexsha, *parents, "-F", "-", istream=stream
+                )
+            repo.git.update_ref("--no-deref", reference, oid, "")
+        reissued = cls._state_checkpoint_at(snapshot, reference, reference)
+        cls._state_validate_checkpoint(reissued)
+        return reissued
+
+    @classmethod
+    def git_reissue_worktree_checkpoint(
+        cls, checkpoint: p.Infra.GitWorktreeStateCheckpoint
+    ) -> p.Result[p.Infra.GitWorktreeStateCheckpoint]:
+        """Retain a legacy capture's exact layers under the public message.
+
+        The new commit has the same tree and parents; only the message that
+        held local paths changes. The legacy reference stays for local recovery,
+        and the source checkout is never read or written. Repeating a request
+        returns the same checkpoint.
+
+        Returns:
+            The public checkpoint, or the given one when it already is public.
+
+        """
+        try:
+            with cls.state_leases((checkpoint.snapshot.repo_root,)):
+                reissued = cls._state_reissue(checkpoint)
+        except (GitCommandError, OSError, ValueError) as exc:
+            return r[p.Infra.GitWorktreeStateCheckpoint].fail(str(exc), exception=exc)
+        return r[p.Infra.GitWorktreeStateCheckpoint].ok(reissued)
 
     @classmethod
     def _state_integrated_tip(cls, root: Path, remote: str) -> tuple[str, ...]:

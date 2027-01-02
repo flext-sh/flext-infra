@@ -229,9 +229,13 @@ class TestsFlextInfraGitStateCheckpoint:
         )
 
     def _historical_checkpoint(
-        self, tmp_path: Path, *, version: str = "complete"
+        self,
+        tmp_path: Path,
+        *,
+        version: str = "complete",
+        capture: p.Infra.GitWorktreeStateCheckpoint | None = None,
     ) -> p.Infra.GitWorktreeStateCheckpoint:
-        checkpoint = self._capture(tmp_path)
+        checkpoint = capture or self._capture(tmp_path)
         snapshot = checkpoint.snapshot
         source = snapshot.repo_root
         message = tmp_path / "receipt.json"
@@ -312,6 +316,65 @@ class TestsFlextInfraGitStateCheckpoint:
         )
         tm.that(tm.ok(recovered), eq=legacy)
         self._verify_private_recovery(tmp_path, legacy)
+
+    def test_reissued_legacy_checkpoint_publishes_the_same_capture(
+        self, tmp_path: Path
+    ) -> None:
+        """A capture taken before the public message keeps its work publishable.
+
+        Why (aihub-lqn84): every lane opened before the format changed holds a
+        legacy capture, so its first save could not publish anything.
+        """
+        legacy = self._historical_checkpoint(tmp_path)
+        source = legacy.snapshot.repo_root
+        (source / "README.md").write_text("later work\n", encoding="utf-8")
+
+        public = tm.ok(u.Infra.git_reissue_worktree_checkpoint(legacy))
+
+        def layers(oid: str) -> str:
+            return u.Tests.git_capture(source, "show", "-s", "--format=%T %P", oid)
+
+        tm.that(layers(public.worktree_commit), eq=layers(legacy.worktree_commit))
+        tm.that(public.snapshot, eq=legacy.snapshot)
+        tm.that(public.checkpoint_ref != legacy.checkpoint_ref, eq=True)
+        retained = u.Tests.git_capture(source, "rev-parse", legacy.checkpoint_ref)
+        tm.that(retained.strip(), eq=legacy.worktree_commit)
+        for again in (legacy, public):
+            tm.that(tm.ok(u.Infra.git_reissue_worktree_checkpoint(again)), eq=public)
+        publication = self._publish(tmp_path, public)
+        tm.that(publication.checkpoint_oid, eq=public.worktree_commit)
+
+    @FlextInfraTestRunner.nodes.mark.parametrize("ancestry", ["public", "private"])
+    def test_reissued_empty_capture_still_answers_for_its_ancestry(
+        self, tmp_path: Path, ancestry: str
+    ) -> None:
+        """A lane opened without changes holds a legacy capture with no paths."""
+        earlier = self._historical_checkpoint(tmp_path)
+        source = earlier.snapshot.repo_root
+        if ancestry == "private":
+            u.Tests.git_run(source, "update-ref", "HEAD", earlier.worktree_commit)
+        snapshot = tm.ok(
+            u.Infra.git_snapshot_worktree_state(
+                m.Infra.GitWorktreeStateRequest(repo_root=source, paths=())
+            )
+        )
+        empty = tm.ok(
+            u.Infra.git_checkpoint_worktree_state(snapshot, "refs/captures/test/empty")
+        )
+        legacy = self._historical_checkpoint(tmp_path, capture=empty)
+        reissued = tm.ok(u.Infra.git_reissue_worktree_checkpoint(legacy))
+        tm.that(reissued.worktree_commit != legacy.worktree_commit, eq=True)
+        if ancestry == "public":
+            publication = self._publish(tmp_path, reissued)
+            tm.that(publication.checkpoint_oid, eq=reissued.worktree_commit)
+            return
+        remote = tmp_path / "empty.git"
+        u.Tests.git_run(source, "init", "--bare", str(remote))
+        u.Tests.git_run(source, "remote", "add", "archive", str(remote))
+        tm.fail(
+            u.Infra.git_publish_worktree_checkpoint(reissued, "archive"),
+            has="legacy checkpoint",
+        )
 
     def test_legacy_snapshot_requires_an_explicit_branch(self, tmp_path: Path) -> None:
         legacy = self._historical_checkpoint(tmp_path, version="pre-branch")
@@ -418,6 +481,7 @@ class TestsFlextInfraGitStateCheckpoint:
         [
             "integrated",
             "unseen-tip",
+            "integrated-legacy-tip",
             "side-branch",
             "detached",
             "newer",
@@ -442,7 +506,7 @@ class TestsFlextInfraGitStateCheckpoint:
         u.Tests.git_run(remote, "symbolic-ref", "HEAD", "refs/heads/trunk")
         published = legacy.snapshot.head if case == "newer" else oid
         u.Tests.git_run(source, "push", "archive", f"{published}:refs/heads/trunk")
-        if case in {"side-branch", "detached"}:
+        if case == "side-branch":
             u.Tests.git_run(source, "push", "archive", f"{oid}:refs/heads/side")
             u.Tests.git_run(
                 remote, "update-ref", "refs/heads/trunk", legacy.snapshot.head
@@ -472,6 +536,8 @@ class TestsFlextInfraGitStateCheckpoint:
         current = tm.ok(
             u.Infra.git_checkpoint_worktree_state(snapshot, "refs/captures/test/now")
         )
+        if case == "integrated-legacy-tip":
+            current = legacy
         refusal = "legacy checkpoint"
         if case == "unreadable":
             remote.rename(tmp_path / "moved.git")
@@ -485,8 +551,14 @@ class TestsFlextInfraGitStateCheckpoint:
             )
             refusal = "one identical fetch and push endpoint"
 
+        references = u.Tests.git_capture(source, "for-each-ref")
+        fetched = legacy.snapshot.common_dir / "FETCH_HEAD"
+        tm.that(fetched.exists(), eq=False)
+
         result = u.Infra.git_publish_worktree_checkpoint(current, "archive")
 
+        tm.that(u.Tests.git_capture(source, "for-each-ref"), eq=references)
+        tm.that(fetched.exists(), eq=False)
         if case in {"integrated", "unseen-tip"}:
             publication = tm.ok(result)
             tm.ok(u.Infra.git_create_checkpoint_branch(current, publication, "again"))
