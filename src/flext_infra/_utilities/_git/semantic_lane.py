@@ -132,50 +132,75 @@ class FlextInfraUtilitiesGitSemanticLane:
         return r[bool].ok(value=False)
 
     @staticmethod
-    def _git_has_ref(root: Path, ref: str) -> bool:
+    def _git_has_ref(root: Path, ref: str) -> p.Result[bool]:
         """Whether the checkout already holds ``ref``.
 
         Returns:
-            Whether ``ref`` resolves.
+            Whether ``ref`` exists, or the failure to read it.
 
         """
-        return u.Cli.run(
-            [c.Infra.GIT, "rev-parse", "--verify", "--quiet", ref],
-            m.Cli.RunRequest(cwd=root),
-        ).success
+        return FlextInfraUtilitiesGitSemanticRefs.git_ref_exists(
+            m.Infra.GitRefRequest(repo_root=root, reference=ref)
+        ).map(lambda report: report.value)
+
+    @staticmethod
+    def _git_refresh_lane(request: p.Infra.GitRemoteBranchRequest) -> p.Result[bool]:
+        """Ask the remote for the lane and fetch it when published.
+
+        Returns:
+            Whether the remote has the lane, or the remote's failure.
+
+        """
+        return FlextInfraUtilitiesGitSemanticRefs.git_remote_branch_oid(
+            request
+        ).flat_map(
+            lambda tip: (
+                FlextInfraUtilitiesGitSemanticPublish.git_fetch_remote_branch(
+                    request
+                ).map(lambda _: True)
+                if tip.text
+                else r[bool].ok(value=False)
+            )
+        )
 
     @classmethod
     def _lane_ref(cls, root: Path, branch: str, *, refresh: bool) -> p.Result[str]:
         """Name what continues the lane: the local branch, the remote one, or none.
 
+        The published lane answers unless the local branch already contains it.
         ``refresh`` asks the remote and fetches; without it the checkout's
         remote-tracking ref answers, so no credential is needed.
 
         Returns:
             The commit-ish the lane continues from, ``""`` for a new lane; a
-            remote that cannot answer is a failure, never an absent lane.
+            checkout, or a refreshed remote, that cannot answer is a failure,
+            never an absent lane.
 
         """
         tracking = f"refs/remotes/{c.Infra.GIT_ORIGIN}/{branch}"
         request = m.Infra.GitRemoteBranchRequest(repo_root=root, branch=branch)
         published = (
-            FlextInfraUtilitiesGitSemanticRefs.git_remote_branch_oid(request).flat_map(
-                lambda tip: (
-                    FlextInfraUtilitiesGitSemanticPublish.git_fetch_remote_branch(
-                        request
-                    ).map(lambda _: True)
-                    if tip.text
-                    else r[bool].ok(value=False)
-                )
-            )
+            cls._git_refresh_lane(request)
             if refresh
-            else r[bool].ok(value=cls._git_has_ref(root, tracking))
+            else cls._git_has_ref(root, tracking)
         )
         if published.failure:
             return r[str].from_failure(published)
-        if cls._git_has_ref(root, f"refs/heads/{branch}"):
-            return r[str].ok(branch)
-        return r[str].ok(tracking if published.value else "")
+        remote = tracking if published.value else ""
+        local = cls._git_has_ref(root, f"refs/heads/{branch}")
+        if local.failure or not (local.value and remote):
+            return local.map(lambda held: branch if held else remote)
+        # A local lane without every published commit is a stale or foreign copy.
+        return u.Cli.run(
+            [c.Infra.GIT, "rev-list", "--count", f"{branch}..{tracking}"],
+            m.Cli.RunRequest(cwd=root),
+        ).map(
+            lambda missing: (
+                branch
+                if missing.stdout.strip() == c.ParserBooleanToken.ZERO
+                else remote
+            )
+        )
 
     @classmethod
     def git_lane_trailer(
