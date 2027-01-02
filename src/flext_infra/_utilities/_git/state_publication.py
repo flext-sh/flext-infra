@@ -245,18 +245,23 @@ class FlextInfraUtilitiesGitStatePublication(
         cls._state_remote_url(root, remote)
         repo = cls._repo(root)
         advertised = repo.git.execute(
-            [c.Infra.GIT, "ls-remote", remote, c.Infra.GIT_HEAD],
+            [c.Infra.GIT, "ls-remote", "--symref", remote, c.Infra.GIT_HEAD],
             with_extended_output=False,
             as_process=False,
             stdout_as_string=True,
         )
-        tips = tuple(
-            oid
-            for oid, _, name in (
+        heads = tuple(
+            value
+            for value, _, name in (
                 line.partition("\t") for line in advertised.splitlines()
             )
             if name == c.Infra.GIT_HEAD
         )
+        # A detached HEAD advertises no symbolic line and names no branch.
+        branch = f"ref: {c.Infra.GIT_REFS_HEADS}"
+        if not any(value.startswith(branch) for value in heads):
+            return ()
+        tips = tuple(value for value in heads if not value.startswith("ref: "))
         for oid in tips:
             repo.git.fetch(
                 "--no-tags",
