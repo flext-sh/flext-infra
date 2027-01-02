@@ -356,9 +356,11 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             c.Infra.GIT_STATUS_STAGED_GITLINK
         ):
             return False
-        *_, staged, path = rest.split(
+        _, _, original, indexed, current, _, staged, path = rest.split(
             " ", maxsplit=c.Infra.GIT_STATUS_ORDINARY_FIELDS - 1
         )
+        if not (original == indexed == current == c.Infra.GIT_GITLINK_MODE_TEXT):
+            return False
         member = base / path
         if not (member / c.Infra.GIT_DIR).exists():
             return False
