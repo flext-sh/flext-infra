@@ -413,6 +413,92 @@ class TestsFlextInfraGitStateCheckpoint:
             current = tm.ok(u.Infra.git_checkpoint_worktree_state(snapshot, reference))
         self._verify_private_recovery(tmp_path, current)
 
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "case",
+        [
+            "integrated",
+            "unseen-tip",
+            "side-branch",
+            "detached",
+            "newer",
+            "unreadable",
+            "split-endpoint",
+        ],
+    )
+    def test_publish_judges_private_ancestry_by_the_remote_default_branch(
+        self, tmp_path: Path, case: str
+    ) -> None:
+        """Ancestry the destination already integrated exposes nothing new.
+
+        Why (aihub-lqn84): one legacy checkpoint integrated long ago made every
+        later capture of that repository unpublishable.
+        """
+        legacy = self._historical_checkpoint(tmp_path)
+        source = legacy.snapshot.repo_root
+        oid = legacy.worktree_commit
+        remote = tmp_path / "integrated.git"
+        u.Tests.git_run(source, "init", "--bare", str(remote))
+        u.Tests.git_run(source, "remote", "add", "archive", str(remote))
+        u.Tests.git_run(remote, "symbolic-ref", "HEAD", "refs/heads/trunk")
+        published = legacy.snapshot.head if case == "newer" else oid
+        u.Tests.git_run(source, "push", "archive", f"{published}:refs/heads/trunk")
+        if case in {"side-branch", "detached"}:
+            u.Tests.git_run(source, "push", "archive", f"{oid}:refs/heads/side")
+            u.Tests.git_run(
+                remote, "update-ref", "refs/heads/trunk", legacy.snapshot.head
+            )
+        if case == "detached":
+            u.Tests.git_run(remote, "update-ref", "--no-deref", "HEAD", oid)
+        if case == "unseen-tip":
+            u.Tests.git_run(tmp_path, "clone", "--branch", "trunk", str(remote), "peer")
+            u.Tests.git_run(
+                tmp_path / "peer",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.org",
+                "commit",
+                "--allow-empty",
+                "-m",
+                "integrated after the last local fetch",
+            )
+            u.Tests.git_run(tmp_path / "peer", "push", "origin", "HEAD:trunk")
+        u.Tests.git_run(source, "update-ref", "HEAD", oid, legacy.snapshot.head)
+        snapshot = tm.ok(
+            u.Infra.git_snapshot_worktree_state(
+                m.Infra.GitWorktreeStateRequest(repo_root=source, paths=())
+            )
+        )
+        current = tm.ok(
+            u.Infra.git_checkpoint_worktree_state(snapshot, "refs/captures/test/now")
+        )
+        refusal = "legacy checkpoint"
+        if case == "unreadable":
+            remote.rename(tmp_path / "moved.git")
+            refusal = "ls-remote --symref"
+        if case == "split-endpoint":
+            # The read would fail here, so only an earlier check names the cause.
+            missing = str(tmp_path / "missing.git")
+            u.Tests.git_run(source, "remote", "set-url", "archive", missing)
+            u.Tests.git_run(
+                source, "remote", "set-url", "--push", "archive", str(remote)
+            )
+            refusal = "one identical fetch and push endpoint"
+
+        result = u.Infra.git_publish_worktree_checkpoint(current, "archive")
+
+        if case in {"integrated", "unseen-tip"}:
+            publication = tm.ok(result)
+            tm.ok(u.Infra.git_create_checkpoint_branch(current, publication, "again"))
+            tm.ok(u.Infra.git_publish_checkpoint_branch(current, publication, "again"))
+            return
+        tm.fail(result, has=refusal)
+        if case != "unreadable":
+            tm.that(
+                u.Tests.git_capture(remote, "for-each-ref", "refs/captures").strip(),
+                eq="",
+            )
+
     def test_publish_accepts_a_documented_path_example(self, tmp_path: Path) -> None:
         source = u.Tests.git_repository(tmp_path)
         u.Tests.git_run(
