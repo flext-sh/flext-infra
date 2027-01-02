@@ -305,6 +305,53 @@ class TestsFlextInfraReleasePublicationLane:
                 has="api --method POST repos/{owner}/{repo}/pulls ",
             )
 
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("refresh", [True, False])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("local", "expected"),
+        [("behind", "2.0.0"), ("diverged", "2.0.0"), ("ahead", "3.0.0")],
+    )
+    def test_the_published_lane_answers_unless_the_local_one_continues_it(
+        self, tmp_path: Path, local: str, expected: str, *, refresh: bool
+    ) -> None:
+        """A local lane left behind never hides what the remote one was asked for."""
+        key = c.Infra.RELEASE_REQUEST_TRAILER
+        with self._lane(tmp_path) as (repo, request, _):
+
+            def ask(version: str) -> None:
+                u.Tests.git_run(
+                    repo, "commit", "--allow-empty", "-m", f"ask\n\n{key}: {version}"
+                )
+
+            u.Tests.git_run(repo, "switch", "--create", self.LANE)
+            ask("1.0.0")
+            asked = u.Tests.git_capture(repo, "rev-parse", "HEAD").strip()
+            ask("2.0.0")
+            u.Tests.git_run(repo, "push", c.Infra.GIT_ORIGIN, self.LANE)
+            if local != "ahead":
+                u.Tests.git_run(repo, "switch", request.base)
+                u.Tests.git_run(repo, "branch", "--force", self.LANE, asked)
+                u.Tests.git_run(repo, "switch", self.LANE)
+            if local != "behind":
+                ask("3.0.0")
+            u.Tests.git_run(repo, "switch", request.base)
+
+            held = u.Infra.git_lane_trailer(
+                m.Infra.GitRemoteBranchRequest(repo_root=repo, branch=self.LANE),
+                request.base,
+                key,
+                refresh=refresh,
+            )
+
+            tm.ok(held, eq=expected)
+            if local != "ahead":
+                produced = repo / "produced.txt"
+                tm.fail(
+                    u.Infra.git_publish_lane(request, self._produce(produced)),
+                    has=self.LANE,
+                )
+                tm.that(produced.exists(), eq=False)
+
     @FlextInfraTestRunner.nodes.mark.parametrize(
         "scenario", ["stamp", "dependency", "mixed", "removed", "wrong-root"]
     )
