@@ -1477,15 +1477,23 @@ class TestsFlextInfraReleaseProtocol:
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow
         @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
+        @FlextInfraTestRunner.nodes.mark.parametrize("fetched", [True, False])
         def test_an_open_request_holds_against_a_later_merge(
-            development_release_lane: Path,
+            development_release_lane: Path, *, fetched: bool
         ) -> None:
-            """The automatic run keeps the version the open lane was asked for."""
+            """The automatic run keeps the version the lane on origin was asked for."""
             integration = u.Tests.integration_branch(development_release_lane)
             u.Tests.merge_pull_request(development_release_lane, "fix: repair")
             u.Tests.git_run(
                 development_release_lane, "push", c.Infra.GIT_ORIGIN, integration
             )
+            if not fetched:
+                # The writing path asks origin for a lane this checkout never saw.
+                for ref in (
+                    f"refs/heads/{c.Infra.RELEASE_BRANCH}",
+                    f"refs/remotes/{c.Infra.GIT_ORIGIN}/{c.Infra.RELEASE_BRANCH}",
+                ):
+                    u.Tests.git_run(development_release_lane, "update-ref", "-d", ref)
 
             _apply_release_version(development_release_lane, integration)
 
@@ -1535,16 +1543,15 @@ class TestsFlextInfraReleaseProtocol:
                 c.Infra.GIT_ORIGIN,
                 str(development_release_lane / "absent.git"),
             )
-            offline = u.Tests.run_release_main(
-                development_release_lane, "--phase", "plan"
-            )
+            for arguments in (("--phase", "plan"), ("--phase", "plan", "--apply")):
+                offline = u.Tests.run_release_main(development_release_lane, *arguments)
 
-            tm.that(offline, eq=0)
-            tm.that(
-                TestsFlextInfraReleaseProtocol._plan(development_release_lane).next,
-                eq="0.2.0.dev1",
-            )
-            # The path that writes asks the remote, which cannot answer here.
+                tm.that(offline, eq=0)
+                tm.that(
+                    TestsFlextInfraReleaseProtocol._plan(development_release_lane).next,
+                    eq="0.2.0.dev1",
+                )
+            # A refreshing read fails when the remote cannot answer.
             tm.fail(
                 u.Infra.git_lane_trailer(
                     m.Infra.GitRemoteBranchRequest(
