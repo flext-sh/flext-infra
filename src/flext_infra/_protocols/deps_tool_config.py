@@ -266,6 +266,24 @@ class FlextInfraProtocolsDepsToolConfig:
         """Structural data contract projected from the owning model."""
 
         @property
+        def primary_upstream(self) -> t.NonEmptyStr | None:
+            """Structural member projected from the owning model.
+
+            Package elected for every facade letter it is a direct parent of, when
+            it exposes the consumed members.
+            """
+            ...
+
+        @property
+        def letter_severity(self) -> Literal["error", "warning"] | None:
+            """Structural member projected from the owning model.
+
+            Whether this project repairs and refuses a letter from another upstream,
+            or only reports it; absent follows the rule row.
+            """
+            ...
+
+        @property
         def pending_services(self) -> tuple[t.NonEmptyStr, ...] | None:
             """Services that still import outside the isolation law."""
             ...

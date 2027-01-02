@@ -10,13 +10,13 @@ import re
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_core import c
+from flext_cli import c
 
 from flext_infra import e
 from flext_infra._constants import FlextInfraConstantsSharedInfra
 
 if TYPE_CHECKING:
-    from flext_core import t
+    from flext_cli import t
 
 
 class FlextInfraConstantsPromoted:

@@ -917,11 +917,12 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
     def test_own_letter_repair_keeps_only_a_letter_with_the_same_member(
         cls, tmp_path: Path, *, redefines: bool, reads_own: bool, sibling: str
     ) -> None:
-        """A used upstream letter stays when it serves the same member.
+        """One upstream letter serves the same member, from the direct parent.
 
-        The own ``p`` composes ``base_pkg``; the imported ``p`` of ``mid_pkg``
-        extends it: no second provider is added, unless ``mid_pkg`` declares
-        another ``Result``, which is refused.
+        The own ``p`` composes ``base_pkg``; ``mid_pkg`` extends it but is no
+        direct parent: its letter moves to ``base_pkg`` and no second provider
+        is added, unless ``mid_pkg`` declares another ``Result``, which is
+        refused.
         """
         project, package = cls._project(tmp_path)
         family = u.Infra.facade_families()["p"]
@@ -992,8 +993,8 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
 
         repaired = cls._normalize(project, module, source)
 
-        tm.that(repaired, has=["from mid_pkg import p", "class Pipeline(p.Result"])
-        tm.that(repaired, lacks=["demo_pkg import p", "base_pkg"])
+        tm.that(repaired, has=["from base_pkg import p", "class Pipeline(p.Result"])
+        tm.that(repaired, lacks=["demo_pkg import p", "mid_pkg"])
         tm.that("DemoProtocolsResults.Record" in repaired, eq=reads_own)
         tm.that("TYPE_CHECKING" in repaired, eq=reads_own or bool(sibling))
         tm.that(repaired, lacks="pass")

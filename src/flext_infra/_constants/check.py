@@ -13,7 +13,7 @@ from enum import StrEnum, unique
 from types import MappingProxyType
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_core import c
+from flext_cli import c
 
 from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._pytest import FlextInfraPytestProfileChild

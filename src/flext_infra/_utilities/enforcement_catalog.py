@@ -113,7 +113,11 @@ class FlextInfraUtilitiesEnforcementCatalog:
                 source=catalogue,
                 active=True,
             )
-            for rule in (*declared.rules, *declared.owned_paths)
+            for rule in (
+                *declared.rules,
+                *declared.owned_paths,
+                *declared.letter_upstreams,
+            )
             for law in rule.enforce
         )
         return native + tuple(

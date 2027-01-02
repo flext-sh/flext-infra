@@ -284,6 +284,127 @@ class TestsModelProtocolCallableContracts:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_generator_writes_the_provider_the_codemod_elects(tmp_path: Path) -> None:
+        """A generated letter import is the one the codemod restores."""
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-infra", package_name="flext_infra"
+        )
+        sources = {
+            package / "models.py": (
+                f"from {package.name}._models.payload import FlextInfraModelsPayload\n"
+                "class FlextInfraModels(FlextInfraModelsPayload): pass\n"
+                "m = FlextInfraModels\n"
+            ),
+            package / "protocols.py": (
+                "from flext_cli import FlextCliProtocols\n"
+                "class FlextInfraProtocols(FlextCliProtocols): pass\n"
+                "p = FlextInfraProtocols\n"
+            ),
+            package / "_models/payload.py": (
+                "from __future__ import annotations\n"
+                "from typing import TYPE_CHECKING\n"
+                "from pydantic import BaseModel\n"
+                "if TYPE_CHECKING:\n"
+                "    from flext_infra.protocols import p\n"
+                "class FlextInfraModelsPayload:\n"
+                "    class Request(BaseModel):\n"
+                "        value: p.Result[str]\n"
+            ),
+            root / c.Infra.PROJECT_TOOLING_PATH: (
+                "Infra:\n  tooling:\n    import-law:\n      letter-severity: error\n"
+            ),
+        }
+        for path, source in sources.items():
+            tm.ok(u.Cli.ensure_dir(path.parent))
+            tm.ok(u.Cli.atomic_write_text_file(path, source))
+
+        with u.Infra.facade_source_project(root) as binding:
+            projected = tm.ok(
+                u.Infra.protocol_model_sources_from_source(root, binding[0])
+            )
+        target = package / "_protocols" / "payload.py"
+        generated = projected[target.relative_to(root)]
+        tm.that(generated, has="from flext_cli import p\n")
+        tm.ok(u.Cli.ensure_dir(target.parent))
+        tm.ok(u.Cli.atomic_write_text_file(target, generated))
+
+        for provider in ("flext_core", "flext_cli"):
+            tm.ok(
+                u.Infra.normalize_import_source(
+                    project_root=root,
+                    file_path=target,
+                    source=generated.replace(
+                        "from flext_cli import p\n", f"from {provider} import p\n"
+                    ),
+                ),
+                eq=generated,
+            )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("severity", ["warning", "error"])
+    def test_tied_parents_stop_only_an_enforced_project(
+        tmp_path: Path, severity: str
+    ) -> None:
+        """A tie still generates while the project is only warned."""
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-infra", package_name="flext_infra"
+        )
+        parents = ("left_pkg", "right_pkg")
+        sources = {
+            package / "models.py": (
+                f"from {package.name}._models.payload import FlextInfraModelsPayload\n"
+                "class FlextInfraModels(FlextInfraModelsPayload): pass\n"
+                "m = FlextInfraModels\n"
+            ),
+            package / "protocols.py": (
+                "".join(f"from {name}.protocols import {name}_p\n" for name in parents)
+                + "class FlextInfraProtocols(left_pkg_p, right_pkg_p): pass\n"
+                "p = FlextInfraProtocols\n"
+            ),
+            package / "_models/payload.py": (
+                "from __future__ import annotations\n"
+                "from typing import TYPE_CHECKING\n"
+                "from pydantic import BaseModel\n"
+                "if TYPE_CHECKING:\n"
+                "    from flext_infra.protocols import p\n"
+                "class FlextInfraModelsPayload:\n"
+                "    class Request(BaseModel):\n"
+                "        value: p.Result[str]\n"
+            ),
+            root / c.Infra.PROJECT_TOOLING_PATH: (
+                "Infra:\n  tooling:\n    import-law:\n"
+                f"      letter-severity: {severity}\n"
+            ),
+        }
+        for name in parents:
+            sources[package.parent / name / "__init__.py"] = (
+                f"from {name}.protocols import p\n__all__ = ['p']\n"
+            )
+            sources[package.parent / name / "protocols.py"] = (
+                "from flext_cli import FlextCliProtocols\n"
+                f"class {name}_p(FlextCliProtocols): pass\n"
+                f"p = {name}_p\n"
+            )
+        for path, source in sources.items():
+            tm.ok(u.Cli.ensure_dir(path.parent))
+            tm.ok(u.Cli.atomic_write_text_file(path, source))
+
+        with u.Infra.facade_source_project(root) as binding:
+            if severity == "error":
+                with FlextInfraTestRunner.nodes.raises(
+                    ValueError, match="tie; declare"
+                ):
+                    u.Infra.protocol_model_sources_from_source(root, binding[0])
+                return
+            projected = tm.ok(
+                u.Infra.protocol_model_sources_from_source(root, binding[0])
+            )
+        target = (package / "_protocols" / "payload.py").relative_to(root)
+        tm.that(projected[target], has="from left_pkg import p\n")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("frozen", "typed_config"), [(False, True), (True, True), (True, False)]
     )
