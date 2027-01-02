@@ -1588,6 +1588,21 @@ class _FlextInfraUtilitiesGitStatePublication:
         )
 
     @staticmethod
+    def git_reissue_worktree_checkpoint(
+        checkpoint: p.Infra.GitWorktreeStateCheckpoint,
+    ) -> p.Result[p.Infra.GitWorktreeStateCheckpoint]:
+        """Retain a legacy capture's exact layers under the public message.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._git import FlextInfraUtilitiesGitStatePublication
+
+        part = FlextInfraUtilitiesGitStatePublication
+        return part.git_reissue_worktree_checkpoint(checkpoint)
+
+    @staticmethod
     def git_verify_checkpoint_history(
         repo_root: Path,
         revision: str,
