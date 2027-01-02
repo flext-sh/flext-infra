@@ -86,23 +86,15 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         lane = m.Infra.GitRemoteBranchRequest(
             repo_root=root, branch=c.Infra.RELEASE_BRANCH
         )
-        return (
-            self
-            ._integration_branch(root)
-            .flat_map(
-                lambda base: u.Infra.git_lane_trailer(
-                    lane, base, c.Infra.RELEASE_REQUEST_TRAILER
-                )
+        held = self._integration_branch(root).flat_map(
+            lambda base: u.Infra.git_lane_trailer(
+                lane, base, c.Infra.RELEASE_REQUEST_TRAILER
             )
-            .flat_map(
-                lambda held: (
-                    u.Infra.version_is_newer(held, ctx.version).map(
-                        lambda newer: held if newer else ""
-                    )
-                    if held
-                    else r[str].ok("")
-                )
-            )
+        )
+        if held.failure or not held.value:
+            return held
+        return u.Infra.version_is_newer(held.value, ctx.version).map(
+            lambda newer: held.value if newer else ""
         )
 
     @classmethod
