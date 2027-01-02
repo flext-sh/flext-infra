@@ -72,6 +72,31 @@ class TestsFlextInfraReleaseNotes:
             tm.that(checked.issues[0].message, has="towncrier create")
 
     @classmethod
+    def test_the_gate_admits_the_lane_that_takes_the_notes(cls, tmp_path: Path) -> None:
+        """The release deletes the notes and writes none, and is not refused."""
+        root = cls._project(tmp_path)
+        cls._note(root, "+g.fix.md", "The value is set.")
+        u.Tests.commit_git_changes(root, "docs: write the note")
+        branch = u.Tests.integration_branch(root)
+        u.Tests.git_run(root, "push", c.Infra.GIT_ORIGIN, f"HEAD:{branch}")
+        u.Tests.git_run(root, "switch", "--create", "release-lane")
+        notes = tmp_path / "notes.md"
+        written = tm.ok(u.Infra.release_take_notes(root, "HEAD", "1.0.1"))
+        tm.ok(u.Infra.generate_notes("v1.0.1", [], "", notes, written=written))
+        tm.ok(u.Infra.update_changelog(root, "1.0.1", "v1.0.1", notes))
+        u.Tests.git_run(root, "add", "--all")
+        gate = tm.not_none(
+            FlextInfraGateRegistry.default().create(c.Infra.RELEASE_NOTES_GATE, root)
+        )
+        context = m.Infra.GateContext(
+            repository_root=root, reports_dir=tmp_path, runtime_root=root
+        )
+
+        checked = gate.check(root, context)
+
+        tm.that(checked.result.passed, eq=True)
+
+    @classmethod
     def test_a_project_without_the_configuration_is_not_held_to_notes(
         cls, tmp_path: Path
     ) -> None:
