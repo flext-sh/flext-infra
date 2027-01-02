@@ -134,7 +134,9 @@ class TestsFlextInfraGateTurn:
             while self.planted:
                 os.close(self.planted.pop())
 
-        def reserve(self, gate: str, owner: int, seconds: float) -> datetime:
+        def reserve(
+            self, gate: str, owner: int, seconds: float, *, sequence: int = 1
+        ) -> datetime:
             """Plant the turn that ``owner`` reserved for ``gate``.
 
             Returns:
@@ -146,7 +148,7 @@ class TestsFlextInfraGateTurn:
             stat = Path("/proc", str(owner), "stat").read_text(encoding="utf-8")
             ticks = stat.rpartition(")")[2].split()[c.Infra.PROC_STAT_START_INDEX]
             turn = m.Infra.GateTicket(
-                sequence=1,
+                sequence=sequence,
                 pid=owner,
                 gate=gate,
                 repository=str(self.queue.parent),
@@ -163,6 +165,10 @@ class TestsFlextInfraGateTurn:
         def heat(self, level: c.Infra.HostPressureLevel) -> None:
             """Declare CPU and disk above their ceilings and a current ``level``."""
             TestsFlextInfraGateAdmissionHolder.declare_pressure(self.root, _HOT, _HOT)
+            self.publish(level)
+
+        def publish(self, level: c.Infra.HostPressureLevel) -> None:
+            """Publish a current host ``level``."""
             u.Cli.atomic_write_text_file(
                 self.snapshot,
                 json.dumps({
@@ -549,6 +555,120 @@ class TestsFlextInfraGateTurn:
 
         host.wait(_GENERATION, lane, observe)
         tm.that([record.gate for record in host.tickets().values()], eq=["check"])
+
+    @classmethod
+    def test_a_second_commit_borrows_the_idle_batch_slot(
+        cls, host: Host, hook_stage: None
+    ) -> None:
+        """Two commits run at once on a normal host, and a third one waits."""
+        _ = hook_stage
+        host.publish(c.Infra.HostPressureLevel.NORMAL)
+        host.plant(1, _CHECK)
+        second = host.root / "second"
+
+        def borrowed() -> None:
+            cls._until(lambda: host.admitted_at is not None, "second commit admitted")
+
+        host.wait(_CHECK, second, borrowed)
+        host.admitted_at = None
+        host.plant(50, _CHECK)
+        third = host.root / "third"
+
+        def full() -> None:
+            cls._until(lambda: host.queued(_CHECK, third), "third commit queued")
+            time.sleep(_SETTLE_SECONDS)
+            tm.that(host.admitted_at, none=True)
+            os.close(host.planted.pop())
+
+        host.wait(_CHECK, third, full)
+        tm.that(len(host.planted), eq=1)
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "refusal", ["unmeasured", "high", "hot", "waiting", "running"]
+    )
+    def test_a_second_commit_waits_without_a_spare_slot(
+        cls, host: Host, hook_stage: None, refusal: str
+    ) -> None:
+        """No current normal reading, a hot CPU or any batch gate refuses it."""
+        _ = hook_stage
+        if refusal == "high":
+            host.publish(c.Infra.HostPressureLevel.HIGH)
+        elif refusal == "hot":
+            host.heat(c.Infra.HostPressureLevel.NORMAL)
+        elif refusal in {"waiting", "running"}:
+            host.publish(c.Infra.HostPressureLevel.NORMAL)
+            host.plant(1, c.Infra.VERB_CHECK, admitted=refusal == "running")
+        host.plant(2, _CHECK)
+        second = host.root / "second"
+
+        def observe() -> None:
+            cls._until(lambda: host.queued(_CHECK, second), "second commit queued")
+            time.sleep(_SETTLE_SECONDS)
+            tm.that(host.admitted_at, none=True)
+            os.close(host.planted.pop())
+
+        host.wait(_CHECK, second, observe)
+
+    @classmethod
+    def test_a_batch_gate_waits_while_its_slot_is_borrowed(cls, host: Host) -> None:
+        """Two commits fill the host, and the first one to end frees the batch gate."""
+        host.publish(c.Infra.HostPressureLevel.NORMAL)
+        host.plant(1, _CHECK)
+        host.plant(2, _CHECK)
+        lane = host.root / "generation"
+
+        def observe() -> None:
+            cls._until(lambda: host.queued(_GENERATION, lane), "generation queued")
+            time.sleep(_SETTLE_SECONDS)
+            tm.that(host.admitted_at, none=True)
+            os.close(host.planted.pop())
+
+        host.wait(_GENERATION, lane, observe)
+        tm.that(len(host.planted), eq=1)
+
+    @classmethod
+    def test_a_commit_keeps_its_slot_when_a_batch_gate_queues(
+        cls, host: Host, hook_stage: None
+    ) -> None:
+        """Its tests enter beside the other commit, ahead of the batch gate."""
+        _ = hook_stage
+        host.publish(c.Infra.HostPressureLevel.NORMAL)
+        host.plant(1, c.Infra.VERB_CHECK, admitted=False)
+        host.plant(2, _CHECK)
+        host.reserve(_TESTS, os.getpid(), 3600)
+
+        def observe() -> None:
+            cls._until(lambda: host.admitted_at is not None, "tests admitted")
+
+        host.wait(_TESTS, host.root / "first", observe)
+        tm.that(len(host.planted), eq=2)
+        tm.that(host.turns(), eq=[])
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize("oldest", [True, False])
+    def test_two_kept_turns_never_block_each_other(
+        cls, host: Host, hook_stage: None, *, oldest: bool
+    ) -> None:
+        """Under high pressure the older turn runs its tests and the newer waits."""
+        _ = hook_stage
+        host.publish(c.Infra.HostPressureLevel.HIGH)
+        other = host.start("-c", "import time; time.sleep(600)")
+        host.reserve(_TESTS, os.getpid(), 3600, sequence=1 if oldest else 2)
+        host.reserve(_TESTS, other.pid, 3600, sequence=2 if oldest else 1)
+        lane = host.root / "lane"
+
+        def observe() -> None:
+            if not oldest:
+                cls._until(lambda: host.queued(_TESTS, lane), "newer tests queued")
+                time.sleep(_SETTLE_SECONDS)
+                tm.that(host.admitted_at, none=True)
+                os.killpg(other.pid, signal.SIGKILL)
+                other.wait(timeout=_READY_SECONDS)
+            cls._until(lambda: host.admitted_at is not None, "tests admitted")
+
+        host.wait(_TESTS, lane, observe)
+        tm.that(len(host.turns()), eq=int(oldest))
 
 
 __all__: list[str] = ["TestsFlextInfraGateTurn"]

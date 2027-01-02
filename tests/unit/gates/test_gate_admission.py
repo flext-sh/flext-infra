@@ -772,7 +772,14 @@ class TestsFlextInfraGateAdmission:
     ) -> None:
         """The CI token and prek's pre-push stage run inside an open window."""
         environment = cls._environment(tmp_path, None)
-        cls._succeed(tmp_path, environment)
+        lane = tmp_path / "lane-check"
+        # This process opens the window: a third holder would only add its start-up.
+        with cls._waiting_here(environment):
+            with u.Infra.gate_admitted("check", lane, None) as ticket:
+                u.Infra.gate_repeat_record(ticket)
+            window = FlextInfraConfig.fetch_global().Infra.gate_admission.repeat.check
+            with pytest.raises(SystemExit):
+                u.Infra.gate_repeat_refuse("check", lane, window)
         ci = FlextInfraConfig.fetch_global().Infra.codegen.make.ci
         cls._succeed(tmp_path, {**environment, ci.variable: ci.value})
         cls._succeed(
