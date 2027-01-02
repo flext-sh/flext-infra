@@ -348,9 +348,55 @@ class TestsFlextInfraReleasePublicationLane:
                 produced = repo / "produced.txt"
                 tm.fail(
                     u.Infra.git_publish_lane(request, self._produce(produced)),
-                    has=self.LANE,
+                    has=[self.LANE, "lacks commits of the published lane"],
                 )
                 tm.that(produced.exists(), eq=False)
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("local", [True, False])
+    def test_a_rerun_continues_the_lane_of_a_single_branch_clone(
+        self, tmp_path: Path, *, local: bool
+    ) -> None:
+        """A provisioned member fetches one branch and tracks no lane ref."""
+        with self._lane(tmp_path) as (repo, request, _):
+            u.Tests.git_run(
+                repo,
+                "config",
+                "--replace-all",
+                f"remote.{c.Infra.GIT_ORIGIN}.fetch",
+                f"+refs/heads/{request.base}:"
+                f"refs/remotes/{c.Infra.GIT_ORIGIN}/{request.base}",
+            )
+            produce = self._produce(repo / "produced.txt")
+            tm.ok(u.Infra.git_publish_lane(request, produce), eq=True)
+            published = u.Tests.git_capture(repo, "rev-parse", self.LANE)
+            tm.that(
+                u.Tests.git_ref_exists(
+                    repo, f"refs/remotes/{c.Infra.GIT_ORIGIN}/{self.LANE}"
+                ),
+                eq=False,
+            )
+            u.Tests.git_run(repo, "switch", request.base)
+            if not local:
+                u.Tests.git_run(repo, "branch", "--delete", "--force", self.LANE)
+
+            tm.ok(u.Infra.git_publish_lane(request, produce), eq=True)
+            tm.that(u.Tests.git_capture(repo, "rev-parse", self.LANE), eq=published)
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("refresh", [True, False])
+    def test_an_unreadable_checkout_is_never_an_absent_lane(
+        self, tmp_path: Path, *, refresh: bool
+    ) -> None:
+        """A ref Git cannot look up is a failure, not an empty answer."""
+        tm.fail(
+            u.Infra.git_lane_trailer(
+                m.Infra.GitRemoteBranchRequest(repo_root=tmp_path, branch=self.LANE),
+                c.Infra.GIT_HEAD,
+                c.Infra.RELEASE_REQUEST_TRAILER,
+                refresh=refresh,
+            )
+        )
 
     @FlextInfraTestRunner.nodes.mark.parametrize(
         "scenario", ["stamp", "dependency", "mixed", "removed", "wrong-root"]

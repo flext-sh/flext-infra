@@ -210,15 +210,18 @@ protocol branch
 declared integration branch and continues that branch when it already exists
 locally or on the remote.
 
-`make release-plan` reports the version an open `release/next` holds when `TARGET_VERSION` is omitted. It reads only the
-refs the checkout already has and never asks `origin`, so it needs no Git credential. A
-checkout whose refs are stale can report an older or already deleted lane. `make
-release-version` asks `origin` and fetches the lane before it writes, and an `origin` that
-cannot answer stops it.
+Without `TARGET_VERSION`, `make release-plan` reports the version an open `release/next`
+holds; with it, the plan reports the given version. It reads only the refs the checkout
+already has and never asks `origin`, so it needs no Git credential. A checkout whose refs
+are stale can report an older or already deleted lane. `make release-version` asks
+`origin` and fetches the lane before it writes, and an `origin` that cannot answer
+stops it.
 
 Both read the published lane unless the local `release/next` already contains it. A local
 branch that lacks published commits is a stale copy: it never answers for the lane, and
 `make release-version` stops before it writes until that branch is updated or removed.
+When `origin` no longer has the lane, a local `release/next` that remains still answers
+and is continued, even if its pull request was closed unmerged: remove it to start over.
 
 The lane and the release publication call GitHub only through REST (`gh api`), so they
 also work on a host where GitHub refuses GraphQL. The lane reads its open pull request
