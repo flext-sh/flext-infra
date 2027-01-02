@@ -3737,11 +3737,19 @@ prefix for these verbs.
   convergence) admits as `check-commit` and the incremental tests as
   `tests-commit` (`c.Infra.GATE_ADMISSION_INTERACTIVE_FORMS`). Every other route is
   `batch`. An interactive waiter counts only interactive holders and waiters, so
-  batch convergence, full forms and mod never hold a commit; a batch waiter counts
-  only batch holders, so it never takes an interactive slot, and a batch gate run
-  under the marker fails loud. Workspace conflicts still read every holder.
+  batch convergence, full forms and mod never hold a commit; a batch waiter never
+  takes an interactive slot, and a batch gate run under the marker fails loud.
+  Workspace conflicts still read every holder.
   Projected commit hooks are exempt from the CPU, disk and pressure-snapshot
   waits. Their FIFO, capacity and workspace conflict checks still apply.
+- A second commit borrows the batch slot (operator decision 2027-01-02) while no
+  batch gate runs or waits, the CPU and disk are below their ceilings, and the host
+  publishes a current normal pressure reading, which carries the memory limit. A
+  missing, expired or future reading borrows nothing. A queued batch gate ends the
+  borrowing and starts when one of the two commits ends; the tests of a commit that
+  kept its turn still enter, if the reading is normal. Otherwise, of two commits that
+  kept their turns, the older one runs its tests and the newer one waits. An owner that predates this
+  rule neither borrows nor counts a borrowed slot.
 - One commit takes one turn. Its check and its tests are two processes of one hook
   runner, so a passed check reserves the interactive slot for that runner, and the
   tests enter ahead of the FIFO. A reservation (a `.turn` file in the queue
