@@ -345,19 +345,42 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 return str(repo.git.write_tree(kill_after_timeout=deadline))
 
     @classmethod
+    def _staged_gitlink_matches(cls, base: Path, kind: str, rest: str) -> bool:
+        """Check a clean, index-only pointer update against the actual checkout.
+
+        Returns:
+            Whether the initialized member matches the staged commit.
+
+        """
+        if kind != c.Infra.GIT_STATUS_ORDINARY or not rest.startswith(
+            c.Infra.GIT_STATUS_STAGED_GITLINK
+        ):
+            return False
+        _, _, original, indexed, current, _, staged, path = rest.split(
+            " ", maxsplit=c.Infra.GIT_STATUS_ORDINARY_FIELDS - 1
+        )
+        if not (original == indexed == current == c.Infra.GIT_GITLINK_MODE_TEXT):
+            return False
+        member = base / path
+        if not (member / c.Infra.GIT_DIR).exists():
+            return False
+        return staged == cls._repo(member).git.rev_parse(
+            c.Infra.GIT_HEAD,
+            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+        )
+
+    @classmethod
     def _submodules_dirty(cls, root: Path) -> bool:
         """Report whether any submodule worktree holds changes the tree cannot see.
 
         The tree records a submodule only as its gitlink commit, so edits inside
         it are invisible to ``_candidate_tree``. One ``status --porcelain=v2
         --ignore-submodules=none --untracked-files=all`` at the repository root
-        reports them (nested submodules roll up into their parent). Every
-        tracked submodule entry (``S`` field) that status lists is dirty: a moved
-        commit, modified content, untracked files, or a gitlink added or
-        removed. An untracked directory entry is a nested repository (status
-        never descends into one), so an added submodule at any depth is dirty.
-        An uninitialised submodule has no worktree, so nothing in it can be
-        dirty and status lists nothing for it: it is clean. The capture start
+        reports them (nested submodules roll up into their parent). Only a
+        staged pointer update with a matching clean checkout is fully bound
+        by the candidate tree. An untracked nested repository at any depth
+        is dirty. An unchanged, uninitialised submodule has no worktree
+        and status lists nothing for it. The capture start
         and its after-check use this one predicate.
 
         Returns:
@@ -388,7 +411,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             if kind == c.Infra.GIT_STATUS_RENAMED:
                 next(entries, None)  # the rename's original path follows its own NUL
             submodule = rest.split(" ", maxsplit=2)[1]
-            if submodule.startswith(c.Infra.GIT_STATUS_SUBMODULE_PREFIX):
+            if submodule.startswith(
+                c.Infra.GIT_STATUS_SUBMODULE_PREFIX
+            ) and not cls._staged_gitlink_matches(base, kind, rest):
                 return True
         return False
 
