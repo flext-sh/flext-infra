@@ -37,7 +37,6 @@ class TestsFlextInfraReleaseHelpers:
             project = u.Tests.create_project_info(tmp_path / "flext-a", name="flext-a")
 
             result = u.Infra.generate_notes(
-                c.Tests.RELEASE_VERSION_TARGET,
                 c.Tests.RELEASE_TAG_TARGET,
                 [project],
                 c.Tests.RELEASE_NOTES_CHANGE_LINE,
@@ -62,7 +61,6 @@ class TestsFlextInfraReleaseHelpers:
             subject = "fix(release): fleet closure lanes  core regen  flext core (#515)"
 
             result = u.Infra.generate_notes(
-                c.Tests.RELEASE_VERSION_TARGET,
                 c.Tests.RELEASE_TAG_TARGET,
                 [project],
                 subject,
@@ -92,7 +90,6 @@ class TestsFlextInfraReleaseHelpers:
             dropped = "Wip/sweep preserve/some-lane updated at 20261108 416ea732 (#1)"
 
             result = u.Infra.generate_notes(
-                c.Tests.RELEASE_VERSION_TARGET,
                 c.Tests.RELEASE_TAG_TARGET,
                 [],
                 f"{dropped}\n{kept}",
@@ -117,14 +114,12 @@ class TestsFlextInfraReleaseHelpers:
             changes = f"{first_subject}\n{second_subject}"
 
             first = u.Infra.generate_notes(
-                c.Tests.RELEASE_VERSION_TARGET,
                 c.Tests.RELEASE_TAG_TARGET,
                 [],
                 changes,
                 notes_path,
             )
             second = u.Infra.generate_notes(
-                c.Tests.RELEASE_VERSION_TARGET,
                 c.Tests.RELEASE_TAG_TARGET,
                 [],
                 changes,
@@ -163,7 +158,6 @@ class TestsFlextInfraReleaseHelpers:
 
             tm.ok(
                 u.Infra.generate_notes(
-                    c.Tests.RELEASE_VERSION_TARGET,
                     c.Tests.RELEASE_TAG_TARGET,
                     [],
                     changes,
@@ -204,7 +198,6 @@ class TestsFlextInfraReleaseHelpers:
             merged = c.Infra.GH_RELEASE_BODY_MAX_CHARS // len(subject) + 1
 
             result = u.Infra.generate_notes(
-                c.Tests.RELEASE_VERSION_TARGET,
                 c.Tests.RELEASE_TAG_TARGET,
                 [],
                 "\n".join([subject] * merged),
@@ -222,7 +215,6 @@ class TestsFlextInfraReleaseHelpers:
             notes_path = tmp_path / "release" / c.Infra.RELEASE_NOTES_FILENAME
             notes_path.mkdir(parents=True, exist_ok=True)
             result = u.Infra.generate_notes(
-                c.Tests.RELEASE_VERSION_TARGET,
                 c.Tests.RELEASE_TAG_TARGET,
                 [],
                 "",
@@ -262,7 +254,6 @@ class TestsFlextInfraReleaseHelpers:
             notes_path = tmp_path / "release" / c.Infra.RELEASE_NOTES_FILENAME
 
             result = u.Infra.generate_notes(
-                c.Tests.RELEASE_VERSION_TARGET,
                 c.Tests.RELEASE_TAG_TARGET,
                 [],
                 "- chore(deps): bump *.owner-prior-* and _underscore_",
@@ -284,7 +275,6 @@ class TestsFlextInfraReleaseHelpers:
             subject = "feat(x): " + " and ".join("segment" for _ in range(30))
 
             result = u.Infra.generate_notes(
-                c.Tests.RELEASE_VERSION_TARGET,
                 c.Tests.RELEASE_TAG_TARGET,
                 [],
                 f"- {subject}",
@@ -305,14 +295,12 @@ class TestsFlextInfraReleaseHelpers:
             changes = "- fix: *.owner-prior-* and a long trailing subject that wraps"
 
             first_result = u.Infra.generate_notes(
-                c.Tests.RELEASE_VERSION_TARGET,
                 c.Tests.RELEASE_TAG_TARGET,
                 [],
                 changes,
                 first,
             )
             second_result = u.Infra.generate_notes(
-                c.Tests.RELEASE_VERSION_TARGET,
                 c.Tests.RELEASE_TAG_TARGET,
                 [],
                 changes,

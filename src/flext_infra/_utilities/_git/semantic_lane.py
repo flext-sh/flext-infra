@@ -131,6 +131,88 @@ class FlextInfraUtilitiesGitSemanticLane:
                 return outcome
         return r[bool].ok(value=False)
 
+    @staticmethod
+    def _lane_ref(root: Path, branch: str) -> p.Result[str]:
+        """Name what continues the lane: the local branch, the remote one, or none.
+
+        Returns:
+            The commit-ish the lane continues from, ``""`` for a new lane; a
+            remote that cannot answer is a failure, never an absent lane.
+
+        """
+        request = m.Infra.GitRemoteBranchRequest(repo_root=root, branch=branch)
+        published = FlextInfraUtilitiesGitSemanticRefs.git_remote_branch_oid(
+            request
+        ).flat_map(
+            lambda tip: (
+                FlextInfraUtilitiesGitSemanticPublish.git_fetch_remote_branch(
+                    request
+                ).map(lambda _: True)
+                if tip.text
+                else r[bool].ok(value=False)
+            )
+        )
+        if published.failure:
+            return r[str].from_failure(published)
+        local = u.Cli.run(
+            [c.Infra.GIT, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
+            m.Cli.RunRequest(cwd=root),
+        )
+        if local.success:
+            return r[str].ok(branch)
+        return r[str].ok(
+            f"refs/remotes/{c.Infra.GIT_ORIGIN}/{branch}" if published.value else ""
+        )
+
+    @classmethod
+    def git_lane_trailer(
+        cls, request: p.Infra.GitRemoteBranchRequest, base: str, key: str
+    ) -> p.Result[str]:
+        """Read the newest ``key`` trailer among what the lane adds to ``base``.
+
+        Returns:
+            The value, or ``""`` for no lane and no trailer.
+
+        """
+        resolved = cls._lane_ref(request.repo_root, request.branch)
+        if resolved.failure or not resolved.value:
+            return resolved
+        return u.Cli.run(
+            [
+                c.Infra.GIT,
+                "log",
+                "--topo-order",
+                f"--format=%(trailers:key={key},valueonly)",
+                f"{base}..{resolved.value}",
+            ],
+            m.Cli.RunRequest(cwd=request.repo_root),
+        ).map(lambda output: next(iter(output.stdout.split()), ""))
+
+    @classmethod
+    def _git_record_trailer(
+        cls, request: p.Infra.GitLaneRequest, message: str
+    ) -> p.Result[bool]:
+        """Record a trailer that came with no file change, once.
+
+        Returns:
+            The resulting ``p.Result[bool]``.
+
+        """
+        key, _, value = request.trailer.partition(": ")
+        lane = m.Infra.GitRemoteBranchRequest(
+            repo_root=request.repo_root, branch=request.branch
+        )
+        return cls.git_lane_trailer(lane, request.base, key).flat_map(
+            lambda recorded: (
+                r[bool].ok(value=True)
+                if recorded == value
+                else u.Cli.run(
+                    [c.Infra.GIT, "commit", "--allow-empty", "-m", message],
+                    m.Cli.RunRequest(cwd=request.repo_root),
+                ).map(lambda _: True)
+            )
+        )
+
     @classmethod
     def _git_enter_lane(
         cls, request: p.Infra.GitLaneRequest, replay: t.Infra.Replay | None
@@ -142,33 +224,21 @@ class FlextInfraUtilitiesGitSemanticLane:
 
         """
         root, branch = request.repo_root, request.branch
-        local = u.Cli.run(
-            [c.Infra.GIT, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
-            m.Cli.RunRequest(cwd=root),
-        ).map(lambda output: output.stdout.strip())
-        fetched = FlextInfraUtilitiesGitSemanticPublish.git_fetch_remote_branch(
-            m.Infra.GitRemoteBranchRequest(repo_root=root, branch=branch),
+        resolved = cls._lane_ref(root, branch)
+        if resolved.failure:
+            return r[bool].from_failure(resolved)
+        ref = resolved.value
+        arguments = (
+            (branch,)
+            if ref == branch
+            else ("--create", branch, ref)
+            if ref
+            else ("--create", branch)
         )
-        if local.success:
-            switched = u.Cli.run(
-                [c.Infra.GIT, "switch", branch], m.Cli.RunRequest(cwd=root)
-            ).map(lambda _: True)
-        elif fetched.success:
-            switched = u.Cli.run(
-                [
-                    c.Infra.GIT,
-                    "switch",
-                    "--create",
-                    branch,
-                    f"refs/remotes/{c.Infra.GIT_ORIGIN}/{branch}",
-                ],
-                m.Cli.RunRequest(cwd=root),
-            ).map(lambda _: True)
-        else:
-            return u.Cli.run(
-                [c.Infra.GIT, "switch", "--create", branch], m.Cli.RunRequest(cwd=root)
-            ).map(lambda _: True)
-        if switched.failure:
+        switched = u.Cli.run(
+            [c.Infra.GIT, "switch", *arguments], m.Cli.RunRequest(cwd=root)
+        ).map(lambda _: True)
+        if not ref or switched.failure:
             return switched
         merged = FlextInfraUtilitiesGitSemanticPublish.git_merge_no_edit(
             m.Infra.GitCommitishRequest(repo_root=root, commitish=request.base),
@@ -308,15 +378,20 @@ class FlextInfraUtilitiesGitSemanticLane:
             for line in status.value.porcelain.splitlines()
             if line.strip()
         )
+        message = "\n\n".join(filter(None, (request.subject, request.trailer)))
         if not produced:
-            return r[bool].ok(value=True)
+            return (
+                cls._git_record_trailer(request, message)
+                if request.trailer
+                else r[bool].ok(value=True)
+            )
         staged = FlextInfraUtilitiesGitSemanticPaths.git_add_paths(
             m.Infra.GitPathsRequest(repo_root=root, paths=produced),
         )
         if staged.failure:
             return r[bool].from_failure(staged)
         return FlextInfraUtilitiesGitSemanticPaths.git_commit(
-            m.Infra.GitCommitRequest(repo_root=root, message=request.subject),
+            m.Infra.GitCommitRequest(repo_root=root, message=message),
         ).map(lambda _report: True)
 
     @classmethod

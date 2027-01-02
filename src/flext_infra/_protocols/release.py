@@ -29,6 +29,7 @@ class FlextInfraProtocolsRelease:
         phase: c.Infra.ReleasePhase
         index: bool
         pr_title: str
+        target_version: str
 
     @runtime_checkable
     class ReleaseRunCommand(
@@ -288,9 +289,8 @@ class FlextInfraProtocolsRelease:
         def declared(self) -> bool:
             """Structural member projected from the owning model.
 
-            ``next`` is the declared version itself (first release, finalized pre-
-            release, or a version written beyond the last tag): decided when it was
-            written, still untagged.
+            ``next`` was decided, not derived (first release, a version written
+            beyond the last tag, or the one the operator asks for): still untagged.
             """
             ...
 
@@ -359,6 +359,7 @@ class FlextInfraProtocolsRelease:
         phase: c.Infra.ReleasePhase
         index: bool
         pr_title: str
+        target_version: str
 
 
 __all__: list[str] = [

@@ -188,19 +188,24 @@ class TestsFlextInfraReleaseForge:
             tm.ok(u.Infra.release_forge_tag_commit(tmp_path, cls.TAG), eq=cls.COMMIT)
 
     @classmethod
-    def test_the_draft_is_created_after_every_check(cls, tmp_path: Path) -> None:
-        """The tag and the upload host answer before the one write."""
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("tag", "prerelease"), [(TAG, "false"), ("v0.12.1rc2", "true")]
+    )
+    def test_the_draft_is_created_after_every_check(
+        cls, tmp_path: Path, tag: str, prerelease: str
+    ) -> None:
+        """Both checks answer before the one write; a candidate is a pre-release."""
         notes = tmp_path / "notes.md"
         env = cls._serve(
             tmp_path,
-            cls._tagged(),
+            (cls.TAG_REF.replace(cls.TAG, tag), 0, f"commit {cls.COMMIT}\n".encode()),
             (cls.UPLOADS, 1, b"HTTP/2.0 404 Not Found\r\n\r\n"),
             ("--method POST", 0, b"{}\n"),
         )
         with tm.scope(env=env):
             tm.ok(
                 u.Infra.release_forge_create_draft(
-                    tmp_path, cls.TAG, "Release v0.12.1", notes
+                    tmp_path, tag, f"Release {tag}", notes
                 )
             )
 
@@ -210,8 +215,8 @@ class TestsFlextInfraReleaseForge:
         tm.that(
             write,
             eq="api --method POST repos/{owner}/{repo}/releases "
-            f"-f tag_name={cls.TAG} -f name=Release v0.12.1 "
-            f"-F body=@{notes} -F draft=true",
+            f"-f tag_name={tag} -f name=Release {tag} "
+            f"-F body=@{notes} -F draft=true -F prerelease={prerelease}",
         )
 
     @classmethod

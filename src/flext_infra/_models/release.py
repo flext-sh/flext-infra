@@ -36,6 +36,10 @@ class FlextInfraModelsRelease:
             str,
             m.Field(description="Pull-request title to validate against the protocol"),
         ] = ""
+        target_version: Annotated[
+            str,
+            m.Field(description="Version the operator asks for; empty derives it"),
+        ] = ""
 
     class ReleaseRunCommand(FlextInfraModelsBase.CommandContext, ReleaseOptions):
         """Typed release input before service composition."""
@@ -265,9 +269,9 @@ class FlextInfraModelsRelease:
         declared: bool = m.Field(
             default=False,
             description=(
-                "``next`` is the declared version itself (first release, finalized "
-                "pre-release, or a version written beyond the last tag): decided when "
-                "it was written, still untagged"
+                "``next`` was decided, not derived (first release, a version written "
+                "beyond the last tag, or the one the operator asks for): still "
+                "untagged"
             ),
         )
 
@@ -402,6 +406,10 @@ class FlextInfraModelsRelease:
         pr_title: Annotated[
             str,
             m.Field(description="Pull-request title to validate, when known"),
+        ] = ""
+        target_version: Annotated[
+            str,
+            m.Field(description="Version the operator asks for, when given"),
         ] = ""
 
 

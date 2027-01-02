@@ -178,8 +178,10 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                     name=f"release-{phase.value}",
                     description=f"Execute the declared release {phase.value} phase.",
                     arguments=(
-                        ("PR_TITLE",)
+                        ("PR_TITLE", "TARGET_VERSION")
                         if phase is c.Infra.ReleasePhase.PLAN
+                        else ("TARGET_VERSION",)
+                        if phase is c.Infra.ReleasePhase.VERSION
                         else ("INDEX",)
                         if phase is c.Infra.ReleasePhase.PUBLISH
                         else ()

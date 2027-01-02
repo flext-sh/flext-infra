@@ -61,6 +61,8 @@ class FlextInfraConstantsRelease:
     TAG_FORMAT: ClassVar[str] = f"{TAG_PREFIX}{{version}}"
     RELEASE_BRANCH: ClassVar[str] = "release/next"
     "One bot-owned lane per repository; the open release pull request lives here."
+    RELEASE_REQUEST_TRAILER: ClassVar[str] = "Release-Requested"
+    "Lane commit trailer naming the version the operator asked for."
     RELEASE_COMMIT_SUBJECT_PREFIX: ClassVar[str] = f"chore(release): {TAG_PREFIX}"
     "Literal prefix of every release commit subject; the version follows it."
     RELEASE_COMMIT_SUBJECT: ClassVar[str] = (
@@ -79,6 +81,23 @@ class FlextInfraConstantsRelease:
     RELEASE_NOTES_FILENAME: ClassVar[str] = "RELEASE_NOTES.md"
     RELEASE_PULL_REQUEST_BODY_FILENAME: ClassVar[str] = "PULL_REQUEST.md"
     "Summary body of the release pull request; the full notes ship in the commit."
+    RELEASE_NOTES_CONFIG: ClassVar[str] = "towncrier.toml"
+    "Its presence turns on the release-notes gate and the notes the release reads."
+    RELEASE_NOTES_DIRECTORY: ClassVar[str] = "changelog.d"
+    "One note per pull request, ``+<name>.<type>.md``."
+    RELEASE_NOTES_FRAGMENT_RE: ClassVar[t.RegexPattern] = re.compile(
+        r"\.(?P<type>breaking|feat|fix|internal)(\.\w+)*$",
+    )
+    """A note file, as towncrier names it; any other file there is left alone.
+
+    An ``internal`` note declares there is nothing to tell a user.
+    """
+    RELEASE_NOTES_HINT: ClassVar[str] = (
+        "Write one and stage it: towncrier create +my-change.fix.md "
+        "-c 'What a user reads, and what a consumer must change.' && "
+        "git add changelog.d (types: breaking, feat, fix; internal declares "
+        "there is no note)"
+    )
     RELEASE_NOTES_LINE_LENGTH: ClassVar[int] = 88
     "Markdown line ceiling the notes satisfy (MD013 line_length)."
     RELEASE_NOTES_CONTINUATION_INDENT: ClassVar[str] = "  "

@@ -5858,12 +5858,14 @@ Each receipt binds the converged worktree tree: the tree written from a scratch 
 the index after `git add -A`, so unstaged and untracked files are in it and the real
 index is untouched (the scratch `add -A` writes their blobs into the object database as
 unreachable objects, which `git gc` collects). It equals `HEAD^{tree}` on a clean
-checkout. `dirty` means
-submodule dirt only: a submodule entry that `git status --porcelain=v2
---ignore-submodules=none` lists (moved commit, modified or untracked content, gitlink
-added or removed, or an added repository at any depth), because the tree records a
-submodule only as its gitlink. An uninitialised submodule has no worktree and is
-clean. A dirty candidate is refused at admission, and the same predicate runs before and
+checkout. `dirty` covers submodule changes that the candidate cannot prove.
+An ordinary staged gitlink update is clean only when the member is initialized,
+its HEAD equals the index commit and Git reports no worktree changes with
+`git status --porcelain=v2 --ignore-submodules=none --untracked-files=all`.
+Divergent commits, modified or untracked content, added, removed or renamed
+gitlinks and new nested repositories remain dirty. An unchanged uninitialized
+submodule has no worktree and is clean.
+A dirty candidate is refused at admission, and the same predicate runs before and
 after the gate. Every Git command the capture runs is bounded by
 `git_command_timeout_seconds`, and a Git failure fails the capture; the residual limit
 is that GitPython's own object-database reads (`head.commit`, `is_valid`,

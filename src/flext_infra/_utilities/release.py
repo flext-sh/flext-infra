@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import sys
 import tarfile
 import textwrap
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
@@ -17,7 +18,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
-from flext_infra import c, p, r
+from flext_infra import c, m, p, r
 from flext_infra._utilities import FlextInfraUtilitiesDependencies
 
 
@@ -183,10 +184,11 @@ class FlextInfraUtilitiesRelease:
 
         Every subject is the merge commit of one pull request, so it carries the
         pull-request title. A Conventional Commits title maps through
-        ``bump_types``; ``!`` marks a breaking change. A GitHub default merge
-        subject carries no release information and therefore fails loudly: the
-        protocol requires the title, never a guess. Any other merge subject (a
-        lane absorbing its integration base) contributes nothing.
+        ``bump_types``; ``!`` marks a breaking change, which a minor release
+        carries: a major one starts only from a declared version. A GitHub
+        default merge subject carries no release information and therefore fails
+        loudly: the protocol requires the title, never a guess. Any other merge
+        subject (a lane absorbing its integration base) contributes nothing.
 
         Returns:
             The resulting ``p.Result[c.Infra.VersionBump]``.
@@ -204,7 +206,7 @@ class FlextInfraUtilitiesRelease:
             if match is None:
                 continue
             candidate = (
-                c.Infra.VersionBump.MAJOR
+                c.Infra.VersionBump.MINOR
                 if match.group("breaking")
                 else bump_types.get(match.group("type"), c.Infra.VersionBump.NONE)
             )
@@ -283,43 +285,122 @@ class FlextInfraUtilitiesRelease:
         return r[bool].ok(value=True)
 
     @staticmethod
+    def release_take_notes(root: Path, base: str, version: str) -> p.Result[str]:
+        """Render the notes pull requests wrote and remove them for the release.
+
+        The files are restored from ``base`` first, so a rerun on an open
+        release lane renders the same text. An ``internal`` note is removed
+        without being rendered.
+
+        Returns:
+            The markdown of the notes; empty where there is none.
+
+        """
+        if not (root / c.Infra.RELEASE_NOTES_CONFIG).is_file():
+            return r[str].ok("")
+        directory = c.Infra.RELEASE_NOTES_DIRECTORY
+        request = m.Cli.RunRequest(cwd=root)
+        tracked = u.Cli.run(
+            [c.Infra.GIT, "ls-tree", "-r", "--name-only", base, "--", directory],
+            request,
+        ).map(
+            lambda output: {
+                name: fragment["type"]
+                for name in output.stdout.splitlines()
+                if (fragment := c.Infra.RELEASE_NOTES_FRAGMENT_RE.search(name))
+            }
+        )
+        if tracked.failure or not tracked.value:
+            return tracked.map(lambda _: "")
+        restored = u.Cli.run(
+            [c.Infra.GIT, "restore", f"--source={base}", "--worktree", "--", directory],
+            request,
+        )
+        if restored.failure:
+            return r[str].from_failure(restored)
+        linked = [name for name in tracked.value if (root / name).is_symlink()]
+        if linked:
+            # Towncrier would publish whatever the link points at on this host.
+            return r[str].fail(f"a release note is a symbolic link: {linked}")
+        written = [
+            root / name for name, kind in tracked.value.items() if kind != "internal"
+        ]
+        try:
+            for name, kind in tracked.value.items():
+                if kind == "internal":
+                    (root / name).unlink()
+            rendered = (
+                u.Cli.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "towncrier",
+                        "build",
+                        "--draft",
+                        "--version",
+                        version,
+                    ],
+                    request,
+                ).map(lambda output: output.stdout.strip())
+                if written
+                else r[str].ok("")
+            )
+            if rendered.success:
+                for note in written:
+                    note.unlink()
+        except OSError as exc:
+            return r[str].fail_op("release note removal", exc)
+        return rendered
+
+    @staticmethod
     def generate_notes(
-        version: str,
         tag: str,
         project_list: Sequence[p.Infra.ProjectInfo],
-        changes: str,
+        changes: str | None,
         output_path: Path,
+        *,
+        written: str = "",
     ) -> p.Result[bool]:
-        """Generate the full release notes: one bullet per merged pull request.
+        """Generate the full release notes: written notes, then merged titles.
 
         The notes become ``docs/releases/<tag>.md``, which ``release-publish``
         sends verbatim as the GitHub release body, so notes GitHub would
         refuse fail here, before the release pull request and the tag exist.
+        ``changes`` carries the titles of the pull requests that brought no
+        note of their own; ``None`` says a tagged line has no title left to
+        list, so the section is omitted.
 
         Returns:
             The resulting ``p.Result[bool]``.
 
         """
-        lines = FlextInfraUtilitiesRelease._notes_header(tag, version, project_list)
+        lines = FlextInfraUtilitiesRelease._notes_header(
+            tag, tag.removeprefix(c.Infra.TAG_PREFIX), project_list
+        )
         # Only Conventional Commits subjects are listed: as in ``plan_bump``,
         # any other merge subject (an automated lane title such as a
         # branch-sync pull request) carries no release information, and
         # listing it would publish the lane's branch name.
         listed = "\n".join(
             raw
-            for raw in changes.splitlines()
+            for raw in (changes or "").splitlines()
             if c.Infra.CONVENTIONAL_SUBJECT_RE.match(
                 " ".join(raw.split()).removeprefix("- "),
             )
         )
-        lines.append(
-            FlextInfraUtilitiesRelease._markdown_changelog(
-                listed if changes else "Initial tagged release",
-            ),
-        )
-        written = FlextInfraUtilitiesRelease._write_document(output_path, lines)
-        if written.failure:
-            return written
+        if written:
+            lines[-2:-2] = [written, ""]
+        if changes is None:
+            del lines[-2:]
+        else:
+            lines.append(
+                FlextInfraUtilitiesRelease._markdown_changelog(
+                    listed if changes else "Initial tagged release",
+                ),
+            )
+        saved = FlextInfraUtilitiesRelease._write_document(output_path, lines)
+        if saved.failure:
+            return saved
         return FlextInfraUtilitiesRelease.release_body_admitted(output_path)
 
     @staticmethod

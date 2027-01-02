@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from itertools import batched
 from pathlib import Path
@@ -22,8 +23,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
     "NUL-delimited parents, subject and body keep commit text out of the framing."
 
     def phase_plan(
-        self,
-        ctx: p.Infra.ReleasePhaseDispatchConfig,
+        self, ctx: p.Infra.ReleasePhaseDispatchConfig
     ) -> p.Result[p.Infra.ReleasePlan]:
         """Derive the next version and record it as the plan receipt.
 
@@ -40,7 +40,13 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         guard = self._guard_version_change(root, ctx.version)
         if guard.failure:
             return r[p.Infra.ReleasePlan].from_failure(guard)
-        plan = self._derive_plan(root, ctx.version)
+        plan = self._requested_target(ctx).flat_map(
+            lambda target: (
+                self._requested_plan(root, ctx.version, target)
+                if target
+                else self._derive_plan(root, ctx.version)
+            )
+        )
         if plan.failure:
             return plan
         admitted = self._guard_maintenance_line(root, plan.value)
@@ -61,6 +67,37 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
             releasable=plan.value.releasable,
         )
         return plan
+
+    def _requested_target(
+        self, ctx: p.Infra.ReleasePhaseDispatchConfig
+    ) -> p.Result[str]:
+        """Name the version asked for now, else the one the open lane holds.
+
+        A run that asks for a version replaces the held one; a landed one is no
+        longer newer than the declared version.
+
+        Returns:
+            The version, or ``""`` when the plan is derived.
+
+        """
+        if ctx.target_version:
+            return r[str].ok(ctx.target_version)
+        root = ctx.repository_root
+        lane = m.Infra.GitRemoteBranchRequest(
+            repo_root=root, branch=c.Infra.RELEASE_BRANCH
+        )
+        held = self._integration_branch(root).flat_map(
+            lambda base: u.Infra.git_lane_trailer(
+                lane,
+                f"{c.Infra.GIT_ORIGIN}/{base}",
+                c.Infra.RELEASE_REQUEST_TRAILER,
+            )
+        )
+        if held.failure or not held.value:
+            return held
+        return u.Infra.version_is_newer(held.value, ctx.version).map(
+            lambda newer: held.value if newer else ""
+        )
 
     @classmethod
     def _guard_maintenance_line(
@@ -152,13 +189,13 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
             u.Infra.release_subject(subject, current) for subject in history
         ):
             return cls._untagged_release_plan(root, latest, current)
-        final = u.Infra.finalize_version(current)
-        if final.failure:
-            return r[p.Infra.ReleasePlan].from_failure(final)
+        development = u.Infra.is_development_version(current)
+        if development.failure:
+            return r[p.Infra.ReleasePlan].from_failure(development)
         # A pre-release segment is kept: ``0.12.0`` is ahead of ``v0.12.0rc2``.
         ahead = (
             u.Infra.version_is_newer(
-                final.value,
+                current,
                 latest.removeprefix(c.Infra.TAG_PREFIX),
             )
             if latest
@@ -166,20 +203,62 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         )
         if ahead.failure:
             return r[p.Infra.ReleasePlan].from_failure(ahead)
-        if ahead.value or final.value != current:
-            # A first release, a declared pre-release or a declared version
-            # beyond the last tag was decided when the version was written:
-            # the titles merged since the tag are not consulted.
+        if development.value or ahead.value:
+            # A first release or a version declared beyond the last tag was
+            # decided when it was written: the titles merged since the tag are
+            # not consulted. It ships as declared, and a development version
+            # does not ship.
             return r[p.Infra.ReleasePlan].ok(
                 m.Infra.ReleasePlan(
                     current=current,
-                    next=final.value,
+                    next=current,
                     bump=c.Infra.VersionBump.NONE,
                     previous_tag=latest or None,
-                    declared=True,
+                    declared=not development.value,
                 ),
             )
         return cls._bump_plan(root, current, latest)
+
+    @classmethod
+    def _requested_plan(
+        cls,
+        root: Path,
+        current: str,
+        target: str,
+    ) -> p.Result[p.Infra.ReleasePlan]:
+        """Plan the version the operator asks for, which only moves forward.
+
+        Returns:
+            The plan for the requested ``-dev``, ``-rc`` or final version.
+
+        """
+        tagged = cls._tag_and_history(root, current)
+        if tagged.failure:
+            return r[p.Infra.ReleasePlan].from_failure(tagged)
+        latest = tagged.value[0]
+        newer = (
+            u.Infra
+            .parse_semver(current)
+            .flat_map(lambda _: u.Infra.parse_semver(target))
+            .flat_map(lambda _: u.Infra.version_is_newer(target, current))
+        )
+        if newer.failure:
+            return r[p.Infra.ReleasePlan].from_failure(newer)
+        if not newer.value:
+            return r[p.Infra.ReleasePlan].fail(
+                f"requested version {target} does not follow the declared "
+                f"{current} in {root}",
+            )
+        return cls._subjects(root, latest, merges_only=True).map(
+            lambda merges: m.Infra.ReleasePlan(
+                current=current,
+                next=target,
+                bump=c.Infra.VersionBump.NONE,
+                previous_tag=latest or None,
+                merges=merges,
+                declared=True,
+            ),
+        )
 
     @classmethod
     def _untagged_release_plan(
@@ -247,7 +326,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 "--topo-order",
                 "--no-merges",
                 "--format=%H %s",
-                f"{latest}..{c.Infra.GIT_HEAD}",
+                f"{latest}..{c.Infra.GIT_HEAD}" if latest else c.Infra.GIT_HEAD,
             ],
             m.Cli.RunRequest(cwd=root),
         )
@@ -429,7 +508,8 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         return r[bool].fail(
             f"{c.PYPROJECT_FILENAME} version changed outside the release "
             f"protocol: {base_version} -> {version} (HEAD {head_oid[:12]} "
-            f"carries no {subject!r}); run `make release WHAT=version` instead",
+            f"carries no {subject!r}); run `make release-version "
+            f"TARGET_VERSION={version}` instead",
         )
 
     @classmethod
@@ -478,14 +558,47 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         )
 
     @classmethod
+    def _titles_without_notes(
+        cls,
+        root: Path,
+        plan: p.Infra.ReleasePlan,
+        base: str,
+    ) -> p.Result[str]:
+        """Titles of the merged pull requests that brought no note of their own.
+
+        A project that keeps no notes lists every title.
+
+        Returns:
+            One title per line.
+
+        """
+        if not (root / c.Infra.RELEASE_NOTES_CONFIG).is_file():
+            return r[str].ok("\n".join(plan.merges))
+        return cls._subjects(
+            root,
+            plan.previous_tag or "",
+            merges_only=True,
+            head=base,
+            adding=c.Infra.RELEASE_NOTES_DIRECTORY,
+        ).map(
+            # Counted, not matched: two pull requests may share one title and
+            # only one of them bring a note.
+            lambda noted: "\n".join((Counter(plan.merges) - Counter(noted)).elements())
+        )
+
+    @classmethod
     def _subjects(
         cls,
         root: Path,
         since: str,
         *,
         merges_only: bool,
+        head: str = c.Infra.GIT_HEAD,
+        adding: str = "",
     ) -> p.Result[tuple[str, ...]]:
-        """Return commit subjects reachable from HEAD since ``since``.
+        """Return commit subjects reachable from ``head`` since ``since``.
+
+        ``adding`` keeps only the commits that add a file under that directory.
 
         Follow the integration line for pull-request titles. A squash has
         one parent and GitHub's PR-number suffix. A regular merge has
@@ -505,7 +618,9 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 "log",
                 *(("--first-parent",) if merges_only else ()),
                 *cls._LOG_FORMAT,
-                f"{since}..{c.Infra.GIT_HEAD}",
+                *(("--diff-filter=A",) if adding else ()),
+                f"{since}..{head}",
+                *(("--", adding) if adding else ()),
             ],
             m.Cli.RunRequest(cwd=root),
         )

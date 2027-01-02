@@ -100,6 +100,7 @@ class FlextInfraReleaseOrchestrator(
             dry_run=self.effective_dry_run,
             index=self.index,
             pr_title=title.value,
+            target_version=self.target_version,
         )
         self.logger.info(
             "release_phase_started",
@@ -169,6 +170,11 @@ class FlextInfraReleaseOrchestrator(
                 subject=c.Infra.RELEASE_COMMIT_SUBJECT.format(version=plan.value.next),
                 body_file=self._release_dir(root, plan.value.tag)
                 / c.Infra.RELEASE_PULL_REQUEST_BODY_FILENAME,
+                trailer=(
+                    f"{c.Infra.RELEASE_REQUEST_TRAILER}: {ctx.target_version}"
+                    if ctx.target_version
+                    else ""
+                ),
             ),
             lambda: self._stamp_release(ctx, plan.value, branch),
             replay={
@@ -275,20 +281,47 @@ class FlextInfraReleaseOrchestrator(
 
         """
         root = ctx.repository_root
-        stamped = self._project_release_version(root, plan.next, base)
-        if stamped.failure:
-            return stamped
+        return (
+            self
+            ._project_release_version(root, plan.next, base)
+            .flat_map(lambda _: u.Infra.is_development_version(plan.next))
+            .flat_map(
+                lambda development: (
+                    self._describe_development_line(root, plan)
+                    if development
+                    else self._write_release_documents(ctx, plan, base)
+                )
+            )
+        )
+
+    def _write_release_documents(
+        self,
+        ctx: p.Infra.ReleasePhaseDispatchConfig,
+        plan: p.Infra.ReleasePlan,
+        base: str,
+    ) -> p.Result[bool]:
+        """Take the notes into the release notes, pull-request body and changelog.
+
+        Returns:
+            The resulting ``p.Result[bool]``.
+
+        """
+        root = ctx.repository_root
         projects = u.Infra.resolve_projects(root, ctx.project_names)
         if projects.failure:
             return r[bool].from_failure(projects)
         release_dir = self._release_dir(root, plan.tag)
         notes = release_dir / c.Infra.RELEASE_NOTES_FILENAME
-        generated = u.Infra.generate_notes(
-            plan.next,
-            plan.tag,
-            projects.value,
-            "\n".join(plan.merges),
-            notes,
+        generated = self._titles_without_notes(root, plan, base).flat_map(
+            lambda titles: u.Infra.release_take_notes(root, base, plan.next).flat_map(
+                lambda written: u.Infra.generate_notes(
+                    plan.tag,
+                    projects.value,
+                    None if plan.previous_tag and not titles else titles,
+                    notes,
+                    written=written,
+                )
+            )
         )
         if generated.failure:
             return generated
@@ -302,6 +335,33 @@ class FlextInfraReleaseOrchestrator(
         if summarized.failure:
             return summarized
         return u.Infra.update_changelog(root, plan.next, plan.tag, notes)
+
+    def _describe_development_line(
+        self, root: Path, plan: p.Infra.ReleasePlan
+    ) -> p.Result[bool]:
+        """Open a ``.devN`` line: nothing ships, so the pending notes stay.
+
+        The stamp has nothing to tell a user, which an internal note declares
+        to the release-notes gate.
+
+        Returns:
+            The resulting ``p.Result[bool]``.
+
+        """
+        if (root / c.Infra.RELEASE_NOTES_CONFIG).is_file():
+            name = f"+line-{plan.next.replace('.', '-')}.internal.md"
+            declared = u.Cli.atomic_write_text_file(
+                root / c.Infra.RELEASE_NOTES_DIRECTORY / name,
+                f"Opens the {plan.next} development line.\n",
+            )
+            if declared.failure:
+                return declared
+        return u.Cli.atomic_write_text_file(
+            self._release_dir(root, plan.tag)
+            / c.Infra.RELEASE_PULL_REQUEST_BODY_FILENAME,
+            f"Opens the {plan.next} development line: nothing is tagged or "
+            "published.\n",
+        )
 
     @classmethod
     def phase_tag(cls, ctx: p.Infra.ReleasePhaseDispatchConfig) -> p.Result[bool]:
@@ -319,7 +379,15 @@ class FlextInfraReleaseOrchestrator(
         if head.failure:
             return r[bool].from_failure(head)
         subject, _, head_oid = head.value.strip().partition("\n")
-        located = cls._release_commit_oid(root, ctx.version, subject, head_oid)
+        located = u.Infra.is_development_version(ctx.version).flat_map(
+            lambda development: (
+                r[tuple[str, str]].fail(
+                    f"{ctx.version} is a development version: it is never tagged"
+                )
+                if development
+                else cls._release_commit_oid(root, ctx.version, subject, head_oid)
+            )
+        )
         if located.failure:
             return r[bool].from_failure(located)
         subject, oid = located.value

@@ -1084,9 +1084,11 @@ _builtin-mod: _builtin_mod_apply
 {%- if release_verbs %}
 # The repository's release capability elects these product operations.
 # Operator values cross the shell boundary as environment data.
+{% set exported = [] %}
 {% for verb in release_verbs %}
-{% for argument in verb.arguments %}
+{% for argument in verb.arguments if argument not in exported %}
 export FLEXT_RELEASE_{{ argument }} := $(value {{ argument }})
+{% set _ = exported.append(argument) %}
 {% endfor %}
 {% endfor %}
 {%- for verb in release_verbs %}
@@ -1097,6 +1099,9 @@ _builtin-{{ verb.name }}: _builtin_require_environment
 	if [ -n "$$FLEXT_RELEASE_{{ verb.arguments[0] }}" ]; then set -- --pr-title "$$FLEXT_RELEASE_{{ verb.arguments[0] }}"; fi; \
 {%- elif phase == "publish" %}
 	if [ "$$FLEXT_RELEASE_{{ verb.arguments[0] }}" = Y ]; then set -- --index; fi; \
+{%- endif %}
+{%- if "TARGET_VERSION" in verb.arguments %}
+	if [ -n "$$FLEXT_RELEASE_TARGET_VERSION" ]; then set -- "$$@" --target-version "$$FLEXT_RELEASE_TARGET_VERSION"; fi; \
 {%- endif %}
 	$(PROJECT_FLEXT_INFRA) release run --repository-root "$(PROJECT_ROOT)" --phase {{ phase }}{% if phase != "plan" %} --apply{% endif %} "$$@"
 {%- endfor %}

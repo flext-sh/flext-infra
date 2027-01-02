@@ -109,12 +109,23 @@ def _release_lane_workspace(
     return workspace
 
 
+@FlextInfraTestRunner.nodes.fixture
+def release_lane_copy(tmp_path: Path, release_lane_template: Path) -> Path:
+    """Copy the set-up lane outside the item deadline, which times the release.
+
+    Returns:
+        This scenario's own checkout of the template.
+
+    """
+    return _release_lane_workspace(tmp_path, template=release_lane_template)
+
+
 @contextmanager
 def _lane_with_shim(
     tmp_path: Path,
     runtime_environment: Mapping[str, str] | None = None,
     *,
-    template: Path | None = None,
+    prepared: Path | None = None,
 ) -> Generator[tuple[Path, Path]]:
     """Yield the release-lane fixture with the recording ``gh`` shim on PATH.
 
@@ -126,7 +137,7 @@ def _lane_with_shim(
         The clean integration checkout and the GitHub command log.
 
     """
-    workspace = _release_lane_workspace(tmp_path, template=template)
+    workspace = prepared or _release_lane_workspace(tmp_path)
     gh_log = u.Tests.cli_shim(tmp_path / "bin", c.Infra.GH)
     shim_path = f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}"
     with u.Tests.env_vars_context(
@@ -139,7 +150,7 @@ def _lane_with_shim(
         yield workspace, gh_log
 
 
-def _apply_release_version(workspace: Path, integration: str) -> None:
+def _apply_release_version(workspace: Path, integration: str, *arguments: str) -> None:
     """Stamp the release version once and return to the integration branch."""
     tm.that(
         u.Tests.run_release_main(
@@ -147,6 +158,7 @@ def _apply_release_version(workspace: Path, integration: str) -> None:
             "--phase",
             "version",
             "--apply",
+            *arguments,
         ),
         eq=0,
     )
@@ -155,6 +167,114 @@ def _apply_release_version(workspace: Path, integration: str) -> None:
             [c.Infra.GIT, "switch", integration], m.Cli.RunRequest(cwd=workspace)
         ).map(lambda _: True)
     )
+
+
+@FlextInfraTestRunner.nodes.fixture
+def opened_release_lane(
+    tmp_path: Path,
+    hermetic_git_environment: Mapping[str, str],
+    release_lane_copy: Path,
+) -> Generator[Path]:
+    """Open the release lane once, outside the item deadline.
+
+    Yields:
+        The integration checkout after the version phase published the lane.
+
+    """
+    with _lane_with_shim(
+        tmp_path, hermetic_git_environment, prepared=release_lane_copy
+    ) as (workspace, _):
+        integration = u.Tests.integration_branch(workspace)
+        _merge_noted_pull_request(workspace, integration)
+        u.Tests.merge_pull_request(workspace, "fix: untold change")
+        u.Tests.git_run(workspace, "push", c.Infra.GIT_ORIGIN, integration)
+        _apply_release_version(workspace, integration)
+        yield workspace
+
+
+def _merge_noted_pull_request(workspace: Path, integration: str) -> None:
+    """Keep release notes and merge one pull request that wrote its own."""
+    config = Path(__file__).parents[3] / c.Infra.RELEASE_NOTES_CONFIG
+    (workspace / config.name).write_text(
+        config.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    u.Tests.commit_git_changes(workspace, "chore: keep release notes")
+    u.Tests.git_run(workspace, "switch", "--create", "noted")
+    note = workspace / c.Infra.RELEASE_NOTES_DIRECTORY / "+value.fix.md"
+    note.parent.mkdir()
+    note.write_text("The value is set.\n", encoding="utf-8")
+    u.Tests.commit_git_changes(workspace, "work: set the value")
+    u.Tests.git_run(workspace, "switch", integration)
+    u.Tests.git_run(workspace, "merge", "--no-ff", "-m", "fix: set the value", "noted")
+
+
+@FlextInfraTestRunner.nodes.fixture
+def declared_release_lane(
+    tmp_path: Path,
+    hermetic_git_environment: Mapping[str, str],
+    release_lane_copy: Path,
+) -> Generator[Path]:
+    """Open the lane of a version declared beyond the last tag, outside the deadline.
+
+    Yields:
+        The integration checkout after the version phase published the lane.
+
+    """
+    with _lane_with_shim(
+        tmp_path, hermetic_git_environment, prepared=release_lane_copy
+    ) as (workspace, _):
+        integration = u.Tests.integration_branch(workspace)
+        # The template already tags its candidate, so 0.2.0 is declared beyond it.
+        tm.ok(u.Infra.replace_project_version(workspace, "0.2.0"))
+        u.Tests.commit_git_changes(workspace, "chore: declare 0.2.0")
+        _merge_noted_pull_request(workspace, integration)
+        u.Tests.git_run(workspace, "push", c.Infra.GIT_ORIGIN, integration)
+        _apply_release_version(workspace, integration)
+        yield workspace
+
+
+@FlextInfraTestRunner.nodes.fixture
+def development_release_lane(
+    tmp_path: Path,
+    hermetic_git_environment: Mapping[str, str],
+    release_lane_copy: Path,
+) -> Generator[Path]:
+    """Open the lane of a requested development line, outside the deadline.
+
+    Yields:
+        The integration checkout after the version phase published the lane.
+
+    """
+    with _lane_with_shim(
+        tmp_path, hermetic_git_environment, prepared=release_lane_copy
+    ) as (workspace, _):
+        integration = u.Tests.integration_branch(workspace)
+        _merge_noted_pull_request(workspace, integration)
+        u.Tests.git_run(workspace, "push", c.Infra.GIT_ORIGIN, integration)
+        _apply_release_version(workspace, integration, "--target-version", "0.2.0.dev1")
+        yield workspace
+
+
+@FlextInfraTestRunner.nodes.fixture
+def merged_release_lane(opened_release_lane: Path) -> Path:
+    """Merge the release pull request outside the item deadline.
+
+    Returns:
+        The integration checkout whose release commit awaits its tag.
+
+    """
+    subject = c.Infra.RELEASE_COMMIT_SUBJECT.format(
+        version=c.Tests.RELEASE_VERSION_NEXT_CANDIDATE
+    )
+    u.Tests.git_run(
+        opened_release_lane,
+        "merge",
+        "--no-ff",
+        "-m",
+        f"{subject} (#1)",
+        c.Infra.RELEASE_BRANCH,
+    )
+    return opened_release_lane
 
 
 # These scenarios drive real release phases over Git repositories; their
@@ -222,10 +342,10 @@ class TestsFlextInfraReleaseProtocol:
                 (("7.4.6", "v7.4.6", "feat!: historical marker"), ("7.4.7", True)),
                 (("7.4.6", "v7.4.6", ""), ("7.4.7", True)),
                 (("7.4.6", "", "feat: before first release"), ("7.4.6", True)),
-                (("7.4.6rc2", "", "feat!: before first release"), ("7.4.6", True)),
+                (("7.4.6rc2", "", "feat!: before first release"), ("7.4.6rc2", True)),
                 (("7.4.7", "v7.4.6", "chore(release): v7.4.7"), ("7.4.7", False)),
                 (("7.4.7", "v7.4.6", "feat: declared ahead"), ("7.4.7", True)),
-                (("7.4.7rc2", "v7.4.6", "legacy merge subject"), ("7.4.7", True)),
+                (("7.4.7rc2", "v7.4.6", "legacy merge subject"), ("7.4.7rc2", True)),
             ],
         )
         def test_explicit_patch_finalization_preserves_opaque_history(
@@ -294,6 +414,24 @@ class TestsFlextInfraReleaseProtocol:
                     workspace / ".reports/release" / c.Infra.RELEASE_PLAN_FILENAME
                 ).exists()
             )
+
+        @staticmethod
+        def test_a_commit_type_cannot_start_a_major_line(
+            tmp_path: Path,
+            capsys: t.Tests.CaptureFixture[str],
+        ) -> None:
+            """A consumer map never raises X: a major line is a declared version."""
+            workspace = u.Tests.create_release_workspace(tmp_path, version="7.4.6")
+            tm.ok(
+                u.Cli.yaml_dump(
+                    workspace / "config" / "infra.yaml",
+                    {"Infra": {"release": {"bump_types": {"feat": "major"}}}},
+                )
+            )
+            u.Tests.checkout_integration(workspace)
+            tm.that(u.Tests.run_release_main(workspace, "--phase", "plan"), ne=0)
+            output = capsys.readouterr()
+            tm.that(output.out + output.err, has="cannot start a major line")
 
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow
@@ -368,11 +506,11 @@ class TestsFlextInfraReleaseProtocol:
         return self._plan(workspace)
 
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_first_release_finalizes_the_declared_prerelease(
+    def test_first_release_ships_the_declared_candidate(
         self,
         tmp_path: Path,
     ) -> None:
-        """Without any tag the declared pre-release ships as its base version."""
+        """Without any tag the declared candidate ships; it is never finalized."""
         workspace = u.Tests.create_release_workspace(
             tmp_path,
             version=c.Tests.RELEASE_VERSION_PRERELEASE,
@@ -382,7 +520,7 @@ class TestsFlextInfraReleaseProtocol:
 
         plan = self._plan(workspace)
         tm.that(result, eq=0)
-        tm.that(plan.next, eq=c.Tests.RELEASE_VERSION_BASE)
+        tm.that(plan.next, eq=c.Tests.RELEASE_VERSION_PRERELEASE)
         tm.that(plan.previous_tag, eq=None)
         tm.ok(plan.releasable)
 
@@ -391,7 +529,9 @@ class TestsFlextInfraReleaseProtocol:
         ("current", "tag", "subject", "outcome"),
         [
             ("3.7.2", "", "", ("3.7.2", True)),
-            ("3.7.2rc3", "", "", ("3.7.2", True)),
+            ("3.7.2rc3", "", "", ("3.7.2rc3", True)),
+            ("3.7.2rc3", "v3.7.2rc3", "fix: repair runtime", ("3.7.2rc4", True)),
+            ("3.7.3.dev0", "v3.7.2", "fix: repair runtime", ("3.7.3.dev0", False)),
             ("3.7.2", "v3.7.2", "fix: repair runtime", ("3.7.3", True)),
             ("3.7.8", "v3.7.8", "fix: independent repair", ("3.7.9", True)),
             ("3.7.2", "v3.7.2", "docs: explain runtime", ("3.7.2", False)),
@@ -427,7 +567,7 @@ class TestsFlextInfraReleaseProtocol:
         ("scenario", "diagnostic_fragment"),
         [
             (("3.7.2", "v3.7.2", "feat: introduce capability"), "bump=minor"),
-            (("3.7.2", "v3.7.2", "fix!: remove public capability"), "bump=major"),
+            (("3.7.2", "v3.7.2", "fix!: remove public capability"), "bump=minor"),
             (("3.8.1", "", ""), "allowed=3.7.x"),
             (("4.0.0rc1", "", ""), "allowed=3.7.x"),
             (("3.7.2", "v3.7.3", "fix: repair stale declaration"), "older than latest"),
@@ -470,6 +610,130 @@ class TestsFlextInfraReleaseProtocol:
             ).exists(),
         )
         tm.that(tm.ok(u.Infra.current_workspace_version(workspace)), eq=current)
+
+    class TestsRequestedVersion:
+        """A -dev, -rc or final version is taken only when it is asked for."""
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.parametrize(
+            ("current", "tag", "requested"),
+            [
+                ("0.2.0rc1", "v0.2.0rc1", "0.2.0"),
+                ("0.1.0", "v0.1.0", "0.2.0.dev1"),
+                ("0.2.0.dev1", "v0.1.0", "0.2.0rc0"),
+            ],
+            ids=["final", "development", "candidate"],
+        )
+        def test_the_requested_version_is_the_next_release(
+            tmp_path: Path,
+            current: str,
+            tag: str,
+            requested: str,
+        ) -> None:
+            """The plan takes the request and still lists the merged work."""
+            workspace = u.Tests.create_release_workspace(tmp_path, version=current)
+            u.Tests.checkout_integration(workspace)
+            TestsFlextInfraReleaseProtocol._tag(workspace, tag)
+            u.Tests.merge_pull_request(workspace, "fix: repair the line")
+
+            result = u.Tests.run_release_main(
+                workspace, "--phase", "plan", "--target-version", requested
+            )
+
+            tm.that(result, eq=0)
+            plan = TestsFlextInfraReleaseProtocol._plan(workspace)
+            tm.that(plan.next, eq=requested)
+            tm.that(plan.merges, eq=("fix: repair the line",))
+            tm.ok(plan.releasable)
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.parametrize(
+            "requested",
+            ["0.2.0rc0", "0.2.0rc1", "0.3"],
+            ids=["older", "current", "invalid"],
+        )
+        def test_a_request_must_move_forward(
+            tmp_path: Path,
+            capsys: t.Tests.CaptureFixture[str],
+            requested: str,
+        ) -> None:
+            """A request never repeats, rewinds or misspells the declared version."""
+            workspace = u.Tests.create_release_workspace(tmp_path, version="0.2.0rc1")
+            u.Tests.checkout_integration(workspace)
+            TestsFlextInfraReleaseProtocol._tag(workspace, "v0.2.0rc1")
+
+            result = u.Tests.run_release_main(
+                workspace, "--phase", "plan", "--target-version", requested
+            )
+
+            tm.that(result, ne=0)
+            output = capsys.readouterr()
+            tm.that(output.out + output.err, has=requested)
+            tm.fail(
+                (
+                    workspace / ".reports" / "release" / c.Infra.RELEASE_PLAN_FILENAME
+                ).exists()
+            )
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_work_after_an_untagged_development_line_keeps_it(
+            tmp_path: Path,
+        ) -> None:
+            """A repository with no tag still plans once work lands on a -dev line."""
+            workspace = u.Tests.create_release_workspace(tmp_path, version="0.2.0.dev1")
+            u.Tests.checkout_integration(workspace)
+            TestsFlextInfraReleaseProtocol._commit_merge_subject(
+                workspace, "chore(release): v0.2.0.dev1"
+            )
+            u.Tests.merge_pull_request(workspace, "fix: repair the line")
+
+            result = u.Tests.run_release_main(workspace, "--phase", "plan")
+
+            tm.that(result, eq=0)
+            tm.that(
+                TestsFlextInfraReleaseProtocol._plan(workspace).next, eq="0.2.0.dev1"
+            )
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_a_development_version_is_never_tagged(
+            tmp_path: Path,
+            capsys: t.Tests.CaptureFixture[str],
+        ) -> None:
+            """The merged commit of a development line earns no tag."""
+            workspace = u.Tests.create_release_workspace(tmp_path, version="0.2.0.dev1")
+            u.Tests.checkout_integration(workspace)
+            TestsFlextInfraReleaseProtocol._commit_merge_subject(
+                workspace, "chore(release): v0.2.0.dev1"
+            )
+
+            result = u.Tests.run_release_main(workspace, "--phase", "tag", "--apply")
+
+            tm.that(result, ne=0)
+            output = capsys.readouterr()
+            tm.that(output.out + output.err, has="is never tagged")
+            tm.that(u.Tests.git_capture(workspace, "tag", "-l").strip(), eq="")
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_a_development_line_is_never_published(
+            tmp_path: Path,
+            capsys: t.Tests.CaptureFixture[str],
+        ) -> None:
+            """A direct publish of a development version reads no receipt."""
+            workspace = u.Tests.create_release_workspace(tmp_path, version="0.2.0.dev1")
+            u.Tests.checkout_integration(workspace)
+
+            result = u.Tests.run_release_main(
+                workspace, "--phase", "publish", "--apply"
+            )
+
+            tm.that(result, ne=0)
+            output = capsys.readouterr()
+            tm.that(output.out + output.err, has="is never published")
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_final_tag_outorders_rc_for_patch_planning(self, tmp_path: Path) -> None:
@@ -558,24 +822,24 @@ class TestsFlextInfraReleaseProtocol:
         tm.ok(plan.releasable)
 
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_declared_prerelease_finalizes_without_consulting_titles(
+    def test_tagged_candidate_advances_to_the_next_candidate(
         self,
         tmp_path: Path,
     ) -> None:
-        """A pre-release was decided when it was cut; later history is not parsed."""
+        """Work after a candidate's tag ships the next one, never the final."""
         workspace = u.Tests.create_release_workspace(
             tmp_path,
             version=c.Tests.RELEASE_VERSION_PRERELEASE,
         )
         u.Tests.checkout_integration(workspace)
         self._tag(workspace, "v0.1.0rc0")
-        u.Tests.merge_pull_request(workspace, "Merge pull request #1 from x/y")
+        u.Tests.merge_pull_request(workspace, "fix: repair the candidate")
 
         result = u.Tests.run_release_main(workspace, "--phase", "plan")
 
         plan = self._plan(workspace)
         tm.that(result, eq=0)
-        tm.that(plan.next, eq=c.Tests.RELEASE_VERSION_BASE)
+        tm.that(plan.next, eq=c.Tests.RELEASE_VERSION_NEXT_CANDIDATE)
         tm.that(plan.previous_tag, eq="v0.1.0rc0")
         tm.ok(plan.releasable)
 
@@ -710,12 +974,12 @@ class TestsFlextInfraReleaseProtocol:
         )
 
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_breaking_marker_earns_a_major_bump(self, tmp_path: Path) -> None:
-        """``!`` in a pull-request title is a breaking change."""
+    def test_breaking_marker_never_starts_a_major(self, tmp_path: Path) -> None:
+        """``!`` is a breaking change a minor carries; X is only ever declared."""
         workspace = self._released_workspace(tmp_path)
-        u.Tests.merge_pull_request(workspace, "feat!: remove the legacy surface")
+        u.Tests.merge_pull_request(workspace, "fix!: remove the legacy surface")
 
-        tm.that(self._planned_release(workspace).next, eq="1.0.0")
+        tm.that(self._planned_release(workspace).next, eq="0.2.0")
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_non_releasing_titles_release_nothing(self, tmp_path: Path) -> None:
@@ -1007,13 +1271,13 @@ class TestsFlextInfraReleaseProtocol:
         def test_apply_opens_the_release_pull_request(
             tmp_path: Path,
             hermetic_git_environment: Mapping[str, str],
-            release_lane_template: Path,
+            release_lane_copy: Path,
         ) -> None:
             """Stamp, commit on the release lane, push it, and open the pull request."""
             with _lane_with_shim(
                 tmp_path,
                 hermetic_git_environment,
-                template=release_lane_template,
+                prepared=release_lane_copy,
             ) as (workspace, gh_log):
                 integration = u.Tests.integration_branch(workspace)
                 # flext-core caches the parsed pyproject per process; a warm cache
@@ -1023,7 +1287,7 @@ class TestsFlextInfraReleaseProtocol:
                 expected = tm.ok(
                     u.Infra.render_project_version(
                         manifest.read_text(encoding="utf-8"),
-                        c.Tests.RELEASE_VERSION_BASE,
+                        c.Tests.RELEASE_VERSION_NEXT_CANDIDATE,
                     )
                 )
                 locks = tuple(
@@ -1047,7 +1311,7 @@ class TestsFlextInfraReleaseProtocol:
                 tm.that(result, eq=0)
                 tm.ok(
                     u.Infra.current_workspace_version(workspace),
-                    eq=c.Tests.RELEASE_VERSION_BASE,
+                    eq=c.Tests.RELEASE_VERSION_NEXT_CANDIDATE,
                 )
                 tm.ok((workspace / "docs" / "CHANGELOG.md").is_file())
                 head = tm.ok(
@@ -1056,7 +1320,12 @@ class TestsFlextInfraReleaseProtocol:
                         m.Cli.RunRequest(cwd=workspace),
                     ).map(lambda output: output.stdout.strip()),
                 ).strip()
-                tm.that(head, eq=c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.1.0"))
+                tm.that(
+                    head,
+                    eq=c.Infra.RELEASE_COMMIT_SUBJECT.format(
+                        version=c.Tests.RELEASE_VERSION_NEXT_CANDIDATE
+                    ),
+                )
                 # The docs projections render the version; the release commit
                 # carries them regenerated, so the lane is a `gen check` fixed point.
                 # Resolution stays owned by make upg, not the version operation.
@@ -1089,7 +1358,7 @@ class TestsFlextInfraReleaseProtocol:
                         )
                         expected_lock = before.replace(
                             f'{anchor}"{c.Tests.RELEASE_VERSION_PRERELEASE}"',
-                            f'{anchor}"{c.Tests.RELEASE_VERSION_BASE}"',
+                            f'{anchor}"{c.Tests.RELEASE_VERSION_NEXT_CANDIDATE}"',
                             1,
                         )
                         tm.that(expected_lock, ne=before)
@@ -1099,7 +1368,7 @@ class TestsFlextInfraReleaseProtocol:
                     tm.that(lock.read_text(encoding="utf-8"), eq=expected_lock)
                 tm.that(
                     (workspace / "docs" / "index.md").read_text(encoding="utf-8"),
-                    has=f"- Version: `{c.Tests.RELEASE_VERSION_BASE}`",
+                    has=f"- Version: `{c.Tests.RELEASE_VERSION_NEXT_CANDIDATE}`",
                     lacks=c.Tests.RELEASE_VERSION_PRERELEASE,
                 )
                 tm.that(
@@ -1136,51 +1405,197 @@ class TestsFlextInfraReleaseProtocol:
                         f"-f base={integration} -f head={c.Infra.RELEASE_BRANCH}"
                     ),
                 )
-                tm.that(recorded, has="-f title=chore(release): v0.1.0")
+                tm.that(
+                    recorded,
+                    has="-f title=chore(release): "
+                    f"v{c.Tests.RELEASE_VERSION_NEXT_CANDIDATE}",
+                )
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
+        def test_a_declared_release_after_a_tag_prints_its_notes(
+            declared_release_lane: Path,
+        ) -> None:
+            """A declared version lists no title and is not a first release."""
+            notes = u.Tests.git_capture(
+                declared_release_lane,
+                "show",
+                f"{c.Infra.RELEASE_BRANCH}:docs/releases/v0.2.0.md",
+            )
+
+            tm.that(notes, has="- The value is set.")
+            tm.that(notes, lacks="Initial tagged release")
 
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow
         @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
         def test_rerun_continues_the_lane_without_a_second_commit(
-            tmp_path: Path,
-            hermetic_git_environment: Mapping[str, str],
-            release_lane_template: Path,
+            opened_release_lane: Path,
         ) -> None:
             """A retry from the integration branch is idempotent on the open lane."""
-            with _lane_with_shim(
-                tmp_path,
-                hermetic_git_environment,
-                template=release_lane_template,
-            ) as (workspace, _):
-                integration = u.Tests.integration_branch(workspace)
+            integration = u.Tests.integration_branch(opened_release_lane)
 
-                result = u.Tests.run_release_main(
-                    workspace,
-                    "--phase",
-                    "version",
-                    "--apply",
-                )
+            _apply_release_version(opened_release_lane, integration)
 
-                tm.that(result, eq=0)
-                lane_commits = tm.ok(
-                    u.Cli.run(
-                        [
-                            c.Infra.GIT,
-                            "rev-list",
-                            "--count",
-                            f"{integration}..{c.Infra.RELEASE_BRANCH}",
-                        ],
-                        m.Cli.RunRequest(cwd=workspace),
-                    ).map(lambda output: output.stdout.strip()),
-                ).strip()
-                tm.that(lane_commits, eq=c.ParserBooleanToken.ONE)
-                head = tm.ok(
-                    u.Cli.run(
-                        [c.Infra.GIT, "log", "-1", "--format=%s"],
-                        m.Cli.RunRequest(cwd=workspace),
-                    ).map(lambda output: output.stdout.strip()),
-                ).strip()
-                tm.that(head, eq=c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.1.0"))
+            lane_subjects = u.Tests.git_capture(
+                opened_release_lane,
+                "log",
+                "--format=%s",
+                f"{integration}..{c.Infra.RELEASE_BRANCH}",
+            ).splitlines()
+            tm.that(
+                lane_subjects,
+                eq=[
+                    c.Infra.RELEASE_COMMIT_SUBJECT.format(
+                        version=c.Tests.RELEASE_VERSION_NEXT_CANDIDATE
+                    )
+                ],
+            )
+            notes = u.Tests.git_capture(
+                opened_release_lane,
+                "show",
+                f"{c.Infra.RELEASE_BRANCH}:docs/releases/"
+                f"v{c.Tests.RELEASE_VERSION_NEXT_CANDIDATE}.md",
+            )
+            tm.that(notes, has="- The value is set.")
+            tm.that(notes, lacks="set the value")
+            tm.that(notes, has="untold change")
+            tm.that(
+                u.Tests.git_capture(
+                    opened_release_lane,
+                    "ls-tree",
+                    "-r",
+                    "--name-only",
+                    c.Infra.RELEASE_BRANCH,
+                    "--",
+                    c.Infra.RELEASE_NOTES_DIRECTORY,
+                ).strip(),
+                eq="",
+            )
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
+        def test_an_open_request_holds_against_a_later_merge(
+            development_release_lane: Path,
+        ) -> None:
+            """The automatic run keeps the version the open lane was asked for."""
+            integration = u.Tests.integration_branch(development_release_lane)
+            u.Tests.merge_pull_request(development_release_lane, "fix: repair")
+            u.Tests.git_run(
+                development_release_lane, "push", c.Infra.GIT_ORIGIN, integration
+            )
+
+            _apply_release_version(development_release_lane, integration)
+
+            manifest = u.Tests.git_capture(
+                development_release_lane,
+                "show",
+                f"{c.Infra.RELEASE_BRANCH}:{c.PYPROJECT_FILENAME}",
+            )
+            tm.that(manifest, has='version = "0.2.0.dev1"')
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
+        def test_a_pull_request_checkout_plans_the_held_request(
+            development_release_lane: Path,
+        ) -> None:
+            """A detached checkout with no local branch reads the lane on origin."""
+            integration = u.Tests.integration_branch(development_release_lane)
+            u.Tests.merge_pull_request(development_release_lane, "fix: repair")
+            u.Tests.git_run(
+                development_release_lane, "push", c.Infra.GIT_ORIGIN, integration
+            )
+            u.Tests.git_run(development_release_lane, "switch", "--detach")
+            u.Tests.git_run(
+                development_release_lane,
+                "branch",
+                "--delete",
+                "--force",
+                integration,
+                c.Infra.RELEASE_BRANCH,
+            )
+
+            planned = u.Tests.run_release_main(
+                development_release_lane, "--phase", "plan"
+            )
+
+            tm.that(planned, eq=0)
+            tm.that(
+                TestsFlextInfraReleaseProtocol._plan(development_release_lane).next,
+                eq="0.2.0.dev1",
+            )
+
+            u.Tests.git_run(
+                development_release_lane,
+                "remote",
+                "set-url",
+                c.Infra.GIT_ORIGIN,
+                str(development_release_lane / "absent.git"),
+            )
+            unreachable = u.Tests.run_release_main(
+                development_release_lane, "--phase", "plan"
+            )
+
+            tm.that(unreachable, ne=0)
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
+        def test_asking_for_the_version_the_lane_carries_records_it(
+            opened_release_lane: Path,
+        ) -> None:
+            """A request that changes no file still holds the lane."""
+            integration = u.Tests.integration_branch(opened_release_lane)
+
+            _apply_release_version(
+                opened_release_lane,
+                integration,
+                "--target-version",
+                c.Tests.RELEASE_VERSION_NEXT_CANDIDATE,
+            )
+
+            recorded = u.Tests.git_capture(
+                opened_release_lane,
+                "log",
+                "--format=%(trailers:key=Release-Requested,valueonly)",
+                f"{integration}..{c.Infra.RELEASE_BRANCH}",
+            ).split()
+            tm.that(recorded, eq=[c.Tests.RELEASE_VERSION_NEXT_CANDIDATE])
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
+        def test_a_development_line_keeps_its_notes_for_the_release(
+            development_release_lane: Path,
+        ) -> None:
+            """Opening a -dev line stamps the version and publishes nothing."""
+            tracked = u.Tests.git_capture(
+                development_release_lane,
+                "ls-tree",
+                "-r",
+                "--name-only",
+                c.Infra.RELEASE_BRANCH,
+            ).splitlines()
+
+            tm.that(
+                tracked,
+                has=[
+                    f"{c.Infra.RELEASE_NOTES_DIRECTORY}/+value.fix.md",
+                    f"{c.Infra.RELEASE_NOTES_DIRECTORY}/+line-0-2-0-dev1.internal.md",
+                ],
+                lacks="docs/releases/v0.2.0.dev1.md",
+            )
+            tm.that(
+                u.Tests.git_capture(
+                    development_release_lane,
+                    "show",
+                    f"{c.Infra.RELEASE_BRANCH}:{c.PYPROJECT_FILENAME}",
+                ),
+                has='version = "0.2.0.dev1"',
+            )
 
     class TestsAdmission:
         """Version and tag admission against real Git state."""
@@ -1299,64 +1714,24 @@ class TestsFlextInfraReleaseProtocol:
         @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
         def test_merged_release_commit_is_tagged_and_pushed(
             tmp_path: Path,
-            hermetic_git_environment: Mapping[str, str],
-            release_lane_template: Path,
+            merged_release_lane: Path,
         ) -> None:
             """After the release pull request merges, HEAD earns its tag once."""
-            with _lane_with_shim(
-                tmp_path,
-                hermetic_git_environment,
-                template=release_lane_template,
-            ) as (
-                workspace,
-                _,
-            ):
-                integration = u.Tests.integration_branch(workspace)
-                _apply_release_version(
-                    workspace,
-                    integration,
+            candidate = c.Tests.RELEASE_VERSION_NEXT_CANDIDATE
+            for _ in ("first", "rerun"):
+                tm.that(
+                    u.Tests.run_release_main(
+                        merged_release_lane, "--phase", "tag", "--apply"
+                    ),
+                    eq=0,
                 )
-                subject = (
-                    f"{c.Infra.RELEASE_COMMIT_SUBJECT.format(version='0.1.0')} (#1)"
+            for repository in (merged_release_lane, tmp_path / "remote" / "origin.git"):
+                tm.that(
+                    u.Tests.git_capture(
+                        repository, "tag", "-l", f"v{candidate}"
+                    ).strip(),
+                    eq=f"v{candidate}",
                 )
-                tm.ok(
-                    u.Cli.run(
-                        [c.Infra.GIT, "switch", integration],
-                        m.Cli.RunRequest(cwd=workspace),
-                    ).map(lambda _: True),
-                )
-                tm.ok(
-                    u.Cli.run(
-                        [
-                            c.Infra.GIT,
-                            "merge",
-                            "--no-ff",
-                            "-m",
-                            subject,
-                            c.Infra.RELEASE_BRANCH,
-                        ],
-                        m.Cli.RunRequest(cwd=workspace),
-                    ).map(lambda _: True),
-                )
-                first = u.Tests.run_release_main(workspace, "--phase", "tag", "--apply")
-                second = u.Tests.run_release_main(
-                    workspace,
-                    "--phase",
-                    "tag",
-                    "--apply",
-                )
-                tm.that(first, eq=0)
-                tm.that(second, eq=0)
-                for repository in (workspace, tmp_path / "remote" / "origin.git"):
-                    tm.that(
-                        tm.ok(
-                            u.Cli.run(
-                                [c.Infra.GIT, "tag", "-l", "v0.1.0"],
-                                m.Cli.RunRequest(cwd=repository),
-                            ).map(lambda output: output.stdout.strip()),
-                        ).strip(),
-                        eq="v0.1.0",
-                    )
 
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow

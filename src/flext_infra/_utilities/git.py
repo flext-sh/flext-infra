@@ -555,6 +555,21 @@ class _FlextInfraUtilitiesGitSemanticLane:
     """Calls to ``FlextInfraUtilitiesGitSemanticLane``."""
 
     @staticmethod
+    def git_lane_trailer(
+        request: p.Infra.GitRemoteBranchRequest, base: str, key: str
+    ) -> p.Result[str]:
+        """Read the newest ``key`` trailer among what the lane adds to ``base``.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._git import FlextInfraUtilitiesGitSemanticLane
+
+        part = FlextInfraUtilitiesGitSemanticLane
+        return part.git_lane_trailer(request, base, key)
+
+    @staticmethod
     def git_publish_lane(
         request: p.Infra.GitLaneRequest,
         produce: Callable[[], p.Result[bool]],

@@ -75,7 +75,15 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             self._release_dir(ctx.repository_root, ctx.tag)
             / c.Infra.RELEASE_REPORT_FILENAME
         )
-        content = u.Cli.files_read_text(path)
+        content = u.Infra.is_development_version(ctx.version).flat_map(
+            lambda development: (
+                r[str].fail(
+                    f"{ctx.version} is a development version: it is never published"
+                )
+                if development
+                else u.Cli.files_read_text(path)
+            )
+        )
         if content.failure:
             return r[p.Infra.BuildReport].from_failure(content)
         report: p.Result[p.Infra.BuildReport] = u.validate_value(

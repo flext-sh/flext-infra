@@ -12,7 +12,10 @@ from pathlib import Path
 from flext_cli import u
 
 from flext_infra import c, m, p, r
-from flext_infra._utilities import FlextInfraUtilitiesGithubRest
+from flext_infra._utilities import (
+    FlextInfraUtilitiesGithubRest,
+    FlextInfraUtilitiesVersioning,
+)
 
 
 class FlextInfraUtilitiesReleaseForge(FlextInfraUtilitiesGithubRest):
@@ -194,12 +197,18 @@ class FlextInfraUtilitiesReleaseForge(FlextInfraUtilitiesGithubRest):
         """Create an unpublished draft release for an existing remote tag.
 
         GitHub creates an absent tag with the release and takes the assets on
-        another host, so both must answer before the draft exists.
+        another host, so both must answer before the draft exists. A candidate
+        is marked pre-release, which GitHub never shows as the latest release.
 
         Returns:
             Success once the draft exists, or the first refusal.
 
         """
+        prerelease = FlextInfraUtilitiesVersioning.is_prerelease_version(
+            tag.removeprefix(c.Infra.TAG_PREFIX)
+        )
+        if prerelease.failure:
+            return r[bool].from_failure(prerelease)
         return (
             cls
             .release_forge_tag_commit(root, tag)
@@ -219,6 +228,8 @@ class FlextInfraUtilitiesReleaseForge(FlextInfraUtilitiesGithubRest):
                     f"body=@{notes}",
                     "-F",
                     "draft=true",
+                    "-F",
+                    f"prerelease={str(prerelease.value).lower()}",
                 )
             )
         )

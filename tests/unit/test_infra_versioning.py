@@ -23,11 +23,19 @@ class TestsFlextInfraInfraVersioning:
         [
             ("1.2.3", (1, 2, 3)),
             ("1.2.3.dev0", (1, 2, 3)),
+            ("1.2.3.dev2", (1, 2, 3)),
             ("1.2.3rc0", (1, 2, 3)),
             ("0.0.0", (0, 0, 0)),
             ("999.888.777", (999, 888, 777)),
         ],
-        ids=["standard", "development", "release-candidate", "zero", "large"],
+        ids=[
+            "standard",
+            "development",
+            "later-development",
+            "release-candidate",
+            "zero",
+            "large",
+        ],
     )
     def test_parse_semver_valid(version: str, expected: tuple[int, int, int]) -> None:
         """Accept only supported canonical PEP 440 release spellings."""
@@ -62,8 +70,11 @@ class TestsFlextInfraInfraVersioning:
             ("1.2.3", "minor", "1.3.0"),
             ("1.2.3", "patch", "1.2.4"),
             ("0.0.0", "major", "1.0.0"),
+            ("1.3.0rc0", "patch", "1.3.0rc1"),
+            ("2.0.0rc9", "major", "2.0.0rc10"),
+            ("1.3.0.dev0", "minor", "1.3.0.dev0"),
         ],
-        ids=["major", "minor", "patch", "from-zero"],
+        ids=["major", "minor", "patch", "from-zero", "candidate", "ten", "dev"],
     )
     def test_bump_version_valid(
         version: str,
