@@ -144,11 +144,14 @@ class FlextInfraUtilitiesGitSemanticLane:
         ).map(lambda report: report.value)
 
     @staticmethod
-    def _git_refresh_lane(request: p.Infra.GitRemoteBranchRequest) -> p.Result[bool]:
+    def _git_refresh_lane(request: p.Infra.GitRemoteBranchRequest) -> p.Result[str]:
         """Ask the remote for the lane and fetch it when published.
 
+        The commit answers, not the remote-tracking ref: a single-branch clone
+        fetches the lane without ever writing that ref.
+
         Returns:
-            Whether the remote has the lane, or the remote's failure.
+            The published tip, ``""`` when absent, or the remote's failure.
 
         """
         return FlextInfraUtilitiesGitSemanticRefs.git_remote_branch_oid(
@@ -157,9 +160,9 @@ class FlextInfraUtilitiesGitSemanticLane:
             lambda tip: (
                 FlextInfraUtilitiesGitSemanticPublish.git_fetch_remote_branch(
                     request
-                ).map(lambda _: True)
+                ).map(lambda _: tip.text)
                 if tip.text
-                else r[bool].ok(value=False)
+                else r[str].ok("")
             )
         )
 
@@ -182,25 +185,22 @@ class FlextInfraUtilitiesGitSemanticLane:
         published = (
             cls._git_refresh_lane(request)
             if refresh
-            else cls._git_has_ref(root, tracking)
+            else cls._git_has_ref(root, tracking).map(
+                lambda held: tracking if held else ""
+            )
         )
         if published.failure:
-            return r[str].from_failure(published)
-        remote = tracking if published.value else ""
+            return published
+        remote = published.value
         local = cls._git_has_ref(root, f"refs/heads/{branch}")
         if local.failure or not (local.value and remote):
             return local.map(lambda held: branch if held else remote)
         # A local lane without every published commit is a stale or foreign copy.
-        return u.Cli.run(
-            [c.Infra.GIT, "rev-list", "--count", f"{branch}..{tracking}"],
-            m.Cli.RunRequest(cwd=root),
-        ).map(
-            lambda missing: (
-                branch
-                if missing.stdout.strip() == c.ParserBooleanToken.ZERO
-                else remote
+        return FlextInfraUtilitiesGitSemanticRefs.git_is_ancestor(
+            m.Infra.GitAncestryRequest(
+                repo_root=root, ancestor=remote, descendant=f"refs/heads/{branch}"
             )
-        )
+        ).map(lambda contained: branch if contained.value else remote)
 
     @classmethod
     def git_lane_trailer(
@@ -260,7 +260,9 @@ class FlextInfraUtilitiesGitSemanticLane:
     def _git_enter_lane(
         cls, request: p.Infra.GitLaneRequest, replay: t.Infra.Replay | None
     ) -> p.Result[bool]:
-        """Continue the lane where it exists (local then remote), else start at HEAD.
+        """Continue the lane ``_lane_ref`` names, else start at HEAD.
+
+        A local branch that lacks published commits is never continued or moved.
 
         Returns:
             The resulting ``p.Result[bool]``.
@@ -271,6 +273,14 @@ class FlextInfraUtilitiesGitSemanticLane:
         if resolved.failure:
             return r[bool].from_failure(resolved)
         ref = resolved.value
+        local = cls._git_has_ref(root, f"refs/heads/{branch}")
+        if local.failure:
+            return local
+        if local.value and ref != branch:
+            return r[bool].fail(
+                f"local branch {branch} in {root} lacks commits of the published "
+                "lane; update or remove it, then run again"
+            )
         arguments = (
             (branch,)
             if ref == branch
