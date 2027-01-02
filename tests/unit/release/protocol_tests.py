@@ -183,7 +183,52 @@ def opened_release_lane(
     with _lane_with_shim(
         tmp_path, hermetic_git_environment, prepared=release_lane_copy
     ) as (workspace, _):
-        _apply_release_version(workspace, u.Tests.integration_branch(workspace))
+        integration = u.Tests.integration_branch(workspace)
+        _merge_noted_pull_request(workspace, integration)
+        u.Tests.merge_pull_request(workspace, "fix: untold change")
+        u.Tests.git_run(workspace, "push", c.Infra.GIT_ORIGIN, integration)
+        _apply_release_version(workspace, integration)
+        yield workspace
+
+
+def _merge_noted_pull_request(workspace: Path, integration: str) -> None:
+    """Keep release notes and merge one pull request that wrote its own."""
+    config = Path(__file__).parents[3] / c.Infra.RELEASE_NOTES_CONFIG
+    (workspace / config.name).write_text(
+        config.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    u.Tests.commit_git_changes(workspace, "chore: keep release notes")
+    u.Tests.git_run(workspace, "switch", "--create", "noted")
+    note = workspace / c.Infra.RELEASE_NOTES_DIRECTORY / "+value.fix.md"
+    note.parent.mkdir()
+    note.write_text("The value is set.\n", encoding="utf-8")
+    u.Tests.commit_git_changes(workspace, "work: set the value")
+    u.Tests.git_run(workspace, "switch", integration)
+    u.Tests.git_run(workspace, "merge", "--no-ff", "-m", "fix: set the value", "noted")
+
+
+@FlextInfraTestRunner.nodes.fixture
+def declared_release_lane(
+    tmp_path: Path,
+    hermetic_git_environment: Mapping[str, str],
+    release_lane_copy: Path,
+) -> Generator[Path]:
+    """Open the lane of a version declared beyond the last tag, outside the deadline.
+
+    Yields:
+        The integration checkout after the version phase published the lane.
+
+    """
+    with _lane_with_shim(
+        tmp_path, hermetic_git_environment, prepared=release_lane_copy
+    ) as (workspace, _):
+        integration = u.Tests.integration_branch(workspace)
+        # The template already tags its candidate, so 0.2.0 is declared beyond it.
+        tm.ok(u.Infra.replace_project_version(workspace, "0.2.0"))
+        u.Tests.commit_git_changes(workspace, "chore: declare 0.2.0")
+        _merge_noted_pull_request(workspace, integration)
+        u.Tests.git_run(workspace, "push", c.Infra.GIT_ORIGIN, integration)
+        _apply_release_version(workspace, integration)
         yield workspace
 
 
@@ -1222,6 +1267,22 @@ class TestsFlextInfraReleaseProtocol:
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow
         @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
+        def test_a_declared_release_after_a_tag_prints_its_notes(
+            declared_release_lane: Path,
+        ) -> None:
+            """A declared version lists no title and is not a first release."""
+            notes = u.Tests.git_capture(
+                declared_release_lane,
+                "show",
+                f"{c.Infra.RELEASE_BRANCH}:docs/releases/v0.2.0.md",
+            )
+
+            tm.that(notes, has="- The value is set.")
+            tm.that(notes, lacks="Initial tagged release")
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
         def test_rerun_continues_the_lane_without_a_second_commit(
             opened_release_lane: Path,
         ) -> None:
@@ -1243,6 +1304,27 @@ class TestsFlextInfraReleaseProtocol:
                         version=c.Tests.RELEASE_VERSION_NEXT_CANDIDATE
                     )
                 ],
+            )
+            notes = u.Tests.git_capture(
+                opened_release_lane,
+                "show",
+                f"{c.Infra.RELEASE_BRANCH}:docs/releases/"
+                f"v{c.Tests.RELEASE_VERSION_NEXT_CANDIDATE}.md",
+            )
+            tm.that(notes, has="- The value is set.")
+            tm.that(notes, lacks="set the value")
+            tm.that(notes, has="untold change")
+            tm.that(
+                u.Tests.git_capture(
+                    opened_release_lane,
+                    "ls-tree",
+                    "-r",
+                    "--name-only",
+                    c.Infra.RELEASE_BRANCH,
+                    "--",
+                    c.Infra.RELEASE_NOTES_DIRECTORY,
+                ).strip(),
+                eq="",
             )
 
     class TestsAdmission:

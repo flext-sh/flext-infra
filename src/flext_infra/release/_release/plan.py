@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from itertools import batched
 from pathlib import Path
@@ -479,14 +480,47 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         )
 
     @classmethod
+    def _titles_without_notes(
+        cls,
+        root: Path,
+        plan: p.Infra.ReleasePlan,
+        base: str,
+    ) -> p.Result[str]:
+        """Titles of the merged pull requests that brought no note of their own.
+
+        A project that keeps no notes lists every title.
+
+        Returns:
+            One title per line.
+
+        """
+        if not (root / c.Infra.RELEASE_NOTES_CONFIG).is_file():
+            return r[str].ok("\n".join(plan.merges))
+        return cls._subjects(
+            root,
+            plan.previous_tag or "",
+            merges_only=True,
+            head=base,
+            adding=c.Infra.RELEASE_NOTES_DIRECTORY,
+        ).map(
+            # Counted, not matched: two pull requests may share one title and
+            # only one of them bring a note.
+            lambda noted: "\n".join((Counter(plan.merges) - Counter(noted)).elements())
+        )
+
+    @classmethod
     def _subjects(
         cls,
         root: Path,
         since: str,
         *,
         merges_only: bool,
+        head: str = c.Infra.GIT_HEAD,
+        adding: str = "",
     ) -> p.Result[tuple[str, ...]]:
-        """Return commit subjects reachable from HEAD since ``since``.
+        """Return commit subjects reachable from ``head`` since ``since``.
+
+        ``adding`` keeps only the commits that add a file under that directory.
 
         Follow the integration line for pull-request titles. A squash has
         one parent and GitHub's PR-number suffix. A regular merge has
@@ -506,7 +540,9 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 "log",
                 *(("--first-parent",) if merges_only else ()),
                 *cls._LOG_FORMAT,
-                f"{since}..{c.Infra.GIT_HEAD}",
+                *(("--diff-filter=A",) if adding else ()),
+                f"{since}..{head}",
+                *(("--", adding) if adding else ()),
             ],
             m.Cli.RunRequest(cwd=root),
         )

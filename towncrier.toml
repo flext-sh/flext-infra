@@ -1,0 +1,28 @@
+# Release notes: one file per pull request in changelog.d/. This file turns on the
+# release-notes gate of `make check` and makes the release read those notes.
+[tool.towncrier]
+directory = "changelog.d"
+filename = "docs/CHANGELOG.md"
+title_format = "## Changes"
+wrap = true
+
+[[tool.towncrier.type]]
+directory = "breaking"
+name = "Consumers must change"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "feat"
+name = "Features"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "fix"
+name = "Fixes"
+showcontent = true
+
+# "No note": the change is internal. The release deletes it and prints nothing.
+[[tool.towncrier.type]]
+directory = "internal"
+name = "Internal"
+showcontent = false

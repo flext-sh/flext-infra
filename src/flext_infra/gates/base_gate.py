@@ -235,10 +235,12 @@ class FlextInfraGates:
         result: p.Cli.CommandOutput,
         tool: str,
         file: str,
+        hint: str = "",
     ) -> p.Infra.Issue:
         """Report an unsuccessful command that supplied no structured issues.
 
         The failure belongs to the whole ``file``, located at its first position.
+        ``hint`` follows the diagnostics and names the way to repair it.
 
         Returns:
             The resulting ``m.Infra.Issue``.
@@ -267,6 +269,7 @@ class FlextInfraGates:
             code=c.Infra.ToolOutcome.ERROR.value,
             message=(
                 f"{tool} exited with code {result.outcome.raw_return_code}: {detail}"
+                f"\n{hint}".rstrip()
             ),
             severity="ERROR",
         )
