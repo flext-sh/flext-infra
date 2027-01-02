@@ -25,8 +25,11 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
     def phase_plan(
         self,
         ctx: p.Infra.ReleasePhaseDispatchConfig,
+        held: str = "",
     ) -> p.Result[p.Infra.ReleasePlan]:
         """Derive the next version and record it as the plan receipt.
+
+        ``held`` is the version the open release lane was asked for.
 
         Returns:
             The resulting ``p.Result[p.Infra.ReleasePlan]``.
@@ -41,9 +44,10 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         guard = self._guard_version_change(root, ctx.version)
         if guard.failure:
             return r[p.Infra.ReleasePlan].from_failure(guard)
+        target = held or ctx.target_version
         plan = (
-            self._requested_plan(root, ctx.version, ctx.target_version)
-            if ctx.target_version
+            self._requested_plan(root, ctx.version, target)
+            if target
             else self._derive_plan(root, ctx.version)
         )
         if plan.failure:
@@ -204,8 +208,11 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         if tagged.failure:
             return r[p.Infra.ReleasePlan].from_failure(tagged)
         latest = tagged.value[0]
-        newer = u.Infra.parse_semver(target).flat_map(
-            lambda _: u.Infra.version_is_newer(target, current)
+        newer = (
+            u.Infra
+            .parse_semver(current)
+            .flat_map(lambda _: u.Infra.parse_semver(target))
+            .flat_map(lambda _: u.Infra.version_is_newer(target, current))
         )
         if newer.failure:
             return r[p.Infra.ReleasePlan].from_failure(newer)
@@ -291,7 +298,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 "--topo-order",
                 "--no-merges",
                 "--format=%H %s",
-                f"{latest}..{c.Infra.GIT_HEAD}",
+                f"{latest}..{c.Infra.GIT_HEAD}" if latest else c.Infra.GIT_HEAD,
             ],
             m.Cli.RunRequest(cwd=root),
         )

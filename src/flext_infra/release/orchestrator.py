@@ -140,7 +140,7 @@ class FlextInfraReleaseOrchestrator(
 
         """
         root = ctx.repository_root
-        plan = self.phase_plan(ctx)
+        plan = self._held_request(ctx).flat_map(lambda held: self.phase_plan(ctx, held))
         if plan.failure:
             return r[bool].from_failure(plan)
         if not plan.value.releasable:
@@ -170,6 +170,11 @@ class FlextInfraReleaseOrchestrator(
                 subject=c.Infra.RELEASE_COMMIT_SUBJECT.format(version=plan.value.next),
                 body_file=self._release_dir(root, plan.value.tag)
                 / c.Infra.RELEASE_PULL_REQUEST_BODY_FILENAME,
+                trailer=(
+                    f"{c.Infra.RELEASE_REQUEST_TRAILER}: {ctx.target_version}"
+                    if ctx.target_version
+                    else ""
+                ),
             ),
             lambda: self._stamp_release(ctx, plan.value, branch),
             replay={
@@ -181,6 +186,41 @@ class FlextInfraReleaseOrchestrator(
         if published.success:
             self.logger.info("release_version_pull_request", version=plan.value.next)
         return published
+
+    def _held_request(self, ctx: p.Infra.ReleasePhaseDispatchConfig) -> p.Result[str]:
+        """Read what the open lane was asked for, while it is still ahead.
+
+        A run that asks for a version replaces it; a landed one is no longer
+        newer than the declared version.
+
+        Returns:
+            The held version, or ``""`` when the plan is derived.
+
+        """
+        if ctx.target_version:
+            return r[str].ok("")
+        root = ctx.repository_root
+        lane = m.Infra.GitRemoteBranchRequest(
+            repo_root=root, branch=c.Infra.RELEASE_BRANCH
+        )
+        return (
+            self
+            ._integration_branch(root)
+            .flat_map(
+                lambda base: u.Infra.git_lane_trailer(
+                    lane, base, c.Infra.RELEASE_REQUEST_TRAILER
+                )
+            )
+            .flat_map(
+                lambda held: (
+                    u.Infra.version_is_newer(held, ctx.version).map(
+                        lambda newer: held if newer else ""
+                    )
+                    if held
+                    else r[str].ok("")
+                )
+            )
+        )
 
     def _project_release_version(
         self, root: Path, version: str, base: str

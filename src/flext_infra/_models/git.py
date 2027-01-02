@@ -488,6 +488,9 @@ class FlextInfraModelsGit(
             m.Field(description="Commit subject and pull-request title"),
         ]
         body_file: Annotated[Path, m.Field(description="Pull-request body file")]
+        trailer: str = m.Field(
+            default="", description="Trailer line the lane records in its history"
+        )
 
     class GitIndexScope(m.ContractModel):
         """One explicitly selected native index in the current request only."""

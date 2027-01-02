@@ -679,6 +679,26 @@ class TestsFlextInfraReleaseProtocol:
 
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow
+        def test_work_after_an_untagged_development_line_keeps_it(
+            tmp_path: Path,
+        ) -> None:
+            """A repository with no tag still plans once work lands on a -dev line."""
+            workspace = u.Tests.create_release_workspace(tmp_path, version="0.2.0.dev1")
+            u.Tests.checkout_integration(workspace)
+            TestsFlextInfraReleaseProtocol._commit_merge_subject(
+                workspace, "chore(release): v0.2.0.dev1"
+            )
+            u.Tests.merge_pull_request(workspace, "fix: repair the line")
+
+            result = u.Tests.run_release_main(workspace, "--phase", "plan")
+
+            tm.that(result, eq=0)
+            tm.that(
+                TestsFlextInfraReleaseProtocol._plan(workspace).next, eq="0.2.0.dev1"
+            )
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_a_development_version_is_never_tagged(
             tmp_path: Path,
             capsys: t.Tests.CaptureFixture[str],
@@ -696,6 +716,24 @@ class TestsFlextInfraReleaseProtocol:
             output = capsys.readouterr()
             tm.that(output.out + output.err, has="is never tagged")
             tm.that(u.Tests.git_capture(workspace, "tag", "-l").strip(), eq="")
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_a_development_line_is_never_published(
+            tmp_path: Path,
+            capsys: t.Tests.CaptureFixture[str],
+        ) -> None:
+            """A direct publish of a development version reads no receipt."""
+            workspace = u.Tests.create_release_workspace(tmp_path, version="0.2.0.dev1")
+            u.Tests.checkout_integration(workspace)
+
+            result = u.Tests.run_release_main(
+                workspace, "--phase", "publish", "--apply"
+            )
+
+            tm.that(result, ne=0)
+            output = capsys.readouterr()
+            tm.that(output.out + output.err, has="is never published")
 
     @FlextInfraTestRunner.nodes.mark.slow
     def test_final_tag_outorders_rc_for_patch_planning(self, tmp_path: Path) -> None:
@@ -1435,6 +1473,52 @@ class TestsFlextInfraReleaseProtocol:
                 ).strip(),
                 eq="",
             )
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
+        def test_an_open_request_holds_against_a_later_merge(
+            development_release_lane: Path,
+        ) -> None:
+            """The automatic run keeps the version the open lane was asked for."""
+            integration = u.Tests.integration_branch(development_release_lane)
+            u.Tests.merge_pull_request(development_release_lane, "fix: repair")
+            u.Tests.git_run(
+                development_release_lane, "push", c.Infra.GIT_ORIGIN, integration
+            )
+
+            _apply_release_version(development_release_lane, integration)
+
+            manifest = u.Tests.git_capture(
+                development_release_lane,
+                "show",
+                f"{c.Infra.RELEASE_BRANCH}:{c.PYPROJECT_FILENAME}",
+            )
+            tm.that(manifest, has='version = "0.2.0.dev1"')
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
+        def test_asking_for_the_version_the_lane_carries_records_it(
+            opened_release_lane: Path,
+        ) -> None:
+            """A request that changes no file still holds the lane."""
+            integration = u.Tests.integration_branch(opened_release_lane)
+
+            _apply_release_version(
+                opened_release_lane,
+                integration,
+                "--target-version",
+                c.Tests.RELEASE_VERSION_NEXT_CANDIDATE,
+            )
+
+            recorded = u.Tests.git_capture(
+                opened_release_lane,
+                "log",
+                "--format=%(trailers:key=Release-Requested,valueonly)",
+                f"{integration}..{c.Infra.RELEASE_BRANCH}",
+            ).split()
+            tm.that(recorded, eq=[c.Tests.RELEASE_VERSION_NEXT_CANDIDATE])
 
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow

@@ -82,6 +82,10 @@ class TestsFlextInfraReleaseNotes:
         u.Tests.git_run(root, "switch", "--create", "release-lane")
         notes = tmp_path / "notes.md"
         written = tm.ok(u.Infra.release_take_notes(root, "HEAD", "1.0.1"))
+        tm.that(written, has="The value is set.")
+        tm.that(
+            (root / c.Infra.RELEASE_NOTES_DIRECTORY / "+g.fix.md").exists(), eq=False
+        )
         tm.ok(u.Infra.generate_notes("v1.0.1", [], "", notes, written=written))
         tm.ok(u.Infra.update_changelog(root, "1.0.1", "v1.0.1", notes))
         u.Tests.git_run(root, "add", "--all")
