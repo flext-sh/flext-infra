@@ -132,23 +132,37 @@ class FlextInfraUtilitiesGitSemanticLane:
         return r[bool].ok(value=False)
 
     @staticmethod
-    def _lane_ref(root: Path, branch: str) -> str:
+    def _lane_ref(root: Path, branch: str) -> p.Result[str]:
         """Name what continues the lane: the local branch, the remote one, or none.
 
         Returns:
-            The commit-ish the lane continues from, ``""`` for a new lane.
+            The commit-ish the lane continues from, ``""`` for a new lane; a
+            remote that cannot answer is a failure, never an absent lane.
 
         """
+        request = m.Infra.GitRemoteBranchRequest(repo_root=root, branch=branch)
+        published = FlextInfraUtilitiesGitSemanticRefs.git_remote_branch_oid(
+            request
+        ).flat_map(
+            lambda tip: (
+                FlextInfraUtilitiesGitSemanticPublish.git_fetch_remote_branch(
+                    request
+                ).map(lambda _: True)
+                if tip.text
+                else r[bool].ok(value=False)
+            )
+        )
+        if published.failure:
+            return r[str].from_failure(published)
         local = u.Cli.run(
             [c.Infra.GIT, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
             m.Cli.RunRequest(cwd=root),
-        ).map(lambda output: output.stdout.strip())
-        fetched = FlextInfraUtilitiesGitSemanticPublish.git_fetch_remote_branch(
-            m.Infra.GitRemoteBranchRequest(repo_root=root, branch=branch),
         )
         if local.success:
-            return branch
-        return f"refs/remotes/{c.Infra.GIT_ORIGIN}/{branch}" if fetched.success else ""
+            return r[str].ok(branch)
+        return r[str].ok(
+            f"refs/remotes/{c.Infra.GIT_ORIGIN}/{branch}" if published.value else ""
+        )
 
     @classmethod
     def git_lane_trailer(
@@ -160,16 +174,16 @@ class FlextInfraUtilitiesGitSemanticLane:
             The value, or ``""`` for no lane and no trailer.
 
         """
-        ref = cls._lane_ref(request.repo_root, request.branch)
-        if not ref:
-            return r[str].ok("")
+        resolved = cls._lane_ref(request.repo_root, request.branch)
+        if resolved.failure or not resolved.value:
+            return resolved
         return u.Cli.run(
             [
                 c.Infra.GIT,
                 "log",
                 "--topo-order",
                 f"--format=%(trailers:key={key},valueonly)",
-                f"{base}..{ref}",
+                f"{base}..{resolved.value}",
             ],
             m.Cli.RunRequest(cwd=request.repo_root),
         ).map(lambda output: next(iter(output.stdout.split()), ""))
@@ -210,7 +224,10 @@ class FlextInfraUtilitiesGitSemanticLane:
 
         """
         root, branch = request.repo_root, request.branch
-        ref = cls._lane_ref(root, branch)
+        resolved = cls._lane_ref(root, branch)
+        if resolved.failure:
+            return r[bool].from_failure(resolved)
+        ref = resolved.value
         arguments = (
             (branch,)
             if ref == branch

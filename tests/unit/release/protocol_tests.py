@@ -1499,6 +1499,51 @@ class TestsFlextInfraReleaseProtocol:
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow
         @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
+        def test_a_pull_request_checkout_plans_the_held_request(
+            development_release_lane: Path,
+        ) -> None:
+            """A detached checkout with no local branch reads the lane on origin."""
+            integration = u.Tests.integration_branch(development_release_lane)
+            u.Tests.merge_pull_request(development_release_lane, "fix: repair")
+            u.Tests.git_run(
+                development_release_lane, "push", c.Infra.GIT_ORIGIN, integration
+            )
+            u.Tests.git_run(development_release_lane, "switch", "--detach")
+            u.Tests.git_run(
+                development_release_lane,
+                "branch",
+                "--delete",
+                "--force",
+                integration,
+                c.Infra.RELEASE_BRANCH,
+            )
+
+            planned = u.Tests.run_release_main(
+                development_release_lane, "--phase", "plan"
+            )
+
+            tm.that(planned, eq=0)
+            tm.that(
+                TestsFlextInfraReleaseProtocol._plan(development_release_lane).next,
+                eq="0.2.0.dev1",
+            )
+
+            u.Tests.git_run(
+                development_release_lane,
+                "remote",
+                "set-url",
+                c.Infra.GIT_ORIGIN,
+                str(development_release_lane / "absent.git"),
+            )
+            unreachable = u.Tests.run_release_main(
+                development_release_lane, "--phase", "plan"
+            )
+
+            tm.that(unreachable, ne=0)
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
         def test_asking_for_the_version_the_lane_carries_records_it(
             opened_release_lane: Path,
         ) -> None:
