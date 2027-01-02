@@ -193,6 +193,9 @@ class FlextInfraConstantsGit:
     GIT_CHECKPOINT_PUBLIC_FORMAT: ClassVar[str] = "FLEXT checkpoint v1 sha256:"
     "Versioned prefix of the public checkpoint digest."
 
+    GIT_CHECKPOINT_PUBLIC_SUFFIX: ClassVar[str] = "-public"
+    "Sibling reference suffix of a legacy capture reissued without local metadata."
+
     GIT_CHECKPOINT_CANDIDATE: ClassVar[str] = r"^[[:space:]]*[{]"
     "Select possible JSON checkpoint messages before parsing their fields."
 

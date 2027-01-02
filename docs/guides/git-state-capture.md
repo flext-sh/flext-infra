@@ -53,11 +53,17 @@ and working file arrays. An isolated path example in documentation is allowed.
 A legacy snapshot already reachable from the destination's default branch does not
 block: that remote holds it, so the push exposes nothing new. The publisher reads that
 branch from the destination at that moment, never from a local tracking ref. A legacy
-snapshot on any other branch, a remote without a default branch, or one that cannot be
+snapshot not reachable from that branch, a remote without a default branch, or one that cannot be
 read still refuses.
 Existing objects and receipts keep their IDs. Checkpoint publication, alias
 publication and alias deletion affect only the requested ref even when
 `push.followTags` is enabled.
+
+A capture taken before this format holds the legacy snapshot in its own message and
+cannot be published. `git_reissue_worktree_checkpoint(checkpoint)` retains the same
+tree and parents under the public message, in a sibling reference, and returns the new
+checkpoint to record and publish. The legacy reference stays local. Private ancestry
+still refuses publication.
 
 `git_verify_checkpoint_history` checks a full commit OID and all visible
 ancestors, including merge parents. It accepts an optional borrowed object
@@ -204,15 +210,18 @@ protocol branch
 declared integration branch and continues that branch when it already exists
 locally or on the remote.
 
-`make release-plan` reports the version an open `release/next` holds when `TARGET_VERSION` is omitted. It reads only the
-refs the checkout already has and never asks `origin`, so it needs no Git credential. A
-checkout whose refs are stale can report an older or already deleted lane. `make
-release-version` asks `origin` and fetches the lane before it writes, and an `origin` that
-cannot answer stops it.
+Without `TARGET_VERSION`, `make release-plan` reports the version an open `release/next`
+holds; with it, the plan reports the given version. It reads only the refs the checkout
+already has and never asks `origin`, so it needs no Git credential. A checkout whose refs
+are stale can report an older or already deleted lane. `make release-version` asks
+`origin` and fetches the lane before it writes, and an `origin` that cannot answer
+stops it.
 
 Both read the published lane unless the local `release/next` already contains it. A local
 branch that lacks published commits is a stale copy: it never answers for the lane, and
 `make release-version` stops before it writes until that branch is updated or removed.
+When `origin` no longer has the lane, a local `release/next` that remains still answers
+and is continued, even if its pull request was closed unmerged: remove it to start over.
 
 The lane and the release publication call GitHub only through REST (`gh api`), so they
 also work on a host where GitHub refuses GraphQL. The lane reads its open pull request
