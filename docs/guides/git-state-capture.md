@@ -207,8 +207,9 @@ locally or on the remote.
 Without `TARGET_VERSION`, `make release-plan` reports the version an open `release/next`
 holds; with it, the plan reports the given version. It reads only the refs the checkout
 already has and never asks `origin`, so it needs no Git credential. A checkout whose refs
-are stale can report an older or already deleted lane. `make release-version` asks `origin` and fetches the lane before it writes, and an `origin` that
-cannot answer stops it.
+are stale can report an older or already deleted lane. `make release-version` asks
+`origin` and fetches the lane before it writes, and an `origin` that cannot answer
+stops it.
 
 Both read the published lane unless the local `release/next` already contains it. A local
 branch that lacks published commits is a stale copy: it never answers for the lane, and
