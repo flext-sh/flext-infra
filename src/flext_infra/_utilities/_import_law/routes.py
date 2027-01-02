@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from flext_infra import c, m, p, t
 from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
@@ -38,6 +38,14 @@ class FlextInfraUtilitiesImportLawRoutes(
     root; a concrete object binds through the nearest package ``__init__``
     that publishes it lazily.
     """
+
+    # Names no package publishes; the rule row's severity covers them.
+    _import_violations: ClassVar[t.Infra.MutableSetOf[tuple[Path, str]]] = set()
+    # Taken names, tied upstreams and generated-source drift; they fail whatever
+    # that severity.
+    _fatal_violations: ClassVar[t.Infra.MutableSetOf[tuple[Path, str]]] = set()
+    # What a letter rule that only warns reports; it never fails a run.
+    _letter_warnings: ClassVar[t.Infra.MutableSetOf[tuple[Path, str]]] = set()
 
     # -- relative -> absolute --------------------------------------------------------
 
@@ -195,12 +203,22 @@ class FlextInfraUtilitiesImportLawRoutes(
                         cls._import_law_clause(alias)
                     )
                     continue
-                root = cls._import_law_native_root_alias_source(
-                    state, (node.module, alias), resolve, inherited
+                upstream = cls._import_law_elected_upstream(state, node.module, alias)
+                root = (
+                    cls._import_law_native_root_alias_source(
+                        state, (node.module, alias), resolve, inherited
+                    )
+                    if upstream is None
+                    else None
                 )
                 if cls._import_law_duplicate_alias(
                     state, (node, alias), bindings, resolve
                 ):
+                    continue
+                if upstream is not None and upstream != node.module:
+                    routed.setdefault(upstream, []).append(
+                        cls._import_law_clause(alias)
+                    )
                     continue
                 routed.setdefault(
                     root
@@ -243,6 +261,104 @@ class FlextInfraUtilitiesImportLawRoutes(
                 ),
             )
         return edits
+
+    @classmethod
+    def _import_law_elected_upstream(
+        cls, state: p.Infra.ImportLawPass, module: str, alias: ast.alias
+    ) -> str | None:
+        """Return the elected upstream of an own or later letter bound elsewhere.
+
+        A refused election is recorded for the file's verdict and keeps the
+        import. A tie always fails; the other refusals keep the severity of an
+        import that no plan can repair. A project the rule only warns keeps
+        every import and reports each finding.
+
+        Returns:
+            The elected package, the importing module's own source when it
+            already serves the letter, or ``None`` when no election applies.
+
+        """
+        scope = state.scope
+        letter, family = alias.name, scope.family_letter
+        # The facade module declares the parents the election reads: it is exempt.
+        facade = (
+            None
+            if letter in scope.own_exports
+            else FlextInfraUtilitiesCodegenNamespace.facade_families().get(letter)
+        )
+        if (
+            family is None
+            or facade is None
+            or f"{module}.".startswith(f"{scope.namespace}.")
+            or cls.module_import_layer(
+                f"{scope.namespace}.{facade.module}", namespace=scope.namespace
+            )
+            < scope.layer
+            or cls.letter_upstream_rule(family) is None
+        ):
+            return None
+        warns = not cls.letter_upstreams_enforced(
+            state.view.project, scope.file_path, family
+        )
+        # The facade module declares the parents, even before the initializer
+        # publishes the letter.
+        declaration = scope.namespace_dir / f"{facade.module}.py"
+        owner = (
+            f"{scope.namespace}.{facade.module}"
+            if declaration in state.view.sources or declaration.is_file()
+            else scope.namespace
+        )
+        own, bound = (
+            cls.resolve_declared_binding(
+                state.view.project,
+                (package, letter),
+                scope.project_root,
+                state.view.sources,
+            )
+            for package in (owner, module)
+        )
+        if own is None or bound is None:
+            return None
+        # A package that republishes a parent's facade serves the same object.
+        candidates = {
+            module if candidate is bound.get_object() else package: candidate
+            for package, candidate in cls.letter_upstream_candidates(
+                state.view.project, scope.namespace, letter, own.get_object()
+            ).items()
+        }
+        paths = cls._import_law_consumed_facade_paths(state, alias.asname or letter)
+        if set(candidates) <= {module} or (paths is None and module in candidates):
+            return module if candidates else None
+        if paths is None:
+            reason = (
+                f"{scope.file_path}: letter {letter} of {module} is read as a "
+                f"value and is no direct upstream; expected {sorted(candidates)}"
+            )
+            recorded = cls._letter_warnings if warns else cls._import_violations
+            recorded.add((scope.file_path, reason))
+            return None
+        elected = cls.elect_letter_upstream(
+            state.view.project,
+            (scope.file_path, family, letter),
+            candidates,
+            (bound.get_object(), paths),
+        )
+        if elected.success and (elected.value == module or not warns):
+            return elected.value
+        if warns:
+            recorded = cls._letter_warnings
+        elif elected.error_code == c.ErrorCode.CONFIGURATION_ERROR:
+            recorded = cls._fatal_violations
+        else:
+            recorded = cls._import_violations
+        reason = (
+            str(elected.error)
+            if elected.failure
+            else f"{scope.file_path}: letter {letter} comes from "
+            f"{elected.value}, not {module}"
+        )
+        recorded.add((scope.file_path, reason))
+        return None
 
     @staticmethod
     def _import_law_own_family_provider(

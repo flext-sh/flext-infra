@@ -18,15 +18,20 @@ if TYPE_CHECKING:
     from flext_infra._utilities._import_law._policy.publication import (
         FlextInfraUtilitiesImportLawPolicyPublication,
     )
+    from flext_infra._utilities._import_law._policy.upstream import (
+        FlextInfraUtilitiesImportLawPolicyUpstream,
+    )
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesImportLawPolicyNamespace": ".namespace",
     "FlextInfraUtilitiesImportLawPolicyPublication": ".publication",
+    "FlextInfraUtilitiesImportLawPolicyUpstream": ".upstream",
 }
 __all__ = (
     "FlextInfraUtilitiesImportLawPolicyNamespace",
     "FlextInfraUtilitiesImportLawPolicyPublication",
+    "FlextInfraUtilitiesImportLawPolicyUpstream",
 )
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

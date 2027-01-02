@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 
 if TYPE_CHECKING:
-    from flext_core import p
+    from flext_cli import p
 
     from flext_infra import t
     from flext_infra._protocols import FlextInfraProtocolsGit

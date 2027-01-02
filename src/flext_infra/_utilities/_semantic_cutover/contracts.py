@@ -252,6 +252,7 @@ class FlextInfraUtilitiesSemanticContracts(
             for identity in (
                 *(rule.id for rule in declared.rules),
                 *(rule.id for rule in declared.owned_paths),
+                *(rule.id for rule in declared.letter_upstreams),
                 *(item.id for item in declared.signature_additions),
                 *(item.id for item in declared.signature_removals),
                 *(item.id for item in declared.method_transfers),
@@ -260,42 +261,6 @@ class FlextInfraUtilitiesSemanticContracts(
         FlextInfraUtilitiesSemanticContracts._reject_duplicate_identities(origins)
         FlextInfraUtilitiesSemanticContracts._reject_unknown_families(rules)
         return tuple(rules)
-
-    @staticmethod
-    def _reject_duplicate_identities(
-        origins: Mapping[str, Sequence[Path]],
-    ) -> None:
-        """Fail on one identity declared by more than one catalogue.
-
-        Raises:
-            ValueError: Two catalogues declare the same identity.
-
-        """
-        duplicates = sorted(
-            identity for identity, resources in origins.items() if len(resources) > 1
-        )
-        if duplicates:
-            message = "duplicate Rope contract rule identities: " + "; ".join(
-                f"{identity} declared by "
-                + ", ".join(sorted(str(origin) for origin in origins.get(identity, ())))
-                for identity in duplicates
-            )
-            raise ValueError(message)
-
-    @staticmethod
-    def _reject_unknown_families(rules: Sequence[p.Infra.RopeContractRule]) -> None:
-        """Fail when a rule names a facade family the package does not declare.
-
-        Raises:
-            ValueError: The rule declares an unknown family.
-
-        """
-        families = FlextInfraUtilitiesCodegenNamespace.facade_families()
-        for rule in rules:
-            unknown = set(rule.families).difference(families)
-            if unknown:
-                message = f"{rule.id}: undeclared Rope contract families: {unknown}"
-                raise ValueError(message)
 
     @staticmethod
     def declared_contract_catalog(
@@ -353,6 +318,42 @@ class FlextInfraUtilitiesSemanticContracts(
             source_path=catalogue,
             metadata=m.Infra.RopeContractOrigin(owner_root=owner_root),
         )
+
+    @staticmethod
+    def _reject_duplicate_identities(
+        origins: Mapping[str, Sequence[Path]],
+    ) -> None:
+        """Fail on one identity declared by more than one catalogue.
+
+        Raises:
+            ValueError: Two catalogues declare the same identity.
+
+        """
+        duplicates = sorted(
+            identity for identity, resources in origins.items() if len(resources) > 1
+        )
+        if duplicates:
+            message = "duplicate Rope contract rule identities: " + "; ".join(
+                f"{identity} declared by "
+                + ", ".join(sorted(str(origin) for origin in origins.get(identity, ())))
+                for identity in duplicates
+            )
+            raise ValueError(message)
+
+    @staticmethod
+    def _reject_unknown_families(rules: Sequence[p.Infra.RopeContractRule]) -> None:
+        """Fail when a rule names a facade family the package does not declare.
+
+        Raises:
+            ValueError: The rule declares an unknown family.
+
+        """
+        families = FlextInfraUtilitiesCodegenNamespace.facade_families()
+        for rule in rules:
+            unknown = set(rule.families).difference(families)
+            if unknown:
+                message = f"{rule.id}: undeclared Rope contract families: {unknown}"
+                raise ValueError(message)
 
     @classmethod
     def plan_contract_rules(

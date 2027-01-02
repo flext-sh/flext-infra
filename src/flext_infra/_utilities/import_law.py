@@ -620,11 +620,106 @@ class _FlextInfraUtilitiesImportLawPolicyPublication:
         return part.model_utility_target(project, qualified, binding=binding)
 
 
+class _FlextInfraUtilitiesImportLawPolicyUpstream:
+    """Calls to ``FlextInfraUtilitiesImportLawPolicyUpstream``."""
+
+    @staticmethod
+    def elect_letter_upstream(
+        project: p.Infra.RopeProject,
+        location: tuple[Path, str, str],
+        candidates: Mapping[str, p.Infra.RopeSourceClass],
+        consumed: tuple[p.Infra.RopePyObject, Sequence[t.StrTuple]],
+    ) -> p.Result[str]:
+        """Elect the package one module imports a facade letter from.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._import_law import (
+            FlextInfraUtilitiesImportLawPolicy,
+        )
+
+        part = FlextInfraUtilitiesImportLawPolicy
+        return part.elect_letter_upstream(project, location, candidates, consumed)
+
+    @staticmethod
+    def letter_exposes(
+        facade: p.Infra.RopePyObject,
+        candidate: p.Infra.RopePyObject,
+        paths: Sequence[t.StrTuple],
+    ) -> bool:
+        """Prove that a candidate facade serves every member unchanged.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._import_law import (
+            FlextInfraUtilitiesImportLawPolicy,
+        )
+
+        part = FlextInfraUtilitiesImportLawPolicy
+        return part.letter_exposes(facade, candidate, paths)
+
+    @staticmethod
+    def letter_upstream_candidates(
+        project: p.Infra.RopeProject,
+        namespace: str,
+        letter: str,
+        facade: p.Infra.RopePyObject,
+    ) -> Mapping[str, p.Infra.RopeSourceClass]:
+        """Find the direct foreign parents of a package's own facade.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._import_law import (
+            FlextInfraUtilitiesImportLawPolicy,
+        )
+
+        part = FlextInfraUtilitiesImportLawPolicy
+        return part.letter_upstream_candidates(project, namespace, letter, facade)
+
+    @staticmethod
+    def letter_upstream_rule(family: str) -> p.Infra.RopeLetterUpstreamRule | None:
+        """Return the catalogue row that governs one facade family.
+
+        The part documents the rest.
+
+        """
+        from flext_infra._utilities._import_law import (
+            FlextInfraUtilitiesImportLawPolicy,
+        )
+
+        part = FlextInfraUtilitiesImportLawPolicy
+        return part.letter_upstream_rule(family)
+
+    @staticmethod
+    def letter_upstreams_enforced(
+        project: p.Infra.RopeProject, file_path: Path, family: str
+    ) -> bool:
+        """Decide whether one project repairs its letters or only reports them.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._import_law import (
+            FlextInfraUtilitiesImportLawPolicy,
+        )
+
+        part = FlextInfraUtilitiesImportLawPolicy
+        return part.letter_upstreams_enforced(project, file_path, family)
+
+
 class FlextInfraUtilitiesImportLaw(
     _FlextInfraUtilitiesImportLawGraph,
     _FlextInfraUtilitiesImportLawNormalization,
     _FlextInfraUtilitiesImportLawPolicyNamespace,
     _FlextInfraUtilitiesImportLawPolicyPublication,
+    _FlextInfraUtilitiesImportLawPolicyUpstream,
 ):
     """Compose source policy, semantic routing and import planning through MRO."""
 

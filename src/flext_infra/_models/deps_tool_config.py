@@ -666,12 +666,29 @@ class FlextInfraModelsDepsToolConfig(
             return self
 
     class ImportLawConfig(m.ContractModel):
-        """Service isolation declared by one project (operator, 2026-12-22).
+        """Import law declared by one project: isolation and primary upstream.
 
-        A list declares that its surface is governed; an absent list leaves the
-        surface out of the law. Entries only leave: a listed service or test
-        module that already obeys the law is itself a finding.
+        A pending list declares that its surface is governed; an absent list
+        leaves the surface out of the law. Entries only leave: a listed service
+        or test module that already obeys the law is itself a finding.
         """
+
+        primary_upstream: t.NonEmptyStr | None = m.Field(
+            default=None,
+            alias="primary-upstream",
+            description=(
+                "Package elected for every facade letter it is a direct parent "
+                "of, when it exposes the consumed members."
+            ),
+        )
+        letter_severity: Literal["error", "warning"] | None = m.Field(
+            default=None,
+            alias="letter-severity",
+            description=(
+                "Whether this project repairs and refuses a letter from another "
+                "upstream, or only reports it; absent follows the rule row."
+            ),
+        )
 
         pending_services: t.DocumentInput[tuple[t.NonEmptyStr, ...]] | None = m.Field(
             default=None,

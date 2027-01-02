@@ -14,7 +14,7 @@ from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
 if TYPE_CHECKING:
     import ast
 
-    from flext_core import p as core_p
+    from flext_cli import p as core_p
 
     from flext_infra import t
     from flext_infra._protocols import FlextInfraProtocolsRope

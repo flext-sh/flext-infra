@@ -46,6 +46,9 @@ from flext_infra._utilities import (
 )
 from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopeState
 from flext_infra._utilities._git import FlextInfraUtilitiesGitignore
+from flext_infra._utilities._import_law._policy import (
+    FlextInfraUtilitiesImportLawPolicyUpstream,
+)
 from flext_infra._utilities._protocol_models import (
     FlextInfraUtilitiesModelsProtocolNormalization,
     FlextInfraUtilitiesModelsProtocolProjectionCache,
@@ -6533,11 +6536,20 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 ``False`` for an internal tier that inherits the letter.
 
             """
-            if self.package is None:
-                return True
+            return self.package is None or self.project.source_query(
+                self._source_facade_path(letter), "isfile"
+            )
+
+        def _source_facade_path(self, letter: str) -> Path:
+            """Name the package's own facade module file for one letter.
+
+            Returns:
+                The module path, under the repository root without a package.
+
+            """
             family = FlextInfraUtilitiesCodegenNamespace.facade_families()[letter]
-            return self.project.source_query(
-                self.package / f"{family.module}{c.Infra.EXT_PYTHON}", "isfile"
+            return (self.package or self.repository_root) / (
+                f"{family.module}{c.Infra.EXT_PYTHON}"
             )
 
         def _source_facade_class(self, letter: str) -> p.Infra.RopeSourceClass:
@@ -6575,22 +6587,24 @@ class FlextInfraUtilitiesModelsProtocolSources(
             upstream package its facade extends, never from the package itself.
 
             Returns:
-                The unique foreign package of the facade's direct bases.
+                The elected direct parent of the package's own facade.
 
             Raises:
-                ValueError: The facade extends no or several foreign packages.
+                ValueError: No single direct parent is elected.
 
             """
-            # Own intermediate bases (a family ``*Base`` class) are traversed:
-            # the providers are the first foreign facades in the composition.
             # A package that declares no facade module for the letter inherits it
             # from the primary package (generator law point 5).
             if not self._source_declares_facade(letter):
                 primary = self._primarysource_layout()
                 if primary is not None and primary[2] != self.source_package_name:
                     return primary[2]
-            providers = self._source_letter_upstreams(letter)
-            if not providers:
+            election = FlextInfraUtilitiesImportLawPolicyUpstream
+            facade = self._source_facade_class(letter)
+            candidates = election.letter_upstream_candidates(
+                self.project, self.source_package_name, letter, facade
+            )
+            if not candidates:
                 # The foundation package composes no foreign facade: its own
                 # facade is the only provider of its letter.
                 return self.source_package_name
@@ -6610,94 +6624,26 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 # Modules outside the families read every letter from their
                 # own package root, whose facade composes every upstream.
                 return self.source_package_name
-            if len(providers) > 1 and references:
-                providers = self._source_narrowed_providers(
-                    providers, letter, references
-                )
-            # A sole upstream is elected under the same law as a composed one:
-            # its facade must expose every referenced member, or the binding
-            # would name members the bound letter does not carry.
-            if len(providers) != 1 or (
-                references
-                and not self._source_letter_exposes(
-                    next(iter(providers)), letter, references
-                )
+            path = self._source_facade_path(letter)
+            members = tuple((reference,) for reference in sorted(references))
+            elected = election.elect_letter_upstream(
+                self.project, (path, letter, letter), candidates, (facade, members)
+            )
+            if elected.success:
+                return elected.value
+            if (
+                elected.error_code != c.ErrorCode.CONFIGURATION_ERROR
+                or election.letter_upstreams_enforced(self.project, path, letter)
             ):
-                message = (
-                    f"facade {letter} has no unique upstream package exposing "
-                    f"its references: {self.source_package_name} -> "
-                    f"{sorted(providers)}; references={sorted(references)}"
-                )
-                raise ValueError(message)
-            return next(iter(providers))
-
-        def _source_letter_upstreams(self, letter: str) -> set[str]:
-            """Name the foreign packages whose facades the own letter composes.
-
-            Own intermediate bases are traversed; the providers are the first
-            foreign facades in the composition.
-
-            Returns:
-                The declaring packages of the first foreign facade bases.
-
-            """
-            providers: set[str] = set()
-            pending = list(self._source_facade_class(letter).get_superclasses())
-            while pending:
-                base = pending.pop()
-                if not self.py_class(base):
-                    continue
-                module = base.get_module()
-                name = FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
-                    module, source_project=self.project
-                )
-                if self._source_within_package(name, self.source_package_name):
-                    pending.extend(base.get_superclasses())
-                    continue
-                # The provider is the facade's whole declaring package: a
-                # repository namespace package (``infra.pulumi.lib``) keeps its
-                # namespace prefix and never collapses to its first segment.
-                resource = module.get_resource()
-                providers.add(
-                    name.rpartition(".")[0]
-                    if resource is None
-                    else FlextInfraUtilitiesRopeAnalysis.package_name_for_module(
-                        name, resource
-                    )
-                )
-            return providers
-
-        def _source_narrowed_providers(
-            self, providers: set[str], letter: str, references: frozenset[str]
-        ) -> set[str]:
-            """Narrow several upstreams to those exposing every reference.
-
-            Returns:
-                The direct upstreams exposing every referenced member, else the
-                exposing packages that declare the members themselves.
-
-            """
-            # A composed letter binds the direct upstream whose facade
-            # exposes every referenced member, inherited ones included.
-            providers = {
-                provider
-                for provider in providers
-                if self._source_letter_exposes(provider, letter, references)
-            }
-            if len(providers) > 1:
-                # Several upstreams inherit the members: the common base
-                # that declares them is the provider. When the members are
-                # declared at different levels, the most derived declaring
-                # base exposes them all through its own inheritance.
-                providers = {
-                    provider
-                    for provider in {
-                        self._source_letter_declaring_package(letter, reference)
-                        for reference in references
-                    }
-                    if self._source_letter_exposes(provider, letter, references)
-                }
-            return providers
+                raise ValueError(elected.error)
+            # A project the rule only warns keeps generating on a tie: every tied
+            # parent serves the same members, and the warning names the key.
+            u.Cli.warning(str(elected.error))
+            return min(
+                package
+                for package, candidate in candidates.items()
+                if election.letter_exposes(facade, candidate, members)
+            )
 
         @staticmethod
         def _source_wrap_overflowing_spellings(
@@ -6772,29 +6718,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 if not name.startswith("_")
             )
 
-        def _source_letter_exposes(
-            self, provider: str, letter: str, references: frozenset[str]
-        ) -> bool:
-            """Whether ``provider``'s facade exposes every referenced member.
-
-            Returns:
-                True when each reference resolves on the provider's letter,
-                inherited members included.
-
-            """
-            module = FlextInfraUtilitiesCodegenNamespace.facade_families()[
-                letter
-            ].module
-            scope = self._source_class(
-                self.qualified_name(
-                    self.project, letter, module_name=f"{provider}.{module}"
-                )
-            ).get_scope()
-            return all(
-                self.resolve_symbol(scope, reference) is not None
-                for reference in references
-            )
-
         def _source_letter_own_members(self, letter: str) -> frozenset[str]:
             """Name the members the package's own facade class declares itself.
 
@@ -6812,84 +6735,6 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 for statement in declaration.body
                 if isinstance(statement, ast.ClassDef)
             )
-
-        @staticmethod
-        def _source_class_body_names(declaration: ast.ClassDef) -> set[str]:
-            """Name the classes, aliases and attributes a class body declares.
-
-            Returns:
-                Every name the class body binds directly.
-
-            """
-            declared: set[str] = set()
-            for statement in declaration.body:
-                if isinstance(statement, ast.ClassDef):
-                    declared.add(statement.name)
-                elif isinstance(statement, ast.TypeAlias) and isinstance(
-                    statement.name, ast.Name
-                ):
-                    declared.add(statement.name.id)
-                elif isinstance(statement, ast.AnnAssign) and isinstance(
-                    statement.target, ast.Name
-                ):
-                    declared.add(statement.target.id)
-                elif isinstance(statement, ast.Assign):
-                    declared.update(
-                        target.id
-                        for target in statement.targets
-                        if isinstance(target, ast.Name)
-                    )
-            return declared
-
-        def _source_letter_declaring_package(self, letter: str, member: str) -> str:
-            """Name the package whose facade class declares ``member`` itself.
-
-            The declaring class may live in a public facade module
-            (``pkg.protocols``) or in the private family mirror
-            (``pkg._protocols.*``). Both name ``pkg``: the package that owns
-            the facade the letter is imported from. Collapsing to the first
-            dotted segment (``infra``) would fabricate a root facade that a
-            repository namespace package never declares.
-
-            Returns:
-                The package owning the public facade of the first facade class
-                in the composition order that declares ``member`` in its body.
-
-            Raises:
-                ValueError: No facade class in the composition declares ``member``.
-
-            """
-            families = FlextInfraUtilitiesCodegenNamespace.facade_families()
-            private_directories = {family.directory for family in families.values()}
-            for base in self._source_facade_class(letter).get_mro()[1:]:
-                if not self.py_class(base):
-                    continue
-                declaration = base.get_ast()
-                if not isinstance(declaration, ast.ClassDef):
-                    continue
-                if member in self._source_class_body_names(declaration):
-                    module = base.get_module()
-                    name = FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
-                        module, source_project=self.project
-                    )
-                    resource = module.get_resource()
-                    package = (
-                        name
-                        if resource is not None
-                        and (
-                            resource.path.endswith(f"/{c.Infra.INIT_PY}")
-                            or resource.path == c.Infra.INIT_PY
-                        )
-                        else name.rpartition(".")[0]
-                    )
-                    parts = package.split(".")
-                    for index, part in enumerate(parts):
-                        if part in private_directories:
-                            parts = parts[:index]
-                            break
-                    return ".".join(parts)
-            message = f"no facade class declares {letter}.{member}"
-            raise ValueError(message)
 
         def _source_binding_declaration(
             self, binding: p.Infra.RopePyName

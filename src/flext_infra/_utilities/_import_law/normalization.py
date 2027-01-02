@@ -84,10 +84,6 @@ class FlextInfraUtilitiesImportLawNormalization(
     # the pass owner emits the aggregate without repeating every class.
     _annotation_classified: ClassVar[t.Infra.MutableSetOf[tuple[str, str, int]]] = set()
     _annotation_deferred: ClassVar[t.Infra.MutableSetOf[tuple[str, str, int]]] = set()
-    # Names no package publishes; the rule row's severity covers them.
-    _import_violations: ClassVar[t.Infra.MutableSetOf[tuple[Path, str]]] = set()
-    # Taken names and generated-source drift; they fail whatever that severity.
-    _fatal_violations: ClassVar[t.Infra.MutableSetOf[tuple[Path, str]]] = set()
 
     @classmethod
     def _import_law_annotation_summary(cls) -> None:
@@ -338,6 +334,9 @@ class FlextInfraUtilitiesImportLawNormalization(
         cls._fatal_violations -= {
             entry for entry in cls._fatal_violations if entry[0] in files
         }
+        cls._letter_warnings -= {
+            entry for entry in cls._letter_warnings if entry[0] in files
+        }
         view = cls._import_law_view(
             (project_root, sources, source_project), import_graph
         )
@@ -405,6 +404,14 @@ class FlextInfraUtilitiesImportLawNormalization(
         fatal = drained & cls._fatal_violations
         cls._import_violations -= drained
         cls._fatal_violations -= drained
+        letters = {
+            warning
+            for warning in cls._letter_warnings
+            if not files or warning[0] in files
+        }
+        cls._letter_warnings -= letters
+        for _, location in sorted(letters):
+            u.Cli.warning(location)
         violations = sorted(text for _, text in drained)
         warns = any(
             owner.callback == c.Infra.ModCallback.IMPORT_NORMALIZATION
@@ -1488,8 +1495,7 @@ class FlextInfraUtilitiesImportLawNormalization(
                 f"provider={module}.{name} "
                 f"published_by={state.root_exports.get(name)}",
             )
-        providers: set[str] = set()
-        members: dict[str, p.Infra.RopePyName] = {}
+        inherited: list[t.StrTuple] = []
         for path in paths:
             qualified = f"{module}.{name}.{'.'.join(path)}"
             route = cls._import_law_own_family_route(
@@ -1500,12 +1506,8 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
             if route is None:
                 # Declared upstream: the route keeps the letter, bound to
-                # the upstream package that publishes it (ADR-028 D10).
-                member = member_resolver(qualified)
-                members[".".join((name, *path))] = member
-                providers.add(
-                    cls._import_law_upstream_letter_provider(state, member, name)
-                )
+                # the elected upstream package (ADR-028 D21).
+                inherited.append(path)
                 continue
             if any(
                 owner == route[1] and provider != route[0]
@@ -1516,30 +1518,60 @@ class FlextInfraUtilitiesImportLawNormalization(
                     f"path={scope.file_path} owner={route[1]}",
                 )
             routes[bound, *path] = route
-        elect = partial(
-            cls._import_law_most_derived_provider,
-            state,
-            letter=name,
-            members=members,
-            member_resolver=member_resolver,
+        if not inherited:
+            return r[frozenset[str]].ok(value=frozenset())
+        return cls._import_law_inherited_provider(state, (bound, name), inherited)
+
+    @classmethod
+    def _import_law_inherited_provider(
+        cls,
+        state: p.Infra.ImportLawPass,
+        binding: tuple[str, str],
+        paths: Sequence[t.StrTuple],
+    ) -> p.Result[frozenset[str]]:
+        """Elect the upstream of the members an own letter only inherits.
+
+        Returns:
+            The elected provider, empty when another import already binds the
+            name to a letter that serves the members, or the refusal.
+
+        """
+        scope = state.scope
+        bound, letter = binding
+        resolve = partial(
+            cls.resolve_declared_binding,
+            state.view.project,
+            root=scope.project_root,
+            sources=state.view.sources,
         )
-        if len(providers) > 1 and (derived := elect(providers)) is not None:
-            providers = {derived}
-        if len(providers) > 1:
+        own = resolve((scope.namespace, letter))
+        if own is None or letter != scope.family_letter:
             return r[frozenset[str]].fail(
-                "Own-family upstream routes need more than one provider: "
-                f"path={scope.file_path} binding={bound} "
-                f"providers={sorted(providers)}",
+                f"No upstream package publishes letter {letter}: {scope.file_path}"
             )
-        return r[frozenset[str]].ok(
-            value=frozenset(
-                provider
-                for provider in providers
-                if not cls._import_law_bound_from_upstream(
-                    state, (bound, name), provider, elect=elect
-                )
+        facade = own.get_object()
+        if any(
+            isinstance(node, ast.ImportFrom)
+            and not node.level
+            and node.module is not None
+            and node.module != scope.namespace
+            and any(
+                alias.name == letter and (alias.asname or letter) == bound
+                for alias in node.names
             )
-        )
+            and (served := resolve((node.module, letter))) is not None
+            and cls.letter_exposes(facade, served.get_object(), paths)
+            for node in state.imports
+        ):
+            return r[frozenset[str]].ok(value=frozenset())
+        return cls.elect_letter_upstream(
+            state.view.project,
+            (scope.file_path, letter, letter),
+            cls.letter_upstream_candidates(
+                state.view.project, scope.namespace, letter, facade
+            ),
+            (facade, paths),
+        ).map(lambda provider: frozenset((provider,)))
 
     @classmethod
     def _import_law_own_family_imports(
@@ -1643,133 +1675,6 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
             raise ValueError(message)
         return module, owners[0], suffix
-
-    @classmethod
-    def _import_law_most_derived_provider(
-        cls,
-        state: p.Infra.ImportLawPass,
-        providers: set[str],
-        *,
-        letter: str,
-        members: Mapping[str, p.Infra.RopePyName],
-        member_resolver: p.Infra.RopeSourceMemberResolver,
-    ) -> str | None:
-        """Elect the provider whose letter already composes every other's.
-
-        ``u.Cli.*`` is declared in flext-cli and ``u.Infra.*`` in flext-infra,
-        yet flext-infra's ``u`` extends flext-cli's: one import of the most
-        derived letter serves every consumed path. A letter that redefines a
-        consumed member would change what the module reads: it is not elected.
-
-        Returns:
-            The provider whose letter MRO holds every other provider's letter
-            and publishes each consumed member unchanged, or ``None`` when no
-            single provider does.
-
-        """
-        project = state.view.project
-        letters: dict[str, p.Infra.RopePyObject] = {}
-        for provider in providers:
-            binding = cls.resolve_declared_binding(
-                project,
-                (provider, letter),
-                state.scope.project_root,
-                state.view.sources,
-            )
-            if binding is None:
-                return None
-            letters[provider] = binding.get_object()
-        for provider, published in letters.items():
-            if not isinstance(published, p.Infra.RopeSourceClass):
-                continue
-            mro = published.get_mro()
-            if all(other in mro for other in letters.values()) and all(
-                FlextInfraUtilitiesRopeRuntime.same_name(
-                    member, member_resolver(f"{provider}.{path}")
-                )
-                for path, member in members.items()
-            ):
-                return provider
-        return None
-
-    @classmethod
-    def _import_law_upstream_letter_provider(
-        cls,
-        state: p.Infra.ImportLawPass,
-        binding: p.Infra.RopePyName,
-        letter: str,
-    ) -> str:
-        """Elect the upstream package that publishes the letter for a member.
-
-        The provider is the deepest enclosing package of the member's declaring
-        module whose native publication binds the letter.
-
-        Returns:
-            The upstream package name.
-
-        Raises:
-            ValueError: No enclosing package publishes the letter.
-
-        """
-        project = state.view.project
-        holder, _owners = cls._import_law_own_family_owner(binding)
-        parts = holder.get_name().split(".")
-        for size in range(len(parts) - 1, 0, -1):
-            package = ".".join(parts[:size])
-            if cls.resolve_declared_binding(
-                project,
-                (package, letter),
-                state.scope.project_root,
-                state.view.sources,
-            ):
-                return package
-        message = (
-            f"No upstream package publishes letter {letter} for "
-            f"{holder.get_name()}: {state.scope.file_path}"
-        )
-        raise ValueError(message)
-
-    @classmethod
-    def _import_law_bound_from_upstream(
-        cls,
-        state: p.Infra.ImportLawPass,
-        binding: tuple[str, str],
-        provider: str,
-        *,
-        elect: Callable[[set[str]], str | None],
-    ) -> bool:
-        """Return whether an import already binds the name to what serves it.
-
-        Three imports do: the provider itself; an ancestor package that
-        lazy-exports the name, whose demotion would oscillate against the
-        routing that hoists published names; and another upstream whose letter
-        ``elect`` proves to serve the same members, a used letter that stays
-        (ADR-028 Decision 10).
-
-        Returns:
-            Whether one existing absolute import serves ``bound``.
-
-        """
-        bound, letter = binding
-        return any(
-            isinstance(node, ast.ImportFrom)
-            and not node.level
-            and node.module is not None
-            and any((alias.asname or alias.name) == bound for alias in node.names)
-            and (
-                provider == node.module
-                or provider.startswith(f"{node.module}.")
-                or (
-                    node.module != state.scope.namespace
-                    and any(
-                        alias.name == letter and (alias.asname or alias.name) == bound
-                        for alias in node.names
-                    )
-                    and elect({node.module, provider}) == node.module
-                )
-            )
-            for node in state.imports
-        )
 
     @staticmethod
     def _import_law_own_family_owner(

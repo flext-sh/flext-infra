@@ -274,6 +274,35 @@ class FlextInfraProtocolsCodemod:
             ...
 
     @runtime_checkable
+    class RopeLetterUpstreamRule(RopeCatalogDeclaration, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def id(self) -> t.NonEmptyStr:
+            """Stable upstream-letter rule identity."""
+            ...
+
+        @property
+        def families(self) -> tuple[t.NonEmptyStr, ...]:
+            """Facade families whose modules obey the election."""
+            ...
+
+        @property
+        def primary_key(self) -> t.NonEmptyStr:
+            """Project configuration key that resolves a tied election."""
+            ...
+
+        @property
+        def severity(self) -> Literal["error", "warning"]:
+            """Severity of a project that declares no letter-severity of its own."""
+            ...
+
+        @property
+        def enforce(self) -> t.Infra.EnforcementIds:
+            """Enforcement laws claimed by this native owner."""
+            ...
+
+    @runtime_checkable
     class RopeContractRuleTarget(RopeCatalogDeclaration, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -495,6 +524,13 @@ class FlextInfraProtocolsCodemod:
         @property
         def owned_paths(self) -> Sequence[FlextInfraProtocolsCodemod.RopeOwnedPathRule]:
             """Declared unconditional owned-path admission rules."""
+            ...
+
+        @property
+        def letter_upstreams(
+            self,
+        ) -> Sequence[FlextInfraProtocolsCodemod.RopeLetterUpstreamRule]:
+            """Declared facade-letter upstream elections."""
             ...
 
         @property

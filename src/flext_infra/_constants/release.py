@@ -16,7 +16,7 @@ import re
 from enum import StrEnum
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_core import c
+from flext_cli import c
 
 if TYPE_CHECKING:
     from flext_infra import t

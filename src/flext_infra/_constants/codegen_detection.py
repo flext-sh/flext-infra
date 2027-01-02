@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from flext_core import c
+from flext_cli import c
 
 
 class FlextInfraConstantsCodegenDetection:

@@ -7,6 +7,15 @@ owned_paths:
     First-party .pyi files are forbidden; retain source annotations and
     consumer-owned Protocol declarations instead.
   enforce: [ENFORCE-090]
+# ADR-028 Decision 21: a family module imports its own and later letters from the
+# elected direct parent of its package's facade, never from a common ancestor.
+letter_upstreams:
+- id: facade-letter-elected-upstream
+  families: [c, t, p, m, u]
+  primary_key: Infra.tooling.import-law.primary-upstream
+  # A converted project declares Infra.tooling.import-law.letter-severity: error.
+  severity: warning
+  enforce: [ENFORCE-051]
 rules:
 - id: ban-manual-typing-alias-outside-typings
   enforce: [ENFORCE-009]

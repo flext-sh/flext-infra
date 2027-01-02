@@ -19,8 +19,7 @@ import operator
 from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 
-from flext_cli import cli
-from flext_core import u
+from flext_cli import cli, u
 
 from flext_infra import c, e, m, p, r, t
 from flext_infra._utilities import (

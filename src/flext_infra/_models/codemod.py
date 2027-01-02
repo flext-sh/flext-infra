@@ -273,6 +273,26 @@ class FlextInfraModelsCodemod:
             default=(), description="Enforcement laws claimed by this native owner"
         )
 
+    class RopeLetterUpstreamRule(RopeCatalogDeclaration):
+        """Families whose own and later letters come from the elected upstream."""
+
+        id: t.NonEmptyStr = m.Field(description="Stable upstream-letter rule identity")
+        families: t.DocumentInput[tuple[t.NonEmptyStr, ...]] = m.Field(
+            description="Facade families whose modules obey the election"
+        )
+        primary_key: t.NonEmptyStr = m.Field(
+            description="Project configuration key that resolves a tied election"
+        )
+        severity: Literal["error", "warning"] = m.Field(
+            default="error",
+            description=(
+                "Severity of a project that declares no letter-severity of its own"
+            ),
+        )
+        enforce: t.DocumentInput[t.Infra.EnforcementIds] = m.Field(
+            default=(), description="Enforcement laws claimed by this native owner"
+        )
+
     class RopeContractRuleTarget(RopeCatalogDeclaration):
         """Identity, admission scope and native pattern of one Rope contract rule."""
 
@@ -567,6 +587,9 @@ class FlextInfraModelsCodemod:
         ]
         owned_paths: Sequence[FlextInfraModelsCodemod.RopeOwnedPathRule] = m.Field(
             default=(), description="Declared unconditional owned-path admission rules"
+        )
+        letter_upstreams: Sequence[FlextInfraModelsCodemod.RopeLetterUpstreamRule] = (
+            m.Field(default=(), description="Declared facade-letter upstream elections")
         )
         signature_additions: Sequence[FlextInfraModelsCodemod.RopeSignatureAddition] = (
             m.Field(default=(), description="Ordered native required keyword additions")

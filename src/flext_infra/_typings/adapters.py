@@ -12,7 +12,7 @@ from operator import attrgetter
 from pathlib import Path
 from typing import Annotated, ClassVar
 
-from flext_core import m, t
+from flext_cli import m, t
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
