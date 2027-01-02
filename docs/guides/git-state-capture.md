@@ -204,7 +204,7 @@ protocol branch
 declared integration branch and continues that branch when it already exists
 locally or on the remote.
 
-`make release-plan` reports the version an open `release/next` holds. It reads only the
+`make release-plan` reports the version an open `release/next` holds when `TARGET_VERSION` is omitted. It reads only the
 refs the checkout already has and never asks `origin`, so it needs no Git credential. A
 checkout whose refs are stale can report an older or already deleted lane. `make
 release-version` asks `origin` and fetches the lane before it writes, and an `origin` that
